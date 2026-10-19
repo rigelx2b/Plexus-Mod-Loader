@@ -34,6 +34,9 @@ public interface InventoryView {
     /** How many of {@code item} the inventory holds. */
     int count(ResourceId item);
 
+    /** The live stack in {@code slot}, to read or change its components. */
+    ItemStackRef stackAt(int slot);
+
     /** Empties every slot. */
     void clear();
 }

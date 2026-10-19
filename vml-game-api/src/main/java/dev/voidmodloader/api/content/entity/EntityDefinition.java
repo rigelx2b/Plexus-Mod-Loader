@@ -4,6 +4,9 @@ import dev.voidmodloader.api.content.CreativeTab;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
+import dev.voidmodloader.api.worldgen.BiomeSelector;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -25,6 +28,7 @@ import java.util.Optional;
  * @param texture skin texture, for example {@code my_mod:textures/entity/golem.png}
  * @param spawnEggTab when present, declares {@code <id>_spawn_egg} in this creative tab
  * @param behavior callbacks
+ * @param naturalSpawns where the mob spawns by itself; empty for never
  */
 @ApiStability(StabilityLevel.PREVIEW)
 public record EntityDefinition(
@@ -41,7 +45,8 @@ public record EntityDefinition(
         Optional<ResourceId> temptedBy,
         ResourceId texture,
         Optional<CreativeTab> spawnEggTab,
-        EntityBehavior behavior) {
+        EntityBehavior behavior,
+        List<NaturalSpawn> naturalSpawns) {
 
     public EntityDefinition {
         if (width <= 0 || height <= 0) {
@@ -55,6 +60,7 @@ public record EntityDefinition(
         Objects.requireNonNull(texture, "texture");
         Objects.requireNonNull(spawnEggTab, "spawnEggTab");
         Objects.requireNonNull(behavior, "behavior");
+        naturalSpawns = List.copyOf(naturalSpawns);
     }
 
     /** A builder for a 0.6×1.95 creature (player-sized) with the given skin texture. */
@@ -79,6 +85,7 @@ public record EntityDefinition(
         private Optional<ResourceId> temptedBy = Optional.empty();
         private Optional<CreativeTab> spawnEggTab = Optional.empty();
         private EntityBehavior behavior = new EntityBehavior() {};
+        private final List<NaturalSpawn> naturalSpawns = new ArrayList<>();
 
         private Builder(ResourceId texture) {
             this.texture = texture;
@@ -139,6 +146,12 @@ public record EntityDefinition(
             return this;
         }
 
+        /** The mob spawns by itself in {@code biomes}, in groups of {@code minGroup..maxGroup}. */
+        public Builder spawnsNaturally(BiomeSelector biomes, int weight, int minGroup, int maxGroup) {
+            naturalSpawns.add(new NaturalSpawn(biomes, weight, minGroup, maxGroup));
+            return this;
+        }
+
         public EntityDefinition build() {
             return new EntityDefinition(
                     width,
@@ -154,7 +167,8 @@ public record EntityDefinition(
                     temptedBy,
                     texture,
                     spawnEggTab,
-                    behavior);
+                    behavior,
+                    naturalSpawns);
         }
     }
 }

@@ -2,6 +2,7 @@ package dev.voidmodloader.api.content.block;
 
 import dev.voidmodloader.api.content.block.entity.BlockEntityDefinition;
 import dev.voidmodloader.api.content.block.state.BlockProperty;
+import dev.voidmodloader.api.content.block.state.BlockStateView;
 import dev.voidmodloader.api.content.item.ItemDefinition;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
@@ -10,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.ToIntFunction;
 
 /**
  * Properties of a mod block. Created with {@link #builder()}; immutable.
@@ -30,6 +32,8 @@ import java.util.Optional;
  *     player, or empty
  * @param randomTicks whether the block receives random ticks ({@link BlockBehavior#onRandomTick})
  * @param blockEntity per-position saved state, or empty
+ * @param lightByState emitted light computed from the state (0–15), overriding {@code lightLevel}; for
+ *     example a lamp that glows only when {@code lit=true}
  */
 @ApiStability(StabilityLevel.PREVIEW)
 public record BlockDefinition(
@@ -46,7 +50,8 @@ public record BlockDefinition(
         List<BlockProperty<?>> properties,
         Optional<BlockProperty.DirectionProperty> placementFacing,
         boolean randomTicks,
-        Optional<BlockEntityDefinition> blockEntity) {
+        Optional<BlockEntityDefinition> blockEntity,
+        Optional<ToIntFunction<BlockStateView>> lightByState) {
 
     public BlockDefinition {
         if (hardness < 0 && hardness != -1) {
@@ -67,6 +72,7 @@ public record BlockDefinition(
         properties = List.copyOf(properties);
         Objects.requireNonNull(placementFacing, "placementFacing");
         Objects.requireNonNull(blockEntity, "blockEntity");
+        Objects.requireNonNull(lightByState, "lightByState");
         var names = new HashSet<String>();
         for (BlockProperty<?> property : properties) {
             if (!names.add(property.name())) {
@@ -107,6 +113,7 @@ public record BlockDefinition(
         private Optional<BlockProperty.DirectionProperty> placementFacing = Optional.empty();
         private boolean randomTicks;
         private Optional<BlockEntityDefinition> blockEntity = Optional.empty();
+        private Optional<ToIntFunction<BlockStateView>> lightByState = Optional.empty();
 
         private Builder() {}
 
@@ -132,6 +139,16 @@ public record BlockDefinition(
         /** Sets the emitted light level, 0–15. */
         public Builder lightLevel(int lightLevel) {
             this.lightLevel = lightLevel;
+            return this;
+        }
+
+        /**
+         * Computes the emitted light from each state, for example
+         * {@code state -> state.get(LIT) ? 15 : 0}. The game evaluates it once per state while the
+         * block is created; results outside 0–15 are clamped.
+         */
+        public Builder lightLevel(ToIntFunction<BlockStateView> byState) {
+            this.lightByState = Optional.of(byState);
             return this;
         }
 
@@ -214,7 +231,8 @@ public record BlockDefinition(
                     properties,
                     placementFacing,
                     randomTicks,
-                    blockEntity);
+                    blockEntity,
+                    lightByState);
         }
     }
 }

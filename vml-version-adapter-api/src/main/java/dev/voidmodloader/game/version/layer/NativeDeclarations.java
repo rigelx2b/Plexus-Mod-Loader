@@ -35,6 +35,12 @@ public interface NativeDeclarations {
     /** Declared sound events. */
     List<SoundDeclaration> sounds();
 
+    /** Declared projectile types. */
+    List<ProjectileDeclaration> projectiles();
+
+    /** Declared item data components. */
+    List<dev.voidmodloader.api.content.item.ItemComponentKey<?>> itemComponents();
+
     /** Features to attach to biomes. */
     List<FeatureDeclaration> features();
 
@@ -110,6 +116,20 @@ public interface NativeDeclarations {
             String ownerModId,
             ResourceId id,
             dev.voidmodloader.api.content.effect.EffectDefinition definition,
+            Runnable registered) {}
+
+    /**
+     * A declared projectile type.
+     *
+     * @param ownerModId declaring mod
+     * @param id entity type ID
+     * @param definition properties
+     * @param registered call after the game registered the type
+     */
+    record ProjectileDeclaration(
+            String ownerModId,
+            ResourceId id,
+            dev.voidmodloader.api.content.entity.ProjectileDefinition definition,
             Runnable registered) {}
 
     /**

@@ -1,0 +1,92 @@
+package dev.voidmodloader.runtime.nativeapi;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidmodloader.api.content.block.entity.BlockEntityDefinition;
+import dev.voidmodloader.api.content.block.entity.MenuLayout;
+import dev.voidmodloader.api.content.block.state.BlockProperty;
+import dev.voidmodloader.api.content.entity.NaturalSpawn;
+import dev.voidmodloader.api.content.entity.ProjectileDefinition;
+import dev.voidmodloader.api.content.item.ComponentType;
+import dev.voidmodloader.api.content.item.ItemComponentKey;
+import dev.voidmodloader.api.resource.ResourceId;
+import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.api.worldgen.BiomeSelector;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Validation of the definitions mods build before declaring content. */
+class ContentDefinitionsTest {
+
+    @Test
+    void choicePropertiesDefaultToTheirFirstValueAndRejectBadValues() {
+        BlockProperty.ChoiceProperty color = BlockProperty.choice("color", "red", "green");
+        assertEquals("red", color.defaultValue());
+        assertEquals("green", color.withDefault("green").defaultValue());
+        assertThrows(IllegalArgumentException.class, () -> BlockProperty.choice("color", "red"));
+        assertThrows(IllegalArgumentException.class, () -> BlockProperty.choice("color", "red", "red"));
+        assertThrows(IllegalArgumentException.class, () -> BlockProperty.choice("color", "red", "Green"));
+        assertThrows(IllegalArgumentException.class, () -> color.withDefault("blue"));
+    }
+
+    @Test
+    void menuLayoutsSizeTheInventoryAndExcludeChestRows() {
+        MenuLayout layout = MenuLayout.builder(176, 166)
+                .slot(56, 35)
+                .outputSlot(116, 35)
+                .grid(8, 8, 3, 1)
+                .progressBar(79, 34, MenuLayout.ProgressStyle.ARROW, "progress", "total")
+                .build();
+        assertEquals(5, layout.slots().size());
+        assertTrue(layout.slots().get(1).outputOnly());
+        assertEquals(84, layout.inventoryY(), "the inventory sits at the game's usual place");
+        BlockEntityDefinition entity =
+                BlockEntityDefinition.builder().menu(layout, "title").build();
+        assertEquals(5, entity.inventorySize());
+        assertEquals(
+                27, BlockEntityDefinition.builder().inventory(3, "t").build().inventorySize());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> MenuLayout.builder(176, 166).build());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> MenuLayout.builder(100, 166).slot(0, 0).build());
+    }
+
+    @Test
+    void spawnsAndProjectilesValidateTheirNumbers() {
+        BiomeSelector plains = BiomeSelector.ids(ResourceId.minecraft("plains"));
+        assertThrows(IllegalArgumentException.class, () -> new NaturalSpawn(plains, 0, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> new NaturalSpawn(plains, 1, 3, 2));
+        assertEquals(10, new NaturalSpawn(plains, 10, 1, 4).weight());
+        ResourceId item = ResourceId.of("demo", "pebble");
+        assertEquals(0.03, ProjectileDefinition.builder(item).build().gravity());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ProjectileDefinition.builder(item).damage(-1).build());
+    }
+
+    @Test
+    void projectilesAndItemComponentsAreDeclaredOncePerId() {
+        NativeRegistrations registrations = new NativeRegistrations(GameSide.CLIENT);
+        NativeRegistrations.ModRegistrars demo = registrations.forMod("demo");
+        demo.projectile(
+                "pebble",
+                ProjectileDefinition.builder(ResourceId.of("demo", "pebble")).build());
+        ItemComponentKey<Integer> charge = demo.itemComponent("charge", ComponentType.INTEGER);
+        assertEquals(ResourceId.of("demo", "charge"), charge.id());
+        assertEquals(List.of(charge), registrations.itemComponents());
+        assertEquals(1, registrations.projectiles().size());
+        assertThrows(IllegalArgumentException.class, () -> demo.itemComponent("charge", ComponentType.STRING));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> demo.projectile(
+                        "pebble",
+                        ProjectileDefinition.builder(ResourceId.of("demo", "pebble"))
+                                .build()));
+        registrations.close();
+        assertThrows(IllegalStateException.class, () -> demo.itemComponent("late", ComponentType.BOOLEAN));
+    }
+}

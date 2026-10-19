@@ -108,6 +108,15 @@ public interface WorldView {
     /** Changes a game rule for this world; server side only. */
     <T> void setGameRule(dev.voidmodloader.api.content.rule.GameRuleKey<T> rule, T value);
 
+    /** Light the block at {@code pos} emits, 0–15. */
+    int emittedLight(BlockPos pos);
+
+    /**
+     * Mobs that can spawn by themselves at {@code pos} in {@code category}, by the biome there; for
+     * checking natural spawn settings.
+     */
+    List<ResourceId> naturalSpawns(BlockPos pos, dev.voidmodloader.api.content.entity.MobCategory category);
+
     /** Another loaded dimension of the same server, such as a mod dimension from data; server side only. */
     Optional<WorldView> otherDimension(ResourceId dimension);
 }

@@ -249,7 +249,15 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "net/minecraft/client/multiplayer/ClientPacketListener",
                         "handleCustomPayload",
                         "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",
-                        new InvokeHookAtHead(CLIENT_HOOKS, "onClientPayload", HeadHookResult.CANCEL_IF_TRUE)));
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onClientPayload", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
+                        "vml:client_menu_screens",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/gui/screens/MenuScreens",
+                        "create",
+                        "(Lnet/minecraft/world/inventory/MenuType;Lnet/minecraft/client/Minecraft;I"
+                                + "Lnet/minecraft/network/chat/Component;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onCreateMenuScreen", HeadHookResult.CANCEL_IF_TRUE)));
     }
 
     private static TransformRuleDefinition rule(

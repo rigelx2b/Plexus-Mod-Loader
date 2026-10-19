@@ -22,6 +22,7 @@ import dev.voidmodloader.api.lifecycle.ModContext;
 import dev.voidmodloader.api.network.PayloadChannel;
 import dev.voidmodloader.api.network.PayloadCodec;
 import dev.voidmodloader.api.resource.ResourceId;
+import dev.voidmodloader.api.world.BlockPos;
 import dev.voidmodloader.api.world.InteractionResult;
 import dev.voidmodloader.api.world.StoredData;
 import dev.voidmodloader.api.worldgen.BiomeSelector;
@@ -94,8 +95,18 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                                         }))));
 
         greetings = mod.network().channel("greetings", PayloadCodec.string());
-        greetings.onServerReceive(
-                (message, sender) -> LOGGER.info("[{}] Server received '{}' from {}", MOD_ID, message, sender.name()));
+        greetings.onServerReceive((message, sender) -> {
+            LOGGER.info("[{}] Server received '{}' from {}", MOD_ID, message, sender.name());
+            if (message.equals("open grinder")) {
+                BlockPos at = sender.blockPos().offset(0, 2, 0);
+                sender.world().setBlock(at, AdvancedContent.GRINDER);
+                sender.world()
+                        .blockEntityAt(at)
+                        .flatMap(entity -> entity.inventory())
+                        .ifPresent(inventory -> inventory.set(0, ResourceId.minecraft("cobblestone"), 4));
+                LOGGER.info("[{}] Grinder menu opened: {}", MOD_ID, sender.openMenu(at));
+            }
+        });
 
         mod.events().register(PlayerEvents.JOINED, player -> {
             LOGGER.info("[{}] Player joined: {}", MOD_ID, player.name());
@@ -119,6 +130,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
 
         MachineContent.declare(mod.content());
         CreatureContent.declare(mod.content(), mod.events());
+        AdvancedContent.declare(mod.content());
         mod.worldgen()
                 .addFeature(
                         BiomeSelector.tag(ResourceId.minecraft("is_overworld")),
@@ -144,7 +156,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
-        LOGGER.info("[{}] Declared 3 blocks, 5 items, 1 mob, 1 effect, 2 game rules, 1 sound", MOD_ID);
+        LOGGER.info("[{}] Declared 5 blocks, 8 items, 1 mob, 1 projectile, 1 effect, 2 game rules, 1 sound", MOD_ID);
     }
 
     /** Using the glow block hands out a spark. */

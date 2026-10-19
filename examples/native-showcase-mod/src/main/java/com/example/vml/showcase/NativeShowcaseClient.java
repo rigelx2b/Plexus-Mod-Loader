@@ -37,6 +37,8 @@ public final class NativeShowcaseClient implements ClientModInitializer {
         });
         // The greeting opens a screen on the next tick, where a client view is available; the
         // screen closes itself after 40 ticks so automated runs continue.
+        // After that the client asks the server to open the grinder's laid-out menu, and closes it
+        // after another 40 ticks.
         AtomicReference<String> pendingGreeting = new AtomicReference<>();
         AtomicInteger screenTicks = new AtomicInteger(-1);
         mod.events().register(ClientEvents.TICK, view -> {
@@ -44,8 +46,19 @@ public final class NativeShowcaseClient implements ClientModInitializer {
             if (greeting != null) {
                 view.openScreen(new ShowcaseScreen(greeting));
                 screenTicks.set(0);
-            } else if (screenTicks.get() >= 0 && screenTicks.incrementAndGet() == 40) {
-                view.closeScreen();
+            } else if (screenTicks.get() >= 0) {
+                int ticks = screenTicks.incrementAndGet();
+                if (ticks == 40) {
+                    view.closeScreen();
+                    NativeShowcaseMod.greetings.sendToServer("open grinder");
+                } else if (ticks == 80) {
+                    NativeShowcaseMod.LOGGER.info(
+                            "[{}] Closing the grinder menu (screen open: {})",
+                            NativeShowcaseMod.MOD_ID,
+                            view.isScreenOpen());
+                    view.closeScreen();
+                    screenTicks.set(-1);
+                }
             }
         });
         NativeShowcaseMod.greetings.onClientReceive(message -> {

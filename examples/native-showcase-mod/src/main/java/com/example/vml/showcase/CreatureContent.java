@@ -13,6 +13,7 @@ import dev.voidmodloader.api.event.EventRegistry;
 import dev.voidmodloader.api.event.entity.EntityEvents;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.InteractionResult;
+import dev.voidmodloader.api.worldgen.BiomeSelector;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -42,6 +43,7 @@ final class CreatureContent {
                         .panicWhenHurt()
                         .temptedBy(NativeShowcaseMod.SPARK)
                         .spawnEgg(CreativeTab.SPAWN_EGGS)
+                        .spawnsNaturally(BiomeSelector.ids(ResourceId.minecraft("plains")), 5, 1, 2)
                         .behavior(new GolemBehavior())
                         .build());
         content.effect(

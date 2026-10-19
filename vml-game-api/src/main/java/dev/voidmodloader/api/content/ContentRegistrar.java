@@ -6,6 +6,9 @@ import dev.voidmodloader.api.content.effect.EffectDefinition;
 import dev.voidmodloader.api.content.effect.EffectHandle;
 import dev.voidmodloader.api.content.entity.EntityDefinition;
 import dev.voidmodloader.api.content.entity.EntityHandle;
+import dev.voidmodloader.api.content.entity.ProjectileDefinition;
+import dev.voidmodloader.api.content.item.ComponentType;
+import dev.voidmodloader.api.content.item.ItemComponentKey;
 import dev.voidmodloader.api.content.item.ItemDefinition;
 import dev.voidmodloader.api.content.item.ItemHandle;
 import dev.voidmodloader.api.content.rule.GameRuleCategory;
@@ -48,8 +51,8 @@ public interface ContentRegistrar {
 
     /**
      * Declares a mob type; with {@code spawnEgg} also an item {@code <path>_spawn_egg}. Mobs are
-     * spawned by eggs, commands ({@code /summon}), and {@code WorldView.spawnEntity}; natural spawning
-     * is not configured.
+     * spawned by eggs, commands ({@code /summon}), {@code WorldView.spawnEntity}, and naturally where
+     * the definition says.
      */
     EntityHandle entity(String path, EntityDefinition definition);
 
@@ -64,4 +67,14 @@ public interface ContentRegistrar {
 
     /** Declares a sound event. */
     SoundHandle sound(String path);
+
+    /** Declares a thrown projectile type. */
+    EntityHandle projectile(String path, ProjectileDefinition definition);
+
+    /**
+     * Declares a data component that item stacks can carry.
+     *
+     * @throws IllegalArgumentException for an invalid or used path ({@code VML-CONTENT-001})
+     */
+    <T> ItemComponentKey<T> itemComponent(String path, ComponentType<T> type);
 }

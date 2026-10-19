@@ -13,5 +13,10 @@
   "subtitles.native_showcase.chime": "차임",
   "gamerule.native_showcase.golems_greet_players": "골렘이 플레이어를 맞이함",
   "gamerule.native_showcase.spark_multiplier": "불꽃 배수",
-  "death.attack.native_showcase.zap": "%s이(가) 감전되었습니다"
+  "death.attack.native_showcase.zap": "%s이(가) 감전되었습니다",
+  "block.native_showcase.lamp": "쇼케이스 램프",
+  "block.native_showcase.grinder": "분쇄기",
+  "container.native_showcase.grinder": "분쇄기",
+  "item.native_showcase.spark_wand": "불꽃 지팡이",
+  "entity.native_showcase.spark_bolt": "불꽃 탄환"
 }

@@ -9,6 +9,7 @@ import dev.voidmodloader.api.event.player.PlayerEvents;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.game.layer.v26_2.commands.CommandInstaller;
 import dev.voidmodloader.game.layer.v26_2.content.ContentInstaller;
+import dev.voidmodloader.game.layer.v26_2.content.ItemComponents;
 import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.layer.v26_2.gametest.GameTests;
 import dev.voidmodloader.game.version.layer.GameLayerContext;
@@ -69,6 +70,7 @@ public final class GameHooks {
     /** Head of {@code BuiltInRegistries.freeze()}: the last moment content can be registered. */
     public static void beforeRegistriesFreeze() {
         LayerState.context().ifPresent(context -> {
+            ItemComponents.install(context.declarations().itemComponents());
             ContentInstaller.install(context.declarations());
             EntityInstaller.install(context.declarations());
             GameTests.install(context.declarations().gameTests());
@@ -219,9 +221,11 @@ public final class GameHooks {
 
     /** Head of {@code MinecraftServer.createLevels()}: attaches mod features to biomes. */
     public static void onCreateLevels(MinecraftServer server) {
-        LayerState.context()
-                .ifPresent(context -> WorldgenModifier.apply(
-                        server.registryAccess(), context.declarations().features()));
+        LayerState.context().ifPresent(context -> {
+            WorldgenModifier.apply(
+                    server.registryAccess(), context.declarations().features());
+            WorldgenModifier.applySpawns(server.registryAccess(), EntityInstaller.naturalSpawns());
+        });
     }
 
     /**

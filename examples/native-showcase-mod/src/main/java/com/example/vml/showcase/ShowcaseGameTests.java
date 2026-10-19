@@ -6,11 +6,13 @@ import dev.voidmodloader.api.entity.EntityView;
 import dev.voidmodloader.api.entity.LivingEntityView;
 import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.inventory.InventoryView;
+import dev.voidmodloader.api.inventory.ItemStackRef;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.BlockPos;
 import dev.voidmodloader.api.world.Direction;
 import dev.voidmodloader.api.world.StoredData;
 import dev.voidmodloader.api.world.WorldView;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -255,6 +257,98 @@ final class ShowcaseGameTests {
                     moved.world().dimension().equals(nether),
                     "golem moved to " + moved.world().dimension());
             moved.remove();
+            test.succeed();
+        });
+        tests.register("choice_property_and_light", test -> {
+            test.setBlock(ABOVE_ORIGIN, AdvancedContent.LAMP);
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            WorldView world = test.world();
+            test.assertTrue(world.stateAt(at).get(AdvancedContent.COLOR).equals("red"), "default colour is red");
+            test.assertTrue(world.emittedLight(at) == 0, "an unlit lamp emits no light");
+            world.setProperty(at, AdvancedContent.COLOR, "blue");
+            world.setProperty(at, AdvancedContent.LIT, true);
+            test.assertTrue(world.stateAt(at).get(AdvancedContent.COLOR).equals("blue"), "colour changed to blue");
+            test.assertTrue(world.emittedLight(at) == 15, "a lit lamp emits 15, found " + world.emittedLight(at));
+            boolean rejected = false;
+            try {
+                world.setProperty(at, AdvancedContent.COLOR, "purple");
+            } catch (IllegalArgumentException expected) {
+                rejected = true;
+            }
+            test.assertTrue(rejected, "unknown colours are rejected");
+            test.succeed();
+        });
+        tests.register("choice_property_reads_game_blocks", test -> {
+            test.setBlock(ABOVE_ORIGIN, ResourceId.minecraft("oak_stairs"));
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            BlockProperty.ChoiceProperty half = BlockProperty.choice("half", "top", "bottom");
+            test.assertTrue(test.world().stateAt(at).get(half).equals("bottom"), "stairs default to the bottom half");
+            test.world().setProperty(at, half, "top");
+            test.assertTrue(test.world().stateAt(at).get(half).equals("top"), "stairs moved to the top half");
+            test.succeed();
+        });
+        tests.register("menu_layout_grinder", 80, test -> {
+            test.setBlock(ABOVE_ORIGIN, AdvancedContent.GRINDER);
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            InventoryView inventory = test.world()
+                    .blockEntityAt(at)
+                    .flatMap(entity -> entity.inventory())
+                    .orElseThrow();
+            test.assertTrue(inventory.size() == 2, "the grinder has 2 slots, found " + inventory.size());
+            inventory.set(0, ResourceId.minecraft("cobblestone"), 2);
+            PlayerView player = test.createMockPlayer();
+            test.assertTrue(player.openMenu(at), "the grinder has a menu");
+            test.runAfter(AdvancedContent.GRIND_TICKS + 5, () -> {
+                test.assertTrue(
+                        inventory.get(1).item().equals(ResourceId.minecraft("gravel"))
+                                && inventory.get(1).count() == 1,
+                        "one gravel after one grind, found " + inventory.get(1));
+                test.assertTrue(inventory.get(0).count() == 1, "one cobblestone left");
+                test.succeed();
+            });
+        });
+        tests.register("item_component_roundtrip", test -> {
+            PlayerView player = test.createMockPlayer();
+            player.give(AdvancedContent.SPARK_WAND, 1);
+            ItemStackRef wand = player.mainHandStack();
+            test.assertTrue(
+                    wand.item().equals(AdvancedContent.SPARK_WAND), "the wand is in the main hand: " + wand.item());
+            test.assertTrue(wand.get(AdvancedContent.charge).isEmpty(), "a new wand has no charge");
+            wand.set(AdvancedContent.charge, 3);
+            wand.setCustomName("Sparky");
+            ItemStackRef again = player.inventory().stackAt(0);
+            test.assertTrue(again.get(AdvancedContent.charge).orElse(0) == 3, "charge reads back as 3");
+            test.assertTrue(again.customName().orElse("").equals("Sparky"), "custom name reads back");
+            again.remove(AdvancedContent.charge);
+            test.assertTrue(wand.get(AdvancedContent.charge).isEmpty(), "charge removed");
+            test.succeed();
+        });
+        tests.register("projectile_hits_entity", 60, test -> {
+            BlockPos shooterAt = test.absolute(BlockPos.of(1, 1, 0));
+            BlockPos targetAt = test.absolute(BlockPos.of(1, 1, 3));
+            LivingEntityView target = (LivingEntityView) test.world()
+                    .spawnEntity(CreatureContent.GOLEM, targetAt.x() + 0.5, targetAt.y(), targetAt.z() + 0.5);
+            LivingEntityView shooter = (LivingEntityView) test.world()
+                    .spawnEntity(CreatureContent.GOLEM, shooterAt.x() + 0.5, shooterAt.y(), shooterAt.z() + 0.5);
+            int before = AdvancedContent.BOLT_HITS.get();
+            EntityView bolt = shooter.launchProjectile(AdvancedContent.SPARK_BOLT, 1.0f, 0.0f);
+            test.assertTrue(bolt.type().equals(AdvancedContent.SPARK_BOLT), "launched " + bolt.type());
+            test.runAfter(20, () -> {
+                test.assertTrue(AdvancedContent.BOLT_HITS.get() > before, "the bolt hit something");
+                test.assertTrue(target.hasEffect(ResourceId.minecraft("glowing")), "the target glows");
+                test.assertTrue(!bolt.isAlive(), "the bolt is gone after the hit");
+                target.remove();
+                shooter.remove();
+                test.succeed();
+            });
+        });
+        tests.register("natural_spawns_in_plains", test -> {
+            List<ResourceId> creatures = test.world()
+                    .naturalSpawns(
+                            test.absolute(ABOVE_ORIGIN), dev.voidmodloader.api.content.entity.MobCategory.CREATURE);
+            test.assertTrue(creatures.contains(CreatureContent.GOLEM), "plains creatures: " + creatures);
+            test.assertTrue(
+                    creatures.contains(ResourceId.minecraft("cow")), "the game's own spawns stay: " + creatures);
             test.succeed();
         });
         tests.register("delayed_assertion", 20, test -> {

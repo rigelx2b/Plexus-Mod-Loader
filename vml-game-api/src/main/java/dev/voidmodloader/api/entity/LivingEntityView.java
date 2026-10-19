@@ -47,4 +47,16 @@ public interface LivingEntityView extends EntityView {
 
     /** Whether the entity has the effect. */
     boolean hasEffect(ResourceId effect);
+
+    /**
+     * Launches a projectile, such as a mod projectile or {@code minecraft:snowball}, from the eyes in
+     * the look direction.
+     *
+     * @param speed blocks per tick (snowball 1.5)
+     * @param inaccuracy random spread (players 1.0, 0 for none)
+     * @return the launched projectile
+     * @throws IllegalArgumentException when {@code type} is not a projectile
+     * @throws IllegalStateException on the client side
+     */
+    EntityView launchProjectile(ResourceId type, float speed, float inaccuracy);
 }

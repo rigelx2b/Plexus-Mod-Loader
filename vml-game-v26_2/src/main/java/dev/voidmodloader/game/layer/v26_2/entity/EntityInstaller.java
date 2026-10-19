@@ -5,6 +5,8 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.serialization.Codec;
 import dev.voidmodloader.api.content.effect.EffectDefinition;
 import dev.voidmodloader.api.content.entity.EntityDefinition;
+import dev.voidmodloader.api.content.entity.NaturalSpawn;
+import dev.voidmodloader.api.content.entity.ProjectileDefinition;
 import dev.voidmodloader.api.content.rule.GameRuleKey;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.game.layer.v26_2.Views;
@@ -12,30 +14,44 @@ import dev.voidmodloader.game.layer.v26_2.content.ContentInstaller;
 import dev.voidmodloader.game.version.layer.NativeDeclarations;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.EffectDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.EntityDeclaration;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.ProjectileDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.SoundDeclaration;
+import java.lang.reflect.Method;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.SpawnPlacementType;
+import net.minecraft.world.entity.SpawnPlacementTypes;
+import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRuleCategory;
 import net.minecraft.world.level.gamerules.GameRuleType;
 import net.minecraft.world.level.gamerules.GameRuleTypeVisitor;
+import net.minecraft.world.level.levelgen.Heightmap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,12 +65,20 @@ public final class EntityInstaller {
 
     private static final Map<EntityType<?>, ResourceId> TEXTURES = new ConcurrentHashMap<>();
     private static final Map<ResourceId, GameRule<?>> RULES = new ConcurrentHashMap<>();
+    private static final Map<EntityType<?>, ProjectileDefinition> PROJECTILES = new ConcurrentHashMap<>();
+    private static final List<SpawnEntry> NATURAL_SPAWNS = new CopyOnWriteArrayList<>();
+
+    /** A mob that spawns naturally. */
+    public record SpawnEntry(EntityType<?> type, MobCategory category, NaturalSpawn spawn) {}
 
     private EntityInstaller() {}
 
     public static void install(NativeDeclarations declarations) {
         for (EntityDeclaration declaration : declarations.entities()) {
             registerEntity(declaration);
+        }
+        for (ProjectileDeclaration declaration : declarations.projectiles()) {
+            registerProjectile(declaration);
         }
         for (EffectDeclaration declaration : declarations.effects()) {
             EffectDefinition definition = declaration.definition();
@@ -75,6 +99,7 @@ public final class EntityInstaller {
             declaration.registered().run();
         }
         int total = declarations.entities().size()
+                + declarations.projectiles().size()
                 + declarations.effects().size()
                 + declarations.gameRules().size()
                 + declarations.sounds().size();
@@ -98,6 +123,12 @@ public final class EntityInstaller {
                 .build(key);
         Registry.register(BuiltInRegistries.ENTITY_TYPE, key, type);
         DEFINITIONS.put(type, definition);
+        if (!definition.naturalSpawns().isEmpty()) {
+            registerSpawnPlacement(type, definition.category());
+            for (NaturalSpawn spawn : definition.naturalSpawns()) {
+                NATURAL_SPAWNS.add(new SpawnEntry(type, category(definition), spawn));
+            }
+        }
         TEXTURES.put(type, definition.texture());
         declaration.registered().run();
         definition.spawnEggTab().ifPresent(tab -> {
@@ -108,6 +139,74 @@ public final class EntityInstaller {
             Registry.register(BuiltInRegistries.ITEM, eggKey, egg);
             ContentInstaller.listInCreativeTab(tab, egg);
         });
+    }
+
+    private static void registerProjectile(ProjectileDeclaration declaration) {
+        ProjectileDefinition definition = declaration.definition();
+        ResourceKey<EntityType<?>> key = ResourceKey.create(Registries.ENTITY_TYPE, Views.id(declaration.id()));
+        EntityType<VmlProjectile> type = EntityType.Builder.<VmlProjectile>of(VmlProjectile::new, MobCategory.MISC)
+                .noLootTable()
+                .sized(definition.size(), definition.size())
+                .clientTrackingRange(4)
+                .updateInterval(10)
+                .build(key);
+        Registry.register(BuiltInRegistries.ENTITY_TYPE, key, type);
+        PROJECTILES.put(type, definition);
+        declaration.registered().run();
+    }
+
+    /** The definition of a mod projectile type. */
+    static ProjectileDefinition projectile(EntityType<?> type) {
+        ProjectileDefinition definition = PROJECTILES.get(type);
+        if (definition == null) {
+            throw new IllegalStateException("Not a VML projectile type: " + type);
+        }
+        return definition;
+    }
+
+    /** Mod projectile types, for the client renderers. */
+    public static Set<EntityType<?>> projectileTypes() {
+        return Set.copyOf(PROJECTILES.keySet());
+    }
+
+    /** Mobs that spawn naturally, for the biome spawn lists. */
+    public static List<SpawnEntry> naturalSpawns() {
+        return List.copyOf(NATURAL_SPAWNS);
+    }
+
+    /**
+     * Tells the game where a naturally spawning mod mob may appear, like the game's mobs of the same
+     * category. The game keeps the registration method private.
+     */
+    private static void registerSpawnPlacement(
+            EntityType<VmlMob> type, dev.voidmodloader.api.content.entity.MobCategory category) {
+        SpawnPlacementType placement = category == dev.voidmodloader.api.content.entity.MobCategory.WATER_CREATURE
+                ? SpawnPlacementTypes.IN_WATER
+                : SpawnPlacementTypes.ON_GROUND;
+        SpawnPlacements.SpawnPredicate<VmlMob> predicate = switch (category) {
+            case CREATURE ->
+                (entityType, level, reason, pos, random) -> level.getBlockState(pos.below())
+                                .is(BlockTags.ANIMALS_SPAWNABLE_ON)
+                        && (EntitySpawnReason.ignoresLightRequirements(reason) || level.getRawBrightness(pos, 0) > 8);
+            case MONSTER -> Monster::checkMonsterSpawnRules;
+            case AMBIENT -> Mob::checkMobSpawnRules;
+            case WATER_CREATURE ->
+                (entityType, level, reason, pos, random) ->
+                        level.getFluidState(pos.below()).is(FluidTags.WATER)
+                                && level.getBlockState(pos.above()).is(Blocks.WATER);
+        };
+        try {
+            Method register = SpawnPlacements.class.getDeclaredMethod(
+                    "register",
+                    EntityType.class,
+                    SpawnPlacementType.class,
+                    Heightmap.Types.class,
+                    SpawnPlacements.SpawnPredicate.class);
+            register.setAccessible(true);
+            register.invoke(null, type, placement, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, predicate);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("VML-CONTENT-005 cannot register where " + type + " spawns", e);
+        }
     }
 
     /** Head hook of {@code DefaultAttributes.getSupplier}: mod mobs' attributes, else null. */
@@ -195,7 +294,12 @@ public final class EntityInstaller {
     }
 
     private static MobCategory category(EntityDefinition definition) {
-        return switch (definition.category()) {
+        return category(definition.category());
+    }
+
+    /** The game's mob category for the API's. */
+    public static MobCategory category(dev.voidmodloader.api.content.entity.MobCategory category) {
+        return switch (category) {
             case CREATURE -> MobCategory.CREATURE;
             case MONSTER -> MobCategory.MONSTER;
             case AMBIENT -> MobCategory.AMBIENT;

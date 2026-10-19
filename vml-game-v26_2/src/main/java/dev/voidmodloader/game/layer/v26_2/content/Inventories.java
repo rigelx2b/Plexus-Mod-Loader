@@ -1,10 +1,10 @@
 package dev.voidmodloader.game.layer.v26_2.content;
 
 import dev.voidmodloader.api.inventory.InventoryView;
+import dev.voidmodloader.api.inventory.ItemStackRef;
 import dev.voidmodloader.api.inventory.ItemStackView;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.game.layer.v26_2.Views;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -19,9 +19,7 @@ public final class Inventories {
     }
 
     static ItemStackView stack(ItemStack stack) {
-        return stack.isEmpty()
-                ? ItemStackView.EMPTY
-                : new ItemStackView(Views.id(BuiltInRegistries.ITEM.getKey(stack.getItem())), stack.getCount());
+        return ItemComponents.snapshot(stack);
     }
 
     private record ContainerView(Container container) implements InventoryView {
@@ -92,6 +90,12 @@ public final class Inventories {
                 }
             }
             return total;
+        }
+
+        @Override
+        public ItemStackRef stackAt(int slot) {
+            checkSlot(slot);
+            return ItemComponents.ref(container.getItem(slot), container::setChanged);
         }
 
         @Override

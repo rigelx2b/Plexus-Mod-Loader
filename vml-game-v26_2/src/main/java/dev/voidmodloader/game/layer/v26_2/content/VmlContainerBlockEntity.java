@@ -2,6 +2,7 @@ package dev.voidmodloader.game.layer.v26_2.content;
 
 import dev.voidmodloader.api.content.block.entity.BlockEntityDefinition;
 import dev.voidmodloader.api.content.block.entity.BlockEntityView;
+import dev.voidmodloader.api.content.block.entity.MenuLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
@@ -35,7 +36,7 @@ final class VmlContainerBlockEntity extends BaseContainerBlockEntity implements 
         super(type, pos, state);
         this.definition = definition;
         this.data = new BlockEntityData(this, definition);
-        this.items = NonNullList.withSize(definition.inventoryRows() * 9, ItemStack.EMPTY);
+        this.items = NonNullList.withSize(definition.inventorySize(), ItemStack.EMPTY);
     }
 
     @Override
@@ -60,6 +61,16 @@ final class VmlContainerBlockEntity extends BaseContainerBlockEntity implements 
 
     @Override
     protected AbstractContainerMenu createMenu(int id, Inventory inventory) {
+        if (definition.menu().isPresent() && getBlockState().getBlock() instanceof VmlEntityBlock block) {
+            MenuLayout layout = definition.menu().get();
+            return new VmlMenu(
+                    block.menuType(),
+                    id,
+                    inventory,
+                    this,
+                    VmlMenu.values(layout, () -> data.view().data()),
+                    layout);
+        }
         int rows = definition.inventoryRows();
         return new ChestMenu(VmlEntityBlockMenus.type(rows), id, inventory, this, rows);
     }

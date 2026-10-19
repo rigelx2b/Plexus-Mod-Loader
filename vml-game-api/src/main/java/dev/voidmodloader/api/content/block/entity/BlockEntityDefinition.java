@@ -16,10 +16,16 @@ import java.util.Optional;
  * @param ticker server-side code run every tick, or empty
  * @param syncToClients whether data changes reach clients (for rendering or client logic); the
  *     inventory is synchronised through the menu either way
+ * @param menu a menu with its own slot layout, or empty; when present the inventory has one slot
+ *     per layout slot and {@code inventoryRows} is 0
  */
 @ApiStability(StabilityLevel.PREVIEW)
 public record BlockEntityDefinition(
-        int inventoryRows, String menuTitle, Optional<BlockEntityTicker> ticker, boolean syncToClients) {
+        int inventoryRows,
+        String menuTitle,
+        Optional<BlockEntityTicker> ticker,
+        boolean syncToClients,
+        Optional<MenuLayout> menu) {
 
     public BlockEntityDefinition {
         if (inventoryRows < 0 || inventoryRows > 6) {
@@ -27,6 +33,15 @@ public record BlockEntityDefinition(
         }
         Objects.requireNonNull(menuTitle, "menuTitle");
         Objects.requireNonNull(ticker, "ticker");
+        Objects.requireNonNull(menu, "menu");
+        if (menu.isPresent() && inventoryRows != 0) {
+            throw new IllegalArgumentException("Use either chest rows or a menu layout, not both");
+        }
+    }
+
+    /** Number of inventory slots: from the layout, or rows × 9. */
+    public int inventorySize() {
+        return menu.map(layout -> layout.slots().size()).orElse(inventoryRows * 9);
     }
 
     /** A builder for a block entity with data only. */
@@ -41,12 +56,21 @@ public record BlockEntityDefinition(
         private String menuTitle = "container.chest";
         private Optional<BlockEntityTicker> ticker = Optional.empty();
         private boolean syncToClients;
+        private Optional<MenuLayout> menu = Optional.empty();
 
         private Builder() {}
 
         /** Adds an inventory of {@code rows} × 9 slots with a menu titled {@code title}. */
         public Builder inventory(int rows, String title) {
             this.inventoryRows = rows;
+            this.menuTitle = title;
+            return this;
+        }
+
+        /** Adds an inventory with one slot per layout slot, shown in a menu with that layout. */
+        public Builder menu(MenuLayout layout, String title) {
+            this.menu = Optional.of(layout);
+            this.inventoryRows = 0;
             this.menuTitle = title;
             return this;
         }
@@ -65,7 +89,7 @@ public record BlockEntityDefinition(
 
         /** Creates the definition. */
         public BlockEntityDefinition build() {
-            return new BlockEntityDefinition(inventoryRows, menuTitle, ticker, syncToClients);
+            return new BlockEntityDefinition(inventoryRows, menuTitle, ticker, syncToClients, menu);
         }
     }
 }

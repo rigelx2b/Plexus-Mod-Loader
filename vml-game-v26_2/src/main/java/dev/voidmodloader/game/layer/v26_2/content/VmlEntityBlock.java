@@ -6,11 +6,9 @@ import dev.voidmodloader.api.content.block.entity.BlockEntityDefinition;
 import dev.voidmodloader.api.content.block.entity.BlockEntityTicker;
 import dev.voidmodloader.game.layer.v26_2.Views;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -22,6 +20,7 @@ import net.minecraft.world.phys.BlockHitResult;
 final class VmlEntityBlock extends VmlBlock implements EntityBlock {
 
     private BlockEntityType<? extends BlockEntity> type;
+    private MenuType<?> menuType;
 
     VmlEntityBlock(Properties properties, BlockDefinition definition) {
         super(properties, definition);
@@ -31,13 +30,21 @@ final class VmlEntityBlock extends VmlBlock implements EntityBlock {
         this.type = type;
     }
 
+    void setMenuType(MenuType<?> menuType) {
+        this.menuType = menuType;
+    }
+
+    MenuType<?> menuType() {
+        return menuType;
+    }
+
     BlockEntityDefinition entityDefinition() {
         return definition().blockEntity().orElseThrow();
     }
 
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return entityDefinition().inventoryRows() > 0
+        return entityDefinition().inventorySize() > 0
                 ? new VmlContainerBlockEntity(type, pos, state, entityDefinition())
                 : new VmlBlockEntity(type, pos, state, entityDefinition());
     }
@@ -63,15 +70,11 @@ final class VmlEntityBlock extends VmlBlock implements EntityBlock {
         if (result != dev.voidmodloader.api.world.InteractionResult.PASS) {
             return Interactions.toGame(result, () -> InteractionResult.PASS);
         }
-        int rows = entityDefinition().inventoryRows();
-        if (rows == 0) {
+        if (entityDefinition().inventorySize() == 0) {
             return super.useWithoutItem(state, level, pos, player, hit);
         }
         if (!level.isClientSide() && level.getBlockEntity(pos) instanceof VmlContainerBlockEntity container) {
-            player.openMenu(new SimpleMenuProvider(
-                    (id, inventory, opener) ->
-                            new ChestMenu(VmlEntityBlockMenus.type(rows), id, inventory, container, rows),
-                    Component.translatable(entityDefinition().menuTitle())));
+            player.openMenu(container);
         }
         return InteractionResult.SUCCESS;
     }

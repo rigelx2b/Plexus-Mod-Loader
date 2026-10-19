@@ -2,6 +2,7 @@ package dev.voidmodloader.game.layer.v26_2.content;
 
 import dev.voidmodloader.api.content.CreativeTab;
 import dev.voidmodloader.api.content.block.BlockDefinition;
+import dev.voidmodloader.api.content.block.state.BlockStateView;
 import dev.voidmodloader.api.content.item.ItemDefinition;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.game.layer.v26_2.Views;
@@ -17,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.ToIntFunction;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -33,6 +35,7 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,8 +59,19 @@ public final class ContentInstaller {
                     ? new VmlEntityBlock(properties, definition)
                     : new VmlBlock(properties, definition);
             Registry.register(BuiltInRegistries.BLOCK, key, block);
+            // The game numbers block states and fills their caches once, in Blocks' static
+            // initialiser; later blocks must do the same or their states cannot be sent to clients.
+            for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+                Block.BLOCK_STATE_REGISTRY.add(state);
+                state.initCache();
+            }
             if (block instanceof VmlEntityBlock entityBlock) {
                 registerBlockEntityType(declaration.id(), entityBlock);
+                definition
+                        .blockEntity()
+                        .flatMap(entity -> entity.menu())
+                        .ifPresent(layout ->
+                                entityBlock.setMenuType(VmlMenus.register(Views.id(declaration.id()), layout)));
             }
             blocks.put(declaration.id(), block);
             declaration.registered().run();
@@ -138,7 +152,10 @@ public final class ContentInstaller {
         if (definition.requiresCorrectTool()) {
             properties.requiresCorrectToolForDrops();
         }
-        if (definition.lightLevel() > 0) {
+        if (definition.lightByState().isPresent()) {
+            ToIntFunction<BlockStateView> light = definition.lightByState().get();
+            properties.lightLevel(state -> Math.max(0, Math.min(15, light.applyAsInt(BlockStates.view(state)))));
+        } else if (definition.lightLevel() > 0) {
             int light = definition.lightLevel();
             properties.lightLevel(state -> light);
         }

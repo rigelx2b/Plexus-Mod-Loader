@@ -7,11 +7,15 @@ import dev.voidmodloader.api.content.rule.GameRuleKey;
 import dev.voidmodloader.api.entity.EntityView;
 import dev.voidmodloader.api.entity.LivingEntityView;
 import dev.voidmodloader.api.entity.PlayerView;
+import dev.voidmodloader.api.inventory.InventoryView;
+import dev.voidmodloader.api.inventory.ItemStackRef;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.BlockPos;
 import dev.voidmodloader.api.world.StoredData;
 import dev.voidmodloader.api.world.WorldView;
 import dev.voidmodloader.game.layer.v26_2.content.BlockStates;
+import dev.voidmodloader.game.layer.v26_2.content.Inventories;
+import dev.voidmodloader.game.layer.v26_2.content.ItemComponents;
 import dev.voidmodloader.game.layer.v26_2.content.ModBlockEntity;
 import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import java.util.List;
@@ -25,8 +29,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.MenuProvider;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffect;
@@ -37,6 +43,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -263,6 +271,25 @@ public final class Views {
         public <T> void setGameRule(GameRuleKey<T> rule, T value) {
             EntityInstaller.set(serverLevel(level), rule, value);
         }
+
+        @Override
+        public int emittedLight(BlockPos pos) {
+            return level.getBlockState(pos(pos)).getLightEmission();
+        }
+
+        @Override
+        public List<ResourceId> naturalSpawns(BlockPos pos, dev.voidmodloader.api.content.entity.MobCategory category) {
+            return level
+                    .getBiome(pos(pos))
+                    .value()
+                    .getMobSettings()
+                    .getMobs(EntityInstaller.category(category))
+                    .unwrap()
+                    .stream()
+                    .map(weighted -> id(BuiltInRegistries.ENTITY_TYPE.getKey(
+                            weighted.value().type())))
+                    .toList();
+        }
     }
 
     private static class GenericEntityView implements EntityView {
@@ -409,6 +436,24 @@ public final class Views {
         public boolean hasEffect(ResourceId effect) {
             return living.hasEffect(effect(effect));
         }
+
+        @Override
+        public EntityView launchProjectile(ResourceId type, float speed, float inaccuracy) {
+            ServerLevel server = serverLevel(living.level());
+            Identifier identifier = id(type);
+            if (!BuiltInRegistries.ENTITY_TYPE.containsKey(identifier)) {
+                throw new IllegalArgumentException("No entity type " + type + " is registered");
+            }
+            if (!(BuiltInRegistries.ENTITY_TYPE.getValue(identifier).create(server, EntitySpawnReason.TRIGGERED)
+                    instanceof Projectile projectile)) {
+                throw new IllegalArgumentException(type + " is not a projectile");
+            }
+            projectile.setOwner(living);
+            projectile.setPos(living.getX(), living.getEyeY() - 0.1, living.getZ());
+            projectile.shootFromRotation(living, living.getXRot(), living.getYRot(), 0.0f, speed, inaccuracy);
+            server.addFreshEntity(projectile);
+            return entity(projectile);
+        }
     }
 
     private static final class PlayerEntityView extends LivingView implements PlayerView {
@@ -461,6 +506,38 @@ public final class Views {
         @Override
         public ResourceId mainHandItem() {
             return id(BuiltInRegistries.ITEM.getKey(player.getMainHandItem().getItem()));
+        }
+
+        @Override
+        public ItemStackRef mainHandStack() {
+            return ItemComponents.ref(
+                    player.getMainHandItem(), () -> player.getInventory().setChanged());
+        }
+
+        @Override
+        public InventoryView inventory() {
+            return Inventories.view(player.getInventory());
+        }
+
+        @Override
+        public boolean openMenu(BlockPos pos) {
+            if (player.level().isClientSide()) {
+                throw new IllegalStateException("Menus are opened on the server");
+            }
+            if (!(player.level().getBlockEntity(pos(pos)) instanceof MenuProvider provider)) {
+                return false;
+            }
+            if (player instanceof ServerPlayer serverPlayer) {
+                serverPlayer.openMenu(provider);
+            } else {
+                // Game test mock players have no connection; give them the menu directly.
+                AbstractContainerMenu menu = provider.createMenu(0, player.getInventory(), player);
+                if (menu == null) {
+                    return false;
+                }
+                player.containerMenu = menu;
+            }
+            return true;
         }
     }
 }

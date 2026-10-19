@@ -4,9 +4,11 @@ import dev.voidmodloader.api.content.block.state.BlockProperty;
 import dev.voidmodloader.api.content.block.state.BlockStateView;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.game.layer.v26_2.Views;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
@@ -29,21 +31,36 @@ public final class BlockStates {
                         direction.name(),
                         Direction.class,
                         direction.values().stream().map(BlockStates::toGame).toList());
+            case BlockProperty.ChoiceProperty choice -> new ChoiceGameProperty(choice.name(), choice.values());
         };
     }
 
-    /** The game property of {@code state} matching {@code property} by name and value type, or null. */
+    /**
+     * The game property of {@code state} matching {@code property} by name and value type, or null.
+     * Looks at the state itself, so it also works while the block is still being created.
+     */
     static Property<?> gameProperty(BlockState state, BlockProperty<?> property) {
-        Property<?> game = state.getBlock().getStateDefinition().getProperty(property.name());
+        Property<?> game = null;
+        for (Property<?> candidate : state.getProperties()) {
+            if (candidate.getName().equals(property.name())) {
+                game = candidate;
+                break;
+            }
+        }
         if (game == null) {
             return null;
         }
-        Class<?> expected = switch (property) {
-            case BlockProperty.BooleanProperty ignored -> Boolean.class;
-            case BlockProperty.IntegerProperty ignored -> Integer.class;
-            case BlockProperty.DirectionProperty ignored -> Direction.class;
+        boolean matches = switch (property) {
+            case BlockProperty.BooleanProperty ignored -> game.getValueClass() == Boolean.class;
+            case BlockProperty.IntegerProperty ignored -> game.getValueClass() == Integer.class;
+            case BlockProperty.DirectionProperty ignored -> game.getValueClass() == Direction.class;
+            case BlockProperty.ChoiceProperty ignored ->
+                game instanceof ChoiceGameProperty
+                        || (game.getValueClass().isEnum()
+                                && StringRepresentable.class.isAssignableFrom(game.getValueClass())
+                                && game.getValueClass() != Direction.class);
         };
-        return game.getValueClass() == expected ? game : null;
+        return matches ? game : null;
     }
 
     /** {@code state} with {@code property} set to {@code value}; validates both. */
@@ -53,12 +70,14 @@ public final class BlockStates {
         if (game == null) {
             throw new IllegalArgumentException(Views.blockId(state.getBlock()) + " has no property " + property.name());
         }
-        Comparable gameValue = (Comparable) toGameValue(value);
-        if (!game.getPossibleValues().contains(gameValue)) {
-            throw new IllegalArgumentException(
-                    value + " is not allowed for " + property.name() + "; allowed: " + game.getPossibleValues());
+        Optional<Comparable> gameValue = toGameValue(game, value);
+        if (gameValue.isEmpty() || !game.getPossibleValues().contains(gameValue.get())) {
+            throw new IllegalArgumentException(value + " is not allowed for " + property.name() + "; allowed: "
+                    + game.getPossibleValues().stream()
+                            .map(allowed -> game.getName((Comparable) allowed))
+                            .toList());
         }
-        return state.setValue(game, gameValue);
+        return state.setValue(game, gameValue.get());
     }
 
     /** A snapshot view of {@code state}. */
@@ -74,19 +93,31 @@ public final class BlockStates {
         return dev.voidmodloader.api.world.Direction.valueOf(direction.name());
     }
 
-    private static Object toGameValue(Object value) {
-        return value instanceof dev.voidmodloader.api.world.Direction direction ? toGame(direction) : value;
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Optional<Comparable> toGameValue(Property game, Object value) {
+        return switch (value) {
+            case dev.voidmodloader.api.world.Direction direction -> Optional.of(toGame(direction));
+            case String name -> game.getValue(name);
+            default -> Optional.of((Comparable) value);
+        };
     }
 
-    private static Object fromGameValue(Object value) {
-        return value instanceof Direction direction ? fromGame(direction) : value;
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object fromGameValue(Property game, Comparable value) {
+        if (value instanceof Direction direction) {
+            return fromGame(direction);
+        }
+        if (game instanceof ChoiceGameProperty || value instanceof Enum<?>) {
+            return game.getName(value);
+        }
+        return value;
     }
 
     private record StateView(BlockState state) implements BlockStateView {
 
         @Override
         public ResourceId block() {
-            return Views.blockId(state.getBlock());
+            return Views.id(BuiltInRegistries.BLOCK.getKey(state.getBlock()));
         }
 
         @Override
@@ -95,21 +126,65 @@ public final class BlockStates {
         }
 
         @Override
-        @SuppressWarnings("unchecked")
+        @SuppressWarnings({"unchecked", "rawtypes"})
         public <T> T get(BlockProperty<T> property) {
-            Property<?> game = gameProperty(state, property);
+            Property game = gameProperty(state, property);
             if (game == null) {
                 throw new IllegalArgumentException(block() + " has no property " + property.name());
             }
-            return (T) fromGameValue(state.getValue(game));
+            return (T) fromGameValue(game, state.getValue(game));
         }
 
         @Override
+        @SuppressWarnings({"unchecked", "rawtypes"})
         public String toString() {
-            List<String> values = Arrays.stream(state.getProperties().toArray(Property<?>[]::new))
-                    .map(property -> property.getName() + "=" + state.getValue(property))
+            List<String> values = state.getProperties().stream()
+                    .map(property -> property.getName() + "=" + ((Property) property).getName(state.getValue(property)))
                     .toList();
             return block().toString() + values;
+        }
+    }
+
+    /** A game property whose values are names chosen by a mod. */
+    static final class ChoiceGameProperty extends Property<String> {
+
+        private final List<String> values;
+
+        ChoiceGameProperty(String name, List<String> values) {
+            super(name, String.class);
+            this.values = List.copyOf(values);
+        }
+
+        @Override
+        public List<String> getPossibleValues() {
+            return values;
+        }
+
+        @Override
+        public String getName(String value) {
+            return value;
+        }
+
+        @Override
+        public Optional<String> getValue(String name) {
+            return values.contains(name) ? Optional.of(name) : Optional.empty();
+        }
+
+        @Override
+        public int getInternalIndex(String value) {
+            return values.indexOf(value);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof ChoiceGameProperty choice
+                    && choice.getName().equals(getName())
+                    && choice.values.equals(values);
+        }
+
+        @Override
+        public int generateHashCode() {
+            return 31 * super.generateHashCode() + values.hashCode();
         }
     }
 }

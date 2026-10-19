@@ -22,7 +22,10 @@ final class VmlItem extends Item {
     @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
         return Interactions.toGame(
-                behavior.onUse(new ItemUse(Views.world(level), Views.player(player))),
+                behavior.onUse(new ItemUse(
+                        Views.world(level),
+                        Views.player(player),
+                        ItemComponents.ref(player.getItemInHand(hand), () -> {}))),
                 () -> super.use(level, player, hand));
     }
 }

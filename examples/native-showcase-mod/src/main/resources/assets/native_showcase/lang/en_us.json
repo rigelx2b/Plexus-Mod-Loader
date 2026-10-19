@@ -13,5 +13,10 @@
   "subtitles.native_showcase.chime": "Chime",
   "gamerule.native_showcase.golems_greet_players": "Golems greet players",
   "gamerule.native_showcase.spark_multiplier": "Spark multiplier",
-  "death.attack.native_showcase.zap": "%s was zapped"
+  "death.attack.native_showcase.zap": "%s was zapped",
+  "block.native_showcase.lamp": "Showcase Lamp",
+  "block.native_showcase.grinder": "Grinder",
+  "container.native_showcase.grinder": "Grinder",
+  "item.native_showcase.spark_wand": "Spark Wand",
+  "entity.native_showcase.spark_bolt": "Spark Bolt"
 }

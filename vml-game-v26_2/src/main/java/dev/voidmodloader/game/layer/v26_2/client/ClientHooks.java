@@ -10,6 +10,8 @@ import dev.voidmodloader.api.world.WorldView;
 import dev.voidmodloader.game.layer.v26_2.LayerState;
 import dev.voidmodloader.game.layer.v26_2.Networking.VmlPayload;
 import dev.voidmodloader.game.layer.v26_2.Views;
+import dev.voidmodloader.game.layer.v26_2.content.VmlMenu;
+import dev.voidmodloader.game.layer.v26_2.content.VmlMenus;
 import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.version.layer.ChannelEndpoint;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.HudLayerDeclaration;
@@ -34,11 +36,15 @@ import net.minecraft.client.gui.Hud;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.ThrownItemRenderer;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.MenuType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -50,6 +56,7 @@ public final class ClientHooks {
     private static final Set<String> FAILED_LAYERS = ConcurrentHashMap.newKeySet();
     private static volatile boolean keyMappingsAdded;
     private static volatile boolean hudReported;
+    private static final Set<MenuType<?>> OPENED_MENUS = ConcurrentHashMap.newKeySet();
 
     private ClientHooks() {}
 
@@ -160,6 +167,27 @@ public final class ClientHooks {
         return true;
     }
 
+    /**
+     * Head of {@code MenuScreens.create}: opens the screen of a mod menu with its own layout; the
+     * game's menus continue to the game's code.
+     */
+    public static boolean onCreateMenuScreen(MenuType<?> type, Minecraft minecraft, int containerId, Component title) {
+        if (VmlMenus.layout(type) == null || minecraft.player == null) {
+            return false;
+        }
+        Inventory inventory = minecraft.player.getInventory();
+        VmlMenu menu = VmlMenus.createForClient(type, containerId, inventory);
+        minecraft.player.containerMenu = menu;
+        minecraft.gui.setScreen(new VmlContainerScreen(menu, inventory, title));
+        if (OPENED_MENUS.add(type)) {
+            LOGGER.info(
+                    "[VML] Opened mod menu {} with {} slot(s)",
+                    BuiltInRegistries.MENU.getKey(type),
+                    menu.layout().slots().size());
+        }
+        return true;
+    }
+
     /** Sends a packet over the client's connection. */
     public static void sendToServer(ServerboundCustomPayloadPacket packet) {
         ClientPacketListener connection = Minecraft.getInstance().getConnection();
@@ -236,12 +264,14 @@ public final class ClientHooks {
     public static Map<EntityType<?>, EntityRenderer<?, ?>> onCreateEntityRenderers(
             EntityRendererProvider.Context context, Map<EntityType<?>, EntityRenderer<?, ?>> renderers) {
         Map<EntityType<?>, ResourceId> textures = EntityInstaller.textures();
-        if (textures.isEmpty()) {
+        Set<EntityType<?>> projectiles = EntityInstaller.projectileTypes();
+        if (textures.isEmpty() && projectiles.isEmpty()) {
             return renderers;
         }
         Map<EntityType<?>, EntityRenderer<?, ?>> all = new HashMap<>(renderers);
         textures.forEach((type, texture) -> all.put(type, new VmlHumanoidRenderer(context, Views.id(texture))));
-        LOGGER.info("[VML] Added {} mod entity renderer(s)", textures.size());
+        projectiles.forEach(type -> all.put(type, new ThrownItemRenderer<>(context)));
+        LOGGER.info("[VML] Added {} mod entity renderer(s)", textures.size() + projectiles.size());
         return Map.copyOf(all);
     }
 }

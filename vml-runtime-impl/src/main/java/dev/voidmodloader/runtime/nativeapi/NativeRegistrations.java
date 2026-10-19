@@ -13,6 +13,9 @@ import dev.voidmodloader.api.content.effect.EffectDefinition;
 import dev.voidmodloader.api.content.effect.EffectHandle;
 import dev.voidmodloader.api.content.entity.EntityDefinition;
 import dev.voidmodloader.api.content.entity.EntityHandle;
+import dev.voidmodloader.api.content.entity.ProjectileDefinition;
+import dev.voidmodloader.api.content.item.ComponentType;
+import dev.voidmodloader.api.content.item.ItemComponentKey;
 import dev.voidmodloader.api.content.item.ItemDefinition;
 import dev.voidmodloader.api.content.item.ItemHandle;
 import dev.voidmodloader.api.content.rule.GameRuleCategory;
@@ -57,6 +60,9 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final List<EffectDeclaration> effects = new ArrayList<>();
     private final List<GameRuleKey<?>> gameRules = new ArrayList<>();
     private final List<SoundDeclaration> sounds = new ArrayList<>();
+    private final List<ProjectileDeclaration> projectiles = new ArrayList<>();
+    private final List<ItemComponentKey<?>> itemComponents = new ArrayList<>();
+    private final Set<ResourceId> componentIds = new HashSet<>();
     private final List<FeatureDeclaration> features = new ArrayList<>();
     private final List<CommandDeclaration> commands = new ArrayList<>();
     private final List<ChannelEndpoint> channels = new ArrayList<>();
@@ -114,6 +120,16 @@ public final class NativeRegistrations implements NativeDeclarations {
     }
 
     @Override
+    public List<ProjectileDeclaration> projectiles() {
+        return List.copyOf(projectiles);
+    }
+
+    @Override
+    public List<ItemComponentKey<?>> itemComponents() {
+        return List.copyOf(itemComponents);
+    }
+
+    @Override
     public List<FeatureDeclaration> features() {
         return List.copyOf(features);
     }
@@ -159,7 +175,8 @@ public final class NativeRegistrations implements NativeDeclarations {
                 + effects.size() + " effect(s), " + gameRules.size() + " game rule(s), " + sounds.size() + " sound(s), "
                 + commands.size() + " command(s), "
                 + channels.size() + " channel(s), " + gameTests.size() + " game test(s), " + keyBindings.size()
-                + " key binding(s), " + hudLayers.size() + " HUD layer(s)";
+                + " key binding(s), " + hudLayers.size() + " HUD layer(s), " + projectiles.size() + " projectile(s), "
+                + itemComponents.size() + " item component(s)";
     }
 
     private void checkOpen(String code, String what) {
@@ -267,6 +284,28 @@ public final class NativeRegistrations implements NativeDeclarations {
             ContentHandleImpl handle = new ContentHandleImpl(id);
             sounds.add(new SoundDeclaration(modId, id, handle::markRegistered));
             return handle;
+        }
+
+        @Override
+        public EntityHandle projectile(String path, ProjectileDefinition definition) {
+            Objects.requireNonNull(definition, "definition");
+            checkOpen("VML-CONTENT-002", "Projectile " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CONTENT-001");
+            requireNew(contentIds, id, "VML-CONTENT-001", "projectile type");
+            ContentHandleImpl handle = new ContentHandleImpl(id);
+            projectiles.add(new ProjectileDeclaration(modId, id, definition, handle::markRegistered));
+            return handle;
+        }
+
+        @Override
+        public <T> ItemComponentKey<T> itemComponent(String path, ComponentType<T> type) {
+            Objects.requireNonNull(type, "type");
+            checkOpen("VML-CONTENT-002", "Item component " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CONTENT-001");
+            requireNew(componentIds, id, "VML-CONTENT-001", "item component");
+            ItemComponentKey<T> key = new ItemComponentKey<>(id, type);
+            itemComponents.add(key);
+            return key;
         }
 
         private ResourceId ruleId(String path) {

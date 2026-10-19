@@ -1,10 +1,14 @@
 package dev.voidmodloader.game.layer.v26_2;
 
+import com.google.common.collect.ImmutableMap;
 import dev.voidmodloader.api.worldgen.BiomeSelector;
+import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.FeatureDeclaration;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
@@ -12,8 +16,11 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.random.WeightedList;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeGenerationSettings;
+import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import org.slf4j.Logger;
@@ -81,6 +88,62 @@ final class WorldgenModifier {
             }
         }
         LOGGER.info("[VML] Added {} feature(s) to {} biome(s)", features.size(), changedBiomes);
+    }
+
+    /**
+     * Adds naturally spawning mod mobs to the spawn lists of matching biomes. The lists live in a
+     * private final map of {@link MobSpawnSettings}; this replaces that map on the server's biomes.
+     */
+    static void applySpawns(RegistryAccess registries, List<EntityInstaller.SpawnEntry> spawns) {
+        if (spawns.isEmpty()) {
+            return;
+        }
+        Field spawnersField;
+        try {
+            spawnersField = MobSpawnSettings.class.getDeclaredField("spawners");
+            spawnersField.setAccessible(true);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("VML-WORLDGEN-003 cannot reach biome spawn lists", e);
+        }
+        int changedBiomes = 0;
+        for (Holder.Reference<Biome> biome :
+                registries.lookupOrThrow(Registries.BIOME).listElements().toList()) {
+            MobSpawnSettings settings = biome.value().getMobSettings();
+            Map<MobCategory, WeightedList.Builder<MobSpawnSettings.SpawnerData>> lists = null;
+            for (EntityInstaller.SpawnEntry spawn : spawns) {
+                if (!matches(biome, spawn.spawn().biomes())) {
+                    continue;
+                }
+                if (lists == null) {
+                    lists = new EnumMap<>(MobCategory.class);
+                    for (MobCategory category : MobCategory.values()) {
+                        WeightedList.Builder<MobSpawnSettings.SpawnerData> builder = WeightedList.builder();
+                        settings.getMobs(category)
+                                .unwrap()
+                                .forEach(entry -> builder.add(entry.value(), entry.weight()));
+                        lists.put(category, builder);
+                    }
+                }
+                lists.get(spawn.category())
+                        .add(
+                                new MobSpawnSettings.SpawnerData(
+                                        spawn.type(),
+                                        spawn.spawn().minGroup(),
+                                        spawn.spawn().maxGroup()),
+                                spawn.spawn().weight());
+            }
+            if (lists != null) {
+                Map<MobCategory, WeightedList<MobSpawnSettings.SpawnerData>> built = new EnumMap<>(MobCategory.class);
+                lists.forEach((category, builder) -> built.put(category, builder.build()));
+                try {
+                    spawnersField.set(settings, ImmutableMap.copyOf(built));
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException("VML-WORLDGEN-003 cannot change biome spawn lists", e);
+                }
+                changedBiomes++;
+            }
+        }
+        LOGGER.info("[VML] Added {} natural spawn(s) to {} biome(s)", spawns.size(), changedBiomes);
     }
 
     private static boolean matches(Holder.Reference<Biome> biome, BiomeSelector selector) {

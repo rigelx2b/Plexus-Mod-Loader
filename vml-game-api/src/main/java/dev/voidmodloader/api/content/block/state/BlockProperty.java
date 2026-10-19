@@ -16,7 +16,10 @@ import java.util.stream.IntStream;
  * from any block that has a property with the same name and value type, including the game's own
  * blocks (for example {@code facing} of a furnace).
  *
- * @param <T> value type: {@link Boolean}, {@link Integer}, or {@link Direction}
+ * <p>A {@link #choice choice} property has named values ({@code shape=round}); it also reads the
+ * game's own named properties such as {@code half} of stairs or {@code axis} of logs.
+ *
+ * @param <T> value type: {@link Boolean}, {@link Integer}, {@link Direction}, or {@link String}
  */
 @ApiStability(StabilityLevel.PREVIEW)
 public sealed interface BlockProperty<T> {
@@ -48,6 +51,14 @@ public sealed interface BlockProperty<T> {
     /** Any of the six directions, default north. */
     static DirectionProperty direction(String name) {
         return new DirectionProperty(name, false, Direction.NORTH);
+    }
+
+    /**
+     * A property with named values, in this order; the first is the default. Values use
+     * {@code a-z 0-9 _}.
+     */
+    static ChoiceProperty choice(String name, String... values) {
+        return new ChoiceProperty(name, List.of(values), values.length > 0 ? values[0] : "");
     }
 
     /** A boolean property. */
@@ -117,6 +128,29 @@ public sealed interface BlockProperty<T> {
         }
     }
 
+    /** A property with named values. */
+    record ChoiceProperty(String name, List<String> values, String defaultValue) implements BlockProperty<String> {
+        public ChoiceProperty {
+            Names.check(name);
+            values = List.copyOf(values);
+            if (values.size() < 2) {
+                throw new IllegalArgumentException("Choice property " + name + " needs at least two values");
+            }
+            if (new java.util.HashSet<>(values).size() != values.size()) {
+                throw new IllegalArgumentException("Choice property " + name + " repeats a value: " + values);
+            }
+            values.forEach(Names::check);
+            if (!values.contains(defaultValue)) {
+                throw new IllegalArgumentException("Default " + defaultValue + " is not one of " + values);
+            }
+        }
+
+        /** The same property with another default. */
+        public ChoiceProperty withDefault(String value) {
+            return new ChoiceProperty(name, values, value);
+        }
+    }
+
     /** Name validation shared by the property records. */
     final class Names {
         private static final Pattern NAME = Pattern.compile("[a-z0-9_]+");
@@ -125,7 +159,8 @@ public sealed interface BlockProperty<T> {
 
         static void check(String name) {
             if (name == null || !NAME.matcher(name).matches()) {
-                throw new IllegalArgumentException("Invalid block property name '" + name + "': use a-z 0-9 _");
+                throw new IllegalArgumentException(
+                        "Invalid block property name or value '" + name + "': use a-z 0-9 _");
             }
         }
     }
