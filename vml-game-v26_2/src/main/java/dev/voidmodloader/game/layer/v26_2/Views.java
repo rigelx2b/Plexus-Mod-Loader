@@ -23,6 +23,7 @@ import dev.voidmodloader.game.layer.v26_2.content.Inventories;
 import dev.voidmodloader.game.layer.v26_2.content.ItemComponents;
 import dev.voidmodloader.game.layer.v26_2.content.ModBlockEntity;
 import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
+import dev.voidmodloader.game.layer.v26_2.entity.VmlMob;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -616,6 +617,25 @@ public final class Views {
         @Override
         public Optional<LivingEntityView> target() {
             return Optional.ofNullable(mob.getTarget()).map(target -> (LivingEntityView) entity(target));
+        }
+
+        @Override
+        public void playAnimation(String name) {
+            serverLevel(mob.level());
+            modMob().playAnimation(name);
+        }
+
+        @Override
+        public void stopAnimation(String name) {
+            serverLevel(mob.level());
+            modMob().stopAnimation(name);
+        }
+
+        private VmlMob modMob() {
+            if (mob instanceof VmlMob modMob) {
+                return modMob;
+            }
+            throw new IllegalArgumentException(mob + " is not a mod mob, so it has no model animations");
         }
 
         @Override

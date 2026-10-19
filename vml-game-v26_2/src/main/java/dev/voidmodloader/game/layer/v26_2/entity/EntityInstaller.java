@@ -236,6 +236,7 @@ public final class EntityInstaller {
                         .add(Attributes.ATTACK_DAMAGE, definition.attackDamage())
                         .add(Attributes.FOLLOW_RANGE, 16.0)
                         .add(Attributes.TEMPT_RANGE)
+                        .add(Attributes.FLYING_SPEED, definition.flyingSpeed())
                         .build());
     }
 

@@ -36,6 +36,8 @@ import java.util.function.Supplier;
  * @param noGravity whether the mob floats
  * @param pushable whether other entities push the mob
  * @param model a box model drawn with {@code texture}, or empty for the player-shaped model
+ * @param movement how the mob moves and finds paths
+ * @param flyingSpeed speed in the air for {@link Movement#FLY} (parrot 0.4); ignored otherwise
  */
 @ApiStability(StabilityLevel.PREVIEW)
 public record EntityDefinition(
@@ -58,7 +60,9 @@ public record EntityDefinition(
         Riding riding,
         boolean noGravity,
         boolean pushable,
-        Optional<EntityModelDefinition> model) {
+        Optional<EntityModelDefinition> model,
+        Movement movement,
+        double flyingSpeed) {
 
     public EntityDefinition {
         if (width <= 0 || height <= 0) {
@@ -76,6 +80,26 @@ public record EntityDefinition(
         goals = List.copyOf(goals);
         Objects.requireNonNull(riding, "riding");
         Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(movement, "movement");
+        if (flyingSpeed <= 0) {
+            throw new IllegalArgumentException("flyingSpeed must be > 0");
+        }
+    }
+
+    /** How a mob moves and finds paths. */
+    public enum Movement {
+        /** Walks and jumps; swims to the surface in water. */
+        WALK,
+        /**
+         * Flies in any direction and hovers when it stops, like a bee; takes no fall damage. Paths go
+         * through the air.
+         */
+        FLY,
+        /**
+         * Swims in any direction under water, like a dolphin, and breathes there; paths stay in water.
+         * Out of water it only crawls slowly. Use {@link MobCategory#WATER_CREATURE} to spawn it in water.
+         */
+        SWIM
     }
 
     /**
@@ -130,6 +154,8 @@ public record EntityDefinition(
         private boolean noGravity;
         private boolean pushable = true;
         private Optional<EntityModelDefinition> model = Optional.empty();
+        private Movement movement = Movement.WALK;
+        private double flyingSpeed = 0.4;
 
         private Builder(ResourceId texture) {
             this.texture = texture;
@@ -239,6 +265,22 @@ public record EntityDefinition(
             return this;
         }
 
+        /**
+         * The mob flies and hovers ({@link Movement#FLY}) at {@code flyingSpeed} (parrot 0.4) in the air;
+         * {@link #movementSpeed} still applies on the ground.
+         */
+        public Builder flying(double flyingSpeed) {
+            this.movement = Movement.FLY;
+            this.flyingSpeed = flyingSpeed;
+            return this;
+        }
+
+        /** The mob swims under water ({@link Movement#SWIM}) at {@link #movementSpeed}. */
+        public Builder swimming() {
+            this.movement = Movement.SWIM;
+            return this;
+        }
+
         /** Creates the definition; invalid values throw {@link IllegalArgumentException}. */
         public EntityDefinition build() {
             return new EntityDefinition(
@@ -261,7 +303,9 @@ public record EntityDefinition(
                     riding,
                     noGravity,
                     pushable,
-                    model);
+                    model,
+                    movement,
+                    flyingSpeed);
         }
     }
 }

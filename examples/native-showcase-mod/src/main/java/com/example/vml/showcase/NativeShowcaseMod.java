@@ -15,6 +15,7 @@ import dev.voidmodloader.api.content.item.ItemHandle;
 import dev.voidmodloader.api.content.item.ItemRarity;
 import dev.voidmodloader.api.content.item.ItemUse;
 import dev.voidmodloader.api.entity.EntityView;
+import dev.voidmodloader.api.entity.MobView;
 import dev.voidmodloader.api.event.block.BlockEvents;
 import dev.voidmodloader.api.event.player.PlayerEvents;
 import dev.voidmodloader.api.event.world.WorldEvents;
@@ -111,7 +112,10 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                 // In front of the player, who is turned to look at it, so the client draws it.
                 sender.setRotation(0, 30);
                 BlockPos at = sender.blockPos().offset(0, 0, 2);
-                sender.world().spawnEntity(VisualContent.WISP, at.x() + 0.5, at.y() + 1.5, at.z() + 2.5);
+                MobView wisp = (MobView)
+                        sender.world().spawnEntity(VisualContent.WISP, at.x() + 0.5, at.y() + 1.5, at.z() + 2.5);
+                // Once the client tracks the wisp, every client that sees it plays the wave.
+                sender.world().schedule(10, () -> wisp.playAnimation("wave"));
                 sender.world().spawnParticles(VisualContent.SPARKLE, at.x() + 0.5, at.y() + 1.2, at.z() + 0.5, 12, 0.3);
                 sender.world().setBlock(at, AdvancedContent.GRINDER);
                 sender.world()
@@ -158,6 +162,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         AdvancedContent.declare(mod.content());
         WorldContent.declare(mod.worldgen(), mod.events());
         VisualContent.declare(mod.content());
+        MovementContent.declare(mod.content());
         mod.worldgen()
                 .addFeature(
                         BiomeSelector.tag(ResourceId.minecraft("is_overworld")),
@@ -174,6 +179,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         });
 
         ShowcaseGameTests.register(mod.gameTests());
+        MovementContent.registerTests(mod.gameTests());
         try {
             java.nio.file.Path config = mod.configDirectory().resolve("showcase.properties");
             if (!java.nio.file.Files.exists(config)) {

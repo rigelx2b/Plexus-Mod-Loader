@@ -3,10 +3,15 @@ package dev.voidmodloader.api.content.entity.model;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * A box model for a mod mob, in the game's model space: units are pixels (1/16 block), y grows
@@ -17,9 +22,19 @@ import java.util.function.Consumer;
  * @param textureWidth texture width in pixels
  * @param textureHeight texture height in pixels
  * @param parts the parts; parents come before their children
+ * @param animations keyframe animations by name ({@code [a-z0-9_]+}), in declaration order
  */
 @ApiStability(StabilityLevel.PREVIEW)
-public record EntityModelDefinition(int textureWidth, int textureHeight, List<ModelPartDefinition> parts) {
+public record EntityModelDefinition(
+        int textureWidth,
+        int textureHeight,
+        List<ModelPartDefinition> parts,
+        Map<String, KeyframeAnimation> animations) {
+
+    /** At most this many {@link KeyframeAnimation.Trigger#ON_DEMAND} animations per model. */
+    public static final int MAX_ON_DEMAND_ANIMATIONS = 64;
+
+    private static final Pattern ANIMATION_NAME = Pattern.compile("[a-z0-9_]+");
 
     public EntityModelDefinition {
         if (textureWidth < 1 || textureHeight < 1) {
@@ -39,6 +54,35 @@ public record EntityModelDefinition(int textureWidth, int textureHeight, List<Mo
                 throw new IllegalArgumentException("Part " + part.name() + " is defined twice");
             }
         }
+        animations = Collections.unmodifiableMap(new LinkedHashMap<>(animations));
+        int onDemand = 0;
+        for (Map.Entry<String, KeyframeAnimation> animation : animations.entrySet()) {
+            if (!ANIMATION_NAME.matcher(animation.getKey()).matches()) {
+                throw new IllegalArgumentException(
+                        "Animation name must match [a-z0-9_]+: '" + animation.getKey() + "'");
+            }
+            for (KeyframeAnimation.Channel channel : animation.getValue().channels()) {
+                if (!seen.contains(channel.part())) {
+                    throw new IllegalArgumentException("Animation " + animation.getKey() + " moves part "
+                            + channel.part() + ", which the model does not have");
+                }
+            }
+            if (animation.getValue().trigger() == KeyframeAnimation.Trigger.ON_DEMAND) {
+                onDemand++;
+            }
+        }
+        if (onDemand > MAX_ON_DEMAND_ANIMATIONS) {
+            throw new IllegalArgumentException(
+                    "A model can have at most " + MAX_ON_DEMAND_ANIMATIONS + " ON_DEMAND animations, not " + onDemand);
+        }
+    }
+
+    /** Names of the {@link KeyframeAnimation.Trigger#ON_DEMAND} animations, in declaration order. */
+    public List<String> onDemandAnimations() {
+        return animations.entrySet().stream()
+                .filter(entry -> entry.getValue().trigger() == KeyframeAnimation.Trigger.ON_DEMAND)
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     /** A builder for a model using a {@code textureWidth × textureHeight} texture. */
@@ -52,6 +96,7 @@ public record EntityModelDefinition(int textureWidth, int textureHeight, List<Mo
         private final int textureWidth;
         private final int textureHeight;
         private final List<ModelPartDefinition> parts = new ArrayList<>();
+        private final Map<String, KeyframeAnimation> animations = new LinkedHashMap<>();
 
         private Builder(int textureWidth, int textureHeight) {
             this.textureWidth = textureWidth;
@@ -66,9 +111,20 @@ public record EntityModelDefinition(int textureWidth, int textureHeight, List<Mo
             return this;
         }
 
+        /**
+         * Adds a keyframe animation called {@code name}; {@link KeyframeAnimation.Trigger#ON_DEMAND} ones
+         * are started by name with {@link dev.voidmodloader.api.entity.MobView#playAnimation}.
+         */
+        public Builder animation(String name, KeyframeAnimation animation) {
+            if (animations.putIfAbsent(name, Objects.requireNonNull(animation, "animation")) != null) {
+                throw new IllegalArgumentException("Animation " + name + " is defined twice");
+            }
+            return this;
+        }
+
         /** Creates the model; invalid parts throw {@link IllegalArgumentException}. */
         public EntityModelDefinition build() {
-            return new EntityModelDefinition(textureWidth, textureHeight, parts);
+            return new EntityModelDefinition(textureWidth, textureHeight, parts, animations);
         }
     }
 }

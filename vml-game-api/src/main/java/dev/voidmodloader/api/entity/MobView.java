@@ -30,4 +30,23 @@ public interface MobView extends LivingEntityView {
 
     /** Sets the attack target, or clears it with {@code null}. */
     void setTarget(LivingEntityView target);
+
+    /**
+     * Plays one of the mob's {@link dev.voidmodloader.api.content.entity.model.KeyframeAnimation.Trigger#ON_DEMAND
+     * ON_DEMAND} model animations from the start on every client that sees the mob. Server only.
+     *
+     * @param name the animation's name in the mob's {@link
+     *     dev.voidmodloader.api.content.entity.model.EntityModelDefinition}
+     * @throws IllegalArgumentException if the mob is not a mod mob with a model that has such an animation
+     */
+    void playAnimation(String name);
+
+    /**
+     * Stops an {@link dev.voidmodloader.api.content.entity.model.KeyframeAnimation.Trigger#ON_DEMAND
+     * ON_DEMAND} animation on every client; a non-looping one also stops by itself at its end. Server only.
+     *
+     * @param name the animation's name
+     * @throws IllegalArgumentException if the mob has no such animation
+     */
+    void stopAnimation(String name);
 }

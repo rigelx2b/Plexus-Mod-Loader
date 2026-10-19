@@ -1,5 +1,10 @@
 # Changelog
 
+## 미발행 — 문서 사이트와 API 레퍼런스 (2026-10-21)
+
+- `site/`를 Docusaurus 3 문서 사이트로 바꿈: 시작하기, Native API, 테스트, 레퍼런스, 기여 섹션, Minecraft 버전별 문서 드롭다운, 오프라인 검색(한국어 포함), 버전 값 한 곳(`site/src/versionInfo.js`)
+- API 레퍼런스: `./gradlew apiReference`가 공개 API의 Javadoc에서 패키지별 페이지를 만듦(모든 형식과 멤버의 시그니처·설명·인자·반환값·예외)
+
 ## 미발행 — 여러 Minecraft 버전 지원 구조 (2026-10-21)
 
 - 지원 버전 목록 `gradle/minecraft-versions.properties`(버전, 기본 버전, 버전별 Java). 버전 카탈로그의 `minecraft` 항목은 없앰
@@ -12,6 +17,8 @@
 ## 미발행 — Native API 4단계 (2026-10-20)
 
 - 묶음 A: 엔티티 데이터 옵션(추적자 동기화, 버전·마이그레이션), 모든 종류 파일의 리로드 리스너(`onDataFiles`/`onAssetFiles`), `PlayerEvents.LOGIN_CHECK`, 월드 백업 개수 제한
+- 묶음 B: 블록 모양·충돌 모양(`BlockShape`, 상태별·방향별), 나는 몹과 헤엄치는 몹(`flying`, `swimming`: 길찾기·이동 제어·배회 목표), 몹 모델 키프레임 애니메이션(`KeyframeAnimation`, `ALWAYS`/`WHILE_MOVING`/`ON_DEMAND`, `MobView.playAnimation`)
+- 고친 문제: `custom_goal_seeks_glow_block` 게임 테스트가 약 10번에 1번 실패하던 문제(목표 블록이 탐색 반경 끝에 있었음)
 
 ## 미발행 — Native API 3단계 (2026-10-19)
 

@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.ToIntFunction;
 
 /**
@@ -34,6 +35,9 @@ import java.util.function.ToIntFunction;
  * @param blockEntity per-position saved state, or empty
  * @param lightByState emitted light computed from the state (0–15), overriding {@code lightLevel}; for
  *     example a lamp that glows only when {@code lit=true}
+ * @param shape the outline the player aims at, by state, or empty for a full block
+ * @param collisionShape what entities collide with, by state, or empty for the same as {@code shape};
+ *     ignored without {@code collision}
  */
 @ApiStability(StabilityLevel.PREVIEW)
 public record BlockDefinition(
@@ -51,7 +55,9 @@ public record BlockDefinition(
         Optional<BlockProperty.DirectionProperty> placementFacing,
         boolean randomTicks,
         Optional<BlockEntityDefinition> blockEntity,
-        Optional<ToIntFunction<BlockStateView>> lightByState) {
+        Optional<ToIntFunction<BlockStateView>> lightByState,
+        Optional<Function<BlockStateView, BlockShape>> shape,
+        Optional<Function<BlockStateView, BlockShape>> collisionShape) {
 
     public BlockDefinition {
         if (hardness < 0 && hardness != -1) {
@@ -73,6 +79,8 @@ public record BlockDefinition(
         Objects.requireNonNull(placementFacing, "placementFacing");
         Objects.requireNonNull(blockEntity, "blockEntity");
         Objects.requireNonNull(lightByState, "lightByState");
+        Objects.requireNonNull(shape, "shape");
+        Objects.requireNonNull(collisionShape, "collisionShape");
         var names = new HashSet<String>();
         for (BlockProperty<?> property : properties) {
             if (!names.add(property.name())) {
@@ -114,6 +122,8 @@ public record BlockDefinition(
         private boolean randomTicks;
         private Optional<BlockEntityDefinition> blockEntity = Optional.empty();
         private Optional<ToIntFunction<BlockStateView>> lightByState = Optional.empty();
+        private Optional<Function<BlockStateView, BlockShape>> shape = Optional.empty();
+        private Optional<Function<BlockStateView, BlockShape>> collisionShape = Optional.empty();
 
         private Builder() {}
 
@@ -215,6 +225,36 @@ public record BlockDefinition(
             return this;
         }
 
+        /**
+         * The block's outline and collision: a slab, a post, a pipe. The game also uses it to hide only
+         * the neighbour faces the shape covers. Block models are not changed; draw the model to match.
+         */
+        public Builder shape(BlockShape shape) {
+            Objects.requireNonNull(shape, "shape");
+            return shape(state -> shape);
+        }
+
+        /**
+         * The block's outline and collision computed from the state, for example turned with {@link
+         * BlockShape#facing} by a facing property. Called once per state when the game starts.
+         */
+        public Builder shape(Function<BlockStateView, BlockShape> byState) {
+            this.shape = Optional.of(byState);
+            return this;
+        }
+
+        /** What entities collide with, when it differs from {@link #shape}: a low fence-like box, for example. */
+        public Builder collisionShape(BlockShape shape) {
+            Objects.requireNonNull(shape, "shape");
+            return collisionShape(state -> shape);
+        }
+
+        /** What entities collide with, computed from the state. Called once per state when the game starts. */
+        public Builder collisionShape(Function<BlockStateView, BlockShape> byState) {
+            this.collisionShape = Optional.of(byState);
+            return this;
+        }
+
         /** Creates the definition; invalid values throw {@link IllegalArgumentException}. */
         public BlockDefinition build() {
             return new BlockDefinition(
@@ -232,7 +272,9 @@ public record BlockDefinition(
                     placementFacing,
                     randomTicks,
                     blockEntity,
-                    lightByState);
+                    lightByState,
+                    shape,
+                    collisionShape);
         }
     }
 }

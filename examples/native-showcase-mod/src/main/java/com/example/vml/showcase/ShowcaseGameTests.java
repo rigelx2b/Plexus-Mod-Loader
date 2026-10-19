@@ -376,7 +376,8 @@ final class ShowcaseGameTests {
         tests.register("custom_goal_seeks_glow_block", 200, new TestArea(10, 4, 5), test -> {
             test.runCommand("fill ~ ~ ~ ~9 ~ ~4 minecraft:stone");
             test.runCommand("fill ~ ~1 ~ ~9 ~3 ~4 minecraft:air");
-            BlockPos glow = BlockPos.of(7, 1, 2);
+            // 5 blocks away: inside the goal's 6-block search radius even if the golem drifts a block.
+            BlockPos glow = BlockPos.of(6, 1, 2);
             test.setBlock(glow, NativeShowcaseMod.GLOW_BLOCK);
             BlockPos start = test.absolute(BlockPos.of(1, 1, 2));
             MobView golem = (MobView)

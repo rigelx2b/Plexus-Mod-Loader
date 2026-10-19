@@ -2,11 +2,16 @@ package dev.voidmodloader.game.layer.v26_2.content;
 
 import dev.voidmodloader.api.content.block.BlockBehavior;
 import dev.voidmodloader.api.content.block.BlockDefinition;
+import dev.voidmodloader.api.content.block.BlockShape;
 import dev.voidmodloader.api.content.block.BlockUse;
 import dev.voidmodloader.api.content.block.state.BlockProperty;
+import dev.voidmodloader.api.content.block.state.BlockStateView;
 import dev.voidmodloader.game.layer.v26_2.Views;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -16,6 +21,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -23,6 +29,9 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.redstone.Orientation;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * A mod block: a game block whose state properties come from the {@link BlockDefinition} and whose
@@ -40,6 +49,11 @@ class VmlBlock extends Block {
     private final BlockDefinition definition;
     private final Map<BlockProperty<?>, Property<?>> gameProperties;
 
+    /** Outline and collision per state, when the definition gives shapes; computed once. */
+    private final Map<BlockState, VoxelShape> shapes;
+
+    private final Map<BlockState, VoxelShape> collisionShapes;
+
     VmlBlock(Properties properties, BlockDefinition definition) {
         super(beginConstruction(properties, definition));
         CONSTRUCTING.remove();
@@ -54,6 +68,55 @@ class VmlBlock extends Block {
             defaults = withDefault(defaults, property);
         }
         registerDefaultState(defaults);
+        this.shapes = shapes(definition.shape());
+        this.collisionShapes = definition.collisionShape().isPresent() ? shapes(definition.collisionShape()) : shapes;
+    }
+
+    private Map<BlockState, VoxelShape> shapes(Optional<Function<BlockStateView, BlockShape>> byState) {
+        if (byState.isEmpty()) {
+            return Map.of();
+        }
+        Map<BlockState, VoxelShape> computed = new IdentityHashMap<>();
+        for (BlockState state : getStateDefinition().getPossibleStates()) {
+            BlockShape shape;
+            try {
+                shape = byState.get().apply(BlockStates.view(state));
+            } catch (RuntimeException e) {
+                throw new IllegalStateException(
+                        "VML-CONTENT-006 the shape function of a mod block failed for " + state, e);
+            }
+            if (shape == null) {
+                throw new IllegalStateException(
+                        "VML-CONTENT-006 the shape function of a mod block returned null for " + state);
+            }
+            computed.put(state, toGame(shape));
+        }
+        return computed;
+    }
+
+    static VoxelShape toGame(BlockShape shape) {
+        VoxelShape result = Shapes.empty();
+        for (BlockShape.Box box : shape.boxes()) {
+            result = Shapes.or(
+                    result, Block.box(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()));
+        }
+        return result.optimize();
+    }
+
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        VoxelShape shape = shapes.get(state);
+        return shape != null ? shape : super.getShape(state, level, pos, context);
+    }
+
+    @Override
+    protected VoxelShape getCollisionShape(
+            BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        if (!definition.collision()) {
+            return Shapes.empty();
+        }
+        VoxelShape shape = collisionShapes.get(state);
+        return shape != null ? shape : super.getCollisionShape(state, level, pos, context);
     }
 
     private static Properties beginConstruction(Properties properties, BlockDefinition definition) {
