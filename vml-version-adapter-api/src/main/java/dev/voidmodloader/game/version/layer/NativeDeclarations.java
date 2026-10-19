@@ -50,6 +50,15 @@ public interface NativeDeclarations {
     /** Biomes defined in code. */
     List<BiomeDeclaration> biomes();
 
+    /** Features written in code. */
+    List<CodeFeatureDeclaration> codeFeatures();
+
+    /** Density functions written in code. */
+    List<DensityFunctionDeclaration> densityFunctions();
+
+    /** Structures built in code. */
+    List<StructureDeclaration> structures();
+
     /** Declared particle types. */
     List<ParticleDeclaration> particles();
 
@@ -190,6 +199,46 @@ public interface NativeDeclarations {
      */
     record BiomeDeclaration(
             String ownerModId, ResourceId id, dev.voidmodloader.api.worldgen.BiomeDefinition definition) {}
+
+    /**
+     * A feature written in code.
+     *
+     * @param ownerModId declaring mod
+     * @param id feature type, configured feature and placed feature ID
+     * @param placement where it is tried
+     * @param feature the code
+     */
+    record CodeFeatureDeclaration(
+            String ownerModId,
+            ResourceId id,
+            dev.voidmodloader.api.worldgen.FeaturePlacement placement,
+            dev.voidmodloader.api.worldgen.CodeFeature feature) {}
+
+    /**
+     * A density function written in code.
+     *
+     * @param ownerModId declaring mod
+     * @param id density function type ID
+     * @param minValue lowest value
+     * @param maxValue highest value
+     * @param function the code
+     */
+    record DensityFunctionDeclaration(
+            String ownerModId,
+            ResourceId id,
+            double minValue,
+            double maxValue,
+            dev.voidmodloader.api.worldgen.NoiseFunction function) {}
+
+    /**
+     * A structure built in code.
+     *
+     * @param ownerModId declaring mod
+     * @param id structure, structure type and structure set ID
+     * @param definition the structure
+     */
+    record StructureDeclaration(
+            String ownerModId, ResourceId id, dev.voidmodloader.api.worldgen.StructureDefinition definition) {}
 
     /**
      * A declared particle type.

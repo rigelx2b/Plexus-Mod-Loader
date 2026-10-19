@@ -149,6 +149,13 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                         terraces.blockAt(corner),
                         terraces.biomeAt(corner));
             });
+            player.world()
+                    .otherDimension(CodeWorldgenContent.WAVES)
+                    .ifPresent(waves -> LOGGER.info(
+                            "[{}] Waves terrain follows the density function: {}, surface {}",
+                            MOD_ID,
+                            CodeWorldgenContent.wavesFollowDensity(waves),
+                            waves.blockAt(BlockPos.of(0, (int) Math.floor(CodeWorldgenContent.waveHeight(0)) - 1, 0))));
             greetings.sendToPlayer(player, "Welcome, " + player.name());
         });
         mod.events()
@@ -161,6 +168,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         CreatureContent.declare(mod.content(), mod.events());
         AdvancedContent.declare(mod.content());
         WorldContent.declare(mod.worldgen(), mod.events());
+        CodeWorldgenContent.declare(mod.worldgen());
         VisualContent.declare(mod.content());
         MovementContent.declare(mod.content());
         mod.worldgen()
@@ -180,6 +188,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
 
         ShowcaseGameTests.register(mod.gameTests());
         MovementContent.registerTests(mod.gameTests());
+        CodeWorldgenContent.registerTests(mod.gameTests());
         try {
             java.nio.file.Path config = mod.configDirectory().resolve("showcase.properties");
             if (!java.nio.file.Files.exists(config)) {

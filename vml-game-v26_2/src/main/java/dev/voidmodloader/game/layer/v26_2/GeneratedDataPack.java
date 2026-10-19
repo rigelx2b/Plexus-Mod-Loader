@@ -8,11 +8,16 @@ import dev.voidmodloader.api.content.entity.MobCategory;
 import dev.voidmodloader.api.devtools.gametest.TestArea;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.worldgen.BiomeDefinition;
+import dev.voidmodloader.api.worldgen.BiomeSelector;
 import dev.voidmodloader.api.worldgen.BiomeSpawn;
+import dev.voidmodloader.api.worldgen.FeaturePlacement;
 import dev.voidmodloader.api.worldgen.GenerationStepName;
+import dev.voidmodloader.api.worldgen.StructureDefinition;
 import dev.voidmodloader.game.version.layer.NativeDeclarations;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.BiomeDeclaration;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.CodeFeatureDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.GameTestDeclaration;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.StructureDeclaration;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -64,7 +69,9 @@ final class GeneratedDataPack {
         deleteRecursively(root);
         List<GameTestDeclaration> tests = declarations.gameTests();
         List<BiomeDeclaration> biomes = declarations.biomes();
-        if (tests.isEmpty() && biomes.isEmpty()) {
+        List<CodeFeatureDeclaration> features = declarations.codeFeatures();
+        List<StructureDeclaration> structures = declarations.structures();
+        if (tests.isEmpty() && biomes.isEmpty() && features.isEmpty() && structures.isEmpty()) {
             return Optional.empty();
         }
         int hash = 1;
@@ -85,6 +92,32 @@ final class GeneratedDataPack {
         for (BiomeDeclaration biome : biomes) {
             hash = 31 * hash
                     + writeFile(root, biome.id(), "worldgen/biome", GSON.toJson(biomeJson(biome.definition())));
+        }
+        for (CodeFeatureDeclaration feature : features) {
+            JsonObject configured = new JsonObject();
+            configured.addProperty("type", feature.id().toString());
+            configured.add("config", new JsonObject());
+            hash = 31 * hash + writeFile(root, feature.id(), "worldgen/configured_feature", GSON.toJson(configured));
+            hash = 31 * hash
+                    + writeFile(
+                            root,
+                            feature.id(),
+                            "worldgen/placed_feature",
+                            GSON.toJson(placedFeatureJson(feature.id(), feature.placement())));
+        }
+        for (StructureDeclaration structure : structures) {
+            hash = 31 * hash
+                    + writeFile(
+                            root,
+                            structure.id(),
+                            "worldgen/structure",
+                            GSON.toJson(structureJson(structure.id(), structure.definition())));
+            hash = 31 * hash
+                    + writeFile(
+                            root,
+                            structure.id(),
+                            "worldgen/structure_set",
+                            GSON.toJson(structureSetJson(structure.id(), structure.definition())));
         }
         return Optional.of(new Written(root, Integer.toHexString(hash)));
     }
@@ -163,6 +196,88 @@ final class GeneratedDataPack {
         json.add("spawners", spawners);
         json.addProperty("temperature", definition.temperature());
         return json;
+    }
+
+    /** The game's placed feature format, as in {@code data/minecraft/worldgen/placed_feature/ore_gold_lower.json}. */
+    static JsonObject placedFeatureJson(ResourceId feature, FeaturePlacement placement) {
+        JsonArray modifiers = new JsonArray();
+        if (placement.rarity() > 1) {
+            modifiers.add(
+                    modifier("minecraft:rarity_filter", object -> object.addProperty("chance", placement.rarity())));
+        }
+        if (placement.countPerChunk() > 1) {
+            modifiers.add(
+                    modifier("minecraft:count", object -> object.addProperty("count", placement.countPerChunk())));
+        }
+        modifiers.add(modifier("minecraft:in_square", object -> {}));
+        if (placement.onSurface()) {
+            modifiers.add(
+                    modifier("minecraft:heightmap", object -> object.addProperty("heightmap", "WORLD_SURFACE_WG")));
+        } else {
+            modifiers.add(modifier("minecraft:height_range", object -> {
+                JsonObject height = new JsonObject();
+                height.addProperty("type", "minecraft:uniform");
+                height.add("min_inclusive", absolute(placement.minY()));
+                height.add("max_inclusive", absolute(placement.maxY()));
+                object.add("height", height);
+            }));
+        }
+        modifiers.add(modifier("minecraft:biome", object -> {}));
+        JsonObject json = new JsonObject();
+        json.addProperty("feature", feature.toString());
+        json.add("placement", modifiers);
+        return json;
+    }
+
+    /** The game's structure format, as in {@code data/minecraft/worldgen/structure/igloo.json}. */
+    static JsonObject structureJson(ResourceId id, StructureDefinition definition) {
+        JsonObject json = new JsonObject();
+        json.addProperty("type", id.toString());
+        switch (definition.biomes()) {
+            case BiomeSelector.ByTag tag -> json.addProperty("biomes", "#" + tag.tag());
+            case BiomeSelector.ById ids -> {
+                JsonArray list = new JsonArray();
+                ids.ids().stream().map(ResourceId::toString).sorted().forEach(list::add);
+                json.add("biomes", list);
+            }
+        }
+        json.add("spawn_overrides", new JsonObject());
+        json.addProperty("step", definition.step().name().toLowerCase(Locale.ROOT));
+        if (definition.adaptTerrain()) {
+            json.addProperty("terrain_adaptation", "beard_thin");
+        }
+        return json;
+    }
+
+    /** The game's structure set format, as in {@code data/minecraft/worldgen/structure_set/igloos.json}. */
+    static JsonObject structureSetJson(ResourceId id, StructureDefinition definition) {
+        JsonObject placement = new JsonObject();
+        placement.addProperty("type", "minecraft:random_spread");
+        placement.addProperty("salt", id.toString().hashCode() & 0x7FFFFFFF);
+        placement.addProperty("separation", definition.separation());
+        placement.addProperty("spacing", definition.spacing());
+        JsonObject entry = new JsonObject();
+        entry.addProperty("structure", id.toString());
+        entry.addProperty("weight", 1);
+        JsonArray structures = new JsonArray();
+        structures.add(entry);
+        JsonObject json = new JsonObject();
+        json.add("placement", placement);
+        json.add("structures", structures);
+        return json;
+    }
+
+    private static JsonObject modifier(String type, java.util.function.Consumer<JsonObject> fields) {
+        JsonObject modifier = new JsonObject();
+        modifier.addProperty("type", type);
+        fields.accept(modifier);
+        return modifier;
+    }
+
+    private static JsonObject absolute(int y) {
+        JsonObject anchor = new JsonObject();
+        anchor.addProperty("absolute", y);
+        return anchor;
     }
 
     private static int stepIndex(GenerationStepName step) {

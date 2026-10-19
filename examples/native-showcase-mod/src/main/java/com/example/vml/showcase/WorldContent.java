@@ -34,6 +34,7 @@ final class WorldContent {
                         .grassColor(0x7fd16b)
                         .feature(GenerationStepName.VEGETAL_DECORATION, ResourceId.minecraft("flower_plains"))
                         .feature(GenerationStepName.VEGETAL_DECORATION, ResourceId.minecraft("patch_grass_plain"))
+                        .feature(GenerationStepName.VEGETAL_DECORATION, CodeWorldgenContent.BOULDER)
                         .feature(
                                 GenerationStepName.UNDERGROUND_ORES,
                                 ResourceId.of(NativeShowcaseMod.MOD_ID, "glow_ore"))

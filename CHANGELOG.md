@@ -17,6 +17,8 @@
 ## 미발행 — Native API 4단계 (2026-10-20)
 
 - 묶음 A: 엔티티 데이터 옵션(추적자 동기화, 버전·마이그레이션), 모든 종류 파일의 리로드 리스너(`onDataFiles`/`onAssetFiles`), `PlayerEvents.LOGIN_CHECK`, 월드 백업 개수 제한
+- 묶음 C: 코드 배치 기능(`feature`, `FeaturePlacement`), 노이즈 지형에 끼우는 코드 density function(`densityFunction`), 코드 구조물(`structure`, `StructureDefinition`)과 생성 팩의 configured/placed feature·structure·structure_set
+- 고친 문제: `addFeature`로 바꾼 바이옴을 쓰는 노이즈 차원에서 기능 배치 중 게임이 멈추던 문제(생성기의 기능 색인을 다시 만듦)
 - 묶음 B: 블록 모양·충돌 모양(`BlockShape`, 상태별·방향별), 나는 몹과 헤엄치는 몹(`flying`, `swimming`: 길찾기·이동 제어·배회 목표), 몹 모델 키프레임 애니메이션(`KeyframeAnimation`, `ALWAYS`/`WHILE_MOVING`/`ON_DEMAND`, `MobView.playAnimation`)
 - 고친 문제: `custom_goal_seeks_glow_block` 게임 테스트가 약 10번에 1번 실패하던 문제(목표 블록이 탐색 반경 끝에 있었음)
 

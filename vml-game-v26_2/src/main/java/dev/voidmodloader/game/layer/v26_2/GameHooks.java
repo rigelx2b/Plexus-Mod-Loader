@@ -17,6 +17,7 @@ import dev.voidmodloader.game.layer.v26_2.content.ItemComponents;
 import dev.voidmodloader.game.layer.v26_2.content.Particles;
 import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.layer.v26_2.gametest.GameTests;
+import dev.voidmodloader.game.layer.v26_2.worldgen.CodeWorldgen;
 import dev.voidmodloader.game.layer.v26_2.worldgen.VmlChunkGenerator;
 import dev.voidmodloader.game.version.layer.GameLayerContext;
 import dev.voidmodloader.game.version.layer.NativeDeclarations;
@@ -91,6 +92,10 @@ public final class GameHooks {
             ItemComponents.install(context.declarations().itemComponents());
             Particles.install(context.declarations().particles());
             VmlChunkGenerator.install(context.declarations().chunkGenerators());
+            CodeWorldgen.install(
+                    context.declarations().codeFeatures(),
+                    context.declarations().densityFunctions(),
+                    context.declarations().structures());
             ContentInstaller.install(context.declarations());
             EntityInstaller.install(context.declarations());
             GameTests.install(context.declarations().gameTests());

@@ -43,11 +43,18 @@ import dev.voidmodloader.api.resource.ResourceReloadListener;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.worldgen.BiomeDefinition;
 import dev.voidmodloader.api.worldgen.BiomeSelector;
+import dev.voidmodloader.api.worldgen.CodeFeature;
+import dev.voidmodloader.api.worldgen.FeaturePlacement;
 import dev.voidmodloader.api.worldgen.GenerationStepName;
+import dev.voidmodloader.api.worldgen.NoiseFunction;
+import dev.voidmodloader.api.worldgen.StructureDefinition;
 import dev.voidmodloader.api.worldgen.TerrainGenerator;
 import dev.voidmodloader.api.worldgen.WorldgenRegistrar;
 import dev.voidmodloader.game.version.layer.ChannelEndpoint;
 import dev.voidmodloader.game.version.layer.NativeDeclarations;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.CodeFeatureDeclaration;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.DensityFunctionDeclaration;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.StructureDeclaration;
 import dev.voidmodloader.game.version.layer.PayloadTransport;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -87,6 +94,9 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final Set<ResourceId> triggerIds = new HashSet<>();
     private final List<ChunkGeneratorDeclaration> chunkGenerators = new ArrayList<>();
     private final List<BiomeDeclaration> biomes = new ArrayList<>();
+    private final List<CodeFeatureDeclaration> codeFeatures = new ArrayList<>();
+    private final List<DensityFunctionDeclaration> densityFunctions = new ArrayList<>();
+    private final List<StructureDeclaration> structures = new ArrayList<>();
     private final Set<ResourceId> worldgenIds = new HashSet<>();
     private final List<ParticleDeclaration> particles = new ArrayList<>();
     private final Set<ResourceId> particleIds = new HashSet<>();
@@ -180,6 +190,21 @@ public final class NativeRegistrations implements NativeDeclarations {
     }
 
     @Override
+    public List<CodeFeatureDeclaration> codeFeatures() {
+        return List.copyOf(codeFeatures);
+    }
+
+    @Override
+    public List<DensityFunctionDeclaration> densityFunctions() {
+        return List.copyOf(densityFunctions);
+    }
+
+    @Override
+    public List<StructureDeclaration> structures() {
+        return List.copyOf(structures);
+    }
+
+    @Override
     public List<ParticleDeclaration> particles() {
         return List.copyOf(particles);
     }
@@ -261,7 +286,8 @@ public final class NativeRegistrations implements NativeDeclarations {
                 + " biome(s), " + particles.size() + " particle type(s), " + blockEntityRenderers.size()
                 + " block entity renderer(s), " + dynamicTextures.size() + " dynamic texture(s), "
                 + reloadListeners.size() + " reload listener(s), " + entityData.size() + " entity data key(s), "
-                + permissionIds.size() + " permission(s)";
+                + permissionIds.size() + " permission(s), " + codeFeatures.size() + " code feature(s), "
+                + densityFunctions.size() + " density function(s), " + structures.size() + " structure(s)";
     }
 
     private void checkOpen(String code, String what) {
@@ -533,6 +559,45 @@ public final class NativeRegistrations implements NativeDeclarations {
             ResourceId id = idFor(modId, path, "VML-WORLDGEN-004");
             requireNew(worldgenIds, ResourceId.of(modId, "biome/" + path), "VML-WORLDGEN-004", "biome");
             biomes.add(new BiomeDeclaration(modId, id, definition));
+            return id;
+        }
+
+        @Override
+        public ResourceId feature(String path, FeaturePlacement placement, CodeFeature feature) {
+            Objects.requireNonNull(placement, "placement");
+            Objects.requireNonNull(feature, "feature");
+            checkOpen("VML-WORLDGEN-002", "Feature " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-WORLDGEN-004");
+            requireNew(worldgenIds, ResourceId.of(modId, "feature/" + path), "VML-WORLDGEN-004", "feature");
+            codeFeatures.add(new CodeFeatureDeclaration(modId, id, placement, feature));
+            return id;
+        }
+
+        @Override
+        public ResourceId densityFunction(String path, double minValue, double maxValue, NoiseFunction function) {
+            Objects.requireNonNull(function, "function");
+            if (!(minValue <= maxValue)) {
+                throw new IllegalArgumentException("VML-WORLDGEN-004 density function " + modId + ":" + path
+                        + " has minValue " + minValue + " > maxValue " + maxValue);
+            }
+            checkOpen("VML-WORLDGEN-002", "Density function " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-WORLDGEN-004");
+            requireNew(
+                    worldgenIds,
+                    ResourceId.of(modId, "density_function/" + path),
+                    "VML-WORLDGEN-004",
+                    "density function");
+            densityFunctions.add(new DensityFunctionDeclaration(modId, id, minValue, maxValue, function));
+            return id;
+        }
+
+        @Override
+        public ResourceId structure(String path, StructureDefinition definition) {
+            Objects.requireNonNull(definition, "definition");
+            checkOpen("VML-WORLDGEN-002", "Structure " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-WORLDGEN-004");
+            requireNew(worldgenIds, ResourceId.of(modId, "structure/" + path), "VML-WORLDGEN-004", "structure");
+            structures.add(new StructureDeclaration(modId, id, definition));
             return id;
         }
 

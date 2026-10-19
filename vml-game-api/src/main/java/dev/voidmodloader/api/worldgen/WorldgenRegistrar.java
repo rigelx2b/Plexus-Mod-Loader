@@ -40,4 +40,38 @@ public interface WorldgenRegistrar {
      * @return the biome ID
      */
     ResourceId biome(String path, BiomeDefinition definition);
+
+    /**
+     * Registers a feature written in code as feature type {@code <mod id>:<path>}, and writes a
+     * configured and a placed feature with the same ID into VML's generated data pack. Add it to biomes
+     * with {@link #addFeature}, place it with {@code /place feature <id>}, or use the type in the
+     * mod's own data pack.
+     *
+     * @return the feature ID
+     * @throws IllegalArgumentException for an invalid or used path ({@code VML-WORLDGEN-004})
+     */
+    ResourceId feature(String path, FeaturePlacement placement, CodeFeature feature);
+
+    /**
+     * Registers a density function written in code as type {@code <mod id>:<path>}. Data packs use it
+     * inside the game's noise terrain, for example in a noise settings' {@code final_density}: {@code
+     * {"type": "minecraft:add", "argument1": …, "argument2": {"type": "<mod id>:<path>"}}}.
+     *
+     * @param minValue the lowest value {@code function} returns; the game uses the bounds to skip work
+     * @param maxValue the highest value {@code function} returns
+     * @return the density function type ID
+     * @throws IllegalArgumentException for an invalid or used path ({@code VML-WORLDGEN-004}) or {@code
+     *     minValue > maxValue}
+     */
+    ResourceId densityFunction(String path, double minValue, double maxValue, NoiseFunction function);
+
+    /**
+     * Registers a structure built in code as {@code <mod id>:<path>}, with its structure set, in VML's
+     * generated data pack. It generates in new chunks of the selected biomes; {@code /locate structure}
+     * and {@code /place structure} find and place it.
+     *
+     * @return the structure ID
+     * @throws IllegalArgumentException for an invalid or used path ({@code VML-WORLDGEN-004})
+     */
+    ResourceId structure(String path, StructureDefinition definition);
 }

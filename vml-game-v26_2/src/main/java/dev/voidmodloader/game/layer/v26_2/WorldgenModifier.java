@@ -1,5 +1,6 @@
 package dev.voidmodloader.game.layer.v26_2;
 
+import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableMap;
 import dev.voidmodloader.api.worldgen.BiomeSelector;
 import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
@@ -9,6 +10,8 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
@@ -20,7 +23,10 @@ import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeGenerationSettings;
+import net.minecraft.world.level.biome.FeatureSorter;
 import net.minecraft.world.level.biome.MobSpawnSettings;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import org.slf4j.Logger;
@@ -88,6 +94,43 @@ final class WorldgenModifier {
             }
         }
         LOGGER.info("[VML] Added {} feature(s) to {} biome(s)", features.size(), changedBiomes);
+        if (changedBiomes > 0) {
+            refreshFeatureIndexes(registries);
+        }
+    }
+
+    /**
+     * Rebuilds every dimension's per-step feature index from the changed biomes. A chunk generator
+     * builds that index once, and the client's world creation and loading screens already did so
+     * before the server starts; a feature missing from it crashes feature placement.
+     */
+    @SuppressWarnings("unchecked")
+    private static void refreshFeatureIndexes(RegistryAccess registries) {
+        Field indexField;
+        Field settingsField;
+        try {
+            indexField = ChunkGenerator.class.getDeclaredField("featuresPerStep");
+            indexField.setAccessible(true);
+            settingsField = ChunkGenerator.class.getDeclaredField("generationSettingsGetter");
+            settingsField.setAccessible(true);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("VML-WORLDGEN-003 cannot reach chunk generator feature indexes", e);
+        }
+        for (LevelStem stem : registries.lookupOrThrow(Registries.LEVEL_STEM)) {
+            ChunkGenerator generator = stem.generator();
+            try {
+                Function<Holder<Biome>, BiomeGenerationSettings> settings =
+                        (Function<Holder<Biome>, BiomeGenerationSettings>) settingsField.get(generator);
+                Supplier<List<FeatureSorter.StepFeatureData>> index =
+                        Suppliers.memoize(() -> FeatureSorter.buildFeaturesPerStep(
+                                List.copyOf(generator.getBiomeSource().possibleBiomes()),
+                                biome -> settings.apply(biome).features(),
+                                true));
+                indexField.set(generator, index);
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException("VML-WORLDGEN-003 cannot refresh a chunk generator's feature index", e);
+            }
+        }
     }
 
     /**
