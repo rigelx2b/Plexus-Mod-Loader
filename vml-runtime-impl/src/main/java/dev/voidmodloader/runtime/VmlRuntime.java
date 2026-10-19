@@ -7,11 +7,14 @@ import dev.voidmodloader.internal.transform.TransformProblem;
 import dev.voidmodloader.internal.transform.TransformRuleDefinition;
 import dev.voidmodloader.internal.transform.engine.ClassTransformExecutor;
 import dev.voidmodloader.internal.transform.engine.ClassTransformPlanner;
+import dev.voidmodloader.internal.transform.engine.DirectoryTransformCache;
+import dev.voidmodloader.internal.transform.engine.TransformCache;
 import dev.voidmodloader.internal.transform.engine.TransformPlan;
 import dev.voidmodloader.runtime.classloading.GameClassLoader;
 import dev.voidmodloader.runtime.dependency.DependencyProblem;
 import dev.voidmodloader.runtime.dependency.ModDependencyResolver;
 import dev.voidmodloader.runtime.diagnostics.StartupReport;
+import dev.voidmodloader.runtime.diagnostics.TransformationReport;
 import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
 import dev.voidmodloader.runtime.discovery.DiscoveredModFile;
 import dev.voidmodloader.runtime.discovery.ModFileKind;
@@ -27,6 +30,7 @@ import dev.voidmodloader.runtime.system.BuiltInSystems;
 import dev.voidmodloader.runtime.system.SystemDefinition;
 import dev.voidmodloader.runtime.system.SystemRegistry;
 import dev.voidmodloader.runtime.system.SystemReplacementResolver;
+import dev.voidmodloader.runtime.transform.ModTransformRules;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -167,30 +171,40 @@ public final class VmlRuntime {
 
         // TRANSFORMATION_PLANNING
         List<TransformRuleDefinition> rules = new ArrayList<>(adapter.builtInTransformRules());
+        ModTransformRules.Result modRules = ModTransformRules.from(resolution.loadOrder());
+        failIfAny(RuntimePhase.TRANSFORMATION_PLANNING, modRules.problems());
+        rules.addAll(modRules.rules());
         TransformPlan plan;
         try (JarFile gameJar = new JarFile(configuration.gameJar().toFile())) {
             plan = new ClassTransformPlanner()
                     .plan(rules, gameVersion, configuration.side(), internalName -> readClass(gameJar, internalName));
         }
         LOGGER.info(
-                "[VML] Transformation plan: {} rule(s) accepted, {} rejected",
+                "[VML] Transformation plan: {} rule(s) accepted, {} rejected ({} from mods)",
                 plan.acceptedRuleCount(),
-                plan.rejected().size());
+                plan.rejected().size(),
+                modRules.rules().size());
         for (TransformProblem problem : plan.rejected()) {
             LOGGER.warn("[VML] Rejected transformation: {}", problem);
         }
         failIfAny(
                 RuntimePhase.TRANSFORMATION_PLANNING,
                 plan.abortingProblems().stream().map(TransformProblem::toString).toList());
+        Optional<TransformCache> cache = configuration
+                .transformCacheDirectory()
+                .map(directory -> new DirectoryTransformCache(directory, warning -> LOGGER.warn("[VML] {}", warning)));
         ClassTransformExecutor executor = new ClassTransformExecutor(
                 plan,
                 configuration.transformDumpDirectory(),
                 entry -> LOGGER.info(
-                        "[VML] Transformed {} with {} (sha256 {} -> {})",
+                        "[VML] Transformed {} with {} (sha256 {} -> {}){}",
                         entry.className(),
                         entry.appliedRuleIds(),
                         entry.sha256Before(),
-                        entry.sha256After()));
+                        entry.sha256After(),
+                        entry.fromCache() ? " from cache" : ""),
+                cache,
+                ClassTransformExecutor.fingerprint(runtimeVersion.toString()));
 
         List<Path> gameJars = new ArrayList<>();
         gameJars.add(configuration.gameJar());
@@ -234,6 +248,12 @@ public final class VmlRuntime {
         Thread.currentThread().setContextClassLoader(gameClassLoader);
         ShutdownCoordinator shutdown = new ShutdownCoordinator();
         shutdown.installJvmShutdownHook();
+        // Registered first, so it runs last: the report then covers classes loaded during mod shutdown.
+        shutdown.register(
+                "vml",
+                "write transformation report",
+                () -> new TransformationReport(gameVersion, executor.report())
+                        .writeTo(configuration.reportDirectory()));
         new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems)
                 .invokeAll(resolution.loadOrder());
 

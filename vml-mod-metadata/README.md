@@ -20,10 +20,10 @@ Gson 2.14.0(Minecraft 26.2와 같은 버전, ADR-0005)
 .\gradlew.bat :vml-mod-metadata:check
 ```
 
-`ModMetadataReaderTest` 10개, `VersionRangeTest` 18개
+`ModMetadataReaderTest` 14개, `VersionRangeTest` 18개
 
 ## 대표 흐름
 JSON을 파싱한 뒤 알 수 없는 필드를 경고하고, 필드별로 검증해 모든 문제를 모읍니다. 오류가 하나도 없을 때만 `ModMetadata`를 만듭니다.
 
 ## 알려진 제한
-`provides`, `transforms`는 예약 필드이며, 비어 있지 않으면 `VML-METADATA-010`으로 거부합니다. 범위 문법은 비교 연산자 조합과 `*`만 지원하고 `~`, `^`는 지원하지 않습니다.
+`provides`는 예약 필드이며, 비어 있지 않으면 `VML-METADATA-010`으로 거부합니다. 범위 문법은 비교 연산자 조합과 `*`만 지원하고 `~`, `^`는 지원하지 않습니다.

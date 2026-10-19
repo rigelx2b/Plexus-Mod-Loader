@@ -116,6 +116,7 @@ class SystemReplacementResolverTest {
                 ranges,
                 List.of(),
                 List.of("system.provider.replace"),
-                replacements);
+                replacements,
+                List.of());
     }
 }

@@ -25,7 +25,8 @@ import org.slf4j.LoggerFactory;
  *   <tr><td>{@code vml.modsDir}</td><td>mods folder (default {@code mods})</td></tr>
  *   <tr><td>{@code vml.devModJars}</td><td>extra mod jars, separated by the path separator</td></tr>
  *   <tr><td>{@code vml.transformDumpDir}</td><td>write before/after class files of transformations here</td></tr>
- *   <tr><td>{@code vml.reportDir}</td><td>directory for {@code startup-report.json} (default {@code .vml})</td></tr>
+ *   <tr><td>{@code vml.reportDir}</td><td>directory for VML reports (default {@code .vml})</td></tr>
+ *   <tr><td>{@code vml.transformCacheDir}</td><td>transformation cache (default {@code .vml/transform-cache}; {@code none} disables it)</td></tr>
  * </table>
  */
 public final class VmlLauncherMain {
@@ -69,7 +70,13 @@ public final class VmlLauncherMain {
         Optional<Path> dumpDirectory =
                 Optional.ofNullable(System.getProperty("vml.transformDumpDir")).map(Path::of);
         Path reportDirectory = Path.of(System.getProperty("vml.reportDir", ".vml"));
-        return new LaunchConfiguration(target, gameJar, modsDirectory, devModJars, dumpDirectory, reportDirectory);
+        String cacheSetting = System.getProperty(
+                "vml.transformCacheDir",
+                reportDirectory.resolve("transform-cache").toString());
+        Optional<Path> cacheDirectory =
+                cacheSetting.equals("none") ? Optional.empty() : Optional.of(Path.of(cacheSetting));
+        return new LaunchConfiguration(
+                target, gameJar, modsDirectory, devModJars, dumpDirectory, reportDirectory, cacheDirectory);
     }
 
     private static String required(String property) {

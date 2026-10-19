@@ -14,7 +14,8 @@ import java.util.Optional;
  * @param modsDirectory user-managed folder scanned for mod jars
  * @param devModJars extra mod jars, e.g. mods built in the current Gradle build
  * @param transformDumpDirectory when present, before/after class files of every transformation are written here
- * @param reportDirectory where {@code startup-report.json} is written
+ * @param reportDirectory where {@code startup-report.json} and {@code transformation-report.json} are written
+ * @param transformCacheDirectory when present, transformed classes are cached there across launches
  */
 public record LaunchConfiguration(
         GameLaunchTarget target,
@@ -22,7 +23,8 @@ public record LaunchConfiguration(
         Path modsDirectory,
         List<Path> devModJars,
         Optional<Path> transformDumpDirectory,
-        Path reportDirectory) {
+        Path reportDirectory,
+        Optional<Path> transformCacheDirectory) {
 
     public LaunchConfiguration {
         devModJars = List.copyOf(devModJars);

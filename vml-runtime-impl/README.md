@@ -20,7 +20,7 @@ JVM 진입점과 시스템 속성 해석(그것은 `vml-bootstrap`), 버전별 �
 .\gradlew.bat :vml-runtime-impl:check
 ```
 
-`ModDependencyResolverTest` 7개, `ShutdownCoordinatorTest` 4개, `VmlRuntimeTest` 7개. `VmlRuntimeTest`는 합성 게임 jar와 모드 jar로 전체 파이프라인을 검증합니다.
+`ModDependencyResolverTest` 7개, `ShutdownCoordinatorTest` 4개, `VmlRuntimeTest` 9개. `VmlRuntimeTest`는 합성 게임 jar와 모드 jar로 전체 파이프라인을 검증합니다.
 
 ## 대표 흐름
 `docs/ARCHITECTURE.md`의 "실행 흐름"을 참고하세요. 단계마다 `[VML] Phase …` 로그를 남깁니다.

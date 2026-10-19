@@ -22,6 +22,7 @@ import java.util.Map;
  * @param conflicts mod IDs that must not be loaded together with this mod
  * @param capabilities capability IDs the mod requests, e.g. {@code system.provider.replace} (design doc §5.4.1)
  * @param replacesSystems systems this mod replaces
+ * @param transforms class transformation rules this mod declares
  */
 public record ModMetadata(
         int schemaVersion,
@@ -34,7 +35,8 @@ public record ModMetadata(
         Map<String, VersionRange> depends,
         List<String> conflicts,
         List<String> capabilities,
-        List<SystemReplacementDeclaration> replacesSystems) {
+        List<SystemReplacementDeclaration> replacesSystems,
+        List<TransformDeclaration> transforms) {
 
     /** File name VML looks for at the root of a mod jar. */
     public static final String FILE_NAME = "void.mod.json";
@@ -46,5 +48,6 @@ public record ModMetadata(
         conflicts = List.copyOf(conflicts);
         capabilities = List.copyOf(capabilities);
         replacesSystems = List.copyOf(replacesSystems);
+        transforms = List.copyOf(transforms);
     }
 }

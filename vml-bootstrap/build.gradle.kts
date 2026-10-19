@@ -12,23 +12,24 @@ dependencies {
 
     vmlDevMod(project(":examples:minimal-native-mod"))
     vmlDevMod(project(":examples:custom-system-mod"))
+    vmlDevMod(project(":examples:transform-demo-mod"))
 }
 
 tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serverBootSmokeTest") {
     expectedOutput.addAll(
         "[VML] Phase BOOTSTRAP",
         "[VML] Minecraft 26.2 (DEDICATED_SERVER) via adapter minecraft-26.2",
-        "[VML] Phase DISCOVERY: 2 mod file(s)",
+        "[VML] Phase DISCOVERY: 3 mod file(s)",
         "[VML] Loaded mod custom_system_mod 0.1.0",
         "[VML] Loaded mod minimal_native_mod 0.1.0",
         "[VML] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s)",
         "[VML] System vml:game_brand: com.example.vml.brand.ExampleBrandProvider from custom_system_mod",
         "[VML] Startup report:",
-        "[VML] Transformation plan: 1 rule(s) accepted, 0 rejected",
+        "[VML] Transformation plan: 2 rule(s) accepted, 0 rejected (1 from mods)",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[VML] Phase GAME_LAUNCH: net.minecraft.server.Main",
         "You need to agree to the EULA in order to run the server",
-        "[VML] Phase SHUTDOWN: 1 task(s)",
+        "[VML] Phase SHUTDOWN: 2 task(s)",
         "[minimal_native_mod] Shutdown task ran",
     )
 }
@@ -40,11 +41,14 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("wo
         "[VML] Phase GAME_LAUNCH: net.minecraft.gametest.Main",
         "[VML] Transformed net/minecraft/server/MinecraftServer with [vml:server_brand]",
         "[VML] System vml:game_brand: com.example.vml.brand.ExampleBrandProvider from custom_system_mod",
+        "[VML] Transformed net/minecraft/world/level/storage/LevelStorageSource with [transform_demo_mod:storage_format_name]",
         "All 1 required tests passed",
         "ThreadedAnvilChunkStorage: All dimensions are saved",
         "[minimal_native_mod] Shutdown task ran",
     )
     expectedFiles.addAll(
+        ".vml/startup-report.json",
+        ".vml/transformation-report.json",
         "universe/gametestworld/data/minecraft/world_gen_settings.dat",
         "universe/gametestworld/dimensions/minecraft/overworld/region",
     )

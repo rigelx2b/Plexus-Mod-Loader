@@ -151,6 +151,7 @@ public final class MinecraftDevPlugin implements Plugin<Project> {
             task.getWorldName().set("vml_roundtrip");
             task.getRunDirectory().set(project.getLayout().getBuildDirectory().dir("vml/client-world-reload"));
             task.getTimeoutSeconds().convention(180);
+            task.getTransformCacheDirectory().set(project.getLayout().getBuildDirectory().dir("vml/transform-cache"));
         });
     }
 
@@ -167,5 +168,6 @@ public final class MinecraftDevPlugin implements Plugin<Project> {
         task.getDevModJars().from(devMods);
         task.getLogConfigFile().set(project.getLayout().getProjectDirectory().file("src/dev/log4j2-dev.xml"));
         task.getJavaLauncher().set(toolchains.launcherFor(java.getToolchain()));
+        task.getTransformCacheDirectory().set(project.getLayout().getBuildDirectory().dir("vml/transform-cache"));
     }
 }

@@ -15,7 +15,8 @@ public enum MetadataProblemCode {
     UNKNOWN_FIELD("VML-METADATA-011", Severity.WARNING),
     MISSING_CAPABILITY("VML-METADATA-012", Severity.ERROR),
     UNKNOWN_CAPABILITY("VML-METADATA-013", Severity.WARNING),
-    INVALID_SYSTEM_REPLACEMENT("VML-METADATA-014", Severity.ERROR);
+    INVALID_SYSTEM_REPLACEMENT("VML-METADATA-014", Severity.ERROR),
+    INVALID_TRANSFORM_DECLARATION("VML-METADATA-015", Severity.ERROR);
 
     /** Whether a problem blocks loading the mod. */
     public enum Severity {

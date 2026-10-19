@@ -50,6 +50,10 @@ public abstract class RunMinecraftTask extends JavaExec {
     @InputFiles
     public abstract ConfigurableFileCollection getDevModJars();
 
+    /** Transformation cache shared by all development runs; cache keys make sharing safe. */
+    @Internal
+    public abstract DirectoryProperty getTransformCacheDirectory();
+
     /** Log4j configuration used for development runs. */
     @InputFile
     public abstract RegularFileProperty getLogConfigFile();
@@ -92,7 +96,8 @@ public abstract class RunMinecraftTask extends JavaExec {
                 getLaunchTarget().get(),
                 runDirectory,
                 getDevModJars().getFiles(),
-                getLogConfigFile().get().getAsFile()));
+                getLogConfigFile().get().getAsFile(),
+                getTransformCacheDirectory().get().getAsFile()));
         args(GameLaunchArguments.gameArguments(spec, getGameArgumentOverrides().get(), List.of(), runDirectory));
         super.exec();
     }

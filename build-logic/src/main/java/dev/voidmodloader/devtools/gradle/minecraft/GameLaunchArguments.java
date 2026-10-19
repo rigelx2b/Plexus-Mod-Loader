@@ -14,7 +14,12 @@ final class GameLaunchArguments {
 
     /** Manifest JVM arguments plus the system properties {@code VmlLauncherMain} reads. */
     static List<String> jvmArguments(
-            MinecraftLaunchSpec spec, String launchTarget, Path runDirectory, Collection<File> devModJars, File logConfig) {
+            MinecraftLaunchSpec spec,
+            String launchTarget,
+            Path runDirectory,
+            Collection<File> devModJars,
+            File logConfig,
+            File transformCacheDirectory) {
         List<String> arguments = new ArrayList<>(spec.jvmArguments());
         arguments.add("-Dvml.launchTarget=" + launchTarget);
         arguments.add("-Dvml.gameJar=" + spec.gameJar());
@@ -22,6 +27,7 @@ final class GameLaunchArguments {
         arguments.add("-Dvml.devModJars="
                 + devModJars.stream().map(File::getAbsolutePath).collect(Collectors.joining(File.pathSeparator)));
         arguments.add("-Dlog4j.configurationFile=" + logConfig.getAbsolutePath());
+        arguments.add("-Dvml.transformCacheDir=" + transformCacheDirectory.getAbsolutePath());
         return arguments;
     }
 

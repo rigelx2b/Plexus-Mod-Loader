@@ -43,7 +43,10 @@ public final class ModMetadataReader {
             "provides",
             "replacesSystems",
             "transforms");
-    private static final Set<String> NOT_SUPPORTED_YET = Set.of("provides", "transforms");
+    private static final Set<String> NOT_SUPPORTED_YET = Set.of("provides");
+
+    /** Capability that must be requested before declaring {@code transforms}. */
+    public static final String TRANSFORM_CAPABILITY = "internal.bytecode.transform";
 
     /** Capability that must be requested before declaring {@code replacesSystems}. */
     public static final String REPLACE_SYSTEMS_CAPABILITY = "system.provider.replace";
@@ -176,6 +179,15 @@ public final class ModMetadataReader {
             }
         }
 
+        List<TransformDeclaration> transforms =
+                transforms(root, id.map(ModId::value).orElse(null), problems);
+        if (!transforms.isEmpty() && !capabilities.contains(TRANSFORM_CAPABILITY)) {
+            problems.add(new MetadataProblem(
+                    MetadataProblemCode.MISSING_CAPABILITY,
+                    "$.capabilities",
+                    "declaring transforms requires the capability '" + TRANSFORM_CAPABILITY + "'"));
+        }
+
         boolean valid = problems.stream().noneMatch(MetadataProblem::isError);
         if (!valid) {
             return new Result(Optional.empty(), problems);
@@ -192,7 +204,8 @@ public final class ModMetadataReader {
                         depends,
                         conflicts,
                         capabilities,
-                        replacesSystems)),
+                        replacesSystems,
+                        transforms)),
                 problems);
     }
 
@@ -246,6 +259,111 @@ public final class ModMetadataReader {
             }
             if (system.isPresent() && provider.isPresent()) {
                 declarations.add(new SystemReplacementDeclaration(system.get(), provider.get(), override));
+            }
+        }
+        return declarations;
+    }
+
+    private static List<TransformDeclaration> transforms(
+            JsonObject root, String modId, List<MetadataProblem> problems) {
+        List<TransformDeclaration> declarations = new ArrayList<>();
+        JsonElement element = root.get("transforms");
+        if (element == null) {
+            return declarations;
+        }
+        if (!element.isJsonArray()) {
+            problems.add(new MetadataProblem(
+                    MetadataProblemCode.WRONG_TYPE, "$.transforms", "Expected an array of transformation rules"));
+            return declarations;
+        }
+        JsonArray array = element.getAsJsonArray();
+        for (int i = 0; i < array.size(); i++) {
+            String path = "$.transforms[" + i + "]";
+            if (!array.get(i).isJsonObject()) {
+                problems.add(new MetadataProblem(MetadataProblemCode.WRONG_TYPE, path, "Expected an object"));
+                continue;
+            }
+            JsonObject entry = array.get(i).getAsJsonObject();
+            int before = problems.size();
+            Optional<String> id = requiredString(entry, "id", problems, path);
+            Optional<String> minecraft = requiredString(entry, "minecraft", problems, path);
+            List<String> sides = stringArray(entry, "sides", true, problems, path + ".sides");
+            Optional<String> owner = Optional.empty();
+            Optional<String> method = Optional.empty();
+            Optional<String> descriptor = Optional.empty();
+            if (entry.has("target") && entry.get("target").isJsonObject()) {
+                JsonObject target = entry.getAsJsonObject("target");
+                owner = requiredString(target, "owner", problems, path + ".target");
+                method = requiredString(target, "method", problems, path + ".target");
+                descriptor = requiredString(target, "descriptor", problems, path + ".target");
+            } else {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.MISSING_FIELD, path + ".target", "Expected {owner, method, descriptor}"));
+            }
+            Optional<String> actionType = Optional.empty();
+            Map<String, String> actionArguments = new LinkedHashMap<>();
+            if (entry.has("action") && entry.get("action").isJsonObject()) {
+                JsonObject action = entry.getAsJsonObject("action");
+                actionType = requiredString(action, "type", problems, path + ".action");
+                if (actionType.isPresent()) {
+                    List<String> required = TransformDeclaration.ACTIONS.get(actionType.get());
+                    if (required == null) {
+                        problems.add(new MetadataProblem(
+                                MetadataProblemCode.INVALID_TRANSFORM_DECLARATION,
+                                path + ".action.type",
+                                "unknown action '" + actionType.get() + "'; supported: "
+                                        + TransformDeclaration.ACTIONS.keySet()));
+                    } else {
+                        for (String argument : required) {
+                            requiredString(action, argument, problems, path + ".action")
+                                    .ifPresent(value -> actionArguments.put(argument, value));
+                        }
+                    }
+                }
+            } else {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.MISSING_FIELD, path + ".action", "Expected {type, ...arguments}"));
+            }
+            boolean abortOnFailure = false;
+            if (entry.has("onFailure")) {
+                String policy = entry.get("onFailure").isJsonPrimitive()
+                        ? entry.get("onFailure").getAsString()
+                        : "";
+                switch (policy) {
+                    case "abort_startup" -> abortOnFailure = true;
+                    case "disable_rule" -> abortOnFailure = false;
+                    default ->
+                        problems.add(new MetadataProblem(
+                                MetadataProblemCode.INVALID_TRANSFORM_DECLARATION,
+                                path + ".onFailure",
+                                "expected abort_startup or disable_rule"));
+                }
+            }
+            for (String side : sides) {
+                if (!side.equals("client") && !side.equals("dedicated_server")) {
+                    problems.add(new MetadataProblem(
+                            MetadataProblemCode.INVALID_TRANSFORM_DECLARATION,
+                            path + ".sides",
+                            "'" + side + "' must be client or dedicated_server"));
+                }
+            }
+            if (id.isPresent() && modId != null && !id.get().startsWith(modId + ":")) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_TRANSFORM_DECLARATION,
+                        path + ".id",
+                        "rule ID '" + id.get() + "' must start with this mod's ID '" + modId + ":'"));
+            }
+            if (problems.size() == before) {
+                declarations.add(new TransformDeclaration(
+                        id.orElseThrow(),
+                        minecraft.orElseThrow(),
+                        sides,
+                        owner.orElseThrow(),
+                        method.orElseThrow(),
+                        descriptor.orElseThrow(),
+                        actionType.orElseThrow(),
+                        actionArguments,
+                        abortOnFailure));
             }
         }
         return declarations;

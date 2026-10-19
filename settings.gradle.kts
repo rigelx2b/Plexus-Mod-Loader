@@ -25,4 +25,5 @@ include(
     "vml-bootstrap",
     "examples:minimal-native-mod",
     "examples:custom-system-mod",
+    "examples:transform-demo-mod",
 )

@@ -94,13 +94,13 @@ class ModMetadataReaderTest {
 
     @Test
     void rejectsDeclarationsThatThisVersionCannotHonourInsteadOfIgnoringThem() {
-        ModMetadataReader.Result result = reader.read(
-                VALID.replace("\"transforms\": []", "\"transforms\": [{\"target\": \"net/minecraft/Foo\"}]"));
+        ModMetadataReader.Result result =
+                reader.read(VALID.replace("\"provides\": []", "\"provides\": [\"another_mod\"]"));
 
         assertTrue(result.metadata().isEmpty());
         MetadataProblem problem = result.problems().getFirst();
         assertEquals(MetadataProblemCode.FEATURE_NOT_SUPPORTED_YET, problem.code());
-        assertEquals("$.transforms", problem.field());
+        assertEquals("$.provides", problem.field());
     }
 
     @Test
@@ -138,6 +138,65 @@ class ModMetadataReaderTest {
         assertEquals(
                 List.of(MetadataProblemCode.INVALID_SYSTEM_REPLACEMENT, MetadataProblemCode.MISSING_FIELD),
                 result.problems().stream().map(MetadataProblem::code).toList());
+    }
+
+    private static final String TRANSFORM = """
+            {"id": "example_copper_tools:storage_name", "minecraft": "26.2", "sides": ["dedicated_server"],
+             "target": {"owner": "net/minecraft/world/level/storage/LevelStorageSource", "method": "getName",
+                        "descriptor": "()Ljava/lang/String;"},
+             "action": {"type": "replace_returned_string_constant", "expected": "Anvil", "replacement": "Anvil+"},
+             "onFailure": "abort_startup"}
+            """;
+
+    @Test
+    void readsTransformDeclarations() {
+        ModMetadataReader.Result result =
+                reader.read(VALID.replace("\"transforms\": []", "\"transforms\": [" + TRANSFORM + "]")
+                        .replace("\"conflicts\": []", "\"capabilities\": [\"internal.bytecode.transform\"]"));
+
+        assertEquals(List.of(), result.problems());
+        TransformDeclaration declaration =
+                result.metadata().orElseThrow().transforms().getFirst();
+        assertEquals("example_copper_tools:storage_name", declaration.id());
+        assertEquals("net/minecraft/world/level/storage/LevelStorageSource", declaration.owner());
+        assertEquals("Anvil+", declaration.actionArguments().get("replacement"));
+        assertTrue(declaration.abortOnFailure());
+    }
+
+    @Test
+    void transformsRequireTheBytecodeCapability() {
+        ModMetadataReader.Result result =
+                reader.read(VALID.replace("\"transforms\": []", "\"transforms\": [" + TRANSFORM + "]"));
+
+        assertEquals(
+                MetadataProblemCode.MISSING_CAPABILITY,
+                result.problems().getFirst().code());
+    }
+
+    @Test
+    void transformRuleIdsMustUseTheModNamespace() {
+        ModMetadataReader.Result result = reader.read(VALID.replace(
+                        "\"transforms\": []",
+                        "\"transforms\": [" + TRANSFORM.replace("example_copper_tools:", "someone_else:") + "]")
+                .replace("\"conflicts\": []", "\"capabilities\": [\"internal.bytecode.transform\"]"));
+
+        assertEquals(
+                MetadataProblemCode.INVALID_TRANSFORM_DECLARATION,
+                result.problems().getFirst().code());
+        assertEquals("$.transforms[0].id", result.problems().getFirst().field());
+    }
+
+    @Test
+    void unknownTransformActionsAreRejected() {
+        ModMetadataReader.Result result = reader.read(VALID.replace(
+                        "\"transforms\": []",
+                        "\"transforms\": ["
+                                + TRANSFORM.replace("replace_returned_string_constant", "rewrite_everything") + "]")
+                .replace("\"conflicts\": []", "\"capabilities\": [\"internal.bytecode.transform\"]"));
+
+        assertEquals(
+                MetadataProblemCode.INVALID_TRANSFORM_DECLARATION,
+                result.problems().getFirst().code());
     }
 
     @Test

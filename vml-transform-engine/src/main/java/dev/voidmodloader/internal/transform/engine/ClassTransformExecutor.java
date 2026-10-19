@@ -16,6 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.util.CheckClassAdapter;
@@ -35,18 +36,44 @@ public final class ClassTransformExecutor {
     private final TransformPlan plan;
     private final Optional<Path> dumpDirectory;
     private final Consumer<TransformReportEntry> transformListener;
+    private final Optional<TransformCache> cache;
+    private final String engineFingerprint;
     private final List<TransformReportEntry> report = new CopyOnWriteArrayList<>();
+
+    /** Creates an executor without a cache. */
+    public ClassTransformExecutor(
+            TransformPlan plan, Optional<Path> dumpDirectory, Consumer<TransformReportEntry> transformListener) {
+        this(plan, dumpDirectory, transformListener, Optional.empty(), fingerprint("unversioned"));
+    }
 
     /**
      * @param plan the validated plan
      * @param dumpDirectory when present, before/after class files are written there for debugging
      * @param transformListener called once per transformed class, e.g. to log the transformation report
+     * @param cache when present, transformed classes are stored and reused across launches
+     * @param engineFingerprint identifies the engine build; see {@link #fingerprint(String)}
      */
     public ClassTransformExecutor(
-            TransformPlan plan, Optional<Path> dumpDirectory, Consumer<TransformReportEntry> transformListener) {
+            TransformPlan plan,
+            Optional<Path> dumpDirectory,
+            Consumer<TransformReportEntry> transformListener,
+            Optional<TransformCache> cache,
+            String engineFingerprint) {
         this.plan = plan;
         this.dumpDirectory = dumpDirectory;
         this.transformListener = transformListener;
+        this.cache = cache;
+        this.engineFingerprint = engineFingerprint;
+    }
+
+    /**
+     * Fingerprint of everything in the engine that can change transformation output: the VML
+     * version, the engine revision, and the ASM API level and version.
+     */
+    public static String fingerprint(String vmlVersion) {
+        String asmVersion = Optional.ofNullable(ClassReader.class.getPackage().getImplementationVersion())
+                .orElse("unknown");
+        return "vml=" + vmlVersion + ";engine=1;asm-api=" + Opcodes.ASM9 + ";asm=" + asmVersion;
     }
 
     /** Whether the plan has rules for {@code internalName}. */
@@ -65,6 +92,36 @@ public final class ClassTransformExecutor {
         if (rules == null) {
             return original;
         }
+        TransformCacheKey key = TransformCacheKey.of(internalName, original, rules, engineFingerprint);
+        Optional<byte[]> cached = cache.flatMap(store -> store.get(key));
+        if (cached.isPresent()) {
+            record(internalName, rules, original, cached.get(), true);
+            return cached.get().clone();
+        }
+        byte[] transformed = transformUncached(internalName, original, rules);
+        cache.ifPresent(store -> store.put(key, transformed));
+        record(internalName, rules, original, transformed, false);
+        return transformed;
+    }
+
+    private void record(
+            String internalName,
+            List<TransformRuleDefinition> rules,
+            byte[] original,
+            byte[] transformed,
+            boolean fromCache) {
+        TransformReportEntry entry = new TransformReportEntry(
+                internalName,
+                rules.stream().map(TransformRuleDefinition::ruleId).toList(),
+                sha256(original),
+                sha256(transformed),
+                fromCache);
+        report.add(entry);
+        transformListener.accept(entry);
+        dumpDirectory.ifPresent(directory -> dump(directory, internalName, original, transformed));
+    }
+
+    private static byte[] transformUncached(String internalName, byte[] original, List<TransformRuleDefinition> rules) {
         ClassReader reader = new ClassReader(original);
         ClassNode classNode = new ClassNode();
         reader.accept(classNode, 0);
@@ -93,14 +150,6 @@ public final class ClassTransformExecutor {
                             "transformed " + internalName + " failed verification: " + verificationError.getMessage()),
                     verificationError);
         }
-        TransformReportEntry entry = new TransformReportEntry(
-                internalName,
-                rules.stream().map(TransformRuleDefinition::ruleId).toList(),
-                sha256(original),
-                sha256(transformed));
-        report.add(entry);
-        transformListener.accept(entry);
-        dumpDirectory.ifPresent(directory -> dump(directory, internalName, original, transformed));
         return transformed;
     }
 

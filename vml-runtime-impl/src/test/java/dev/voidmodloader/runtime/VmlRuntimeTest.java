@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidmodloader.game.version.GameLaunchTarget;
 import dev.voidmodloader.runtime.diagnostics.StartupReport;
+import dev.voidmodloader.runtime.diagnostics.TransformationReport;
 import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -33,7 +34,8 @@ import org.objectweb.asm.Type;
  */
 class VmlRuntimeTest {
 
-    private static final List<String> PROPERTIES = List.of("vml.test.brand", "vml.test.loader", "vml.test.mod");
+    private static final List<String> PROPERTIES =
+            List.of("vml.test.brand", "vml.test.loader", "vml.test.mod", "vml.test.storage");
 
     @TempDir
     Path directory;
@@ -104,6 +106,56 @@ class VmlRuntimeTest {
     }
 
     @Test
+    void modDeclaredTransformsAreAppliedAndCachedAcrossLaunches() throws Throwable {
+        Path transformMod = transformMod("Anvil");
+
+        try (LaunchedGame game = new VmlRuntime().launch(configuration(gameJar(), transformMod), new String[0])) {
+            game.shutdown().runShutdownTasks();
+        }
+        assertEquals("Anvil+mod", System.getProperty("vml.test.storage"), "the mod's rule changed game behaviour");
+        TransformationReport first =
+                TransformationReport.read(directory.resolve(".vml/" + TransformationReport.FILE_NAME));
+
+        System.clearProperty("vml.test.storage");
+        try (LaunchedGame game = new VmlRuntime().launch(configuration(gameJar(), transformMod), new String[0])) {
+            game.shutdown().runShutdownTasks();
+        }
+        assertEquals("Anvil+mod", System.getProperty("vml.test.storage"));
+        TransformationReport second =
+                TransformationReport.read(directory.resolve(".vml/" + TransformationReport.FILE_NAME));
+
+        assertEquals(
+                List.of("transform_mod:storage_name"),
+                entry(first, "fakegame/StorageName").appliedRuleIds());
+        assertTrue(!entry(first, "fakegame/StorageName").fromCache(), "first launch transforms");
+        assertTrue(entry(second, "fakegame/StorageName").fromCache(), "second launch reuses the cache");
+        assertEquals(
+                entry(first, "fakegame/StorageName").sha256After(),
+                entry(second, "fakegame/StorageName").sha256After());
+    }
+
+    @Test
+    void aModTransformWithAWrongPreconditionAndAbortPolicyStopsTheLaunch() throws Exception {
+        Path transformMod = transformMod("McRegion");
+
+        VmlLaunchException failure = assertThrows(
+                VmlLaunchException.class,
+                () -> new VmlRuntime().launch(configuration(gameJar(), transformMod), new String[0]));
+
+        assertEquals("TRANSFORMATION_PLANNING", failure.phase());
+        assertTrue(failure.problems().getFirst().startsWith("VML-TRANSFORM-003 rule=transform_mod:storage_name"));
+        assertNull(System.getProperty("vml.test.storage"), "the game must not start");
+    }
+
+    private static dev.voidmodloader.internal.transform.engine.TransformReportEntry entry(
+            TransformationReport report, String className) {
+        return report.transformedClasses().stream()
+                .filter(entry -> entry.className().equals(className))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
     void stopsBeforeTheGameStartsWhenDependenciesAreNotMet() throws Exception {
         Path modJar = modJar(">=9.0.0", "test-1");
 
@@ -144,7 +196,13 @@ class VmlRuntimeTest {
     private LaunchConfiguration configuration(Path gameJar, Path... devMods) throws IOException {
         Path mods = Files.createDirectories(directory.resolve("mods"));
         return new LaunchConfiguration(
-                GameLaunchTarget.CLIENT, gameJar, mods, List.of(devMods), Optional.empty(), directory.resolve(".vml"));
+                GameLaunchTarget.CLIENT,
+                gameJar,
+                mods,
+                List.of(devMods),
+                Optional.empty(),
+                directory.resolve(".vml"),
+                Optional.of(directory.resolve(".vml/transform-cache")));
     }
 
     private Path gameJar() throws IOException {
@@ -153,7 +211,8 @@ class VmlRuntimeTest {
                 Map.of(
                         "version.json", "{\"id\": \"test-1\"}".getBytes(StandardCharsets.UTF_8),
                         "fakegame/Brand.class", brandClass(),
-                        "fakegame/Main.class", mainClass()));
+                        "fakegame/Main.class", mainClass(),
+                        "fakegame/StorageName.class", storageNameClass()));
     }
 
     private Path modJar(String vmlRange, String minecraft) throws IOException {
@@ -176,6 +235,45 @@ class VmlRuntimeTest {
                         metadata.getBytes(StandardCharsets.UTF_8),
                         "testmod/Init.class",
                         entrypointClass()));
+    }
+
+    /** A mod declaring a transform of {@code fakegame/StorageName.name()} from {@code expected} to {@code Anvil+mod}. */
+    private Path transformMod(String expected) throws IOException {
+        String metadata = """
+                {
+                  "schemaVersion": 1,
+                  "id": "transform_mod",
+                  "version": "1.0.0",
+                  "name": "Transform Mod",
+                  "environment": "both",
+                  "minecraft": ["test-1"],
+                  "depends": { "vml": "*" },
+                  "capabilities": ["internal.bytecode.transform"],
+                  "transforms": [{
+                    "id": "transform_mod:storage_name",
+                    "minecraft": "test-1",
+                    "sides": ["client", "dedicated_server"],
+                    "target": {"owner": "fakegame/StorageName", "method": "name", "descriptor": "()Ljava/lang/String;"},
+                    "action": {"type": "replace_returned_string_constant", "expected": "%s", "replacement": "Anvil+mod"},
+                    "onFailure": "abort_startup"
+                  }]
+                }
+                """.formatted(expected);
+        return jar("transform-mod.jar", Map.of("void.mod.json", metadata.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /** {@code public class StorageName { public static String name() { return "Anvil"; } }} */
+    private static byte[] storageNameClass() {
+        ClassWriter writer = newClass("fakegame/StorageName", null);
+        MethodVisitor method =
+                writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "name", "()Ljava/lang/String;", null, null);
+        method.visitCode();
+        method.visitLdcInsn("Anvil");
+        method.visitInsn(Opcodes.ARETURN);
+        method.visitMaxs(0, 0);
+        method.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
     }
 
     /** A mod whose provider class {@code testbrand.Provider} replaces {@code vml:game_brand} with {@code test/brand}. */
@@ -289,6 +387,9 @@ class VmlRuntimeTest {
         main.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL, "java/lang/Class", "getClassLoader", "()Ljava/lang/ClassLoader;", false);
         main.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/ClassLoader", "getName", "()Ljava/lang/String;", false);
+        setProperty(main);
+        main.visitLdcInsn("vml.test.storage");
+        main.visitMethodInsn(Opcodes.INVOKESTATIC, "fakegame/StorageName", "name", "()Ljava/lang/String;", false);
         setProperty(main);
         main.visitInsn(Opcodes.RETURN);
         main.visitMaxs(0, 0);

@@ -103,6 +103,7 @@ class ModDependencyResolverTest {
                 Map.of(),
                 List.of("second"),
                 List.of(),
+                List.of(),
                 List.of());
         List<ModMetadata> mods = List.of(first, mod("second", "1.0.0", ModEnvironment.BOTH, Map.of()));
 
@@ -128,6 +129,7 @@ class ModDependencyResolverTest {
                 List.of("26.2"),
                 new ModEntrypoints(List.of(), List.of(), List.of()),
                 ranges,
+                List.of(),
                 List.of(),
                 List.of(),
                 List.of());

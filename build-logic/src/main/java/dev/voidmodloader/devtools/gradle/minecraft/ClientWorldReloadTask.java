@@ -67,6 +67,9 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
     @Internal
     public abstract DirectoryProperty getRunDirectory();
 
+    @Internal
+    public abstract DirectoryProperty getTransformCacheDirectory();
+
     @Input
     public abstract ListProperty<String> getExpectedOutput();
 
@@ -90,7 +93,12 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
         List<String> command = new ArrayList<>();
         command.add(getJavaLauncher().get().getExecutablePath().getAsFile().getAbsolutePath());
         command.addAll(GameLaunchArguments.jvmArguments(
-                spec, "client", runDirectory, getDevModJars().getFiles(), getLogConfigFile().get().getAsFile()));
+                spec,
+                "client",
+                runDirectory,
+                getDevModJars().getFiles(),
+                getLogConfigFile().get().getAsFile(),
+                getTransformCacheDirectory().get().getAsFile()));
         command.add("-cp");
         List<String> classpath = new ArrayList<>();
         getClasspath().getFiles().forEach(file -> classpath.add(file.getAbsolutePath()));
