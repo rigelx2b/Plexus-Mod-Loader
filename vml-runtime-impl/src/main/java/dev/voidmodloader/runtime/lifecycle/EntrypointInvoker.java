@@ -1,0 +1,109 @@
+package dev.voidmodloader.runtime.lifecycle;
+
+import dev.voidmodloader.api.lifecycle.ClientModInitializer;
+import dev.voidmodloader.api.lifecycle.CommonModInitializer;
+import dev.voidmodloader.api.lifecycle.DedicatedServerModInitializer;
+import dev.voidmodloader.api.lifecycle.ModContext;
+import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
+import dev.voidmodloader.runtime.metadata.ModMetadata;
+import java.lang.reflect.InvocationTargetException;
+import java.util.List;
+import java.util.function.BiConsumer;
+
+/**
+ * Instantiates and calls mod entrypoints: all common entrypoints in dependency order, then all
+ * side-specific ones in dependency order. Entrypoint classes are loaded through the game class
+ * loader so they can reference game classes.
+ */
+public final class EntrypointInvoker {
+
+    private final ClassLoader gameClassLoader;
+    private final GameSide side;
+
+    public EntrypointInvoker(ClassLoader gameClassLoader, GameSide side) {
+        this.gameClassLoader = gameClassLoader;
+        this.side = side;
+    }
+
+    /** Runs every entrypoint of {@code mods}, which must already be in dependency order. */
+    public void invokeAll(List<ModMetadata> mods) {
+        for (ModMetadata mod : mods) {
+            invoke(
+                    mod,
+                    mod.entrypoints().common(),
+                    CommonModInitializer.class,
+                    CommonModInitializer::onInitializeCommon);
+        }
+        for (ModMetadata mod : mods) {
+            switch (side) {
+                case CLIENT ->
+                    invoke(
+                            mod,
+                            mod.entrypoints().client(),
+                            ClientModInitializer.class,
+                            ClientModInitializer::onInitializeClient);
+                case DEDICATED_SERVER ->
+                    invoke(
+                            mod,
+                            mod.entrypoints().server(),
+                            DedicatedServerModInitializer.class,
+                            DedicatedServerModInitializer::onInitializeDedicatedServer);
+            }
+        }
+    }
+
+    private <T> void invoke(
+            ModMetadata mod, List<String> classNames, Class<T> contract, BiConsumer<T, ModContext> call) {
+        ModContext context =
+                new RuntimeModContext(mod.id().value(), mod.version().toString(), side);
+        for (String className : classNames) {
+            T entrypoint = instantiate(mod, className, contract);
+            try {
+                call.accept(entrypoint, context);
+            } catch (RuntimeException | LinkageError e) {
+                throw new VmlLaunchException(
+                        RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                        "VML-ENTRYPOINT-003 mod=" + mod.id() + " entrypoint=" + className + " threw "
+                                + e.getClass().getName() + ": " + e.getMessage(),
+                        e);
+            }
+        }
+    }
+
+    private <T> T instantiate(ModMetadata mod, String className, Class<T> contract) {
+        Class<?> type;
+        try {
+            type = Class.forName(className, true, gameClassLoader);
+        } catch (ClassNotFoundException | LinkageError e) {
+            throw new VmlLaunchException(
+                    RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                    "VML-ENTRYPOINT-001 mod=" + mod.id() + " entrypoint class " + className + " could not be loaded: "
+                            + e,
+                    e);
+        }
+        if (!contract.isAssignableFrom(type)) {
+            throw new VmlLaunchException(
+                    RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                    List.of("VML-ENTRYPOINT-002 mod=" + mod.id() + " entrypoint " + className + " must implement "
+                            + contract.getName()));
+        }
+        try {
+            return contract.cast(type.getConstructor().newInstance());
+        } catch (NoSuchMethodException e) {
+            throw new VmlLaunchException(
+                    RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                    "VML-ENTRYPOINT-002 mod=" + mod.id() + " entrypoint " + className
+                            + " needs a public no-argument constructor",
+                    e);
+        } catch (InvocationTargetException | InstantiationException | IllegalAccessException e) {
+            Throwable cause = e instanceof InvocationTargetException ite ? ite.getCause() : e;
+            throw new VmlLaunchException(
+                    RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                    "VML-ENTRYPOINT-003 mod=" + mod.id() + " entrypoint " + className + " constructor failed: " + cause,
+                    cause);
+        }
+    }
+
+    private record RuntimeModContext(String modId, String modVersion, GameSide side) implements ModContext {}
+}

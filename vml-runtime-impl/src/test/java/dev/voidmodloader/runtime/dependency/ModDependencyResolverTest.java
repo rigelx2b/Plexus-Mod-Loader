@@ -1,0 +1,139 @@
+package dev.voidmodloader.runtime.dependency;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.runtime.metadata.ModEntrypoints;
+import dev.voidmodloader.runtime.metadata.ModEnvironment;
+import dev.voidmodloader.runtime.metadata.ModId;
+import dev.voidmodloader.runtime.metadata.ModMetadata;
+import dev.voidmodloader.runtime.metadata.version.SemanticVersion;
+import dev.voidmodloader.runtime.metadata.version.VersionRange;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class ModDependencyResolverTest {
+
+    private static final SemanticVersion VML = SemanticVersion.parse("0.1.0").orElseThrow();
+    private final ModDependencyResolver resolver = new ModDependencyResolver();
+
+    @Test
+    void ordersDependenciesFirstAndBreaksTiesById() {
+        List<ModMetadata> mods = List.of(
+                mod("zeta", "1.0.0", ModEnvironment.BOTH, Map.of("core", ">=1.0.0")),
+                mod("alpha", "1.0.0", ModEnvironment.BOTH, Map.of("core", "*")),
+                mod("core", "1.2.0", ModEnvironment.BOTH, Map.of("vml", ">=0.1.0 <0.2.0")));
+
+        ModDependencyResolver.Result result = resolver.resolve(mods, "26.2", GameSide.CLIENT, VML);
+
+        assertEquals(List.of(), result.problems());
+        assertEquals(
+                List.of("core", "alpha", "zeta"),
+                result.loadOrder().stream().map(mod -> mod.id().value()).toList());
+    }
+
+    @Test
+    void reportsMissingDependencyAndVersionMismatchTogether() {
+        List<ModMetadata> mods =
+                List.of(mod("addon", "1.0.0", ModEnvironment.BOTH, ordered("library", "*", "vml", ">=1.0.0")));
+
+        ModDependencyResolver.Result result = resolver.resolve(mods, "26.2", GameSide.CLIENT, VML);
+
+        assertTrue(result.loadOrder().isEmpty());
+        assertEquals(
+                List.of(DependencyProblemCode.MISSING_DEPENDENCY, DependencyProblemCode.DEPENDENCY_VERSION_MISMATCH),
+                codes(result));
+    }
+
+    @Test
+    void detectsCycles() {
+        List<ModMetadata> mods = List.of(
+                mod("first", "1.0.0", ModEnvironment.BOTH, Map.of("second", "*")),
+                mod("second", "1.0.0", ModEnvironment.BOTH, Map.of("first", "*")));
+
+        ModDependencyResolver.Result result = resolver.resolve(mods, "26.2", GameSide.CLIENT, VML);
+
+        assertEquals(
+                List.of(DependencyProblemCode.DEPENDENCY_CYCLE, DependencyProblemCode.DEPENDENCY_CYCLE), codes(result));
+    }
+
+    @Test
+    void detectsDuplicateIds() {
+        List<ModMetadata> mods = List.of(
+                mod("same", "1.0.0", ModEnvironment.BOTH, Map.of()),
+                mod("same", "2.0.0", ModEnvironment.BOTH, Map.of()));
+
+        assertEquals(
+                List.of(DependencyProblemCode.DUPLICATE_MOD_ID),
+                codes(resolver.resolve(mods, "26.2", GameSide.CLIENT, VML)));
+    }
+
+    @Test
+    void blocksClientOnlyModsOnDedicatedServer() {
+        List<ModMetadata> mods = List.of(mod("shaders", "1.0.0", ModEnvironment.CLIENT, Map.of()));
+
+        assertEquals(
+                List.of(DependencyProblemCode.WRONG_ENVIRONMENT),
+                codes(resolver.resolve(mods, "26.2", GameSide.DEDICATED_SERVER, VML)));
+        assertEquals(List.of(), codes(resolver.resolve(mods, "26.2", GameSide.CLIENT, VML)));
+    }
+
+    @Test
+    void rejectsModsForOtherMinecraftVersions() {
+        List<ModMetadata> mods = List.of(mod("old", "1.0.0", ModEnvironment.BOTH, Map.of()));
+
+        assertEquals(
+                List.of(DependencyProblemCode.UNSUPPORTED_MINECRAFT_VERSION),
+                codes(resolver.resolve(mods, "26.3", GameSide.CLIENT, VML)));
+    }
+
+    @Test
+    void reportsDeclaredConflicts() {
+        ModMetadata first = new ModMetadata(
+                1,
+                new ModId("first"),
+                SemanticVersion.parse("1.0.0").orElseThrow(),
+                "first",
+                ModEnvironment.BOTH,
+                List.of("26.2"),
+                new ModEntrypoints(List.of(), List.of(), List.of()),
+                Map.of(),
+                List.of("second"));
+        List<ModMetadata> mods = List.of(first, mod("second", "1.0.0", ModEnvironment.BOTH, Map.of()));
+
+        assertEquals(
+                List.of(DependencyProblemCode.CONFLICTING_MODS),
+                codes(resolver.resolve(mods, "26.2", GameSide.CLIENT, VML)));
+    }
+
+    private static List<DependencyProblemCode> codes(ModDependencyResolver.Result result) {
+        return result.problems().stream().map(DependencyProblem::code).toList();
+    }
+
+    private static ModMetadata mod(String id, String version, ModEnvironment environment, Map<String, String> depends) {
+        Map<String, VersionRange> ranges = new LinkedHashMap<>();
+        depends.forEach(
+                (key, value) -> ranges.put(key, VersionRange.parse(value).orElseThrow()));
+        return new ModMetadata(
+                1,
+                new ModId(id),
+                SemanticVersion.parse(version).orElseThrow(),
+                id,
+                environment,
+                List.of("26.2"),
+                new ModEntrypoints(List.of(), List.of(), List.of()),
+                ranges,
+                List.of());
+    }
+
+    private static Map<String, String> ordered(String... keysAndValues) {
+        Map<String, String> map = new LinkedHashMap<>();
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            map.put(keysAndValues[i], keysAndValues[i + 1]);
+        }
+        return map;
+    }
+}

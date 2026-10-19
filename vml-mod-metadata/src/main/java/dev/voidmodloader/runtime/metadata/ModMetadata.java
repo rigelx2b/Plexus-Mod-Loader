@@ -1,0 +1,44 @@
+package dev.voidmodloader.runtime.metadata;
+
+import dev.voidmodloader.runtime.metadata.version.SemanticVersion;
+import dev.voidmodloader.runtime.metadata.version.VersionRange;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A validated {@code void.mod.json} (schema version 1). Only produced by {@link ModMetadataReader}
+ * when no error-level problem was found.
+ *
+ * @param schemaVersion metadata schema version, independent of the VML API version
+ * @param id technical mod ID
+ * @param version mod version
+ * @param name human-readable name
+ * @param environment where the mod may load
+ * @param minecraftVersions Minecraft version IDs the mod declares support for
+ * @param entrypoints entrypoint classes per side
+ * @param depends required mod IDs (including {@code vml}) and their version ranges
+ * @param conflicts mod IDs that must not be loaded together with this mod
+ */
+public record ModMetadata(
+        int schemaVersion,
+        ModId id,
+        SemanticVersion version,
+        String name,
+        ModEnvironment environment,
+        List<String> minecraftVersions,
+        ModEntrypoints entrypoints,
+        Map<String, VersionRange> depends,
+        List<String> conflicts) {
+
+    /** File name VML looks for at the root of a mod jar. */
+    public static final String FILE_NAME = "void.mod.json";
+
+    public ModMetadata {
+        minecraftVersions = List.copyOf(minecraftVersions);
+        // Keep declaration order so diagnostics list problems in the order the author wrote them.
+        depends = Collections.unmodifiableMap(new LinkedHashMap<>(depends));
+        conflicts = List.copyOf(conflicts);
+    }
+}

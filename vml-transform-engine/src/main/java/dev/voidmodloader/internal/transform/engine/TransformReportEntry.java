@@ -1,0 +1,19 @@
+package dev.voidmodloader.internal.transform.engine;
+
+import java.util.List;
+
+/**
+ * One transformed class in the transformation report (design doc §5.10, §12.3).
+ *
+ * @param className JVM internal name of the class
+ * @param appliedRuleIds rules applied, in application order
+ * @param sha256Before SHA-256 of the class file before transformation
+ * @param sha256After SHA-256 of the class file after transformation
+ */
+public record TransformReportEntry(
+        String className, List<String> appliedRuleIds, String sha256Before, String sha256After) {
+
+    public TransformReportEntry {
+        appliedRuleIds = List.copyOf(appliedRuleIds);
+    }
+}

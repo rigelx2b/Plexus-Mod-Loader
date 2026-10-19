@@ -1,0 +1,254 @@
+package dev.voidmodloader.runtime;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.voidmodloader.game.version.GameVersionAdapter;
+import dev.voidmodloader.internal.transform.TransformProblem;
+import dev.voidmodloader.internal.transform.TransformRuleDefinition;
+import dev.voidmodloader.internal.transform.engine.ClassTransformExecutor;
+import dev.voidmodloader.internal.transform.engine.ClassTransformPlanner;
+import dev.voidmodloader.internal.transform.engine.TransformPlan;
+import dev.voidmodloader.runtime.classloading.GameClassLoader;
+import dev.voidmodloader.runtime.dependency.DependencyProblem;
+import dev.voidmodloader.runtime.dependency.ModDependencyResolver;
+import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
+import dev.voidmodloader.runtime.discovery.DiscoveredModFile;
+import dev.voidmodloader.runtime.discovery.ModFileScanner;
+import dev.voidmodloader.runtime.lifecycle.EntrypointInvoker;
+import dev.voidmodloader.runtime.lifecycle.RuntimePhase;
+import dev.voidmodloader.runtime.metadata.MetadataProblem;
+import dev.voidmodloader.runtime.metadata.ModMetadata;
+import dev.voidmodloader.runtime.metadata.ModMetadataReader;
+import dev.voidmodloader.runtime.metadata.version.SemanticVersion;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.ServiceLoader;
+import java.util.jar.JarFile;
+import java.util.zip.ZipEntry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Runs VML's launch pipeline (design doc §11) and then hands control to Minecraft's {@code main}.
+ * Every phase is logged with the mod IDs and versions involved (§21 item 7). Problems found in a
+ * phase are all reported together, and the game never starts after an error-level problem.
+ */
+public final class VmlRuntime {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("VML");
+
+    /**
+     * Starts Minecraft through VML and returns when the game's {@code main} returns. The dedicated
+     * server keeps running on its own threads after that, so callers must not close the returned
+     * game unless they know the game has stopped (for example in tests).
+     */
+    public LaunchedGame launch(LaunchConfiguration configuration, String[] gameArguments) throws Throwable {
+        // BOOTSTRAP
+        SemanticVersion runtimeVersion = runtimeVersion();
+        LOGGER.info(
+                "[VML] Phase {}: VML {} on Java {} ({})",
+                RuntimePhase.BOOTSTRAP,
+                runtimeVersion,
+                Runtime.version(),
+                System.getProperty("java.vendor"));
+        String gameVersion = readGameVersion(configuration.gameJar());
+        GameVersionAdapter adapter = selectAdapter(gameVersion);
+        LOGGER.info("[VML] Minecraft {} ({}) via adapter {}", gameVersion, configuration.side(), adapter.adapterId());
+
+        // DISCOVERY + compatibility classification
+        List<DiscoveredModFile> files =
+                new ModFileScanner().scan(configuration.modsDirectory(), configuration.devModJars());
+        LOGGER.info(
+                "[VML] Phase {}: {} mod file(s) in {} and {} dev mod jar(s)",
+                RuntimePhase.DISCOVERY,
+                files.size(),
+                configuration.modsDirectory(),
+                configuration.devModJars().size());
+        List<DiscoveredModFile> nativeFiles = new ArrayList<>();
+        for (DiscoveredModFile file : files) {
+            switch (file.kind()) {
+                case VML_NATIVE -> nativeFiles.add(file);
+                case FABRIC, NEOFORGE, FORGE ->
+                    LOGGER.warn(
+                            "[VML] VML-COMPAT-001 {} is a {} mod. Compatibility status: Blocked "
+                                    + "(no {} bridge exists yet, see docs/COMPATIBILITY.md). The mod is NOT loaded.",
+                            file.path().getFileName(),
+                            file.kind(),
+                            file.kind());
+                case UNKNOWN ->
+                    LOGGER.warn(
+                            "[VML] VML-DISCOVERY-002 {} has no known mod metadata ({}, fabric.mod.json, "
+                                    + "META-INF/neoforge.mods.toml, META-INF/mods.toml); it is NOT loaded.",
+                            file.path().getFileName(),
+                            ModMetadata.FILE_NAME);
+            }
+        }
+
+        // METADATA_VALIDATION
+        List<String> metadataErrors = new ArrayList<>();
+        List<ModMetadata> mods = new ArrayList<>();
+        Map<String, Path> modJars = new HashMap<>();
+        ModMetadataReader reader = new ModMetadataReader();
+        for (DiscoveredModFile file : nativeFiles) {
+            ModMetadataReader.Result result =
+                    reader.read(file.nativeMetadataJson().orElseThrow());
+            for (MetadataProblem problem : result.problems()) {
+                String line = file.path().getFileName() + " " + problem;
+                if (problem.isError()) {
+                    metadataErrors.add(line);
+                } else {
+                    LOGGER.warn("[VML] {}", line);
+                }
+            }
+            result.metadata().ifPresent(metadata -> {
+                mods.add(metadata);
+                modJars.putIfAbsent(metadata.id().value(), file.path());
+            });
+        }
+        failIfAny(RuntimePhase.METADATA_VALIDATION, metadataErrors);
+
+        // DEPENDENCY_RESOLUTION
+        ModDependencyResolver.Result resolution =
+                new ModDependencyResolver().resolve(mods, gameVersion, configuration.side(), runtimeVersion);
+        failIfAny(
+                RuntimePhase.DEPENDENCY_RESOLUTION,
+                resolution.problems().stream().map(DependencyProblem::toString).toList());
+        for (ModMetadata mod : resolution.loadOrder()) {
+            LOGGER.info(
+                    "[VML] Loaded mod {} {} ({}) from {}",
+                    mod.id(),
+                    mod.version(),
+                    mod.name(),
+                    modJars.get(mod.id().value()).getFileName());
+        }
+
+        // TRANSFORMATION_PLANNING
+        List<TransformRuleDefinition> rules = new ArrayList<>(adapter.builtInTransformRules());
+        TransformPlan plan;
+        try (JarFile gameJar = new JarFile(configuration.gameJar().toFile())) {
+            plan = new ClassTransformPlanner()
+                    .plan(rules, gameVersion, configuration.side(), internalName -> readClass(gameJar, internalName));
+        }
+        LOGGER.info(
+                "[VML] Transformation plan: {} rule(s) accepted, {} rejected",
+                plan.acceptedRuleCount(),
+                plan.rejected().size());
+        for (TransformProblem problem : plan.rejected()) {
+            LOGGER.warn("[VML] Rejected transformation: {}", problem);
+        }
+        failIfAny(
+                RuntimePhase.TRANSFORMATION_PLANNING,
+                plan.abortingProblems().stream().map(TransformProblem::toString).toList());
+        ClassTransformExecutor executor = new ClassTransformExecutor(
+                plan,
+                configuration.transformDumpDirectory(),
+                entry -> LOGGER.info(
+                        "[VML] Transformed {} with {} (sha256 {} -> {})",
+                        entry.className(),
+                        entry.appliedRuleIds(),
+                        entry.sha256Before(),
+                        entry.sha256After()));
+
+        List<Path> gameJars = new ArrayList<>();
+        gameJars.add(configuration.gameJar());
+        resolution.loadOrder().forEach(mod -> gameJars.add(modJars.get(mod.id().value())));
+        GameClassLoader gameClassLoader = new GameClassLoader(gameJars, VmlRuntime.class.getClassLoader(), executor);
+
+        // LIFECYCLE_INITIALIZATION
+        LOGGER.info(
+                "[VML] Phase {}: {} mod(s)",
+                RuntimePhase.LIFECYCLE_INITIALIZATION,
+                resolution.loadOrder().size());
+        Thread.currentThread().setContextClassLoader(gameClassLoader);
+        new EntrypointInvoker(gameClassLoader, configuration.side()).invokeAll(resolution.loadOrder());
+
+        // GAME_LAUNCH
+        String mainClassName = adapter.mainClass(configuration.side());
+        LOGGER.info("[VML] Phase {}: {}", RuntimePhase.GAME_LAUNCH, mainClassName);
+        Class<?> mainClass = Class.forName(mainClassName, false, gameClassLoader);
+        MethodHandle main = MethodHandles.publicLookup()
+                .findStatic(mainClass, "main", MethodType.methodType(void.class, String[].class));
+        main.invokeExact(gameArguments);
+        return new LaunchedGame(gameVersion, gameClassLoader);
+    }
+
+    private static void failIfAny(RuntimePhase phase, List<String> problems) {
+        if (!problems.isEmpty()) {
+            throw new VmlLaunchException(phase.name(), problems);
+        }
+    }
+
+    static SemanticVersion runtimeVersion() {
+        Properties properties = new Properties();
+        try (InputStream input = VmlRuntime.class.getResourceAsStream("vml-runtime.properties")) {
+            if (input == null) {
+                throw new IllegalStateException("vml-runtime.properties is missing from the VML runtime jar");
+            }
+            properties.load(input);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        String version = properties.getProperty("version");
+        return SemanticVersion.parse(version)
+                .orElseThrow(() -> new IllegalStateException("VML runtime version is not SemVer: " + version));
+    }
+
+    /** Reads the {@code id} from the {@code version.json} Mojang ships at the root of the game jar. */
+    static String readGameVersion(Path gameJar) {
+        try (JarFile jar = new JarFile(gameJar.toFile())) {
+            ZipEntry entry = jar.getEntry("version.json");
+            if (entry == null) {
+                throw new VmlLaunchException(
+                        RuntimePhase.BOOTSTRAP.name(),
+                        List.of("VML-BOOTSTRAP-001 " + gameJar + " has no version.json; is it a Minecraft game jar?"));
+            }
+            try (InputStream input = jar.getInputStream(entry)) {
+                JsonObject version = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+                return version.get("id").getAsString();
+            }
+        } catch (IOException e) {
+            throw new VmlLaunchException(
+                    RuntimePhase.BOOTSTRAP.name(), "VML-BOOTSTRAP-001 cannot read game jar " + gameJar, e);
+        }
+    }
+
+    private static GameVersionAdapter selectAdapter(String gameVersion) {
+        List<String> available = new ArrayList<>();
+        for (GameVersionAdapter adapter :
+                ServiceLoader.load(GameVersionAdapter.class, VmlRuntime.class.getClassLoader())) {
+            if (adapter.gameVersion().equals(gameVersion)) {
+                return adapter;
+            }
+            available.add(adapter.gameVersion());
+        }
+        throw new VmlLaunchException(
+                RuntimePhase.BOOTSTRAP.name(),
+                List.of("VML-BOOTSTRAP-002 no version adapter for Minecraft " + gameVersion
+                        + "; this VML build supports " + available));
+    }
+
+    private static Optional<byte[]> readClass(JarFile jar, String internalName) {
+        ZipEntry entry = jar.getEntry(internalName + ".class");
+        if (entry == null) {
+            return Optional.empty();
+        }
+        try (InputStream input = jar.getInputStream(entry)) {
+            return Optional.of(input.readAllBytes());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read " + internalName + " from the game jar", e);
+        }
+    }
+}

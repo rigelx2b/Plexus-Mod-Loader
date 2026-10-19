@@ -1,0 +1,71 @@
+package dev.voidmodloader.game.version.v26_2;
+
+import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.game.version.GameVersionAdapter;
+import dev.voidmodloader.internal.transform.MethodTarget;
+import dev.voidmodloader.internal.transform.ReplaceReturnedStringConstant;
+import dev.voidmodloader.internal.transform.TransformFailurePolicy;
+import dev.voidmodloader.internal.transform.TransformRuleDefinition;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Adapter for Minecraft: Java Edition 26.2 (Java 25, unobfuscated release, ADR-0001). The class and
+ * method names below were verified with {@code javap} against the 26.2 client jar
+ * (SHA-1 {@code 2dc72797acbc1b63fc16a11c4ac393605f453754}).
+ */
+public final class Minecraft26_2Adapter implements GameVersionAdapter {
+
+    static final String GAME_VERSION = "26.2";
+    private static final String BRAND = "vml";
+
+    @Override
+    public String adapterId() {
+        return "minecraft-" + GAME_VERSION;
+    }
+
+    @Override
+    public String gameVersion() {
+        return GAME_VERSION;
+    }
+
+    @Override
+    public String mainClass(GameSide side) {
+        return switch (side) {
+            case CLIENT -> "net.minecraft.client.main.Main";
+            case DEDICATED_SERVER -> "net.minecraft.server.Main";
+        };
+    }
+
+    /**
+     * Sets the game's mod brand to {@code vml}. Vanilla returns {@code "vanilla"}; any other brand
+     * makes Minecraft report itself as modded (window title, crash reports, server list), which is
+     * the honest signal that a mod loader is present. Both rules are optional features, so a
+     * mismatch disables the rule instead of stopping the launch.
+     */
+    @Override
+    public List<TransformRuleDefinition> builtInTransformRules() {
+        return List.of(
+                new TransformRuleDefinition(
+                        "vml:client_brand",
+                        "vml",
+                        GAME_VERSION,
+                        Set.of(GameSide.CLIENT),
+                        new MethodTarget(
+                                "net/minecraft/client/ClientBrandRetriever",
+                                "getClientModName",
+                                "()Ljava/lang/String;"),
+                        new ReplaceReturnedStringConstant("vanilla", BRAND),
+                        TransformFailurePolicy.DISABLE_RULE),
+                new TransformRuleDefinition(
+                        "vml:server_brand",
+                        "vml",
+                        GAME_VERSION,
+                        EnumSet.allOf(GameSide.class),
+                        new MethodTarget(
+                                "net/minecraft/server/MinecraftServer", "getServerModName", "()Ljava/lang/String;"),
+                        new ReplaceReturnedStringConstant("vanilla", BRAND),
+                        TransformFailurePolicy.DISABLE_RULE));
+    }
+}
