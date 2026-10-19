@@ -18,4 +18,22 @@ public interface ModContext {
 
     /** Whether this process is a client or a dedicated server. */
     GameSide side();
+
+    /**
+     * Registers work to run when the game process exits.
+     *
+     * <p><b>Order:</b> tasks run once, in reverse registration order across all mods, so mods are
+     * cleaned up before the mods they depend on.
+     *
+     * <p><b>Thread:</b> tasks run on VML's shutdown thread while the JVM exits. They must be quick,
+     * must not start new threads, and must not touch game state, which may already be gone.
+     *
+     * <p><b>Failure:</b> an exception is logged with the mod ID ({@code VML-SHUTDOWN-001}); the
+     * remaining tasks still run.
+     *
+     * @param description what the task cleans up, shown in diagnostics
+     * @param task the work
+     * @throws IllegalStateException when called after shutdown has started
+     */
+    void onShutdown(String description, Runnable task);
 }

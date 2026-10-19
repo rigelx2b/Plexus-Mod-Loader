@@ -4,7 +4,7 @@
 JVM 진입점(`VmlLauncherMain`)과 Minecraft 개발 실행 작업을 제공합니다.
 
 ## 무엇을 소유하는가
-`dev.voidmodloader.bootstrap`, 개발용 log4j 설정 `src/dev/log4j2-dev.xml`, 작업 `runClient`/`runServer`/`serverBootSmokeTest`/`prepareMinecraft*`
+`dev.voidmodloader.bootstrap`, 개발용 log4j 설정 `src/dev/log4j2-dev.xml`, 작업 `runClient`/`runServer`/`serverBootSmokeTest`/`worldCreateSaveTest`/`clientWorldReloadTest`/`prepareMinecraft*`
 
 ## 무엇을 하지 않는가
 로딩 로직은 다루지 않습니다(그것은 `vml-runtime-impl`).
@@ -13,7 +13,7 @@ JVM 진입점(`VmlLauncherMain`)과 Minecraft 개발 실행 작업을 제공합�
 `vml-runtime-impl`, `vml-version-adapter-v26_2`(runtimeOnly), slf4j-api; `vmlDevMod`로 `examples:minimal-native-mod`
 
 ## 주요 진입점
-`dev.voidmodloader.bootstrap.VmlLauncherMain`. 시스템 속성: `vml.side`, `vml.gameJar`, `vml.modsDir`, `vml.devModJars`, `vml.transformDumpDir`
+`dev.voidmodloader.bootstrap.VmlLauncherMain`. 시스템 속성: `vml.launchTarget`(`client`/`dedicated_server`/`game_test_server`), `vml.gameJar`, `vml.modsDir`, `vml.devModJars`, `vml.transformDumpDir`
 
 ## 빌드·테스트
 ```powershell

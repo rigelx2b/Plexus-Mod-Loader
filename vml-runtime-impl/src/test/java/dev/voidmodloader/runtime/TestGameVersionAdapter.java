@@ -1,6 +1,7 @@
 package dev.voidmodloader.runtime;
 
 import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.game.version.GameLaunchTarget;
 import dev.voidmodloader.game.version.GameVersionAdapter;
 import dev.voidmodloader.internal.transform.MethodTarget;
 import dev.voidmodloader.internal.transform.ReplaceReturnedStringConstant;
@@ -25,7 +26,7 @@ public final class TestGameVersionAdapter implements GameVersionAdapter {
     }
 
     @Override
-    public String mainClass(GameSide side) {
+    public String mainClass(GameLaunchTarget target) {
         return "fakegame.Main";
     }
 

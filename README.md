@@ -2,20 +2,22 @@
 
 Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
 
-## 현재 상태 — 0.1.0-alpha.1 (Phase 0 + 첫 스프린트)
+## 현재 상태 — 0.1.0-alpha.1 (Phase 1 완료)
 
 | 항목 | 상태 |
 |---|---|
 | 대상 게임 | Minecraft 26.2 (Java 25) — [ADR-0001](docs/adr/0001-target-minecraft-26-2.md) |
 | 클라이언트 실행 | ✅ VML을 거쳐 타이틀 화면까지 실행, 창 제목 `Minecraft* 26.2`(모드 적용 표시) |
 | 전용 서버 | ✅ VML을 거쳐 부팅, EULA 확인 단계까지 자동 검증(`serverBootSmokeTest`) |
+| 월드 저장·재불러오기 | ✅ 게임 테스트 서버에서 생성·저장(`worldCreateSaveTest`), 클라이언트에서 다시 열기(`clientWorldReloadTest`) |
+| 종료 생명주기 | ✅ `ModContext.onShutdown` 작업을 등록 역순으로 실행 |
 | VML Native 모드 | ✅ `void.mod.json` 검증, 의존성 해석, common/client/server 엔트리포인트 |
 | 클래스 변환 | ✅ 사전 계획·descriptor/바이트코드 사전조건 검증·충돌 거부·전후 해시 보고 (PoC 작업 1종) |
 | 시스템 교체 | 📝 설계만 완료 ([데모 설계](docs/architecture/SYSTEM_REPLACEMENT_DEMO.md)), 구현은 Phase 2 |
 | Fabric / NeoForge / Forge 모드 | ⛔ `Blocked` — 감지·분류 후 로드하지 않음 ([COMPATIBILITY.md](docs/COMPATIBILITY.md)) |
 | 성능 | 측정 전. 성능 우위를 주장하지 않습니다. |
 
-첫 스프린트 결과와 알려진 제한은 [`docs/sprints/SPRINT_01.md`](docs/sprints/SPRINT_01.md)에 정리돼 있습니다.
+Phase별 결과와 알려진 제한은 [`docs/sprints/`](docs/sprints/)에 정리돼 있습니다.
 
 ## 빠른 시작 (Windows PowerShell)
 

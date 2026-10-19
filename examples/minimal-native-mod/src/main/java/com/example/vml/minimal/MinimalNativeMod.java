@@ -14,5 +14,6 @@ public final class MinimalNativeMod implements CommonModInitializer {
     public void onInitializeCommon(ModContext context) {
         LOGGER.info(
                 "[{}] Hello from {} {} on {}", context.modId(), context.modId(), context.modVersion(), context.side());
+        context.onShutdown("say goodbye", () -> LOGGER.info("[{}] Shutdown task ran", context.modId()));
     }
 }

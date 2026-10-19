@@ -13,7 +13,7 @@ dependencies {
     vmlDevMod(project(":examples:minimal-native-mod"))
 }
 
-tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ServerBootSmokeTestTask>("serverBootSmokeTest") {
+tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serverBootSmokeTest") {
     expectedOutput.addAll(
         "[VML] Phase BOOTSTRAP",
         "[VML] Minecraft 26.2 (DEDICATED_SERVER) via adapter minecraft-26.2",
@@ -23,5 +23,31 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ServerBootSmokeTestTask>
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[VML] Phase GAME_LAUNCH: net.minecraft.server.Main",
         "You need to agree to the EULA in order to run the server",
+        "[VML] Phase SHUTDOWN: 1 task(s)",
+        "[minimal_native_mod] Shutdown task ran",
+    )
+}
+
+tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("worldCreateSaveTest") {
+    expectedOutput.addAll(
+        "[VML] Minecraft 26.2 (DEDICATED_SERVER) via adapter minecraft-26.2, launch target game_test_server",
+        "[VML] Loaded mod minimal_native_mod 0.1.0",
+        "[VML] Phase GAME_LAUNCH: net.minecraft.gametest.Main",
+        "[VML] Transformed net/minecraft/server/MinecraftServer with [vml:server_brand]",
+        "All 1 required tests passed",
+        "ThreadedAnvilChunkStorage: All dimensions are saved",
+        "[minimal_native_mod] Shutdown task ran",
+    )
+    expectedFiles.addAll(
+        "universe/gametestworld/data/minecraft/world_gen_settings.dat",
+        "universe/gametestworld/dimensions/minecraft/overworld/region",
+    )
+}
+
+tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest") {
+    expectedOutput.addAll(
+        "[VML] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
+        "[minimal_native_mod] Client entrypoint called",
+        "VmlDev joined the game",
     )
 }

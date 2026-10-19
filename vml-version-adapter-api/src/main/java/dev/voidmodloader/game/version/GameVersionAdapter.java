@@ -1,6 +1,5 @@
 package dev.voidmodloader.game.version;
 
-import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
 import dev.voidmodloader.internal.transform.TransformRuleDefinition;
@@ -21,8 +20,8 @@ public interface GameVersionAdapter {
     /** The exact Minecraft version ID this adapter supports, as found in the game jar's {@code version.json}. */
     String gameVersion();
 
-    /** Fully qualified name of the game class whose {@code main} starts {@code side}. */
-    String mainClass(GameSide side);
+    /** Fully qualified name of the game class whose {@code main} starts {@code target}. */
+    String mainClass(GameLaunchTarget target);
 
     /** Transformation rules VML itself applies to this version. Filtered by side during planning. */
     List<TransformRuleDefinition> builtInTransformRules();

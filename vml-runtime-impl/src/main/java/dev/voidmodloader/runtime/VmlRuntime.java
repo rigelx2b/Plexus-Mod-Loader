@@ -16,6 +16,7 @@ import dev.voidmodloader.runtime.discovery.DiscoveredModFile;
 import dev.voidmodloader.runtime.discovery.ModFileScanner;
 import dev.voidmodloader.runtime.lifecycle.EntrypointInvoker;
 import dev.voidmodloader.runtime.lifecycle.RuntimePhase;
+import dev.voidmodloader.runtime.lifecycle.ShutdownCoordinator;
 import dev.voidmodloader.runtime.metadata.MetadataProblem;
 import dev.voidmodloader.runtime.metadata.ModMetadata;
 import dev.voidmodloader.runtime.metadata.ModMetadataReader;
@@ -65,7 +66,12 @@ public final class VmlRuntime {
                 System.getProperty("java.vendor"));
         String gameVersion = readGameVersion(configuration.gameJar());
         GameVersionAdapter adapter = selectAdapter(gameVersion);
-        LOGGER.info("[VML] Minecraft {} ({}) via adapter {}", gameVersion, configuration.side(), adapter.adapterId());
+        LOGGER.info(
+                "[VML] Minecraft {} ({}) via adapter {}, launch target {}",
+                gameVersion,
+                configuration.side(),
+                adapter.adapterId(),
+                configuration.target().id());
 
         // DISCOVERY + compatibility classification
         List<DiscoveredModFile> files =
@@ -172,16 +178,18 @@ public final class VmlRuntime {
                 RuntimePhase.LIFECYCLE_INITIALIZATION,
                 resolution.loadOrder().size());
         Thread.currentThread().setContextClassLoader(gameClassLoader);
-        new EntrypointInvoker(gameClassLoader, configuration.side()).invokeAll(resolution.loadOrder());
+        ShutdownCoordinator shutdown = new ShutdownCoordinator();
+        shutdown.installJvmShutdownHook();
+        new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown).invokeAll(resolution.loadOrder());
 
         // GAME_LAUNCH
-        String mainClassName = adapter.mainClass(configuration.side());
+        String mainClassName = adapter.mainClass(configuration.target());
         LOGGER.info("[VML] Phase {}: {}", RuntimePhase.GAME_LAUNCH, mainClassName);
         Class<?> mainClass = Class.forName(mainClassName, false, gameClassLoader);
         MethodHandle main = MethodHandles.publicLookup()
                 .findStatic(mainClass, "main", MethodType.methodType(void.class, String[].class));
         main.invokeExact(gameArguments);
-        return new LaunchedGame(gameVersion, gameClassLoader);
+        return new LaunchedGame(gameVersion, gameClassLoader, shutdown);
     }
 
     private static void failIfAny(RuntimePhase phase, List<String> problems) {

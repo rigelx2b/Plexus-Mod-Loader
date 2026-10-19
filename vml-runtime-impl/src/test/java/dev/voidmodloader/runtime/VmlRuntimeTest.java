@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.game.version.GameLaunchTarget;
 import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -96,7 +96,7 @@ class VmlRuntimeTest {
 
     private LaunchConfiguration configuration(Path gameJar, Path... devMods) throws IOException {
         Path mods = Files.createDirectories(directory.resolve("mods"));
-        return new LaunchConfiguration(GameSide.CLIENT, gameJar, mods, List.of(devMods), Optional.empty());
+        return new LaunchConfiguration(GameLaunchTarget.CLIENT, gameJar, mods, List.of(devMods), Optional.empty());
     }
 
     private Path gameJar() throws IOException {

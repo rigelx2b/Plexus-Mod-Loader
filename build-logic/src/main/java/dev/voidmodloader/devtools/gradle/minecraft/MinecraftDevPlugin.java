@@ -1,5 +1,6 @@
 package dev.voidmodloader.devtools.gradle.minecraft;
 
+import java.util.List;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
@@ -25,6 +26,8 @@ import org.gradle.jvm.toolchain.JavaToolchainService;
  *   <li>{@code runServer} — start the dedicated server through VML in {@code run/server}
  *   <li>{@code serverBootSmokeTest} — boot the server through VML up to the EULA check and verify
  *       the log
+ *   <li>{@code worldCreateSaveTest} — create and save a world on the game test server
+ *   <li>{@code clientWorldReloadTest} — reopen that saved world in the client
  * </ul>
  *
  * <p>Mods built in this repository are added with the {@code vmlDevMod} configuration.
@@ -32,6 +35,9 @@ import org.gradle.jvm.toolchain.JavaToolchainService;
 public final class MinecraftDevPlugin implements Plugin<Project> {
 
     private static final String GROUP = "vml minecraft";
+
+    /** Level name Mojang's game test server uses inside its universe directory. */
+    private static final String GAME_TEST_WORLD = "gametestworld";
 
     @Override
     public void apply(Project project) {
@@ -97,22 +103,54 @@ public final class MinecraftDevPlugin implements Plugin<Project> {
             task.setGroup(GROUP);
             task.setDescription("Starts the Minecraft client through VML in run/client.");
             configureRun(task, project, prepareClient, main, devMods, toolchains, java);
+            task.getLaunchTarget().set("client");
             task.getRunDirectory().set(rootRun.dir("client"));
         });
         project.getTasks().register("runServer", RunMinecraftTask.class, task -> {
             task.setGroup(GROUP);
             task.setDescription("Starts the dedicated server through VML in run/server (requires an accepted EULA).");
             configureRun(task, project, prepareServer, main, devMods, toolchains, java);
+            task.getLaunchTarget().set("dedicated_server");
             task.getRunDirectory().set(rootRun.dir("server"));
             task.getRequireAcceptedEula().set(true);
         });
-        project.getTasks().register("serverBootSmokeTest", ServerBootSmokeTestTask.class, task -> {
+        project.getTasks().register("serverBootSmokeTest", VerifiedGameRunTask.class, task -> {
             task.setGroup("verification");
             task.setDescription("Boots the dedicated server through VML up to the EULA check and verifies the log.");
             configureRun(task, project, prepareServer, main, devMods, toolchains, java);
+            task.getLaunchTarget().set("dedicated_server");
             task.getRunDirectory()
                     .set(project.getLayout().getBuildDirectory().dir("vml/server-boot-smoke"));
             task.getRequireAcceptedEula().set(false);
+        });
+        TaskProvider<VerifiedGameRunTask> worldCreateSave = project.getTasks()
+                .register("worldCreateSaveTest", VerifiedGameRunTask.class, task -> {
+                    task.setGroup("verification");
+                    task.setDescription("Creates a world on Mojang's game test server through VML, runs the built-in "
+                            + "always_pass GameTest, and verifies the world was saved.");
+                    configureRun(task, project, prepareServer, main, devMods, toolchains, java);
+                    task.getLaunchTarget().set("game_test_server");
+                    task.getGameArgumentOverrides()
+                            .set(List.of("--universe", "universe", "--tests", "minecraft:always_pass"));
+                    task.getRunDirectory()
+                            .set(project.getLayout().getBuildDirectory().dir("vml/world-create-save"));
+                    task.getExpectedFiles().add("universe/" + GAME_TEST_WORLD + "/level.dat");
+                });
+        project.getTasks().register("clientWorldReloadTest", ClientWorldReloadTask.class, task -> {
+            task.setGroup("verification");
+            task.setDescription("Opens the world saved by worldCreateSaveTest in the client through VML (opens a window).");
+            task.dependsOn(worldCreateSave);
+            task.getLaunchSpecFile().set(prepareClient.flatMap(PrepareMinecraftTask::getLaunchSpecFile));
+            task.getClasspath().from(main.getRuntimeClasspath());
+            task.getDevModJars().from(devMods);
+            task.getLogConfigFile().set(project.getLayout().getProjectDirectory().file("src/dev/log4j2-dev.xml"));
+            task.getJavaLauncher().set(toolchains.launcherFor(java.getToolchain()));
+            task.getSourceWorld()
+                    .set(worldCreateSave.flatMap(run ->
+                            run.getRunDirectory().dir("universe/" + GAME_TEST_WORLD)));
+            task.getWorldName().set("vml_roundtrip");
+            task.getRunDirectory().set(project.getLayout().getBuildDirectory().dir("vml/client-world-reload"));
+            task.getTimeoutSeconds().convention(180);
         });
     }
 

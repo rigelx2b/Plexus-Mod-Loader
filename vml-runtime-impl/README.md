@@ -20,10 +20,10 @@ JVM 진입점과 시스템 속성 해석(그것은 `vml-bootstrap`), 버전별 �
 .\gradlew.bat :vml-runtime-impl:check
 ```
 
-`ModDependencyResolverTest` 7개, `VmlRuntimeTest` 4개. `VmlRuntimeTest`는 합성 게임 jar와 모드 jar로 전체 파이프라인을 검증합니다.
+`ModDependencyResolverTest` 7개, `ShutdownCoordinatorTest` 4개, `VmlRuntimeTest` 4개. `VmlRuntimeTest`는 합성 게임 jar와 모드 jar로 전체 파이프라인을 검증합니다.
 
 ## 대표 흐름
 `docs/ARCHITECTURE.md`의 "실행 흐름"을 참고하세요. 단계마다 `[VML] Phase …` 로그를 남깁니다.
 
 ## 알려진 제한
-시스템 등록·교체, 런타임 모니터링, 정돈된 종료 단계는 아직 없습니다. Native가 아닌 모드는 `Blocked`입니다.
+시스템 등록·교체와 런타임 모니터링은 아직 없습니다. 종료 단계는 JVM 종료 훅으로만 연결됩니다. Native가 아닌 모드는 `Blocked`입니다.

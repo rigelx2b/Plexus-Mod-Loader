@@ -1,6 +1,6 @@
 package dev.voidmodloader.bootstrap;
 
-import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.game.version.GameLaunchTarget;
 import dev.voidmodloader.runtime.LaunchConfiguration;
 import dev.voidmodloader.runtime.VmlRuntime;
 import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
  * <table>
  *   <caption>System properties</caption>
  *   <tr><th>Property</th><th>Meaning</th></tr>
- *   <tr><td>{@code vml.side}</td><td>{@code client} or {@code server} (required)</td></tr>
+ *   <tr><td>{@code vml.launchTarget}</td><td>{@code client}, {@code dedicated_server}, or {@code game_test_server} (required)</td></tr>
  *   <tr><td>{@code vml.gameJar}</td><td>Minecraft game jar (required)</td></tr>
  *   <tr><td>{@code vml.modsDir}</td><td>mods folder (default {@code mods})</td></tr>
  *   <tr><td>{@code vml.devModJars}</td><td>extra mod jars, separated by the path separator</td></tr>
@@ -51,12 +51,10 @@ public final class VmlLauncherMain {
     }
 
     static LaunchConfiguration readConfiguration() {
-        String sideText = required("vml.side");
-        GameSide side = switch (sideText) {
-            case "client" -> GameSide.CLIENT;
-            case "server" -> GameSide.DEDICATED_SERVER;
-            default -> throw new IllegalArgumentException("vml.side must be client or server, got " + sideText);
-        };
+        String targetText = required("vml.launchTarget");
+        GameLaunchTarget target = GameLaunchTarget.parse(targetText)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "vml.launchTarget must be client, dedicated_server, or game_test_server, got " + targetText));
         Path gameJar = Path.of(required("vml.gameJar"));
         if (!Files.isRegularFile(gameJar)) {
             throw new IllegalArgumentException("vml.gameJar does not exist: " + gameJar);
@@ -69,7 +67,7 @@ public final class VmlLauncherMain {
                 .toList();
         Optional<Path> dumpDirectory =
                 Optional.ofNullable(System.getProperty("vml.transformDumpDir")).map(Path::of);
-        return new LaunchConfiguration(side, gameJar, modsDirectory, devModJars, dumpDirectory);
+        return new LaunchConfiguration(target, gameJar, modsDirectory, devModJars, dumpDirectory);
     }
 
     private static String required(String property) {

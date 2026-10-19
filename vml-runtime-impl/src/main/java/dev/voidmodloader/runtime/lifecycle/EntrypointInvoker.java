@@ -20,10 +20,12 @@ public final class EntrypointInvoker {
 
     private final ClassLoader gameClassLoader;
     private final GameSide side;
+    private final ShutdownCoordinator shutdown;
 
-    public EntrypointInvoker(ClassLoader gameClassLoader, GameSide side) {
+    public EntrypointInvoker(ClassLoader gameClassLoader, GameSide side, ShutdownCoordinator shutdown) {
         this.gameClassLoader = gameClassLoader;
         this.side = side;
+        this.shutdown = shutdown;
     }
 
     /** Runs every entrypoint of {@code mods}, which must already be in dependency order. */
@@ -56,7 +58,7 @@ public final class EntrypointInvoker {
     private <T> void invoke(
             ModMetadata mod, List<String> classNames, Class<T> contract, BiConsumer<T, ModContext> call) {
         ModContext context =
-                new RuntimeModContext(mod.id().value(), mod.version().toString(), side);
+                new RuntimeModContext(mod.id().value(), mod.version().toString(), side, shutdown);
         for (String className : classNames) {
             T entrypoint = instantiate(mod, className, contract);
             try {
@@ -105,5 +107,12 @@ public final class EntrypointInvoker {
         }
     }
 
-    private record RuntimeModContext(String modId, String modVersion, GameSide side) implements ModContext {}
+    private record RuntimeModContext(String modId, String modVersion, GameSide side, ShutdownCoordinator shutdown)
+            implements ModContext {
+
+        @Override
+        public void onShutdown(String description, Runnable task) {
+            shutdown.register(modId, description, task);
+        }
+    }
 }

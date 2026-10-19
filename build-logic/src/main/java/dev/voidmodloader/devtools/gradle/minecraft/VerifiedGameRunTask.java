@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
@@ -16,17 +17,25 @@ import org.gradle.api.tasks.Input;
 import org.gradle.work.DisableCachingByDefault;
 
 /**
- * Boots the dedicated server through VML in a throwaway directory without an accepted EULA. Vanilla
- * initialises its registries ({@code Bootstrap.bootStrap()}) and then stops at the EULA check, which
- * exercises VML discovery, transformation planning, class loading, and mod entrypoints end to end
- * without accepting the EULA for the user. The task fails unless every expected log line appears.
+ * Runs the game headlessly in a fresh directory and fails unless every expected log line appears
+ * and every expected file exists afterwards. Used for the dedicated server boot smoke test (which
+ * stops at the EULA check, so the EULA is never accepted for the user) and for the world
+ * create-and-save test on Mojang's game test server.
  */
 @DisableCachingByDefault(because = "Runs the game")
-public abstract class ServerBootSmokeTestTask extends RunMinecraftTask {
+public abstract class VerifiedGameRunTask extends RunMinecraftTask {
 
-    /** Substrings that must each appear in the server output. */
+    /** Substrings that must each appear in the game output. */
     @Input
     public abstract ListProperty<String> getExpectedOutput();
+
+    /** Paths relative to the run directory that must exist after the game exits. */
+    @Input
+    public abstract ListProperty<String> getExpectedFiles();
+
+    public VerifiedGameRunTask() {
+        getExpectedFiles().convention(List.of());
+    }
 
     @Override
     public void exec() {
@@ -39,21 +48,31 @@ public abstract class ServerBootSmokeTestTask extends RunMinecraftTask {
         super.exec();
 
         String output = captured.toString(StandardCharsets.UTF_8);
-        writeString(runDirectory.resolve("smoke-test-output.log"), output);
-        List<String> missing = getExpectedOutput().get().stream()
-                .filter(expected -> !output.contains(expected))
-                .toList();
-        if (!missing.isEmpty()) {
-            throw new GradleException("Server boot smoke test did not log: " + missing + ". Full output: "
-                    + runDirectory.resolve("smoke-test-output.log"));
+        Path outputLog = runDirectory.resolve("verified-run-output.log");
+        writeString(outputLog, output);
+        List<String> problems = new ArrayList<>();
+        for (String expected : getExpectedOutput().get()) {
+            if (!output.contains(expected)) {
+                problems.add("missing log line: " + expected);
+            }
+        }
+        for (String expected : getExpectedFiles().get()) {
+            if (!Files.exists(runDirectory.resolve(expected))) {
+                problems.add("missing file: " + expected);
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw new GradleException(getName() + " failed: " + problems + ". Full output: " + outputLog);
         }
         getLogger()
                 .lifecycle(
-                        "Server boot smoke test passed ({} expected log lines found)",
-                        getExpectedOutput().get().size());
+                        "{} passed ({} log lines, {} files verified)",
+                        getName(),
+                        getExpectedOutput().get().size(),
+                        getExpectedFiles().get().size());
     }
 
-    private static void deleteRecursively(Path directory) {
+    static void deleteRecursively(Path directory) {
         if (!Files.exists(directory)) {
             return;
         }

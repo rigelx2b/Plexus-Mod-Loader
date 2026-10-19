@@ -4,7 +4,8 @@
   Log4j comes from Minecraft's own libraries. VML's loader classes log through SLF4J into the same
   context as the game, so one log shows VML phases and game output in order.
 -->
-<Configuration status="WARN">
+<!-- shutdownHook="disable" keeps logging available while VML shutdown tasks run. -->
+<Configuration status="WARN" shutdownHook="disable">
   <Appenders>
     <Console name="Console" target="SYSTEM_OUT">
       <PatternLayout pattern="[%d{HH:mm:ss}] [%t/%level] (%logger{1}) %msg{nolookups}%n"/>

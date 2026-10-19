@@ -1,6 +1,7 @@
 package dev.voidmodloader.game.version.v26_2;
 
 import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.game.version.GameLaunchTarget;
 import dev.voidmodloader.game.version.GameVersionAdapter;
 import dev.voidmodloader.internal.transform.MethodTarget;
 import dev.voidmodloader.internal.transform.ReplaceReturnedStringConstant;
@@ -31,10 +32,12 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
     }
 
     @Override
-    public String mainClass(GameSide side) {
-        return switch (side) {
+    public String mainClass(GameLaunchTarget target) {
+        return switch (target) {
             case CLIENT -> "net.minecraft.client.main.Main";
             case DEDICATED_SERVER -> "net.minecraft.server.Main";
+            // Mojang's headless GameTest runner; ships in the server jar (verified with javap).
+            case GAME_TEST_SERVER -> "net.minecraft.gametest.Main";
         };
     }
 

@@ -1,20 +1,18 @@
 package dev.voidmodloader.devtools.gradle.minecraft;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 import javax.inject.Inject;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.model.ObjectFactory;
+import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFile;
@@ -35,6 +33,14 @@ public abstract class RunMinecraftTask extends JavaExec {
 
     @InputFile
     public abstract RegularFileProperty getLaunchSpecFile();
+
+    /** {@code client}, {@code dedicated_server}, or {@code game_test_server}. */
+    @Input
+    public abstract Property<String> getLaunchTarget();
+
+    /** Program arguments replacing the manifest's; empty means use the manifest's. */
+    @Input
+    public abstract ListProperty<String> getGameArgumentOverrides();
 
     /** Game directory (worlds, options, logs). The user-managed {@code mods/} folder lives here. */
     @Internal
@@ -61,6 +67,7 @@ public abstract class RunMinecraftTask extends JavaExec {
     public RunMinecraftTask() {
         getMainClass().set(BOOTSTRAP_MAIN_CLASS);
         getRequireAcceptedEula().convention(false);
+        getGameArgumentOverrides().convention(List.of());
     }
 
     @Override
@@ -80,25 +87,13 @@ public abstract class RunMinecraftTask extends JavaExec {
 
         setClasspath(getClasspath().plus(getObjects().fileCollection().from(spec.libraries())));
         setWorkingDir(runDirectory.toFile());
-
-        List<String> jvmArguments = new ArrayList<>(spec.jvmArguments());
-        jvmArguments.add("-Dvml.side=" + spec.side());
-        jvmArguments.add("-Dvml.gameJar=" + spec.gameJar());
-        jvmArguments.add("-Dvml.modsDir=" + runDirectory.resolve("mods"));
-        jvmArguments.add("-Dvml.devModJars="
-                + getDevModJars().getFiles().stream()
-                        .map(File::getAbsolutePath)
-                        .collect(Collectors.joining(File.pathSeparator)));
-        jvmArguments.add("-Dlog4j.configurationFile="
-                + getLogConfigFile().get().getAsFile().getAbsolutePath());
-        jvmArgs(jvmArguments);
-
-        List<String> gameArguments = new ArrayList<>();
-        for (String argument : spec.gameArguments()) {
-            gameArguments.add(
-                    argument.replace(MinecraftLaunchSpec.GAME_DIRECTORY_PLACEHOLDER, runDirectory.toString()));
-        }
-        args(gameArguments);
+        jvmArgs(GameLaunchArguments.jvmArguments(
+                spec,
+                getLaunchTarget().get(),
+                runDirectory,
+                getDevModJars().getFiles(),
+                getLogConfigFile().get().getAsFile()));
+        args(GameLaunchArguments.gameArguments(spec, getGameArgumentOverrides().get(), List.of(), runDirectory));
         super.exec();
     }
 
