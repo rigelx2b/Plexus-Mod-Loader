@@ -11,6 +11,7 @@ import dev.voidmodloader.api.content.AdvancementTrigger;
 import dev.voidmodloader.api.content.ContentHandle;
 import dev.voidmodloader.api.content.ContentRegistrar;
 import dev.voidmodloader.api.content.EntityDataKey;
+import dev.voidmodloader.api.content.EntityDataOptions;
 import dev.voidmodloader.api.content.SoundHandle;
 import dev.voidmodloader.api.content.block.BlockDefinition;
 import dev.voidmodloader.api.content.block.BlockHandle;
@@ -35,6 +36,7 @@ import dev.voidmodloader.api.network.PayloadCodec;
 import dev.voidmodloader.api.permission.PermissionNode;
 import dev.voidmodloader.api.permission.PermissionProvider;
 import dev.voidmodloader.api.permission.PermissionRegistrar;
+import dev.voidmodloader.api.resource.BinaryReloadListener;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.resource.ResourceRegistrar;
 import dev.voidmodloader.api.resource.ResourceReloadListener;
@@ -68,6 +70,7 @@ public final class NativeRegistrations implements NativeDeclarations {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("VML");
     private static final Pattern DIRECTORY = Pattern.compile("[a-z0-9_./-]+");
+    private static final Pattern SUFFIX = Pattern.compile("\\.[a-z0-9_]+(\\.[a-z0-9_]+)*");
     private static final Pattern PERMISSION = Pattern.compile("[a-z0-9_]+(\\.[a-z0-9_]+)*");
 
     private final GameSide side;
@@ -414,27 +417,51 @@ public final class NativeRegistrations implements NativeDeclarations {
         }
 
         @Override
-        public EntityDataKey entityData(String path, boolean syncToOwner) {
+        public EntityDataKey entityData(String path, EntityDataOptions options) {
+            Objects.requireNonNull(options, "options");
             checkOpen("VML-CONTENT-002", "Entity data " + modId + ":" + path);
             ResourceId id = idFor(modId, path, "VML-CONTENT-001");
             requireNew(entityDataIds, id, "VML-CONTENT-001", "entity data key");
-            EntityDataKey key = new EntityDataKey(id, syncToOwner);
+            EntityDataKey key = new EntityDataKey(id, options);
             entityData.add(key);
             return key;
         }
 
         @Override
         public void onDataReload(String directory, ResourceReloadListener listener) {
-            addReloadListener(false, directory, listener);
+            addReloadListener(false, directory, ".json", json(listener));
         }
 
         @Override
         public void onAssetReload(String directory, ResourceReloadListener listener) {
-            addReloadListener(true, directory, listener);
+            addReloadListener(true, directory, ".json", json(listener));
         }
 
-        private void addReloadListener(boolean assets, String directory, ResourceReloadListener listener) {
+        @Override
+        public void onDataFiles(String directory, String suffix, BinaryReloadListener listener) {
+            addReloadListener(false, directory, suffix, listener);
+        }
+
+        @Override
+        public void onAssetFiles(String directory, String suffix, BinaryReloadListener listener) {
+            addReloadListener(true, directory, suffix, listener);
+        }
+
+        private static BinaryReloadListener json(ResourceReloadListener listener) {
             Objects.requireNonNull(listener, "listener");
+            return files -> {
+                Map<ResourceId, String> text = new java.util.LinkedHashMap<>();
+                files.forEach((id, bytes) -> text.put(id, new String(bytes, java.nio.charset.StandardCharsets.UTF_8)));
+                listener.onReload(Map.copyOf(text));
+            };
+        }
+
+        private void addReloadListener(boolean assets, String directory, String suffix, BinaryReloadListener listener) {
+            Objects.requireNonNull(listener, "listener");
+            if (suffix == null || !SUFFIX.matcher(suffix).matches()) {
+                throw new IllegalArgumentException(
+                        "VML-RESOURCE-001 invalid file suffix '" + suffix + "': use a dot and a-z 0-9 _");
+            }
             checkOpen("VML-RESOURCE-002", "Reload listener for " + directory);
             if (directory == null
                     || !DIRECTORY.matcher(directory).matches()
@@ -444,7 +471,7 @@ public final class NativeRegistrations implements NativeDeclarations {
                 throw new IllegalArgumentException("VML-RESOURCE-001 invalid directory '" + directory
                         + "': use a-z 0-9 _ . - and / between names");
             }
-            reloadListeners.add(new ReloadListenerDeclaration(modId, assets, directory, listener));
+            reloadListeners.add(new ReloadListenerDeclaration(modId, assets, directory, suffix, listener));
         }
 
         @Override

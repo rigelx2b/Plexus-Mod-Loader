@@ -16,5 +16,12 @@ public final class PlayerEvents {
     public static final EventKey<PlayerLeavingListener> LEAVING =
             EventKey.of("vml:player/leaving", PlayerLeavingListener.class);
 
+    /**
+     * A player is logging in (after authentication and the game's ban, whitelist, and player-limit
+     * checks); any listener may refuse them. Fired on the server thread.
+     */
+    public static final EventKey<LoginCheckListener> LOGIN_CHECK =
+            EventKey.of("vml:player/login_check", LoginCheckListener.class);
+
     private PlayerEvents() {}
 }

@@ -518,6 +518,27 @@ final class ShowcaseGameTests {
             test.assertTrue(OperationsContent.place.id().equals("native_showcase.place"), "node ids are dotted");
             test.succeed();
         });
+        tests.register("binary_reload_files", test -> {
+            byte[] hello = OperationsContent.banners.get(ResourceId.of(NativeShowcaseMod.MOD_ID, "hello"));
+            test.assertTrue(hello != null, "the .txt file was loaded: " + OperationsContent.banners.keySet());
+            test.assertTrue(
+                    new String(hello, java.nio.charset.StandardCharsets.UTF_8).startsWith("Native Showcase"),
+                    "its bytes are the file's");
+            test.succeed();
+        });
+        tests.register("entity_data_migrates_on_load", test -> {
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            EntityView golem = test.world().spawnEntity(CreatureContent.GOLEM, at.x(), at.y(), at.z());
+            // Loads version 1 data into the golem, as if from an old save.
+            int merged = test.runCommand("data merge entity " + golem.uuid()
+                    + " {vml_entity_data:{\"native_showcase:golem_mood\":{feeling:\"sleepy\",vml_version:1}}}");
+            test.assertTrue(merged == 1, "/data merge returned " + merged);
+            StoredData mood = golem.data(OperationsContent.golemMood);
+            test.assertTrue(mood.data().getString("mood", "").equals("sleepy"), "migrated: " + mood.data());
+            test.assertTrue(!mood.data().has("feeling") && !mood.data().has("vml_version"), "old keys are gone");
+            golem.remove();
+            test.succeed();
+        });
         tests.register("delayed_assertion", 20, test -> {
             test.setBlock(ABOVE_ORIGIN, NativeShowcaseMod.GLOW_BLOCK);
             test.runAfter(5, () -> {

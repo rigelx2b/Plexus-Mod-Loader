@@ -14,6 +14,7 @@ import dev.voidmodloader.api.content.item.ItemDefinition;
 import dev.voidmodloader.api.content.item.ItemHandle;
 import dev.voidmodloader.api.content.item.ItemRarity;
 import dev.voidmodloader.api.content.item.ItemUse;
+import dev.voidmodloader.api.entity.EntityView;
 import dev.voidmodloader.api.event.block.BlockEvents;
 import dev.voidmodloader.api.event.player.PlayerEvents;
 import dev.voidmodloader.api.event.world.WorldEvents;
@@ -130,7 +131,10 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                             .otherDimension(ResourceId.of(MOD_ID, "pocket"))
                             .isPresent());
             if (player.world().gameRule(CreatureContent.golemsGreetPlayers)) {
-                player.world().spawnEntity(CreatureContent.GOLEM, player.x() + 2, player.y(), player.z());
+                EntityView golem =
+                        player.world().spawnEntity(CreatureContent.GOLEM, player.x() + 2, player.y(), player.z());
+                golem.data(OperationsContent.golemMood).data().putString("mood", "friendly");
+                golem.data(OperationsContent.golemMood).markChanged();
                 LOGGER.info("[{}] Spawned a golem friend next to {}", MOD_ID, player.name());
             }
             player.world().otherDimension(WorldContent.TERRACES).ifPresent(terraces -> {

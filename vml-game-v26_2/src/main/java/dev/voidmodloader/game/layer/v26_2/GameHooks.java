@@ -20,6 +20,7 @@ import dev.voidmodloader.game.layer.v26_2.gametest.GameTests;
 import dev.voidmodloader.game.layer.v26_2.worldgen.VmlChunkGenerator;
 import dev.voidmodloader.game.version.layer.GameLayerContext;
 import dev.voidmodloader.game.version.layer.NativeDeclarations;
+import java.net.SocketAddress;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -33,12 +34,14 @@ import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ReloadableServerResources;
+import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
@@ -47,6 +50,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.packs.repository.BuiltInPackSource;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -320,6 +324,41 @@ public final class GameHooks {
     /** Before the return of {@code Entity.load(ValueInput)}. */
     public static void onEntityLoaded(Entity entity, ValueInput input) {
         EntityData.load(entity, input);
+    }
+
+    private static final java.lang.reflect.Field SERVER_ENTITY;
+
+    static {
+        try {
+            SERVER_ENTITY = ServerEntity.class.getDeclaredField("entity");
+            SERVER_ENTITY.setAccessible(true);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    /** Before the return of {@code ServerEntity.addPairing}: a player starts seeing an entity. */
+    public static void onStartTracking(ServerEntity tracked, ServerPlayer player) {
+        try {
+            EntityData.sendToNewTracker(player, (Entity) SERVER_ENTITY.get(tracked));
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Head of {@code PlayerList.canPlayerLogin}: a refusal message from a mod, else null. */
+    public static Component onCanPlayerLogin(PlayerList players, SocketAddress address, NameAndId player) {
+        GameLayerContext context = LayerState.context().orElse(null);
+        if (context == null || !context.events().hasListeners(PlayerEvents.LOGIN_CHECK)) {
+            return null;
+        }
+        String[] refusal = {null};
+        context.events().publish(PlayerEvents.LOGIN_CHECK, listener -> {
+            if (refusal[0] == null) {
+                listener.checkLogin(player.id(), player.name()).ifPresent(reason -> refusal[0] = reason);
+            }
+        });
+        return refusal[0] == null ? null : Component.literal(refusal[0]);
     }
 
     /** Before the return of {@code ServerPlayer.restoreFrom}: the respawned player keeps its data. */

@@ -8,10 +8,12 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.storage.LevelStorageSource;
@@ -29,6 +31,7 @@ final class WorldBackups {
     private static final Logger LOGGER = LoggerFactory.getLogger("VML");
     private static final Path POLICY = Path.of("config", "vml", "backups.properties");
     private static final String ON_MOD_CHANGE = "backup-on-mod-change";
+    private static final String KEEP = "max-backups-per-world";
 
     private WorldBackups() {}
 
@@ -43,8 +46,15 @@ final class WorldBackups {
                 Map<String, String> previous = read(record);
                 List<String> changes = changes(previous, current);
                 if (!changes.isEmpty()) {
-                    if (backupsEnabled()) {
-                        long size = storage(server).makeWorldBackup();
+                    Properties policy = policy();
+                    if (Boolean.parseBoolean(
+                            policy.getProperty(ON_MOD_CHANGE, "true").trim())) {
+                        LevelStorageSource.LevelStorageAccess storage = storage(server);
+                        long size = storage.makeWorldBackup();
+                        prune(
+                                storage.parent().getBackupPath(),
+                                storage.getLevelId(),
+                                Integer.parseInt(policy.getProperty(KEEP, "10").trim()));
                         LOGGER.info(
                                 "[VML] Backed up the world before loading it with changed mods {} ({} bytes)",
                                 changes,
@@ -77,7 +87,26 @@ final class WorldBackups {
         return changes;
     }
 
-    private static boolean backupsEnabled() throws IOException {
+    /** Deletes the oldest backups of this world beyond {@code keep} (0 keeps all). */
+    static void prune(Path directory, String levelId, int keep) throws IOException {
+        if (keep <= 0 || !Files.isDirectory(directory)) {
+            return;
+        }
+        String suffix = "_" + levelId + ".zip";
+        List<Path> backups;
+        try (Stream<Path> files = Files.list(directory)) {
+            // File names start with the backup time, so name order is age order.
+            backups = files.filter(file -> file.getFileName().toString().endsWith(suffix))
+                    .sorted(Comparator.comparing(file -> file.getFileName().toString()))
+                    .toList();
+        }
+        for (Path old : backups.subList(0, Math.max(0, backups.size() - keep))) {
+            Files.delete(old);
+            LOGGER.info("[VML] Deleted old world backup {}", old.getFileName());
+        }
+    }
+
+    private static Properties policy() throws IOException {
         Properties policy = new Properties();
         if (Files.exists(POLICY)) {
             try (InputStream input = Files.newInputStream(POLICY)) {
@@ -89,9 +118,11 @@ final class WorldBackups {
                     # VML world backups. When a world is about to load with mods removed or at other versions
                     # than last time, VML first saves a zip of it to the backups directory.
                     %s=true
-                    """.formatted(ON_MOD_CHANGE));
+                    # How many backups of each world to keep; older ones are deleted (0 keeps all).
+                    %s=10
+                    """.formatted(ON_MOD_CHANGE, KEEP));
         }
-        return Boolean.parseBoolean(policy.getProperty(ON_MOD_CHANGE, "true").trim());
+        return policy;
     }
 
     private static LevelStorageSource.LevelStorageAccess storage(MinecraftServer server)

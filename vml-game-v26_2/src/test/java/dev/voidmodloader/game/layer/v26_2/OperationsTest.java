@@ -38,6 +38,27 @@ class OperationsTest {
     }
 
     @Test
+    void pruningKeepsTheNewestBackupsOfOneWorld(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
+            throws java.io.IOException {
+        for (String name : List.of(
+                "2026-01-01_10-00-00_world.zip",
+                "2026-01-02_10-00-00_world.zip",
+                "2026-01-03_10-00-00_world.zip",
+                "2026-01-01_10-00-00_other.zip")) {
+            java.nio.file.Files.writeString(directory.resolve(name), "zip");
+        }
+        WorldBackups.prune(directory, "world", 2);
+        try (var files = java.nio.file.Files.list(directory)) {
+            assertEquals(
+                    List.of(
+                            "2026-01-01_10-00-00_other.zip",
+                            "2026-01-02_10-00-00_world.zip",
+                            "2026-01-03_10-00-00_world.zip"),
+                    files.map(file -> file.getFileName().toString()).sorted().toList());
+        }
+    }
+
+    @Test
     void backupsTriggerOnRemovedOrChangedModsOnly() {
         Map<String, String> before = Map.of("a", "1.0", "b", "2.0");
         assertEquals(List.of(), WorldBackups.changes(before, Map.of("a", "1.0", "b", "2.0", "c", "1.0")));

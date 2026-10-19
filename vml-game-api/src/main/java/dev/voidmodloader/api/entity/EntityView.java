@@ -100,7 +100,8 @@ public interface EntityView {
 
     /**
      * The entity's data for {@code key}; call {@code markChanged()} after changing it. On the client
-     * only the local player's synchronised data is available, read-only.
+     * this is the synchronised copy (the local player's, or any visible entity's for keys synchronised
+     * to trackers), read-only, empty until the server sends it.
      *
      * @throws IllegalArgumentException for an undeclared key
      */

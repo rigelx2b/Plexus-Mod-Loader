@@ -242,6 +242,20 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "(Lnet/minecraft/server/level/ServerPlayer;Z)V",
                         new InvokeHookBeforeReturn(GAME_HOOKS, "onPlayerRestored")),
                 rule(
+                        "vml:entity_tracking_data",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerEntity",
+                        "addPairing",
+                        "(Lnet/minecraft/server/level/ServerPlayer;)V",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onStartTracking")),
+                rule(
+                        "vml:login_check",
+                        ALL_SIDES,
+                        "net/minecraft/server/players/PlayerList",
+                        "canPlayerLogin",
+                        "(Ljava/net/SocketAddress;Lnet/minecraft/server/players/NameAndId;)Lnet/minecraft/network/chat/Component;",
+                        new InvokeHookAtHead(GAME_HOOKS, "onCanPlayerLogin", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
                         "vml:worldgen_features",
                         ALL_SIDES,
                         "net/minecraft/server/MinecraftServer",

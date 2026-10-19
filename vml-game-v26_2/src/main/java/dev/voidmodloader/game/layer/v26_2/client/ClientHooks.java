@@ -312,6 +312,7 @@ public final class ClientHooks {
             return;
         }
         joined = true;
+        SyncChannel.setLocalPlayerCheck(entity -> entity == Minecraft.getInstance().player);
         LayerState.context()
                 .ifPresent(context -> context.events()
                         .publish(ClientEvents.JOINED_WORLD, l -> l.onConnection(new MinecraftView(minecraft))));

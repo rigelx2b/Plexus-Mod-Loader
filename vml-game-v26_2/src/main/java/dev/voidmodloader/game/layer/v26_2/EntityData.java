@@ -10,9 +10,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.WeakHashMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.storage.ValueInput;
@@ -25,6 +27,9 @@ import net.minecraft.world.level.storage.ValueOutput;
 final class EntityData {
 
     private static final String KEY = "vml_entity_data";
+    /** Reserved key that holds a data version inside each saved tree. */
+    private static final String VERSION_KEY = "vml_version";
+
     private static final Map<Entity, Map<ResourceId, DataTree>> DATA = Collections.synchronizedMap(new WeakHashMap<>());
 
     private EntityData() {}
@@ -44,7 +49,9 @@ final class EntityData {
             throw new IllegalArgumentException("Entity data key " + key.id() + " is not declared");
         }
         if (entity.level().isClientSide()) {
-            DataTree copy = SyncChannel.playerData(key.id()).orElseGet(DataTree::create);
+            DataTree copy = SyncChannel.entityData(entity.getId(), key.id())
+                    .or(() -> SyncChannel.isLocalPlayer(entity) ? SyncChannel.playerData(key.id()) : Optional.empty())
+                    .orElseGet(DataTree::create);
             return new StoredData() {
                 @Override
                 public DataTree data() {
@@ -70,6 +77,11 @@ final class EntityData {
 
             @Override
             public void markChanged() {
+                if (key.options().syncToTrackers() && entity.level() instanceof ServerLevel level) {
+                    level.getChunkSource()
+                            .sendToTrackingPlayers(
+                                    entity, SyncChannel.entityDataPacket(entity.getId(), key.id(), tree));
+                }
                 if (key.syncToOwner() && entity instanceof ServerPlayer player) {
                     SyncChannel.sendPlayerData(player, key.id(), tree);
                 }
@@ -88,7 +100,14 @@ final class EntityData {
             return;
         }
         CompoundTag tag = new CompoundTag();
-        data.forEach((id, tree) -> tag.put(id.toString(), Nbt.toTag(tree)));
+        data.forEach((id, tree) -> {
+            CompoundTag saved = Nbt.toTag(tree);
+            EntityDataKey key = declared(id);
+            if (key != null && key.options().version() > 0) {
+                saved.putInt(VERSION_KEY, key.options().version());
+            }
+            tag.put(id.toString(), saved);
+        });
         output.store(KEY, CompoundTag.CODEC, tag);
     }
 
@@ -100,7 +119,16 @@ final class EntityData {
                 Tag value = tag.get(id);
                 int colon = id.indexOf(':');
                 if (value instanceof CompoundTag compound && colon > 0) {
-                    data.put(ResourceId.of(id.substring(0, colon), id.substring(colon + 1)), Nbt.fromTag(compound));
+                    ResourceId keyId = ResourceId.of(id.substring(0, colon), id.substring(colon + 1));
+                    CompoundTag copy = compound.copy();
+                    int version = copy.getIntOr(VERSION_KEY, 0);
+                    copy.remove(VERSION_KEY);
+                    DataTree tree = Nbt.fromTag(copy);
+                    EntityDataKey key = declared(keyId);
+                    if (key != null && version < key.options().version()) {
+                        key.options().migration().ifPresent(migration -> migration.migrate(tree, version));
+                    }
+                    data.put(keyId, tree);
                 }
             }
             DATA.put(entity, data);
@@ -117,6 +145,21 @@ final class EntityData {
                 DATA.put(to, copied);
             }
         }
+    }
+
+    /** Sends a player who starts seeing {@code entity} its data synchronised to trackers. */
+    static void sendToNewTracker(ServerPlayer player, Entity entity) {
+        Map<ResourceId, DataTree> stored;
+        synchronized (DATA) {
+            Map<ResourceId, DataTree> current = DATA.get(entity);
+            stored = current == null ? Map.of() : new HashMap<>(current);
+        }
+        stored.forEach((id, tree) -> {
+            EntityDataKey key = declared(id);
+            if (key != null && key.options().syncToTrackers()) {
+                SyncChannel.sendEntityData(player, entity.getId(), id, tree);
+            }
+        });
     }
 
     /** Sends a joining player all of its synchronised data. */

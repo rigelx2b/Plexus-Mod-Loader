@@ -31,9 +31,12 @@ public final class SyncChannel implements ChannelEndpoint {
     private static final Logger LOGGER = LoggerFactory.getLogger("VML");
     private static final byte PLAYER_DATA = 0;
     private static final byte WORLD_STORAGE = 1;
+    private static final byte ENTITY_DATA = 2;
 
     /** The local player's synchronised entity data, by key (client side). */
     private static final Map<ResourceId, DataTree> PLAYER = new ConcurrentHashMap<>();
+    /** Entity data synchronised to trackers, by entity network ID and key (client side). */
+    private static final Map<Integer, Map<ResourceId, DataTree>> ENTITIES = new ConcurrentHashMap<>();
     /** Synchronised world storage, by dimension and ID (client side). */
     private static final Map<String, DataTree> STORAGE = new ConcurrentHashMap<>();
 
@@ -62,6 +65,10 @@ public final class SyncChannel implements ChannelEndpoint {
                 PLAYER.put(parse(key), tree);
             } else if (kind == WORLD_STORAGE) {
                 STORAGE.put(key, tree);
+            } else if (kind == ENTITY_DATA) {
+                int separator = key.indexOf('|');
+                ENTITIES.computeIfAbsent(Integer.parseInt(key.substring(0, separator)), id -> new ConcurrentHashMap<>())
+                        .put(parse(key.substring(separator + 1)), tree);
             }
         } catch (IOException | RuntimeException e) {
             LOGGER.warn("[VML] VML-NETWORK-004 ignored a malformed vml:sync payload", e);
@@ -78,15 +85,44 @@ public final class SyncChannel implements ChannelEndpoint {
         send(player, PLAYER_DATA, key.toString(), tree);
     }
 
+    /** Sends {@code player} the data of an entity it can see. */
+    static void sendEntityData(ServerPlayer player, int entityId, ResourceId key, DataTree tree) {
+        send(player, ENTITY_DATA, entityId + "|" + key, tree);
+    }
+
+    /** The packet with an entity's data, for every player that sees it. */
+    static ClientboundCustomPayloadPacket entityDataPacket(int entityId, ResourceId key, DataTree tree) {
+        return packet(ENTITY_DATA, entityId + "|" + key, tree);
+    }
+
+    /** Set by the client when it joins: tells the local player apart from other players. */
+    private static volatile java.util.function.Predicate<Object> localPlayer = entity -> false;
+
+    public static void setLocalPlayerCheck(java.util.function.Predicate<Object> check) {
+        localPlayer = check;
+    }
+
+    static boolean isLocalPlayer(Object entity) {
+        return localPlayer.test(entity);
+    }
+
+    /** The client's copy of a visible entity's data. */
+    static Optional<DataTree> entityData(int entityId, ResourceId key) {
+        return Optional.ofNullable(ENTITIES.getOrDefault(entityId, Map.of()).get(key));
+    }
+
     /** Sends {@code player} a synchronised world storage. */
     static void sendStorage(ServerPlayer player, ResourceId dimension, ResourceId id, DataTree tree) {
         send(player, WORLD_STORAGE, storageKey(dimension, id), tree);
     }
 
     private static void send(ServerPlayer player, byte kind, String key, DataTree tree) {
-        if (player.connection == null) {
-            return;
+        if (player.connection != null) {
+            player.connection.send(packet(kind, key, tree));
         }
+    }
+
+    private static ClientboundCustomPayloadPacket packet(byte kind, String key, DataTree tree) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream output = new DataOutputStream(bytes)) {
             output.writeByte(kind);
@@ -95,8 +131,7 @@ public final class SyncChannel implements ChannelEndpoint {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        player.connection.send(new ClientboundCustomPayloadPacket(
-                new Networking.VmlPayload(Networking.type(ID), bytes.toByteArray())));
+        return new ClientboundCustomPayloadPacket(new Networking.VmlPayload(Networking.type(ID), bytes.toByteArray()));
     }
 
     private static String storageKey(ResourceId dimension, ResourceId id) {
@@ -117,5 +152,6 @@ public final class SyncChannel implements ChannelEndpoint {
     public static void clearClientCopies() {
         PLAYER.clear();
         STORAGE.clear();
+        ENTITIES.clear();
     }
 }

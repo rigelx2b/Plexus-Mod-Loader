@@ -1,5 +1,9 @@
 # Changelog
 
+## 미발행 — Native API 4단계 (2026-10-20)
+
+- 묶음 A: 엔티티 데이터 옵션(추적자 동기화, 버전·마이그레이션), 모든 종류 파일의 리로드 리스너(`onDataFiles`/`onAssetFiles`), `PlayerEvents.LOGIN_CHECK`, 월드 백업 개수 제한
+
 ## 미발행 — Native API 3단계 (2026-10-19)
 
 - 묶음 A(콘텐츠 심화): 이름 블록 속성(`choice`), 상태별 빛, 칸 배치 메뉴와 진행 막대, 아이템 데이터 컴포넌트와 실제 스택 참조(`ItemStackRef`), 투사체, 자연 스폰

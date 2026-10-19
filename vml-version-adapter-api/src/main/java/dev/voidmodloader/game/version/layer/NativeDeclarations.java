@@ -238,13 +238,15 @@ public interface NativeDeclarations {
      * @param ownerModId declaring mod
      * @param assets {@code true} for client resource packs, {@code false} for data packs
      * @param directory directory under each namespace
-     * @param listener receives the files
+     * @param suffix file name ending, for example {@code .json}
+     * @param listener receives the files as bytes
      */
     record ReloadListenerDeclaration(
             String ownerModId,
             boolean assets,
             String directory,
-            dev.voidmodloader.api.resource.ResourceReloadListener listener) {}
+            String suffix,
+            dev.voidmodloader.api.resource.BinaryReloadListener listener) {}
 
     /**
      * A declared sound event.

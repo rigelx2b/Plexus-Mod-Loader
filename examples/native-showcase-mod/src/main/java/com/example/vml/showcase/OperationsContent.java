@@ -1,6 +1,7 @@
 package com.example.vml.showcase;
 
 import dev.voidmodloader.api.content.EntityDataKey;
+import dev.voidmodloader.api.content.EntityDataOptions;
 import dev.voidmodloader.api.event.player.PlayerEvents;
 import dev.voidmodloader.api.event.world.WorldEvents;
 import dev.voidmodloader.api.lifecycle.ModContext;
@@ -10,6 +11,7 @@ import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.StorageOptions;
 import dev.voidmodloader.api.world.StoredData;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Data, synchronisation, and operations: a data reload listener, entity data synchronised to the
@@ -29,6 +31,10 @@ final class OperationsContent {
             .syncedToClients();
 
     static EntityDataKey visits;
+    /** Seen by every client near the golem; version 2 renamed {@code feeling} to {@code mood}. */
+    static EntityDataKey golemMood;
+
+    static volatile Map<ResourceId, byte[]> banners = Map.of();
     static PermissionNode place;
     static PermissionNode secret;
     static volatile Map<ResourceId, String> messages = Map.of();
@@ -37,6 +43,26 @@ final class OperationsContent {
 
     static void declare(ModContext mod) {
         visits = mod.content().entityData("visits", true);
+        golemMood = mod.content()
+                .entityData(
+                        "golem_mood",
+                        EntityDataOptions.DEFAULT.syncedToTrackers().withVersion(2, (data, fromVersion) -> {
+                            if (fromVersion < 2 && data.has("feeling")) {
+                                data.putString("mood", data.getString("feeling", ""));
+                                data.remove("feeling");
+                            }
+                        }));
+        mod.resources().onDataFiles("native_showcase_banners", ".txt", files -> {
+            banners = files;
+            NativeShowcaseMod.LOGGER.info("[{}] Loaded {} banner file(s)", NativeShowcaseMod.MOD_ID, files.size());
+        });
+        // Refuses one made-up name, to show the login check.
+        mod.events()
+                .register(
+                        PlayerEvents.LOGIN_CHECK,
+                        (id, name) -> name.equals("blocked_by_showcase")
+                                ? Optional.of("The Native Showcase does not let you in")
+                                : Optional.empty());
         place = mod.permissions().node("place", 2);
         secret = mod.permissions().node("secret", 4);
         // A tiny permission provider: game test mock players may see the secret.

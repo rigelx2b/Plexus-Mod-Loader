@@ -82,7 +82,12 @@ public interface ContentRegistrar {
     ContentHandle particle(String path, dev.voidmodloader.api.content.particle.ParticleDefinition definition);
 
     /** Declares data that entities carry; see {@link EntityDataKey}. */
-    EntityDataKey entityData(String path, boolean syncToOwner);
+    default EntityDataKey entityData(String path, boolean syncToOwner) {
+        return entityData(path, syncToOwner ? EntityDataOptions.DEFAULT.syncedToOwner() : EntityDataOptions.DEFAULT);
+    }
+
+    /** Declares data that entities carry, with synchronisation and version options. */
+    EntityDataKey entityData(String path, EntityDataOptions options);
 
     /** Declares an advancement criterion trigger {@code <mod id>:<path>}. */
     AdvancementTrigger advancementTrigger(String path);

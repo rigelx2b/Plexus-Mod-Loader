@@ -31,8 +31,8 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("se
         "[VML] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s)",
         "[VML] System vml:game_brand: com.example.vml.brand.ExampleBrandProvider from custom_system_mod",
         "[VML] Startup report:",
-        "[VML] Transformation plan: 27 rule(s) accepted, 0 rejected (1 from mods)",
-        "[VML] Native declarations: 5 block(s), 8 item(s), 2 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 43 game test(s)",
+        "[VML] Transformation plan: 29 rule(s) accepted, 0 rejected (1 from mods)",
+        "[VML] Native declarations: 5 block(s), 8 item(s), 2 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 45 game test(s)",
         "[VML] Game layer dev.voidmodloader.game.layer.v26_2.GameLayer26_2 started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[VML] Phase GAME_LAUNCH: net.minecraft.server.Main",
@@ -110,6 +110,8 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
         "[native_showcase] Client sees visits:",
         "[native_showcase] Client sees world info: Welcome to the showcase",
         "[native_showcase] Client left the world",
+        "[native_showcase] Loaded 1 banner file(s)",
+        "[native_showcase] Client sees golem mood: friendly",
         "[VML] Opened mod menu native_showcase:grinder with 2 slot(s)",
         "[native_showcase] Closing the grinder menu (screen open: true)",
     )
@@ -157,13 +159,13 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
     gameArgumentOverrides.set(listOf("--universe", "universe", "--tests", "native_showcase:*"))
     expectedOutput.set(
         listOf(
-            "[VML] Native declarations: 5 block(s), 8 item(s), 2 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 43 game test(s)",
+            "[VML] Native declarations: 5 block(s), 8 item(s), 2 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 45 game test(s)",
             "[VML] Registered 5 block(s) and 8 item(s) from mods",
             "[VML] Transformed net/minecraft/commands/Commands with [vml:commands]",
             "[VML] Added 1 feature(s) to",
             "[VML] Added 1 natural spawn(s) to",
             "[native_showcase] Loaded 2 showcase message(s)",
-            "All 43 required tests passed",
+            "All 45 required tests passed",
         ),
     )
 }

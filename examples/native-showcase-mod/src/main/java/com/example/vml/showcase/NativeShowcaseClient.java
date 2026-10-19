@@ -68,6 +68,27 @@ public final class NativeShowcaseClient implements ClientModInitializer {
         AtomicBoolean ridingReported = new AtomicBoolean();
         AtomicBoolean visitsReported = new AtomicBoolean();
         AtomicBoolean infoReported = new AtomicBoolean();
+        AtomicBoolean moodReported = new AtomicBoolean();
+        mod.events()
+                .register(
+                        ClientEvents.TICK,
+                        view -> view.player().ifPresent(player -> {
+                            if (moodReported.get()) {
+                                return;
+                            }
+                            player.world().entitiesNear(player.x(), player.y(), player.z(), 16).stream()
+                                    .filter(entity -> entity.type().equals(CreatureContent.GOLEM))
+                                    .map(entity -> entity.data(OperationsContent.golemMood)
+                                            .data()
+                                            .getString("mood", ""))
+                                    .filter(mood -> !mood.isEmpty())
+                                    .findFirst()
+                                    .ifPresent(mood -> {
+                                        moodReported.set(true);
+                                        NativeShowcaseMod.LOGGER.info(
+                                                "[{}] Client sees golem mood: {}", NativeShowcaseMod.MOD_ID, mood);
+                                    });
+                        }));
         mod.resources()
                 .onAssetReload(
                         "native_showcase_tips",

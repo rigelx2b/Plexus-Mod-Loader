@@ -27,4 +27,13 @@ public interface ResourceRegistrar {
      * server it is never called.
      */
     void onAssetReload(String directory, ResourceReloadListener listener);
+
+    /**
+     * Like {@link #onDataReload}, for files ending in {@code suffix} (for example {@code .png} or
+     * {@code .txt}), handed over as bytes.
+     */
+    void onDataFiles(String directory, String suffix, BinaryReloadListener listener);
+
+    /** Like {@link #onAssetReload}, for files ending in {@code suffix}, as bytes. */
+    void onAssetFiles(String directory, String suffix, BinaryReloadListener listener);
 }
