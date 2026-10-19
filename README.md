@@ -2,6 +2,10 @@
 
 Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
 
+## 문서 사이트
+
+모드 프로젝트 만드는 법과 Native API 안내는 [`site/`](site/index.html)의 문서 웹사이트에 있습니다. 바로 시작하려면 [프로젝트 만들기](site/getting-started.html)를 보세요.
+
 ## 현재 상태 — 0.1.0-alpha.1 개발자 미리보기 (Phase 0–7 1단계 + Native API 3단계)
 
 | 항목 | 상태 |
