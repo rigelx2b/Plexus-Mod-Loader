@@ -42,4 +42,26 @@ public interface PlayerView extends LivingEntityView {
      * @throws IllegalStateException on the client side
      */
     boolean openMenu(BlockPos pos);
+
+    /**
+     * Whether the player has completed an advancement, such as {@code minecraft:story/mine_stone}.
+     *
+     * @throws IllegalArgumentException for an unknown advancement
+     * @throws IllegalStateException on the client side
+     */
+    boolean hasAdvancement(ResourceId advancement);
+
+    /**
+     * Completes every criterion of an advancement, with its rewards and announcement.
+     *
+     * @return whether anything changed
+     */
+    boolean grantAdvancement(ResourceId advancement);
+
+    /**
+     * Clears every criterion of an advancement.
+     *
+     * @return whether anything changed
+     */
+    boolean revokeAdvancement(ResourceId advancement);
 }

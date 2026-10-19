@@ -1,5 +1,6 @@
 package com.example.vml.showcase;
 
+import dev.voidmodloader.api.content.AdvancementTrigger;
 import dev.voidmodloader.api.content.ContentRegistrar;
 import dev.voidmodloader.api.content.CreativeTab;
 import dev.voidmodloader.api.content.block.BlockBehavior;
@@ -41,6 +42,7 @@ final class AdvancedContent {
     static final AtomicInteger BOLT_HITS = new AtomicInteger();
 
     static ItemComponentKey<Integer> charge;
+    static AdvancementTrigger usedWand;
 
     private AdvancedContent() {}
 
@@ -78,6 +80,7 @@ final class AdvancedContent {
                                 .build())
                         .build());
         charge = content.itemComponent("charge", ComponentType.INTEGER);
+        usedWand = content.advancementTrigger("used_wand");
         content.projectile(
                 "spark_bolt",
                 ProjectileDefinition.builder(NativeShowcaseMod.SPARK)
@@ -144,6 +147,7 @@ final class AdvancedContent {
                 int uses = use.stack().get(charge).orElse(0) + 1;
                 use.stack().set(charge, uses);
                 use.player().sendMessage("Spark wand used " + uses + " time(s)");
+                usedWand.trigger(use.player());
             }
             return InteractionResult.SUCCESS;
         }

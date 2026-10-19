@@ -4,7 +4,10 @@ import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
 import dev.voidmodloader.api.world.BlockPos;
+import dev.voidmodloader.api.world.Vector3;
 import dev.voidmodloader.api.world.WorldView;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -54,4 +57,44 @@ public interface EntityView {
      * @throws IllegalArgumentException for an unknown or unloaded dimension
      */
     EntityView changeDimension(dev.voidmodloader.api.resource.ResourceId dimension, double x, double y, double z);
+
+    /** Velocity in blocks per tick. */
+    Vector3 velocity();
+
+    /** Sets the velocity; for players it reaches their client. Server side only. */
+    void setVelocity(double x, double y, double z);
+
+    /** Whether the entity stands on a block. */
+    boolean isOnGround();
+
+    /** Horizontal facing in degrees (0 south, 90 west, 180 north, 270 east). */
+    float yaw();
+
+    /** Vertical facing in degrees (-90 up, 90 down). */
+    float pitch();
+
+    /** Turns the entity. Server side only. */
+    void setRotation(float yaw, float pitch);
+
+    /** Whether gravity is off for this entity. */
+    boolean hasNoGravity();
+
+    /** Turns gravity off or on. Server side only. */
+    void setNoGravity(boolean noGravity);
+
+    /** What the entity rides, if anything. */
+    Optional<EntityView> vehicle();
+
+    /** Who rides the entity. */
+    List<EntityView> passengers();
+
+    /**
+     * Mounts {@code vehicle}. Mod mobs accept riders only when their definition is rideable.
+     *
+     * @return whether the entity now rides it
+     */
+    boolean startRiding(EntityView vehicle);
+
+    /** Dismounts, if riding. */
+    void stopRiding();
 }

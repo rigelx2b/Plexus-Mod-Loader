@@ -18,5 +18,7 @@
   "block.native_showcase.grinder": "Grinder",
   "container.native_showcase.grinder": "Grinder",
   "item.native_showcase.spark_wand": "Spark Wand",
-  "entity.native_showcase.spark_bolt": "Spark Bolt"
+  "entity.native_showcase.spark_bolt": "Spark Bolt",
+  "advancements.native_showcase.used_wand.title": "Spark Caster",
+  "advancements.native_showcase.used_wand.description": "Launch a spark bolt with the spark wand"
 }

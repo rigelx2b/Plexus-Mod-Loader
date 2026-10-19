@@ -97,6 +97,13 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         greetings = mod.network().channel("greetings", PayloadCodec.string());
         greetings.onServerReceive((message, sender) -> {
             LOGGER.info("[{}] Server received '{}' from {}", MOD_ID, message, sender.name());
+            if (message.equals("thanks")) {
+                sender.world().entitiesNear(sender.x(), sender.y(), sender.z(), 6).stream()
+                        .filter(entity -> entity.type().equals(CreatureContent.GOLEM))
+                        .findFirst()
+                        .ifPresent(golem -> LOGGER.info(
+                                "[{}] {} rides the golem: {}", MOD_ID, sender.name(), sender.startRiding(golem)));
+            }
             if (message.equals("open grinder")) {
                 BlockPos at = sender.blockPos().offset(0, 2, 0);
                 sender.world().setBlock(at, AdvancedContent.GRINDER);

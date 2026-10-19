@@ -34,6 +34,12 @@ public interface GameTestContext {
     /** Creates a survival-mode player in the test world that is not connected to any client. */
     PlayerView createMockPlayer();
 
+    /**
+     * Creates a survival-mode server player that is not connected and not in the world, for what
+     * needs one, such as advancements.
+     */
+    PlayerView createMockServerPlayer();
+
     /** Makes {@code player} use (right-click) the block at a test-relative position with an empty hand. */
     void useBlock(BlockPos relative, PlayerView player);
 

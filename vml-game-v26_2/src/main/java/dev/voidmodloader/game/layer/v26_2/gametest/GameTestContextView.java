@@ -57,6 +57,11 @@ final class GameTestContextView implements GameTestContext {
     }
 
     @Override
+    public PlayerView createMockServerPlayer() {
+        return Views.player(helper.makeMockServerPlayer(GameType.SURVIVAL));
+    }
+
+    @Override
     public void useBlock(BlockPos relative, PlayerView player) {
         helper.useBlock(Views.pos(relative), Views.gamePlayer(player));
     }

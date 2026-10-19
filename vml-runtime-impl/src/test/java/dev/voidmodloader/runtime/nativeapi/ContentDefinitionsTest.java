@@ -4,13 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidmodloader.api.content.AdvancementTrigger;
 import dev.voidmodloader.api.content.block.entity.BlockEntityDefinition;
 import dev.voidmodloader.api.content.block.entity.MenuLayout;
 import dev.voidmodloader.api.content.block.state.BlockProperty;
+import dev.voidmodloader.api.content.entity.EntityDefinition;
 import dev.voidmodloader.api.content.entity.NaturalSpawn;
 import dev.voidmodloader.api.content.entity.ProjectileDefinition;
 import dev.voidmodloader.api.content.item.ComponentType;
 import dev.voidmodloader.api.content.item.ItemComponentKey;
+import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.worldgen.BiomeSelector;
@@ -88,5 +91,41 @@ class ContentDefinitionsTest {
                                 .build()));
         registrations.close();
         assertThrows(IllegalStateException.class, () -> demo.itemComponent("late", ComponentType.BOOLEAN));
+    }
+
+    @Test
+    void mobDefinitionsCarryGoalsAndRiding() {
+        EntityDefinition definition = EntityDefinition.builder(ResourceId.of("demo", "textures/entity/x.png"))
+                .goal(4, () -> mob -> false)
+                .targetGoal(1, () -> mob -> false)
+                .rideable(true)
+                .noGravity()
+                .notPushable()
+                .build();
+        assertEquals(2, definition.goals().size());
+        assertTrue(definition.goals().get(1).target());
+        assertEquals(EntityDefinition.Riding.STEERABLE, definition.riding());
+        assertTrue(definition.noGravity());
+        assertTrue(!definition.pushable());
+        assertEquals(
+                EntityDefinition.Riding.NONE,
+                EntityDefinition.builder(ResourceId.of("demo", "t")).build().riding());
+    }
+
+    @Test
+    void advancementTriggersFireOnlyOnceBound() {
+        NativeRegistrations registrations = new NativeRegistrations(GameSide.CLIENT);
+        AdvancementTrigger trigger = registrations.forMod("demo").advancementTrigger("found_it");
+        assertEquals(ResourceId.of("demo", "found_it"), trigger.id());
+        PlayerView player = (PlayerView) java.lang.reflect.Proxy.newProxyInstance(
+                PlayerView.class.getClassLoader(), new Class<?>[] {PlayerView.class}, (proxy, method, args) -> null);
+        assertThrows(IllegalStateException.class, () -> trigger.trigger(player));
+        List<PlayerView> fired = new java.util.ArrayList<>();
+        registrations.advancementTriggers().getFirst().bind().accept(fired::add);
+        trigger.trigger(player);
+        assertEquals(List.of(player), fired);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> registrations.forMod("demo").advancementTrigger("found_it"));
     }
 }

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * A mod mob: a pathfinding creature with the game's standard AI goals, drawn with the humanoid
@@ -29,6 +30,10 @@ import java.util.Optional;
  * @param spawnEggTab when present, declares {@code <id>_spawn_egg} in this creative tab
  * @param behavior callbacks
  * @param naturalSpawns where the mob spawns by itself; empty for never
+ * @param goals extra AI goals, each created per mob
+ * @param riding whether and how players ride the mob
+ * @param noGravity whether the mob floats
+ * @param pushable whether other entities push the mob
  */
 @ApiStability(StabilityLevel.PREVIEW)
 public record EntityDefinition(
@@ -46,7 +51,11 @@ public record EntityDefinition(
         ResourceId texture,
         Optional<CreativeTab> spawnEggTab,
         EntityBehavior behavior,
-        List<NaturalSpawn> naturalSpawns) {
+        List<NaturalSpawn> naturalSpawns,
+        List<GoalEntry> goals,
+        Riding riding,
+        boolean noGravity,
+        boolean pushable) {
 
     public EntityDefinition {
         if (width <= 0 || height <= 0) {
@@ -61,6 +70,32 @@ public record EntityDefinition(
         Objects.requireNonNull(spawnEggTab, "spawnEggTab");
         Objects.requireNonNull(behavior, "behavior");
         naturalSpawns = List.copyOf(naturalSpawns);
+        goals = List.copyOf(goals);
+        Objects.requireNonNull(riding, "riding");
+    }
+
+    /**
+     * An extra AI goal.
+     *
+     * @param priority lower runs first; the built-in goals use 0 (float), 1 (panic), 2 (attack), 3
+     *     (tempt), 5 (wander), 6–7 (look around)
+     * @param factory creates the goal for each mob
+     * @param target whether it is a target goal (chooses whom to attack) rather than a behaviour goal
+     */
+    public record GoalEntry(int priority, Supplier<AiGoal> factory, boolean target) {
+        public GoalEntry {
+            Objects.requireNonNull(factory, "factory");
+        }
+    }
+
+    /** How players ride a mob. */
+    public enum Riding {
+        /** Not at all. */
+        NONE,
+        /** Players climb on by using the mob with an empty hand and are carried along. */
+        PASSENGER,
+        /** Like {@link #PASSENGER}, and the rider steers with the movement keys, like a horse. */
+        STEERABLE
     }
 
     /** A builder for a 0.6×1.95 creature (player-sized) with the given skin texture. */
@@ -86,6 +121,10 @@ public record EntityDefinition(
         private Optional<CreativeTab> spawnEggTab = Optional.empty();
         private EntityBehavior behavior = new EntityBehavior() {};
         private final List<NaturalSpawn> naturalSpawns = new ArrayList<>();
+        private final List<GoalEntry> goals = new ArrayList<>();
+        private Riding riding = Riding.NONE;
+        private boolean noGravity;
+        private boolean pushable = true;
 
         private Builder(ResourceId texture) {
             this.texture = texture;
@@ -152,6 +191,36 @@ public record EntityDefinition(
             return this;
         }
 
+        /** Adds an AI goal created for each mob by {@code factory}. */
+        public Builder goal(int priority, Supplier<AiGoal> factory) {
+            goals.add(new GoalEntry(priority, factory, false));
+            return this;
+        }
+
+        /** Adds a target goal (chooses whom to attack) created for each mob by {@code factory}. */
+        public Builder targetGoal(int priority, Supplier<AiGoal> factory) {
+            goals.add(new GoalEntry(priority, factory, true));
+            return this;
+        }
+
+        /** Players can ride the mob; with {@code steerable} they also steer it. */
+        public Builder rideable(boolean steerable) {
+            this.riding = steerable ? Riding.STEERABLE : Riding.PASSENGER;
+            return this;
+        }
+
+        /** The mob is not pulled down by gravity. */
+        public Builder noGravity() {
+            this.noGravity = true;
+            return this;
+        }
+
+        /** Other entities do not push the mob. */
+        public Builder notPushable() {
+            this.pushable = false;
+            return this;
+        }
+
         public EntityDefinition build() {
             return new EntityDefinition(
                     width,
@@ -168,7 +237,11 @@ public record EntityDefinition(
                     texture,
                     spawnEggTab,
                     behavior,
-                    naturalSpawns);
+                    naturalSpawns,
+                    goals,
+                    riding,
+                    noGravity,
+                    pushable);
         }
     }
 }

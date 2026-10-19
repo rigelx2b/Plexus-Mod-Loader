@@ -41,6 +41,9 @@ public interface NativeDeclarations {
     /** Declared item data components. */
     List<dev.voidmodloader.api.content.item.ItemComponentKey<?>> itemComponents();
 
+    /** Declared advancement criterion triggers. */
+    List<AdvancementTriggerDeclaration> advancementTriggers();
+
     /** Features to attach to biomes. */
     List<FeatureDeclaration> features();
 
@@ -131,6 +134,18 @@ public interface NativeDeclarations {
             ResourceId id,
             dev.voidmodloader.api.content.entity.ProjectileDefinition definition,
             Runnable registered) {}
+
+    /**
+     * A declared advancement criterion trigger.
+     *
+     * @param ownerModId declaring mod
+     * @param id trigger ID
+     * @param bind call with the code that fires the game's criterion, once it is registered
+     */
+    record AdvancementTriggerDeclaration(
+            String ownerModId,
+            ResourceId id,
+            java.util.function.Consumer<java.util.function.Consumer<dev.voidmodloader.api.entity.PlayerView>> bind) {}
 
     /**
      * A declared sound event.

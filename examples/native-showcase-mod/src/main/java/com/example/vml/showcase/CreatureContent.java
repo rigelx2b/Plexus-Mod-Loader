@@ -44,6 +44,8 @@ final class CreatureContent {
                         .temptedBy(NativeShowcaseMod.SPARK)
                         .spawnEgg(CreativeTab.SPAWN_EGGS)
                         .spawnsNaturally(BiomeSelector.ids(ResourceId.minecraft("plains")), 5, 1, 2)
+                        .goal(4, SeekGlowBlockGoal::new)
+                        .rideable(true)
                         .behavior(new GolemBehavior())
                         .build());
         content.effect(
@@ -63,6 +65,12 @@ final class CreatureContent {
             }
             return !(entity.type().equals(GOLEM) && damage.amount() > 100);
         });
+        // Golem friends shrug off half of all magic damage.
+        events.register(
+                EntityEvents.MODIFY_DAMAGE,
+                (entity, damage) -> entity.type().equals(GOLEM) && damage.type().equals(ResourceId.minecraft("magic"))
+                        ? damage.amount() / 2
+                        : damage.amount());
         events.register(EntityEvents.DIED, (entity, cause) -> {
             if (entity.type().equals(GOLEM)) {
                 GOLEM_DEATHS.incrementAndGet();

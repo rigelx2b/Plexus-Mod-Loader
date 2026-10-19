@@ -12,6 +12,7 @@ import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.game.layer.v26_2.Views;
 import dev.voidmodloader.game.layer.v26_2.content.ContentInstaller;
 import dev.voidmodloader.game.version.layer.NativeDeclarations;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.AdvancementTriggerDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.EffectDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.EntityDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.ProjectileDeclaration;
@@ -22,11 +23,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.advancements.triggers.PlayerTrigger;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
@@ -79,6 +82,16 @@ public final class EntityInstaller {
         }
         for (ProjectileDeclaration declaration : declarations.projectiles()) {
             registerProjectile(declaration);
+        }
+        for (AdvancementTriggerDeclaration declaration : declarations.advancementTriggers()) {
+            PlayerTrigger trigger = new PlayerTrigger();
+            Registry.register(BuiltInRegistries.TRIGGER_TYPES, Views.id(declaration.id()), trigger);
+            declaration.bind().accept(player -> {
+                if (!(Views.gamePlayer(player) instanceof ServerPlayer serverPlayer)) {
+                    throw new IllegalStateException("Advancement triggers fire on the server");
+                }
+                trigger.trigger(serverPlayer);
+            });
         }
         for (EffectDeclaration declaration : declarations.effects()) {
             EffectDefinition definition = declaration.definition();

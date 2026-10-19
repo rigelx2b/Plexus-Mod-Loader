@@ -18,5 +18,7 @@
   "block.native_showcase.grinder": "분쇄기",
   "container.native_showcase.grinder": "분쇄기",
   "item.native_showcase.spark_wand": "불꽃 지팡이",
-  "entity.native_showcase.spark_bolt": "불꽃 탄환"
+  "entity.native_showcase.spark_bolt": "불꽃 탄환",
+  "advancements.native_showcase.used_wand.title": "불꽃 시전자",
+  "advancements.native_showcase.used_wand.description": "불꽃 지팡이로 불꽃 탄환을 쏘세요"
 }

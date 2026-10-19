@@ -77,4 +77,7 @@ public interface ContentRegistrar {
      * @throws IllegalArgumentException for an invalid or used path ({@code VML-CONTENT-001})
      */
     <T> ItemComponentKey<T> itemComponent(String path, ComponentType<T> type);
+
+    /** Declares an advancement criterion trigger {@code <mod id>:<path>}. */
+    AdvancementTrigger advancementTrigger(String path);
 }

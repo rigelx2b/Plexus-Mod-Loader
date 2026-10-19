@@ -171,21 +171,57 @@ public final class GameHooks {
         return EntityInstaller.hasAttributes(type);
     }
 
-    /** Head of {@code LivingEntity.hurtServer}: FALSE when a listener cancels the damage, else null. */
+    /** The entity whose damage VML is re-dealing with a modified amount on this thread. */
+    private static final ThreadLocal<LivingEntity> REDEALING = new ThreadLocal<>();
+
+    /**
+     * Head of {@code LivingEntity.hurtServer}: FALSE when a listener cancels the damage; the result
+     * of dealing the modified amount instead when a listener changes it; else null (the game goes on).
+     */
     public static Boolean onHurtServer(LivingEntity entity, ServerLevel level, DamageSource source, float amount) {
         GameLayerContext context = LayerState.context().orElse(null);
-        if (context == null || !context.events().hasListeners(EntityEvents.ALLOW_DAMAGE)) {
+        if (context == null || REDEALING.get() == entity) {
+            return null;
+        }
+        boolean allowListeners = context.events().hasListeners(EntityEvents.ALLOW_DAMAGE);
+        boolean modifyListeners = context.events().hasListeners(EntityEvents.MODIFY_DAMAGE);
+        if (!allowListeners && !modifyListeners) {
             return null;
         }
         LivingEntityView view = (LivingEntityView) Views.entity(entity);
-        DamageInfo damage = damage(source, amount);
-        AtomicBoolean allowed = new AtomicBoolean(true);
-        context.events().publish(EntityEvents.ALLOW_DAMAGE, listener -> {
-            if (!listener.allowDamage(view, damage)) {
-                allowed.set(false);
+        if (allowListeners) {
+            DamageInfo damage = damage(source, amount);
+            AtomicBoolean allowed = new AtomicBoolean(true);
+            context.events().publish(EntityEvents.ALLOW_DAMAGE, listener -> {
+                if (!listener.allowDamage(view, damage)) {
+                    allowed.set(false);
+                }
+            });
+            if (!allowed.get()) {
+                return Boolean.FALSE;
             }
-        });
-        return allowed.get() ? null : Boolean.FALSE;
+        }
+        if (!modifyListeners) {
+            return null;
+        }
+        float[] modified = {amount};
+        context.events()
+                .publish(
+                        EntityEvents.MODIFY_DAMAGE,
+                        listener -> modified[0] = listener.modifyDamage(view, damage(source, modified[0])));
+        if (modified[0] == amount) {
+            return null;
+        }
+        if (!(modified[0] > 0)) {
+            return Boolean.FALSE;
+        }
+        LivingEntity previous = REDEALING.get();
+        REDEALING.set(entity);
+        try {
+            return entity.hurtServer(level, source, modified[0]);
+        } finally {
+            REDEALING.set(previous);
+        }
     }
 
     /** Head of {@code LivingEntity.die(DamageSource)}: fires DIED once per entity. */

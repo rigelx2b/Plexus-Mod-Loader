@@ -32,7 +32,7 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("se
         "[VML] System vml:game_brand: com.example.vml.brand.ExampleBrandProvider from custom_system_mod",
         "[VML] Startup report:",
         "[VML] Transformation plan: 21 rule(s) accepted, 0 rejected (1 from mods)",
-        "[VML] Native declarations: 5 block(s), 8 item(s), 1 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 31 game test(s)",
+        "[VML] Native declarations: 5 block(s), 8 item(s), 1 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 37 game test(s)",
         "[VML] Game layer dev.voidmodloader.game.layer.v26_2.GameLayer26_2 started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[VML] Phase GAME_LAUNCH: net.minecraft.server.Main",
@@ -89,6 +89,8 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
         "[native_showcase] Screen closed, name field was 'VmlDev'",
         "[native_showcase] Config file present: true",
         "[native_showcase] Grinder menu opened: true",
+        "[native_showcase] VmlDev rides the golem: true",
+        "[native_showcase] Client sees the player riding native_showcase:golem_friend",
         "[VML] Opened mod menu native_showcase:grinder with 2 slot(s)",
         "[native_showcase] Closing the grinder menu (screen open: true)",
     )
@@ -136,12 +138,12 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
     gameArgumentOverrides.set(listOf("--universe", "universe", "--tests", "native_showcase:*"))
     expectedOutput.set(
         listOf(
-            "[VML] Native declarations: 5 block(s), 8 item(s), 1 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 31 game test(s)",
+            "[VML] Native declarations: 5 block(s), 8 item(s), 1 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 37 game test(s)",
             "[VML] Registered 5 block(s) and 8 item(s) from mods",
             "[VML] Transformed net/minecraft/commands/Commands with [vml:commands]",
             "[VML] Added 1 feature(s) to",
             "[VML] Added 1 natural spawn(s) to",
-            "All 31 required tests passed",
+            "All 37 required tests passed",
         ),
     )
 }

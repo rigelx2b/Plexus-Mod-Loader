@@ -8,8 +8,11 @@ import dev.voidmodloader.game.layer.v26_2.Views;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
@@ -21,6 +24,7 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /** A mod mob: the game's pathfinding mob with goals chosen by the {@link EntityDefinition}. */
 public final class VmlMob extends PathfinderMob {
@@ -38,7 +42,9 @@ public final class VmlMob extends PathfinderMob {
     static VmlMob create(EntityType<VmlMob> type, Level level, EntityDefinition definition) {
         CONSTRUCTING.set(definition);
         try {
-            return new VmlMob(type, level, definition);
+            VmlMob mob = new VmlMob(type, level, definition);
+            mob.setNoGravity(definition.noGravity());
+            return mob;
         } finally {
             CONSTRUCTING.remove();
         }
@@ -69,6 +75,10 @@ public final class VmlMob extends PathfinderMob {
             goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 6.0f));
             goalSelector.addGoal(7, new RandomLookAroundGoal(this));
         }
+        for (EntityDefinition.GoalEntry entry : constructing.goals()) {
+            VmlGoal goal = new VmlGoal(this, entry.factory().get());
+            (entry.target() ? targetSelector : goalSelector).addGoal(entry.priority(), goal);
+        }
     }
 
     @Override
@@ -90,8 +100,62 @@ public final class VmlMob extends PathfinderMob {
             case SUCCESS -> InteractionResult.SUCCESS;
             case CONSUME -> InteractionResult.CONSUME;
             case FAIL -> InteractionResult.FAIL;
-            case PASS -> super.mobInteract(player, hand);
+            case PASS -> mount(player, hand);
         };
+    }
+
+    /** Using a rideable mob with an empty hand climbs on. */
+    private InteractionResult mount(Player player, InteractionHand hand) {
+        if (definition.riding() == EntityDefinition.Riding.NONE
+                || player.isSecondaryUseActive()
+                || isVehicle()
+                || !player.getItemInHand(hand).isEmpty()) {
+            return super.mobInteract(player, hand);
+        }
+        if (!level().isClientSide()) {
+            player.startRiding(this);
+        }
+        return InteractionResult.SUCCESS;
+    }
+
+    @Override
+    protected boolean canAddPassenger(Entity passenger) {
+        return definition != null
+                && definition.riding() != EntityDefinition.Riding.NONE
+                && getPassengers().isEmpty();
+    }
+
+    @Override
+    public LivingEntity getControllingPassenger() {
+        if (definition != null
+                && definition.riding() == EntityDefinition.Riding.STEERABLE
+                && getFirstPassenger() instanceof Player rider) {
+            return rider;
+        }
+        return super.getControllingPassenger();
+    }
+
+    @Override
+    protected void tickRidden(Player controller, Vec3 riddenInput) {
+        super.tickRidden(controller, riddenInput);
+        setRot(controller.getYRot(), controller.getXRot() * 0.5f);
+        yRotO = yBodyRot = yHeadRot = getYRot();
+    }
+
+    @Override
+    protected Vec3 getRiddenInput(Player controller, Vec3 selfInput) {
+        float forward = controller.zza <= 0.0f ? controller.zza * 0.25f : controller.zza;
+        return new Vec3(controller.xxa * 0.5f, 0.0, forward);
+    }
+
+    @Override
+    protected float getRiddenSpeed(Player controller) {
+        return (float) getAttributeValue(Attributes.MOVEMENT_SPEED);
+    }
+
+    @Override
+    public boolean isPushable() {
+        return (definition == null || definition.pushable()) && super.isPushable();
     }
 
     @Override

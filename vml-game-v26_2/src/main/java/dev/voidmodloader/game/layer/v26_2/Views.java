@@ -6,12 +6,14 @@ import dev.voidmodloader.api.content.block.state.BlockStateView;
 import dev.voidmodloader.api.content.rule.GameRuleKey;
 import dev.voidmodloader.api.entity.EntityView;
 import dev.voidmodloader.api.entity.LivingEntityView;
+import dev.voidmodloader.api.entity.MobView;
 import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.inventory.InventoryView;
 import dev.voidmodloader.api.inventory.ItemStackRef;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.BlockPos;
 import dev.voidmodloader.api.world.StoredData;
+import dev.voidmodloader.api.world.Vector3;
 import dev.voidmodloader.api.world.WorldView;
 import dev.voidmodloader.game.layer.v26_2.content.BlockStates;
 import dev.voidmodloader.game.layer.v26_2.content.Inventories;
@@ -21,6 +23,7 @@ import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -28,6 +31,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.PlayerAdvancements;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -41,6 +45,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -71,6 +76,7 @@ public final class Views {
     public static EntityView entity(Entity entity) {
         return switch (entity) {
             case Player player -> player(player);
+            case Mob mob -> new MobEntityView(mob);
             case LivingEntity living -> new LivingView(living);
             default -> new GenericEntityView(entity);
         };
@@ -379,6 +385,77 @@ public final class Views {
         }
 
         @Override
+        public Vector3 velocity() {
+            Vec3 movement = entity.getDeltaMovement();
+            return new Vector3(movement.x, movement.y, movement.z);
+        }
+
+        @Override
+        public void setVelocity(double x, double y, double z) {
+            serverLevel(entity.level());
+            entity.setDeltaMovement(x, y, z);
+            entity.hurtMarked = true;
+        }
+
+        @Override
+        public boolean isOnGround() {
+            return entity.onGround();
+        }
+
+        @Override
+        public float yaw() {
+            return entity.getYRot();
+        }
+
+        @Override
+        public float pitch() {
+            return entity.getXRot();
+        }
+
+        @Override
+        public void setRotation(float yaw, float pitch) {
+            serverLevel(entity.level());
+            entity.setYRot(yaw);
+            entity.setXRot(pitch);
+            entity.setYHeadRot(yaw);
+        }
+
+        @Override
+        public boolean hasNoGravity() {
+            return entity.isNoGravity();
+        }
+
+        @Override
+        public void setNoGravity(boolean noGravity) {
+            serverLevel(entity.level());
+            entity.setNoGravity(noGravity);
+        }
+
+        @Override
+        public Optional<EntityView> vehicle() {
+            return Optional.ofNullable(entity.getVehicle()).map(Views::entity);
+        }
+
+        @Override
+        public List<EntityView> passengers() {
+            return entity.getPassengers().stream().map(Views::entity).toList();
+        }
+
+        @Override
+        public boolean startRiding(EntityView vehicle) {
+            serverLevel(entity.level());
+            if (!(vehicle instanceof GenericEntityView other)) {
+                throw new IllegalArgumentException("Not an entity view created by VML: " + vehicle);
+            }
+            return entity.startRiding(other.entity);
+        }
+
+        @Override
+        public void stopRiding() {
+            entity.stopRiding();
+        }
+
+        @Override
         public String toString() {
             return type() + " " + name();
         }
@@ -453,6 +530,54 @@ public final class Views {
             projectile.shootFromRotation(living, living.getXRot(), living.getYRot(), 0.0f, speed, inaccuracy);
             server.addFreshEntity(projectile);
             return entity(projectile);
+        }
+    }
+
+    private static final class MobEntityView extends LivingView implements MobView {
+
+        private final Mob mob;
+
+        MobEntityView(Mob mob) {
+            super(mob);
+            this.mob = mob;
+        }
+
+        @Override
+        public boolean navigateTo(double x, double y, double z, double speed) {
+            serverLevel(mob.level());
+            return mob.getNavigation().moveTo(x, y, z, speed);
+        }
+
+        @Override
+        public boolean isNavigating() {
+            return !mob.getNavigation().isDone();
+        }
+
+        @Override
+        public void stopNavigating() {
+            mob.getNavigation().stop();
+        }
+
+        @Override
+        public void lookAt(double x, double y, double z) {
+            mob.getLookControl().setLookAt(x, y, z);
+        }
+
+        @Override
+        public Optional<LivingEntityView> target() {
+            return Optional.ofNullable(mob.getTarget()).map(target -> (LivingEntityView) entity(target));
+        }
+
+        @Override
+        public void setTarget(LivingEntityView target) {
+            serverLevel(mob.level());
+            if (target == null) {
+                mob.setTarget(null);
+            } else if (target instanceof LivingView living) {
+                mob.setTarget(living.living);
+            } else {
+                throw new IllegalArgumentException("Not an entity view created by VML: " + target);
+            }
         }
     }
 
@@ -538,6 +663,51 @@ public final class Views {
                 player.containerMenu = menu;
             }
             return true;
+        }
+
+        private AdvancementHolder advancement(ResourceId id) {
+            ServerPlayer serverPlayer = serverPlayer();
+            AdvancementHolder holder =
+                    serverPlayer.level().getServer().getAdvancements().get(id(id));
+            if (holder == null) {
+                throw new IllegalArgumentException("No advancement " + id + " is loaded");
+            }
+            return holder;
+        }
+
+        private ServerPlayer serverPlayer() {
+            if (player instanceof ServerPlayer serverPlayer) {
+                return serverPlayer;
+            }
+            throw new IllegalStateException("Advancements belong to server players");
+        }
+
+        @Override
+        public boolean hasAdvancement(ResourceId advancement) {
+            AdvancementHolder holder = advancement(advancement);
+            return serverPlayer().getAdvancements().getOrStartProgress(holder).isDone();
+        }
+
+        @Override
+        public boolean grantAdvancement(ResourceId advancement) {
+            AdvancementHolder holder = advancement(advancement);
+            PlayerAdvancements progress = serverPlayer().getAdvancements();
+            boolean changed = false;
+            for (String criterion : progress.getOrStartProgress(holder).getRemainingCriteria()) {
+                changed |= progress.award(holder, criterion);
+            }
+            return changed;
+        }
+
+        @Override
+        public boolean revokeAdvancement(ResourceId advancement) {
+            AdvancementHolder holder = advancement(advancement);
+            PlayerAdvancements progress = serverPlayer().getAdvancements();
+            boolean changed = false;
+            for (String criterion : progress.getOrStartProgress(holder).getCompletedCriteria()) {
+                changed |= progress.revoke(holder, criterion);
+            }
+            return changed;
         }
     }
 }

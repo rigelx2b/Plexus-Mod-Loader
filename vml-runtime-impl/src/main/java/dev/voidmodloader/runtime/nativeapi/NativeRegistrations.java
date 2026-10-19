@@ -5,6 +5,7 @@ import dev.voidmodloader.api.client.HudLayer;
 import dev.voidmodloader.api.client.KeyBinding;
 import dev.voidmodloader.api.command.CommandRegistrar;
 import dev.voidmodloader.api.command.LiteralCommand;
+import dev.voidmodloader.api.content.AdvancementTrigger;
 import dev.voidmodloader.api.content.ContentRegistrar;
 import dev.voidmodloader.api.content.SoundHandle;
 import dev.voidmodloader.api.content.block.BlockDefinition;
@@ -63,6 +64,8 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final List<ProjectileDeclaration> projectiles = new ArrayList<>();
     private final List<ItemComponentKey<?>> itemComponents = new ArrayList<>();
     private final Set<ResourceId> componentIds = new HashSet<>();
+    private final List<AdvancementTriggerDeclaration> advancementTriggers = new ArrayList<>();
+    private final Set<ResourceId> triggerIds = new HashSet<>();
     private final List<FeatureDeclaration> features = new ArrayList<>();
     private final List<CommandDeclaration> commands = new ArrayList<>();
     private final List<ChannelEndpoint> channels = new ArrayList<>();
@@ -130,6 +133,11 @@ public final class NativeRegistrations implements NativeDeclarations {
     }
 
     @Override
+    public List<AdvancementTriggerDeclaration> advancementTriggers() {
+        return List.copyOf(advancementTriggers);
+    }
+
+    @Override
     public List<FeatureDeclaration> features() {
         return List.copyOf(features);
     }
@@ -176,7 +184,8 @@ public final class NativeRegistrations implements NativeDeclarations {
                 + commands.size() + " command(s), "
                 + channels.size() + " channel(s), " + gameTests.size() + " game test(s), " + keyBindings.size()
                 + " key binding(s), " + hudLayers.size() + " HUD layer(s), " + projectiles.size() + " projectile(s), "
-                + itemComponents.size() + " item component(s)";
+                + itemComponents.size() + " item component(s), " + advancementTriggers.size()
+                + " advancement trigger(s)";
     }
 
     private void checkOpen(String code, String what) {
@@ -306,6 +315,16 @@ public final class NativeRegistrations implements NativeDeclarations {
             ItemComponentKey<T> key = new ItemComponentKey<>(id, type);
             itemComponents.add(key);
             return key;
+        }
+
+        @Override
+        public AdvancementTrigger advancementTrigger(String path) {
+            checkOpen("VML-CONTENT-002", "Advancement trigger " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CONTENT-001");
+            requireNew(triggerIds, id, "VML-CONTENT-001", "advancement trigger");
+            AdvancementTriggerImpl trigger = new AdvancementTriggerImpl(id);
+            advancementTriggers.add(new AdvancementTriggerDeclaration(modId, id, trigger::bind));
+            return trigger;
         }
 
         private ResourceId ruleId(String path) {

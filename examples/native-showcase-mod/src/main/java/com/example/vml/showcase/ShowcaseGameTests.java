@@ -4,6 +4,7 @@ import dev.voidmodloader.api.content.block.state.BlockProperty;
 import dev.voidmodloader.api.devtools.gametest.GameTestRegistrar;
 import dev.voidmodloader.api.entity.EntityView;
 import dev.voidmodloader.api.entity.LivingEntityView;
+import dev.voidmodloader.api.entity.MobView;
 import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.inventory.InventoryView;
 import dev.voidmodloader.api.inventory.ItemStackRef;
@@ -25,6 +26,20 @@ final class ShowcaseGameTests {
     private static final BlockPos ABOVE_ORIGIN = BlockPos.of(0, 1, 0);
 
     private ShowcaseGameTests() {}
+
+    /** Checks {@code condition} every 5 ticks and runs {@code then} once it holds; the test times out otherwise. */
+    private static void poll(
+            dev.voidmodloader.api.devtools.gametest.GameTestContext test,
+            java.util.function.BooleanSupplier condition,
+            Runnable then) {
+        test.runAfter(5, () -> {
+            if (condition.getAsBoolean()) {
+                then.run();
+            } else {
+                poll(test, condition, then);
+            }
+        });
+    }
 
     static void register(GameTestRegistrar tests) {
         tests.register("content_is_registered", test -> {
@@ -349,6 +364,89 @@ final class ShowcaseGameTests {
             test.assertTrue(creatures.contains(CreatureContent.GOLEM), "plains creatures: " + creatures);
             test.assertTrue(
                     creatures.contains(ResourceId.minecraft("cow")), "the game's own spawns stay: " + creatures);
+            test.succeed();
+        });
+        tests.register("custom_goal_seeks_glow_block", 200, test -> {
+            test.runCommand("fill ~-1 ~ ~-2 ~7 ~ ~2 minecraft:stone");
+            test.runCommand("fill ~-1 ~1 ~-2 ~7 ~3 ~2 minecraft:air");
+            BlockPos glow = BlockPos.of(5, 1, 0);
+            test.setBlock(glow, NativeShowcaseMod.GLOW_BLOCK);
+            BlockPos start = test.absolute(ABOVE_ORIGIN);
+            MobView golem = (MobView)
+                    test.world().spawnEntity(CreatureContent.GOLEM, start.x() + 0.5, start.y(), start.z() + 0.5);
+            BlockPos glowAt = test.absolute(glow);
+            poll(test, () -> SeekGlowBlockGoal.distanceSquared(golem, glowAt) < 2.5 * 2.5, () -> {
+                golem.remove();
+                test.succeed();
+            });
+        });
+        tests.register("modify_damage_halves_magic", test -> {
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            LivingEntityView golem =
+                    (LivingEntityView) test.world().spawnEntity(CreatureContent.GOLEM, at.x(), at.y(), at.z());
+            test.assertTrue(golem.hurt(ResourceId.minecraft("magic"), 8), "magic damage applied");
+            test.assertTrue(golem.health() == 16, "8 magic damage became 4, health " + golem.health());
+            golem.remove();
+            test.succeed();
+        });
+        tests.register("velocity_and_gravity", 40, test -> {
+            BlockPos at = test.absolute(BlockPos.of(0, 2, 0));
+            EntityView golem = test.world().spawnEntity(CreatureContent.GOLEM, at.x() + 0.5, at.y(), at.z() + 0.5);
+            golem.setNoGravity(true);
+            golem.setVelocity(0, 0.3, 0);
+            test.assertTrue(golem.hasNoGravity(), "gravity is off");
+            test.assertTrue(golem.velocity().y() == 0.3, "velocity reads back " + golem.velocity());
+            double startY = golem.y();
+            test.runAfter(10, () -> {
+                test.assertTrue(golem.y() > startY + 1, "the golem rose from " + startY + " to " + golem.y());
+                golem.remove();
+                test.succeed();
+            });
+        });
+        tests.register("riding_and_passengers", test -> {
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            EntityView golem = test.world().spawnEntity(CreatureContent.GOLEM, at.x(), at.y(), at.z());
+            EntityView pig = test.world().spawnEntity(ResourceId.minecraft("pig"), at.x(), at.y(), at.z());
+            test.assertTrue(pig.startRiding(golem), "the pig climbs on the rideable golem");
+            test.assertTrue(golem.passengers().size() == 1, "the golem carries one passenger");
+            test.assertTrue(
+                    pig.vehicle()
+                            .map(vehicle -> vehicle.uuid().equals(golem.uuid()))
+                            .orElse(false),
+                    "the pig rides the golem");
+            pig.stopRiding();
+            test.assertTrue(golem.passengers().isEmpty(), "the pig got off");
+            golem.remove();
+            pig.remove();
+            test.succeed();
+        });
+        tests.register("mob_view_target", test -> {
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            MobView golem = (MobView) test.world().spawnEntity(CreatureContent.GOLEM, at.x(), at.y(), at.z());
+            LivingEntityView cow = (LivingEntityView)
+                    test.world().spawnEntity(ResourceId.minecraft("cow"), at.x() + 2, at.y(), at.z());
+            golem.setTarget(cow);
+            test.assertTrue(
+                    golem.target()
+                            .map(target -> target.uuid().equals(cow.uuid()))
+                            .orElse(false),
+                    "the cow is the target");
+            golem.setTarget(null);
+            test.assertTrue(golem.target().isEmpty(), "the target was cleared");
+            golem.remove();
+            cow.remove();
+            test.succeed();
+        });
+        tests.register("advancement_trigger", test -> {
+            PlayerView player = test.createMockServerPlayer();
+            ResourceId advancement = ResourceId.of(NativeShowcaseMod.MOD_ID, "used_wand");
+            test.assertTrue(!player.hasAdvancement(advancement), "a new player has not used the wand");
+            AdvancedContent.usedWand.trigger(player);
+            test.assertTrue(player.hasAdvancement(advancement), "the trigger completed the advancement");
+            test.assertTrue(player.revokeAdvancement(advancement), "revoked");
+            test.assertTrue(!player.hasAdvancement(advancement), "no longer completed");
+            test.assertTrue(player.grantAdvancement(advancement), "granted");
+            test.assertTrue(player.hasAdvancement(advancement), "completed again");
             test.succeed();
         });
         tests.register("delayed_assertion", 20, test -> {

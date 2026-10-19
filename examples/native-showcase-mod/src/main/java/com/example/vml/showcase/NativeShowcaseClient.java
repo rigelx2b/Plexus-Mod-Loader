@@ -30,7 +30,14 @@ public final class NativeShowcaseClient implements ClientModInitializer {
                         canvas.height());
             }
         });
+        AtomicBoolean ridingReported = new AtomicBoolean();
         mod.events().register(ClientEvents.TICK, view -> {
+            view.player().flatMap(player -> player.vehicle()).ifPresent(vehicle -> {
+                if (ridingReported.compareAndSet(false, true)) {
+                    NativeShowcaseMod.LOGGER.info(
+                            "[{}] Client sees the player riding {}", NativeShowcaseMod.MOD_ID, vehicle.type());
+                }
+            });
             if (showInfo.consumeClick()) {
                 view.showActionBar("Native Showcase: key binding works");
             }
