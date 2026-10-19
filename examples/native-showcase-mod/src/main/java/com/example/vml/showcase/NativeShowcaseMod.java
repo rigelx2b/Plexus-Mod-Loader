@@ -135,6 +135,15 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         });
 
         ShowcaseGameTests.register(mod.gameTests());
+        try {
+            java.nio.file.Path config = mod.configDirectory().resolve("showcase.properties");
+            if (!java.nio.file.Files.exists(config)) {
+                java.nio.file.Files.writeString(config, "greeting=Welcome\n");
+            }
+            LOGGER.info("[{}] Config file present: {}", MOD_ID, java.nio.file.Files.exists(config));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
         LOGGER.info("[{}] Declared 3 blocks, 5 items, 1 mob, 1 effect, 2 game rules, 1 sound", MOD_ID);
     }
 

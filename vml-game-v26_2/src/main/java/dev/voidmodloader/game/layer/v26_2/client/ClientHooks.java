@@ -3,6 +3,7 @@ package dev.voidmodloader.game.layer.v26_2.client;
 import dev.voidmodloader.api.client.ClientEvents;
 import dev.voidmodloader.api.client.ClientView;
 import dev.voidmodloader.api.client.HudCanvas;
+import dev.voidmodloader.api.client.ModScreen;
 import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.WorldView;
@@ -186,9 +187,24 @@ public final class ClientHooks {
                 minecraft.player.sendOverlayMessage(Component.literal(text));
             }
         }
+
+        @Override
+        public void openScreen(ModScreen screen) {
+            minecraft.gui.setScreen(new VmlScreen(screen));
+        }
+
+        @Override
+        public void closeScreen() {
+            minecraft.gui.setScreen(null);
+        }
+
+        @Override
+        public boolean isScreenOpen() {
+            return minecraft.gui.screen() != null;
+        }
     }
 
-    private record Canvas(GuiGraphicsExtractor graphics, Font font) implements HudCanvas {
+    record Canvas(GuiGraphicsExtractor graphics, Font font) implements HudCanvas {
 
         @Override
         public int width() {

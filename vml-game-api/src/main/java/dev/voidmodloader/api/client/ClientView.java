@@ -18,4 +18,13 @@ public interface ClientView {
 
     /** Shows a message above the hotbar (the action bar). */
     void showActionBar(String text);
+
+    /** Opens {@code screen}, replacing any open screen. */
+    void openScreen(ModScreen screen);
+
+    /** Closes the open screen, if any, returning to the game. */
+    void closeScreen();
+
+    /** Whether any screen (menu, inventory, chat, mod screen) is open. */
+    boolean isScreenOpen();
 }

@@ -51,6 +51,12 @@ public interface ModContext {
      */
     void onShutdown(String description, Runnable task);
 
+    /**
+     * This mod's configuration directory, {@code config/<mod id>} in the game directory; created on
+     * first call. Configuration file formats are up to the mod.
+     */
+    java.nio.file.Path configDirectory();
+
     /** Declares this mod's blocks and items (common entrypoints only). */
     ContentRegistrar content();
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 미발행 — Native API 2단계 (2026-10-19)
+
+- 블록 상태 속성, 블록 엔티티(데이터·틱·동기화), 상자형 인벤토리, 월드 저장소, 작업 예약, `WorldEvents.READY`
+- 몹 타입(AI 목표·속성·생성 알·렌더러), 상태 효과, 게임 규칙, 사운드, 파티클, 피해 취소·사망 이벤트
+- 모드 팩 `KnownPack` 표시: 데이터 레지스트리(월드 생성·차원·피해 유형)를 안정적으로 사용. 바이옴 기능 추가, 차원 이동
+- 모드 화면(Screen)과 위젯, `ModContext.configDirectory()`
+- 변환 엔진: 원시형 반환 메서드의 `RETURN_IF_NON_NULL`
+
 ## 미발행 — Native API 1단계 (2026-10-19)
 
 - Native API(`vml-game-api`, 모두 `PREVIEW`)

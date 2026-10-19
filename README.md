@@ -2,7 +2,7 @@
 
 Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
 
-## 현재 상태 — 0.1.0-alpha.1 개발자 미리보기 (Phase 0–7 1단계 + Native API 1단계)
+## 현재 상태 — 0.1.0-alpha.1 개발자 미리보기 (Phase 0–7 1단계 + Native API 2단계)
 
 | 항목 | 상태 |
 |---|---|
@@ -18,7 +18,11 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 이벤트 API | ✅ 서버 생명주기(STARTED/TICK/STOPPING), 플레이어 접속·퇴장, 블록 파괴, 클라이언트 틱 |
 | Native 콘텐츠 API | ✅ 블록·아이템·음식·창작 탭 등록, 모드 jar의 `assets/`·`data/`를 리소스·데이터 팩으로 자동 추가(레시피·전리품·태그·모델·번역) ([NATIVE_API.md](docs/NATIVE_API.md)) |
 | 월드·명령어·네트워크·클라이언트 API | ✅ 월드·플레이어 뷰, Brigadier 기반 명령어, 페이로드 채널, 키 바인딩, HUD 레이어 ([ADR-0010](docs/adr/0010-native-api-game-layer.md)) |
-| 게임 내 테스트 | ✅ 모드가 등록한 테스트를 Mojang 게임 테스트 서버에서 실행(`gameTests`, `nativeApiGameTests` 9개 통과) |
+| 블록 상태·블록 엔티티·인벤토리 | ✅ 상태 속성, 저장되는 블록 데이터와 틱, 상자형 인벤토리, 월드 저장소, 작업 예약 |
+| 몹·효과·규칙·사운드 | ✅ AI 몹·생성 알·렌더러, 상태 효과, 게임 규칙, 사운드·파티클, 피해 취소·사망 이벤트 |
+| 월드 생성·차원 | ✅ 모드 데이터 팩의 월드 생성·차원·피해 유형을 "실험적" 판정 없이 사용, 바이옴 기능 추가, 차원 이동 |
+| 클라이언트 화면 | ✅ 모드 화면(라벨·버튼·입력칸), 키 바인딩, HUD |
+| 게임 내 테스트 | ✅ 모드가 등록한 테스트를 Mojang 게임 테스트 서버에서 실행(`gameTests`, `nativeApiGameTests` 25개 통과) |
 | 모드 개발 SDK | ✅ `dev.voidmodloader.mod` Gradle 플러그인 + [`templates/vml-mod-template`](templates/vml-mod-template) |
 | Fabric 모드 | 🧪 엔트리포인트만 쓰는 모드는 `Experimental`로 실행. Mixin·Fabric API 등은 기능별 진단 후 차단 ([ADR-0009](docs/adr/0009-loader-bridges.md)) |
 | 혼합 실행 행렬 | ✅ Native·Fabric·NeoForge 조합 5종과 변환 충돌 회귀를 `compatibilityMatrix`로 자동 검증 ([PHASE_06](docs/sprints/PHASE_06.md)) |

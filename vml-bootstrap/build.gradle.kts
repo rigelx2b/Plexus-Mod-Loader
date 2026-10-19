@@ -84,6 +84,10 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
         "[VML] Added 1 mod entity renderer(s)",
         "[native_showcase] Spawned a golem friend next to VmlDev",
         "[native_showcase] Pocket dimension loaded: true",
+        "[native_showcase] Screen opened at",
+        "[native_showcase] Screen rendered",
+        "[native_showcase] Screen closed, name field was 'VmlDev'",
+        "[native_showcase] Config file present: true",
     )
 }
 

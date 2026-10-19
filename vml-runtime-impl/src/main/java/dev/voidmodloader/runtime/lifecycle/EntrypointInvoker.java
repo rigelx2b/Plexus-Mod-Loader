@@ -151,6 +151,18 @@ public final class EntrypointInvoker {
         }
 
         @Override
+        public java.nio.file.Path configDirectory() {
+            java.nio.file.Path directory =
+                    java.nio.file.Path.of("config", modId).toAbsolutePath();
+            try {
+                java.nio.file.Files.createDirectories(directory);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException("Cannot create " + directory, e);
+            }
+            return directory;
+        }
+
+        @Override
         public ContentRegistrar content() {
             return registrars;
         }
