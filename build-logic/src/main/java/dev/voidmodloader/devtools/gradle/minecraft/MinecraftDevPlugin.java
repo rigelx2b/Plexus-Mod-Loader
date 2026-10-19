@@ -36,6 +36,7 @@ public final class MinecraftDevPlugin implements Plugin<Project> {
                 .getByType(JavaPluginExtension.class)
                 .getSourceSets()
                 .getByName(SourceSet.MAIN_SOURCE_SET_NAME);
+        project.getExtensions().add("vmlScenarios", new GameTestScenarios(project, main.getRuntimeClasspath()));
         MinecraftRunTasks.register(
                 project,
                 main.getRuntimeClasspath(),

@@ -35,4 +35,6 @@ include(
     "examples:custom-system-mod",
     "examples:transform-demo-mod",
     "test-mods:fabric-entrypoint-only",
+    "test-mods:neoforge-blocked",
+    "test-mods:transform-conflict",
 )

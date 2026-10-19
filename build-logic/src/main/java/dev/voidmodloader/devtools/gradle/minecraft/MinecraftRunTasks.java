@@ -122,6 +122,35 @@ final class MinecraftRunTasks {
         });
     }
 
+    /**
+     * Registers a headless scenario on Mojang's game test server with its own mod set. Used for the
+     * mixed-loader matrix (design doc §15.4): every scenario gets a fresh directory and verifies its
+     * own expected log lines.
+     */
+    static org.gradle.api.tasks.TaskProvider<VerifiedGameRunTask> registerGameTestScenario(
+            Project project, String name, FileCollection vmlRuntime, FileCollection mods) {
+        JavaToolchainService toolchains = project.getExtensions().getByType(JavaToolchainService.class);
+        JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
+        TaskProvider<PrepareMinecraftTask> prepareServer =
+                project.getTasks().named("prepareMinecraftServer", PrepareMinecraftTask.class);
+        return project.getTasks().register(name, VerifiedGameRunTask.class, task -> {
+            task.setGroup("verification");
+            task.setDescription("Game test server scenario " + name + " through VML.");
+            configure(
+                    task,
+                    prepareServer,
+                    vmlRuntime,
+                    mods,
+                    toolchains,
+                    java,
+                    project.getLayout().getBuildDirectory().dir("vml/transform-cache"));
+            task.getLaunchTarget().set("game_test_server");
+            task.getGameArgumentOverrides().set(List.of("--universe", "universe", "--tests", "minecraft:always_pass"));
+            task.getRunDirectory().set(project.getLayout().getBuildDirectory().dir("vml/scenarios/" + name));
+            task.getExpectedOutput().add("All 1 required tests passed");
+        });
+    }
+
     /** The Minecraft version from the in-repository version catalog. */
     static String catalogGameVersion(Project project) {
         return project.getExtensions()

@@ -71,3 +71,46 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
         "VmlDev joined the game",
     )
 }
+
+// Mixed-loader matrix (design doc §15.4) and regression scenarios, each on a fresh game test server.
+fun modJars(vararg projects: String): FileCollection =
+    configurations.detachedConfiguration(*projects.map { dependencies.project(mapOf("path" to it)) }.toTypedArray())
+        .apply {
+            isTransitive = false
+            attributes {
+                attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+                attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+                attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+            }
+        }
+
+val scenarios = extensions.getByType<dev.voidmodloader.devtools.gradle.minecraft.GameTestScenarios>()
+val native = ":examples:minimal-native-mod"
+val fabric = ":test-mods:fabric-entrypoint-only"
+val neoforge = ":test-mods:neoforge-blocked"
+val nativeHello = "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER"
+val fabricHello = "[fabric_hello] Fabric main entrypoint ran (loaded by vml-game)"
+val neoforgeBlocked = "[VML] NeoForge mod blocked_example 1.0.0 (neoforge-blocked-0.1.0-alpha.1.jar): BLOCKED - NOT loaded"
+
+val matrix = listOf(
+    scenarios.gameTest("matrixNativeOnly", modJars(native)) { expectedOutput.add(nativeHello) },
+    scenarios.gameTest("matrixFabricOnly", modJars(fabric)) { expectedOutput.add(fabricHello) },
+    scenarios.gameTest("matrixNeoForgeOnly", modJars(neoforge)) { expectedOutput.add(neoforgeBlocked) },
+    scenarios.gameTest("matrixNativeFabric", modJars(native, fabric)) { expectedOutput.addAll(nativeHello, fabricHello) },
+    scenarios.gameTest("matrixNativeFabricNeoForge", modJars(native, fabric, neoforge)) {
+        expectedOutput.addAll(nativeHello, fabricHello, neoforgeBlocked)
+    },
+    scenarios.gameTest("regressionTransformConflict", modJars(native, ":test-mods:transform-conflict")) {
+        expectedOutput.addAll(
+            "[VML] Rejected transformation: VML-TRANSFORM-004 rule=vml:server_brand",
+            "[VML] Rejected transformation: VML-TRANSFORM-004 rule=transform_conflict:server_brand",
+            nativeHello,
+        )
+    },
+)
+
+tasks.register("compatibilityMatrix") {
+    group = "verification"
+    description = "Runs every mixed-loader and regression scenario on the game test server."
+    dependsOn(matrix)
+}

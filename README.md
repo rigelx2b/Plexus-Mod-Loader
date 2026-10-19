@@ -2,7 +2,7 @@
 
 Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
 
-## 현재 상태 — 0.1.0-alpha.1 (Phase 5 1단계 완료)
+## 현재 상태 — 0.1.0-alpha.1 (Phase 6 1단계 완료)
 
 | 항목 | 상태 |
 |---|---|
@@ -18,6 +18,7 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 이벤트 API | ✅ 서버 생명주기(STARTED/TICK/STOPPING)를 실제 26.2에서 발생 |
 | 모드 개발 SDK | ✅ `dev.voidmodloader.mod` Gradle 플러그인 + [`templates/vml-mod-template`](templates/vml-mod-template) |
 | Fabric 모드 | 🧪 엔트리포인트만 쓰는 모드는 `Experimental`로 실행. Mixin·Fabric API 등은 기능별 진단 후 차단 ([ADR-0009](docs/adr/0009-loader-bridges.md)) |
+| 혼합 실행 행렬 | ✅ Native·Fabric·NeoForge 조합 5종과 변환 충돌 회귀를 `compatibilityMatrix`로 자동 검증 ([PHASE_06](docs/sprints/PHASE_06.md)) |
 | NeoForge / Forge 모드 | ⛔ `Blocked`. 필요한 FML 기능을 진단 |
 | 성능 | 측정 전. 성능 우위를 주장하지 않습니다. |
 
