@@ -62,6 +62,12 @@ public interface NativeDeclarations {
     /** Declared particle types. */
     List<ParticleDeclaration> particles();
 
+    /** Declared world painters (client only). */
+    List<WorldPainterDeclaration> worldPainters();
+
+    /** Declared shader pipelines (client only). */
+    List<ShaderPipelineDeclaration> shaderPipelines();
+
     /** Declared block entity painters (client only). */
     List<BlockEntityRendererDeclaration> blockEntityRenderers();
 
@@ -253,6 +259,26 @@ public interface NativeDeclarations {
             ResourceId id,
             dev.voidmodloader.api.content.particle.ParticleDefinition definition,
             Runnable registered) {}
+
+    /**
+     * A painter drawing in the world every frame.
+     *
+     * @param ownerModId declaring mod
+     * @param id painter ID
+     * @param painter what to draw
+     */
+    record WorldPainterDeclaration(
+            String ownerModId, ResourceId id, dev.voidmodloader.api.client.WorldPainter painter) {}
+
+    /**
+     * A render pipeline with a mod's core shader.
+     *
+     * @param ownerModId declaring mod
+     * @param id pipeline ID
+     * @param definition shader and render state
+     */
+    record ShaderPipelineDeclaration(
+            String ownerModId, ResourceId id, dev.voidmodloader.api.client.ShaderPipelineDefinition definition) {}
 
     /**
      * A painter for a mod block entity.

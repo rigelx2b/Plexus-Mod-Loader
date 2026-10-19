@@ -3,6 +3,8 @@ package dev.voidmodloader.game.layer.v26_2.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.voidmodloader.api.client.BlockEntityCanvas;
+import dev.voidmodloader.api.client.ShaderPipeline;
+import dev.voidmodloader.api.client.VertexSink;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.game.layer.v26_2.Views;
 import dev.voidmodloader.game.layer.v26_2.content.ModBlockEntity;
@@ -10,8 +12,12 @@ import dev.voidmodloader.game.version.layer.NativeDeclarations.BlockEntityRender
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.BlockModelRenderState;
+import net.minecraft.client.renderer.block.BlockModelResolver;
+import net.minecraft.client.renderer.block.model.BlockDisplayContext;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
@@ -40,6 +46,7 @@ final class VmlBlockEntityRenderer implements BlockEntityRenderer<BlockEntity, V
 
     private final BlockEntityRendererDeclaration declaration;
     private final ItemModelResolver items;
+    private final BlockModelResolver blocks;
     private final Font font;
     private final AtomicBoolean failed = new AtomicBoolean();
     private final AtomicBoolean reported = new AtomicBoolean();
@@ -47,6 +54,7 @@ final class VmlBlockEntityRenderer implements BlockEntityRenderer<BlockEntity, V
     VmlBlockEntityRenderer(BlockEntityRendererProvider.Context context, BlockEntityRendererDeclaration declaration) {
         this.declaration = declaration;
         this.items = context.itemModelResolver();
+        this.blocks = context.blockModelResolver();
         this.font = context.font();
     }
 
@@ -62,6 +70,14 @@ final class VmlBlockEntityRenderer implements BlockEntityRenderer<BlockEntity, V
 
     private record TextDraw(FormattedCharSequence text, int width, double x, double y, double z, float scale, int argb)
             implements Draw {}
+
+    private record BlockDraw(BlockModelRenderState block, double x, double y, double z, float scale, float yaw)
+            implements Draw {}
+
+    private record QuadsDraw(ModShaderPipelines.Quads quads) implements Draw {}
+
+    /** How a block model is shown inside a block entity painter: like a block in the world. */
+    private static final BlockDisplayContext BLOCK_DISPLAY = BlockDisplayContext.create();
 
     @Override
     public State createRenderState() {
@@ -104,6 +120,18 @@ final class VmlBlockEntityRenderer implements BlockEntityRenderer<BlockEntity, V
                 }
 
                 @Override
+                public void block(ResourceId block, double x, double y, double z, float scale, float yawDegrees) {
+                    BlockModelRenderState blockState = new BlockModelRenderState();
+                    blocks.update(blockState, Views.block(block).defaultBlockState(), BLOCK_DISPLAY);
+                    state.draws.add(new BlockDraw(blockState, x, y, z, scale, yawDegrees));
+                }
+
+                @Override
+                public void quads(ShaderPipeline pipeline, Consumer<VertexSink> vertices) {
+                    state.draws.add(new QuadsDraw(ModShaderPipelines.record(pipeline, vertices, 0, 0, 0)));
+                }
+
+                @Override
                 public float animationTime() {
                     return time;
                 }
@@ -130,6 +158,14 @@ final class VmlBlockEntityRenderer implements BlockEntityRenderer<BlockEntity, V
                     poseStack.scale(item.scale(), item.scale(), item.scale());
                     item.item().submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
                 }
+                case BlockDraw block -> {
+                    poseStack.translate(block.x(), block.y(), block.z());
+                    poseStack.mulPose(Axis.YP.rotationDegrees(block.yaw()));
+                    poseStack.scale(block.scale(), block.scale(), block.scale());
+                    poseStack.translate(-0.5, -0.5, -0.5);
+                    block.block().submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
+                }
+                case QuadsDraw quads -> ModShaderPipelines.submit(quads.quads(), poseStack, collector);
                 case TextDraw text -> {
                     poseStack.translate(text.x(), text.y(), text.z());
                     poseStack.mulPose(camera.orientation);

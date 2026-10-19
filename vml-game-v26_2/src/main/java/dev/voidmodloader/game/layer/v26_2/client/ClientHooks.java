@@ -52,13 +52,16 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.particle.ParticleResources;
 import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LevelTargetBundle;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -271,6 +274,21 @@ public final class ClientHooks {
         }
         LOGGER.info("[VML] Added {} mod block entity renderer(s)", declarations.size());
         return Map.copyOf(all);
+    }
+
+    /**
+     * Head of {@code LevelRenderer.submitFeatures}: mods' world painters draw this frame's shapes while
+     * the game's gizmo collection for the frame is open.
+     */
+    public static void onSubmitWorldFeatures(
+            LevelRenderer renderer, LevelRenderState state, SubmitNodeCollector collector, boolean renderOutline) {
+        LayerState.context().ifPresent(context -> {
+            List<NativeDeclarations.WorldPainterDeclaration> painters =
+                    context.declarations().worldPainters();
+            if (!painters.isEmpty()) {
+                WorldPainting.paint(painters, state, collector);
+            }
+        });
     }
 
     /** Before the return of {@code Camera.calculateFov(float)}: mods may change the field of view. */

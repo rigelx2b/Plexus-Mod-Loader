@@ -5,6 +5,9 @@ import dev.voidmodloader.api.client.ClientRegistrar;
 import dev.voidmodloader.api.client.DynamicTexture;
 import dev.voidmodloader.api.client.HudLayer;
 import dev.voidmodloader.api.client.KeyBinding;
+import dev.voidmodloader.api.client.ShaderPipeline;
+import dev.voidmodloader.api.client.ShaderPipelineDefinition;
+import dev.voidmodloader.api.client.WorldPainter;
 import dev.voidmodloader.api.command.CommandRegistrar;
 import dev.voidmodloader.api.command.LiteralCommand;
 import dev.voidmodloader.api.content.AdvancementTrigger;
@@ -54,7 +57,9 @@ import dev.voidmodloader.game.version.layer.ChannelEndpoint;
 import dev.voidmodloader.game.version.layer.NativeDeclarations;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.CodeFeatureDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.DensityFunctionDeclaration;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.ShaderPipelineDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.StructureDeclaration;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.WorldPainterDeclaration;
 import dev.voidmodloader.game.version.layer.PayloadTransport;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -101,6 +106,8 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final List<ParticleDeclaration> particles = new ArrayList<>();
     private final Set<ResourceId> particleIds = new HashSet<>();
     private final List<BlockEntityRendererDeclaration> blockEntityRenderers = new ArrayList<>();
+    private final List<WorldPainterDeclaration> worldPainters = new ArrayList<>();
+    private final List<ShaderPipelineDeclaration> shaderPipelines = new ArrayList<>();
     private final Set<ResourceId> paintedBlocks = new HashSet<>();
     private final List<DynamicTextureDeclaration> dynamicTextures = new ArrayList<>();
     private final List<ReloadListenerDeclaration> reloadListeners = new ArrayList<>();
@@ -215,6 +222,16 @@ public final class NativeRegistrations implements NativeDeclarations {
     }
 
     @Override
+    public List<WorldPainterDeclaration> worldPainters() {
+        return List.copyOf(worldPainters);
+    }
+
+    @Override
+    public List<ShaderPipelineDeclaration> shaderPipelines() {
+        return List.copyOf(shaderPipelines);
+    }
+
+    @Override
     public List<DynamicTextureDeclaration> dynamicTextures() {
         return List.copyOf(dynamicTextures);
     }
@@ -287,7 +304,8 @@ public final class NativeRegistrations implements NativeDeclarations {
                 + " block entity renderer(s), " + dynamicTextures.size() + " dynamic texture(s), "
                 + reloadListeners.size() + " reload listener(s), " + entityData.size() + " entity data key(s), "
                 + permissionIds.size() + " permission(s), " + codeFeatures.size() + " code feature(s), "
-                + densityFunctions.size() + " density function(s), " + structures.size() + " structure(s)";
+                + densityFunctions.size() + " density function(s), " + structures.size() + " structure(s), "
+                + worldPainters.size() + " world painter(s), " + shaderPipelines.size() + " shader pipeline(s)";
     }
 
     private void checkOpen(String code, String what) {
@@ -690,6 +708,25 @@ public final class NativeRegistrations implements NativeDeclarations {
             DynamicTextureImpl texture = new DynamicTextureImpl(id, width, height);
             dynamicTextures.add(new DynamicTextureDeclaration(modId, id, width, height, texture::bind));
             return texture;
+        }
+
+        @Override
+        public void worldPainter(String path, WorldPainter painter) {
+            Objects.requireNonNull(painter, "painter");
+            checkOpen("VML-CLIENT-002", "World painter " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CLIENT-002");
+            requireNew(clientIds, ResourceId.of(modId, "world_painter/" + path), "VML-CLIENT-002", "world painter");
+            worldPainters.add(new WorldPainterDeclaration(modId, id, painter));
+        }
+
+        @Override
+        public ShaderPipeline shaderPipeline(String path, ShaderPipelineDefinition definition) {
+            Objects.requireNonNull(definition, "definition");
+            checkOpen("VML-CLIENT-002", "Shader pipeline " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CLIENT-002");
+            requireNew(clientIds, ResourceId.of(modId, "shader_pipeline/" + path), "VML-CLIENT-002", "shader pipeline");
+            shaderPipelines.add(new ShaderPipelineDeclaration(modId, id, definition));
+            return new ShaderPipeline(id);
         }
 
         /** The client registrar, or {@code VML-CLIENT-001} on a dedicated server. */

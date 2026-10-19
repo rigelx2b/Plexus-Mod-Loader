@@ -29,4 +29,18 @@ public interface BlockEntityCanvas {
 
     /** World time plus the partial tick, for smooth animation. */
     float animationTime();
+
+    /**
+     * Draws the block model of {@code block}'s default state, centred on {@code x, y, z} and turned
+     * {@code yawDegrees} around the vertical axis; {@code scale} 1 is full block size.
+     *
+     * @throws IllegalArgumentException if {@code block} is not a block
+     */
+    void block(ResourceId block, double x, double y, double z, float scale, float yawDegrees);
+
+    /**
+     * Quads drawn with a mod shader pipeline, four vertices per quad, in the same coordinates as the
+     * other draws (the block's lowest corner is {@code 0, 0, 0}).
+     */
+    void quads(ShaderPipeline pipeline, java.util.function.Consumer<VertexSink> vertices);
 }

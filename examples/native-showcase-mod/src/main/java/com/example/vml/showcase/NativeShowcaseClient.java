@@ -6,6 +6,8 @@ import dev.voidmodloader.api.client.ClientRegistrar;
 import dev.voidmodloader.api.client.DynamicTexture;
 import dev.voidmodloader.api.client.KeyBinding;
 import dev.voidmodloader.api.client.KeyCodes;
+import dev.voidmodloader.api.client.ShaderPipeline;
+import dev.voidmodloader.api.client.ShaderPipelineDefinition;
 import dev.voidmodloader.api.lifecycle.ClientModInitializer;
 import dev.voidmodloader.api.lifecycle.ModContext;
 import dev.voidmodloader.api.resource.ResourceId;
@@ -20,8 +22,36 @@ public final class NativeShowcaseClient implements ClientModInitializer {
     public void onInitializeClient(ModContext mod) {
         ClientRegistrar client = mod.client();
         KeyBinding showInfo = client.keyBinding("show_info", KeyCodes.K);
-        // The grinder shows what it grinds and how far along it is.
+        // A pipeline with the mod's own core shader: assets/native_showcase/shaders/core/glow.vsh/.fsh.
+        ShaderPipeline glow = client.shaderPipeline(
+                "glow",
+                ShaderPipelineDefinition.builder(ResourceId.of(NativeShowcaseMod.MOD_ID, "core/glow"))
+                        .blend(ShaderPipelineDefinition.Blend.ADDITIVE)
+                        .build());
+        // A small compass under the camera: a red line and label to the north, a box, a glowing quad.
+        client.worldPainter("compass", canvas -> {
+            double x = canvas.cameraX();
+            double y = canvas.cameraY() - 1.5;
+            double z = canvas.cameraZ();
+            canvas.line(x, y, z, x, y, z - 2, 0xFFFF5555, 3);
+            canvas.text("N", x, y + 0.3, z - 2.2, 0xFFFF5555, 1);
+            canvas.box(x - 0.1, y - 0.1, z - 0.1, x + 0.1, y + 0.1, z + 0.1, 0xFFFFFFFF, 2, 0x40FFFFFF);
+            canvas.quads(
+                    glow,
+                    quads -> quads.vertex(x - 0.6, y - 0.05, z - 0.6, 0x80FFD54F)
+                            .vertex(x - 0.6, y - 0.05, z + 0.6, 0x80FFD54F)
+                            .vertex(x + 0.6, y - 0.05, z + 0.6, 0x80FFD54F)
+                            .vertex(x + 0.6, y - 0.05, z - 0.6, 0x80FFD54F));
+        });
+        // The grinder shows what it grinds and how far along it is, under a spinning glow block.
         client.blockEntityRenderer(AdvancedContent.GRINDER, (entity, canvas) -> {
+            canvas.block(NativeShowcaseMod.GLOW_BLOCK, 0.5, 2.2, 0.5, 0.35f, canvas.animationTime() * 3 % 360);
+            canvas.quads(
+                    glow,
+                    quads -> quads.vertex(0, 1.01, 0, 0x60FFD54F)
+                            .vertex(0, 1.01, 1, 0x60FFD54F)
+                            .vertex(1, 1.01, 1, 0x60FFD54F)
+                            .vertex(1, 1.01, 0, 0x60FFD54F));
             entity.inventory()
                     .map(inventory -> inventory.get(0))
                     .filter(stack -> !stack.isEmpty())

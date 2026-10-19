@@ -108,6 +108,8 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
         "[native_showcase] Dynamic texture uploaded: native_showcase:dynamic/noise",
         "[native_showcase] Field of view event received",
         "[VML] Drew block entity renderer of native_showcase:grinder",
+        "[VML] World painter native_showcase:compass drew 3 shape(s) and 1 quad batch(es)",
+        "[VML] Built mod shader pipeline native_showcase:glow (native_showcase:core/glow)",
         "[VML] Drew mod mob model native_showcase:wisp",
         "[VML] Played mod mob animation wave of native_showcase:wisp",
         "[VML] Created mod particle native_showcase:sparkle",

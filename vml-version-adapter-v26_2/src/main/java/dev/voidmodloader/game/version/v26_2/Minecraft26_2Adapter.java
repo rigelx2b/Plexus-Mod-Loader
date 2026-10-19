@@ -321,6 +321,14 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "(Lnet/minecraft/client/renderer/blockentity/BlockEntityRendererProvider$Context;)Ljava/util/Map;",
                         new InvokeHookBeforeReturn(CLIENT_HOOKS, "onCreateBlockEntityRenderers")),
                 rule(
+                        "vml:client_world_painters",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/renderer/LevelRenderer",
+                        "submitFeatures",
+                        "(Lnet/minecraft/client/renderer/state/level/LevelRenderState;"
+                                + "Lnet/minecraft/client/renderer/SubmitNodeCollector;Z)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onSubmitWorldFeatures", HeadHookResult.CONTINUE)),
+                rule(
                         "vml:client_fov",
                         CLIENT_ONLY,
                         "net/minecraft/client/Camera",
