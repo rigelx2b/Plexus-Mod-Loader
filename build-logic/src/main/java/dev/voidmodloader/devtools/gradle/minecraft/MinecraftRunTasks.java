@@ -104,6 +104,17 @@ final class MinecraftRunTasks {
                     task.getExpectedOutput().add("All 1 required tests passed");
                     task.getExpectedFiles().add("universe/" + GAME_TEST_WORLD + "/level.dat");
                 });
+        project.getTasks().register("startupBenchmark", StartupBenchmarkTask.class, task -> {
+            task.setGroup("verification");
+            task.setDescription("Measures game test server startup-to-exit time, vanilla versus VML (design doc §14.4).");
+            task.getLaunchSpecFile().set(prepareServer.flatMap(PrepareMinecraftTask::getLaunchSpecFile));
+            task.getVmlRuntime().from(vmlRuntime);
+            task.getDevModJars().from(devMods);
+            task.getJavaLauncher().set(toolchains.launcherFor(java.getToolchain()));
+            task.getRuns().convention(5);
+            task.getWorkDirectory().set(project.getLayout().getBuildDirectory().dir("vml/startup-benchmark"));
+            task.getTransformCacheDirectory().set(transformCache);
+        });
         project.getTasks().register("clientWorldReloadTest", ClientWorldReloadTask.class, task -> {
             task.setGroup("verification");
             task.setDescription("Opens the world saved by worldCreateSaveTest in the client through VML (opens a window).");
