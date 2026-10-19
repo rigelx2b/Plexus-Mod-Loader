@@ -20,6 +20,8 @@ import java.util.Map;
  * @param entrypoints entrypoint classes per side
  * @param depends required mod IDs (including {@code vml}) and their version ranges
  * @param conflicts mod IDs that must not be loaded together with this mod
+ * @param capabilities capability IDs the mod requests, e.g. {@code system.provider.replace} (design doc §5.4.1)
+ * @param replacesSystems systems this mod replaces
  */
 public record ModMetadata(
         int schemaVersion,
@@ -30,7 +32,9 @@ public record ModMetadata(
         List<String> minecraftVersions,
         ModEntrypoints entrypoints,
         Map<String, VersionRange> depends,
-        List<String> conflicts) {
+        List<String> conflicts,
+        List<String> capabilities,
+        List<SystemReplacementDeclaration> replacesSystems) {
 
     /** File name VML looks for at the root of a mod jar. */
     public static final String FILE_NAME = "void.mod.json";
@@ -40,5 +44,7 @@ public record ModMetadata(
         // Keep declaration order so diagnostics list problems in the order the author wrote them.
         depends = Collections.unmodifiableMap(new LinkedHashMap<>(depends));
         conflicts = List.copyOf(conflicts);
+        capabilities = List.copyOf(capabilities);
+        replacesSystems = List.copyOf(replacesSystems);
     }
 }

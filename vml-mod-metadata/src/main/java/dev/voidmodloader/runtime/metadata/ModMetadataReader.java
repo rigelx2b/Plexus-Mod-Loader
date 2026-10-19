@@ -39,10 +39,30 @@ public final class ModMetadataReader {
             "entrypoints",
             "depends",
             "conflicts",
+            "capabilities",
             "provides",
             "replacesSystems",
             "transforms");
-    private static final Set<String> NOT_SUPPORTED_YET = Set.of("provides", "replacesSystems", "transforms");
+    private static final Set<String> NOT_SUPPORTED_YET = Set.of("provides", "transforms");
+
+    /** Capability that must be requested before declaring {@code replacesSystems}. */
+    public static final String REPLACE_SYSTEMS_CAPABILITY = "system.provider.replace";
+
+    /** Capability IDs defined by design doc §5.4.1. Others are reported as warnings. */
+    public static final Set<String> KNOWN_CAPABILITIES = Set.of(
+            "content.registry.register",
+            "gameplay.rules.extend",
+            "worldgen.provider.replace",
+            "render.pipeline.extend",
+            REPLACE_SYSTEMS_CAPABILITY,
+            "internal.member.access",
+            "internal.callsite.intercept",
+            "internal.bytecode.transform",
+            "runtime.bootstrap.modify",
+            "network.protocol.extend",
+            "world.data.migrate");
+
+    private static final Pattern SYSTEM_ID = Pattern.compile("[a-z][a-z0-9_]*:[a-z0-9_/]+");
     private static final Set<String> ENTRYPOINT_SIDES = Set.of("common", "client", "server");
 
     /**
@@ -128,6 +148,22 @@ public final class ModMetadataReader {
         ModEntrypoints entrypoints = entrypoints(root, problems);
         Map<String, VersionRange> depends = depends(root, problems);
         List<String> conflicts = stringArray(root, "conflicts", false, problems);
+        List<String> capabilities = stringArray(root, "capabilities", false, problems);
+        for (String capability : capabilities) {
+            if (!KNOWN_CAPABILITIES.contains(capability)) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.UNKNOWN_CAPABILITY,
+                        "$.capabilities",
+                        "'" + capability + "' is not a capability this VML version knows"));
+            }
+        }
+        List<SystemReplacementDeclaration> replacesSystems = replacesSystems(root, problems);
+        if (!replacesSystems.isEmpty() && !capabilities.contains(REPLACE_SYSTEMS_CAPABILITY)) {
+            problems.add(new MetadataProblem(
+                    MetadataProblemCode.MISSING_CAPABILITY,
+                    "$.capabilities",
+                    "declaring replacesSystems requires the capability '" + REPLACE_SYSTEMS_CAPABILITY + "'"));
+        }
         for (String field : NOT_SUPPORTED_YET) {
             if (root.has(field)
                     && !(root.get(field).isJsonArray()
@@ -154,8 +190,65 @@ public final class ModMetadataReader {
                         minecraft,
                         entrypoints,
                         depends,
-                        conflicts)),
+                        conflicts,
+                        capabilities,
+                        replacesSystems)),
                 problems);
+    }
+
+    private static List<SystemReplacementDeclaration> replacesSystems(JsonObject root, List<MetadataProblem> problems) {
+        List<SystemReplacementDeclaration> declarations = new ArrayList<>();
+        JsonElement element = root.get("replacesSystems");
+        if (element == null) {
+            return declarations;
+        }
+        if (!element.isJsonArray()) {
+            problems.add(new MetadataProblem(
+                    MetadataProblemCode.WRONG_TYPE,
+                    "$.replacesSystems",
+                    "Expected an array of {system, provider, override?} objects"));
+            return declarations;
+        }
+        JsonArray array = element.getAsJsonArray();
+        for (int i = 0; i < array.size(); i++) {
+            String path = "$.replacesSystems[" + i + "]";
+            if (!array.get(i).isJsonObject()) {
+                problems.add(new MetadataProblem(MetadataProblemCode.WRONG_TYPE, path, "Expected an object"));
+                continue;
+            }
+            JsonObject entry = array.get(i).getAsJsonObject();
+            Optional<String> system = requiredString(entry, "system", problems, path);
+            Optional<String> provider = requiredString(entry, "provider", problems, path);
+            boolean override = false;
+            if (entry.has("override")) {
+                JsonElement value = entry.get("override");
+                if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) {
+                    override = value.getAsBoolean();
+                } else {
+                    problems.add(new MetadataProblem(
+                            MetadataProblemCode.WRONG_TYPE, path + ".override", "Expected true or false"));
+                }
+            }
+            if (system.isPresent() && !SYSTEM_ID.matcher(system.get()).matches()) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_SYSTEM_REPLACEMENT,
+                        path + ".system",
+                        "'" + system.get() + "' is not a system ID (namespace:path)"));
+                continue;
+            }
+            if (provider.isPresent()
+                    && !JAVA_BINARY_NAME.matcher(provider.get()).matches()) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_SYSTEM_REPLACEMENT,
+                        path + ".provider",
+                        "'" + provider.get() + "' is not a fully qualified Java class name"));
+                continue;
+            }
+            if (system.isPresent() && provider.isPresent()) {
+                declarations.add(new SystemReplacementDeclaration(system.get(), provider.get(), override));
+            }
+        }
+        return declarations;
     }
 
     private static ModEntrypoints entrypoints(JsonObject root, List<MetadataProblem> problems) {
@@ -227,14 +320,19 @@ public final class ModMetadataReader {
     }
 
     private static Optional<String> requiredString(JsonObject root, String field, List<MetadataProblem> problems) {
-        JsonElement element = root.get(field);
+        return requiredString(root, field, problems, "$");
+    }
+
+    private static Optional<String> requiredString(
+            JsonObject object, String field, List<MetadataProblem> problems, String parentPath) {
+        String path = parentPath + "." + field;
+        JsonElement element = object.get(field);
         if (element == null || element.isJsonNull()) {
-            problems.add(
-                    new MetadataProblem(MetadataProblemCode.MISSING_FIELD, "$." + field, "Required field is missing"));
+            problems.add(new MetadataProblem(MetadataProblemCode.MISSING_FIELD, path, "Required field is missing"));
             return Optional.empty();
         }
         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
-            problems.add(new MetadataProblem(MetadataProblemCode.WRONG_TYPE, "$." + field, "Expected a string"));
+            problems.add(new MetadataProblem(MetadataProblemCode.WRONG_TYPE, path, "Expected a string"));
             return Optional.empty();
         }
         return Optional.of(element.getAsString());

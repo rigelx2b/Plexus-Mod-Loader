@@ -20,7 +20,7 @@
 .\gradlew.bat :vml-transform-engine:check
 ```
 
-`ClassTransformPlannerTest` 12개가 다루는 경우: 정상 변환, descriptor 불일치, 클래스 누락, 사전조건 불일치, 충돌, 중복 ID, 버전 불일치, 다른 측(side), ABORT 정책, 계획 후 바이트 변경, 덤프
+`ClassTransformPlannerTest` 13개가 다루는 경우: 정상 변환, 정적 훅 호출로 교체, descriptor 불일치, 클래스 누락, 사전조건 불일치, 충돌, 중복 ID, 버전 불일치, 다른 측(side), ABORT 정책, 계획 후 바이트 변경, 덤프
 
 ## 대표 흐름
 계획 단계에서는 ID 중복 → 버전 → 같은 메서드 충돌 → 클래스 존재 → name+descriptor → 사전조건 순으로 검사하고 통과한 규칙만 승인합니다. 클래스를 로드할 때는 사전조건을 다시 확인하고 적용한 뒤, `CheckClassAdapter`로 검증하고 전후 SHA-256을 보고합니다.

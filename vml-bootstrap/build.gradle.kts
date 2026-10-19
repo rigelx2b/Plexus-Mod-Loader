@@ -11,14 +11,19 @@ dependencies {
     implementation(libs.slf4j.api)
 
     vmlDevMod(project(":examples:minimal-native-mod"))
+    vmlDevMod(project(":examples:custom-system-mod"))
 }
 
 tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serverBootSmokeTest") {
     expectedOutput.addAll(
         "[VML] Phase BOOTSTRAP",
         "[VML] Minecraft 26.2 (DEDICATED_SERVER) via adapter minecraft-26.2",
-        "[VML] Phase DISCOVERY: 1 mod file(s)",
+        "[VML] Phase DISCOVERY: 2 mod file(s)",
+        "[VML] Loaded mod custom_system_mod 0.1.0",
         "[VML] Loaded mod minimal_native_mod 0.1.0",
+        "[VML] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s)",
+        "[VML] System vml:game_brand: com.example.vml.brand.ExampleBrandProvider from custom_system_mod",
+        "[VML] Startup report:",
         "[VML] Transformation plan: 1 rule(s) accepted, 0 rejected",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[VML] Phase GAME_LAUNCH: net.minecraft.server.Main",
@@ -34,6 +39,7 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("wo
         "[VML] Loaded mod minimal_native_mod 0.1.0",
         "[VML] Phase GAME_LAUNCH: net.minecraft.gametest.Main",
         "[VML] Transformed net/minecraft/server/MinecraftServer with [vml:server_brand]",
+        "[VML] System vml:game_brand: com.example.vml.brand.ExampleBrandProvider from custom_system_mod",
         "All 1 required tests passed",
         "ThreadedAnvilChunkStorage: All dimensions are saved",
         "[minimal_native_mod] Shutdown task ran",
@@ -48,6 +54,7 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
     expectedOutput.addAll(
         "[VML] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
         "[minimal_native_mod] Client entrypoint called",
+        "[VML] vml:game_brand reported 'vml/example' to Minecraft (CLIENT)",
         "VmlDev joined the game",
     )
 }

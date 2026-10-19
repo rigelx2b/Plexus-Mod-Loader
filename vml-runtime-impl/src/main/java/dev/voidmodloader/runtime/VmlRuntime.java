@@ -11,8 +11,10 @@ import dev.voidmodloader.internal.transform.engine.TransformPlan;
 import dev.voidmodloader.runtime.classloading.GameClassLoader;
 import dev.voidmodloader.runtime.dependency.DependencyProblem;
 import dev.voidmodloader.runtime.dependency.ModDependencyResolver;
+import dev.voidmodloader.runtime.diagnostics.StartupReport;
 import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
 import dev.voidmodloader.runtime.discovery.DiscoveredModFile;
+import dev.voidmodloader.runtime.discovery.ModFileKind;
 import dev.voidmodloader.runtime.discovery.ModFileScanner;
 import dev.voidmodloader.runtime.lifecycle.EntrypointInvoker;
 import dev.voidmodloader.runtime.lifecycle.RuntimePhase;
@@ -21,6 +23,10 @@ import dev.voidmodloader.runtime.metadata.MetadataProblem;
 import dev.voidmodloader.runtime.metadata.ModMetadata;
 import dev.voidmodloader.runtime.metadata.ModMetadataReader;
 import dev.voidmodloader.runtime.metadata.version.SemanticVersion;
+import dev.voidmodloader.runtime.system.BuiltInSystems;
+import dev.voidmodloader.runtime.system.SystemDefinition;
+import dev.voidmodloader.runtime.system.SystemRegistry;
+import dev.voidmodloader.runtime.system.SystemReplacementResolver;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -83,7 +89,15 @@ public final class VmlRuntime {
                 configuration.modsDirectory(),
                 configuration.devModJars().size());
         List<DiscoveredModFile> nativeFiles = new ArrayList<>();
+        List<StartupReport.BlockedFile> blockedFiles = new ArrayList<>();
         for (DiscoveredModFile file : files) {
+            if (file.kind() != ModFileKind.VML_NATIVE) {
+                blockedFiles.add(new StartupReport.BlockedFile(
+                        file.path().getFileName().toString(),
+                        file.kind().name(),
+                        file.kind() == ModFileKind.UNKNOWN ? "NotAMod" : "Blocked",
+                        file.kind() == ModFileKind.UNKNOWN ? "VML-DISCOVERY-002" : "VML-COMPAT-001"));
+            }
             switch (file.kind()) {
                 case VML_NATIVE -> nativeFiles.add(file);
                 case FABRIC, NEOFORGE, FORGE ->
@@ -140,6 +154,17 @@ public final class VmlRuntime {
                     modJars.get(mod.id().value()).getFileName());
         }
 
+        // CONFLICT_RESOLUTION (system replacements are decided from metadata, before mod code runs)
+        List<SystemDefinition<?>> systemDefinitions = BuiltInSystems.definitions();
+        SystemReplacementResolver.Result replacements =
+                new SystemReplacementResolver().resolve(resolution.loadOrder(), systemDefinitions);
+        LOGGER.info(
+                "[VML] Phase {}: {} system(s), {} replacement(s)",
+                RuntimePhase.CONFLICT_RESOLUTION,
+                systemDefinitions.size(),
+                replacements.replacements().size());
+        failIfAny(RuntimePhase.CONFLICT_RESOLUTION, replacements.problems());
+
         // TRANSFORMATION_PLANNING
         List<TransformRuleDefinition> rules = new ArrayList<>(adapter.builtInTransformRules());
         TransformPlan plan;
@@ -172,6 +197,35 @@ public final class VmlRuntime {
         resolution.loadOrder().forEach(mod -> gameJars.add(modJars.get(mod.id().value())));
         GameClassLoader gameClassLoader = new GameClassLoader(gameJars, VmlRuntime.class.getClassLoader(), executor);
 
+        // SYSTEM_REGISTRATION
+        SystemRegistry systems;
+        try {
+            systems = SystemRegistry.create(systemDefinitions, replacements, configuration.side(), gameClassLoader);
+        } catch (SystemRegistry.SystemSetupException e) {
+            throw new VmlLaunchException(RuntimePhase.SYSTEM_REGISTRATION.name(), e.problems());
+        }
+        for (SystemRegistry.ActiveSystem system : systems.activeSystems()) {
+            LOGGER.info(
+                    "[VML] System {}: {} from {}{}",
+                    system.systemId(),
+                    system.providerClass(),
+                    system.isDefault() ? "vml (default)" : system.providerModId(),
+                    system.overriddenModIds().isEmpty() ? "" : ", overriding " + system.overriddenModIds());
+        }
+        adapter.bindSystems(systems);
+        Path report = startupReport(
+                        runtimeVersion,
+                        gameVersion,
+                        configuration,
+                        adapter,
+                        resolution.loadOrder(),
+                        modJars,
+                        blockedFiles,
+                        systems,
+                        plan)
+                .writeTo(configuration.reportDirectory());
+        LOGGER.info("[VML] Startup report: {}", report.toAbsolutePath());
+
         // LIFECYCLE_INITIALIZATION
         LOGGER.info(
                 "[VML] Phase {}: {} mod(s)",
@@ -180,7 +234,8 @@ public final class VmlRuntime {
         Thread.currentThread().setContextClassLoader(gameClassLoader);
         ShutdownCoordinator shutdown = new ShutdownCoordinator();
         shutdown.installJvmShutdownHook();
-        new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown).invokeAll(resolution.loadOrder());
+        new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems)
+                .invokeAll(resolution.loadOrder());
 
         // GAME_LAUNCH
         String mainClassName = adapter.mainClass(configuration.target());
@@ -189,7 +244,48 @@ public final class VmlRuntime {
         MethodHandle main = MethodHandles.publicLookup()
                 .findStatic(mainClass, "main", MethodType.methodType(void.class, String[].class));
         main.invokeExact(gameArguments);
-        return new LaunchedGame(gameVersion, gameClassLoader, shutdown);
+        return new LaunchedGame(gameVersion, gameClassLoader, shutdown, systems);
+    }
+
+    private static StartupReport startupReport(
+            SemanticVersion runtimeVersion,
+            String gameVersion,
+            LaunchConfiguration configuration,
+            GameVersionAdapter adapter,
+            List<ModMetadata> loadOrder,
+            Map<String, Path> modJars,
+            List<StartupReport.BlockedFile> blockedFiles,
+            SystemRegistry systems,
+            TransformPlan plan) {
+        return new StartupReport(
+                runtimeVersion.toString(),
+                gameVersion,
+                configuration.target().id(),
+                adapter.adapterId(),
+                loadOrder.stream()
+                        .map(mod -> new StartupReport.Mod(
+                                mod.id().value(),
+                                mod.version().toString(),
+                                mod.name(),
+                                modJars.get(mod.id().value()).getFileName().toString()))
+                        .toList(),
+                blockedFiles,
+                systems.activeSystems().stream()
+                        .map(system -> new StartupReport.ActiveSystem(
+                                system.systemId().value(),
+                                system.providerClass(),
+                                system.providerModId(),
+                                system.overriddenModIds()))
+                        .toList(),
+                plan.rulesByClass().values().stream()
+                        .flatMap(List::stream)
+                        .map(rule -> new StartupReport.Transformation(
+                                rule.ruleId(),
+                                rule.ownerModId(),
+                                rule.target().toString(),
+                                rule.action().describe()))
+                        .toList(),
+                plan.rejected().stream().map(TransformProblem::toString).toList());
     }
 
     private static void failIfAny(RuntimePhase phase, List<String> problems) {

@@ -1,10 +1,11 @@
 package dev.voidmodloader.runtime;
 
 import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.api.system.SystemLookup;
 import dev.voidmodloader.game.version.GameLaunchTarget;
 import dev.voidmodloader.game.version.GameVersionAdapter;
 import dev.voidmodloader.internal.transform.MethodTarget;
-import dev.voidmodloader.internal.transform.ReplaceReturnedStringConstant;
+import dev.voidmodloader.internal.transform.ReplaceConstantReturnWithStaticCall;
 import dev.voidmodloader.internal.transform.TransformFailurePolicy;
 import dev.voidmodloader.internal.transform.TransformRuleDefinition;
 import java.util.EnumSet;
@@ -31,6 +32,11 @@ public final class TestGameVersionAdapter implements GameVersionAdapter {
     }
 
     @Override
+    public void bindSystems(SystemLookup systems) {
+        TestGameHooks.bind(systems);
+    }
+
+    @Override
     public List<TransformRuleDefinition> builtInTransformRules() {
         return List.of(new TransformRuleDefinition(
                 "test:brand",
@@ -38,7 +44,7 @@ public final class TestGameVersionAdapter implements GameVersionAdapter {
                 GAME_VERSION,
                 EnumSet.allOf(GameSide.class),
                 new MethodTarget("fakegame/Brand", "brand", "()Ljava/lang/String;"),
-                new ReplaceReturnedStringConstant("vanilla", "vml"),
+                new ReplaceConstantReturnWithStaticCall("vanilla", "dev/voidmodloader/runtime/TestGameHooks", "brand"),
                 TransformFailurePolicy.DISABLE_RULE));
     }
 }

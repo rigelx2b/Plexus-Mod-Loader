@@ -9,6 +9,7 @@ dependencies {
     api(project(":vml-version-adapter-api"))
     implementation(project(":vml-mod-metadata"))
     implementation(project(":vml-transform-engine"))
+    implementation(project(":vml-system-registry"))
     implementation(libs.slf4j.api)
     implementation(libs.gson)
 

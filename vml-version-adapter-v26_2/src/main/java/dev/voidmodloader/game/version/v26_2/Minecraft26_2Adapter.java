@@ -1,10 +1,11 @@
 package dev.voidmodloader.game.version.v26_2;
 
 import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.api.system.SystemLookup;
 import dev.voidmodloader.game.version.GameLaunchTarget;
 import dev.voidmodloader.game.version.GameVersionAdapter;
 import dev.voidmodloader.internal.transform.MethodTarget;
-import dev.voidmodloader.internal.transform.ReplaceReturnedStringConstant;
+import dev.voidmodloader.internal.transform.ReplaceConstantReturnWithStaticCall;
 import dev.voidmodloader.internal.transform.TransformFailurePolicy;
 import dev.voidmodloader.internal.transform.TransformRuleDefinition;
 import java.util.EnumSet;
@@ -19,7 +20,7 @@ import java.util.Set;
 public final class Minecraft26_2Adapter implements GameVersionAdapter {
 
     static final String GAME_VERSION = "26.2";
-    private static final String BRAND = "vml";
+    private static final String HOOKS = "dev/voidmodloader/game/version/v26_2/Minecraft26_2Hooks";
 
     @Override
     public String adapterId() {
@@ -42,11 +43,16 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
     }
 
     /**
-     * Sets the game's mod brand to {@code vml}. Vanilla returns {@code "vanilla"}; any other brand
-     * makes Minecraft report itself as modded (window title, crash reports, server list), which is
-     * the honest signal that a mod loader is present. Both rules are optional features, so a
-     * mismatch disables the rule instead of stopping the launch.
+     * Routes the game's mod brand to the {@code vml:game_brand} system. Vanilla returns
+     * {@code "vanilla"}; any other brand makes Minecraft report itself as modded (window title,
+     * crash reports, server brand). Both rules are optional features, so a mismatch disables the
+     * rule instead of stopping the launch.
      */
+    @Override
+    public void bindSystems(SystemLookup systems) {
+        Minecraft26_2Hooks.bind(systems);
+    }
+
     @Override
     public List<TransformRuleDefinition> builtInTransformRules() {
         return List.of(
@@ -59,7 +65,7 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                                 "net/minecraft/client/ClientBrandRetriever",
                                 "getClientModName",
                                 "()Ljava/lang/String;"),
-                        new ReplaceReturnedStringConstant("vanilla", BRAND),
+                        new ReplaceConstantReturnWithStaticCall("vanilla", HOOKS, "clientModName"),
                         TransformFailurePolicy.DISABLE_RULE),
                 new TransformRuleDefinition(
                         "vml:server_brand",
@@ -68,7 +74,7 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         EnumSet.allOf(GameSide.class),
                         new MethodTarget(
                                 "net/minecraft/server/MinecraftServer", "getServerModName", "()Ljava/lang/String;"),
-                        new ReplaceReturnedStringConstant("vanilla", BRAND),
+                        new ReplaceConstantReturnWithStaticCall("vanilla", HOOKS, "serverModName"),
                         TransformFailurePolicy.DISABLE_RULE));
     }
 }

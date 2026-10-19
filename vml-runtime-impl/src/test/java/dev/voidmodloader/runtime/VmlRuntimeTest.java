@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidmodloader.game.version.GameLaunchTarget;
+import dev.voidmodloader.runtime.diagnostics.StartupReport;
 import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -51,9 +52,55 @@ class VmlRuntimeTest {
             assertEquals("test-1", game.gameVersion());
         }
 
-        assertEquals("vml", System.getProperty("vml.test.brand"), "game saw the transformed brand");
+        assertEquals("vml", System.getProperty("vml.test.brand"), "game saw the default vml:game_brand system");
         assertEquals("vml-game", System.getProperty("vml.test.loader"), "game classes come from the VML loader");
         assertEquals("test_mod", System.getProperty("vml.test.mod"), "mod entrypoint ran with its context");
+    }
+
+    @Test
+    void aModReplacingTheBrandSystemChangesWhatTheGameSees() throws Throwable {
+        Path brandMod = brandMod("brand_mod", false, List.of());
+
+        try (LaunchedGame game = new VmlRuntime().launch(configuration(gameJar(), brandMod), new String[0])) {
+            assertEquals("brand_mod", game.systems().activeSystems().getFirst().providerModId());
+        }
+
+        assertEquals("test/brand", System.getProperty("vml.test.brand"), "game saw the replacement provider");
+        StartupReport report = StartupReport.read(directory.resolve(".vml").resolve(StartupReport.FILE_NAME));
+        assertEquals("brand_mod", report.systems().getFirst().providerMod());
+        assertEquals("testbrand.Provider", report.systems().getFirst().provider());
+        assertEquals("test:brand", report.acceptedTransformations().getFirst().ruleId());
+    }
+
+    @Test
+    void twoModsReplacingTheSameSystemStopTheLaunchBeforeAnyModCodeRuns() throws Exception {
+        Path first = brandMod("first_brand", false, List.of());
+        Path second = brandMod("second_brand", false, List.of());
+
+        VmlLaunchException failure = assertThrows(
+                VmlLaunchException.class,
+                () -> new VmlRuntime().launch(configuration(gameJar(), first, second), new String[0]));
+
+        assertEquals("CONFLICT_RESOLUTION", failure.phase());
+        assertTrue(
+                failure.problems()
+                        .getFirst()
+                        .startsWith("VML-SYSTEM-001 system=vml:game_brand: mods [first_brand, " + "second_brand]"),
+                failure.getMessage());
+        assertNull(System.getProperty("vml.test.brand"), "the game must not start after a conflict");
+    }
+
+    @Test
+    void aDependentModMayExplicitlyOverrideAnotherReplacement() throws Throwable {
+        Path base = brandMod("base_brand", false, List.of());
+        Path pack = brandMod("pack_brand", true, List.of("base_brand"));
+
+        try (LaunchedGame game = new VmlRuntime().launch(configuration(gameJar(), base, pack), new String[0])) {
+            assertEquals("pack_brand", game.systems().activeSystems().getFirst().providerModId());
+            assertEquals(
+                    List.of("base_brand"),
+                    game.systems().activeSystems().getFirst().overriddenModIds());
+        }
     }
 
     @Test
@@ -96,7 +143,8 @@ class VmlRuntimeTest {
 
     private LaunchConfiguration configuration(Path gameJar, Path... devMods) throws IOException {
         Path mods = Files.createDirectories(directory.resolve("mods"));
-        return new LaunchConfiguration(GameLaunchTarget.CLIENT, gameJar, mods, List.of(devMods), Optional.empty());
+        return new LaunchConfiguration(
+                GameLaunchTarget.CLIENT, gameJar, mods, List.of(devMods), Optional.empty(), directory.resolve(".vml"));
     }
 
     private Path gameJar() throws IOException {
@@ -128,6 +176,76 @@ class VmlRuntimeTest {
                         metadata.getBytes(StandardCharsets.UTF_8),
                         "testmod/Init.class",
                         entrypointClass()));
+    }
+
+    /** A mod whose provider class {@code testbrand.Provider} replaces {@code vml:game_brand} with {@code test/brand}. */
+    private Path brandMod(String id, boolean override, List<String> depends) throws IOException {
+        StringBuilder dependencies = new StringBuilder("\"vml\": \"*\"");
+        depends.forEach(
+                dependency -> dependencies.append(", \"").append(dependency).append("\": \"*\""));
+        String metadata = """
+                {
+                  "schemaVersion": 1,
+                  "id": "%s",
+                  "version": "1.0.0",
+                  "name": "%s",
+                  "environment": "both",
+                  "minecraft": ["test-1"],
+                  "depends": { %s },
+                  "capabilities": ["system.provider.replace"],
+                  "replacesSystems": [
+                    { "system": "vml:game_brand", "provider": "testbrand.Provider", "override": %s }
+                  ]
+                }
+                """.formatted(id, id, dependencies, override);
+        return jar(
+                id + ".jar",
+                Map.of(
+                        "void.mod.json",
+                        metadata.getBytes(StandardCharsets.UTF_8),
+                        "testbrand/Provider.class",
+                        brandProviderClass()));
+    }
+
+    /**
+     * {@code public class Provider implements SystemProvider, GameBrandSystem}: {@code create} returns
+     * {@code this}, {@code brand} returns {@code "test/brand"}.
+     */
+    private static byte[] brandProviderClass() {
+        ClassWriter writer = newClass("testbrand/Provider", new String[] {
+            "dev/voidmodloader/api/system/SystemProvider", "dev/voidmodloader/api/system/brand/GameBrandSystem"
+        });
+        MethodVisitor constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitInsn(Opcodes.RETURN);
+        constructor.visitMaxs(0, 0);
+        constructor.visitEnd();
+        MethodVisitor create = writer.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "create",
+                "(Ldev/voidmodloader/api/system/SystemContext;)Ldev/voidmodloader/api/system/VmlSystem;",
+                null,
+                null);
+        create.visitCode();
+        create.visitVarInsn(Opcodes.ALOAD, 0);
+        create.visitInsn(Opcodes.ARETURN);
+        create.visitMaxs(0, 0);
+        create.visitEnd();
+        MethodVisitor brand = writer.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "brand",
+                "(Ldev/voidmodloader/api/runtime/GameSide;)Ljava/lang/String;",
+                null,
+                null);
+        brand.visitCode();
+        brand.visitLdcInsn("test/brand");
+        brand.visitInsn(Opcodes.ARETURN);
+        brand.visitMaxs(0, 0);
+        brand.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
     }
 
     private Path jar(String name, Map<String, byte[]> entries) throws IOException {

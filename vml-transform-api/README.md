@@ -26,4 +26,4 @@
 버전 어댑터가 규칙을 선언하고, 엔진이 계획을 세워 적용합니다. 문제는 `TransformProblem`으로 보고합니다.
 
 ## 알려진 제한
-동작은 `ReplaceReturnedStringConstant` 하나뿐입니다. 모드가 규칙을 선언하는 경로는 아직 없습니다(ADR-0004).
+동작은 `ReplaceReturnedStringConstant`와 `ReplaceConstantReturnWithStaticCall` 두 가지입니다. 모드가 규칙을 선언하는 경로는 아직 없습니다(ADR-0004).

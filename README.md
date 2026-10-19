@@ -2,7 +2,7 @@
 
 Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
 
-## 현재 상태 — 0.1.0-alpha.1 (Phase 1 완료)
+## 현재 상태 — 0.1.0-alpha.1 (Phase 2 완료)
 
 | 항목 | 상태 |
 |---|---|
@@ -13,7 +13,8 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 종료 생명주기 | ✅ `ModContext.onShutdown` 작업을 등록 역순으로 실행 |
 | VML Native 모드 | ✅ `void.mod.json` 검증, 의존성 해석, common/client/server 엔트리포인트 |
 | 클래스 변환 | ✅ 사전 계획·descriptor/바이트코드 사전조건 검증·충돌 거부·전후 해시 보고 (PoC 작업 1종) |
-| 시스템 교체 | 📝 설계만 완료 ([데모 설계](docs/architecture/SYSTEM_REPLACEMENT_DEMO.md)), 구현은 Phase 2 |
+| 시스템 교체 | ✅ `vml:game_brand`를 모드가 교체하고, 충돌을 시작 전에 진단합니다 ([ADR-0006](docs/adr/0006-system-replacement.md)) |
+| 시작 보고서 | ✅ `.vml/startup-report.json`: 모드, 차단 파일, 활성 시스템, 변환 계획 |
 | Fabric / NeoForge / Forge 모드 | ⛔ `Blocked` — 감지·분류 후 로드하지 않음 ([COMPATIBILITY.md](docs/COMPATIBILITY.md)) |
 | 성능 | 측정 전. 성능 우위를 주장하지 않습니다. |
 
@@ -49,6 +50,8 @@ IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_
 |---|---|
 | `vml-runtime-api` | 공개 API 기반: 안정성 등급 표시, `GameSide` |
 | `vml-lifecycle-api` | 공개 API: 모드 엔트리포인트와 `ModContext` |
+| `vml-system-api` | 공개 API: 교체 가능한 시스템의 계약(`SystemProvider`, `GameBrandSystem`) |
+| `vml-system-registry` | 시스템 정의, 교체 충돌 해결, 제공자 생성·검증 |
 | `vml-mod-metadata` | `void.mod.json` 파서·검증기, SemVer 범위 |
 | `vml-transform-api` | 변환 규칙 선언(대상·동작·실패 정책·오류 코드) |
 | `vml-transform-engine` | ASM 기반 변환 계획기·실행기 |
@@ -57,6 +60,7 @@ IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_
 | `vml-runtime-impl` | 로딩 파이프라인, 게임 클래스로더, 엔트리포인트 호출 |
 | `vml-bootstrap` | JVM 진입점과 개발 실행 작업 |
 | `examples/minimal-native-mod` | 가장 작은 VML Native 모드 |
+| `examples/custom-system-mod` | `vml:game_brand` 시스템을 교체하는 예제 |
 | `build-logic` | Gradle 규약 플러그인과 Minecraft 개발 환경 플러그인 |
 | `docs/` | 설계서, ADR, 아키텍처, 호환성, API 카탈로그 |
 

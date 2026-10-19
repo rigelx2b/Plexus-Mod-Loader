@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.internal.transform.MethodTarget;
+import dev.voidmodloader.internal.transform.ReplaceConstantReturnWithStaticCall;
 import dev.voidmodloader.internal.transform.ReplaceReturnedStringConstant;
 import dev.voidmodloader.internal.transform.TransformException;
 import dev.voidmodloader.internal.transform.TransformFailurePolicy;
@@ -55,6 +56,26 @@ class ClassTransformPlannerTest {
         assertEquals(List.of("test:brand"), reported.getFirst().appliedRuleIds());
         assertTrue(
                 !reported.getFirst().sha256Before().equals(reported.getFirst().sha256After()));
+    }
+
+    @Test
+    void constantReturnCanBeRedirectedToAStaticHook() throws Exception {
+        TransformRuleDefinition redirect = new TransformRuleDefinition(
+                "test:hook",
+                "test",
+                "26.2",
+                EnumSet.allOf(GameSide.class),
+                BRAND,
+                new ReplaceConstantReturnWithStaticCall(
+                        "vanilla", "dev/voidmodloader/internal/transform/engine/TestHooks", "brand"),
+                TransformFailurePolicy.DISABLE_RULE);
+        TransformPlan plan = planner.plan(List.of(redirect), "26.2", GameSide.CLIENT, CLASSES);
+
+        byte[] transformed =
+                new ClassTransformExecutor(plan, Optional.empty(), entry -> {}).transform(OWNER, BRAND_SOURCE);
+
+        assertEquals(List.of(), plan.rejected());
+        assertEquals("from-hook", invokeBrand(transformed));
     }
 
     @Test

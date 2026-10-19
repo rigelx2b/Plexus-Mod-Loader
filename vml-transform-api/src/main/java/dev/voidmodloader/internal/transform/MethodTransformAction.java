@@ -9,7 +9,8 @@ import dev.voidmodloader.api.stability.StabilityLevel;
  * is closed so every action has a reviewed implementation in the engine.
  */
 @ApiStability(StabilityLevel.INTERNAL)
-public sealed interface MethodTransformAction permits ReplaceReturnedStringConstant {
+public sealed interface MethodTransformAction
+        permits ReplaceReturnedStringConstant, ReplaceConstantReturnWithStaticCall {
 
     /** Human-readable summary for diagnostics and transformation reports. */
     String describe();

@@ -3,6 +3,7 @@ package dev.voidmodloader.api.lifecycle;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
+import dev.voidmodloader.api.system.SystemLookup;
 
 /**
  * Information VML hands to a mod entrypoint about the mod being initialised and the process it runs
@@ -18,6 +19,9 @@ public interface ModContext {
 
     /** Whether this process is a client or a dedicated server. */
     GameSide side();
+
+    /** The active implementation of each VML system, after replacements were applied. */
+    SystemLookup systems();
 
     /**
      * Registers work to run when the game process exits.

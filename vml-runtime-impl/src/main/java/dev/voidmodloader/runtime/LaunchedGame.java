@@ -1,6 +1,7 @@
 package dev.voidmodloader.runtime;
 
 import dev.voidmodloader.runtime.lifecycle.ShutdownCoordinator;
+import dev.voidmodloader.runtime.system.SystemRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URLClassLoader;
@@ -12,8 +13,10 @@ import java.net.URLClassLoader;
  * @param gameVersion Minecraft version that was started
  * @param gameClassLoader loader that defined the game and mod classes
  * @param shutdown mod shutdown tasks; they also run from a JVM shutdown hook
+ * @param systems the active systems
  */
-public record LaunchedGame(String gameVersion, URLClassLoader gameClassLoader, ShutdownCoordinator shutdown)
+public record LaunchedGame(
+        String gameVersion, URLClassLoader gameClassLoader, ShutdownCoordinator shutdown, SystemRegistry systems)
         implements AutoCloseable {
 
     @Override

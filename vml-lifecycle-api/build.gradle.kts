@@ -6,4 +6,5 @@ description = "Public mod lifecycle API: mod entrypoint interfaces and the conte
 
 dependencies {
     api(project(":vml-runtime-api"))
+    api(project(":vml-system-api"))
 }

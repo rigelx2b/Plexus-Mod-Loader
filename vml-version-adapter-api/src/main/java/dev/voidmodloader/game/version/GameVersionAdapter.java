@@ -2,6 +2,7 @@ package dev.voidmodloader.game.version;
 
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
+import dev.voidmodloader.api.system.SystemLookup;
 import dev.voidmodloader.internal.transform.TransformRuleDefinition;
 import java.util.List;
 
@@ -25,4 +26,10 @@ public interface GameVersionAdapter {
 
     /** Transformation rules VML itself applies to this version. Filtered by side during planning. */
     List<TransformRuleDefinition> builtInTransformRules();
+
+    /**
+     * Gives the adapter's game hooks access to the active systems. Called once, after systems are
+     * created and before any mod entrypoint or game code runs.
+     */
+    default void bindSystems(SystemLookup systems) {}
 }

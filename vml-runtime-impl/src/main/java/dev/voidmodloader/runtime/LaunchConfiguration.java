@@ -14,13 +14,15 @@ import java.util.Optional;
  * @param modsDirectory user-managed folder scanned for mod jars
  * @param devModJars extra mod jars, e.g. mods built in the current Gradle build
  * @param transformDumpDirectory when present, before/after class files of every transformation are written here
+ * @param reportDirectory where {@code startup-report.json} is written
  */
 public record LaunchConfiguration(
         GameLaunchTarget target,
         Path gameJar,
         Path modsDirectory,
         List<Path> devModJars,
-        Optional<Path> transformDumpDirectory) {
+        Optional<Path> transformDumpDirectory,
+        Path reportDirectory) {
 
     public LaunchConfiguration {
         devModJars = List.copyOf(devModJars);

@@ -25,6 +25,7 @@ import org.slf4j.LoggerFactory;
  *   <tr><td>{@code vml.modsDir}</td><td>mods folder (default {@code mods})</td></tr>
  *   <tr><td>{@code vml.devModJars}</td><td>extra mod jars, separated by the path separator</td></tr>
  *   <tr><td>{@code vml.transformDumpDir}</td><td>write before/after class files of transformations here</td></tr>
+ *   <tr><td>{@code vml.reportDir}</td><td>directory for {@code startup-report.json} (default {@code .vml})</td></tr>
  * </table>
  */
 public final class VmlLauncherMain {
@@ -67,7 +68,8 @@ public final class VmlLauncherMain {
                 .toList();
         Optional<Path> dumpDirectory =
                 Optional.ofNullable(System.getProperty("vml.transformDumpDir")).map(Path::of);
-        return new LaunchConfiguration(target, gameJar, modsDirectory, devModJars, dumpDirectory);
+        Path reportDirectory = Path.of(System.getProperty("vml.reportDir", ".vml"));
+        return new LaunchConfiguration(target, gameJar, modsDirectory, devModJars, dumpDirectory, reportDirectory);
     }
 
     private static String required(String property) {

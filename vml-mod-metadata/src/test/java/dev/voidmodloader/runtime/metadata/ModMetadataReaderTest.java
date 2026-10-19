@@ -104,6 +104,54 @@ class ModMetadataReaderTest {
     }
 
     @Test
+    void readsSystemReplacementsWhenTheCapabilityIsRequested() {
+        ModMetadataReader.Result result = reader.read(VALID.replace(
+                "\"replacesSystems\": []",
+                "\"capabilities\": [\"system.provider.replace\"], \"replacesSystems\": [{\"system\": "
+                        + "\"vml:game_brand\", \"provider\": \"com.example.Brand\", \"override\": true}]"));
+
+        assertEquals(List.of(), result.problems());
+        assertEquals(
+                List.of(new SystemReplacementDeclaration("vml:game_brand", "com.example.Brand", true)),
+                result.metadata().orElseThrow().replacesSystems());
+    }
+
+    @Test
+    void systemReplacementsRequireTheReplaceCapability() {
+        ModMetadataReader.Result result = reader.read(VALID.replace(
+                "\"replacesSystems\": []",
+                "\"replacesSystems\": [{\"system\": \"vml:game_brand\", \"provider\": \"com.example.Brand\"}]"));
+
+        assertTrue(result.metadata().isEmpty());
+        assertEquals(
+                MetadataProblemCode.MISSING_CAPABILITY,
+                result.problems().getFirst().code());
+    }
+
+    @Test
+    void invalidSystemReplacementEntriesAreRejected() {
+        ModMetadataReader.Result result = reader.read(VALID.replace(
+                "\"replacesSystems\": []",
+                "\"capabilities\": [\"system.provider.replace\"], \"replacesSystems\": [{\"system\": "
+                        + "\"Game Brand\", \"provider\": \"com.example.Brand\"}, {\"provider\": \"x.Y\"}]"));
+
+        assertEquals(
+                List.of(MetadataProblemCode.INVALID_SYSTEM_REPLACEMENT, MetadataProblemCode.MISSING_FIELD),
+                result.problems().stream().map(MetadataProblem::code).toList());
+    }
+
+    @Test
+    void unknownCapabilitiesAreWarnings() {
+        ModMetadataReader.Result result =
+                reader.read(VALID.replace("\"conflicts\": []", "\"capabilities\": [\"teleport.everything\"]"));
+
+        assertTrue(result.metadata().isPresent());
+        assertEquals(
+                MetadataProblemCode.UNKNOWN_CAPABILITY,
+                result.problems().getFirst().code());
+    }
+
+    @Test
     void unknownFieldsAreWarningsNotErrors() {
         ModMetadataReader.Result result = reader.read(VALID.replace("\"conflicts\": []", "\"homepage\": \"x\""));
 
