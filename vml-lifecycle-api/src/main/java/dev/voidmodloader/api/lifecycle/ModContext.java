@@ -1,6 +1,11 @@
 package dev.voidmodloader.api.lifecycle;
 
+import dev.voidmodloader.api.client.ClientRegistrar;
+import dev.voidmodloader.api.command.CommandRegistrar;
+import dev.voidmodloader.api.content.ContentRegistrar;
+import dev.voidmodloader.api.devtools.gametest.GameTestRegistrar;
 import dev.voidmodloader.api.event.EventRegistry;
+import dev.voidmodloader.api.network.NetworkRegistrar;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
@@ -44,4 +49,23 @@ public interface ModContext {
      * @throws IllegalStateException when called after shutdown has started
      */
     void onShutdown(String description, Runnable task);
+
+    /** Declares this mod's blocks and items (common entrypoints only). */
+    ContentRegistrar content();
+
+    /** Registers this mod's server commands. */
+    CommandRegistrar commands();
+
+    /** Declares this mod's network channels. */
+    NetworkRegistrar network();
+
+    /** Registers this mod's in-game tests. */
+    GameTestRegistrar gameTests();
+
+    /**
+     * Client-only registrations: key bindings and HUD layers.
+     *
+     * @throws IllegalStateException on a dedicated server ({@code VML-CLIENT-001})
+     */
+    ClientRegistrar client();
 }

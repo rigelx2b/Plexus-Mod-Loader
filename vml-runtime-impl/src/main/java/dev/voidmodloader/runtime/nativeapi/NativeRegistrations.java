@@ -1,0 +1,259 @@
+package dev.voidmodloader.runtime.nativeapi;
+
+import dev.voidmodloader.api.client.ClientRegistrar;
+import dev.voidmodloader.api.client.HudLayer;
+import dev.voidmodloader.api.client.KeyBinding;
+import dev.voidmodloader.api.command.CommandRegistrar;
+import dev.voidmodloader.api.command.LiteralCommand;
+import dev.voidmodloader.api.content.ContentRegistrar;
+import dev.voidmodloader.api.content.block.BlockDefinition;
+import dev.voidmodloader.api.content.block.BlockHandle;
+import dev.voidmodloader.api.content.item.ItemDefinition;
+import dev.voidmodloader.api.content.item.ItemHandle;
+import dev.voidmodloader.api.devtools.gametest.GameTest;
+import dev.voidmodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.voidmodloader.api.network.NetworkRegistrar;
+import dev.voidmodloader.api.network.PayloadChannel;
+import dev.voidmodloader.api.network.PayloadCodec;
+import dev.voidmodloader.api.resource.ResourceId;
+import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.game.version.layer.ChannelEndpoint;
+import dev.voidmodloader.game.version.layer.NativeDeclarations;
+import dev.voidmodloader.game.version.layer.PayloadTransport;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Collects what mods declare through the Native API while their entrypoints run, validates it
+ * eagerly so mistakes surface in the entrypoint that made them, and hands it to the game layer.
+ * Not thread-safe: entrypoints run on one thread.
+ */
+public final class NativeRegistrations implements NativeDeclarations {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("VML");
+
+    private final GameSide side;
+    private final List<BlockDeclaration> blocks = new ArrayList<>();
+    private final List<ItemDeclaration> items = new ArrayList<>();
+    private final List<CommandDeclaration> commands = new ArrayList<>();
+    private final List<ChannelEndpoint> channels = new ArrayList<>();
+    private final List<GameTestDeclaration> gameTests = new ArrayList<>();
+    private final List<KeyBindingDeclaration> keyBindings = new ArrayList<>();
+    private final List<HudLayerDeclaration> hudLayers = new ArrayList<>();
+    private final Set<ResourceId> contentIds = new HashSet<>();
+    private final Set<ResourceId> channelIds = new HashSet<>();
+    private final Set<ResourceId> testIds = new HashSet<>();
+    private final Set<ResourceId> clientIds = new HashSet<>();
+    private final Map<String, String> commandOwners = new HashMap<>();
+    private final TransportHolder transport = new TransportHolder();
+    private volatile boolean closed;
+
+    public NativeRegistrations(GameSide side) {
+        this.side = side;
+    }
+
+    /** The registrars handed to {@code modId}'s entrypoints. */
+    public ModRegistrars forMod(String modId) {
+        return new ModRegistrars(modId);
+    }
+
+    @Override
+    public List<BlockDeclaration> blocks() {
+        return List.copyOf(blocks);
+    }
+
+    @Override
+    public List<ItemDeclaration> items() {
+        return List.copyOf(items);
+    }
+
+    @Override
+    public List<CommandDeclaration> commands() {
+        return List.copyOf(commands);
+    }
+
+    @Override
+    public List<ChannelEndpoint> channels() {
+        return List.copyOf(channels);
+    }
+
+    @Override
+    public List<GameTestDeclaration> gameTests() {
+        return List.copyOf(gameTests);
+    }
+
+    @Override
+    public List<KeyBindingDeclaration> keyBindings() {
+        return List.copyOf(keyBindings);
+    }
+
+    @Override
+    public List<HudLayerDeclaration> hudLayers() {
+        return List.copyOf(hudLayers);
+    }
+
+    @Override
+    public void bindTransport(PayloadTransport payloadTransport) {
+        transport.set(payloadTransport);
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+    }
+
+    /** Number of declarations of each kind, for the startup log. */
+    public String summary() {
+        return blocks.size() + " block(s), " + items.size() + " item(s), " + commands.size() + " command(s), "
+                + channels.size() + " channel(s), " + gameTests.size() + " game test(s), " + keyBindings.size()
+                + " key binding(s), " + hudLayers.size() + " HUD layer(s)";
+    }
+
+    private void checkOpen(String code, String what) {
+        if (closed) {
+            throw new IllegalStateException(
+                    code + " " + what + " must be declared in a mod entrypoint; registration is closed");
+        }
+    }
+
+    private static ResourceId idFor(String modId, String path, String code) {
+        try {
+            return ResourceId.of(modId, path);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(code + " " + e.getMessage(), e);
+        }
+    }
+
+    private static void requireNew(Set<ResourceId> used, ResourceId id, String code, String what) {
+        if (!used.add(id)) {
+            throw new IllegalArgumentException(code + " " + what + " " + id + " is already declared");
+        }
+    }
+
+    /** One mod's view of the registrations; every ID is in the mod's namespace. */
+    public final class ModRegistrars
+            implements ContentRegistrar, CommandRegistrar, NetworkRegistrar, GameTestRegistrar, ClientRegistrar {
+
+        private final String modId;
+
+        private ModRegistrars(String modId) {
+            this.modId = modId;
+        }
+
+        @Override
+        public BlockHandle block(String path, BlockDefinition definition) {
+            Objects.requireNonNull(definition, "definition");
+            checkOpen("VML-CONTENT-002", "Block " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CONTENT-001");
+            requireNew(contentIds, id, "VML-CONTENT-001", "block");
+            ContentHandleImpl handle = new ContentHandleImpl(id);
+            blocks.add(new BlockDeclaration(modId, id, definition, handle::markRegistered));
+            definition.item().ifPresent(item -> items.add(new ItemDeclaration(modId, id, item, true, () -> {})));
+            return handle;
+        }
+
+        @Override
+        public ItemHandle item(String path, ItemDefinition definition) {
+            Objects.requireNonNull(definition, "definition");
+            checkOpen("VML-CONTENT-002", "Item " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CONTENT-001");
+            requireNew(contentIds, id, "VML-CONTENT-001", "item");
+            ContentHandleImpl handle = new ContentHandleImpl(id);
+            items.add(new ItemDeclaration(modId, id, definition, false, handle::markRegistered));
+            return handle;
+        }
+
+        @Override
+        public void register(LiteralCommand command) {
+            Objects.requireNonNull(command, "command");
+            checkOpen("VML-COMMAND-002", "Command /" + command.name());
+            String previous = commandOwners.putIfAbsent(command.name(), modId);
+            if (previous != null && !previous.equals(modId)) {
+                LOGGER.warn(
+                        "[VML] VML-COMMAND-001 /{} is registered by both {} and {}; the game merges their trees",
+                        command.name(),
+                        previous,
+                        modId);
+            }
+            commands.add(new CommandDeclaration(modId, command));
+        }
+
+        @Override
+        public <T> PayloadChannel<T> channel(String path, PayloadCodec<T> codec) {
+            Objects.requireNonNull(codec, "codec");
+            checkOpen("VML-NETWORK-002", "Channel " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-NETWORK-001");
+            requireNew(channelIds, id, "VML-NETWORK-001", "channel");
+            PayloadChannelImpl<T> channel = new PayloadChannelImpl<>(id, modId, codec, transport);
+            channels.add(channel);
+            return channel;
+        }
+
+        @Override
+        public void register(String name, int maxTicks, GameTest test) {
+            Objects.requireNonNull(test, "test");
+            checkOpen("VML-GAMETEST-002", "Game test " + modId + ":" + name);
+            if (maxTicks < 1) {
+                throw new IllegalArgumentException("VML-GAMETEST-001 maxTicks must be >= 1: " + maxTicks);
+            }
+            ResourceId id = idFor(modId, name, "VML-GAMETEST-001");
+            requireNew(testIds, id, "VML-GAMETEST-001", "game test");
+            gameTests.add(new GameTestDeclaration(modId, id, maxTicks, test));
+        }
+
+        @Override
+        public KeyBinding keyBinding(String path, int defaultKey) {
+            checkOpen("VML-CLIENT-002", "Key binding " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CLIENT-002");
+            requireNew(clientIds, id, "VML-CLIENT-002", "client registration");
+            KeyBindingImpl binding = new KeyBindingImpl(id);
+            keyBindings.add(new KeyBindingDeclaration(modId, id, defaultKey, binding::bind));
+            return binding;
+        }
+
+        @Override
+        public void hudLayer(String path, HudLayer layer) {
+            Objects.requireNonNull(layer, "layer");
+            checkOpen("VML-CLIENT-002", "HUD layer " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CLIENT-002");
+            requireNew(clientIds, id, "VML-CLIENT-002", "client registration");
+            hudLayers.add(new HudLayerDeclaration(modId, id, layer));
+        }
+
+        /** The client registrar, or {@code VML-CLIENT-001} on a dedicated server. */
+        public ClientRegistrar client() {
+            if (side != GameSide.CLIENT) {
+                throw new IllegalStateException("VML-CLIENT-001 mod " + modId
+                        + " asked for client registrations on a dedicated server; do this in a client entrypoint");
+            }
+            return this;
+        }
+    }
+
+    /** The transport the game layer binds; sending before that fails clearly. */
+    static final class TransportHolder implements Supplier<PayloadTransport> {
+
+        private volatile PayloadTransport transport;
+
+        void set(PayloadTransport transport) {
+            this.transport = Objects.requireNonNull(transport, "transport");
+        }
+
+        @Override
+        public PayloadTransport get() {
+            PayloadTransport current = transport;
+            if (current == null) {
+                throw new IllegalStateException("VML-NETWORK-002 the game's networking is not connected yet");
+            }
+            return current;
+        }
+    }
+}

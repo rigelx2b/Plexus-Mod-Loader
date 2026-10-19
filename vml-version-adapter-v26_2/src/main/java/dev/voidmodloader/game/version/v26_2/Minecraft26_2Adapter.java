@@ -5,13 +5,19 @@ import dev.voidmodloader.api.system.SystemLookup;
 import dev.voidmodloader.game.version.EventPublisher;
 import dev.voidmodloader.game.version.GameLaunchTarget;
 import dev.voidmodloader.game.version.GameVersionAdapter;
+import dev.voidmodloader.internal.transform.HeadHookResult;
 import dev.voidmodloader.internal.transform.InjectStaticCallAtHead;
+import dev.voidmodloader.internal.transform.InvokeHookAtHead;
+import dev.voidmodloader.internal.transform.InvokeHookBeforeReturn;
 import dev.voidmodloader.internal.transform.MethodTarget;
+import dev.voidmodloader.internal.transform.MethodTransformAction;
 import dev.voidmodloader.internal.transform.ReplaceConstantReturnWithStaticCall;
 import dev.voidmodloader.internal.transform.TransformFailurePolicy;
 import dev.voidmodloader.internal.transform.TransformRuleDefinition;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -23,6 +29,10 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
 
     static final String GAME_VERSION = "26.2";
     private static final String HOOKS = "dev/voidmodloader/game/version/v26_2/Minecraft26_2Hooks";
+    private static final String GAME_HOOKS = "dev/voidmodloader/game/layer/v26_2/GameHooks";
+    private static final String CLIENT_HOOKS = "dev/voidmodloader/game/layer/v26_2/client/ClientHooks";
+    private static final Set<GameSide> ALL_SIDES = EnumSet.allOf(GameSide.class);
+    private static final Set<GameSide> CLIENT_ONLY = EnumSet.of(GameSide.CLIENT);
 
     @Override
     public String adapterId() {
@@ -61,7 +71,147 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
     }
 
     @Override
+    public Optional<String> gameLayerClass() {
+        return Optional.of("dev.voidmodloader.game.layer.v26_2.GameLayer26_2");
+    }
+
+    @Override
     public List<TransformRuleDefinition> builtInTransformRules() {
+        List<TransformRuleDefinition> rules = new ArrayList<>(brandAndServerRules());
+        rules.addAll(nativeApiRules());
+        return List.copyOf(rules);
+    }
+
+    /**
+     * Rules that connect the Native API game layer (ADR-0010). Every target was checked with
+     * {@code javap} against the 26.2 client jar; the hook parameter lists in {@code GameHooks} and
+     * {@code ClientHooks} mirror them. All are required features, so a mismatch stops the launch.
+     */
+    private static List<TransformRuleDefinition> nativeApiRules() {
+        return List.of(
+                rule(
+                        "vml:content_registration",
+                        ALL_SIDES,
+                        "net/minecraft/core/registries/BuiltInRegistries",
+                        "freeze",
+                        "()V",
+                        new InvokeHookAtHead(GAME_HOOKS, "beforeRegistriesFreeze", HeadHookResult.CONTINUE)),
+                rule(
+                        "vml:mod_resource_packs",
+                        ALL_SIDES,
+                        "net/minecraft/server/packs/repository/BuiltInPackSource",
+                        "loadPacks",
+                        "(Ljava/util/function/Consumer;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onLoadPacks", HeadHookResult.CONTINUE)),
+                rule(
+                        "vml:commands",
+                        ALL_SIDES,
+                        "net/minecraft/commands/Commands",
+                        "<init>",
+                        "(Lnet/minecraft/commands/Commands$CommandSelection;Lnet/minecraft/commands/CommandBuildContext;)V",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onCommandsCreated")),
+                rule(
+                        "vml:payload_codecs",
+                        ALL_SIDES,
+                        "net/minecraft/network/protocol/common/custom/CustomPacketPayload",
+                        "codec",
+                        "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload$FallbackProvider;"
+                                + "Ljava/util/List;)Lnet/minecraft/network/codec/StreamCodec;",
+                        new InvokeHookAtHead(GAME_HOOKS, "onPayloadCodec", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "vml:server_payloads",
+                        ALL_SIDES,
+                        "net/minecraft/server/network/ServerGamePacketListenerImpl",
+                        "handleCustomPayload",
+                        "(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onServerPayload", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
+                        "vml:player_joined",
+                        ALL_SIDES,
+                        "net/minecraft/server/players/PlayerList",
+                        "placeNewPlayer",
+                        "(Lnet/minecraft/network/Connection;Lnet/minecraft/server/level/ServerPlayer;"
+                                + "Lnet/minecraft/server/network/CommonListenerCookie;)V",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onPlayerJoined")),
+                rule(
+                        "vml:player_leaving",
+                        ALL_SIDES,
+                        "net/minecraft/server/players/PlayerList",
+                        "remove",
+                        "(Lnet/minecraft/server/level/ServerPlayer;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onPlayerLeaving", HeadHookResult.CONTINUE)),
+                rule(
+                        "vml:block_break_capture",
+                        ALL_SIDES,
+                        "net/minecraft/world/level/block/Block",
+                        "playerWillDestroy",
+                        "(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;"
+                                + "Lnet/minecraft/world/level/block/state/BlockState;"
+                                + "Lnet/minecraft/world/entity/player/Player;)"
+                                + "Lnet/minecraft/world/level/block/state/BlockState;",
+                        new InvokeHookAtHead(GAME_HOOKS, "onPlayerWillDestroy", HeadHookResult.CONTINUE)),
+                rule(
+                        "vml:block_broken",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayerGameMode",
+                        "destroyBlock",
+                        "(Lnet/minecraft/core/BlockPos;)Z",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onDestroyBlockReturn")),
+                rule(
+                        "vml:creative_tabs",
+                        ALL_SIDES,
+                        "net/minecraft/world/item/CreativeModeTab",
+                        "buildContents",
+                        "(Lnet/minecraft/world/item/CreativeModeTab$ItemDisplayParameters;)V",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onCreativeTabBuilt")),
+                rule(
+                        "vml:client_key_bindings",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Options",
+                        "load",
+                        "()V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onOptionsLoad", HeadHookResult.CONTINUE)),
+                rule(
+                        "vml:client_tick",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Minecraft",
+                        "tick",
+                        "()V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onClientTick")),
+                rule(
+                        "vml:client_hud",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/gui/Hud",
+                        "extractRenderState",
+                        "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onHudRendered")),
+                rule(
+                        "vml:client_payloads",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/multiplayer/ClientPacketListener",
+                        "handleCustomPayload",
+                        "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onClientPayload", HeadHookResult.CANCEL_IF_TRUE)));
+    }
+
+    private static TransformRuleDefinition rule(
+            String id,
+            Set<GameSide> sides,
+            String owner,
+            String method,
+            String descriptor,
+            MethodTransformAction action) {
+        return new TransformRuleDefinition(
+                id,
+                "vml",
+                GAME_VERSION,
+                sides,
+                new MethodTarget(owner, method, descriptor),
+                action,
+                TransformFailurePolicy.ABORT_STARTUP);
+    }
+
+    private static List<TransformRuleDefinition> brandAndServerRules() {
         return List.of(
                 new TransformRuleDefinition(
                         "vml:client_brand",

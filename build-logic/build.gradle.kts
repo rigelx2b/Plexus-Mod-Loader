@@ -42,6 +42,10 @@ gradlePlugin {
             id = "vml.minecraft-dev"
             implementationClass = "dev.voidmodloader.devtools.gradle.minecraft.MinecraftDevPlugin"
         }
+        create("vmlMinecraftCompile") {
+            id = "vml.minecraft-compile"
+            implementationClass = "dev.voidmodloader.devtools.gradle.minecraft.MinecraftCompilePlugin"
+        }
         create("vmlMod") {
             id = "dev.voidmodloader.mod"
             implementationClass = "dev.voidmodloader.devtools.gradle.minecraft.VmlModPlugin"

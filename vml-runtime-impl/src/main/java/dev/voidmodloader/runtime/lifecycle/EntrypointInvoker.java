@@ -1,15 +1,21 @@
 package dev.voidmodloader.runtime.lifecycle;
 
+import dev.voidmodloader.api.client.ClientRegistrar;
+import dev.voidmodloader.api.command.CommandRegistrar;
+import dev.voidmodloader.api.content.ContentRegistrar;
+import dev.voidmodloader.api.devtools.gametest.GameTestRegistrar;
 import dev.voidmodloader.api.event.EventRegistry;
 import dev.voidmodloader.api.lifecycle.ClientModInitializer;
 import dev.voidmodloader.api.lifecycle.CommonModInitializer;
 import dev.voidmodloader.api.lifecycle.DedicatedServerModInitializer;
 import dev.voidmodloader.api.lifecycle.ModContext;
+import dev.voidmodloader.api.network.NetworkRegistrar;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.system.SystemLookup;
 import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
 import dev.voidmodloader.runtime.event.EventBus;
 import dev.voidmodloader.runtime.metadata.ModMetadata;
+import dev.voidmodloader.runtime.nativeapi.NativeRegistrations;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -26,14 +32,17 @@ public final class EntrypointInvoker {
     private final ShutdownCoordinator shutdown;
     private final SystemLookup systems;
     private final EventBus events;
+    private final NativeRegistrations registrations;
 
     public EntrypointInvoker(
             ClassLoader gameClassLoader,
             GameSide side,
             ShutdownCoordinator shutdown,
             SystemLookup systems,
-            EventBus events) {
+            EventBus events,
+            NativeRegistrations registrations) {
         this.events = events;
+        this.registrations = registrations;
         this.gameClassLoader = gameClassLoader;
         this.side = side;
         this.shutdown = shutdown;
@@ -75,7 +84,8 @@ public final class EntrypointInvoker {
                 side,
                 shutdown,
                 systems,
-                events.registryFor(mod.id().value()));
+                events.registryFor(mod.id().value()),
+                registrations.forMod(mod.id().value()));
         for (String className : classNames) {
             T entrypoint = instantiate(mod, className, contract);
             try {
@@ -130,12 +140,38 @@ public final class EntrypointInvoker {
             GameSide side,
             ShutdownCoordinator shutdown,
             SystemLookup systems,
-            EventRegistry events)
+            EventRegistry events,
+            NativeRegistrations.ModRegistrars registrars)
             implements ModContext {
 
         @Override
         public void onShutdown(String description, Runnable task) {
             shutdown.register(modId, description, task);
+        }
+
+        @Override
+        public ContentRegistrar content() {
+            return registrars;
+        }
+
+        @Override
+        public CommandRegistrar commands() {
+            return registrars;
+        }
+
+        @Override
+        public NetworkRegistrar network() {
+            return registrars;
+        }
+
+        @Override
+        public GameTestRegistrar gameTests() {
+            return registrars;
+        }
+
+        @Override
+        public ClientRegistrar client() {
+            return registrars.client();
         }
     }
 }

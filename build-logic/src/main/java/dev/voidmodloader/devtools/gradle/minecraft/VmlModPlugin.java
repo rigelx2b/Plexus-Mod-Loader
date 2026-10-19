@@ -39,6 +39,14 @@ public final class VmlModPlugin implements Plugin<Project> {
         project.getPluginManager().apply(JavaLibraryPlugin.class);
         project.getRepositories().mavenLocal();
         project.getRepositories().mavenCentral();
+        // The Fabric bridge needs Fabric Loader's API interfaces at run time; only that group comes
+        // from FabricMC's repository.
+        project.getRepositories().exclusiveContent(content -> content.forRepositories(project.getRepositories()
+                        .maven(repository -> {
+                            repository.setName("FabricMC");
+                            repository.setUrl("https://maven.fabricmc.net/");
+                        }))
+                .filter(filter -> filter.includeGroup("net.fabricmc")));
 
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
         java.getToolchain()

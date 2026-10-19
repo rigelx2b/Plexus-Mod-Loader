@@ -1,0 +1,55 @@
+package dev.voidmodloader.devtools.gradle.minecraft;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import org.gradle.api.Plugin;
+import org.gradle.api.Project;
+import org.gradle.api.file.ConfigurableFileCollection;
+import org.gradle.api.file.Directory;
+import org.gradle.api.provider.Provider;
+import org.gradle.api.tasks.TaskProvider;
+
+/**
+ * Compiles a project against the Minecraft client jar and its libraries (ADR-0010). Minecraft 26.x
+ * ships unobfuscated, so the downloaded jar is used as is; it is added as {@code compileOnly} and is
+ * therefore never packaged or published. The client jar is used because it contains the server
+ * classes too.
+ */
+public final class MinecraftCompilePlugin implements Plugin<Project> {
+
+    @Override
+    public void apply(Project project) {
+        project.getPluginManager().apply("java-library");
+        Provider<Directory> cache = project.getLayout()
+                .dir(project.provider(() -> project.getGradle()
+                        .getGradleUserHomeDir()
+                        .toPath()
+                        .resolve("caches")
+                        .resolve("vml-minecraft")
+                        .toFile()));
+        String gameVersion = MinecraftRunTasks.catalogGameVersion(project);
+        TaskProvider<PrepareMinecraftTask> prepare = project.getTasks()
+                .register("prepareMinecraftCompile", PrepareMinecraftTask.class, task -> {
+                    task.setGroup("vml minecraft");
+                    task.setDescription("Downloads and verifies the Minecraft client jar and libraries to compile against.");
+                    task.getGameVersion().set(gameVersion);
+                    task.getSide().set("client");
+                    task.getCacheDirectory().set(cache);
+                    task.getLaunchSpecFile()
+                            .set(project.getLayout()
+                                    .getBuildDirectory()
+                                    .file("vml/minecraft-compile/" + gameVersion + "-client.json"));
+                });
+        ConfigurableFileCollection minecraft = project.files(project.provider(() -> {
+            MinecraftLaunchSpec spec = MinecraftLaunchSpec.read(
+                    prepare.get().getLaunchSpecFile().get().getAsFile().toPath());
+            List<File> files = new ArrayList<>();
+            files.add(new File(spec.gameJar()));
+            spec.libraries().forEach(library -> files.add(new File(library)));
+            return files;
+        }));
+        minecraft.builtBy(prepare);
+        project.getDependencies().add("compileOnly", minecraft);
+    }
+}

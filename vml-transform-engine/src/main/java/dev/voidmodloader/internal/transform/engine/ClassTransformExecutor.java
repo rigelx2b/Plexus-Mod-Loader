@@ -135,7 +135,7 @@ public final class ClassTransformExecutor {
             if (preconditionFailure.isPresent()) {
                 throw failure(TransformProblemCode.PRECONDITION_FAILED, rule, preconditionFailure.get());
             }
-            MethodActionApplier.apply(rule.action(), method);
+            MethodActionApplier.apply(rule.action(), internalName, method);
         }
         ClassWriter writer = new ClassWriter(reader, 0);
         classNode.accept(writer);

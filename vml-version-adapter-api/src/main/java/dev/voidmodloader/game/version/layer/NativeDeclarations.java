@@ -1,0 +1,119 @@
+package dev.voidmodloader.game.version.layer;
+
+import dev.voidmodloader.api.client.HudLayer;
+import dev.voidmodloader.api.command.LiteralCommand;
+import dev.voidmodloader.api.content.block.BlockDefinition;
+import dev.voidmodloader.api.content.item.ItemDefinition;
+import dev.voidmodloader.api.devtools.gametest.GameTest;
+import dev.voidmodloader.api.resource.ResourceId;
+import dev.voidmodloader.api.stability.ApiStability;
+import dev.voidmodloader.api.stability.StabilityLevel;
+import java.util.List;
+
+/**
+ * Everything mods declared through the Native API, in mod load order. The runtime collects it while
+ * entrypoints run; the game layer reads it.
+ */
+@ApiStability(StabilityLevel.INTERNAL)
+public interface NativeDeclarations {
+
+    /** Declared blocks. */
+    List<BlockDeclaration> blocks();
+
+    /** Declared items, including block items. */
+    List<ItemDeclaration> items();
+
+    /** Registered top-level commands. */
+    List<CommandDeclaration> commands();
+
+    /** Declared network channels. */
+    List<ChannelEndpoint> channels();
+
+    /** Registered game tests. */
+    List<GameTestDeclaration> gameTests();
+
+    /** Declared key bindings (client only). */
+    List<KeyBindingDeclaration> keyBindings();
+
+    /** Declared HUD layers (client only). */
+    List<HudLayerDeclaration> hudLayers();
+
+    /** Connects channels to the game's networking; until then sending throws. */
+    void bindTransport(PayloadTransport transport);
+
+    /**
+     * Ends registration: later declarations throw {@code VML-CONTENT-002} and its relatives. Called
+     * by the game layer when the game's registries freeze.
+     */
+    void close();
+
+    /**
+     * A declared block.
+     *
+     * @param ownerModId declaring mod
+     * @param id block ID
+     * @param definition properties
+     * @param registered call after the game registered the block
+     */
+    record BlockDeclaration(String ownerModId, ResourceId id, BlockDefinition definition, Runnable registered) {}
+
+    /**
+     * A declared item.
+     *
+     * @param ownerModId declaring mod
+     * @param id item ID
+     * @param definition properties
+     * @param blockItem whether this is the item of the block with the same ID
+     * @param registered call after the game registered the item
+     */
+    record ItemDeclaration(
+            String ownerModId, ResourceId id, ItemDefinition definition, boolean blockItem, Runnable registered) {}
+
+    /**
+     * A registered command tree.
+     *
+     * @param ownerModId registering mod
+     * @param command top-level node
+     */
+    record CommandDeclaration(String ownerModId, LiteralCommand command) {}
+
+    /**
+     * A registered game test.
+     *
+     * @param ownerModId registering mod
+     * @param id test ID, {@code <mod id>:<name>}
+     * @param maxTicks timeout
+     * @param test the test
+     */
+    record GameTestDeclaration(String ownerModId, ResourceId id, int maxTicks, GameTest test) {}
+
+    /**
+     * A declared key binding.
+     *
+     * @param ownerModId declaring mod
+     * @param id binding ID
+     * @param defaultKey default GLFW key code, or -1 for unbound
+     * @param bind call with the game's key state once the binding exists
+     */
+    record KeyBindingDeclaration(
+            String ownerModId, ResourceId id, int defaultKey, java.util.function.Consumer<KeyState> bind) {}
+
+    /**
+     * A declared HUD layer.
+     *
+     * @param ownerModId declaring mod
+     * @param id layer ID
+     * @param layer the layer
+     */
+    record HudLayerDeclaration(String ownerModId, ResourceId id, HudLayer layer) {}
+
+    /** The game's state of one key binding. */
+    interface KeyState {
+
+        /** Whether the key is held. */
+        boolean isDown();
+
+        /** Consumes one queued press. */
+        boolean consumeClick();
+    }
+}

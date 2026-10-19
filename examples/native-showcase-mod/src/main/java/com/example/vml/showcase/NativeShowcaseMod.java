@@ -1,0 +1,132 @@
+package com.example.vml.showcase;
+
+import dev.voidmodloader.api.command.CommandArgumentType;
+import dev.voidmodloader.api.command.CommandNode;
+import dev.voidmodloader.api.content.CreativeTab;
+import dev.voidmodloader.api.content.block.BlockBehavior;
+import dev.voidmodloader.api.content.block.BlockDefinition;
+import dev.voidmodloader.api.content.block.BlockHandle;
+import dev.voidmodloader.api.content.block.BlockSound;
+import dev.voidmodloader.api.content.block.BlockUse;
+import dev.voidmodloader.api.content.item.FoodDefinition;
+import dev.voidmodloader.api.content.item.ItemBehavior;
+import dev.voidmodloader.api.content.item.ItemDefinition;
+import dev.voidmodloader.api.content.item.ItemHandle;
+import dev.voidmodloader.api.content.item.ItemRarity;
+import dev.voidmodloader.api.content.item.ItemUse;
+import dev.voidmodloader.api.event.block.BlockEvents;
+import dev.voidmodloader.api.event.player.PlayerEvents;
+import dev.voidmodloader.api.lifecycle.CommonModInitializer;
+import dev.voidmodloader.api.lifecycle.ModContext;
+import dev.voidmodloader.api.network.PayloadChannel;
+import dev.voidmodloader.api.network.PayloadCodec;
+import dev.voidmodloader.api.resource.ResourceId;
+import dev.voidmodloader.api.world.InteractionResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Declares the showcase content and server-side behaviour. Runs on both sides. */
+public final class NativeShowcaseMod implements CommonModInitializer {
+
+    static final String MOD_ID = "native_showcase";
+    static final ResourceId GLOW_BLOCK = ResourceId.of(MOD_ID, "glow_block");
+    static final ResourceId SPARK = ResourceId.of(MOD_ID, "spark");
+    static final ResourceId STAR_FRUIT = ResourceId.of(MOD_ID, "star_fruit");
+    static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    static BlockHandle glowBlock;
+    static ItemHandle spark;
+    static PayloadChannel<String> greetings;
+
+    @Override
+    public void onInitializeCommon(ModContext mod) {
+        glowBlock = mod.content()
+                .block(
+                        "glow_block",
+                        BlockDefinition.builder()
+                                .strength(1.5f, 6.0f)
+                                .requiresCorrectTool()
+                                .sound(BlockSound.AMETHYST)
+                                .lightLevel(12)
+                                .behavior(new GlowBlockBehavior())
+                                .item(ItemDefinition.builder()
+                                        .creativeTab(CreativeTab.BUILDING_BLOCKS)
+                                        .build())
+                                .build());
+        spark = mod.content()
+                .item(
+                        "spark",
+                        ItemDefinition.builder()
+                                .rarity(ItemRarity.UNCOMMON)
+                                .creativeTab(CreativeTab.INGREDIENTS)
+                                .behavior(new SparkBehavior())
+                                .build());
+        mod.content()
+                .item(
+                        "star_fruit",
+                        ItemDefinition.builder()
+                                .food(new FoodDefinition(4, 0.3f, true))
+                                .creativeTab(CreativeTab.FOOD_AND_DRINKS)
+                                .build());
+
+        mod.commands()
+                .register(CommandNode.literal("showcase")
+                        .then(CommandNode.literal("info").executes(context -> {
+                            context.source()
+                                    .sendMessage("Native Showcase: glow block registered=" + glowBlock.isRegistered());
+                            return 1;
+                        }))
+                        .then(CommandNode.literal("add")
+                                .then(CommandNode.argument("a", CommandArgumentType.integer())
+                                        .then(CommandNode.argument("b", CommandArgumentType.integer())
+                                                .executes(
+                                                        context -> context.getInteger("a") + context.getInteger("b")))))
+                        .then(CommandNode.literal("place")
+                                .requiresPermission(2)
+                                .then(CommandNode.argument("pos", CommandArgumentType.blockPos())
+                                        .executes(context -> {
+                                            context.source().world().setBlock(context.getBlockPos("pos"), GLOW_BLOCK);
+                                            return 1;
+                                        }))));
+
+        greetings = mod.network().channel("greetings", PayloadCodec.string());
+        greetings.onServerReceive(
+                (message, sender) -> LOGGER.info("[{}] Server received '{}' from {}", MOD_ID, message, sender.name()));
+
+        mod.events().register(PlayerEvents.JOINED, player -> {
+            LOGGER.info("[{}] Player joined: {}", MOD_ID, player.name());
+            greetings.sendToPlayer(player, "Welcome, " + player.name());
+        });
+        mod.events()
+                .register(
+                        BlockEvents.BROKEN,
+                        (world, pos, block, player) ->
+                                LOGGER.info("[{}] {} broke {} at {}", MOD_ID, player.name(), block, pos));
+
+        ShowcaseGameTests.register(mod.gameTests());
+        LOGGER.info("[{}] Declared 1 block, 3 items, 1 command, 1 channel", MOD_ID);
+    }
+
+    /** Using the glow block hands out a spark. */
+    static final class GlowBlockBehavior implements BlockBehavior {
+        @Override
+        public InteractionResult onUse(BlockUse use) {
+            if (!use.world().isClientSide()) {
+                use.player().give(SPARK, 1);
+                use.player().sendMessage("The glow block gives you a spark");
+            }
+            return InteractionResult.SUCCESS;
+        }
+    }
+
+    /** Using a spark reports where the player stands. */
+    static final class SparkBehavior implements ItemBehavior {
+        @Override
+        public InteractionResult onUse(ItemUse use) {
+            if (!use.world().isClientSide()) {
+                use.player().sendMessage("Spark at " + use.player().blockPos());
+            }
+            return InteractionResult.SUCCESS;
+        }
+    }
+}

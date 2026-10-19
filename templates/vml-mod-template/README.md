@@ -16,6 +16,7 @@ VML 저장소에서 한 번 실행합니다.
 ```powershell
 .\gradlew.bat build                  # 컴파일 + void.mod.json 검증(validateVoidModJson)
 .\gradlew.bat worldCreateSaveTest    # 게임 테스트 서버에서 이 모드를 로드하고 월드 생성·저장 (헤드리스)
+.\gradlew.bat gameTests "-PvmlTests=my_mod:*"   # 이 모드의 게임 내 테스트 실행 (헤드리스)
 .\gradlew.bat runClient              # 클라이언트 실행 (run/client)
 ```
 
@@ -26,7 +27,8 @@ IntelliJ IDEA에서는 폴더를 Gradle 프로젝트로 열고, `.run/runClient`
 | 파일 | 내용 |
 |---|---|
 | `src/main/resources/void.mod.json` | 모드 ID, 이름, 버전, 엔트리포인트, 의존성 |
-| `src/main/java/com/example/mymod/MyMod.java` | 엔트리포인트(`CommonModInitializer`) |
+| `src/main/java/com/example/mymod/MyMod.java` | 엔트리포인트(`CommonModInitializer`). 아이템 1개와 게임 테스트 1개 예시 |
+| `src/main/resources/assets/my_mod/` | 아이템 모델·이름. 데이터(레시피·전리품·태그)는 `data/my_mod/`에 둡니다 |
 | `settings.gradle.kts` | 프로젝트 이름 |
 | `build.gradle.kts` | `worldCreateSaveTest`에서 확인할 로그 줄 |
 

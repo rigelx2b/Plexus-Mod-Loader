@@ -15,6 +15,7 @@ dependencies {
     vmlDevMod(project(":examples:minimal-native-mod"))
     vmlDevMod(project(":examples:custom-system-mod"))
     vmlDevMod(project(":examples:transform-demo-mod"))
+    vmlDevMod(project(":examples:native-showcase-mod"))
     vmlDevMod(project(":test-mods:fabric-entrypoint-only"))
 }
 
@@ -22,7 +23,7 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("se
     expectedOutput.addAll(
         "[VML] Phase BOOTSTRAP",
         "[VML] Minecraft 26.2 (DEDICATED_SERVER) via adapter minecraft-26.2",
-        "[VML] Phase DISCOVERY: 4 mod file(s)",
+        "[VML] Phase DISCOVERY: 5 mod file(s)",
         "[VML] Fabric mod fabric_hello 1.0.0 (fabric-entrypoint-only-0.1.0-alpha.1.jar): EXPERIMENTAL - loaded through the Fabric bridge",
         "[fabric_hello] Fabric main entrypoint ran (loaded by vml-game)",
         "[VML] Loaded mod custom_system_mod 0.1.0",
@@ -30,7 +31,9 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("se
         "[VML] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s)",
         "[VML] System vml:game_brand: com.example.vml.brand.ExampleBrandProvider from custom_system_mod",
         "[VML] Startup report:",
-        "[VML] Transformation plan: 4 rule(s) accepted, 0 rejected (1 from mods)",
+        "[VML] Transformation plan: 14 rule(s) accepted, 0 rejected (1 from mods)",
+        "[VML] Native declarations: 1 block(s), 3 item(s), 1 command(s), 1 channel(s), 9 game test(s)",
+        "[VML] Game layer dev.voidmodloader.game.layer.v26_2.GameLayer26_2 started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[VML] Phase GAME_LAUNCH: net.minecraft.server.Main",
         "You need to agree to the EULA in order to run the server",
@@ -69,6 +72,13 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
         "[fabric_hello] Fabric client entrypoint ran",
         "[minimal_native_mod] Server started (dedicated=false",
         "VmlDev joined the game",
+        "[VML] Added 1 mod key binding(s) to the controls",
+        "[VML] Registered 1 block(s) and 3 item(s) from mods",
+        "[native_showcase] Player joined: VmlDev",
+        "[native_showcase] Client received greeting: Welcome, VmlDev",
+        "[native_showcase] Server received 'thanks' from VmlDev",
+        "[VML] Drawing 1 mod HUD layer(s)",
+        "[native_showcase] HUD layer drew on a",
     )
 }
 
@@ -108,6 +118,19 @@ val matrix = listOf(
         )
     },
 )
+
+// Native API: the showcase mod's own in-game tests, run on Mojang's game test server.
+val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":examples:native-showcase-mod")) {
+    gameArgumentOverrides.set(listOf("--universe", "universe", "--tests", "native_showcase:*"))
+    expectedOutput.set(
+        listOf(
+            "[VML] Native declarations: 1 block(s), 3 item(s), 1 command(s), 1 channel(s), 9 game test(s)",
+            "[VML] Registered 1 block(s) and 3 item(s) from mods",
+            "[VML] Transformed net/minecraft/commands/Commands with [vml:commands]",
+            "All 9 required tests passed",
+        ),
+    )
+}
 
 tasks.register("compatibilityMatrix") {
     group = "verification"

@@ -2,7 +2,6 @@ package dev.voidmodloader.internal.transform;
 
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
-import java.util.regex.Pattern;
 
 /**
  * Calls a static hook at the start of a method, before its original body runs, so VML can observe
@@ -23,15 +22,8 @@ import java.util.regex.Pattern;
 public record InjectStaticCallAtHead(String hookOwnerInternalName, String hookMethodName)
         implements MethodTransformAction {
 
-    private static final Pattern INTERNAL_NAME = Pattern.compile("[^./;\\[]+(/[^./;\\[]+)*");
-
     public InjectStaticCallAtHead {
-        if (!INTERNAL_NAME.matcher(hookOwnerInternalName).matches()) {
-            throw new IllegalArgumentException("Hook owner must be a JVM internal name: " + hookOwnerInternalName);
-        }
-        if (hookMethodName.isEmpty() || hookMethodName.contains(".") || hookMethodName.contains("/")) {
-            throw new IllegalArgumentException("Invalid hook method name: " + hookMethodName);
-        }
+        HookReference.validate(hookOwnerInternalName, hookMethodName);
     }
 
     @Override

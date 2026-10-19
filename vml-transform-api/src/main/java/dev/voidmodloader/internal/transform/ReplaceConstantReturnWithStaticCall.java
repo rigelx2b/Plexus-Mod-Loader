@@ -3,7 +3,6 @@ package dev.voidmodloader.internal.transform;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /**
  * Replaces a method that returns a constant with a call to a static hook that computes the value,
@@ -24,16 +23,9 @@ import java.util.regex.Pattern;
 public record ReplaceConstantReturnWithStaticCall(
         String expectedConstant, String hookOwnerInternalName, String hookMethodName) implements MethodTransformAction {
 
-    private static final Pattern INTERNAL_NAME = Pattern.compile("[^./;\\[]+(/[^./;\\[]+)*");
-
     public ReplaceConstantReturnWithStaticCall {
         Objects.requireNonNull(expectedConstant, "expectedConstant");
-        if (!INTERNAL_NAME.matcher(hookOwnerInternalName).matches()) {
-            throw new IllegalArgumentException("Hook owner must be a JVM internal name: " + hookOwnerInternalName);
-        }
-        if (hookMethodName.isEmpty() || hookMethodName.contains(".") || hookMethodName.contains("/")) {
-            throw new IllegalArgumentException("Invalid hook method name: " + hookMethodName);
-        }
+        HookReference.validate(hookOwnerInternalName, hookMethodName);
     }
 
     @Override

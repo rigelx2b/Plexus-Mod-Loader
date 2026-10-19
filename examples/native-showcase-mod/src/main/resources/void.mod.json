@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "native_showcase",
+  "version": "0.1.0",
+  "name": "Native Showcase",
+  "environment": "both",
+  "minecraft": [
+    "26.2"
+  ],
+  "entrypoints": {
+    "common": [
+      "com.example.vml.showcase.NativeShowcaseMod"
+    ],
+    "client": [
+      "com.example.vml.showcase.NativeShowcaseClient"
+    ]
+  },
+  "depends": {
+    "vml": ">=0.1.0-alpha <0.2.0"
+  },
+  "conflicts": []
+}

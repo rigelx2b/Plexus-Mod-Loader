@@ -1,0 +1,30 @@
+package dev.voidmodloader.api.client;
+
+import dev.voidmodloader.api.stability.ApiStability;
+import dev.voidmodloader.api.stability.StabilityLevel;
+
+/**
+ * Client-only registrations. Obtain it in client entrypoints; on a dedicated server
+ * {@code ModContext.client()} throws.
+ */
+@ApiStability(StabilityLevel.PREVIEW)
+public interface ClientRegistrar {
+
+    /**
+     * Declares a key binding that players can rebind in Controls. Its name is translated from
+     * {@code key.<mod id>.<path>}; it is listed under the category {@code key.category.<mod id>}.
+     *
+     * @param path binding name inside the mod's namespace
+     * @param defaultKey default key, one of {@link KeyCodes}
+     * @throws IllegalStateException after registration closed ({@code VML-CLIENT-002})
+     */
+    KeyBinding keyBinding(String path, int defaultKey);
+
+    /**
+     * Adds a layer drawn over the game's HUD every frame, after the game's own layers, in
+     * registration order.
+     *
+     * @throws IllegalStateException after registration closed ({@code VML-CLIENT-002})
+     */
+    void hudLayer(String path, HudLayer layer);
+}

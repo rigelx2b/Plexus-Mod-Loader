@@ -1,5 +1,25 @@
 # Changelog
 
+## 미발행 — Native API 1단계 (2026-10-19)
+
+- Native API(`vml-game-api`, 모두 `PREVIEW`)
+  - 블록·아이템·음식·창작 탭
+  - 월드·엔티티·플레이어 뷰
+  - 플레이어·블록·클라이언트 이벤트
+  - 명령어, 네트워크 페이로드 채널, 키 바인딩, HUD 레이어
+  - 게임 내 테스트
+- 모드 jar의 `assets/`·`data/`를 필수 리소스·데이터 팩으로 자동 추가
+- 게임 계층 `vml-game-v26_2`: Minecraft 26.2 jar에 컴파일되고 게임 클래스로더가 로드(ADR-0010)
+- 변환 동작 추가
+  - `InvokeHookAtHead`(인수 전달, 취소·조기 반환)
+  - `InvokeHookBeforeReturn`(인수·반환값 전달, 매개변수 재할당 시 거부)
+- Gradle
+  - `vml.minecraft-compile` 플러그인 추가
+  - 모드 프로젝트용 `gameTests` 작업 추가
+  - 모드 플러그인에 FabricMC 저장소를 추가해, 템플릿에서 `vmlRuntime`을 해석하지 못하던 문제 수정
+- 예제 `native-showcase-mod`, 템플릿에 아이템·게임 테스트 예시
+
+
 ## 0.1.0-alpha.1 — 2026-10-19 (개발자 미리보기)
 
 Minecraft 26.2 / Java 25 대상 첫 미리보기입니다. 모든 공개 API는 `PREVIEW`입니다.

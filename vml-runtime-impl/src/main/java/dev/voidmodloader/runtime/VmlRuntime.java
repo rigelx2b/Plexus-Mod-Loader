@@ -6,6 +6,9 @@ import dev.voidmodloader.compat.bridge.BridgeAssessment;
 import dev.voidmodloader.compat.bridge.BridgedEntrypoint;
 import dev.voidmodloader.compat.bridge.CompatibilityFinding;
 import dev.voidmodloader.game.version.GameVersionAdapter;
+import dev.voidmodloader.game.version.layer.GameLayer;
+import dev.voidmodloader.game.version.layer.GameLayerContext;
+import dev.voidmodloader.game.version.layer.ModResourcePack;
 import dev.voidmodloader.internal.transform.TransformProblem;
 import dev.voidmodloader.internal.transform.TransformRuleDefinition;
 import dev.voidmodloader.internal.transform.engine.ClassTransformExecutor;
@@ -31,6 +34,7 @@ import dev.voidmodloader.runtime.metadata.MetadataProblem;
 import dev.voidmodloader.runtime.metadata.ModMetadata;
 import dev.voidmodloader.runtime.metadata.ModMetadataReader;
 import dev.voidmodloader.runtime.metadata.version.SemanticVersion;
+import dev.voidmodloader.runtime.nativeapi.NativeRegistrations;
 import dev.voidmodloader.runtime.system.BuiltInSystems;
 import dev.voidmodloader.runtime.system.SystemDefinition;
 import dev.voidmodloader.runtime.system.SystemRegistry;
@@ -247,6 +251,8 @@ public final class VmlRuntime {
 
         List<Path> gameJars = new ArrayList<>();
         gameJars.add(configuration.gameJar());
+        Optional<Path> gameLayerJar = adapter.gameLayerClass().map(VmlRuntime::locateGameLayerJar);
+        gameLayerJar.ifPresent(gameJars::add);
         resolution.loadOrder().forEach(mod -> gameJars.add(modJars.get(mod.id().value())));
         bridgedMods.forEach(mod -> gameJars.add(mod.jar()));
         GameClassLoader gameClassLoader = new GameClassLoader(gameJars, VmlRuntime.class.getClassLoader(), executor);
@@ -297,9 +303,26 @@ public final class VmlRuntime {
                 "write transformation report",
                 () -> new TransformationReport(gameVersion, executor.report())
                         .writeTo(configuration.reportDirectory()));
-        new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems, events)
+        NativeRegistrations registrations = new NativeRegistrations(configuration.side());
+        new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems, events, registrations)
                 .invokeAll(resolution.loadOrder());
         invokeBridgedEntrypoints(bridgedMods, gameClassLoader);
+        LOGGER.info("[VML] Native declarations: {}", registrations.summary());
+        if (adapter.gameLayerClass().isPresent()) {
+            List<ModResourcePack> packs = resolution.loadOrder().stream()
+                    .map(mod -> new ModResourcePack(
+                            mod.id().value(),
+                            mod.name(),
+                            mod.version().toString(),
+                            modJars.get(mod.id().value())))
+                    .toList();
+            startGameLayer(
+                    adapter.gameLayerClass().get(),
+                    gameClassLoader,
+                    new GameLayerContext(configuration.side(), configuration.target(), events, packs, registrations));
+        } else {
+            registrations.close();
+        }
 
         // GAME_LAUNCH
         String mainClassName = adapter.mainClass(configuration.target());
@@ -375,6 +398,48 @@ public final class VmlRuntime {
                     }
                 }
             }
+        }
+    }
+
+    /** The jar that holds {@code className}, found on VML's own class path (ADR-0010). */
+    private static Path locateGameLayerJar(String className) {
+        if (!className.startsWith(GameClassLoader.GAME_LAYER_PREFIX)) {
+            throw new VmlLaunchException(
+                    RuntimePhase.BOOTSTRAP.name(),
+                    List.of("VML-BOOTSTRAP-004 game layer " + className + " must be in package "
+                            + GameClassLoader.GAME_LAYER_PREFIX + "*"));
+        }
+        String resource = className.replace('.', '/') + ".class";
+        java.net.URL url = VmlRuntime.class.getClassLoader().getResource(resource);
+        if (url == null) {
+            throw new VmlLaunchException(
+                    RuntimePhase.BOOTSTRAP.name(),
+                    List.of("VML-BOOTSTRAP-004 game layer " + className + " is not on VML's class path"));
+        }
+        try {
+            if (url.openConnection() instanceof java.net.JarURLConnection connection) {
+                return Path.of(connection.getJarFileURL().toURI());
+            }
+        } catch (IOException | java.net.URISyntaxException e) {
+            throw new VmlLaunchException(
+                    RuntimePhase.BOOTSTRAP.name(), "VML-BOOTSTRAP-004 cannot locate the game layer jar: " + e, e);
+        }
+        throw new VmlLaunchException(
+                RuntimePhase.BOOTSTRAP.name(),
+                List.of("VML-BOOTSTRAP-004 game layer " + className + " must be packaged in a jar, found " + url));
+    }
+
+    private static void startGameLayer(String className, ClassLoader gameClassLoader, GameLayerContext context) {
+        try {
+            Class<?> type = Class.forName(className, true, gameClassLoader);
+            GameLayer layer = (GameLayer) type.getConstructor().newInstance();
+            layer.start(context);
+            LOGGER.info("[VML] Game layer {} started", className);
+        } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
+            throw new VmlLaunchException(
+                    RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                    "VML-BOOTSTRAP-005 game layer " + className + " failed to start: " + e,
+                    e);
         }
     }
 

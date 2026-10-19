@@ -1,0 +1,178 @@
+package dev.voidmodloader.game.layer.v26_2.content;
+
+import dev.voidmodloader.api.content.CreativeTab;
+import dev.voidmodloader.api.content.block.BlockDefinition;
+import dev.voidmodloader.api.content.item.ItemDefinition;
+import dev.voidmodloader.api.resource.ResourceId;
+import dev.voidmodloader.game.layer.v26_2.Views;
+import dev.voidmodloader.game.version.layer.NativeDeclarations;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.BlockDeclaration;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.ItemDeclaration;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Creates declared blocks and items in the game's registries, and lists items in creative tabs. */
+public final class ContentInstaller {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("VML");
+    private static final Map<CreativeTab, List<Item>> TAB_CONTENTS = new EnumMap<>(CreativeTab.class);
+    private static final AtomicBoolean TAB_WARNING = new AtomicBoolean();
+
+    private ContentInstaller() {}
+
+    /** Registers everything declared; called just before the game freezes its registries. */
+    public static void install(NativeDeclarations declarations) {
+        Map<ResourceId, Block> blocks = new HashMap<>();
+        for (BlockDeclaration declaration : declarations.blocks()) {
+            ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, Views.id(declaration.id()));
+            Block block = new VmlBlock(
+                    properties(declaration.definition()).setId(key),
+                    declaration.definition().behavior());
+            Registry.register(BuiltInRegistries.BLOCK, key, block);
+            blocks.put(declaration.id(), block);
+            declaration.registered().run();
+        }
+        for (ItemDeclaration declaration : declarations.items()) {
+            ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Views.id(declaration.id()));
+            Item.Properties properties = properties(declaration.definition()).setId(key);
+            Item item;
+            if (declaration.blockItem()) {
+                Block block = blocks.get(declaration.id());
+                BlockItem blockItem = new BlockItem(block, properties.useBlockDescriptionPrefix());
+                blockItem.registerBlocks(Item.BY_BLOCK, blockItem);
+                item = blockItem;
+            } else {
+                item = new VmlItem(properties, declaration.definition().behavior());
+            }
+            Registry.register(BuiltInRegistries.ITEM, key, item);
+            declaration
+                    .definition()
+                    .creativeTab()
+                    .ifPresent(tab -> TAB_CONTENTS
+                            .computeIfAbsent(tab, ignored -> new ArrayList<>())
+                            .add(item));
+            declaration.registered().run();
+        }
+        if (!blocks.isEmpty() || !declarations.items().isEmpty()) {
+            LOGGER.info(
+                    "[VML] Registered {} block(s) and {} item(s) from mods",
+                    blocks.size(),
+                    declarations.items().size());
+        }
+    }
+
+    /** Appends mod items to a creative tab after the game built its contents. */
+    public static void appendToCreativeTab(CreativeModeTab tab) {
+        Identifier tabId = BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab);
+        if (tabId == null || !tabId.getNamespace().equals("minecraft")) {
+            return;
+        }
+        CreativeTab vmlTab;
+        try {
+            vmlTab = CreativeTab.valueOf(tabId.getPath().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException notMapped) {
+            return;
+        }
+        List<Item> items = TAB_CONTENTS.getOrDefault(vmlTab, List.of());
+        if (items.isEmpty()) {
+            return;
+        }
+        try {
+            add(tab.getDisplayItems(), items);
+            add(tab.getSearchTabDisplayItems(), items);
+        } catch (UnsupportedOperationException e) {
+            if (TAB_WARNING.compareAndSet(false, true)) {
+                LOGGER.warn("[VML] VML-CONTENT-003 creative tab contents are read-only in this version; "
+                        + "mod items are not listed");
+            }
+        }
+    }
+
+    private static void add(Collection<ItemStack> stacks, List<Item> items) {
+        for (Item item : items) {
+            stacks.add(new ItemStack(item));
+        }
+    }
+
+    private static BlockBehaviour.Properties properties(BlockDefinition definition) {
+        BlockBehaviour.Properties properties = BlockBehaviour.Properties.of()
+                .strength(definition.hardness(), definition.explosionResistance())
+                .sound(sound(definition.sound()))
+                .friction(definition.friction());
+        if (definition.requiresCorrectTool()) {
+            properties.requiresCorrectToolForDrops();
+        }
+        if (definition.lightLevel() > 0) {
+            int light = definition.lightLevel();
+            properties.lightLevel(state -> light);
+        }
+        if (!definition.collision()) {
+            properties.noCollision();
+        }
+        if (!definition.occludes()) {
+            properties.noOcclusion();
+        }
+        return properties;
+    }
+
+    private static Item.Properties properties(ItemDefinition definition) {
+        Item.Properties properties = new Item.Properties();
+        if (definition.durability() > 0) {
+            properties.durability(definition.durability());
+        } else {
+            properties.stacksTo(definition.maxStackSize());
+        }
+        if (definition.fireResistant()) {
+            properties.fireResistant();
+        }
+        properties.rarity(
+                switch (definition.rarity()) {
+                    case COMMON -> Rarity.COMMON;
+                    case UNCOMMON -> Rarity.UNCOMMON;
+                    case RARE -> Rarity.RARE;
+                    case EPIC -> Rarity.EPIC;
+                });
+        definition
+                .food()
+                .ifPresent(food ->
+                        properties.food(new FoodProperties(food.nutrition(), food.saturation(), food.alwaysEdible())));
+        return properties;
+    }
+
+    private static SoundType sound(dev.voidmodloader.api.content.block.BlockSound sound) {
+        return switch (sound) {
+            case STONE -> SoundType.STONE;
+            case WOOD -> SoundType.WOOD;
+            case GRAVEL -> SoundType.GRAVEL;
+            case GRASS -> SoundType.GRASS;
+            case METAL -> SoundType.METAL;
+            case GLASS -> SoundType.GLASS;
+            case WOOL -> SoundType.WOOL;
+            case SAND -> SoundType.SAND;
+            case COPPER -> SoundType.COPPER;
+            case AMETHYST -> SoundType.AMETHYST;
+        };
+    }
+}

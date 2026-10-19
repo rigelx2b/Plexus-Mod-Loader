@@ -2,7 +2,7 @@
 
 Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
 
-## 현재 상태 — 0.1.0-alpha.1 개발자 미리보기 (Phase 0–7 1단계)
+## 현재 상태 — 0.1.0-alpha.1 개발자 미리보기 (Phase 0–7 1단계 + Native API 1단계)
 
 | 항목 | 상태 |
 |---|---|
@@ -15,7 +15,10 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 클래스 변환 | ✅ 사전 계획·descriptor/바이트코드 사전조건 검증·충돌 거부·전후 해시 보고, 모드 선언 변환(`transforms`), 무효화·손상 감지가 되는 변환 캐시 ([ADR-0007](docs/adr/0007-transform-cache-and-mod-transforms.md)) |
 | 시스템 교체 | ✅ `vml:game_brand`를 모드가 교체하고, 충돌을 시작 전에 진단합니다 ([ADR-0006](docs/adr/0006-system-replacement.md)) |
 | 진단 보고서 | ✅ `.vml/startup-report.json`(모드, 차단 파일, 활성 시스템, 변환 계획), `.vml/transformation-report.json`(실제 변환, 전후 해시, 캐시 여부) |
-| 이벤트 API | ✅ 서버 생명주기(STARTED/TICK/STOPPING)를 실제 26.2에서 발생 |
+| 이벤트 API | ✅ 서버 생명주기(STARTED/TICK/STOPPING), 플레이어 접속·퇴장, 블록 파괴, 클라이언트 틱 |
+| Native 콘텐츠 API | ✅ 블록·아이템·음식·창작 탭 등록, 모드 jar의 `assets/`·`data/`를 리소스·데이터 팩으로 자동 추가(레시피·전리품·태그·모델·번역) ([NATIVE_API.md](docs/NATIVE_API.md)) |
+| 월드·명령어·네트워크·클라이언트 API | ✅ 월드·플레이어 뷰, Brigadier 기반 명령어, 페이로드 채널, 키 바인딩, HUD 레이어 ([ADR-0010](docs/adr/0010-native-api-game-layer.md)) |
+| 게임 내 테스트 | ✅ 모드가 등록한 테스트를 Mojang 게임 테스트 서버에서 실행(`gameTests`, `nativeApiGameTests` 9개 통과) |
 | 모드 개발 SDK | ✅ `dev.voidmodloader.mod` Gradle 플러그인 + [`templates/vml-mod-template`](templates/vml-mod-template) |
 | Fabric 모드 | 🧪 엔트리포인트만 쓰는 모드는 `Experimental`로 실행. Mixin·Fabric API 등은 기능별 진단 후 차단 ([ADR-0009](docs/adr/0009-loader-bridges.md)) |
 | 혼합 실행 행렬 | ✅ Native·Fabric·NeoForge 조합 5종과 변환 충돌 회귀를 `compatibilityMatrix`로 자동 검증 ([PHASE_06](docs/sprints/PHASE_06.md)) |
@@ -62,7 +65,9 @@ IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_
 | `vml-transform-api` | 변환 규칙 선언(대상·동작·실패 정책·오류 코드) |
 | `vml-transform-engine` | ASM 기반 변환 계획기·실행기 |
 | `vml-version-adapter-api` | Minecraft 버전 어댑터 계약 |
-| `vml-version-adapter-v26_2` | Minecraft 26.2 어댑터 |
+| `vml-game-api` | 공개 API: 콘텐츠, 월드·엔티티 뷰, 명령어, 네트워크, 클라이언트, 게임 테스트 |
+| `vml-version-adapter-v26_2` | Minecraft 26.2 어댑터(변환 규칙) |
+| `vml-game-v26_2` | Minecraft 26.2 게임 계층: Native API를 게임 클래스로 구현 |
 | `vml-runtime-impl` | 로딩 파이프라인, 게임 클래스로더, 엔트리포인트 호출 |
 | `vml-bridge-api` | 로더 브리지 SPI, 호환성 상태·발견 항목 |
 | `vml-bridge-fabric` | Fabric 메타데이터 분석, 엔트리포인트 실행 |
@@ -71,6 +76,7 @@ IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_
 | `examples/minimal-native-mod` | 가장 작은 VML Native 모드 |
 | `examples/custom-system-mod` | `vml:game_brand` 시스템을 교체하는 예제 |
 | `examples/transform-demo-mod` | `void.mod.json`만으로 Minecraft 메서드를 변환하는 예제 |
+| `examples/native-showcase-mod` | Native API 전 영역 예제와 게임 내 테스트 9개 |
 | `build-logic` | Gradle 규약 플러그인, Minecraft 개발 환경, 모드 개발 플러그인(`dev.voidmodloader.mod`, `vml-gradle-plugin`으로 발행) |
 | `templates/vml-mod-template` | 새 VML 모드 프로젝트 템플릿 |
 | `docs/` | 설계서, ADR, 아키텍처, 호환성, API 카탈로그 |

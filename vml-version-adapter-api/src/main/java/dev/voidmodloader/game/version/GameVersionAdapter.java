@@ -35,4 +35,14 @@ public interface GameVersionAdapter {
 
     /** Gives the adapter's game hooks a way to fire events. Called once, before any game code runs. */
     default void bindEvents(EventPublisher events) {}
+
+    /**
+     * Fully qualified name of this version's {@link dev.voidmodloader.game.version.layer.GameLayer}
+     * entry class, or empty when the adapter has no game layer. The class must be in a jar on VML's
+     * class path under {@code dev.voidmodloader.game.layer.}; VML adds that jar to the game class
+     * loader so the layer can use game classes directly (ADR-0010).
+     */
+    default java.util.Optional<String> gameLayerClass() {
+        return java.util.Optional.empty();
+    }
 }

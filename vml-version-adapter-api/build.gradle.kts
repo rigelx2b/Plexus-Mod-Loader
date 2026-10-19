@@ -9,4 +9,5 @@ dependencies {
     api(project(":vml-transform-api"))
     api(project(":vml-system-api"))
     api(project(":vml-event-api"))
+    api(project(":vml-game-api"))
 }

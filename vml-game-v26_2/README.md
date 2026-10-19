@@ -1,0 +1,33 @@
+# vml-game-v26_2
+
+## 이 모듈이 하는 일
+Minecraft 26.2의 게임 계층입니다([ADR-0010](../docs/adr/0010-native-api-game-layer.md)). Native API 선언을 실제 게임 객체로 만들고, 변환 규칙이 호출하는 훅을 제공합니다.
+
+## 무엇을 소유하는가
+- `GameLayer26_2`(진입점), `LayerState`
+- `GameHooks`(공통 훅), `client.ClientHooks`(클라이언트 전용 훅)
+- `content`(`VmlBlock`, `VmlItem`, `ContentInstaller`), `commands`, `Networking`, `ModPacks`, `GeneratedDataPack`, `gametest`
+- `Views`: 게임 객체를 API 뷰로 바꿉니다.
+
+## 무엇을 하지 않는가
+- 변환 규칙을 선언하지 않습니다. 규칙은 `vml-version-adapter-v26_2`의 `Minecraft26_2Adapter`에 있습니다.
+- 선언을 검증하지 않습니다. 검증은 `vml-runtime-impl`이 합니다.
+
+## 의존성
+- `vml-version-adapter-api`(그리고 그것이 노출하는 공개 API)
+- slf4j
+- Minecraft 26.2 클라이언트 jar와 라이브러리. `compileOnly`로만, `vml.minecraft-compile` 플러그인이 붙입니다.
+
+## 로딩
+- 이 jar는 VML 클래스 경로에 있지만, 클래스는 **게임 클래스로더**가 정의합니다(`GameClassLoader.GAME_LAYER_PREFIX`).
+- 부모 로더의 코드는 이 패키지의 클래스를 직접 참조하면 안 됩니다.
+- `client` 하위 패키지는 클라이언트 측 규칙에서만 호출되므로, 전용 서버에서는 로드되지 않습니다.
+
+## 빌드·테스트
+```powershell
+.\gradlew.bat :vml-game-v26_2:check
+.\gradlew.bat :vml-bootstrap:nativeApiGameTests :vml-bootstrap:clientWorldReloadTest
+```
+
+## 알려진 제한
+ADR-0010의 "실험에서 확인한 제약"을 보세요.

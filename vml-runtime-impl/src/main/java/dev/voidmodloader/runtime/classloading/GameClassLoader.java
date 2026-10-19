@@ -22,7 +22,9 @@ import java.util.jar.JarFile;
  * <p>Delegation: classes found in this loader's jars are defined here (child-first) so they can be
  * transformed. VML's own packages and Java platform packages always come from the parent, so mods
  * and VML share one copy of the VML API. Libraries (LWJGL, log4j, gson, …) are not in this loader's
- * jars and therefore also come from the parent; they are never transformed.
+ * jars and therefore also come from the parent; they are never transformed. The one exception to
+ * the parent-only VML packages is the version game layer ({@value #GAME_LAYER_PREFIX}): its jar is
+ * one of this loader's jars so it can link against game classes (ADR-0010).
  */
 public final class GameClassLoader extends URLClassLoader {
 
@@ -41,6 +43,9 @@ public final class GameClassLoader extends URLClassLoader {
             "dev.voidmodloader.game.",
             "dev.voidmodloader.internal.",
             "dev.voidmodloader.runtime.");
+
+    /** Package prefix of version game layers, which this loader defines itself. */
+    public static final String GAME_LAYER_PREFIX = "dev.voidmodloader.game.layer.";
 
     private final ClassTransformExecutor transformer;
     private final List<OwnedJar> jars;
@@ -145,6 +150,9 @@ public final class GameClassLoader extends URLClassLoader {
     }
 
     private static boolean isParentOnly(String className) {
+        if (className.startsWith(GAME_LAYER_PREFIX)) {
+            return false;
+        }
         for (String prefix : PARENT_ONLY_PREFIXES) {
             if (className.startsWith(prefix)) {
                 return true;

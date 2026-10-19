@@ -1,5 +1,6 @@
 package dev.voidmodloader.devtools.gradle.minecraft;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.VersionCatalogsExtension;
@@ -104,6 +105,21 @@ final class MinecraftRunTasks {
                     task.getExpectedOutput().add("All 1 required tests passed");
                     task.getExpectedFiles().add("universe/" + GAME_TEST_WORLD + "/level.dat");
                 });
+        project.getTasks().register("gameTests", VerifiedGameRunTask.class, task -> {
+            task.setGroup("verification");
+            task.setDescription("Runs the mods' in-game tests (GameTestRegistrar) on Mojang's game test server through "
+                    + "VML; -PvmlTests=<selector> picks tests, for example my_mod:*.");
+            configure(task, prepareServer, vmlRuntime, devMods, toolchains, java, transformCache);
+            task.getLaunchTarget().set("game_test_server");
+            List<String> arguments = new ArrayList<>(List.of("--universe", "universe"));
+            Object selector = project.findProperty("vmlTests");
+            if (selector != null) {
+                arguments.addAll(List.of("--tests", selector.toString()));
+            }
+            task.getGameArgumentOverrides().set(arguments);
+            task.getRunDirectory().set(project.getLayout().getBuildDirectory().dir("vml/game-tests"));
+            task.getExpectedOutput().add("required tests passed");
+        });
         project.getTasks().register("startupBenchmark", StartupBenchmarkTask.class, task -> {
             task.setGroup("verification");
             task.setDescription("Measures game test server startup-to-exit time, vanilla versus VML (design doc §14.4).");

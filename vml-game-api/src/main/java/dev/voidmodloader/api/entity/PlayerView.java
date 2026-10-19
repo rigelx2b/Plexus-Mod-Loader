@@ -1,0 +1,27 @@
+package dev.voidmodloader.api.entity;
+
+import dev.voidmodloader.api.resource.ResourceId;
+import dev.voidmodloader.api.stability.ApiStability;
+import dev.voidmodloader.api.stability.StabilityLevel;
+
+/** A player. Same thread and lifetime rules as {@link dev.voidmodloader.api.world.WorldView}. */
+@ApiStability(StabilityLevel.PREVIEW)
+public interface PlayerView extends EntityView {
+
+    /** Shows {@code text} in the player's chat. On the client this is only shown locally. */
+    void sendMessage(String text);
+
+    /**
+     * Gives the player {@code count} of {@code item}; what does not fit is dropped at their feet.
+     *
+     * @throws IllegalArgumentException when {@code item} is not a registered item or {@code count < 1}
+     * @throws IllegalStateException on the client side
+     */
+    void give(ResourceId item, int count);
+
+    /** How many of {@code item} the player carries in their inventory. */
+    int countItem(ResourceId item);
+
+    /** The item in the main hand, {@code minecraft:air} when empty. */
+    ResourceId mainHandItem();
+}
