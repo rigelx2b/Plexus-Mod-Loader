@@ -449,6 +449,26 @@ final class ShowcaseGameTests {
             test.assertTrue(player.hasAdvancement(advancement), "completed again");
             test.succeed();
         });
+        tests.register("code_biome_is_registered", test -> {
+            int filled = test.runCommand("fillbiome ~ ~1 ~ ~ ~1 ~ native_showcase:glow_meadow");
+            test.assertTrue(filled > 0, "/fillbiome with the code biome returned " + filled);
+            ResourceId biome = test.world().biomeAt(test.absolute(ABOVE_ORIGIN));
+            test.assertTrue(biome.equals(WorldContent.GLOW_MEADOW), "the biome reads back as " + biome);
+            test.succeed();
+        });
+        tests.register("chunk_forcing_and_events", test -> {
+            BlockPos origin = test.absolute(ABOVE_ORIGIN);
+            int chunkX = Math.floorDiv(origin.x(), 16) + 40;
+            int chunkZ = Math.floorDiv(origin.z(), 16) + 40;
+            WorldView world = test.world();
+            test.assertTrue(!world.isChunkLoaded(chunkX, chunkZ), "the far chunk starts unloaded");
+            WorldContent.WATCHED_CHUNK.set(WorldContent.pack(chunkX, chunkZ));
+            test.assertTrue(world.setChunkForced(chunkX, chunkZ, true), "forcing changed the chunk");
+            test.assertTrue(world.isChunkLoaded(chunkX, chunkZ), "the forced chunk is loaded");
+            test.assertTrue(WorldContent.WATCHED_CHUNK.get() == WorldContent.NOT_WATCHING, "CHUNK_LOADED fired for it");
+            test.assertTrue(world.setChunkForced(chunkX, chunkZ, false), "released");
+            test.succeed();
+        });
         tests.register("delayed_assertion", 20, test -> {
             test.setBlock(ABOVE_ORIGIN, NativeShowcaseMod.GLOW_BLOCK);
             test.runAfter(5, () -> {

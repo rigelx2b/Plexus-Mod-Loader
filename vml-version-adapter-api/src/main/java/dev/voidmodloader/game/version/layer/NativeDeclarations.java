@@ -44,6 +44,12 @@ public interface NativeDeclarations {
     /** Declared advancement criterion triggers. */
     List<AdvancementTriggerDeclaration> advancementTriggers();
 
+    /** Terrain generators written in code. */
+    List<ChunkGeneratorDeclaration> chunkGenerators();
+
+    /** Biomes defined in code. */
+    List<BiomeDeclaration> biomes();
+
     /** Features to attach to biomes. */
     List<FeatureDeclaration> features();
 
@@ -146,6 +152,26 @@ public interface NativeDeclarations {
             String ownerModId,
             ResourceId id,
             java.util.function.Consumer<java.util.function.Consumer<dev.voidmodloader.api.entity.PlayerView>> bind) {}
+
+    /**
+     * A terrain generator written in code.
+     *
+     * @param ownerModId declaring mod
+     * @param id generator type ID
+     * @param generator the terrain
+     */
+    record ChunkGeneratorDeclaration(
+            String ownerModId, ResourceId id, dev.voidmodloader.api.worldgen.TerrainGenerator generator) {}
+
+    /**
+     * A biome defined in code.
+     *
+     * @param ownerModId declaring mod
+     * @param id biome ID
+     * @param definition the biome
+     */
+    record BiomeDeclaration(
+            String ownerModId, ResourceId id, dev.voidmodloader.api.worldgen.BiomeDefinition definition) {}
 
     /**
      * A declared sound event.

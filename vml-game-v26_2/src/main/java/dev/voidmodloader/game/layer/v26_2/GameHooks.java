@@ -3,15 +3,20 @@ package dev.voidmodloader.game.layer.v26_2;
 import com.mojang.serialization.Lifecycle;
 import dev.voidmodloader.api.entity.DamageInfo;
 import dev.voidmodloader.api.entity.LivingEntityView;
+import dev.voidmodloader.api.event.EventKey;
 import dev.voidmodloader.api.event.block.BlockEvents;
 import dev.voidmodloader.api.event.entity.EntityEvents;
 import dev.voidmodloader.api.event.player.PlayerEvents;
+import dev.voidmodloader.api.event.world.ChunkListener;
+import dev.voidmodloader.api.event.world.WorldEvents;
 import dev.voidmodloader.api.resource.ResourceId;
+import dev.voidmodloader.api.world.WorldView;
 import dev.voidmodloader.game.layer.v26_2.commands.CommandInstaller;
 import dev.voidmodloader.game.layer.v26_2.content.ContentInstaller;
 import dev.voidmodloader.game.layer.v26_2.content.ItemComponents;
 import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.layer.v26_2.gametest.GameTests;
+import dev.voidmodloader.game.layer.v26_2.worldgen.VmlChunkGenerator;
 import dev.voidmodloader.game.version.layer.GameLayerContext;
 import java.util.Collections;
 import java.util.List;
@@ -47,6 +52,7 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.LevelStem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +77,7 @@ public final class GameHooks {
     public static void beforeRegistriesFreeze() {
         LayerState.context().ifPresent(context -> {
             ItemComponents.install(context.declarations().itemComponents());
+            VmlChunkGenerator.install(context.declarations().chunkGenerators());
             ContentInstaller.install(context.declarations());
             EntityInstaller.install(context.declarations());
             GameTests.install(context.declarations().gameTests());
@@ -141,6 +148,29 @@ public final class GameHooks {
                                     Views.player(pending.player()))));
         }
         return removed;
+    }
+
+    /** Head of {@code LevelChunk.registerAllBlockEntitiesAfterLevelLoad()}: a chunk finished loading. */
+    public static void onChunkLoaded(LevelChunk chunk) {
+        if (chunk.getLevel() instanceof ServerLevel level) {
+            publishChunk(WorldEvents.CHUNK_LOADED, level, chunk);
+        }
+    }
+
+    /** Head of {@code ServerLevel.unload(LevelChunk)}. */
+    public static void onChunkUnloaded(ServerLevel level, LevelChunk chunk) {
+        publishChunk(WorldEvents.CHUNK_UNLOADED, level, chunk);
+    }
+
+    private static void publishChunk(EventKey<ChunkListener> key, ServerLevel level, LevelChunk chunk) {
+        LayerState.context().ifPresent(context -> {
+            if (context.events().hasListeners(key)) {
+                WorldView world = Views.world(level);
+                int chunkX = chunk.getPos().x();
+                int chunkZ = chunk.getPos().z();
+                context.events().publish(key, listener -> listener.onChunk(world, chunkX, chunkZ));
+            }
+        });
     }
 
     /** Head of {@code ServerLevel.tick(BooleanSupplier)}: runs scheduled tasks of that dimension. */

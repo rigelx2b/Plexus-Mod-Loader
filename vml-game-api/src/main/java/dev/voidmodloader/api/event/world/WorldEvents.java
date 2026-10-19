@@ -14,5 +14,13 @@ public final class WorldEvents {
      */
     public static final EventKey<WorldReadyListener> READY = EventKey.of("vml:world/ready", WorldReadyListener.class);
 
+    /** A chunk finished loading (from disk or newly generated) on the server. */
+    public static final EventKey<ChunkListener> CHUNK_LOADED =
+            EventKey.of("vml:world/chunk_loaded", ChunkListener.class);
+
+    /** A chunk is about to be unloaded on the server; it has been saved. */
+    public static final EventKey<ChunkListener> CHUNK_UNLOADED =
+            EventKey.of("vml:world/chunk_unloaded", ChunkListener.class);
+
     private WorldEvents() {}
 }

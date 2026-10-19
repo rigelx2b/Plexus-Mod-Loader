@@ -15,7 +15,7 @@ public final class LayerState {
 
     private static volatile GameLayerContext context;
     private static volatile Map<ResourceId, ChannelEndpoint> channels = Map.of();
-    private static volatile Optional<Path> generatedDataPack = Optional.empty();
+    private static volatile Optional<GeneratedDataPack.Written> generatedDataPack = Optional.empty();
 
     private LayerState() {}
 
@@ -26,9 +26,9 @@ public final class LayerState {
         channels = Map.copyOf(byId);
         layerContext.declarations().bindTransport(new Networking.Transport(layerContext.side()));
         try {
-            // The generated pack is a known pack (ModPacks), so its test instances keep worlds stable.
-            generatedDataPack =
-                    GeneratedDataPack.write(layerContext.declarations().gameTests());
+            // The generated pack is a known pack (ModPacks), so its test instances and biomes keep
+            // worlds stable.
+            generatedDataPack = GeneratedDataPack.write(layerContext.declarations());
         } catch (IOException e) {
             throw new UncheckedIOException("VML could not write its generated data pack", e);
         }
@@ -44,18 +44,13 @@ public final class LayerState {
         return channels;
     }
 
-    /** Directory of the data pack VML generates (game test instances), if any. */
+    /** Directory of the data pack VML generates (game tests, biomes), if any. */
     static Optional<Path> generatedDataPack() {
-        return generatedDataPack;
+        return generatedDataPack.map(GeneratedDataPack.Written::root);
     }
 
-    /** Version of the generated pack: changes whenever the registered game tests change. */
+    /** Version of the generated pack: changes whenever any generated file changes. */
     static String generatedDataPackVersion() {
-        return Integer.toHexString(context()
-                .map(c -> c.declarations().gameTests().stream()
-                        .map(test -> test.id() + "/" + test.maxTicks())
-                        .toList()
-                        .hashCode())
-                .orElse(0));
+        return generatedDataPack.map(GeneratedDataPack.Written::version).orElse("0");
     }
 }

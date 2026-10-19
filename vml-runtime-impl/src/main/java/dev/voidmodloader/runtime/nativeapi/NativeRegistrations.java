@@ -28,8 +28,10 @@ import dev.voidmodloader.api.network.PayloadChannel;
 import dev.voidmodloader.api.network.PayloadCodec;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.api.worldgen.BiomeDefinition;
 import dev.voidmodloader.api.worldgen.BiomeSelector;
 import dev.voidmodloader.api.worldgen.GenerationStepName;
+import dev.voidmodloader.api.worldgen.TerrainGenerator;
 import dev.voidmodloader.api.worldgen.WorldgenRegistrar;
 import dev.voidmodloader.game.version.layer.ChannelEndpoint;
 import dev.voidmodloader.game.version.layer.NativeDeclarations;
@@ -66,6 +68,9 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final Set<ResourceId> componentIds = new HashSet<>();
     private final List<AdvancementTriggerDeclaration> advancementTriggers = new ArrayList<>();
     private final Set<ResourceId> triggerIds = new HashSet<>();
+    private final List<ChunkGeneratorDeclaration> chunkGenerators = new ArrayList<>();
+    private final List<BiomeDeclaration> biomes = new ArrayList<>();
+    private final Set<ResourceId> worldgenIds = new HashSet<>();
     private final List<FeatureDeclaration> features = new ArrayList<>();
     private final List<CommandDeclaration> commands = new ArrayList<>();
     private final List<ChannelEndpoint> channels = new ArrayList<>();
@@ -138,6 +143,16 @@ public final class NativeRegistrations implements NativeDeclarations {
     }
 
     @Override
+    public List<ChunkGeneratorDeclaration> chunkGenerators() {
+        return List.copyOf(chunkGenerators);
+    }
+
+    @Override
+    public List<BiomeDeclaration> biomes() {
+        return List.copyOf(biomes);
+    }
+
+    @Override
     public List<FeatureDeclaration> features() {
         return List.copyOf(features);
     }
@@ -185,7 +200,8 @@ public final class NativeRegistrations implements NativeDeclarations {
                 + channels.size() + " channel(s), " + gameTests.size() + " game test(s), " + keyBindings.size()
                 + " key binding(s), " + hudLayers.size() + " HUD layer(s), " + projectiles.size() + " projectile(s), "
                 + itemComponents.size() + " item component(s), " + advancementTriggers.size()
-                + " advancement trigger(s)";
+                + " advancement trigger(s), " + chunkGenerators.size() + " chunk generator(s), " + biomes.size()
+                + " biome(s)";
     }
 
     private void checkOpen(String code, String what) {
@@ -346,6 +362,26 @@ public final class NativeRegistrations implements NativeDeclarations {
             Objects.requireNonNull(placedFeature, "placedFeature");
             checkOpen("VML-WORLDGEN-002", "Feature " + placedFeature);
             features.add(new FeatureDeclaration(modId, biomes, step, placedFeature));
+        }
+
+        @Override
+        public ResourceId chunkGenerator(String path, TerrainGenerator generator) {
+            Objects.requireNonNull(generator, "generator");
+            checkOpen("VML-WORLDGEN-002", "Chunk generator " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-WORLDGEN-004");
+            requireNew(worldgenIds, id, "VML-WORLDGEN-004", "chunk generator");
+            chunkGenerators.add(new ChunkGeneratorDeclaration(modId, id, generator));
+            return id;
+        }
+
+        @Override
+        public ResourceId biome(String path, BiomeDefinition definition) {
+            Objects.requireNonNull(definition, "definition");
+            checkOpen("VML-WORLDGEN-002", "Biome " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-WORLDGEN-004");
+            requireNew(worldgenIds, ResourceId.of(modId, "biome/" + path), "VML-WORLDGEN-004", "biome");
+            biomes.add(new BiomeDeclaration(modId, id, definition));
+            return id;
         }
 
         @Override

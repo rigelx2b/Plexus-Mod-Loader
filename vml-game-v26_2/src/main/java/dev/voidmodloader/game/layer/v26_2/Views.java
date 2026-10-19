@@ -279,6 +279,24 @@ public final class Views {
         }
 
         @Override
+        public boolean setChunkForced(int chunkX, int chunkZ, boolean forced) {
+            return serverLevel(level).setChunkForced(chunkX, chunkZ, forced);
+        }
+
+        @Override
+        public boolean isChunkLoaded(int chunkX, int chunkZ) {
+            return level.hasChunk(chunkX, chunkZ);
+        }
+
+        @Override
+        public ResourceId biomeAt(BlockPos pos) {
+            return level.getBiome(pos(pos))
+                    .unwrapKey()
+                    .map(key -> id(key.identifier()))
+                    .orElse(ResourceId.minecraft("plains"));
+        }
+
+        @Override
         public int emittedLight(BlockPos pos) {
             return level.getBlockState(pos(pos)).getLightEmission();
         }

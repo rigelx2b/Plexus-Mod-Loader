@@ -127,6 +127,14 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                 player.world().spawnEntity(CreatureContent.GOLEM, player.x() + 2, player.y(), player.z());
                 LOGGER.info("[{}] Spawned a golem friend next to {}", MOD_ID, player.name());
             }
+            player.world().otherDimension(WorldContent.TERRACES).ifPresent(terraces -> {
+                BlockPos corner = BlockPos.of(0, 65, 0);
+                LOGGER.info(
+                        "[{}] Terraces at 0 65 0: {} in {}",
+                        MOD_ID,
+                        terraces.blockAt(corner),
+                        terraces.biomeAt(corner));
+            });
             greetings.sendToPlayer(player, "Welcome, " + player.name());
         });
         mod.events()
@@ -138,6 +146,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         MachineContent.declare(mod.content());
         CreatureContent.declare(mod.content(), mod.events());
         AdvancedContent.declare(mod.content());
+        WorldContent.declare(mod.worldgen(), mod.events());
         mod.worldgen()
                 .addFeature(
                         BiomeSelector.tag(ResourceId.minecraft("is_overworld")),

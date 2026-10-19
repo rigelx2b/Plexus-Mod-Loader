@@ -108,6 +108,21 @@ public interface WorldView {
     /** Changes a game rule for this world; server side only. */
     <T> void setGameRule(dev.voidmodloader.api.content.rule.GameRuleKey<T> rule, T value);
 
+    /**
+     * Keeps a chunk loaded (and ticking) until released, like {@code /forceload}; saved with the
+     * world. Chunk coordinates are block coordinates divided by 16 (rounded down).
+     *
+     * @return whether the setting changed
+     * @throws IllegalStateException on the client side
+     */
+    boolean setChunkForced(int chunkX, int chunkZ, boolean forced);
+
+    /** Whether the chunk is loaded. */
+    boolean isChunkLoaded(int chunkX, int chunkZ);
+
+    /** The biome at {@code pos}, for example {@code minecraft:plains}. */
+    ResourceId biomeAt(BlockPos pos);
+
     /** Light the block at {@code pos} emits, 0–15. */
     int emittedLight(BlockPos pos);
 

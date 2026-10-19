@@ -16,7 +16,9 @@ import dev.voidmodloader.api.content.item.ItemComponentKey;
 import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.api.worldgen.BiomeDefinition;
 import dev.voidmodloader.api.worldgen.BiomeSelector;
+import dev.voidmodloader.api.worldgen.TerrainGenerator;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -110,6 +112,27 @@ class ContentDefinitionsTest {
         assertEquals(
                 EntityDefinition.Riding.NONE,
                 EntityDefinition.builder(ResourceId.of("demo", "t")).build().riding());
+    }
+
+    @Test
+    void worldgenIdsAreCheckedPerKind() {
+        NativeRegistrations registrations = new NativeRegistrations(GameSide.CLIENT);
+        NativeRegistrations.ModRegistrars demo = registrations.forMod("demo");
+        TerrainGenerator flat = (x, z, column) -> column.set(column.minY(), ResourceId.minecraft("stone"));
+        assertEquals(ResourceId.of("demo", "flat"), demo.chunkGenerator("flat", flat));
+        assertEquals(
+                ResourceId.of("demo", "flat"),
+                demo.biome("flat", BiomeDefinition.builder().build()));
+        assertThrows(IllegalArgumentException.class, () -> demo.chunkGenerator("flat", flat));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> demo.biome("flat", BiomeDefinition.builder().build()));
+        assertThrows(IllegalArgumentException.class, () -> demo.chunkGenerator("Bad Name", flat));
+        assertEquals(1, registrations.chunkGenerators().size());
+        assertEquals(1, registrations.biomes().size());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> BiomeDefinition.builder().climate(0.5f, 2.0f, true).build());
     }
 
     @Test

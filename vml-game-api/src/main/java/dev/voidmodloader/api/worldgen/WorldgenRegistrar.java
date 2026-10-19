@@ -23,4 +23,21 @@ public interface WorldgenRegistrar {
      * @param placedFeature ID of a placed feature from any data pack, for example the mod's own
      */
     void addFeature(BiomeSelector biomes, GenerationStepName step, ResourceId placedFeature);
+
+    /**
+     * Registers terrain written in code as generator type {@code <mod id>:<path>}, for dimensions in
+     * data packs.
+     *
+     * @return the generator type ID
+     * @throws IllegalArgumentException for an invalid or used path ({@code VML-WORLDGEN-001})
+     */
+    ResourceId chunkGenerator(String path, TerrainGenerator generator);
+
+    /**
+     * Defines biome {@code <mod id>:<path>} in code. Use it in dimensions and biome tags like a biome
+     * from a data pack.
+     *
+     * @return the biome ID
+     */
+    ResourceId biome(String path, BiomeDefinition definition);
 }

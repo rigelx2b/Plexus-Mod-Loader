@@ -200,6 +200,20 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;)Ljava/util/Map;",
                         new InvokeHookBeforeReturn(CLIENT_HOOKS, "onCreateEntityRenderers")),
                 rule(
+                        "vml:chunk_loaded",
+                        ALL_SIDES,
+                        "net/minecraft/world/level/chunk/LevelChunk",
+                        "registerAllBlockEntitiesAfterLevelLoad",
+                        "()V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onChunkLoaded", HeadHookResult.CONTINUE)),
+                rule(
+                        "vml:chunk_unloaded",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerLevel",
+                        "unload",
+                        "(Lnet/minecraft/world/level/chunk/LevelChunk;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onChunkUnloaded", HeadHookResult.CONTINUE)),
+                rule(
                         "vml:worldgen_features",
                         ALL_SIDES,
                         "net/minecraft/server/MinecraftServer",
