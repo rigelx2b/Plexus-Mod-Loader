@@ -59,6 +59,15 @@ public interface NativeDeclarations {
     /** Declared dynamic textures (client only). */
     List<DynamicTextureDeclaration> dynamicTextures();
 
+    /** Reload listeners for mod data and asset files. */
+    List<ReloadListenerDeclaration> reloadListeners();
+
+    /** Declared entity data keys. */
+    List<dev.voidmodloader.api.content.EntityDataKey> entityData();
+
+    /** Permission providers, in registration order. */
+    List<dev.voidmodloader.api.permission.PermissionProvider> permissionProviders();
+
     /** Features to attach to biomes. */
     List<FeatureDeclaration> features();
 
@@ -224,6 +233,20 @@ public interface NativeDeclarations {
             java.util.function.Consumer<java.util.function.Consumer<int[]>> bind) {}
 
     /**
+     * A reload listener for a mod's own files.
+     *
+     * @param ownerModId declaring mod
+     * @param assets {@code true} for client resource packs, {@code false} for data packs
+     * @param directory directory under each namespace
+     * @param listener receives the files
+     */
+    record ReloadListenerDeclaration(
+            String ownerModId,
+            boolean assets,
+            String directory,
+            dev.voidmodloader.api.resource.ResourceReloadListener listener) {}
+
+    /**
      * A declared sound event.
      *
      * @param ownerModId declaring mod
@@ -260,9 +283,15 @@ public interface NativeDeclarations {
      * @param ownerModId registering mod
      * @param id test ID, {@code <mod id>:<name>}
      * @param maxTicks timeout
+     * @param area the space the test gets
      * @param test the test
      */
-    record GameTestDeclaration(String ownerModId, ResourceId id, int maxTicks, GameTest test) {}
+    record GameTestDeclaration(
+            String ownerModId,
+            ResourceId id,
+            int maxTicks,
+            dev.voidmodloader.api.devtools.gametest.TestArea area,
+            GameTest test) {}
 
     /**
      * A declared key binding.

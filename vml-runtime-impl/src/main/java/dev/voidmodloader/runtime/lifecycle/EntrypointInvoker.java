@@ -168,6 +168,16 @@ public final class EntrypointInvoker {
         }
 
         @Override
+        public dev.voidmodloader.api.resource.ResourceRegistrar resources() {
+            return registrars;
+        }
+
+        @Override
+        public dev.voidmodloader.api.permission.PermissionRegistrar permissions() {
+            return registrars;
+        }
+
+        @Override
         public CommandRegistrar commands() {
             return registrars;
         }

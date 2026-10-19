@@ -66,6 +66,40 @@ public final class NativeShowcaseClient implements ClientModInitializer {
             }
         });
         AtomicBoolean ridingReported = new AtomicBoolean();
+        AtomicBoolean visitsReported = new AtomicBoolean();
+        AtomicBoolean infoReported = new AtomicBoolean();
+        mod.resources()
+                .onAssetReload(
+                        "native_showcase_tips",
+                        files -> NativeShowcaseMod.LOGGER.info(
+                                "[{}] Loaded {} client tip(s)", NativeShowcaseMod.MOD_ID, files.size()));
+        mod.events()
+                .register(
+                        ClientEvents.JOINED_WORLD,
+                        view -> NativeShowcaseMod.LOGGER.info(
+                                "[{}] Client joined a world as {}",
+                                NativeShowcaseMod.MOD_ID,
+                                view.player().map(player -> player.name()).orElse("?")));
+        mod.events()
+                .register(
+                        ClientEvents.LEFT_WORLD,
+                        view -> NativeShowcaseMod.LOGGER.info("[{}] Client left the world", NativeShowcaseMod.MOD_ID));
+        mod.events().register(ClientEvents.TICK, view -> {
+            view.player().ifPresent(player -> {
+                int count = player.data(OperationsContent.visits).data().getInt("count", 0);
+                if (count > 0 && visitsReported.compareAndSet(false, true)) {
+                    NativeShowcaseMod.LOGGER.info("[{}] Client sees visits: {}", NativeShowcaseMod.MOD_ID, count);
+                }
+            });
+            view.world().ifPresent(world -> {
+                String motd = world.storage(OperationsContent.WORLD_INFO, OperationsContent.WORLD_INFO_OPTIONS)
+                        .data()
+                        .getString("motd", "");
+                if (!motd.isEmpty() && infoReported.compareAndSet(false, true)) {
+                    NativeShowcaseMod.LOGGER.info("[{}] Client sees world info: {}", NativeShowcaseMod.MOD_ID, motd);
+                }
+            });
+        });
         mod.events().register(ClientEvents.TICK, view -> {
             view.player().flatMap(player -> player.vehicle()).ifPresent(vehicle -> {
                 if (ridingReported.compareAndSet(false, true)) {
@@ -116,6 +150,10 @@ public final class NativeShowcaseClient implements ClientModInitializer {
                             NativeShowcaseMod.MOD_ID,
                             view.postEffect().isEmpty());
                     screenTicks.set(-1);
+                    // Automated runs (clientWorldReloadTest) end the demo by leaving the world.
+                    if (Boolean.getBoolean("native_showcase.leaveAfterDemo")) {
+                        view.leaveWorld();
+                    }
                 }
             }
         });

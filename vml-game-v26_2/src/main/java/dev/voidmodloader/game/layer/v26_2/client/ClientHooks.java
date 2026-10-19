@@ -11,7 +11,9 @@ import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.WorldView;
 import dev.voidmodloader.game.layer.v26_2.LayerState;
+import dev.voidmodloader.game.layer.v26_2.ModReloadListener;
 import dev.voidmodloader.game.layer.v26_2.Networking.VmlPayload;
+import dev.voidmodloader.game.layer.v26_2.SyncChannel;
 import dev.voidmodloader.game.layer.v26_2.Views;
 import dev.voidmodloader.game.layer.v26_2.content.Particles;
 import dev.voidmodloader.game.layer.v26_2.content.VmlMenu;
@@ -19,6 +21,7 @@ import dev.voidmodloader.game.layer.v26_2.content.VmlMenus;
 import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.version.layer.ChannelEndpoint;
 import dev.voidmodloader.game.version.layer.GameLayerContext;
+import dev.voidmodloader.game.version.layer.NativeDeclarations;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.BlockEntityRendererDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.HudLayerDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.KeyBindingDeclaration;
@@ -43,6 +46,8 @@ import net.minecraft.client.Options;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.particle.ParticleResources;
 import net.minecraft.client.particle.SpriteSet;
@@ -59,7 +64,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ReloadableResourceManager;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
@@ -276,6 +284,55 @@ public final class ClientHooks {
         return Float.isFinite(result[0]) && result[0] > 0 ? result[0] : fov;
     }
 
+    /**
+     * Before the return of {@code ReloadableResourceManager(PackType)}: the client's resource manager
+     * gets the mod asset listener.
+     */
+    public static void onResourceManagerCreated(ReloadableResourceManager manager, PackType type) {
+        if (type != PackType.CLIENT_RESOURCES) {
+            return;
+        }
+        List<NativeDeclarations.ReloadListenerDeclaration> assets = LayerState.context()
+                .map(context -> context.declarations().reloadListeners().stream()
+                        .filter(NativeDeclarations.ReloadListenerDeclaration::assets)
+                        .toList())
+                .orElse(List.of());
+        if (!assets.isEmpty()) {
+            manager.registerReloadListener(new ModReloadListener(assets));
+        }
+    }
+
+    /** Whether {@link ClientEvents#JOINED_WORLD} fired for the current connection. */
+    private static volatile boolean joined;
+
+    /** Before the return of {@code ClientPacketListener.handleLogin}. */
+    public static void onClientLogin(ClientPacketListener listener, ClientboundLoginPacket packet) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (joined || minecraft.player == null) {
+            return;
+        }
+        joined = true;
+        LayerState.context()
+                .ifPresent(context -> context.events()
+                        .publish(ClientEvents.JOINED_WORLD, l -> l.onConnection(new MinecraftView(minecraft))));
+    }
+
+    /** Head of {@code Minecraft.disconnect(Screen, boolean, boolean)}. */
+    public static void onClientDisconnect(
+            Minecraft minecraft, Screen screen, boolean keepResourcePacks, boolean stopSound) {
+        if (!joined) {
+            return;
+        }
+        joined = false;
+        try {
+            LayerState.context()
+                    .ifPresent(context -> context.events()
+                            .publish(ClientEvents.LEFT_WORLD, l -> l.onConnection(new MinecraftView(minecraft))));
+        } finally {
+            SyncChannel.clearClientCopies();
+        }
+    }
+
     /** Sends a packet over the client's connection. */
     public static void sendToServer(ServerboundCustomPayloadPacket packet) {
         ClientPacketListener connection = Minecraft.getInstance().getConnection();
@@ -359,6 +416,13 @@ public final class ClientHooks {
         public Optional<ResourceId> postEffect() {
             return Optional.ofNullable(minecraft.gameRenderer.currentPostEffect())
                     .map(Views::id);
+        }
+
+        @Override
+        public void leaveWorld() {
+            if (minecraft.level != null) {
+                minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
+            }
         }
     }
 

@@ -10,6 +10,7 @@ import dev.voidmodloader.api.command.LiteralCommand;
 import dev.voidmodloader.api.content.AdvancementTrigger;
 import dev.voidmodloader.api.content.ContentHandle;
 import dev.voidmodloader.api.content.ContentRegistrar;
+import dev.voidmodloader.api.content.EntityDataKey;
 import dev.voidmodloader.api.content.SoundHandle;
 import dev.voidmodloader.api.content.block.BlockDefinition;
 import dev.voidmodloader.api.content.block.BlockHandle;
@@ -27,10 +28,16 @@ import dev.voidmodloader.api.content.rule.GameRuleCategory;
 import dev.voidmodloader.api.content.rule.GameRuleKey;
 import dev.voidmodloader.api.devtools.gametest.GameTest;
 import dev.voidmodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.voidmodloader.api.devtools.gametest.TestArea;
 import dev.voidmodloader.api.network.NetworkRegistrar;
 import dev.voidmodloader.api.network.PayloadChannel;
 import dev.voidmodloader.api.network.PayloadCodec;
+import dev.voidmodloader.api.permission.PermissionNode;
+import dev.voidmodloader.api.permission.PermissionProvider;
+import dev.voidmodloader.api.permission.PermissionRegistrar;
 import dev.voidmodloader.api.resource.ResourceId;
+import dev.voidmodloader.api.resource.ResourceRegistrar;
+import dev.voidmodloader.api.resource.ResourceReloadListener;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.worldgen.BiomeDefinition;
 import dev.voidmodloader.api.worldgen.BiomeSelector;
@@ -48,6 +55,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -59,6 +67,8 @@ import org.slf4j.LoggerFactory;
 public final class NativeRegistrations implements NativeDeclarations {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("VML");
+    private static final Pattern DIRECTORY = Pattern.compile("[a-z0-9_./-]+");
+    private static final Pattern PERMISSION = Pattern.compile("[a-z0-9_]+(\\.[a-z0-9_]+)*");
 
     private final GameSide side;
     private final List<BlockDeclaration> blocks = new ArrayList<>();
@@ -80,6 +90,11 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final List<BlockEntityRendererDeclaration> blockEntityRenderers = new ArrayList<>();
     private final Set<ResourceId> paintedBlocks = new HashSet<>();
     private final List<DynamicTextureDeclaration> dynamicTextures = new ArrayList<>();
+    private final List<ReloadListenerDeclaration> reloadListeners = new ArrayList<>();
+    private final List<EntityDataKey> entityData = new ArrayList<>();
+    private final Set<ResourceId> entityDataIds = new HashSet<>();
+    private final List<PermissionProvider> permissionProviders = new ArrayList<>();
+    private final Set<String> permissionIds = new HashSet<>();
     private final List<FeatureDeclaration> features = new ArrayList<>();
     private final List<CommandDeclaration> commands = new ArrayList<>();
     private final List<ChannelEndpoint> channels = new ArrayList<>();
@@ -177,6 +192,21 @@ public final class NativeRegistrations implements NativeDeclarations {
     }
 
     @Override
+    public List<ReloadListenerDeclaration> reloadListeners() {
+        return List.copyOf(reloadListeners);
+    }
+
+    @Override
+    public List<EntityDataKey> entityData() {
+        return List.copyOf(entityData);
+    }
+
+    @Override
+    public List<PermissionProvider> permissionProviders() {
+        return List.copyOf(permissionProviders);
+    }
+
+    @Override
     public List<FeatureDeclaration> features() {
         return List.copyOf(features);
     }
@@ -226,7 +256,9 @@ public final class NativeRegistrations implements NativeDeclarations {
                 + itemComponents.size() + " item component(s), " + advancementTriggers.size()
                 + " advancement trigger(s), " + chunkGenerators.size() + " chunk generator(s), " + biomes.size()
                 + " biome(s), " + particles.size() + " particle type(s), " + blockEntityRenderers.size()
-                + " block entity renderer(s), " + dynamicTextures.size() + " dynamic texture(s)";
+                + " block entity renderer(s), " + dynamicTextures.size() + " dynamic texture(s), "
+                + reloadListeners.size() + " reload listener(s), " + entityData.size() + " entity data key(s), "
+                + permissionIds.size() + " permission(s)";
     }
 
     private void checkOpen(String code, String what) {
@@ -253,6 +285,8 @@ public final class NativeRegistrations implements NativeDeclarations {
     /** One mod's view of the registrations; every ID is in the mod's namespace. */
     public final class ModRegistrars
             implements ContentRegistrar,
+                    ResourceRegistrar,
+                    PermissionRegistrar,
                     CommandRegistrar,
                     NetworkRegistrar,
                     GameTestRegistrar,
@@ -379,6 +413,61 @@ public final class NativeRegistrations implements NativeDeclarations {
             return handle;
         }
 
+        @Override
+        public EntityDataKey entityData(String path, boolean syncToOwner) {
+            checkOpen("VML-CONTENT-002", "Entity data " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CONTENT-001");
+            requireNew(entityDataIds, id, "VML-CONTENT-001", "entity data key");
+            EntityDataKey key = new EntityDataKey(id, syncToOwner);
+            entityData.add(key);
+            return key;
+        }
+
+        @Override
+        public void onDataReload(String directory, ResourceReloadListener listener) {
+            addReloadListener(false, directory, listener);
+        }
+
+        @Override
+        public void onAssetReload(String directory, ResourceReloadListener listener) {
+            addReloadListener(true, directory, listener);
+        }
+
+        private void addReloadListener(boolean assets, String directory, ResourceReloadListener listener) {
+            Objects.requireNonNull(listener, "listener");
+            checkOpen("VML-RESOURCE-002", "Reload listener for " + directory);
+            if (directory == null
+                    || !DIRECTORY.matcher(directory).matches()
+                    || directory.startsWith("/")
+                    || directory.endsWith("/")
+                    || directory.contains("..")) {
+                throw new IllegalArgumentException("VML-RESOURCE-001 invalid directory '" + directory
+                        + "': use a-z 0-9 _ . - and / between names");
+            }
+            reloadListeners.add(new ReloadListenerDeclaration(modId, assets, directory, listener));
+        }
+
+        @Override
+        public PermissionNode node(String path, int defaultLevel) {
+            checkOpen("VML-PERMISSION-002", "Permission " + modId + "." + path);
+            if (path == null || !PERMISSION.matcher(path).matches()) {
+                throw new IllegalArgumentException(
+                        "VML-PERMISSION-001 invalid permission '" + path + "': use a-z 0-9 _ and dots");
+            }
+            String id = modId + "." + path;
+            if (!permissionIds.add(id)) {
+                throw new IllegalArgumentException("VML-PERMISSION-001 permission " + id + " is already declared");
+            }
+            return new PermissionNode(id, defaultLevel);
+        }
+
+        @Override
+        public void provider(PermissionProvider provider) {
+            Objects.requireNonNull(provider, "provider");
+            checkOpen("VML-PERMISSION-002", "Permission provider of " + modId);
+            permissionProviders.add(provider);
+        }
+
         private ResourceId ruleId(String path) {
             checkOpen("VML-CONTENT-002", "Game rule " + modId + ":" + path);
             ResourceId id = idFor(modId, path, "VML-CONTENT-001");
@@ -447,15 +536,16 @@ public final class NativeRegistrations implements NativeDeclarations {
         }
 
         @Override
-        public void register(String name, int maxTicks, GameTest test) {
+        public void register(String name, int maxTicks, TestArea area, GameTest test) {
             Objects.requireNonNull(test, "test");
+            Objects.requireNonNull(area, "area");
             checkOpen("VML-GAMETEST-002", "Game test " + modId + ":" + name);
             if (maxTicks < 1) {
                 throw new IllegalArgumentException("VML-GAMETEST-001 maxTicks must be >= 1: " + maxTicks);
             }
             ResourceId id = idFor(modId, name, "VML-GAMETEST-001");
             requireNew(testIds, id, "VML-GAMETEST-001", "game test");
-            gameTests.add(new GameTestDeclaration(modId, id, maxTicks, test));
+            gameTests.add(new GameTestDeclaration(modId, id, maxTicks, area, test));
         }
 
         @Override

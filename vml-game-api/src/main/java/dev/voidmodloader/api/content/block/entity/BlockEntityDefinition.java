@@ -1,5 +1,6 @@
 package dev.voidmodloader.api.content.block.entity;
 
+import dev.voidmodloader.api.data.DataMigration;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
 import java.util.Objects;
@@ -18,6 +19,8 @@ import java.util.Optional;
  *     inventory is synchronised through the menu either way
  * @param menu a menu with its own slot layout, or empty; when present the inventory has one slot
  *     per layout slot and {@code inventoryRows} is 0
+ * @param dataVersion the current version of the data tree; older saved data runs {@code migration}
+ * @param migration upgrades older data, if any
  */
 @ApiStability(StabilityLevel.PREVIEW)
 public record BlockEntityDefinition(
@@ -25,7 +28,9 @@ public record BlockEntityDefinition(
         String menuTitle,
         Optional<BlockEntityTicker> ticker,
         boolean syncToClients,
-        Optional<MenuLayout> menu) {
+        Optional<MenuLayout> menu,
+        int dataVersion,
+        Optional<DataMigration> migration) {
 
     public BlockEntityDefinition {
         if (inventoryRows < 0 || inventoryRows > 6) {
@@ -34,6 +39,10 @@ public record BlockEntityDefinition(
         Objects.requireNonNull(menuTitle, "menuTitle");
         Objects.requireNonNull(ticker, "ticker");
         Objects.requireNonNull(menu, "menu");
+        Objects.requireNonNull(migration, "migration");
+        if (dataVersion < 0) {
+            throw new IllegalArgumentException("dataVersion must be >= 0: " + dataVersion);
+        }
         if (menu.isPresent() && inventoryRows != 0) {
             throw new IllegalArgumentException("Use either chest rows or a menu layout, not both");
         }
@@ -57,6 +66,8 @@ public record BlockEntityDefinition(
         private Optional<BlockEntityTicker> ticker = Optional.empty();
         private boolean syncToClients;
         private Optional<MenuLayout> menu = Optional.empty();
+        private int dataVersion;
+        private Optional<DataMigration> migration = Optional.empty();
 
         private Builder() {}
 
@@ -75,6 +86,13 @@ public record BlockEntityDefinition(
             return this;
         }
 
+        /** Sets the data version; block entities saved with an older one run {@code upgrade} on load. */
+        public Builder dataVersion(int version, DataMigration upgrade) {
+            this.dataVersion = version;
+            this.migration = Optional.of(upgrade);
+            return this;
+        }
+
         /** Runs {@code ticker} on the server every tick. */
         public Builder ticker(BlockEntityTicker ticker) {
             this.ticker = Optional.of(ticker);
@@ -89,7 +107,8 @@ public record BlockEntityDefinition(
 
         /** Creates the definition. */
         public BlockEntityDefinition build() {
-            return new BlockEntityDefinition(inventoryRows, menuTitle, ticker, syncToClients, menu);
+            return new BlockEntityDefinition(
+                    inventoryRows, menuTitle, ticker, syncToClients, menu, dataVersion, migration);
         }
     }
 }

@@ -1,5 +1,6 @@
 package dev.voidmodloader.api.command;
 
+import dev.voidmodloader.api.permission.PermissionNode;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ public abstract sealed class CommandNode<N extends CommandNode<N>> permits Liter
     private final List<CommandNode<?>> children = new ArrayList<>();
     private CommandAction action;
     private int permissionLevel;
+    private PermissionNode permissionNode;
 
     CommandNode(String name) {
         this.name = Objects.requireNonNull(name, "name");
@@ -60,6 +62,17 @@ public abstract sealed class CommandNode<N extends CommandNode<N>> permits Liter
         }
         this.permissionLevel = level;
         return self();
+    }
+
+    /** Only sources that have {@code node} can see and run this node. */
+    public N requiresPermission(PermissionNode node) {
+        this.permissionNode = Objects.requireNonNull(node, "node");
+        return self();
+    }
+
+    /** The required named permission, if any (checked in addition to the level). */
+    public Optional<PermissionNode> permissionNode() {
+        return Optional.ofNullable(permissionNode);
     }
 
     /** The word or argument name. */

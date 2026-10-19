@@ -22,6 +22,7 @@ public final class LayerState {
     static void install(GameLayerContext layerContext) {
         context = layerContext;
         Map<ResourceId, ChannelEndpoint> byId = new LinkedHashMap<>();
+        byId.put(SyncChannel.ID, new SyncChannel());
         layerContext.declarations().channels().forEach(channel -> byId.put(channel.id(), channel));
         channels = Map.copyOf(byId);
         layerContext.declarations().bindTransport(new Networking.Transport(layerContext.side()));

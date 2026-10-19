@@ -97,4 +97,12 @@ public interface EntityView {
 
     /** Dismounts, if riding. */
     void stopRiding();
+
+    /**
+     * The entity's data for {@code key}; call {@code markChanged()} after changing it. On the client
+     * only the local player's synchronised data is available, read-only.
+     *
+     * @throws IllegalArgumentException for an undeclared key
+     */
+    dev.voidmodloader.api.world.StoredData data(dev.voidmodloader.api.content.EntityDataKey key);
 }

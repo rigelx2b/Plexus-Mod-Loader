@@ -45,6 +45,8 @@ public final class NativeShowcaseMod implements CommonModInitializer {
 
     @Override
     public void onInitializeCommon(ModContext mod) {
+        // First: the commands below use its permission nodes.
+        OperationsContent.declare(mod);
         glowBlock = mod.content()
                 .block(
                         "glow_block",
@@ -87,7 +89,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                                                 .executes(
                                                         context -> context.getInteger("a") + context.getInteger("b")))))
                         .then(CommandNode.literal("place")
-                                .requiresPermission(2)
+                                .requiresPermission(OperationsContent.place)
                                 .then(CommandNode.argument("pos", CommandArgumentType.blockPos())
                                         .executes(context -> {
                                             context.source().world().setBlock(context.getBlockPos("pos"), GLOW_BLOCK);

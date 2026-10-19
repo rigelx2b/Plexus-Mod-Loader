@@ -76,6 +76,13 @@ public interface WorldView {
     void schedule(int ticks, Runnable task);
 
     /**
+     * World storage with a data version and optional client synchronisation. Saved data records its
+     * version; loading older data runs the migration first. The key {@code vml_version} is reserved.
+     * On the client this returns the synchronised copy (empty until the server sends it), read-only.
+     */
+    StoredData storage(ResourceId id, StorageOptions options);
+
+    /**
      * Spawns an entity of {@code type} (for example {@code minecraft:pig} or a mod mob) at the
      * position; server side only.
      *

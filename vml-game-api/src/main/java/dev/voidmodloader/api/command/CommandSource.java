@@ -23,6 +23,12 @@ public interface CommandSource {
     /** Whether the source has at least permission {@code level} (0–4). */
     boolean hasPermission(int level);
 
+    /**
+     * Whether the source has the permission: for players as {@code PlayerView.hasPermission}; for the
+     * console, command blocks, and functions by the node's default level.
+     */
+    boolean hasPermission(dev.voidmodloader.api.permission.PermissionNode node);
+
     /** The player who ran the command, if a player did. */
     Optional<PlayerView> player();
 

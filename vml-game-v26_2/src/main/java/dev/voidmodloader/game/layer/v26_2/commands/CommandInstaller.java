@@ -15,6 +15,8 @@ import dev.voidmodloader.api.command.CommandArgumentType;
 import dev.voidmodloader.api.command.CommandFailure;
 import dev.voidmodloader.api.command.CommandNode;
 import dev.voidmodloader.api.command.LiteralCommand;
+import dev.voidmodloader.api.permission.PermissionNode;
+import dev.voidmodloader.game.layer.v26_2.PermissionChecks;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.CommandDeclaration;
 import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
@@ -23,7 +25,6 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.permissions.Permission;
-import net.minecraft.server.permissions.Permissions;
 
 /** Translates Native API command trees into the game's Brigadier commands. */
 public final class CommandInstaller {
@@ -47,9 +48,13 @@ public final class CommandInstaller {
 
     private static <B extends ArgumentBuilder<CommandSourceStack, B>> void configure(B builder, CommandNode<?> node) {
         int level = node.permissionLevel();
-        if (level > 0) {
-            Permission permission = permission(level);
-            builder.requires(source -> source.permissions().hasPermission(permission));
+        PermissionNode named = node.permissionNode().orElse(null);
+        if (level > 0 || named != null) {
+            // Brigadier keeps one requirement per node, so the level and the named permission are combined.
+            Permission permission = level > 0 ? PermissionChecks.level(level) : null;
+            builder.requires(
+                    source -> (permission == null || source.permissions().hasPermission(permission))
+                            && (named == null || PermissionChecks.check(source, named)));
         }
         node.action().ifPresent(action -> builder.executes(context -> run(action, context)));
         for (CommandNode<?> child : node.children()) {
@@ -87,15 +92,6 @@ public final class CommandInstaller {
                 };
             case CommandArgumentType.BlockPosType ignored -> BlockPosArgument.blockPos();
             case CommandArgumentType.PlayerType ignored -> EntityArgument.player();
-        };
-    }
-
-    private static Permission permission(int level) {
-        return switch (level) {
-            case 1 -> Permissions.COMMANDS_MODERATOR;
-            case 2 -> Permissions.COMMANDS_GAMEMASTER;
-            case 3 -> Permissions.COMMANDS_ADMIN;
-            default -> Permissions.COMMANDS_OWNER;
         };
     }
 }

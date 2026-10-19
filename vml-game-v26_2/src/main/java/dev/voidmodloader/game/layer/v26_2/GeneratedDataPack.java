@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.voidmodloader.api.content.entity.MobCategory;
+import dev.voidmodloader.api.devtools.gametest.TestArea;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.worldgen.BiomeDefinition;
 import dev.voidmodloader.api.worldgen.BiomeSpawn;
@@ -21,6 +22,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Stream;
+import net.minecraft.SharedConstants;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.level.levelgen.GenerationStep;
 
 /**
@@ -71,9 +77,9 @@ final class GeneratedDataPack {
                       "max_ticks": %d,
                       "required": true,
                       "setup_ticks": 1,
-                      "structure": "minecraft:empty"
+                      "structure": "%s"
                     }
-                    """.formatted(test.id(), test.maxTicks());
+                    """.formatted(test.id(), test.maxTicks(), structure(root, test.area()));
             hash = 31 * hash + writeFile(root, test.id(), "test_instance", json);
         }
         for (BiomeDeclaration biome : biomes) {
@@ -81,6 +87,34 @@ final class GeneratedDataPack {
                     + writeFile(root, biome.id(), "worldgen/biome", GSON.toJson(biomeJson(biome.definition())));
         }
         return Optional.of(new Written(root, Integer.toHexString(hash)));
+    }
+
+    /** The empty structure of a test area: the game's own for one block, else one VML writes. */
+    private static String structure(Path root, TestArea area) throws IOException {
+        if (area.equals(TestArea.SINGLE_BLOCK)) {
+            return "minecraft:empty";
+        }
+        String name = "empty_" + area.width() + "x" + area.height() + "x" + area.depth();
+        Path file = root.resolve("data").resolve("vml").resolve("structure").resolve(name + ".nbt");
+        if (!Files.exists(file)) {
+            Files.createDirectories(file.getParent());
+            CompoundTag structure = new CompoundTag();
+            ListTag size = new ListTag();
+            size.add(IntTag.valueOf(area.width()));
+            size.add(IntTag.valueOf(area.height()));
+            size.add(IntTag.valueOf(area.depth()));
+            structure.put("size", size);
+            structure.put("blocks", new ListTag());
+            structure.put("palette", new ListTag());
+            structure.put("entities", new ListTag());
+            // VML starts the game layer before the game reads its version file.
+            SharedConstants.tryDetectVersion();
+            structure.putInt(
+                    "DataVersion",
+                    SharedConstants.getCurrentVersion().dataVersion().version());
+            NbtIo.writeCompressed(structure, file);
+        }
+        return "vml:" + name;
     }
 
     private static int writeFile(Path root, ResourceId id, String directory, String json) throws IOException {

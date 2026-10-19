@@ -104,6 +104,11 @@ final class CommandContextView implements CommandContext, CommandSource {
     }
 
     @Override
+    public boolean hasPermission(dev.voidmodloader.api.permission.PermissionNode node) {
+        return dev.voidmodloader.game.layer.v26_2.PermissionChecks.check(source, node);
+    }
+
+    @Override
     public Optional<PlayerView> player() {
         return Optional.ofNullable(source.getPlayer()).map(Views::player);
     }

@@ -1,9 +1,11 @@
 package dev.voidmodloader.game.layer.v26_2;
 
+import dev.voidmodloader.api.content.EntityDataKey;
 import dev.voidmodloader.api.content.block.entity.BlockEntityView;
 import dev.voidmodloader.api.content.block.state.BlockProperty;
 import dev.voidmodloader.api.content.block.state.BlockStateView;
 import dev.voidmodloader.api.content.rule.GameRuleKey;
+import dev.voidmodloader.api.data.DataTree;
 import dev.voidmodloader.api.entity.EntityView;
 import dev.voidmodloader.api.entity.LivingEntityView;
 import dev.voidmodloader.api.entity.MobView;
@@ -12,6 +14,7 @@ import dev.voidmodloader.api.inventory.InventoryView;
 import dev.voidmodloader.api.inventory.ItemStackRef;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.BlockPos;
+import dev.voidmodloader.api.world.StorageOptions;
 import dev.voidmodloader.api.world.StoredData;
 import dev.voidmodloader.api.world.Vector3;
 import dev.voidmodloader.api.world.WorldView;
@@ -205,6 +208,25 @@ public final class Views {
         @Override
         public StoredData storage(ResourceId id) {
             return WorldServices.storage(serverLevel(level), id);
+        }
+
+        @Override
+        public StoredData storage(ResourceId id, StorageOptions options) {
+            if (!level.isClientSide()) {
+                return WorldServices.storage(serverLevel(level), id, options);
+            }
+            DataTree copy = SyncChannel.storage(dimension(), id).orElseGet(DataTree::create);
+            return new StoredData() {
+                @Override
+                public DataTree data() {
+                    return copy;
+                }
+
+                @Override
+                public void markChanged() {
+                    throw new IllegalStateException("World storage is changed on the server");
+                }
+            };
         }
 
         @Override
@@ -479,6 +501,11 @@ public final class Views {
         }
 
         @Override
+        public StoredData data(EntityDataKey key) {
+            return EntityData.of(entity, key);
+        }
+
+        @Override
         public String toString() {
             return type() + " " + name();
         }
@@ -703,6 +730,14 @@ public final class Views {
                 return serverPlayer;
             }
             throw new IllegalStateException("Advancements belong to server players");
+        }
+
+        @Override
+        public boolean hasPermission(dev.voidmodloader.api.permission.PermissionNode node) {
+            if (player.level().isClientSide()) {
+                throw new IllegalStateException("Permissions are checked on the server");
+            }
+            return PermissionChecks.check(player, node);
         }
 
         @Override

@@ -15,3 +15,10 @@ dependencies {
 tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Xlint:-classfile")
 }
+
+// Game classes log to logs/ under the working directory; keep that out of the source tree.
+tasks.withType<Test>().configureEach {
+    val testRun = layout.buildDirectory.dir("test-run")
+    doFirst { testRun.get().asFile.mkdirs() }
+    workingDir = testRun.get().asFile
+}

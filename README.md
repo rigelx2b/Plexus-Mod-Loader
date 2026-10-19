@@ -2,7 +2,7 @@
 
 Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
 
-## 현재 상태 — 0.1.0-alpha.1 개발자 미리보기 (Phase 0–7 1단계 + Native API 2단계)
+## 현재 상태 — 0.1.0-alpha.1 개발자 미리보기 (Phase 0–7 1단계 + Native API 3단계)
 
 | 항목 | 상태 |
 |---|---|
@@ -22,7 +22,12 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 몹·효과·규칙·사운드 | ✅ AI 몹·생성 알·렌더러, 상태 효과, 게임 규칙, 사운드·파티클, 피해 취소·사망 이벤트 |
 | 월드 생성·차원 | ✅ 모드 데이터 팩의 월드 생성·차원·피해 유형을 "실험적" 판정 없이 사용, 바이옴 기능 추가, 차원 이동 |
 | 클라이언트 화면 | ✅ 모드 화면(라벨·버튼·입력칸), 키 바인딩, HUD |
-| 게임 내 테스트 | ✅ 모드가 등록한 테스트를 Mojang 게임 테스트 서버에서 실행(`gameTests`, `nativeApiGameTests` 25개 통과) |
+| 콘텐츠 심화 | ✅ 이름 속성, 상태별 빛, 칸 배치 메뉴, 아이템 데이터 컴포넌트, 투사체, 자연 스폰 |
+| 게임플레이 | ✅ AI 목표, 이동·탑승, 피해량 수정, 발전 과제 |
+| 코드 월드 생성 | ✅ 코드 바이옴·지형 생성기, 청크 강제 로드·이벤트 |
+| 클라이언트 그리기 | ✅ 몹 상자 모델, 블록 엔티티 그리기, 파티클, 시야각·시점, 후처리 셰이더, 동적 텍스처 |
+| 리소스·동기화·운영 | ✅ 리로드 리스너, 엔티티 데이터, 저장소 버전·동기화, 권한, 접속 이벤트, 모드 변경 시 월드 백업 |
+| 게임 내 테스트 | ✅ 모드가 등록한 테스트를 Mojang 게임 테스트 서버에서 실행(`gameTests`, `nativeApiGameTests` 43개 통과) |
 | 모드 개발 SDK | ✅ `dev.voidmodloader.mod` Gradle 플러그인 + [`templates/vml-mod-template`](templates/vml-mod-template) |
 | Fabric 모드 | 🧪 엔트리포인트만 쓰는 모드는 `Experimental`로 실행. Mixin·Fabric API 등은 기능별 진단 후 차단 ([ADR-0009](docs/adr/0009-loader-bridges.md)) |
 | 혼합 실행 행렬 | ✅ Native·Fabric·NeoForge 조합 5종과 변환 충돌 회귀를 `compatibilityMatrix`로 자동 검증 ([PHASE_06](docs/sprints/PHASE_06.md)) |
@@ -80,7 +85,7 @@ IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_
 | `examples/minimal-native-mod` | 가장 작은 VML Native 모드 |
 | `examples/custom-system-mod` | `vml:game_brand` 시스템을 교체하는 예제 |
 | `examples/transform-demo-mod` | `void.mod.json`만으로 Minecraft 메서드를 변환하는 예제 |
-| `examples/native-showcase-mod` | Native API 전 영역 예제와 게임 내 테스트 9개 |
+| `examples/native-showcase-mod` | Native API 전 영역 예제와 게임 내 테스트 43개 |
 | `build-logic` | Gradle 규약 플러그인, Minecraft 개발 환경, 모드 개발 플러그인(`dev.voidmodloader.mod`, `vml-gradle-plugin`으로 발행) |
 | `templates/vml-mod-template` | 새 VML 모드 프로젝트 템플릿 |
 | `docs/` | 설계서, ADR, 아키텍처, 호환성, API 카탈로그 |

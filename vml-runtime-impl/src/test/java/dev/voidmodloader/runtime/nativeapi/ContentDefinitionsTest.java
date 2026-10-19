@@ -18,7 +18,10 @@ import dev.voidmodloader.api.content.entity.model.PartAnimation;
 import dev.voidmodloader.api.content.item.ComponentType;
 import dev.voidmodloader.api.content.item.ItemComponentKey;
 import dev.voidmodloader.api.content.particle.ParticleDefinition;
+import dev.voidmodloader.api.devtools.gametest.TestArea;
 import dev.voidmodloader.api.entity.PlayerView;
+import dev.voidmodloader.api.permission.PermissionNode;
+import dev.voidmodloader.api.permission.PermissionResult;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.worldgen.BiomeDefinition;
@@ -199,6 +202,33 @@ class ContentDefinitionsTest {
         texture.upload();
         assertEquals(0xFF00FF00, uploads.getFirst()[1 * 4 + 1]);
         assertThrows(IllegalArgumentException.class, () -> demo.client().dynamicTexture("huge", 5000, 1));
+    }
+
+    @Test
+    void operationsRegistrationsValidateNames() {
+        NativeRegistrations registrations = new NativeRegistrations(GameSide.CLIENT);
+        NativeRegistrations.ModRegistrars demo = registrations.forMod("demo");
+        demo.onDataReload("demo/spells", files -> {});
+        demo.onAssetReload("demo_tips", files -> {});
+        assertThrows(IllegalArgumentException.class, () -> demo.onDataReload("../escape", files -> {}));
+        assertThrows(IllegalArgumentException.class, () -> demo.onDataReload("Upper", files -> {}));
+        assertThrows(IllegalArgumentException.class, () -> demo.onDataReload("trailing/", files -> {}));
+        assertEquals(2, registrations.reloadListeners().size());
+        assertTrue(registrations.reloadListeners().get(1).assets());
+
+        PermissionNode node = demo.node("teleport.others", 2);
+        assertEquals("demo.teleport.others", node.id());
+        assertThrows(IllegalArgumentException.class, () -> demo.node("teleport.others", 2));
+        assertThrows(IllegalArgumentException.class, () -> demo.node("bad..dots", 2));
+        assertThrows(IllegalArgumentException.class, () -> demo.node("ok", 5));
+        demo.provider((player, permission) -> PermissionResult.UNDECIDED);
+        assertEquals(1, registrations.permissionProviders().size());
+
+        assertTrue(demo.entityData("mana", true).syncToOwner());
+        assertThrows(IllegalArgumentException.class, () -> demo.entityData("mana", false));
+        assertThrows(IllegalArgumentException.class, () -> TestArea.cube(49));
+        demo.register("big", 100, TestArea.cube(9), test -> {});
+        assertEquals(TestArea.cube(9), registrations.gameTests().getFirst().area());
     }
 
     @Test

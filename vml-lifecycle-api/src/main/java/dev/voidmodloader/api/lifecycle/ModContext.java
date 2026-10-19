@@ -78,4 +78,10 @@ public interface ModContext {
      * @throws IllegalStateException on a dedicated server ({@code VML-CLIENT-001})
      */
     ClientRegistrar client();
+
+    /** Reload listeners for the mod's own data and asset files. */
+    dev.voidmodloader.api.resource.ResourceRegistrar resources();
+
+    /** The mod's permissions and permission providers. */
+    dev.voidmodloader.api.permission.PermissionRegistrar permissions();
 }

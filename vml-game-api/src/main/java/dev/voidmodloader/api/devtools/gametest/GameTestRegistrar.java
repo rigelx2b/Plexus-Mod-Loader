@@ -26,5 +26,15 @@ public interface GameTestRegistrar {
      * @throws IllegalArgumentException for an invalid or already used name ({@code VML-GAMETEST-001})
      * @throws IllegalStateException after registration closed ({@code VML-GAMETEST-002})
      */
-    void register(String name, int maxTicks, GameTest test);
+    default void register(String name, int maxTicks, GameTest test) {
+        register(name, maxTicks, TestArea.SINGLE_BLOCK, test);
+    }
+
+    /**
+     * Registers a required test that gets {@code area} to itself.
+     *
+     * @throws IllegalArgumentException for an invalid or already used name ({@code VML-GAMETEST-001})
+     * @throws IllegalStateException after registration closed ({@code VML-GAMETEST-002})
+     */
+    void register(String name, int maxTicks, TestArea area, GameTest test);
 }

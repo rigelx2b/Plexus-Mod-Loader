@@ -19,6 +19,8 @@ import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.layer.v26_2.gametest.GameTests;
 import dev.voidmodloader.game.layer.v26_2.worldgen.VmlChunkGenerator;
 import dev.voidmodloader.game.version.layer.GameLayerContext;
+import dev.voidmodloader.game.version.layer.NativeDeclarations;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +38,7 @@ import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.ReloadableServerResources;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
@@ -43,8 +46,10 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.packs.repository.BuiltInPackSource;
 import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -55,6 +60,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -116,6 +123,8 @@ public final class GameHooks {
     /** Before the return of {@code PlayerList.placeNewPlayer}. */
     public static void onPlayerJoined(
             PlayerList players, Connection connection, ServerPlayer player, CommonListenerCookie cookie) {
+        EntityData.sendAll(player);
+        WorldServices.sendSynced(player);
         events().ifPresent(context -> context.events()
                 .publish(PlayerEvents.JOINED, listener -> listener.onPlayerJoined(Views.player(player))));
     }
@@ -287,8 +296,40 @@ public final class GameHooks {
     /** Living entities that already fired DIED; weak so dead entities are collected. */
     private static final Set<LivingEntity> DIED = Collections.newSetFromMap(new WeakHashMap<>());
 
+    /** Before the return of {@code ReloadableServerResources.listeners()}: adds the mod data listener. */
+    public static List<PreparableReloadListener> onServerReloadListeners(
+            ReloadableServerResources resources, List<PreparableReloadListener> listeners) {
+        List<NativeDeclarations.ReloadListenerDeclaration> data = LayerState.context()
+                .map(context -> context.declarations().reloadListeners().stream()
+                        .filter(declaration -> !declaration.assets())
+                        .toList())
+                .orElse(List.of());
+        if (data.isEmpty()) {
+            return listeners;
+        }
+        List<PreparableReloadListener> all = new ArrayList<>(listeners);
+        all.add(new ModReloadListener(data));
+        return List.copyOf(all);
+    }
+
+    /** Before the return of {@code Entity.saveWithoutId(ValueOutput)}. */
+    public static void onEntitySaved(Entity entity, ValueOutput output) {
+        EntityData.save(entity, output);
+    }
+
+    /** Before the return of {@code Entity.load(ValueInput)}. */
+    public static void onEntityLoaded(Entity entity, ValueInput input) {
+        EntityData.load(entity, input);
+    }
+
+    /** Before the return of {@code ServerPlayer.restoreFrom}: the respawned player keeps its data. */
+    public static void onPlayerRestored(ServerPlayer player, ServerPlayer oldPlayer, boolean restoreAll) {
+        EntityData.copy(oldPlayer, player);
+    }
+
     /** Head of {@code MinecraftServer.createLevels()}: attaches mod features to biomes. */
     public static void onCreateLevels(MinecraftServer server) {
+        WorldBackups.beforeLoading(server);
         LayerState.context().ifPresent(context -> {
             WorldgenModifier.apply(
                     server.registryAccess(), context.declarations().features());

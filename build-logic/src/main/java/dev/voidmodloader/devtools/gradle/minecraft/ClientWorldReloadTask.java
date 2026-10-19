@@ -74,6 +74,10 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
     @Input
     public abstract Property<Integer> getTimeoutSeconds();
 
+    /** Extra Java system properties for the client, as {@code key=value}. */
+    @Input
+    public abstract ListProperty<String> getSystemProperties();
+
     @TaskAction
     public void run() throws IOException, InterruptedException {
         MinecraftLaunchSpec spec = MinecraftLaunchSpec.read(getLaunchSpecFile().get().getAsFile().toPath());
@@ -97,6 +101,7 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
                 getDevModJars().getFiles(),
                 GameLaunchArguments.developmentLogConfig(runDirectory),
                 getTransformCacheDirectory().get().getAsFile()));
+        getSystemProperties().getOrElse(List.of()).forEach(property -> command.add("-D" + property));
         command.add("-cp");
         List<String> classpath = new ArrayList<>();
         getClasspath().getFiles().forEach(file -> classpath.add(file.getAbsolutePath()));

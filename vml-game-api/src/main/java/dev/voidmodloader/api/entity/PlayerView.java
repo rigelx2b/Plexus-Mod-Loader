@@ -64,4 +64,10 @@ public interface PlayerView extends LivingEntityView {
      * @return whether anything changed
      */
     boolean revokeAdvancement(ResourceId advancement);
+
+    /**
+     * Whether the player has the permission: the first deciding provider, else the node's default
+     * operator level. Server side only.
+     */
+    boolean hasPermission(dev.voidmodloader.api.permission.PermissionNode node);
 }

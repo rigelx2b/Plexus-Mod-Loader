@@ -19,6 +19,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 final class BlockEntityData {
 
     private static final String KEY = "vml_data";
+    private static final String VERSION_KEY = "vml_data_version";
 
     private final BlockEntity owner;
     private final BlockEntityDefinition definition;
@@ -35,10 +36,18 @@ final class BlockEntityData {
 
     void save(ValueOutput output) {
         output.store(KEY, CompoundTag.CODEC, Nbt.toTag(data));
+        if (definition.dataVersion() > 0) {
+            output.putInt(VERSION_KEY, definition.dataVersion());
+        }
     }
 
     void load(ValueInput input) {
         data = input.read(KEY, CompoundTag.CODEC).map(Nbt::fromTag).orElseGet(DataTree::create);
+        int version = input.getIntOr(VERSION_KEY, 0);
+        if (version < definition.dataVersion() && definition.migration().isPresent()) {
+            definition.migration().get().migrate(data, version);
+            owner.setChanged();
+        }
     }
 
     void markChanged() {

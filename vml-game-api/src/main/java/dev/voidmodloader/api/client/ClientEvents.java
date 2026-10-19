@@ -18,5 +18,16 @@ public final class ClientEvents {
     public static final EventKey<FovModifier> FIELD_OF_VIEW =
             EventKey.of("vml:client/field_of_view", FovModifier.class);
 
+    /**
+     * The client joined a world (single player or a server) and has its player and world; fired once
+     * per connection.
+     */
+    public static final EventKey<ClientConnectionListener> JOINED_WORLD =
+            EventKey.of("vml:client/joined_world", ClientConnectionListener.class);
+
+    /** The client is leaving the world; the player and world are still available. */
+    public static final EventKey<ClientConnectionListener> LEFT_WORLD =
+            EventKey.of("vml:client/left_world", ClientConnectionListener.class);
+
     private ClientEvents() {}
 }

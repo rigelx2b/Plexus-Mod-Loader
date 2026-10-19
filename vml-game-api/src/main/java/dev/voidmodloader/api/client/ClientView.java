@@ -49,4 +49,10 @@ public interface ClientView {
 
     /** The active post effect, if any. */
     Optional<ResourceId> postEffect();
+
+    /**
+     * Leaves the world like "Save and Quit to Title" (single player) or "Disconnect" (servers). Call
+     * it from a tick, not while drawing.
+     */
+    void leaveWorld();
 }

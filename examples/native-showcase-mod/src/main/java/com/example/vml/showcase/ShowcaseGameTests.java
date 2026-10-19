@@ -2,6 +2,7 @@ package com.example.vml.showcase;
 
 import dev.voidmodloader.api.content.block.state.BlockProperty;
 import dev.voidmodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.voidmodloader.api.devtools.gametest.TestArea;
 import dev.voidmodloader.api.entity.EntityView;
 import dev.voidmodloader.api.entity.LivingEntityView;
 import dev.voidmodloader.api.entity.MobView;
@@ -11,9 +12,11 @@ import dev.voidmodloader.api.inventory.ItemStackRef;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.BlockPos;
 import dev.voidmodloader.api.world.Direction;
+import dev.voidmodloader.api.world.StorageOptions;
 import dev.voidmodloader.api.world.StoredData;
 import dev.voidmodloader.api.world.WorldView;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -250,9 +253,13 @@ final class ShowcaseGameTests {
                     "listener saw " + CreatureContent.lastGolemDamageType);
             test.succeed();
         });
-        tests.register("configured_feature_from_data", test -> {
-            test.runCommand("fill ~-3 ~1 ~-3 ~3 ~7 ~3 minecraft:stone");
-            int placed = test.runCommand("place feature native_showcase:glow_ore ~ ~4 ~");
+        tests.register("configured_feature_from_data", 100, TestArea.cube(9), test -> {
+            test.runCommand("fill ~1 ~1 ~1 ~7 ~7 ~7 minecraft:stone");
+            // An ore vein may find no stone at its random positions; a few tries make that unlikely.
+            int placed = 0;
+            for (int attempt = 0; attempt < 5 && placed == 0; attempt++) {
+                placed = test.runCommand("place feature native_showcase:glow_ore ~4 ~4 ~4");
+            }
             test.assertTrue(placed == 1, "/place feature returned " + placed);
             test.succeed();
         });
@@ -338,7 +345,7 @@ final class ShowcaseGameTests {
             test.assertTrue(wand.get(AdvancedContent.charge).isEmpty(), "charge removed");
             test.succeed();
         });
-        tests.register("projectile_hits_entity", 60, test -> {
+        tests.register("projectile_hits_entity", 60, new TestArea(3, 4, 6), test -> {
             BlockPos shooterAt = test.absolute(BlockPos.of(1, 1, 0));
             BlockPos targetAt = test.absolute(BlockPos.of(1, 1, 3));
             LivingEntityView target = (LivingEntityView) test.world()
@@ -366,12 +373,12 @@ final class ShowcaseGameTests {
                     creatures.contains(ResourceId.minecraft("cow")), "the game's own spawns stay: " + creatures);
             test.succeed();
         });
-        tests.register("custom_goal_seeks_glow_block", 200, test -> {
-            test.runCommand("fill ~-1 ~ ~-2 ~7 ~ ~2 minecraft:stone");
-            test.runCommand("fill ~-1 ~1 ~-2 ~7 ~3 ~2 minecraft:air");
-            BlockPos glow = BlockPos.of(5, 1, 0);
+        tests.register("custom_goal_seeks_glow_block", 200, new TestArea(10, 4, 5), test -> {
+            test.runCommand("fill ~ ~ ~ ~9 ~ ~4 minecraft:stone");
+            test.runCommand("fill ~ ~1 ~ ~9 ~3 ~4 minecraft:air");
+            BlockPos glow = BlockPos.of(7, 1, 2);
             test.setBlock(glow, NativeShowcaseMod.GLOW_BLOCK);
-            BlockPos start = test.absolute(ABOVE_ORIGIN);
+            BlockPos start = test.absolute(BlockPos.of(1, 1, 2));
             MobView golem = (MobView)
                     test.world().spawnEntity(CreatureContent.GOLEM, start.x() + 0.5, start.y(), start.z() + 0.5);
             BlockPos glowAt = test.absolute(glow);
@@ -389,8 +396,8 @@ final class ShowcaseGameTests {
             golem.remove();
             test.succeed();
         });
-        tests.register("velocity_and_gravity", 40, test -> {
-            BlockPos at = test.absolute(BlockPos.of(0, 2, 0));
+        tests.register("velocity_and_gravity", 40, new TestArea(3, 8, 3), test -> {
+            BlockPos at = test.absolute(BlockPos.of(1, 1, 1));
             EntityView golem = test.world().spawnEntity(CreatureContent.GOLEM, at.x() + 0.5, at.y(), at.z() + 0.5);
             golem.setNoGravity(true);
             golem.setVelocity(0, 0.3, 0);
@@ -449,10 +456,11 @@ final class ShowcaseGameTests {
             test.assertTrue(player.hasAdvancement(advancement), "completed again");
             test.succeed();
         });
-        tests.register("code_biome_is_registered", test -> {
-            int filled = test.runCommand("fillbiome ~ ~1 ~ ~ ~1 ~ native_showcase:glow_meadow");
+        tests.register("code_biome_is_registered", 100, TestArea.cube(9), test -> {
+            // The game blurs biome borders by up to one 4-block cell, so fill well around the probe.
+            int filled = test.runCommand("fillbiome ~ ~ ~ ~8 ~8 ~8 native_showcase:glow_meadow");
             test.assertTrue(filled > 0, "/fillbiome with the code biome returned " + filled);
-            ResourceId biome = test.world().biomeAt(test.absolute(ABOVE_ORIGIN));
+            ResourceId biome = test.world().biomeAt(test.absolute(BlockPos.of(4, 4, 4)));
             test.assertTrue(biome.equals(WorldContent.GLOW_MEADOW), "the biome reads back as " + biome);
             test.succeed();
         });
@@ -467,6 +475,47 @@ final class ShowcaseGameTests {
             test.assertTrue(world.isChunkLoaded(chunkX, chunkZ), "the forced chunk is loaded");
             test.assertTrue(WorldContent.WATCHED_CHUNK.get() == WorldContent.NOT_WATCHING, "CHUNK_LOADED fired for it");
             test.assertTrue(world.setChunkForced(chunkX, chunkZ, false), "released");
+            test.succeed();
+        });
+        tests.register("reload_listener_reads_mod_data", test -> {
+            Map<ResourceId, String> messages = OperationsContent.messages;
+            test.assertTrue(messages.size() == 2, "two message files, found " + messages.keySet());
+            test.assertTrue(
+                    messages.getOrDefault(ResourceId.of(NativeShowcaseMod.MOD_ID, "tips/first"), "")
+                            .contains("golem"),
+                    "nested files keep their path");
+            test.succeed();
+        });
+        tests.register("entity_data_is_saved_with_the_entity", test -> {
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            EntityView golem = test.world().spawnEntity(CreatureContent.GOLEM, at.x(), at.y(), at.z());
+            StoredData data = golem.data(OperationsContent.visits);
+            data.data().putInt("count", 7);
+            data.markChanged();
+            int found = test.runCommand(
+                    "execute if data entity " + golem.uuid() + " vml_entity_data.\"native_showcase:visits\"{count:7}");
+            test.assertTrue(found == 1, "the entity's save data holds the mod data");
+            test.assertTrue(golem.data(OperationsContent.visits).data().getInt("count", 0) == 7, "reads back");
+            golem.remove();
+            test.succeed();
+        });
+        tests.register("versioned_world_storage", test -> {
+            StoredData info = test.world().storage(OperationsContent.WORLD_INFO, OperationsContent.WORLD_INFO_OPTIONS);
+            test.assertTrue(!info.data().has("vml_version"), "the version key is VML's, not the mod's");
+            boolean rejected = false;
+            try {
+                test.world().storage(OperationsContent.WORLD_INFO, StorageOptions.DEFAULT);
+            } catch (IllegalArgumentException expected) {
+                rejected = true;
+            }
+            test.assertTrue(rejected, "the same storage cannot be opened with other options");
+            test.succeed();
+        });
+        tests.register("permission_nodes_and_providers", test -> {
+            PlayerView player = test.createMockServerPlayer();
+            test.assertTrue(!player.hasPermission(OperationsContent.place), "players need level 2 to place");
+            test.assertTrue(player.hasPermission(OperationsContent.secret), "the provider allows the secret");
+            test.assertTrue(OperationsContent.place.id().equals("native_showcase.place"), "node ids are dotted");
             test.succeed();
         });
         tests.register("delayed_assertion", 20, test -> {
