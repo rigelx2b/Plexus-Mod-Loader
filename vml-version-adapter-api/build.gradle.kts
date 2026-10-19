@@ -8,4 +8,5 @@ dependencies {
     api(project(":vml-runtime-api"))
     api(project(":vml-transform-api"))
     api(project(":vml-system-api"))
+    api(project(":vml-event-api"))
 }

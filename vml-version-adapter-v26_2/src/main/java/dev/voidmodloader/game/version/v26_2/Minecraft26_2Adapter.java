@@ -2,8 +2,10 @@ package dev.voidmodloader.game.version.v26_2;
 
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.system.SystemLookup;
+import dev.voidmodloader.game.version.EventPublisher;
 import dev.voidmodloader.game.version.GameLaunchTarget;
 import dev.voidmodloader.game.version.GameVersionAdapter;
+import dev.voidmodloader.internal.transform.InjectStaticCallAtHead;
 import dev.voidmodloader.internal.transform.MethodTarget;
 import dev.voidmodloader.internal.transform.ReplaceConstantReturnWithStaticCall;
 import dev.voidmodloader.internal.transform.TransformFailurePolicy;
@@ -54,6 +56,11 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
     }
 
     @Override
+    public void bindEvents(EventPublisher events) {
+        Minecraft26_2Hooks.bindEvents(events);
+    }
+
+    @Override
     public List<TransformRuleDefinition> builtInTransformRules() {
         return List.of(
                 new TransformRuleDefinition(
@@ -75,6 +82,27 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         new MethodTarget(
                                 "net/minecraft/server/MinecraftServer", "getServerModName", "()Ljava/lang/String;"),
                         new ReplaceConstantReturnWithStaticCall("vanilla", HOOKS, "serverModName"),
+                        TransformFailurePolicy.DISABLE_RULE),
+                // Server lifecycle events. tickServer and stopServer are declared on MinecraftServer and
+                // called by every server kind (dedicated, integrated, game test); verified with javap.
+                new TransformRuleDefinition(
+                        "vml:server_tick_events",
+                        "vml",
+                        GAME_VERSION,
+                        EnumSet.allOf(GameSide.class),
+                        new MethodTarget(
+                                "net/minecraft/server/MinecraftServer",
+                                "tickServer",
+                                "(Ljava/util/function/BooleanSupplier;)V"),
+                        new InjectStaticCallAtHead(HOOKS, "onServerTick"),
+                        TransformFailurePolicy.DISABLE_RULE),
+                new TransformRuleDefinition(
+                        "vml:server_stopping_event",
+                        "vml",
+                        GAME_VERSION,
+                        EnumSet.allOf(GameSide.class),
+                        new MethodTarget("net/minecraft/server/MinecraftServer", "stopServer", "()V"),
+                        new InjectStaticCallAtHead(HOOKS, "onServerStopping"),
                         TransformFailurePolicy.DISABLE_RULE));
     }
 }

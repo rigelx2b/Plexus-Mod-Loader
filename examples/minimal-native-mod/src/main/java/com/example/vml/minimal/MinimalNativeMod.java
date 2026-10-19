@@ -1,5 +1,6 @@
 package com.example.vml.minimal;
 
+import dev.voidmodloader.api.event.server.ServerEvents;
 import dev.voidmodloader.api.lifecycle.CommonModInitializer;
 import dev.voidmodloader.api.lifecycle.ModContext;
 import org.slf4j.Logger;
@@ -15,5 +16,19 @@ public final class MinimalNativeMod implements CommonModInitializer {
         LOGGER.info(
                 "[{}] Hello from {} {} on {}", context.modId(), context.modId(), context.modVersion(), context.side());
         context.onShutdown("say goodbye", () -> LOGGER.info("[{}] Shutdown task ran", context.modId()));
+        context.events()
+                .register(
+                        ServerEvents.STARTED,
+                        server -> LOGGER.info(
+                                "[{}] Server started (dedicated={}, tick={}, players={})",
+                                context.modId(),
+                                server.dedicated(),
+                                server.tickCount(),
+                                server.playerCount()));
+        context.events()
+                .register(
+                        ServerEvents.STOPPING,
+                        server -> LOGGER.info(
+                                "[{}] Server stopping after {} ticks", context.modId(), server.tickCount()));
     }
 }

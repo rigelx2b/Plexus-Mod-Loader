@@ -1,5 +1,6 @@
 package dev.voidmodloader.runtime.lifecycle;
 
+import dev.voidmodloader.api.event.EventRegistry;
 import dev.voidmodloader.api.lifecycle.ClientModInitializer;
 import dev.voidmodloader.api.lifecycle.CommonModInitializer;
 import dev.voidmodloader.api.lifecycle.DedicatedServerModInitializer;
@@ -7,6 +8,7 @@ import dev.voidmodloader.api.lifecycle.ModContext;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.system.SystemLookup;
 import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
+import dev.voidmodloader.runtime.event.EventBus;
 import dev.voidmodloader.runtime.metadata.ModMetadata;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
@@ -23,9 +25,15 @@ public final class EntrypointInvoker {
     private final GameSide side;
     private final ShutdownCoordinator shutdown;
     private final SystemLookup systems;
+    private final EventBus events;
 
     public EntrypointInvoker(
-            ClassLoader gameClassLoader, GameSide side, ShutdownCoordinator shutdown, SystemLookup systems) {
+            ClassLoader gameClassLoader,
+            GameSide side,
+            ShutdownCoordinator shutdown,
+            SystemLookup systems,
+            EventBus events) {
+        this.events = events;
         this.gameClassLoader = gameClassLoader;
         this.side = side;
         this.shutdown = shutdown;
@@ -61,8 +69,13 @@ public final class EntrypointInvoker {
 
     private <T> void invoke(
             ModMetadata mod, List<String> classNames, Class<T> contract, BiConsumer<T, ModContext> call) {
-        ModContext context =
-                new RuntimeModContext(mod.id().value(), mod.version().toString(), side, shutdown, systems);
+        ModContext context = new RuntimeModContext(
+                mod.id().value(),
+                mod.version().toString(),
+                side,
+                shutdown,
+                systems,
+                events.registryFor(mod.id().value()));
         for (String className : classNames) {
             T entrypoint = instantiate(mod, className, contract);
             try {
@@ -112,7 +125,12 @@ public final class EntrypointInvoker {
     }
 
     private record RuntimeModContext(
-            String modId, String modVersion, GameSide side, ShutdownCoordinator shutdown, SystemLookup systems)
+            String modId,
+            String modVersion,
+            GameSide side,
+            ShutdownCoordinator shutdown,
+            SystemLookup systems,
+            EventRegistry events)
             implements ModContext {
 
         @Override

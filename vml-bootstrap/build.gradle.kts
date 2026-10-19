@@ -25,7 +25,7 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("se
         "[VML] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s)",
         "[VML] System vml:game_brand: com.example.vml.brand.ExampleBrandProvider from custom_system_mod",
         "[VML] Startup report:",
-        "[VML] Transformation plan: 2 rule(s) accepted, 0 rejected (1 from mods)",
+        "[VML] Transformation plan: 4 rule(s) accepted, 0 rejected (1 from mods)",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[VML] Phase GAME_LAUNCH: net.minecraft.server.Main",
         "You need to agree to the EULA in order to run the server",
@@ -39,10 +39,12 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("wo
         "[VML] Minecraft 26.2 (DEDICATED_SERVER) via adapter minecraft-26.2, launch target game_test_server",
         "[VML] Loaded mod minimal_native_mod 0.1.0",
         "[VML] Phase GAME_LAUNCH: net.minecraft.gametest.Main",
-        "[VML] Transformed net/minecraft/server/MinecraftServer with [vml:server_brand]",
+        "[VML] Transformed net/minecraft/server/MinecraftServer with [vml:server_brand, vml:server_tick_events, vml:server_stopping_event]",
         "[VML] System vml:game_brand: com.example.vml.brand.ExampleBrandProvider from custom_system_mod",
         "[VML] Transformed net/minecraft/world/level/storage/LevelStorageSource with [transform_demo_mod:storage_format_name]",
+        "[minimal_native_mod] Server started (dedicated=false, tick=0, players=0)",
         "All 1 required tests passed",
+        "[minimal_native_mod] Server stopping after",
         "ThreadedAnvilChunkStorage: All dimensions are saved",
         "[minimal_native_mod] Shutdown task ran",
     )
@@ -59,6 +61,7 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
         "[VML] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
         "[minimal_native_mod] Client entrypoint called",
         "[VML] vml:game_brand reported 'vml/example' to Minecraft (CLIENT)",
+        "[minimal_native_mod] Server started (dedicated=false",
         "VmlDev joined the game",
     )
 }

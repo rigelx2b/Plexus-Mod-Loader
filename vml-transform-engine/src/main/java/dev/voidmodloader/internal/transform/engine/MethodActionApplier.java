@@ -1,5 +1,6 @@
 package dev.voidmodloader.internal.transform.engine;
 
+import dev.voidmodloader.internal.transform.InjectStaticCallAtHead;
 import dev.voidmodloader.internal.transform.MethodTransformAction;
 import dev.voidmodloader.internal.transform.ReplaceConstantReturnWithStaticCall;
 import dev.voidmodloader.internal.transform.ReplaceReturnedStringConstant;
@@ -9,16 +10,21 @@ import java.util.Optional;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 /**
  * Checks preconditions of and applies each {@link MethodTransformAction} to an ASM method node.
- * Every action keeps the operand stack depth at one value, so frames and max stack stay valid
- * without recomputation (ADR-0004).
+ * No action changes local variable types or leaves values on the operand stack across existing
+ * instructions, so existing stack map frames stay valid without recomputation (ADR-0004); actions
+ * that push values raise {@code maxStack} themselves.
  */
 final class MethodActionApplier {
+
+    private static final String OBJECT_HOOK_DESCRIPTOR = "(Ljava/lang/Object;)V";
 
     private MethodActionApplier() {}
 
@@ -28,18 +34,18 @@ final class MethodActionApplier {
             case ReplaceReturnedStringConstant replace -> checkConstantReturn(replace.expectedConstant(), method);
             case ReplaceConstantReturnWithStaticCall redirect ->
                 checkConstantReturn(redirect.expectedConstant(), method);
+            case InjectStaticCallAtHead inject -> checkHeadInjection(method);
         };
     }
 
     /** Applies {@code action}; callers must have checked the precondition on the same bytes. */
     static void apply(MethodTransformAction action, MethodNode method) {
-        LdcInsnNode constant = (LdcInsnNode) realInstructions(method).getFirst();
         switch (action) {
-            case ReplaceReturnedStringConstant replace -> constant.cst = replace.replacementConstant();
+            case ReplaceReturnedStringConstant replace -> firstConstant(method).cst = replace.replacementConstant();
             case ReplaceConstantReturnWithStaticCall redirect -> {
                 String hookDescriptor = Type.getMethodDescriptor(Type.getReturnType(method.desc));
                 method.instructions.set(
-                        constant,
+                        firstConstant(method),
                         new MethodInsnNode(
                                 Opcodes.INVOKESTATIC,
                                 redirect.hookOwnerInternalName(),
@@ -47,7 +53,32 @@ final class MethodActionApplier {
                                 hookDescriptor,
                                 false));
             }
+            case InjectStaticCallAtHead inject -> {
+                InsnList call = new InsnList();
+                call.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                call.add(new MethodInsnNode(
+                        Opcodes.INVOKESTATIC,
+                        inject.hookOwnerInternalName(),
+                        inject.hookMethodName(),
+                        OBJECT_HOOK_DESCRIPTOR,
+                        false));
+                method.instructions.insert(call);
+                method.maxStack = Math.max(method.maxStack, 1);
+            }
         }
+    }
+
+    private static Optional<String> checkHeadInjection(MethodNode method) {
+        if ((method.access & Opcodes.ACC_STATIC) != 0) {
+            return Optional.of("head injection passes 'this', but the method is static");
+        }
+        if ((method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+            return Optional.of("the method has no body (abstract or native)");
+        }
+        if (method.name.equals("<init>") || method.name.equals("<clinit>")) {
+            return Optional.of("head injection into constructors and class initialisers is not allowed");
+        }
+        return Optional.empty();
     }
 
     private static Optional<String> checkConstantReturn(String expectedConstant, MethodNode method) {
@@ -64,6 +95,10 @@ final class MethodActionApplier {
             return Optional.of("expected constant \"" + expectedConstant + "\" but found " + constant);
         }
         return Optional.empty();
+    }
+
+    private static LdcInsnNode firstConstant(MethodNode method) {
+        return (LdcInsnNode) realInstructions(method).getFirst();
     }
 
     /** Instructions without labels, line numbers, and frames. */

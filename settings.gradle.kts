@@ -14,6 +14,7 @@ rootProject.name = "void-mod-loader"
 include(
     "vml-runtime-api",
     "vml-lifecycle-api",
+    "vml-event-api",
     "vml-system-api",
     "vml-system-registry",
     "vml-mod-metadata",

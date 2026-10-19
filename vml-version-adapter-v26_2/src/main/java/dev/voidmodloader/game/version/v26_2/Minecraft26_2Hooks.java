@@ -1,8 +1,10 @@
 package dev.voidmodloader.game.version.v26_2;
 
+import dev.voidmodloader.api.event.server.ServerEvents;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.system.SystemLookup;
 import dev.voidmodloader.api.system.brand.GameBrandSystem;
+import dev.voidmodloader.game.version.EventPublisher;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,11 +21,69 @@ public final class Minecraft26_2Hooks {
     private static final AtomicBoolean SERVER_BRAND_REPORTED = new AtomicBoolean();
 
     private static volatile SystemLookup systems;
+    private static volatile EventPublisher events;
+    private static volatile MinecraftServerView.Accessors serverAccessors;
+    private static volatile boolean serverEventsDisabled;
+    /** The server that already fired STARTED; a new server object (next single-player world) fires again. */
+    private static volatile Object startedServer;
 
     private Minecraft26_2Hooks() {}
 
     static void bind(SystemLookup lookup) {
         systems = lookup;
+    }
+
+    static void bindEvents(EventPublisher publisher) {
+        events = publisher;
+    }
+
+    /** Injected at the start of {@code MinecraftServer.tickServer(BooleanSupplier)}. */
+    public static void onServerTick(Object server) {
+        EventPublisher publisher = events;
+        if (publisher == null || serverEventsDisabled) {
+            return;
+        }
+        boolean firstTick = startedServer != server;
+        if (!firstTick && !publisher.hasListeners(ServerEvents.TICK)) {
+            return;
+        }
+        MinecraftServerView view = view(server);
+        if (view == null) {
+            return;
+        }
+        if (firstTick) {
+            startedServer = server;
+            publisher.publish(ServerEvents.STARTED, listener -> listener.onServerStarted(view));
+        }
+        publisher.publish(ServerEvents.TICK, listener -> listener.onServerTick(view));
+    }
+
+    /** Injected at the start of {@code MinecraftServer.stopServer()}. */
+    public static void onServerStopping(Object server) {
+        EventPublisher publisher = events;
+        if (publisher == null || serverEventsDisabled) {
+            return;
+        }
+        MinecraftServerView view = view(server);
+        if (view != null) {
+            publisher.publish(ServerEvents.STOPPING, listener -> listener.onServerStopping(view));
+        }
+    }
+
+    private static MinecraftServerView view(Object server) {
+        try {
+            MinecraftServerView.Accessors accessors = serverAccessors;
+            if (accessors == null) {
+                accessors = MinecraftServerView.Accessors.resolve(server.getClass());
+                serverAccessors = accessors;
+            }
+            return new MinecraftServerView(server, accessors);
+        } catch (IllegalStateException e) {
+            // Never break the game loop: report once and stop firing server events.
+            serverEventsDisabled = true;
+            LOGGER.error("[VML] {}; server events are disabled for this run", e.getMessage(), e);
+            return null;
+        }
     }
 
     /** Replaces the body of {@code ClientBrandRetriever.getClientModName()}. */

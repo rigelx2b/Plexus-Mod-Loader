@@ -32,4 +32,7 @@ public interface GameVersionAdapter {
      * created and before any mod entrypoint or game code runs.
      */
     default void bindSystems(SystemLookup systems) {}
+
+    /** Gives the adapter's game hooks a way to fire events. Called once, before any game code runs. */
+    default void bindEvents(EventPublisher events) {}
 }

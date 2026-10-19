@@ -19,6 +19,7 @@ import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
 import dev.voidmodloader.runtime.discovery.DiscoveredModFile;
 import dev.voidmodloader.runtime.discovery.ModFileKind;
 import dev.voidmodloader.runtime.discovery.ModFileScanner;
+import dev.voidmodloader.runtime.event.EventBus;
 import dev.voidmodloader.runtime.lifecycle.EntrypointInvoker;
 import dev.voidmodloader.runtime.lifecycle.RuntimePhase;
 import dev.voidmodloader.runtime.lifecycle.ShutdownCoordinator;
@@ -227,6 +228,8 @@ public final class VmlRuntime {
                     system.overriddenModIds().isEmpty() ? "" : ", overriding " + system.overriddenModIds());
         }
         adapter.bindSystems(systems);
+        EventBus events = new EventBus();
+        adapter.bindEvents(events);
         Path report = startupReport(
                         runtimeVersion,
                         gameVersion,
@@ -254,7 +257,7 @@ public final class VmlRuntime {
                 "write transformation report",
                 () -> new TransformationReport(gameVersion, executor.report())
                         .writeTo(configuration.reportDirectory()));
-        new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems)
+        new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems, events)
                 .invokeAll(resolution.loadOrder());
 
         // GAME_LAUNCH

@@ -10,7 +10,7 @@ import dev.voidmodloader.api.stability.StabilityLevel;
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public sealed interface MethodTransformAction
-        permits ReplaceReturnedStringConstant, ReplaceConstantReturnWithStaticCall {
+        permits ReplaceReturnedStringConstant, ReplaceConstantReturnWithStaticCall, InjectStaticCallAtHead {
 
     /** Human-readable summary for diagnostics and transformation reports. */
     String describe();

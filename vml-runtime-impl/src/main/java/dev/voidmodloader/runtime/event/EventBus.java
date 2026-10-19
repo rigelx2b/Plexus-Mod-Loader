@@ -1,0 +1,92 @@
+package dev.voidmodloader.runtime.event;
+
+import dev.voidmodloader.api.event.EventKey;
+import dev.voidmodloader.api.event.EventRegistry;
+import dev.voidmodloader.game.version.EventPublisher;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Holds event listeners per mod and dispatches events from version adapter hooks. A listener that
+ * throws is disabled after reporting {@code VML-EVENT-001} with its mod ID, so one broken mod
+ * cannot crash the game or flood the log every tick.
+ */
+public final class EventBus implements EventPublisher {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("VML");
+
+    private static final class Registration<L> {
+        final String modId;
+        final L listener;
+        volatile boolean enabled = true;
+
+        Registration(String modId, L listener) {
+            this.modId = modId;
+            this.listener = listener;
+        }
+    }
+
+    private final Map<EventKey<?>, List<Registration<?>>> listeners = new ConcurrentHashMap<>();
+
+    /** A registry that records {@code modId} as the owner of every listener it registers. */
+    public EventRegistry registryFor(String modId) {
+        return new EventRegistry() {
+            @Override
+            public <L> void register(EventKey<L> event, L listener) {
+                if (!event.listenerType().isInstance(listener)) {
+                    throw new IllegalArgumentException("Listener for " + event + " must implement "
+                            + event.listenerType().getName());
+                }
+                listeners
+                        .computeIfAbsent(event, key -> new CopyOnWriteArrayList<>())
+                        .add(new Registration<>(modId, listener));
+            }
+        };
+    }
+
+    @Override
+    public boolean hasListeners(EventKey<?> event) {
+        List<Registration<?>> registered = listeners.get(event);
+        return registered != null && !registered.isEmpty();
+    }
+
+    @Override
+    public <L> void publish(EventKey<L> event, Consumer<L> invocation) {
+        List<Registration<?>> registered = listeners.get(event);
+        if (registered == null) {
+            return;
+        }
+        for (Registration<?> registration : registered) {
+            if (!registration.enabled) {
+                continue;
+            }
+            try {
+                invocation.accept(event.listenerType().cast(registration.listener));
+            } catch (RuntimeException | LinkageError e) {
+                registration.enabled = false;
+                LOGGER.error(
+                        "[VML] VML-EVENT-001 mod={} event={} listener {} threw {}; the listener is disabled",
+                        registration.modId,
+                        event,
+                        registration.listener.getClass().getName(),
+                        e.toString(),
+                        e);
+            }
+        }
+    }
+
+    /** Number of enabled listeners for {@code event}; for diagnostics and tests. */
+    public int enabledListenerCount(EventKey<?> event) {
+        List<Registration<?>> registered = listeners.get(event);
+        return registered == null
+                ? 0
+                : (int) registered.stream()
+                        .filter(registration -> registration.enabled)
+                        .count();
+    }
+}

@@ -1,5 +1,6 @@
 package dev.voidmodloader.api.lifecycle;
 
+import dev.voidmodloader.api.event.EventRegistry;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
@@ -22,6 +23,9 @@ public interface ModContext {
 
     /** The active implementation of each VML system, after replacements were applied. */
     SystemLookup systems();
+
+    /** Registers event listeners owned by this mod. */
+    EventRegistry events();
 
     /**
      * Registers work to run when the game process exits.
