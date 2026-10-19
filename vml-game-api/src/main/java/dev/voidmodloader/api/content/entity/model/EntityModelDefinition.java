@@ -66,6 +66,7 @@ public record EntityModelDefinition(int textureWidth, int textureHeight, List<Mo
             return this;
         }
 
+        /** Creates the model; invalid parts throw {@link IllegalArgumentException}. */
         public EntityModelDefinition build() {
             return new EntityModelDefinition(textureWidth, textureHeight, parts);
         }

@@ -53,4 +53,5 @@ include(
     "test-mods:fabric-entrypoint-only",
     "test-mods:neoforge-blocked",
     "test-mods:transform-conflict",
+    "tools:api-reference",
 )

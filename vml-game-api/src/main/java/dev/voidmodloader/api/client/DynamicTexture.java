@@ -14,8 +14,10 @@ public interface DynamicTexture {
     /** The texture's ID, {@code <mod id>:dynamic/<path>}. */
     ResourceId id();
 
+    /** Width in pixels. */
     int width();
 
+    /** Height in pixels. */
     int height();
 
     /** Sets one pixel, {@code 0xAARRGGBB}. */

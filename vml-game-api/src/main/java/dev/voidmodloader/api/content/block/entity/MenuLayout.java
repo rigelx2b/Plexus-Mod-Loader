@@ -149,6 +149,7 @@ public record MenuLayout(
             return this;
         }
 
+        /** Creates the layout; invalid values throw {@link IllegalArgumentException}. */
         public MenuLayout build() {
             return new MenuLayout(width, height, slots, inventoryX, inventoryY, background, progressBars);
         }

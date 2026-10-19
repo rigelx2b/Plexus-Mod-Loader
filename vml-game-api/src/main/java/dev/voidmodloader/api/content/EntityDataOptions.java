@@ -29,14 +29,17 @@ public record EntityDataOptions(
         }
     }
 
+    /** A copy whose data a player's own client receives. */
     public EntityDataOptions syncedToOwner() {
         return new EntityDataOptions(true, syncToTrackers, version, migration);
     }
 
+    /** A copy whose data every client that can see the entity receives. */
     public EntityDataOptions syncedToTrackers() {
         return new EntityDataOptions(syncToOwner, true, version, migration);
     }
 
+    /** A copy with data version {@code value}; {@code upgrade} converts data saved with an older version. */
     public EntityDataOptions withVersion(int value, DataMigration upgrade) {
         return new EntityDataOptions(syncToOwner, syncToTrackers, value, Optional.of(upgrade));
     }

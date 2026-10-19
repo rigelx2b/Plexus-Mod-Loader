@@ -8,5 +8,6 @@ import dev.voidmodloader.api.stability.StabilityLevel;
 @FunctionalInterface
 public interface ClientConnectionListener {
 
+    /** Called on the client thread when the client joins or leaves a world. */
     void onConnection(ClientView view);
 }

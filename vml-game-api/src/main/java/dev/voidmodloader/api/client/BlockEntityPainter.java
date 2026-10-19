@@ -13,5 +13,6 @@ import dev.voidmodloader.api.stability.StabilityLevel;
 @FunctionalInterface
 public interface BlockEntityPainter {
 
+    /** Draws for one block entity; {@code canvas} is placed at the block's lowest corner. */
     void paint(BlockEntityView entity, BlockEntityCanvas canvas);
 }

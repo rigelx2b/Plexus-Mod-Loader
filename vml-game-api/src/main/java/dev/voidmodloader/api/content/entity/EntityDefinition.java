@@ -135,22 +135,26 @@ public record EntityDefinition(
             this.texture = texture;
         }
 
+        /** Hitbox width and height in blocks. */
         public Builder size(float width, float height) {
             this.width = width;
             this.height = height;
             return this;
         }
 
+        /** Spawn group; {@link MobCategory#CREATURE} by default. */
         public Builder category(MobCategory category) {
             this.category = category;
             return this;
         }
 
+        /** Health in half-hearts; 20 by default. */
         public Builder maxHealth(double maxHealth) {
             this.maxHealth = maxHealth;
             return this;
         }
 
+        /** Base speed (zombie 0.23, villager 0.5); 0.25 by default. */
         public Builder movementSpeed(double movementSpeed) {
             this.movementSpeed = movementSpeed;
             return this;
@@ -162,6 +166,7 @@ public record EntityDefinition(
             return this;
         }
 
+        /** The mob runs away for a while after being hurt. */
         public Builder panicWhenHurt() {
             this.panicWhenHurt = true;
             return this;
@@ -174,6 +179,7 @@ public record EntityDefinition(
             return this;
         }
 
+        /** The mob follows players holding {@code item}. */
         public Builder temptedBy(ResourceId item) {
             this.temptedBy = Optional.of(item);
             return this;
@@ -185,6 +191,7 @@ public record EntityDefinition(
             return this;
         }
 
+        /** Callbacks for ticks and interaction. */
         public Builder behavior(EntityBehavior behavior) {
             this.behavior = behavior;
             return this;
@@ -232,6 +239,7 @@ public record EntityDefinition(
             return this;
         }
 
+        /** Creates the definition; invalid values throw {@link IllegalArgumentException}. */
         public EntityDefinition build() {
             return new EntityDefinition(
                     width,

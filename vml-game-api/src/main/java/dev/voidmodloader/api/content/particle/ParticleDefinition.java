@@ -29,18 +29,22 @@ public record ParticleDefinition(int lifetimeTicks, float gravity, float scale, 
         return new ParticleDefinition(lifetimeTicks, 0, 1, false, 0xFFFFFF);
     }
 
+    /** A copy with this downward acceleration (0 floats). */
     public ParticleDefinition withGravity(float value) {
         return new ParticleDefinition(lifetimeTicks, value, scale, glowing, tint);
     }
 
+    /** A copy with this size multiplier. */
     public ParticleDefinition withScale(float value) {
         return new ParticleDefinition(lifetimeTicks, gravity, value, glowing, tint);
     }
 
+    /** A copy drawn at full brightness, also in the dark. */
     public ParticleDefinition asGlowing() {
         return new ParticleDefinition(lifetimeTicks, gravity, scale, true, tint);
     }
 
+    /** A copy with this colour, {@code 0xRRGGBB}, multiplied into the sprite. */
     public ParticleDefinition withTint(int rgb) {
         return new ParticleDefinition(lifetimeTicks, gravity, scale, glowing, rgb);
     }

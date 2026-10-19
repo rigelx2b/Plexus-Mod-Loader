@@ -46,26 +46,31 @@ public record ProjectileDefinition(
             this.item = item;
         }
 
+        /** Hitbox width and height in blocks. */
         public Builder size(float size) {
             this.size = size;
             return this;
         }
 
+        /** Downward acceleration per tick (snowball 0.03). */
         public Builder gravity(double gravity) {
             this.gravity = gravity;
             return this;
         }
 
+        /** Damage to a hit entity, 0 for none. */
         public Builder damage(float damage) {
             this.damage = damage;
             return this;
         }
 
+        /** Callbacks for hitting blocks and entities. */
         public Builder behavior(ProjectileBehavior behavior) {
             this.behavior = behavior;
             return this;
         }
 
+        /** Creates the definition; invalid values throw {@link IllegalArgumentException}. */
         public ProjectileDefinition build() {
             return new ProjectileDefinition(item, size, gravity, damage, behavior);
         }

@@ -12,6 +12,8 @@ import dev.voidmodloader.api.stability.StabilityLevel;
 public interface DataMigration {
 
     /**
+     * Upgrades {@code data} from {@code fromVersion} to the current version.
+     *
      * @param data the saved data, changed in place
      * @param fromVersion the version it was saved with (0 for data saved before versions were used)
      */

@@ -13,5 +13,9 @@ import dev.voidmodloader.api.stability.StabilityLevel;
 @FunctionalInterface
 public interface PermissionProvider {
 
+    /**
+     * Whether {@code player} has {@code node}, or {@link PermissionResult#UNDECIDED} to let the next provider or the
+     * node's default decide.
+     */
     PermissionResult check(PlayerView player, PermissionNode node);
 }

@@ -74,6 +74,7 @@ public record BiomeDefinition(
 
         private Builder() {}
 
+        /** Temperature (plains 0.8), downfall (plains 0.4) and whether it rains or snows. */
         public Builder climate(float temperature, float downfall, boolean precipitation) {
             this.temperature = temperature;
             this.downfall = downfall;
@@ -81,26 +82,31 @@ public record BiomeDefinition(
             return this;
         }
 
+        /** Sky colour, {@code 0xRRGGBB}. */
         public Builder skyColor(int color) {
             this.skyColor = color;
             return this;
         }
 
+        /** Fog colour, {@code 0xRRGGBB}. */
         public Builder fogColor(int color) {
             this.fogColor = Optional.of(color);
             return this;
         }
 
+        /** Water colour, {@code 0xRRGGBB}. */
         public Builder waterColor(int color) {
             this.waterColor = color;
             return this;
         }
 
+        /** Grass colour, {@code 0xRRGGBB}, instead of one computed from the climate. */
         public Builder grassColor(int color) {
             this.grassColor = Optional.of(color);
             return this;
         }
 
+        /** Leaf colour, {@code 0xRRGGBB}, instead of one computed from the climate. */
         public Builder foliageColor(int color) {
             this.foliageColor = Optional.of(color);
             return this;
@@ -118,6 +124,7 @@ public record BiomeDefinition(
             return this;
         }
 
+        /** Creates the definition. */
         public BiomeDefinition build() {
             return new BiomeDefinition(
                     temperature,

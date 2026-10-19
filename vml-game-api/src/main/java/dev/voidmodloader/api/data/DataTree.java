@@ -28,42 +28,52 @@ public final class DataTree {
         return new DataTree();
     }
 
+    /** The integer under {@code key}, or {@code fallback} if there is none. */
     public int getInt(String key, int fallback) {
         return values.get(key) instanceof Integer value ? value : fallback;
     }
 
+    /** Stores an integer under {@code key}; returns this tree. */
     public DataTree putInt(String key, int value) {
         return put(key, value);
     }
 
+    /** The long under {@code key}, or {@code fallback} if there is none. */
     public long getLong(String key, long fallback) {
         return values.get(key) instanceof Long value ? value : fallback;
     }
 
+    /** Stores a long under {@code key}; returns this tree. */
     public DataTree putLong(String key, long value) {
         return put(key, value);
     }
 
+    /** The double under {@code key}, or {@code fallback} if there is none. */
     public double getDouble(String key, double fallback) {
         return values.get(key) instanceof Double value ? value : fallback;
     }
 
+    /** Stores a double under {@code key}; returns this tree. */
     public DataTree putDouble(String key, double value) {
         return put(key, value);
     }
 
+    /** The boolean under {@code key}, or {@code fallback} if there is none. */
     public boolean getBoolean(String key, boolean fallback) {
         return values.get(key) instanceof Boolean value ? value : fallback;
     }
 
+    /** Stores a boolean under {@code key}; returns this tree. */
     public DataTree putBoolean(String key, boolean value) {
         return put(key, value);
     }
 
+    /** The string under {@code key}, or {@code fallback} if there is none. */
     public String getString(String key, String fallback) {
         return values.get(key) instanceof String value ? value : fallback;
     }
 
+    /** Stores a string under {@code key}; returns this tree. */
     public DataTree putString(String key, String value) {
         return put(key, Objects.requireNonNull(value, "value"));
     }
@@ -73,6 +83,7 @@ public final class DataTree {
         return values.get(key) instanceof byte[] value ? Optional.of(value.clone()) : Optional.empty();
     }
 
+    /** Stores a copy of {@code value} under {@code key}; returns this tree. */
     public DataTree putBytes(String key, byte[] value) {
         return put(key, value.clone());
     }
@@ -92,10 +103,12 @@ public final class DataTree {
         return values.get(key) instanceof DataTree child ? Optional.of(child) : Optional.empty();
     }
 
+    /** Whether any value is stored under {@code key}. */
     public boolean has(String key) {
         return values.containsKey(key);
     }
 
+    /** Removes the value under {@code key}, if any. */
     public void remove(String key) {
         values.remove(key);
     }

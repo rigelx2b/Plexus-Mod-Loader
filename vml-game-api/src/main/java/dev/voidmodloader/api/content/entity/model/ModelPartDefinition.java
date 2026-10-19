@@ -66,6 +66,7 @@ public record ModelPartDefinition(
             return this;
         }
 
+        /** The point the part turns around, relative to the parent's pivot (model pixels, y down). */
         public Builder pivot(float x, float y, float z) {
             this.pivotX = x;
             this.pivotY = y;
@@ -93,6 +94,7 @@ public record ModelPartDefinition(
             return this;
         }
 
+        /** How the part moves on its own; {@link PartAnimation#NONE} by default. */
         public Builder animation(PartAnimation animation) {
             this.animation = animation;
             return this;
