@@ -7,6 +7,7 @@ import dev.voidmodloader.game.layer.v26_2.content.ContentInstaller;
 import dev.voidmodloader.game.layer.v26_2.gametest.GameTests;
 import dev.voidmodloader.game.version.layer.GameLayerContext;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.Commands;
@@ -15,6 +16,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.server.network.CommonListenerCookie;
@@ -118,6 +120,11 @@ public final class GameHooks {
                                     Views.player(pending.player()))));
         }
         return removed;
+    }
+
+    /** Head of {@code ServerLevel.tick(BooleanSupplier)}: runs scheduled tasks of that dimension. */
+    public static void onLevelTick(ServerLevel level, BooleanSupplier hasTimeLeft) {
+        WorldServices.tick(level);
     }
 
     /** Before the return of {@code CreativeModeTab.buildContents}. */

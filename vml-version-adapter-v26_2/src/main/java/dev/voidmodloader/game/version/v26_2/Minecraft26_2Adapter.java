@@ -158,6 +158,13 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "(Lnet/minecraft/core/BlockPos;)Z",
                         new InvokeHookBeforeReturn(GAME_HOOKS, "onDestroyBlockReturn")),
                 rule(
+                        "vml:level_tick",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerLevel",
+                        "tick",
+                        "(Ljava/util/function/BooleanSupplier;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onLevelTick", HeadHookResult.CONTINUE)),
+                rule(
                         "vml:creative_tabs",
                         ALL_SIDES,
                         "net/minecraft/world/item/CreativeModeTab",

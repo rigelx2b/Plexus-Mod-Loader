@@ -3,5 +3,8 @@
   "item.native_showcase.spark": "Spark",
   "item.native_showcase.star_fruit": "Star Fruit",
   "key.native_showcase.show_info": "Show Showcase Info",
-  "key.category.native_showcase.keybinds": "Native Showcase"
+  "key.category.native_showcase.keybinds": "Native Showcase",
+  "block.native_showcase.machine": "Machine",
+  "block.native_showcase.crate": "Crate",
+  "container.native_showcase.crate": "Crate"
 }

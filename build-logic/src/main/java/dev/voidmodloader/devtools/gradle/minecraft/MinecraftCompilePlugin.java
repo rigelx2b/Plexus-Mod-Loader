@@ -51,5 +51,7 @@ public final class MinecraftCompilePlugin implements Plugin<Project> {
         }));
         minecraft.builtBy(prepare);
         project.getDependencies().add("compileOnly", minecraft);
+        // Unit tests of game-layer code that needs no running game (NBT conversion, for example).
+        project.getDependencies().add("testImplementation", minecraft);
     }
 }

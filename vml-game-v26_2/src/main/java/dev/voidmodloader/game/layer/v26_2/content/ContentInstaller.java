@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -29,6 +30,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,10 +50,15 @@ public final class ContentInstaller {
         Map<ResourceId, Block> blocks = new HashMap<>();
         for (BlockDeclaration declaration : declarations.blocks()) {
             ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, Views.id(declaration.id()));
-            Block block = new VmlBlock(
-                    properties(declaration.definition()).setId(key),
-                    declaration.definition().behavior());
+            BlockDefinition definition = declaration.definition();
+            BlockBehaviour.Properties properties = properties(definition).setId(key);
+            Block block = definition.blockEntity().isPresent()
+                    ? new VmlEntityBlock(properties, definition)
+                    : new VmlBlock(properties, definition);
             Registry.register(BuiltInRegistries.BLOCK, key, block);
+            if (block instanceof VmlEntityBlock entityBlock) {
+                registerBlockEntityType(declaration.id(), entityBlock);
+            }
             blocks.put(declaration.id(), block);
             declaration.registered().run();
         }
@@ -81,6 +89,12 @@ public final class ContentInstaller {
                     blocks.size(),
                     declarations.items().size());
         }
+    }
+
+    private static void registerBlockEntityType(ResourceId id, VmlEntityBlock block) {
+        BlockEntityType<BlockEntity> type = new BlockEntityType<>(block::newBlockEntity, Set.of(block));
+        Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, Views.id(id), type);
+        block.setType(type);
     }
 
     /** Appends mod items to a creative tab after the game built its contents. */

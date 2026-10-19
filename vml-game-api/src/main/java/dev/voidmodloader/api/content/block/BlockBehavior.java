@@ -28,4 +28,13 @@ public interface BlockBehavior {
 
     /** The block was placed by an entity (server and client). */
     default void onPlaced(WorldView world, BlockPos pos, EntityView placer) {}
+
+    /**
+     * A random tick reached the block (server only, about every 68 seconds per block at the default
+     * {@code randomTickSpeed}). Requires {@code BlockDefinition.Builder.randomTicks()}.
+     */
+    default void onRandomTick(WorldView world, BlockPos pos) {}
+
+    /** A neighbouring block changed (server and client); typical for redstone-like reactions. */
+    default void onNeighborChanged(WorldView world, BlockPos pos) {}
 }

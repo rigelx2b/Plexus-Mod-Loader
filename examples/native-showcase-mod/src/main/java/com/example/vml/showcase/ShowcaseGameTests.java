@@ -1,9 +1,14 @@
 package com.example.vml.showcase;
 
+import dev.voidmodloader.api.content.block.state.BlockProperty;
 import dev.voidmodloader.api.devtools.gametest.GameTestRegistrar;
 import dev.voidmodloader.api.entity.PlayerView;
+import dev.voidmodloader.api.inventory.InventoryView;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.BlockPos;
+import dev.voidmodloader.api.world.Direction;
+import dev.voidmodloader.api.world.StoredData;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * In-game tests for the showcase. Run them with {@code gradlew :vml-bootstrap:nativeApiGameTests}
@@ -65,6 +70,80 @@ final class ShowcaseGameTests {
             int matches = test.runCommand("execute if block ~ ~1 ~ #minecraft:mineable/pickaxe");
             test.assertTrue(matches == 1, "glow block is in #minecraft:mineable/pickaxe");
             test.succeed();
+        });
+        tests.register("block_state_properties", test -> {
+            test.setBlock(ABOVE_ORIGIN, MachineContent.MACHINE);
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            test.assertTrue(
+                    test.world().stateAt(at).get(MachineContent.FACING) == Direction.NORTH, "default facing is north");
+            test.assertTrue(!test.world().stateAt(at).get(MachineContent.POWERED), "machine starts unpowered");
+            test.assertTrue(test.world().setProperty(at, MachineContent.POWERED, true), "powered changed");
+            test.assertTrue(test.world().stateAt(at).get(MachineContent.POWERED), "machine is powered");
+            test.assertTrue(
+                    !test.world().stateAt(at).has(BlockProperty.integer("level", 0, 3)), "machine has no level");
+            boolean rejected = false;
+            try {
+                test.world().setProperty(at, BlockProperty.bool("lit"), true);
+            } catch (IllegalArgumentException expected) {
+                rejected = true;
+            }
+            test.assertTrue(rejected, "setting a missing property is rejected");
+            test.succeed();
+        });
+        tests.register("vanilla_block_state_is_readable", test -> {
+            test.setBlock(ABOVE_ORIGIN, ResourceId.minecraft("furnace"));
+            test.assertTrue(
+                    test.world().stateAt(test.absolute(ABOVE_ORIGIN)).has(MachineContent.FACING),
+                    "a furnace has a horizontal facing");
+            test.succeed();
+        });
+        tests.register("using_machine_toggles_and_ticks", 40, test -> {
+            test.setBlock(ABOVE_ORIGIN, MachineContent.MACHINE);
+            PlayerView player = test.createMockPlayer();
+            test.useBlock(ABOVE_ORIGIN, player);
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            test.assertTrue(test.world().stateAt(at).get(MachineContent.POWERED), "use powered the machine");
+            test.runAfter(10, () -> {
+                int ticks = test.world().blockEntityAt(at).orElseThrow().data().getInt("ticks", 0);
+                test.assertTrue(ticks >= 5, "machine counted " + ticks + " ticks");
+                test.succeed();
+            });
+        });
+        tests.register("crate_inventory", test -> {
+            test.setBlock(ABOVE_ORIGIN, MachineContent.CRATE);
+            InventoryView inventory = test.world()
+                    .blockEntityAt(test.absolute(ABOVE_ORIGIN))
+                    .orElseThrow()
+                    .inventory()
+                    .orElseThrow();
+            test.assertTrue(inventory.size() == 27, "crate has 27 slots, found " + inventory.size());
+            int left = inventory.add(NativeShowcaseMod.SPARK, 70);
+            test.assertTrue(left == 0, "70 sparks fit, " + left + " left over");
+            test.assertTrue(inventory.count(NativeShowcaseMod.SPARK) == 70, "crate holds 70 sparks");
+            test.assertTrue(inventory.get(0).count() == 64, "first slot is a full stack");
+            test.assertTrue(inventory.get(1).count() == 6, "second slot holds the rest");
+            test.succeed();
+        });
+        tests.register("world_storage", test -> {
+            StoredData data = test.world().storage(ResourceId.of(NativeShowcaseMod.MOD_ID, "test_storage"));
+            data.data().child("scores").putInt("alex", 12);
+            data.markChanged();
+            int read = test.world()
+                    .storage(ResourceId.of(NativeShowcaseMod.MOD_ID, "test_storage"))
+                    .data()
+                    .child("scores")
+                    .getInt("alex", 0);
+            test.assertTrue(read == 12, "stored score reads back as " + read);
+            test.succeed();
+        });
+        tests.register("scheduled_task_runs", 20, test -> {
+            AtomicInteger runs = new AtomicInteger();
+            test.world().schedule(3, runs::incrementAndGet);
+            test.runAfter(1, () -> test.assertTrue(runs.get() == 0, "task did not run early"));
+            test.runAfter(6, () -> {
+                test.assertTrue(runs.get() == 1, "task ran once, ran " + runs.get());
+                test.succeed();
+            });
         });
         tests.register("delayed_assertion", 20, test -> {
             test.setBlock(ABOVE_ORIGIN, NativeShowcaseMod.GLOW_BLOCK);

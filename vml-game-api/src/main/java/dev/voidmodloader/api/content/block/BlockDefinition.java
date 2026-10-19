@@ -1,8 +1,13 @@
 package dev.voidmodloader.api.content.block;
 
+import dev.voidmodloader.api.content.block.entity.BlockEntityDefinition;
+import dev.voidmodloader.api.content.block.state.BlockProperty;
 import dev.voidmodloader.api.content.item.ItemDefinition;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -20,6 +25,11 @@ import java.util.Optional;
  * @param occludes whether the block hides the faces of its neighbours; turn off for see-through blocks
  * @param behavior interaction callbacks
  * @param item the block item to declare with the same ID, or empty for no item
+ * @param properties block state properties, in order
+ * @param placementFacing a horizontal direction property set on placement so the block faces the
+ *     player, or empty
+ * @param randomTicks whether the block receives random ticks ({@link BlockBehavior#onRandomTick})
+ * @param blockEntity per-position saved state, or empty
  */
 @ApiStability(StabilityLevel.PREVIEW)
 public record BlockDefinition(
@@ -32,7 +42,11 @@ public record BlockDefinition(
         boolean collision,
         boolean occludes,
         BlockBehavior behavior,
-        Optional<ItemDefinition> item) {
+        Optional<ItemDefinition> item,
+        List<BlockProperty<?>> properties,
+        Optional<BlockProperty.DirectionProperty> placementFacing,
+        boolean randomTicks,
+        Optional<BlockEntityDefinition> blockEntity) {
 
     public BlockDefinition {
         if (hardness < 0 && hardness != -1) {
@@ -50,6 +64,23 @@ public record BlockDefinition(
         Objects.requireNonNull(sound, "sound");
         Objects.requireNonNull(behavior, "behavior");
         Objects.requireNonNull(item, "item");
+        properties = List.copyOf(properties);
+        Objects.requireNonNull(placementFacing, "placementFacing");
+        Objects.requireNonNull(blockEntity, "blockEntity");
+        var names = new HashSet<String>();
+        for (BlockProperty<?> property : properties) {
+            if (!names.add(property.name())) {
+                throw new IllegalArgumentException("Block property " + property.name() + " is declared twice");
+            }
+        }
+        if (placementFacing.isPresent()) {
+            if (!properties.contains(placementFacing.get())) {
+                throw new IllegalArgumentException("The placement facing property must be one of the properties");
+            }
+            if (!placementFacing.get().horizontalOnly()) {
+                throw new IllegalArgumentException("The placement facing property must be horizontal");
+            }
+        }
     }
 
     /** A builder with the game's defaults for a plain stone-like block that has a block item. */
@@ -71,6 +102,11 @@ public record BlockDefinition(
         private BlockBehavior behavior = new BlockBehavior() {};
         private Optional<ItemDefinition> item =
                 Optional.of(ItemDefinition.builder().build());
+
+        private final List<BlockProperty<?>> properties = new ArrayList<>();
+        private Optional<BlockProperty.DirectionProperty> placementFacing = Optional.empty();
+        private boolean randomTicks;
+        private Optional<BlockEntityDefinition> blockEntity = Optional.empty();
 
         private Builder() {}
 
@@ -135,6 +171,33 @@ public record BlockDefinition(
             return this;
         }
 
+        /** Adds block state properties; their default values form the default state. */
+        public Builder properties(BlockProperty<?>... added) {
+            properties.addAll(List.of(added));
+            return this;
+        }
+
+        /** Adds {@code facing} as a property and sets it on placement so the block faces the player. */
+        public Builder facesPlayerWhenPlaced(BlockProperty.DirectionProperty facing) {
+            if (!properties.contains(facing)) {
+                properties.add(facing);
+            }
+            this.placementFacing = Optional.of(facing);
+            return this;
+        }
+
+        /** The block receives random ticks. */
+        public Builder randomTicks() {
+            this.randomTicks = true;
+            return this;
+        }
+
+        /** Gives the block per-position saved state. */
+        public Builder blockEntity(BlockEntityDefinition definition) {
+            this.blockEntity = Optional.of(definition);
+            return this;
+        }
+
         /** Creates the definition; invalid values throw {@link IllegalArgumentException}. */
         public BlockDefinition build() {
             return new BlockDefinition(
@@ -147,7 +210,11 @@ public record BlockDefinition(
                     collision,
                     occludes,
                     behavior,
-                    item);
+                    item,
+                    properties,
+                    placementFacing,
+                    randomTicks,
+                    blockEntity);
         }
     }
 }

@@ -1,15 +1,23 @@
 package dev.voidmodloader.game.layer.v26_2;
 
+import dev.voidmodloader.api.content.block.entity.BlockEntityView;
+import dev.voidmodloader.api.content.block.state.BlockProperty;
+import dev.voidmodloader.api.content.block.state.BlockStateView;
 import dev.voidmodloader.api.entity.EntityView;
 import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.BlockPos;
+import dev.voidmodloader.api.world.StoredData;
 import dev.voidmodloader.api.world.WorldView;
+import dev.voidmodloader.game.layer.v26_2.content.BlockStates;
+import dev.voidmodloader.game.layer.v26_2.content.ModBlockEntity;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -17,6 +25,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 
 /** Converts between game objects and the Native API's views and value types. */
 public final class Views {
@@ -116,6 +125,46 @@ public final class Views {
         @Override
         public List<PlayerView> players() {
             return level.players().stream().map(Views::player).toList();
+        }
+
+        @Override
+        public BlockStateView stateAt(BlockPos pos) {
+            return BlockStates.view(level.getBlockState(pos(pos)));
+        }
+
+        @Override
+        public <T> boolean setProperty(BlockPos pos, BlockProperty<T> property, T value) {
+            if (level.isClientSide()) {
+                throw new IllegalStateException("The client copy of the world cannot be changed");
+            }
+            net.minecraft.core.BlockPos gamePos = pos(pos);
+            BlockState current = level.getBlockState(gamePos);
+            BlockState changed = BlockStates.with(current, property, value);
+            return changed != current && level.setBlock(gamePos, changed, Block.UPDATE_ALL);
+        }
+
+        @Override
+        public Optional<BlockEntityView> blockEntityAt(BlockPos pos) {
+            return level.getBlockEntity(pos(pos)) instanceof ModBlockEntity entity
+                    ? Optional.of(entity.view())
+                    : Optional.empty();
+        }
+
+        @Override
+        public StoredData storage(ResourceId id) {
+            return WorldServices.storage(serverLevel(), id);
+        }
+
+        @Override
+        public void schedule(int ticks, Runnable task) {
+            WorldServices.schedule(serverLevel(), ticks, task);
+        }
+
+        private ServerLevel serverLevel() {
+            if (level instanceof ServerLevel server) {
+                return server;
+            }
+            throw new IllegalStateException("Only available on the server side");
         }
     }
 

@@ -16,12 +16,14 @@ import dev.voidmodloader.api.content.item.ItemRarity;
 import dev.voidmodloader.api.content.item.ItemUse;
 import dev.voidmodloader.api.event.block.BlockEvents;
 import dev.voidmodloader.api.event.player.PlayerEvents;
+import dev.voidmodloader.api.event.world.WorldEvents;
 import dev.voidmodloader.api.lifecycle.CommonModInitializer;
 import dev.voidmodloader.api.lifecycle.ModContext;
 import dev.voidmodloader.api.network.PayloadChannel;
 import dev.voidmodloader.api.network.PayloadCodec;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.InteractionResult;
+import dev.voidmodloader.api.world.StoredData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -103,8 +105,19 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                         (world, pos, block, player) ->
                                 LOGGER.info("[{}] {} broke {} at {}", MOD_ID, player.name(), block, pos));
 
+        MachineContent.declare(mod.content());
+        mod.events().register(WorldEvents.READY, world -> {
+            if (world.dimension().equals(ResourceId.minecraft("overworld"))) {
+                StoredData stats = world.storage(ResourceId.of(MOD_ID, "stats"));
+                int loads = stats.data().getInt("loads", 0) + 1;
+                stats.data().putInt("loads", loads);
+                stats.markChanged();
+                LOGGER.info("[{}] Overworld ready, load count {}", MOD_ID, loads);
+            }
+        });
+
         ShowcaseGameTests.register(mod.gameTests());
-        LOGGER.info("[{}] Declared 1 block, 3 items, 1 command, 1 channel", MOD_ID);
+        LOGGER.info("[{}] Declared 3 blocks, 5 items, 1 command, 1 channel", MOD_ID);
     }
 
     /** Using the glow block hands out a spark. */
