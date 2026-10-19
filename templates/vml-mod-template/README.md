@@ -1,0 +1,33 @@
+# VML 모드 템플릿
+
+VML Native 모드를 새로 시작하기 위한 독립 Gradle 프로젝트입니다. 이 폴더를 복사해서 시작하세요.
+
+## 준비 (VML이 공개 저장소에 올라가기 전까지)
+
+VML 저장소에서 한 번 실행합니다.
+
+```powershell
+.\gradlew.bat publishToMavenLocal
+.\gradlew.bat -p build-logic publishToMavenLocal
+```
+
+## 사용
+
+```powershell
+.\gradlew.bat build                  # 컴파일 + void.mod.json 검증(validateVoidModJson)
+.\gradlew.bat worldCreateSaveTest    # 게임 테스트 서버에서 이 모드를 로드하고 월드 생성·저장 (헤드리스)
+.\gradlew.bat runClient              # 클라이언트 실행 (run/client)
+```
+
+IntelliJ IDEA에서는 폴더를 Gradle 프로젝트로 열고, `.run/runClient` 실행 구성을 실행하거나 디버그합니다.
+
+## 바꿀 곳
+
+| 파일 | 내용 |
+|---|---|
+| `src/main/resources/void.mod.json` | 모드 ID, 이름, 버전, 엔트리포인트, 의존성 |
+| `src/main/java/com/example/mymod/MyMod.java` | 엔트리포인트(`CommonModInitializer`) |
+| `settings.gradle.kts` | 프로젝트 이름 |
+| `build.gradle.kts` | `worldCreateSaveTest`에서 확인할 로그 줄 |
+
+사용할 수 있는 API는 VML 저장소의 `docs/API_CATALOG.md`에 있습니다. 모든 API는 아직 `PREVIEW`입니다.

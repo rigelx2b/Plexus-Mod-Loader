@@ -51,8 +51,6 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
     @InputFiles
     public abstract ConfigurableFileCollection getDevModJars();
 
-    @InputFile
-    public abstract RegularFileProperty getLogConfigFile();
 
     @Nested
     public abstract Property<JavaLauncher> getJavaLauncher();
@@ -97,7 +95,7 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
                 "client",
                 runDirectory,
                 getDevModJars().getFiles(),
-                getLogConfigFile().get().getAsFile(),
+                GameLaunchArguments.developmentLogConfig(runDirectory),
                 getTransformCacheDirectory().get().getAsFile()));
         command.add("-cp");
         List<String> classpath = new ArrayList<>();

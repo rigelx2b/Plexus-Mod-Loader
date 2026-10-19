@@ -12,6 +12,26 @@ final class GameLaunchArguments {
 
     private GameLaunchArguments() {}
 
+    private static final String LOG_CONFIG_RESOURCE = "log4j2-dev.xml";
+
+    /**
+     * Writes the bundled development log4j configuration into {@code runDirectory/.vml} and returns
+     * it. Bundling it in the plugin lets external mod projects use the same logging as this repository.
+     */
+    static File developmentLogConfig(Path runDirectory) {
+        Path target = runDirectory.resolve(".vml").resolve(LOG_CONFIG_RESOURCE);
+        try (java.io.InputStream input = GameLaunchArguments.class.getResourceAsStream(LOG_CONFIG_RESOURCE)) {
+            if (input == null) {
+                throw new IllegalStateException("Plugin resource " + LOG_CONFIG_RESOURCE + " is missing");
+            }
+            java.nio.file.Files.createDirectories(target.getParent());
+            java.nio.file.Files.copy(input, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException("Failed to write " + target, e);
+        }
+        return target.toFile();
+    }
+
     /** Manifest JVM arguments plus the system properties {@code VmlLauncherMain} reads. */
     static List<String> jvmArguments(
             MinecraftLaunchSpec spec,

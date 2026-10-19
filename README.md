@@ -2,7 +2,7 @@
 
 Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
 
-## 현재 상태 — 0.1.0-alpha.1 (Phase 3 완료)
+## 현재 상태 — 0.1.0-alpha.1 (Phase 4 완료)
 
 | 항목 | 상태 |
 |---|---|
@@ -15,6 +15,8 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 클래스 변환 | ✅ 사전 계획·descriptor/바이트코드 사전조건 검증·충돌 거부·전후 해시 보고, 모드 선언 변환(`transforms`), 무효화·손상 감지가 되는 변환 캐시 ([ADR-0007](docs/adr/0007-transform-cache-and-mod-transforms.md)) |
 | 시스템 교체 | ✅ `vml:game_brand`를 모드가 교체하고, 충돌을 시작 전에 진단합니다 ([ADR-0006](docs/adr/0006-system-replacement.md)) |
 | 진단 보고서 | ✅ `.vml/startup-report.json`(모드, 차단 파일, 활성 시스템, 변환 계획), `.vml/transformation-report.json`(실제 변환, 전후 해시, 캐시 여부) |
+| 이벤트 API | ✅ 서버 생명주기(STARTED/TICK/STOPPING)를 실제 26.2에서 발생 |
+| 모드 개발 SDK | ✅ `dev.voidmodloader.mod` Gradle 플러그인 + [`templates/vml-mod-template`](templates/vml-mod-template) |
 | Fabric / NeoForge / Forge 모드 | ⛔ `Blocked` — 감지·분류 후 로드하지 않음 ([COMPATIBILITY.md](docs/COMPATIBILITY.md)) |
 | 성능 | 측정 전. 성능 우위를 주장하지 않습니다. |
 
@@ -50,6 +52,7 @@ IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_
 |---|---|
 | `vml-runtime-api` | 공개 API 기반: 안정성 등급 표시, `GameSide` |
 | `vml-lifecycle-api` | 공개 API: 모드 엔트리포인트와 `ModContext` |
+| `vml-event-api` | 공개 API: 이벤트 키·등록, 서버 생명주기 이벤트 |
 | `vml-system-api` | 공개 API: 교체 가능한 시스템의 계약(`SystemProvider`, `GameBrandSystem`) |
 | `vml-system-registry` | 시스템 정의, 교체 충돌 해결, 제공자 생성·검증 |
 | `vml-mod-metadata` | `void.mod.json` 파서·검증기, SemVer 범위 |
@@ -62,7 +65,8 @@ IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_
 | `examples/minimal-native-mod` | 가장 작은 VML Native 모드 |
 | `examples/custom-system-mod` | `vml:game_brand` 시스템을 교체하는 예제 |
 | `examples/transform-demo-mod` | `void.mod.json`만으로 Minecraft 메서드를 변환하는 예제 |
-| `build-logic` | Gradle 규약 플러그인과 Minecraft 개발 환경 플러그인 |
+| `build-logic` | Gradle 규약 플러그인, Minecraft 개발 환경, 모드 개발 플러그인(`dev.voidmodloader.mod`, `vml-gradle-plugin`으로 발행) |
+| `templates/vml-mod-template` | 새 VML 모드 프로젝트 템플릿 |
 | `docs/` | 설계서, ADR, 아키텍처, 호환성, API 카탈로그 |
 
 모듈 의존 방향과 실행 흐름은 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)에 있습니다.

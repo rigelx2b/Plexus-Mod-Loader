@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "my_mod",
+  "version": "0.1.0",
+  "name": "My Mod",
+  "environment": "both",
+  "minecraft": ["26.2"],
+  "entrypoints": {
+    "common": ["com.example.mymod.MyMod"]
+  },
+  "depends": {
+    "vml": ">=0.1.0-alpha <0.2.0"
+  }
+}

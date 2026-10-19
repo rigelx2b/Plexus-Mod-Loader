@@ -10,6 +10,9 @@ import org.gradle.api.artifacts.VersionCatalog;
 import org.gradle.api.artifacts.VersionCatalogsExtension;
 import org.gradle.api.plugins.JavaLibraryPlugin;
 import org.gradle.api.plugins.JavaPluginExtension;
+import org.gradle.api.publish.PublishingExtension;
+import org.gradle.api.publish.maven.MavenPublication;
+import org.gradle.api.publish.maven.plugins.MavenPublishPlugin;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.api.tasks.javadoc.Javadoc;
@@ -27,6 +30,7 @@ public final class VmlJavaConventionsPlugin implements Plugin<Project> {
     public void apply(Project project) {
         project.getPluginManager().apply(JavaLibraryPlugin.class);
         project.getPluginManager().apply(SpotlessPlugin.class);
+        project.getPluginManager().apply(MavenPublishPlugin.class);
 
         VersionCatalog libs = project.getExtensions()
                 .getByType(VersionCatalogsExtension.class)
@@ -38,6 +42,16 @@ public final class VmlJavaConventionsPlugin implements Plugin<Project> {
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
         int javaVersion = Integer.parseInt(requiredVersion(libs, "java"));
         java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(javaVersion));
+        java.withSourcesJar();
+        java.withJavadocJar();
+
+        // Every module is published as dev.voidmodloader:<module name> so mod projects can depend on
+        // the API modules and run the game through the published runtime (dev.voidmodloader.mod plugin).
+        PublishingExtension publishing = project.getExtensions().getByType(PublishingExtension.class);
+        publishing.getPublications().create("maven", MavenPublication.class, publication -> {
+            publication.from(project.getComponents().getByName("java"));
+            publication.setArtifactId(project.getName());
+        });
 
         project.getTasks().withType(JavaCompile.class).configureEach(compile -> {
             compile.getOptions().setEncoding("UTF-8");
@@ -52,6 +66,8 @@ public final class VmlJavaConventionsPlugin implements Plugin<Project> {
                 .add("testImplementation", project.getDependencies().platform(library(libs, "junit-bom")));
         project.getDependencies().add("testImplementation", library(libs, "junit-jupiter"));
         project.getDependencies().add("testRuntimeOnly", library(libs, "junit-platform-launcher"));
+        // JavaDoc errors fail the build: public API documentation is part of the API (design doc §5.9).
+        project.getTasks().named("check").configure(check -> check.dependsOn(project.getTasks().named("javadoc")));
         project.getTasks().withType(Test.class).configureEach(test -> {
             test.useJUnitPlatform();
             test.testLogging(logging -> logging.events("failed", "skipped"));

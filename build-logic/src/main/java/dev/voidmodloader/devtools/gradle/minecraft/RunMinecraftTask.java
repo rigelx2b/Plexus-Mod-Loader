@@ -54,9 +54,6 @@ public abstract class RunMinecraftTask extends JavaExec {
     @Internal
     public abstract DirectoryProperty getTransformCacheDirectory();
 
-    /** Log4j configuration used for development runs. */
-    @InputFile
-    public abstract RegularFileProperty getLogConfigFile();
 
     /**
      * Dedicated servers refuse to start until the Minecraft EULA is accepted. VML never accepts
@@ -96,7 +93,7 @@ public abstract class RunMinecraftTask extends JavaExec {
                 getLaunchTarget().get(),
                 runDirectory,
                 getDevModJars().getFiles(),
-                getLogConfigFile().get().getAsFile(),
+                GameLaunchArguments.developmentLogConfig(runDirectory),
                 getTransformCacheDirectory().get().getAsFile()));
         args(GameLaunchArguments.gameArguments(spec, getGameArgumentOverrides().get(), List.of(), runDirectory));
         super.exec();
