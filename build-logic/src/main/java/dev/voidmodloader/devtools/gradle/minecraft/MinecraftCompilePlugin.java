@@ -7,11 +7,14 @@ import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.Directory;
+import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.TaskProvider;
+import org.gradle.jvm.toolchain.JavaLanguageVersion;
 
 /**
- * Compiles a project against the Minecraft client jar and its libraries (ADR-0010). Minecraft 26.x
+ * Compiles a version module ({@code vml-game-v<id>}, ADR-0011) against the Minecraft client jar of
+ * the version in its name and that jar's libraries (ADR-0010). Minecraft 26.x
  * ships unobfuscated, so the downloaded jar is used as is; it is added as {@code compileOnly} and is
  * therefore never packaged or published. The client jar is used because it contains the server
  * classes too.
@@ -28,7 +31,14 @@ public final class MinecraftCompilePlugin implements Plugin<Project> {
                         .resolve("caches")
                         .resolve("vml-minecraft")
                         .toFile()));
-        String gameVersion = MinecraftRunTasks.catalogGameVersion(project);
+        // A version module compiles against, and for the Java of, the version in its name.
+        MinecraftVersions versions = MinecraftVersions.of(project);
+        String gameVersion = versions.ofModule(project);
+        project.getExtensions()
+                .getByType(JavaPluginExtension.class)
+                .getToolchain()
+                .getLanguageVersion()
+                .set(JavaLanguageVersion.of(versions.javaVersion(gameVersion)));
         TaskProvider<PrepareMinecraftTask> prepare = project.getTasks()
                 .register("prepareMinecraftCompile", PrepareMinecraftTask.class, task -> {
                     task.setGroup("vml minecraft");

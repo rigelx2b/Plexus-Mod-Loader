@@ -18,8 +18,20 @@ public interface GameVersionAdapter {
     /** Stable adapter ID for diagnostics, e.g. {@code minecraft-26.2}. */
     String adapterId();
 
-    /** The exact Minecraft version ID this adapter supports, as found in the game jar's {@code version.json}. */
+    /**
+     * The Minecraft version ID this adapter was written for, as found in the game jar's {@code
+     * version.json}. Also the version VML's build compiles the adapter's game layer against.
+     */
     String gameVersion();
+
+    /**
+     * Every Minecraft version ID this adapter runs, {@link #gameVersion()} included. Override to add
+     * hotfix releases that changed nothing the adapter's rules and game layer touch, for example
+     * {@code 26.2.1}; a version with any such change needs its own adapter.
+     */
+    default java.util.Set<String> gameVersions() {
+        return java.util.Set.of(gameVersion());
+    }
 
     /** Fully qualified name of the game class whose {@code main} starts {@code target}. */
     String mainClass(GameLaunchTarget target);

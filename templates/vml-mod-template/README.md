@@ -31,5 +31,8 @@ IntelliJ IDEA에서는 폴더를 Gradle 프로젝트로 열고, `.run/runClient`
 | `src/main/resources/assets/my_mod/` | 아이템 모델·이름. 데이터(레시피·전리품·태그)는 `data/my_mod/`에 둡니다 |
 | `settings.gradle.kts` | 프로젝트 이름 |
 | `build.gradle.kts` | `worldCreateSaveTest`에서 확인할 로그 줄 |
+| `gradle.properties` | `vmlMinecraft=<버전>`: 실행·테스트에 쓸 Minecraft 버전(없으면 VML 기본 버전) |
+
+`void.mod.json`의 `"minecraft"`는 모드가 도는 버전입니다. Native API만 쓰면 `26.*`나 `>=26.2 <27`처럼 적어 새 버전에서도 다시 빌드하지 않고 쓸 수 있습니다. 특정 버전의 게임 코드에 기대는 모드는 `26.2`처럼 정확히 적습니다.
 
 사용할 수 있는 API는 VML 저장소의 `docs/API_CATALOG.md`에 있습니다. 모든 API는 아직 `PREVIEW`입니다.

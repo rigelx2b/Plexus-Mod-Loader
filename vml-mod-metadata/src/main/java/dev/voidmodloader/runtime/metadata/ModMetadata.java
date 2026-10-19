@@ -16,7 +16,8 @@ import java.util.Map;
  * @param version mod version
  * @param name human-readable name
  * @param environment where the mod may load
- * @param minecraftVersions Minecraft version IDs the mod declares support for
+ * @param minecraftVersions Minecraft versions the mod declares support for: exact IDs, wildcards or
+ *     ranges ({@link dev.voidmodloader.runtime.metadata.version.MinecraftVersionPattern})
  * @param entrypoints entrypoint classes per side
  * @param depends required mod IDs (including {@code vml}) and their version ranges
  * @param conflicts mod IDs that must not be loaded together with this mod

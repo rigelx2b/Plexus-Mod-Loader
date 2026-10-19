@@ -1,9 +1,11 @@
-# Single source of truth for dependency versions (design doc §6.4).
+# Single source of truth for dependency versions (design doc §6.4). Supported Minecraft versions
+# live in minecraft-versions.properties (ADR-0011).
 # Libraries that Minecraft also ships (gson, slf4j) are pinned to the exact versions in the
-# Minecraft 26.2 version manifest so VML and the game share one copy on the classpath (ADR-0005).
+# Minecraft version manifests so VML and the game share one copy on the classpath (ADR-0005); with
+# several Minecraft versions, use the oldest version any of them ships.
 
 [versions]
-minecraft = "26.2"
+# Java of the version-independent modules: the lowest Java of all supported Minecraft versions.
 java = "25"
 asm = "9.11.1"
 gson = "2.14.0"

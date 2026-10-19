@@ -488,10 +488,10 @@ public final class VmlRuntime {
         List<String> available = new ArrayList<>();
         for (GameVersionAdapter adapter :
                 ServiceLoader.load(GameVersionAdapter.class, VmlRuntime.class.getClassLoader())) {
-            if (adapter.gameVersion().equals(gameVersion)) {
+            if (adapter.gameVersions().contains(gameVersion)) {
                 return adapter;
             }
-            available.add(adapter.gameVersion());
+            available.addAll(adapter.gameVersions());
         }
         throw new VmlLaunchException(
                 RuntimePhase.BOOTSTRAP.name(),

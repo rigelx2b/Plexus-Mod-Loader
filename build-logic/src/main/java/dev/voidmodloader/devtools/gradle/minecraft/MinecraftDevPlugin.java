@@ -37,11 +37,14 @@ public final class MinecraftDevPlugin implements Plugin<Project> {
                 .getSourceSets()
                 .getByName(SourceSet.MAIN_SOURCE_SET_NAME);
         project.getExtensions().add("vmlScenarios", new GameTestScenarios(project, main.getRuntimeClasspath()));
+        // Runs and verification use one version: the default, or the one picked with -PvmlMinecraft.
+        String gameVersion = MinecraftVersions.of(project).selected(project);
+        project.getExtensions().getExtraProperties().set("vmlMinecraftVersion", gameVersion);
         MinecraftRunTasks.register(
                 project,
                 main.getRuntimeClasspath(),
                 devMods,
-                MinecraftRunTasks.catalogGameVersion(project),
+                gameVersion,
                 project.getRootProject().getLayout().getProjectDirectory().dir("run"));
     }
 }

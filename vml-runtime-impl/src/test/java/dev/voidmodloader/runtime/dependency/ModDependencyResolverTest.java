@@ -91,6 +91,17 @@ class ModDependencyResolverTest {
     }
 
     @Test
+    void acceptsMinecraftWildcardsAndRanges() {
+        ModMetadata wildcard = withMinecraft(mod("wild", "1.0.0", ModEnvironment.BOTH, Map.of()), "26.*");
+        ModMetadata range = withMinecraft(mod("ranged", "1.0.0", ModEnvironment.BOTH, Map.of()), ">=26.2 <26.4");
+
+        assertEquals(List.of(), codes(resolver.resolve(List.of(wildcard, range), "26.3", GameSide.CLIENT, VML)));
+        assertEquals(
+                List.of(DependencyProblemCode.UNSUPPORTED_MINECRAFT_VERSION),
+                codes(resolver.resolve(List.of(wildcard, range), "26.4", GameSide.CLIENT, VML)));
+    }
+
+    @Test
     void reportsDeclaredConflicts() {
         ModMetadata first = new ModMetadata(
                 1,
@@ -110,6 +121,22 @@ class ModDependencyResolverTest {
         assertEquals(
                 List.of(DependencyProblemCode.CONFLICTING_MODS),
                 codes(resolver.resolve(mods, "26.2", GameSide.CLIENT, VML)));
+    }
+
+    private static ModMetadata withMinecraft(ModMetadata mod, String... minecraft) {
+        return new ModMetadata(
+                mod.schemaVersion(),
+                mod.id(),
+                mod.version(),
+                mod.name(),
+                mod.environment(),
+                List.of(minecraft),
+                mod.entrypoints(),
+                mod.depends(),
+                mod.conflicts(),
+                mod.capabilities(),
+                mod.replacesSystems(),
+                mod.transforms());
     }
 
     private static List<DependencyProblemCode> codes(ModDependencyResolver.Result result) {

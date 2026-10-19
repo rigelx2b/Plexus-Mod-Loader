@@ -178,16 +178,6 @@ final class MinecraftRunTasks {
         });
     }
 
-    /** The Minecraft version from the in-repository version catalog. */
-    static String catalogGameVersion(Project project) {
-        return project.getExtensions()
-                .getByType(VersionCatalogsExtension.class)
-                .named("libs")
-                .findVersion("minecraft")
-                .orElseThrow(() -> new IllegalStateException("libs.versions.toml must define versions.minecraft"))
-                .getRequiredVersion();
-    }
-
     private static void configure(
             RunMinecraftTask task,
             TaskProvider<PrepareMinecraftTask> prepare,

@@ -5,9 +5,17 @@ plugins {
 
 description = "VML launcher entry point and Minecraft development run tasks."
 
+// Runs and checks use one Minecraft version: the default, or -PvmlMinecraft=<version> (ADR-0011).
+val minecraft = extra["vmlMinecraftVersion"] as String
+val minecraftVersions = dev.voidmodloader.devtools.gradle.minecraft.MinecraftVersions.of(project)
+val gameLayer = dev.voidmodloader.devtools.gradle.minecraft.MinecraftVersions.gameLayerClass(minecraft)
+
 dependencies {
     implementation(project(":vml-runtime-impl"))
-    runtimeOnly(project(":vml-version-adapter-v26_2"))
+    // The launcher carries every supported version's adapter and picks one by the game jar's version.
+    for (version in minecraftVersions.supported) {
+        runtimeOnly(project(":" + dev.voidmodloader.devtools.gradle.minecraft.MinecraftVersions.adapterModule(version)))
+    }
     runtimeOnly(project(":vml-bridge-fabric"))
     runtimeOnly(project(":vml-bridge-forge"))
     implementation(libs.slf4j.api)
@@ -22,7 +30,7 @@ dependencies {
 tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serverBootSmokeTest") {
     expectedOutput.addAll(
         "[VML] Phase BOOTSTRAP",
-        "[VML] Minecraft 26.2 (DEDICATED_SERVER) via adapter minecraft-26.2",
+        "[VML] Minecraft $minecraft (DEDICATED_SERVER) via adapter minecraft-$minecraft",
         "[VML] Phase DISCOVERY: 5 mod file(s)",
         "[VML] Fabric mod fabric_hello 1.0.0 (fabric-entrypoint-only-0.1.0-alpha.1.jar): EXPERIMENTAL - loaded through the Fabric bridge",
         "[fabric_hello] Fabric main entrypoint ran (loaded by vml-game)",
@@ -33,7 +41,7 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("se
         "[VML] Startup report:",
         "[VML] Transformation plan: 29 rule(s) accepted, 0 rejected (1 from mods)",
         "[VML] Native declarations: 5 block(s), 8 item(s), 2 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 45 game test(s)",
-        "[VML] Game layer dev.voidmodloader.game.layer.v26_2.GameLayer26_2 started",
+        "[VML] Game layer $gameLayer started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[VML] Phase GAME_LAUNCH: net.minecraft.server.Main",
         "You need to agree to the EULA in order to run the server",
@@ -44,7 +52,7 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("se
 
 tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("worldCreateSaveTest") {
     expectedOutput.addAll(
-        "[VML] Minecraft 26.2 (DEDICATED_SERVER) via adapter minecraft-26.2, launch target game_test_server",
+        "[VML] Minecraft $minecraft (DEDICATED_SERVER) via adapter minecraft-$minecraft, launch target game_test_server",
         "[VML] Loaded mod minimal_native_mod 0.1.0",
         "[VML] Phase GAME_LAUNCH: net.minecraft.gametest.Main",
         "[VML] Transformed net/minecraft/server/MinecraftServer with [vml:server_brand, vml:server_tick_events, vml:server_stopping_event, vml:worldgen_features]",

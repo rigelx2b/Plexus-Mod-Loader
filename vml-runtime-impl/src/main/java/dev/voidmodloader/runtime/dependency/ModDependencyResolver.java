@@ -3,6 +3,7 @@ package dev.voidmodloader.runtime.dependency;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.runtime.metadata.ModEnvironment;
 import dev.voidmodloader.runtime.metadata.ModMetadata;
+import dev.voidmodloader.runtime.metadata.version.MinecraftVersionPattern;
 import dev.voidmodloader.runtime.metadata.version.SemanticVersion;
 import dev.voidmodloader.runtime.metadata.version.VersionRange;
 import java.util.ArrayList;
@@ -65,7 +66,7 @@ public final class ModDependencyResolver {
 
         for (ModMetadata mod : byId.values()) {
             String id = mod.id().value();
-            if (!mod.minecraftVersions().contains(gameVersion)) {
+            if (!MinecraftVersionPattern.anyMatches(mod.minecraftVersions(), gameVersion)) {
                 problems.add(new DependencyProblem(
                         DependencyProblemCode.UNSUPPORTED_MINECRAFT_VERSION,
                         id,

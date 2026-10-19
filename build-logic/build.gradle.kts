@@ -17,18 +17,28 @@ java {
 dependencies {
     implementation(libs.spotless.gradle.plugin)
     implementation(libs.gson)
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 tasks.processResources {
     val values = mapOf(
         "vml" to project.version.toString(),
-        "minecraft" to libs.versions.minecraft.get(),
         "java" to libs.versions.java.get(),
         "slf4j" to libs.versions.slf4j.get(),
     )
     inputs.properties(values)
     filesMatching("**/vml-plugin.properties") {
         expand(values)
+    }
+    // The supported Minecraft versions, for mod projects (ADR-0011).
+    from("../gradle/minecraft-versions.properties") {
+        into("dev/voidmodloader/devtools/gradle/minecraft")
     }
 }
 
@@ -45,6 +55,10 @@ gradlePlugin {
         create("vmlMinecraftCompile") {
             id = "vml.minecraft-compile"
             implementationClass = "dev.voidmodloader.devtools.gradle.minecraft.MinecraftCompilePlugin"
+        }
+        create("vmlMinecraftVersions") {
+            id = "vml.minecraft-versions"
+            implementationClass = "dev.voidmodloader.devtools.gradle.minecraft.MinecraftVersionsPlugin"
         }
         create("vmlMod") {
             id = "dev.voidmodloader.mod"

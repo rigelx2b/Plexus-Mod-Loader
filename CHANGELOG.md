@@ -1,5 +1,14 @@
 # Changelog
 
+## 미발행 — 여러 Minecraft 버전 지원 구조 (2026-10-21)
+
+- 지원 버전 목록 `gradle/minecraft-versions.properties`(버전, 기본 버전, 버전별 Java). 버전 카탈로그의 `minecraft` 항목은 없앰
+- 버전마다 어댑터·게임 계층 모듈을 목록에서 자동으로 포함하고, 버전별 jar와 Java로 컴파일
+- `-PvmlMinecraft=<버전>`으로 실행·검증 버전 선택. 모드 프로젝트는 `gradle.properties`의 `vmlMinecraft`
+- `./gradlew newMinecraftVersion -Pfrom=<버전> -Pto=<새 버전>`: 가장 가까운 버전의 모듈을 복사하고 이름을 바꿈. `./gradlew minecraftVersions`: 지원 버전 목록
+- `void.mod.json`의 `"minecraft"`가 와일드카드(`26.*`)와 범위(`>=26.2 <27`)를 받음. Native 예제와 템플릿은 `26.*`
+- 버전 어댑터가 여러 핫픽스 버전을 맡을 수 있음(`GameVersionAdapter.gameVersions()`)
+
 ## 미발행 — Native API 4단계 (2026-10-20)
 
 - 묶음 A: 엔티티 데이터 옵션(추적자 동기화, 버전·마이그레이션), 모든 종류 파일의 리로드 리스너(`onDataFiles`/`onAssetFiles`), `PlayerEvents.LOGIN_CHECK`, 월드 백업 개수 제한

@@ -15,6 +15,21 @@ dependencyResolutionManagement {
 
 rootProject.name = "void-mod-loader"
 
+// One version adapter and one game layer per supported Minecraft version (ADR-0011).
+val minecraftVersions = java.util.Properties().apply {
+    file("gradle/minecraft-versions.properties").inputStream().use(::load)
+}
+for (version in minecraftVersions.getProperty("supported").split(",").map(String::trim).filter(String::isNotEmpty)) {
+    val id = version.replace('.', '_').replace('-', '_')
+    for (module in listOf("vml-version-adapter-v$id", "vml-game-v$id")) {
+        require(file(module).isDirectory) {
+            "Minecraft $version is listed in gradle/minecraft-versions.properties but $module/ is missing; " +
+                "create it with ./gradlew newMinecraftVersion -Pfrom=<version> -Pto=$version"
+        }
+        include(module)
+    }
+}
+
 include(
     "vml-runtime-api",
     "vml-lifecycle-api",
@@ -26,8 +41,6 @@ include(
     "vml-transform-api",
     "vml-transform-engine",
     "vml-version-adapter-api",
-    "vml-version-adapter-v26_2",
-    "vml-game-v26_2",
     "vml-runtime-impl",
     "vml-bridge-api",
     "vml-bridge-fabric",

@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import dev.voidmodloader.runtime.metadata.version.MinecraftVersionPattern;
 import dev.voidmodloader.runtime.metadata.version.SemanticVersion;
 import dev.voidmodloader.runtime.metadata.version.VersionRange;
 import java.util.ArrayList;
@@ -148,6 +149,15 @@ public final class ModMetadataReader {
                     return parsed;
                 });
         List<String> minecraft = stringArray(root, "minecraft", true, problems);
+        for (int i = 0; i < minecraft.size(); i++) {
+            if (MinecraftVersionPattern.parse(minecraft.get(i)).isEmpty()) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_VERSION_RANGE,
+                        "$.minecraft[" + i + "]",
+                        "'" + minecraft.get(i)
+                                + "' is not a Minecraft version, wildcard ('26.*') or range ('>=26.2 <27')"));
+            }
+        }
         ModEntrypoints entrypoints = entrypoints(root, problems);
         Map<String, VersionRange> depends = depends(root, problems);
         List<String> conflicts = stringArray(root, "conflicts", false, problems);

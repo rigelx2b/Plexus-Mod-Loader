@@ -18,7 +18,8 @@ import org.gradle.jvm.toolchain.JavaToolchainService;
  * Plugin for VML Native mod projects ({@code plugins { id("dev.voidmodloader.mod") }}).
  *
  * <ul>
- *   <li>Java toolchain matching the supported Minecraft version
+ *   <li>Java toolchain matching the Minecraft version the mod runs on: VML's default, or the one set
+ *       with {@code vmlMinecraft=<version>} in {@code gradle.properties}
  *   <li>{@code compileOnly} dependencies on the public VML API and SLF4J (both provided at run time)
  *   <li>{@code validateVoidModJson} — runs VML's own metadata validator; part of {@code check}
  *   <li>{@code runClient}, {@code runServer}, {@code worldCreateSaveTest}, {@code clientWorldReloadTest},
@@ -34,7 +35,9 @@ public final class VmlModPlugin implements Plugin<Project> {
     public void apply(Project project) {
         Properties versions = versions();
         String vmlVersion = versions.getProperty("vml");
-        String gameVersion = versions.getProperty("minecraft");
+        // The Minecraft version to run: gradle.properties vmlMinecraft=<version>, or VML's default.
+        MinecraftVersions minecraftVersions = MinecraftVersions.bundled();
+        String gameVersion = minecraftVersions.selected(project);
 
         project.getPluginManager().apply(JavaLibraryPlugin.class);
         project.getRepositories().mavenLocal();
@@ -51,7 +54,7 @@ public final class VmlModPlugin implements Plugin<Project> {
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
         java.getToolchain()
                 .getLanguageVersion()
-                .set(JavaLanguageVersion.of(Integer.parseInt(versions.getProperty("java"))));
+                .set(JavaLanguageVersion.of(minecraftVersions.javaVersion(gameVersion)));
 
         project.getDependencies().add("compileOnly", "dev.voidmodloader:vml-lifecycle-api:" + vmlVersion);
         project.getDependencies().add("compileOnly", "org.slf4j:slf4j-api:" + versions.getProperty("slf4j"));
@@ -62,8 +65,7 @@ public final class VmlModPlugin implements Plugin<Project> {
         });
         project.getDependencies().add("vmlRuntime", "dev.voidmodloader:vml-bootstrap:" + vmlVersion);
         project.getDependencies()
-                .add("vmlRuntime", "dev.voidmodloader:vml-version-adapter-v" + gameVersion.replace('.', '_') + ":"
-                        + vmlVersion);
+                .add("vmlRuntime", "dev.voidmodloader:" + MinecraftVersions.adapterModule(gameVersion) + ":" + vmlVersion);
 
         Configuration validator = project.getConfigurations().create("vmlMetadataValidator", configuration -> {
             configuration.setCanBeConsumed(false);

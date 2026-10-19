@@ -79,8 +79,8 @@ IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_
 | `vml-transform-engine` | ASM 기반 변환 계획기·실행기 |
 | `vml-version-adapter-api` | Minecraft 버전 어댑터 계약 |
 | `vml-game-api` | 공개 API: 콘텐츠, 월드·엔티티 뷰, 명령어, 네트워크, 클라이언트, 게임 테스트 |
-| `vml-version-adapter-v26_2` | Minecraft 26.2 어댑터(변환 규칙) |
-| `vml-game-v26_2` | Minecraft 26.2 게임 계층: Native API를 게임 클래스로 구현 |
+| `vml-version-adapter-v26_2` | Minecraft 26.2 어댑터(변환 규칙). 지원 버전마다 하나(ADR-0011) |
+| `vml-game-v26_2` | Minecraft 26.2 게임 계층: Native API를 게임 클래스로 구현. 지원 버전마다 하나 |
 | `vml-runtime-impl` | 로딩 파이프라인, 게임 클래스로더, 엔트리포인트 호출 |
 | `vml-bridge-api` | 로더 브리지 SPI, 호환성 상태·발견 항목 |
 | `vml-bridge-fabric` | Fabric 메타데이터 분석, 엔트리포인트 실행 |

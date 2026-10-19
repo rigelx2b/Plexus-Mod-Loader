@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "name": "Minimal Native Mod",
   "environment": "both",
-  "minecraft": ["26.2"],
+  "minecraft": [
+    "26.*"
+  ],
   "entrypoints": {
     "common": ["com.example.vml.minimal.MinimalNativeMod"],
     "client": ["com.example.vml.minimal.MinimalNativeModClient"]
