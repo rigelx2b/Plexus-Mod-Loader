@@ -2,6 +2,9 @@ package dev.voidmodloader.runtime;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voidmodloader.compat.bridge.BridgeAssessment;
+import dev.voidmodloader.compat.bridge.BridgedEntrypoint;
+import dev.voidmodloader.compat.bridge.CompatibilityFinding;
 import dev.voidmodloader.game.version.GameVersionAdapter;
 import dev.voidmodloader.internal.transform.TransformProblem;
 import dev.voidmodloader.internal.transform.TransformRuleDefinition;
@@ -17,6 +20,7 @@ import dev.voidmodloader.runtime.diagnostics.StartupReport;
 import dev.voidmodloader.runtime.diagnostics.TransformationReport;
 import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
 import dev.voidmodloader.runtime.discovery.DiscoveredModFile;
+import dev.voidmodloader.runtime.discovery.ForeignModResolver;
 import dev.voidmodloader.runtime.discovery.ModFileKind;
 import dev.voidmodloader.runtime.discovery.ModFileScanner;
 import dev.voidmodloader.runtime.event.EventBus;
@@ -95,29 +99,63 @@ public final class VmlRuntime {
                 configuration.devModJars().size());
         List<DiscoveredModFile> nativeFiles = new ArrayList<>();
         List<StartupReport.BlockedFile> blockedFiles = new ArrayList<>();
+        ForeignModResolver foreignMods = new ForeignModResolver(VmlRuntime.class.getClassLoader());
+        List<ForeignModResolver.ForeignMod> bridgedMods = new ArrayList<>();
+        List<StartupReport.ForeignMod> foreignReport = new ArrayList<>();
         for (DiscoveredModFile file : files) {
-            if (file.kind() != ModFileKind.VML_NATIVE) {
-                blockedFiles.add(new StartupReport.BlockedFile(
-                        file.path().getFileName().toString(),
-                        file.kind().name(),
-                        file.kind() == ModFileKind.UNKNOWN ? "NotAMod" : "Blocked",
-                        file.kind() == ModFileKind.UNKNOWN ? "VML-DISCOVERY-002" : "VML-COMPAT-001"));
+            if (file.kind() == ModFileKind.VML_NATIVE) {
+                nativeFiles.add(file);
+                continue;
             }
-            switch (file.kind()) {
-                case VML_NATIVE -> nativeFiles.add(file);
-                case FABRIC, NEOFORGE, FORGE ->
-                    LOGGER.warn(
-                            "[VML] VML-COMPAT-001 {} is a {} mod. Compatibility status: Blocked "
-                                    + "(no {} bridge exists yet, see docs/COMPATIBILITY.md). The mod is NOT loaded.",
+            if (file.kind() == ModFileKind.UNKNOWN) {
+                blockedFiles.add(new StartupReport.BlockedFile(
+                        file.path().getFileName().toString(), file.kind().name(), "NotAMod", "VML-DISCOVERY-002"));
+                LOGGER.warn(
+                        "[VML] VML-DISCOVERY-002 {} has no known mod metadata ({}, fabric.mod.json, "
+                                + "META-INF/neoforge.mods.toml, META-INF/mods.toml); it is NOT loaded.",
+                        file.path().getFileName(),
+                        ModMetadata.FILE_NAME);
+                continue;
+            }
+            Optional<ForeignModResolver.ForeignMod> foreign = foreignMods.assess(file, configuration.side());
+            if (foreign.isEmpty()) {
+                blockedFiles.add(new StartupReport.BlockedFile(
+                        file.path().getFileName().toString(), file.kind().name(), "Blocked", "VML-COMPAT-001"));
+                LOGGER.warn(
+                        "[VML] VML-COMPAT-001 {} is a {} mod and no bridge for it is installed (bridges: {}). "
+                                + "The mod is NOT loaded.",
+                        file.path().getFileName(),
+                        file.kind(),
+                        foreignMods.bridgeNames());
+                continue;
+            }
+            BridgeAssessment assessment = foreign.get().assessment();
+            LOGGER.atLevel(assessment.status().loadable() ? org.slf4j.event.Level.INFO : org.slf4j.event.Level.WARN)
+                    .log(
+                            "[VML] {} mod {} {} ({}): {}{}",
+                            assessment.loader(),
+                            assessment.modId(),
+                            assessment.version(),
                             file.path().getFileName(),
-                            file.kind(),
-                            file.kind());
-                case UNKNOWN ->
-                    LOGGER.warn(
-                            "[VML] VML-DISCOVERY-002 {} has no known mod metadata ({}, fabric.mod.json, "
-                                    + "META-INF/neoforge.mods.toml, META-INF/mods.toml); it is NOT loaded.",
-                            file.path().getFileName(),
-                            ModMetadata.FILE_NAME);
+                            assessment.status(),
+                            assessment.status().loadable()
+                                    ? " - loaded through the " + assessment.loader() + " bridge"
+                                    : " - NOT loaded");
+            for (CompatibilityFinding finding : assessment.findings()) {
+                LOGGER.atLevel(finding.blocking() ? org.slf4j.event.Level.WARN : org.slf4j.event.Level.INFO)
+                        .log("[VML]   {}", finding);
+            }
+            foreignReport.add(new StartupReport.ForeignMod(
+                    assessment.loader(),
+                    assessment.modId(),
+                    assessment.version(),
+                    file.path().getFileName().toString(),
+                    assessment.status().name(),
+                    assessment.findings().stream()
+                            .map(CompatibilityFinding::toString)
+                            .toList()));
+            if (assessment.status().loadable()) {
+                bridgedMods.add(foreign.get());
             }
         }
 
@@ -210,6 +248,7 @@ public final class VmlRuntime {
         List<Path> gameJars = new ArrayList<>();
         gameJars.add(configuration.gameJar());
         resolution.loadOrder().forEach(mod -> gameJars.add(modJars.get(mod.id().value())));
+        bridgedMods.forEach(mod -> gameJars.add(mod.jar()));
         GameClassLoader gameClassLoader = new GameClassLoader(gameJars, VmlRuntime.class.getClassLoader(), executor);
 
         // SYSTEM_REGISTRATION
@@ -238,6 +277,7 @@ public final class VmlRuntime {
                         resolution.loadOrder(),
                         modJars,
                         blockedFiles,
+                        foreignReport,
                         systems,
                         plan)
                 .writeTo(configuration.reportDirectory());
@@ -259,6 +299,7 @@ public final class VmlRuntime {
                         .writeTo(configuration.reportDirectory()));
         new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems, events)
                 .invokeAll(resolution.loadOrder());
+        invokeBridgedEntrypoints(bridgedMods, gameClassLoader);
 
         // GAME_LAUNCH
         String mainClassName = adapter.mainClass(configuration.target());
@@ -278,6 +319,7 @@ public final class VmlRuntime {
             List<ModMetadata> loadOrder,
             Map<String, Path> modJars,
             List<StartupReport.BlockedFile> blockedFiles,
+            List<StartupReport.ForeignMod> foreignMods,
             SystemRegistry systems,
             TransformPlan plan) {
         return new StartupReport(
@@ -293,6 +335,7 @@ public final class VmlRuntime {
                                 modJars.get(mod.id().value()).getFileName().toString()))
                         .toList(),
                 blockedFiles,
+                foreignMods,
                 systems.activeSystems().stream()
                         .map(system -> new StartupReport.ActiveSystem(
                                 system.systemId().value(),
@@ -309,6 +352,30 @@ public final class VmlRuntime {
                                 rule.action().describe()))
                         .toList(),
                 plan.rejected().stream().map(TransformProblem::toString).toList());
+    }
+
+    /** Common entrypoints of every bridged mod first, then the side-specific ones (Fabric's order). */
+    private static void invokeBridgedEntrypoints(
+            List<ForeignModResolver.ForeignMod> bridgedMods, ClassLoader gameClassLoader) {
+        for (String phase : List.of("common", "client", "server")) {
+            for (ForeignModResolver.ForeignMod mod : bridgedMods) {
+                for (BridgedEntrypoint entrypoint : mod.assessment().entrypoints()) {
+                    if (!entrypoint.phase().equals(phase)) {
+                        continue;
+                    }
+                    try {
+                        mod.bridge().invokeEntrypoint(entrypoint, gameClassLoader);
+                    } catch (Exception | LinkageError e) {
+                        throw new VmlLaunchException(
+                                RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                                "VML-COMPAT-110 " + mod.assessment().loader() + " mod="
+                                        + mod.assessment().modId() + " entrypoint=" + entrypoint.className() + " threw "
+                                        + e,
+                                e);
+                    }
+                }
+            }
+        }
     }
 
     private static void failIfAny(RuntimePhase phase, List<String> problems) {

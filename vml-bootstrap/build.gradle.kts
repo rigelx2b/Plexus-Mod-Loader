@@ -8,18 +8,23 @@ description = "VML launcher entry point and Minecraft development run tasks."
 dependencies {
     implementation(project(":vml-runtime-impl"))
     runtimeOnly(project(":vml-version-adapter-v26_2"))
+    runtimeOnly(project(":vml-bridge-fabric"))
+    runtimeOnly(project(":vml-bridge-forge"))
     implementation(libs.slf4j.api)
 
     vmlDevMod(project(":examples:minimal-native-mod"))
     vmlDevMod(project(":examples:custom-system-mod"))
     vmlDevMod(project(":examples:transform-demo-mod"))
+    vmlDevMod(project(":test-mods:fabric-entrypoint-only"))
 }
 
 tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serverBootSmokeTest") {
     expectedOutput.addAll(
         "[VML] Phase BOOTSTRAP",
         "[VML] Minecraft 26.2 (DEDICATED_SERVER) via adapter minecraft-26.2",
-        "[VML] Phase DISCOVERY: 3 mod file(s)",
+        "[VML] Phase DISCOVERY: 4 mod file(s)",
+        "[VML] Fabric mod fabric_hello 1.0.0 (fabric-entrypoint-only-0.1.0-alpha.1.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+        "[fabric_hello] Fabric main entrypoint ran (loaded by vml-game)",
         "[VML] Loaded mod custom_system_mod 0.1.0",
         "[VML] Loaded mod minimal_native_mod 0.1.0",
         "[VML] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s)",
@@ -61,6 +66,7 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
         "[VML] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
         "[minimal_native_mod] Client entrypoint called",
         "[VML] vml:game_brand reported 'vml/example' to Minecraft (CLIENT)",
+        "[fabric_hello] Fabric client entrypoint ran",
         "[minimal_native_mod] Server started (dedicated=false",
         "VmlDev joined the game",
     )

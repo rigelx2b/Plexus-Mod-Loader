@@ -20,6 +20,7 @@ import java.util.List;
  * @param adapterId version adapter used
  * @param mods loaded mods in initialisation order
  * @param blockedFiles discovered jars that were not loaded, with the reason
+ * @param foreignMods mods for other loaders that a bridge assessed
  * @param systems active provider per system
  * @param acceptedTransformations accepted transformation rules
  * @param rejectedTransformations problems for rejected rules
@@ -31,6 +32,7 @@ public record StartupReport(
         String adapterId,
         List<Mod> mods,
         List<BlockedFile> blockedFiles,
+        List<ForeignMod> foreignMods,
         List<ActiveSystem> systems,
         List<Transformation> acceptedTransformations,
         List<String> rejectedTransformations) {
@@ -60,6 +62,19 @@ public record StartupReport(
      * @param code diagnostic code
      */
     public record BlockedFile(String file, String kind, String status, String code) {}
+
+    /**
+     * A mod for another loader and the bridge's verdict.
+     *
+     * @param loader loader name
+     * @param modId the mod's ID
+     * @param version the mod's version
+     * @param file jar file name
+     * @param status compatibility status
+     * @param findings every finding, one line each
+     */
+    public record ForeignMod(
+            String loader, String modId, String version, String file, String status, List<String> findings) {}
 
     /**
      * The active provider of a system.

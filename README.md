@@ -2,7 +2,7 @@
 
 Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
 
-## 현재 상태 — 0.1.0-alpha.1 (Phase 4 완료)
+## 현재 상태 — 0.1.0-alpha.1 (Phase 5 1단계 완료)
 
 | 항목 | 상태 |
 |---|---|
@@ -17,7 +17,8 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 진단 보고서 | ✅ `.vml/startup-report.json`(모드, 차단 파일, 활성 시스템, 변환 계획), `.vml/transformation-report.json`(실제 변환, 전후 해시, 캐시 여부) |
 | 이벤트 API | ✅ 서버 생명주기(STARTED/TICK/STOPPING)를 실제 26.2에서 발생 |
 | 모드 개발 SDK | ✅ `dev.voidmodloader.mod` Gradle 플러그인 + [`templates/vml-mod-template`](templates/vml-mod-template) |
-| Fabric / NeoForge / Forge 모드 | ⛔ `Blocked` — 감지·분류 후 로드하지 않음 ([COMPATIBILITY.md](docs/COMPATIBILITY.md)) |
+| Fabric 모드 | 🧪 엔트리포인트만 쓰는 모드는 `Experimental`로 실행. Mixin·Fabric API 등은 기능별 진단 후 차단 ([ADR-0009](docs/adr/0009-loader-bridges.md)) |
+| NeoForge / Forge 모드 | ⛔ `Blocked`. 필요한 FML 기능을 진단 |
 | 성능 | 측정 전. 성능 우위를 주장하지 않습니다. |
 
 Phase별 결과와 알려진 제한은 [`docs/sprints/`](docs/sprints/)에 정리돼 있습니다.
@@ -61,6 +62,9 @@ IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_
 | `vml-version-adapter-api` | Minecraft 버전 어댑터 계약 |
 | `vml-version-adapter-v26_2` | Minecraft 26.2 어댑터 |
 | `vml-runtime-impl` | 로딩 파이프라인, 게임 클래스로더, 엔트리포인트 호출 |
+| `vml-bridge-api` | 로더 브리지 SPI, 호환성 상태·발견 항목 |
+| `vml-bridge-fabric` | Fabric 메타데이터 분석, 엔트리포인트 실행 |
+| `vml-bridge-forge` | NeoForge·MinecraftForge 메타데이터 분석(진단 전용) |
 | `vml-bootstrap` | JVM 진입점과 개발 실행 작업 |
 | `examples/minimal-native-mod` | 가장 작은 VML Native 모드 |
 | `examples/custom-system-mod` | `vml:game_brand` 시스템을 교체하는 예제 |
