@@ -1,0 +1,21 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Game run directories (worlds, logs, options, downloaded state)
+run/
+
+# IntelliJ IDEA — shared run configurations live in .run/
+.idea/
+*.iml
+out/
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# OS / secrets
+.DS_Store
+Thumbs.db
+.env
+*.env
