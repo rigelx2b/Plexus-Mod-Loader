@@ -2,6 +2,7 @@ package com.example.vml.showcase;
 
 import dev.voidmodloader.api.content.block.state.BlockProperty;
 import dev.voidmodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.voidmodloader.api.entity.LivingEntityView;
 import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.inventory.InventoryView;
 import dev.voidmodloader.api.resource.ResourceId;
@@ -144,6 +145,80 @@ final class ShowcaseGameTests {
                 test.assertTrue(runs.get() == 1, "task ran once, ran " + runs.get());
                 test.succeed();
             });
+        });
+        tests.register("summon_mod_mob", test -> {
+            int summoned = test.runCommand("summon native_showcase:golem_friend ~ ~1 ~");
+            test.assertTrue(summoned == 1, "/summon returned " + summoned);
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            boolean found = test.world().entitiesNear(at.x() + 0.5, at.y(), at.z() + 0.5, 3).stream()
+                    .anyMatch(entity -> entity.type().equals(CreatureContent.GOLEM));
+            test.assertTrue(found, "a golem friend stands near the test area");
+            test.succeed();
+        });
+        tests.register("mod_mob_has_attributes", test -> {
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            LivingEntityView golem =
+                    (LivingEntityView) test.world().spawnEntity(CreatureContent.GOLEM, at.x(), at.y(), at.z());
+            test.assertTrue(golem.maxHealth() == 20f, "max health is " + golem.maxHealth());
+            test.assertTrue(golem.isAlive(), "golem is alive");
+            test.succeed();
+        });
+        tests.register("allow_damage_event_cancels", test -> {
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            LivingEntityView golem =
+                    (LivingEntityView) test.world().spawnEntity(CreatureContent.GOLEM, at.x(), at.y(), at.z());
+            test.assertTrue(!golem.hurt(500), "500 damage was cancelled by the listener");
+            test.assertTrue(golem.health() == 20f, "health unchanged: " + golem.health());
+            test.assertTrue(golem.hurt(5), "5 damage is allowed");
+            test.assertTrue(golem.health() == 15f, "health is 15: " + golem.health());
+            test.succeed();
+        });
+        tests.register("death_event_fires", test -> {
+            int before = CreatureContent.GOLEM_DEATHS.get();
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            LivingEntityView golem =
+                    (LivingEntityView) test.world().spawnEntity(CreatureContent.GOLEM, at.x(), at.y(), at.z());
+            golem.hurt(50);
+            test.assertTrue(CreatureContent.GOLEM_DEATHS.get() == before + 1, "death counted once");
+            test.succeed();
+        });
+        tests.register("mod_effect_heals", 80, test -> {
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            LivingEntityView golem =
+                    (LivingEntityView) test.world().spawnEntity(CreatureContent.GOLEM, at.x(), at.y(), at.z());
+            golem.setHealth(10);
+            golem.addEffect(CreatureContent.GLOWING_HEART, 200, 0);
+            test.assertTrue(golem.hasEffect(CreatureContent.GLOWING_HEART), "effect applied");
+            test.runAfter(45, () -> {
+                test.assertTrue(golem.health() >= 11f, "effect healed the golem to " + golem.health());
+                test.succeed();
+            });
+        });
+        tests.register("game_rules", test -> {
+            test.assertTrue(test.world().gameRule(CreatureContent.golemsGreetPlayers), "boolean rule defaults to true");
+            test.assertTrue(test.world().gameRule(CreatureContent.sparkMultiplier) == 1, "integer rule defaults to 1");
+            test.runCommand("gamerule native_showcase:spark_multiplier 3");
+            test.assertTrue(
+                    test.world().gameRule(CreatureContent.sparkMultiplier) == 3,
+                    "/gamerule set it to " + test.world().gameRule(CreatureContent.sparkMultiplier));
+            test.world().setGameRule(CreatureContent.sparkMultiplier, 1);
+            test.succeed();
+        });
+        tests.register("spawn_egg_sound_and_particles", test -> {
+            PlayerView player = test.createMockPlayer();
+            player.give(CreatureContent.GOLEM_EGG, 1);
+            test.assertTrue(player.countItem(CreatureContent.GOLEM_EGG) == 1, "spawn egg item exists");
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            test.world().playSound(at, CreatureContent.CHIME, 1f, 1f);
+            test.world().spawnParticles(ResourceId.minecraft("heart"), at.x(), at.y(), at.z(), 5, 0.3);
+            boolean rejected = false;
+            try {
+                test.world().spawnParticles(ResourceId.minecraft("dust"), at.x(), at.y(), at.z(), 1, 0);
+            } catch (IllegalArgumentException expected) {
+                rejected = true;
+            }
+            test.assertTrue(rejected, "particles that need options are rejected");
+            test.succeed();
         });
         tests.register("delayed_assertion", 20, test -> {
             test.setBlock(ABOVE_ORIGIN, NativeShowcaseMod.GLOW_BLOCK);

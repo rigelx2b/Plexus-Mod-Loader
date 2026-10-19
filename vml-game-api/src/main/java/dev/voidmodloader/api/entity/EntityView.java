@@ -36,4 +36,13 @@ public interface EntityView {
 
     /** The world the entity is in. */
     WorldView world();
+
+    /** Whether the entity is alive and in a world. */
+    boolean isAlive();
+
+    /** Removes the entity without dropping loot; server side only. */
+    void remove();
+
+    /** Moves the entity within its dimension; server side only. */
+    void teleport(double x, double y, double z);
 }

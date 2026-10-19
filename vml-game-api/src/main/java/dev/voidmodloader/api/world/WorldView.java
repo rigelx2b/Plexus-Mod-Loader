@@ -65,7 +65,7 @@ public interface WorldView {
      *
      * @throws IllegalStateException on the client side
      */
-    StoredData storage(dev.voidmodloader.api.resource.ResourceId id);
+    StoredData storage(ResourceId id);
 
     /**
      * Runs {@code task} on the server thread after {@code ticks} ticks of this dimension (0 = next
@@ -74,4 +74,37 @@ public interface WorldView {
      * @throws IllegalStateException on the client side
      */
     void schedule(int ticks, Runnable task);
+
+    /**
+     * Spawns an entity of {@code type} (for example {@code minecraft:pig} or a mod mob) at the
+     * position; server side only.
+     *
+     * @throws IllegalArgumentException for an unknown or unspawnable type
+     */
+    dev.voidmodloader.api.entity.EntityView spawnEntity(ResourceId type, double x, double y, double z);
+
+    /** Entities whose position is within {@code radius} blocks of the point. */
+    List<dev.voidmodloader.api.entity.EntityView> entitiesNear(double x, double y, double z, double radius);
+
+    /**
+     * Plays a sound to players near {@code pos} (server) or locally (client).
+     *
+     * @throws IllegalArgumentException for an unknown sound event
+     */
+    void playSound(BlockPos pos, ResourceId sound, float volume, float pitch);
+
+    /**
+     * Shows a simple particle (one without options, such as {@code minecraft:heart} or
+     * {@code minecraft:flame}) to nearby players; server side only.
+     *
+     * @param spread random offset in blocks on each axis
+     * @throws IllegalArgumentException for an unknown particle or one that needs options
+     */
+    void spawnParticles(ResourceId particle, double x, double y, double z, int count, double spread);
+
+    /** The current value of a game rule in this world; server side only. */
+    <T> T gameRule(dev.voidmodloader.api.content.rule.GameRuleKey<T> rule);
+
+    /** Changes a game rule for this world; server side only. */
+    <T> void setGameRule(dev.voidmodloader.api.content.rule.GameRuleKey<T> rule, T value);
 }

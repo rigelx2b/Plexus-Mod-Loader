@@ -1,12 +1,22 @@
 package dev.voidmodloader.game.layer.v26_2;
 
+import dev.voidmodloader.api.entity.DamageInfo;
+import dev.voidmodloader.api.entity.LivingEntityView;
 import dev.voidmodloader.api.event.block.BlockEvents;
+import dev.voidmodloader.api.event.entity.EntityEvents;
 import dev.voidmodloader.api.event.player.PlayerEvents;
+import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.game.layer.v26_2.commands.CommandInstaller;
 import dev.voidmodloader.game.layer.v26_2.content.ContentInstaller;
+import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.layer.v26_2.gametest.GameTests;
 import dev.voidmodloader.game.version.layer.GameLayerContext;
+import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.commands.CommandBuildContext;
@@ -24,6 +34,10 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.packs.repository.BuiltInPackSource;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.Level;
@@ -52,6 +66,7 @@ public final class GameHooks {
     public static void beforeRegistriesFreeze() {
         LayerState.context().ifPresent(context -> {
             ContentInstaller.install(context.declarations());
+            EntityInstaller.install(context.declarations());
             GameTests.install(context.declarations().gameTests());
             context.declarations().close();
         });
@@ -139,4 +154,62 @@ public final class GameHooks {
     static Logger logger() {
         return LOGGER;
     }
+
+    /** Head of {@code DefaultAttributes.getSupplier}: attributes of mod mobs, null for the game's. */
+    public static AttributeSupplier onGetAttributes(EntityType<? extends LivingEntity> type) {
+        return EntityInstaller.attributes(type);
+    }
+
+    /** Head of {@code DefaultAttributes.hasSupplier}: TRUE for mod mobs, null for the game's. */
+    public static Boolean onHasAttributes(EntityType<?> type) {
+        return EntityInstaller.hasAttributes(type);
+    }
+
+    /** Head of {@code LivingEntity.hurtServer}: FALSE when a listener cancels the damage, else null. */
+    public static Boolean onHurtServer(LivingEntity entity, ServerLevel level, DamageSource source, float amount) {
+        GameLayerContext context = LayerState.context().orElse(null);
+        if (context == null || !context.events().hasListeners(EntityEvents.ALLOW_DAMAGE)) {
+            return null;
+        }
+        LivingEntityView view = (LivingEntityView) Views.entity(entity);
+        DamageInfo damage = damage(source, amount);
+        AtomicBoolean allowed = new AtomicBoolean(true);
+        context.events().publish(EntityEvents.ALLOW_DAMAGE, listener -> {
+            if (!listener.allowDamage(view, damage)) {
+                allowed.set(false);
+            }
+        });
+        return allowed.get() ? null : Boolean.FALSE;
+    }
+
+    /** Head of {@code LivingEntity.die(DamageSource)}: fires DIED once per entity. */
+    public static void onDie(LivingEntity entity, DamageSource source) {
+        if (entity.level().isClientSide() || entity.isRemoved()) {
+            return;
+        }
+        synchronized (DIED) {
+            if (!DIED.add(entity)) {
+                return;
+            }
+        }
+        LayerState.context()
+                .ifPresent(context -> context.events()
+                        .publish(
+                                EntityEvents.DIED,
+                                listener -> listener.onDied(
+                                        (LivingEntityView) Views.entity(entity),
+                                        damage(source, entity.getMaxHealth()))));
+    }
+
+    private static DamageInfo damage(DamageSource source, float amount) {
+        ResourceId type = source.typeHolder()
+                .unwrapKey()
+                .map(key -> Views.id(key.identifier()))
+                .orElse(ResourceId.minecraft("generic"));
+        return new DamageInfo(
+                type, amount, Optional.ofNullable(source.getEntity()).map(Views::entity));
+    }
+
+    /** Living entities that already fired DIED; weak so dead entities are collected. */
+    private static final Set<LivingEntity> DIED = Collections.newSetFromMap(new WeakHashMap<>());
 }

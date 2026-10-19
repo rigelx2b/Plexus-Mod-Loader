@@ -1,0 +1,41 @@
+package dev.voidmodloader.api.entity;
+
+import dev.voidmodloader.api.resource.ResourceId;
+import dev.voidmodloader.api.stability.ApiStability;
+import dev.voidmodloader.api.stability.StabilityLevel;
+
+/** An entity with health and status effects: players and mobs. Same rules as {@link EntityView}. */
+@ApiStability(StabilityLevel.PREVIEW)
+public interface LivingEntityView extends EntityView {
+
+    /** Current health in half-hearts. */
+    float health();
+
+    /** Maximum health. */
+    float maxHealth();
+
+    /** Sets health, clamped to {@code [0, maxHealth]}; server side only. */
+    void setHealth(float health);
+
+    /**
+     * Deals generic damage on the server, as if from {@code /damage}. Armour and
+     * {@link dev.voidmodloader.api.event.entity.EntityEvents#ALLOW_DAMAGE} apply.
+     *
+     * @return whether the entity was hurt
+     * @throws IllegalStateException on the client side
+     */
+    boolean hurt(float amount);
+
+    /**
+     * Adds a status effect, such as {@code minecraft:speed} or a mod effect.
+     *
+     * @param ticks duration in ticks (20 per second)
+     * @param amplifier 0 for level I
+     * @throws IllegalArgumentException for an unknown effect
+     * @throws IllegalStateException on the client side
+     */
+    void addEffect(ResourceId effect, int ticks, int amplifier);
+
+    /** Whether the entity has the effect. */
+    boolean hasEffect(ResourceId effect);
+}

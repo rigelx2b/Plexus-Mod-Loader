@@ -6,10 +6,17 @@ import dev.voidmodloader.api.client.KeyBinding;
 import dev.voidmodloader.api.command.CommandRegistrar;
 import dev.voidmodloader.api.command.LiteralCommand;
 import dev.voidmodloader.api.content.ContentRegistrar;
+import dev.voidmodloader.api.content.SoundHandle;
 import dev.voidmodloader.api.content.block.BlockDefinition;
 import dev.voidmodloader.api.content.block.BlockHandle;
+import dev.voidmodloader.api.content.effect.EffectDefinition;
+import dev.voidmodloader.api.content.effect.EffectHandle;
+import dev.voidmodloader.api.content.entity.EntityDefinition;
+import dev.voidmodloader.api.content.entity.EntityHandle;
 import dev.voidmodloader.api.content.item.ItemDefinition;
 import dev.voidmodloader.api.content.item.ItemHandle;
+import dev.voidmodloader.api.content.rule.GameRuleCategory;
+import dev.voidmodloader.api.content.rule.GameRuleKey;
 import dev.voidmodloader.api.devtools.gametest.GameTest;
 import dev.voidmodloader.api.devtools.gametest.GameTestRegistrar;
 import dev.voidmodloader.api.network.NetworkRegistrar;
@@ -43,6 +50,10 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final GameSide side;
     private final List<BlockDeclaration> blocks = new ArrayList<>();
     private final List<ItemDeclaration> items = new ArrayList<>();
+    private final List<EntityDeclaration> entities = new ArrayList<>();
+    private final List<EffectDeclaration> effects = new ArrayList<>();
+    private final List<GameRuleKey<?>> gameRules = new ArrayList<>();
+    private final List<SoundDeclaration> sounds = new ArrayList<>();
     private final List<CommandDeclaration> commands = new ArrayList<>();
     private final List<ChannelEndpoint> channels = new ArrayList<>();
     private final List<GameTestDeclaration> gameTests = new ArrayList<>();
@@ -50,6 +61,9 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final List<HudLayerDeclaration> hudLayers = new ArrayList<>();
     private final Set<ResourceId> contentIds = new HashSet<>();
     private final Set<ResourceId> channelIds = new HashSet<>();
+    private final Set<ResourceId> effectIds = new HashSet<>();
+    private final Set<ResourceId> ruleIds = new HashSet<>();
+    private final Set<ResourceId> soundIds = new HashSet<>();
     private final Set<ResourceId> testIds = new HashSet<>();
     private final Set<ResourceId> clientIds = new HashSet<>();
     private final Map<String, String> commandOwners = new HashMap<>();
@@ -73,6 +87,26 @@ public final class NativeRegistrations implements NativeDeclarations {
     @Override
     public List<ItemDeclaration> items() {
         return List.copyOf(items);
+    }
+
+    @Override
+    public List<EntityDeclaration> entities() {
+        return List.copyOf(entities);
+    }
+
+    @Override
+    public List<EffectDeclaration> effects() {
+        return List.copyOf(effects);
+    }
+
+    @Override
+    public List<GameRuleKey<?>> gameRules() {
+        return List.copyOf(gameRules);
+    }
+
+    @Override
+    public List<SoundDeclaration> sounds() {
+        return List.copyOf(sounds);
     }
 
     @Override
@@ -112,7 +146,9 @@ public final class NativeRegistrations implements NativeDeclarations {
 
     /** Number of declarations of each kind, for the startup log. */
     public String summary() {
-        return blocks.size() + " block(s), " + items.size() + " item(s), " + commands.size() + " command(s), "
+        return blocks.size() + " block(s), " + items.size() + " item(s), " + entities.size() + " entity type(s), "
+                + effects.size() + " effect(s), " + gameRules.size() + " game rule(s), " + sounds.size() + " sound(s), "
+                + commands.size() + " command(s), "
                 + channels.size() + " channel(s), " + gameTests.size() + " game test(s), " + keyBindings.size()
                 + " key binding(s), " + hudLayers.size() + " HUD layer(s)";
     }
@@ -169,6 +205,66 @@ public final class NativeRegistrations implements NativeDeclarations {
             ContentHandleImpl handle = new ContentHandleImpl(id);
             items.add(new ItemDeclaration(modId, id, definition, false, handle::markRegistered));
             return handle;
+        }
+
+        @Override
+        public EntityHandle entity(String path, EntityDefinition definition) {
+            Objects.requireNonNull(definition, "definition");
+            checkOpen("VML-CONTENT-002", "Entity " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CONTENT-001");
+            requireNew(contentIds, id, "VML-CONTENT-001", "entity type");
+            ContentHandleImpl handle = new ContentHandleImpl(id);
+            entities.add(new EntityDeclaration(modId, id, definition, handle::markRegistered));
+            if (definition.spawnEggTab().isPresent()) {
+                ResourceId egg = idFor(modId, path + "_spawn_egg", "VML-CONTENT-001");
+                requireNew(contentIds, egg, "VML-CONTENT-001", "item");
+            }
+            return handle;
+        }
+
+        @Override
+        public EffectHandle effect(String path, EffectDefinition definition) {
+            Objects.requireNonNull(definition, "definition");
+            checkOpen("VML-CONTENT-002", "Effect " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CONTENT-001");
+            requireNew(effectIds, id, "VML-CONTENT-001", "effect");
+            ContentHandleImpl handle = new ContentHandleImpl(id);
+            effects.add(new EffectDeclaration(modId, id, definition, handle::markRegistered));
+            return handle;
+        }
+
+        @Override
+        public GameRuleKey<Boolean> booleanRule(String path, boolean defaultValue, GameRuleCategory category) {
+            return addRule(new GameRuleKey<>(
+                    ruleId(path), Boolean.class, defaultValue, 0, 1, Objects.requireNonNull(category, "category")));
+        }
+
+        @Override
+        public GameRuleKey<Integer> integerRule(
+                String path, int defaultValue, int min, int max, GameRuleCategory category) {
+            return addRule(new GameRuleKey<>(ruleId(path), Integer.class, defaultValue, min, max, category));
+        }
+
+        @Override
+        public SoundHandle sound(String path) {
+            checkOpen("VML-CONTENT-002", "Sound " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CONTENT-001");
+            requireNew(soundIds, id, "VML-CONTENT-001", "sound");
+            ContentHandleImpl handle = new ContentHandleImpl(id);
+            sounds.add(new SoundDeclaration(modId, id, handle::markRegistered));
+            return handle;
+        }
+
+        private ResourceId ruleId(String path) {
+            checkOpen("VML-CONTENT-002", "Game rule " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CONTENT-001");
+            requireNew(ruleIds, id, "VML-CONTENT-001", "game rule");
+            return id;
+        }
+
+        private <T> GameRuleKey<T> addRule(GameRuleKey<T> key) {
+            gameRules.add(key);
+            return key;
         }
 
         @Override

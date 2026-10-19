@@ -6,5 +6,11 @@
   "key.category.native_showcase.keybinds": "Native Showcase",
   "block.native_showcase.machine": "Machine",
   "block.native_showcase.crate": "Crate",
-  "container.native_showcase.crate": "Crate"
+  "container.native_showcase.crate": "Crate",
+  "entity.native_showcase.golem_friend": "Golem Friend",
+  "item.native_showcase.golem_friend_spawn_egg": "Golem Friend Spawn Egg",
+  "effect.native_showcase.glowing_heart": "Glowing Heart",
+  "subtitles.native_showcase.chime": "Chime",
+  "gamerule.native_showcase.golems_greet_players": "Golems greet players",
+  "gamerule.native_showcase.spark_multiplier": "Spark multiplier"
 }

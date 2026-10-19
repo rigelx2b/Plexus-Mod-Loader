@@ -3,7 +3,9 @@ package dev.voidmodloader.game.layer.v26_2;
 import dev.voidmodloader.api.content.block.entity.BlockEntityView;
 import dev.voidmodloader.api.content.block.state.BlockProperty;
 import dev.voidmodloader.api.content.block.state.BlockStateView;
+import dev.voidmodloader.api.content.rule.GameRuleKey;
 import dev.voidmodloader.api.entity.EntityView;
+import dev.voidmodloader.api.entity.LivingEntityView;
 import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.BlockPos;
@@ -11,14 +13,24 @@ import dev.voidmodloader.api.world.StoredData;
 import dev.voidmodloader.api.world.WorldView;
 import dev.voidmodloader.game.layer.v26_2.content.BlockStates;
 import dev.voidmodloader.game.layer.v26_2.content.ModBlockEntity;
+import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.core.Holder;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -26,6 +38,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 
 /** Converts between game objects and the Native API's views and value types. */
 public final class Views {
@@ -40,8 +53,13 @@ public final class Views {
         return new PlayerEntityView(player);
     }
 
+    /** A view of {@code entity}: a {@link PlayerView}, a {@link LivingEntityView}, or a plain {@link EntityView}. */
     public static EntityView entity(Entity entity) {
-        return entity instanceof Player player ? player(player) : new GenericEntityView(entity);
+        return switch (entity) {
+            case Player player -> player(player);
+            case LivingEntity living -> new LivingView(living);
+            default -> new GenericEntityView(entity);
+        };
     }
 
     /** The game player behind a view created by this layer. */
@@ -90,6 +108,20 @@ public final class Views {
         return BuiltInRegistries.ITEM.getValue(identifier);
     }
 
+    /** The registered status effect with this ID. */
+    static Holder<MobEffect> effect(ResourceId id) {
+        return BuiltInRegistries.MOB_EFFECT
+                .get(id(id))
+                .orElseThrow(() -> new IllegalArgumentException("No effect " + id + " is registered"));
+    }
+
+    private static ServerLevel serverLevel(Level level) {
+        if (level instanceof ServerLevel server) {
+            return server;
+        }
+        throw new IllegalStateException("Only available on the server side");
+    }
+
     private record LevelView(Level level) implements WorldView {
 
         @Override
@@ -113,8 +145,7 @@ public final class Views {
             if (level.isClientSide()) {
                 throw new IllegalStateException("The client copy of the world cannot be changed");
             }
-            return level.setBlock(
-                    pos(pos), gameBlock.defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL);
+            return level.setBlock(pos(pos), gameBlock.defaultBlockState(), Block.UPDATE_ALL);
         }
 
         @Override
@@ -152,19 +183,72 @@ public final class Views {
 
         @Override
         public StoredData storage(ResourceId id) {
-            return WorldServices.storage(serverLevel(), id);
+            return WorldServices.storage(serverLevel(level), id);
         }
 
         @Override
         public void schedule(int ticks, Runnable task) {
-            WorldServices.schedule(serverLevel(), ticks, task);
+            WorldServices.schedule(serverLevel(level), ticks, task);
         }
 
-        private ServerLevel serverLevel() {
-            if (level instanceof ServerLevel server) {
-                return server;
+        @Override
+        public EntityView spawnEntity(ResourceId type, double x, double y, double z) {
+            ServerLevel server = serverLevel(level);
+            Identifier identifier = id(type);
+            if (!BuiltInRegistries.ENTITY_TYPE.containsKey(identifier)) {
+                throw new IllegalArgumentException("No entity type " + type + " is registered");
             }
-            throw new IllegalStateException("Only available on the server side");
+            EntityType<?> entityType = BuiltInRegistries.ENTITY_TYPE.getValue(identifier);
+            Entity entity = entityType.create(server, EntitySpawnReason.COMMAND);
+            if (entity == null) {
+                throw new IllegalArgumentException("Entity type " + type + " cannot be spawned");
+            }
+            entity.snapTo(x, y, z, 0.0f, 0.0f);
+            server.addFreshEntity(entity);
+            return entity(entity);
+        }
+
+        @Override
+        public List<EntityView> entitiesNear(double x, double y, double z, double radius) {
+            AABB box = new AABB(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
+            double squared = radius * radius;
+            return level.getEntitiesOfClass(Entity.class, box).stream()
+                    .filter(entity -> entity.distanceToSqr(x, y, z) <= squared)
+                    .map(Views::entity)
+                    .toList();
+        }
+
+        @Override
+        public void playSound(BlockPos pos, ResourceId sound, float volume, float pitch) {
+            SoundEvent event = BuiltInRegistries.SOUND_EVENT
+                    .getOptional(id(sound))
+                    .orElseThrow(() -> new IllegalArgumentException("No sound event " + sound + " is registered"));
+            if (level.isClientSide()) {
+                level.playLocalSound(
+                        pos.x() + 0.5, pos.y() + 0.5, pos.z() + 0.5, event, SoundSource.BLOCKS, volume, pitch, false);
+            } else {
+                level.playSound(null, pos(pos), event, SoundSource.BLOCKS, volume, pitch);
+            }
+        }
+
+        @Override
+        public void spawnParticles(ResourceId particle, double x, double y, double z, int count, double spread) {
+            ServerLevel server = serverLevel(level);
+            if (!(BuiltInRegistries.PARTICLE_TYPE.getOptional(id(particle)).orElse(null)
+                    instanceof SimpleParticleType simple)) {
+                throw new IllegalArgumentException(particle + " is not a particle without options");
+            }
+            server.sendParticles(simple, x, y, z, count, spread, spread, spread, 0.0);
+        }
+
+        @Override
+        public <T> T gameRule(GameRuleKey<T> rule) {
+            return EntityInstaller.value(serverLevel(level), rule);
+        }
+
+        @Override
+        public <T> void setGameRule(GameRuleKey<T> rule, T value) {
+            EntityInstaller.set(serverLevel(level), rule, value);
         }
     }
 
@@ -217,12 +301,73 @@ public final class Views {
         }
 
         @Override
+        public boolean isAlive() {
+            return entity.isAlive();
+        }
+
+        @Override
+        public void remove() {
+            serverLevel(entity.level());
+            entity.discard();
+        }
+
+        @Override
+        public void teleport(double x, double y, double z) {
+            serverLevel(entity.level());
+            entity.teleportTo(x, y, z);
+        }
+
+        @Override
         public String toString() {
             return type() + " " + name();
         }
     }
 
-    private static final class PlayerEntityView extends GenericEntityView implements PlayerView {
+    private static class LivingView extends GenericEntityView implements LivingEntityView {
+
+        final LivingEntity living;
+
+        LivingView(LivingEntity living) {
+            super(living);
+            this.living = living;
+        }
+
+        @Override
+        public float health() {
+            return living.getHealth();
+        }
+
+        @Override
+        public float maxHealth() {
+            return living.getMaxHealth();
+        }
+
+        @Override
+        public void setHealth(float health) {
+            serverLevel(living.level());
+            living.setHealth(health);
+        }
+
+        @Override
+        public boolean hurt(float amount) {
+            ServerLevel server = serverLevel(living.level());
+            return living.hurtServer(server, server.damageSources().generic(), amount);
+        }
+
+        @Override
+        public void addEffect(ResourceId effect, int ticks, int amplifier) {
+            Holder<MobEffect> holder = effect(effect);
+            serverLevel(living.level());
+            living.addEffect(new MobEffectInstance(holder, ticks, amplifier));
+        }
+
+        @Override
+        public boolean hasEffect(ResourceId effect) {
+            return living.hasEffect(effect(effect));
+        }
+    }
+
+    private static final class PlayerEntityView extends LivingView implements PlayerView {
 
         private final Player player;
 

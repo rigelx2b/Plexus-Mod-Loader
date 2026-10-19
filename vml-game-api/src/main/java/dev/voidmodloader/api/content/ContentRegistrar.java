@@ -2,8 +2,14 @@ package dev.voidmodloader.api.content;
 
 import dev.voidmodloader.api.content.block.BlockDefinition;
 import dev.voidmodloader.api.content.block.BlockHandle;
+import dev.voidmodloader.api.content.effect.EffectDefinition;
+import dev.voidmodloader.api.content.effect.EffectHandle;
+import dev.voidmodloader.api.content.entity.EntityDefinition;
+import dev.voidmodloader.api.content.entity.EntityHandle;
 import dev.voidmodloader.api.content.item.ItemDefinition;
 import dev.voidmodloader.api.content.item.ItemHandle;
+import dev.voidmodloader.api.content.rule.GameRuleCategory;
+import dev.voidmodloader.api.content.rule.GameRuleKey;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
 
@@ -39,4 +45,23 @@ public interface ContentRegistrar {
      * @throws IllegalStateException after registration closed ({@code VML-CONTENT-002})
      */
     ItemHandle item(String path, ItemDefinition definition);
+
+    /**
+     * Declares a mob type; with {@code spawnEgg} also an item {@code <path>_spawn_egg}. Mobs are
+     * spawned by eggs, commands ({@code /summon}), and {@code WorldView.spawnEntity}; natural spawning
+     * is not configured.
+     */
+    EntityHandle entity(String path, EntityDefinition definition);
+
+    /** Declares a status effect usable with {@code /effect} and {@code LivingEntityView.addEffect}. */
+    EffectHandle effect(String path, EffectDefinition definition);
+
+    /** Declares a boolean game rule. */
+    GameRuleKey<Boolean> booleanRule(String path, boolean defaultValue, GameRuleCategory category);
+
+    /** Declares an integer game rule limited to {@code [min, max]}. */
+    GameRuleKey<Integer> integerRule(String path, int defaultValue, int min, int max, GameRuleCategory category);
+
+    /** Declares a sound event. */
+    SoundHandle sound(String path);
 }

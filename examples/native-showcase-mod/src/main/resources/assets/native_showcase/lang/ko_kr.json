@@ -6,5 +6,11 @@
   "key.category.native_showcase.keybinds": "Native Showcase",
   "block.native_showcase.machine": "기계",
   "block.native_showcase.crate": "상자",
-  "container.native_showcase.crate": "상자"
+  "container.native_showcase.crate": "상자",
+  "entity.native_showcase.golem_friend": "골렘 친구",
+  "item.native_showcase.golem_friend_spawn_egg": "골렘 친구 생성 알",
+  "effect.native_showcase.glowing_heart": "빛나는 심장",
+  "subtitles.native_showcase.chime": "차임",
+  "gamerule.native_showcase.golems_greet_players": "골렘이 플레이어를 맞이함",
+  "gamerule.native_showcase.spark_multiplier": "불꽃 배수"
 }

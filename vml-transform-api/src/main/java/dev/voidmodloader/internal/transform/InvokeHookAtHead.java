@@ -9,11 +9,11 @@ import dev.voidmodloader.api.stability.StabilityLevel;
  *
  * <p><b>Precondition:</b> the target has a body and is not a constructor or class initialiser;
  * {@link HeadHookResult#CANCEL_IF_TRUE} needs a {@code void} target and
- * {@link HeadHookResult#RETURN_IF_NON_NULL} a target that returns a reference type.
+ * {@link HeadHookResult#RETURN_IF_NON_NULL} a target that returns a value.
  *
  * <p><b>Hook signature:</b> {@code static R hook(Owner this, P1 p1, …)}: the receiver is omitted for
  * static targets, parameter types are the target's exact types, and {@code R} is {@code void},
- * {@code boolean}, or the target's return type according to {@link #result()}. Hooks therefore live
+ * {@code boolean}, or the target's return type (boxed when primitive) according to {@link #result()}. Hooks therefore live
  * in code compiled against the game (the game layer, ADR-0010). Exceptions thrown by the hook
  * propagate into the game.
  *

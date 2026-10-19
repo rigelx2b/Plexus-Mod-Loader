@@ -87,7 +87,7 @@ final class MethodActionApplier {
         Type returnType = switch (result) {
             case CONTINUE -> Type.VOID_TYPE;
             case CANCEL_IF_TRUE -> Type.BOOLEAN_TYPE;
-            case RETURN_IF_NON_NULL -> Type.getReturnType(method.desc);
+            case RETURN_IF_NON_NULL -> hookResultType(Type.getReturnType(method.desc));
         };
         return Type.getMethodDescriptor(returnType, receiverAndArguments(ownerInternalName, method));
     }
@@ -140,13 +140,23 @@ final class MethodActionApplier {
                 code.add(new InsnNode(Opcodes.POP));
                 code.add(new JumpInsnNode(Opcodes.GOTO, proceed));
                 code.add(returnIt);
-                code.add(new FrameNode(
-                        Opcodes.F_SAME1, 0, null, 1, new Object[] {frameType(Type.getReturnType(method.desc))}));
-                code.add(new InsnNode(Opcodes.ARETURN));
+                Type returned = Type.getReturnType(method.desc);
+                Type hookResult = hookResultType(returned);
+                code.add(new FrameNode(Opcodes.F_SAME1, 0, null, 1, new Object[] {frameType(hookResult)}));
+                if (returned.getSort() != Type.OBJECT && returned.getSort() != Type.ARRAY) {
+                    // Primitive targets: the hook returns the box; unbox it before returning.
+                    code.add(new MethodInsnNode(
+                            Opcodes.INVOKEVIRTUAL,
+                            hookResult.getInternalName(),
+                            returned.getClassName() + "Value",
+                            Type.getMethodDescriptor(returned),
+                            false));
+                }
+                code.add(new InsnNode(returned.getOpcode(Opcodes.IRETURN)));
                 code.add(proceed);
                 code.add(new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
                 code.add(new InsnNode(Opcodes.NOP));
-                pushed = Math.max(pushed, 2);
+                pushed = Math.max(pushed, 2 + returned.getSize());
             }
         }
         method.instructions.insert(code);
@@ -213,6 +223,21 @@ final class MethodActionApplier {
         return parameters.toArray(Type[]::new);
     }
 
+    /** What a RETURN_IF_NON_NULL hook returns: the target's reference type, or the box of a primitive. */
+    private static Type hookResultType(Type returned) {
+        return switch (returned.getSort()) {
+            case Type.BOOLEAN -> Type.getType(Boolean.class);
+            case Type.BYTE -> Type.getType(Byte.class);
+            case Type.CHAR -> Type.getType(Character.class);
+            case Type.SHORT -> Type.getType(Short.class);
+            case Type.INT -> Type.getType(Integer.class);
+            case Type.LONG -> Type.getType(Long.class);
+            case Type.FLOAT -> Type.getType(Float.class);
+            case Type.DOUBLE -> Type.getType(Double.class);
+            default -> returned;
+        };
+    }
+
     /** Verification type of a reference value in a compressed frame. */
     private static Object frameType(Type type) {
         return type.getSort() == Type.ARRAY ? type.getDescriptor() : type.getInternalName();
@@ -243,10 +268,9 @@ final class MethodActionApplier {
                         : Optional.of("CANCEL_IF_TRUE needs a void method, but it returns "
                                 + Type.getReturnType(method.desc));
             case RETURN_IF_NON_NULL ->
-                returnSort == Type.OBJECT || returnSort == Type.ARRAY
+                returnSort != Type.VOID
                         ? Optional.empty()
-                        : Optional.of("RETURN_IF_NON_NULL needs a method returning a reference, but it returns "
-                                + Type.getReturnType(method.desc));
+                        : Optional.of("RETURN_IF_NON_NULL needs a method that returns a value, but it returns void");
         };
     }
 

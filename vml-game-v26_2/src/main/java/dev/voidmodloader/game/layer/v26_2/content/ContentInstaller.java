@@ -189,4 +189,9 @@ public final class ContentInstaller {
             case AMETHYST -> SoundType.AMETHYST;
         };
     }
+
+    /** Lists {@code item} at the end of {@code tab}; used for items created outside {@link #install}. */
+    public static void listInCreativeTab(CreativeTab tab, Item item) {
+        TAB_CONTENTS.computeIfAbsent(tab, ignored -> new ArrayList<>()).add(item);
+    }
 }

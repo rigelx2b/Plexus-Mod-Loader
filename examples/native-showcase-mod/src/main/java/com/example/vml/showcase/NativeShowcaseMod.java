@@ -97,6 +97,10 @@ public final class NativeShowcaseMod implements CommonModInitializer {
 
         mod.events().register(PlayerEvents.JOINED, player -> {
             LOGGER.info("[{}] Player joined: {}", MOD_ID, player.name());
+            if (player.world().gameRule(CreatureContent.golemsGreetPlayers)) {
+                player.world().spawnEntity(CreatureContent.GOLEM, player.x() + 2, player.y(), player.z());
+                LOGGER.info("[{}] Spawned a golem friend next to {}", MOD_ID, player.name());
+            }
             greetings.sendToPlayer(player, "Welcome, " + player.name());
         });
         mod.events()
@@ -106,6 +110,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                                 LOGGER.info("[{}] {} broke {} at {}", MOD_ID, player.name(), block, pos));
 
         MachineContent.declare(mod.content());
+        CreatureContent.declare(mod.content(), mod.events());
         mod.events().register(WorldEvents.READY, world -> {
             if (world.dimension().equals(ResourceId.minecraft("overworld"))) {
                 StoredData stats = world.storage(ResourceId.of(MOD_ID, "stats"));
@@ -117,7 +122,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         });
 
         ShowcaseGameTests.register(mod.gameTests());
-        LOGGER.info("[{}] Declared 3 blocks, 5 items, 1 command, 1 channel", MOD_ID);
+        LOGGER.info("[{}] Declared 3 blocks, 5 items, 1 mob, 1 effect, 2 game rules, 1 sound", MOD_ID);
     }
 
     /** Using the glow block hands out a spark. */

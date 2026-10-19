@@ -45,6 +45,19 @@ class HookActionsTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void returnIfNonNullUnboxesForPrimitiveTargets() throws Exception {
+        Class<?> type = transformed(
+                rule("count", "()I", new InvokeHookAtHead(HOOKS, "countOverride", HeadHookResult.RETURN_IF_NON_NULL)));
+        Object target = type.getConstructor().newInstance();
+        var count = type.getMethod("count");
+
+        assertEquals(1, count.invoke(target), "null from the hook runs the original body");
+        ((List<String>) type.getField("log").get(target)).add("override");
+        assertEquals(42, count.invoke(target), "the boxed hook result is unboxed and returned");
+    }
+
+    @Test
     void cancelIfTrueSkipsTheBody() throws Exception {
         Class<?> type =
                 transformed(rule("act", "(I)V", new InvokeHookAtHead(HOOKS, "act", HeadHookResult.CANCEL_IF_TRUE)));
@@ -89,7 +102,6 @@ class HookActionsTest {
     void shapesTheHookCannotHandleAreRejectedBeforeLoading() {
         List<TransformRuleDefinition> rules = List.of(
                 rule("describe", DESCRIBE, new InvokeHookAtHead(HOOKS, "x", HeadHookResult.CANCEL_IF_TRUE)),
-                rule("count", "()I", new InvokeHookAtHead(HOOKS, "x", HeadHookResult.RETURN_IF_NON_NULL)),
                 rule("<init>", "()V", new InvokeHookAtHead(HOOKS, "x", HeadHookResult.CONTINUE)),
                 rule("act", "(I)V", new InvokeHookAtHead(HOOKS, "x", HeadHookResult.RETURN_IF_NON_NULL)),
                 rule("label", "(I)Ljava/lang/String;", new InvokeHookBeforeReturn(HOOKS, "x")));
@@ -97,7 +109,6 @@ class HookActionsTest {
 
         assertEquals(
                 List.of(
-                        TransformProblemCode.PRECONDITION_FAILED,
                         TransformProblemCode.PRECONDITION_FAILED,
                         TransformProblemCode.PRECONDITION_FAILED,
                         TransformProblemCode.PRECONDITION_FAILED),

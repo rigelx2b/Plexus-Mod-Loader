@@ -23,6 +23,18 @@ public interface NativeDeclarations {
     /** Declared items, including block items. */
     List<ItemDeclaration> items();
 
+    /** Declared mob types. */
+    List<EntityDeclaration> entities();
+
+    /** Declared status effects. */
+    List<EffectDeclaration> effects();
+
+    /** Declared game rules. */
+    List<dev.voidmodloader.api.content.rule.GameRuleKey<?>> gameRules();
+
+    /** Declared sound events. */
+    List<SoundDeclaration> sounds();
+
     /** Registered top-level commands. */
     List<CommandDeclaration> commands();
 
@@ -68,6 +80,43 @@ public interface NativeDeclarations {
      */
     record ItemDeclaration(
             String ownerModId, ResourceId id, ItemDefinition definition, boolean blockItem, Runnable registered) {}
+
+    /**
+     * A declared mob type.
+     *
+     * @param ownerModId declaring mod
+     * @param id entity type ID
+     * @param definition properties
+     * @param registered call after the game registered the type
+     */
+    record EntityDeclaration(
+            String ownerModId,
+            ResourceId id,
+            dev.voidmodloader.api.content.entity.EntityDefinition definition,
+            Runnable registered) {}
+
+    /**
+     * A declared status effect.
+     *
+     * @param ownerModId declaring mod
+     * @param id effect ID
+     * @param definition properties
+     * @param registered call after the game registered the effect
+     */
+    record EffectDeclaration(
+            String ownerModId,
+            ResourceId id,
+            dev.voidmodloader.api.content.effect.EffectDefinition definition,
+            Runnable registered) {}
+
+    /**
+     * A declared sound event.
+     *
+     * @param ownerModId declaring mod
+     * @param id sound event ID
+     * @param registered call after the game registered it
+     */
+    record SoundDeclaration(String ownerModId, ResourceId id, Runnable registered) {}
 
     /**
      * A registered command tree.

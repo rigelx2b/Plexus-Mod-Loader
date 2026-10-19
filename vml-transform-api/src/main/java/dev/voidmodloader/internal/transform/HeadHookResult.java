@@ -14,8 +14,9 @@ public enum HeadHookResult {
      */
     CANCEL_IF_TRUE,
     /**
-     * The target returns a reference type and the hook returns the same type; a non-null value is
-     * returned from the target immediately, {@code null} runs the original body.
+     * The target returns a value and the hook returns the same type, boxed for primitives (for
+     * example {@code Boolean} for {@code boolean}); a non-null value is returned from the target
+     * immediately, {@code null} runs the original body.
      */
     RETURN_IF_NON_NULL
 }

@@ -6,7 +6,7 @@ import dev.voidmodloader.api.stability.StabilityLevel;
 
 /** A player. Same thread and lifetime rules as {@link dev.voidmodloader.api.world.WorldView}. */
 @ApiStability(StabilityLevel.PREVIEW)
-public interface PlayerView extends EntityView {
+public interface PlayerView extends LivingEntityView {
 
     /** Shows {@code text} in the player's chat. On the client this is only shown locally. */
     void sendMessage(String text);

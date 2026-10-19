@@ -31,4 +31,8 @@ public final class HookTargetHooks {
     public static int countReturned(HookTarget target, int returned) {
         return returned + 100;
     }
+
+    public static Integer countOverride(HookTarget target) {
+        return target.log.contains("override") ? 42 : null;
+    }
 }

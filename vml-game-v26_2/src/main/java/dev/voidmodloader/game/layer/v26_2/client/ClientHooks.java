@@ -4,10 +4,12 @@ import dev.voidmodloader.api.client.ClientEvents;
 import dev.voidmodloader.api.client.ClientView;
 import dev.voidmodloader.api.client.HudCanvas;
 import dev.voidmodloader.api.entity.PlayerView;
+import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.WorldView;
 import dev.voidmodloader.game.layer.v26_2.LayerState;
 import dev.voidmodloader.game.layer.v26_2.Networking.VmlPayload;
 import dev.voidmodloader.game.layer.v26_2.Views;
+import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.version.layer.ChannelEndpoint;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.HudLayerDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.KeyBindingDeclaration;
@@ -29,10 +31,13 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EntityType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -209,5 +214,18 @@ public final class ClientHooks {
         public void fill(int x1, int y1, int x2, int y2, int argb) {
             graphics.fill(x1, y1, x2, y2, argb);
         }
+    }
+
+    /** Before the return of {@code EntityRenderers.createEntityRenderers}: adds renderers for mod mobs. */
+    public static Map<EntityType<?>, EntityRenderer<?, ?>> onCreateEntityRenderers(
+            EntityRendererProvider.Context context, Map<EntityType<?>, EntityRenderer<?, ?>> renderers) {
+        Map<EntityType<?>, ResourceId> textures = EntityInstaller.textures();
+        if (textures.isEmpty()) {
+            return renderers;
+        }
+        Map<EntityType<?>, EntityRenderer<?, ?>> all = new HashMap<>(renderers);
+        textures.forEach((type, texture) -> all.put(type, new VmlHumanoidRenderer(context, Views.id(texture))));
+        LOGGER.info("[VML] Added {} mod entity renderer(s)", textures.size());
+        return Map.copyOf(all);
     }
 }
