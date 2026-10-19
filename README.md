@@ -1,0 +1,65 @@
+# Void Mod Loader (VML)
+
+Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
+
+## 현재 상태 — 0.1.0-alpha.1 (Phase 0 + 첫 스프린트)
+
+| 항목 | 상태 |
+|---|---|
+| 대상 게임 | Minecraft 26.2 (Java 25) — [ADR-0001](docs/adr/0001-target-minecraft-26-2.md) |
+| 클라이언트 실행 | ✅ VML을 거쳐 타이틀 화면까지 실행, 창 제목 `Minecraft* 26.2`(모드 적용 표시) |
+| 전용 서버 | ✅ VML을 거쳐 부팅, EULA 확인 단계까지 자동 검증(`serverBootSmokeTest`) |
+| VML Native 모드 | ✅ `void.mod.json` 검증, 의존성 해석, common/client/server 엔트리포인트 |
+| 클래스 변환 | ✅ 사전 계획·descriptor/바이트코드 사전조건 검증·충돌 거부·전후 해시 보고 (PoC 작업 1종) |
+| 시스템 교체 | 📝 설계만 완료 ([데모 설계](docs/architecture/SYSTEM_REPLACEMENT_DEMO.md)), 구현은 Phase 2 |
+| Fabric / NeoForge / Forge 모드 | ⛔ `Blocked` — 감지·분류 후 로드하지 않음 ([COMPATIBILITY.md](docs/COMPATIBILITY.md)) |
+| 성능 | 측정 전. 성능 우위를 주장하지 않습니다. |
+
+첫 스프린트 결과와 알려진 제한은 [`docs/sprints/SPRINT_01.md`](docs/sprints/SPRINT_01.md)에 정리돼 있습니다.
+
+## 빠른 시작 (Windows PowerShell)
+
+필요한 것:
+- JDK 25: 컴파일과 Minecraft 26.2 실행용. Gradle toolchain이 자동으로 찾습니다.
+- Gradle을 실행할 JDK: 17 이상이면 됩니다. 검증은 JDK 25로 했습니다.
+- Git
+- 인터넷 연결: 첫 실행 때 Mojang에서 게임을 받습니다.
+
+```powershell
+git clone <this repository> void-mod-loader
+cd void-mod-loader
+.\gradlew.bat check                              # 컴파일 + 포맷 검사 + 테스트
+.\gradlew.bat :vml-bootstrap:serverBootSmokeTest # 전용 서버를 VML로 부팅 (EULA 미동의 상태에서 검증)
+.\gradlew.bat :vml-bootstrap:runClient           # 클라이언트 실행 (run/client)
+```
+
+Linux/macOS에서는 `./gradlew`를 사용합니다.
+
+- Minecraft 파일은 VML이 재배포하지 않습니다. 빌드 시 Mojang 서버에서 받아 해시를 검증하고 `~/.gradle/caches/vml-minecraft`에 캐시합니다.
+- 개발 실행은 오프라인 계정(`VmlDev`)을 사용합니다. 싱글플레이는 가능하지만 온라인 서버·Realms는 인증 오류가 납니다.
+- `runServer`는 Minecraft EULA 동의가 필요합니다. VML은 사용자를 대신해 동의하지 않습니다. 내용을 읽은 뒤 `run/server/eula.txt`에 `eula=true`를 직접 적으세요.
+
+IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_IN_INTELLIJ.md)를 보세요.
+
+## 저장소 구조
+
+| 경로 | 역할 |
+|---|---|
+| `vml-runtime-api` | 공개 API 기반: 안정성 등급 표시, `GameSide` |
+| `vml-lifecycle-api` | 공개 API: 모드 엔트리포인트와 `ModContext` |
+| `vml-mod-metadata` | `void.mod.json` 파서·검증기, SemVer 범위 |
+| `vml-transform-api` | 변환 규칙 선언(대상·동작·실패 정책·오류 코드) |
+| `vml-transform-engine` | ASM 기반 변환 계획기·실행기 |
+| `vml-version-adapter-api` | Minecraft 버전 어댑터 계약 |
+| `vml-version-adapter-v26_2` | Minecraft 26.2 어댑터 |
+| `vml-runtime-impl` | 로딩 파이프라인, 게임 클래스로더, 엔트리포인트 호출 |
+| `vml-bootstrap` | JVM 진입점과 개발 실행 작업 |
+| `examples/minimal-native-mod` | 가장 작은 VML Native 모드 |
+| `build-logic` | Gradle 규약 플러그인과 Minecraft 개발 환경 플러그인 |
+| `docs/` | 설계서, ADR, 아키텍처, 호환성, API 카탈로그 |
+
+모듈 의존 방향과 실행 흐름은 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)에 있습니다.
+
+## 기여 규칙
+
+사람과 AI 코딩 에이전트 모두 [`AGENTS.md`](AGENTS.md)의 규칙을 따릅니다.
