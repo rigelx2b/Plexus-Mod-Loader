@@ -105,7 +105,11 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                                 "[{}] {} rides the golem: {}", MOD_ID, sender.name(), sender.startRiding(golem)));
             }
             if (message.equals("open grinder")) {
-                BlockPos at = sender.blockPos().offset(0, 2, 0);
+                // In front of the player, who is turned to look at it, so the client draws it.
+                sender.setRotation(0, 30);
+                BlockPos at = sender.blockPos().offset(0, 0, 2);
+                sender.world().spawnEntity(VisualContent.WISP, at.x() + 0.5, at.y() + 1.5, at.z() + 2.5);
+                sender.world().spawnParticles(VisualContent.SPARKLE, at.x() + 0.5, at.y() + 1.2, at.z() + 0.5, 12, 0.3);
                 sender.world().setBlock(at, AdvancedContent.GRINDER);
                 sender.world()
                         .blockEntityAt(at)
@@ -147,6 +151,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         CreatureContent.declare(mod.content(), mod.events());
         AdvancedContent.declare(mod.content());
         WorldContent.declare(mod.worldgen(), mod.events());
+        VisualContent.declare(mod.content());
         mod.worldgen()
                 .addFeature(
                         BiomeSelector.tag(ResourceId.minecraft("is_overworld")),
@@ -172,7 +177,9 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
-        LOGGER.info("[{}] Declared 5 blocks, 8 items, 1 mob, 1 projectile, 1 effect, 2 game rules, 1 sound", MOD_ID);
+        LOGGER.info(
+                "[{}] Declared 5 blocks, 8 items, 2 mobs, 1 projectile, 1 particle, 1 effect, 2 game rules, 1 sound",
+                MOD_ID);
     }
 
     /** Using the glow block hands out a spark. */

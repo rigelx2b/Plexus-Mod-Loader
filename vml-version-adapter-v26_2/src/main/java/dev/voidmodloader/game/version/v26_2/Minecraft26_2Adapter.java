@@ -265,6 +265,27 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",
                         new InvokeHookAtHead(CLIENT_HOOKS, "onClientPayload", HeadHookResult.CANCEL_IF_TRUE)),
                 rule(
+                        "vml:client_particle_providers",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/particle/ParticleResources",
+                        "registerProviders",
+                        "()V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onRegisterParticleProviders")),
+                rule(
+                        "vml:client_block_entity_renderers",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/renderer/blockentity/BlockEntityRenderers",
+                        "createEntityRenderers",
+                        "(Lnet/minecraft/client/renderer/blockentity/BlockEntityRendererProvider$Context;)Ljava/util/Map;",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onCreateBlockEntityRenderers")),
+                rule(
+                        "vml:client_fov",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Camera",
+                        "calculateFov",
+                        "(F)F",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onCalculateFov")),
+                rule(
                         "vml:client_menu_screens",
                         CLIENT_ONLY,
                         "net/minecraft/client/gui/screens/MenuScreens",

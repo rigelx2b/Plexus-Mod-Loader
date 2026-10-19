@@ -74,6 +74,7 @@ final class AdvancedContent {
                                                 .build(),
                                         "container.native_showcase.grinder")
                                 .ticker(AdvancedContent::grind)
+                                .syncToClients()
                                 .build())
                         .item(ItemDefinition.builder()
                                 .creativeTab(CreativeTab.FUNCTIONAL_BLOCKS)

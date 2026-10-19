@@ -50,6 +50,15 @@ public interface NativeDeclarations {
     /** Biomes defined in code. */
     List<BiomeDeclaration> biomes();
 
+    /** Declared particle types. */
+    List<ParticleDeclaration> particles();
+
+    /** Declared block entity painters (client only). */
+    List<BlockEntityRendererDeclaration> blockEntityRenderers();
+
+    /** Declared dynamic textures (client only). */
+    List<DynamicTextureDeclaration> dynamicTextures();
+
     /** Features to attach to biomes. */
     List<FeatureDeclaration> features();
 
@@ -172,6 +181,47 @@ public interface NativeDeclarations {
      */
     record BiomeDeclaration(
             String ownerModId, ResourceId id, dev.voidmodloader.api.worldgen.BiomeDefinition definition) {}
+
+    /**
+     * A declared particle type.
+     *
+     * @param ownerModId declaring mod
+     * @param id particle type ID
+     * @param definition how clients draw it
+     * @param registered call after the game registered it
+     */
+    record ParticleDeclaration(
+            String ownerModId,
+            ResourceId id,
+            dev.voidmodloader.api.content.particle.ParticleDefinition definition,
+            Runnable registered) {}
+
+    /**
+     * A painter for a mod block entity.
+     *
+     * @param ownerModId declaring mod
+     * @param block the block
+     * @param painter what to draw
+     */
+    record BlockEntityRendererDeclaration(
+            String ownerModId, ResourceId block, dev.voidmodloader.api.client.BlockEntityPainter painter) {}
+
+    /**
+     * A texture whose pixels a mod sets.
+     *
+     * @param ownerModId declaring mod
+     * @param id texture ID
+     * @param width width in pixels
+     * @param height height in pixels
+     * @param bind call with the code that uploads pixels (row by row, {@code 0xAARRGGBB}), once the
+     *     game's texture manager exists
+     */
+    record DynamicTextureDeclaration(
+            String ownerModId,
+            ResourceId id,
+            int width,
+            int height,
+            java.util.function.Consumer<java.util.function.Consumer<int[]>> bind) {}
 
     /**
      * A declared sound event.

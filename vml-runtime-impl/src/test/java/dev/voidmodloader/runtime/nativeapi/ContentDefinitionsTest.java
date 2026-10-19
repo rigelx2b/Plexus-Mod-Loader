@@ -4,15 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidmodloader.api.client.DynamicTexture;
 import dev.voidmodloader.api.content.AdvancementTrigger;
+import dev.voidmodloader.api.content.block.BlockDefinition;
 import dev.voidmodloader.api.content.block.entity.BlockEntityDefinition;
 import dev.voidmodloader.api.content.block.entity.MenuLayout;
 import dev.voidmodloader.api.content.block.state.BlockProperty;
 import dev.voidmodloader.api.content.entity.EntityDefinition;
 import dev.voidmodloader.api.content.entity.NaturalSpawn;
 import dev.voidmodloader.api.content.entity.ProjectileDefinition;
+import dev.voidmodloader.api.content.entity.model.EntityModelDefinition;
+import dev.voidmodloader.api.content.entity.model.PartAnimation;
 import dev.voidmodloader.api.content.item.ComponentType;
 import dev.voidmodloader.api.content.item.ItemComponentKey;
+import dev.voidmodloader.api.content.particle.ParticleDefinition;
 import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.runtime.GameSide;
@@ -133,6 +138,67 @@ class ContentDefinitionsTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> BiomeDefinition.builder().climate(0.5f, 2.0f, true).build());
+    }
+
+    @Test
+    void entityModelsCheckTheirPartTree() {
+        EntityModelDefinition model = EntityModelDefinition.builder(32, 32)
+                .part("body", part -> part.pivot(0, 16, 0).box(0, 0, -3, -3, -3, 6, 6, 6))
+                .part(
+                        "ring",
+                        part -> part.parent("body")
+                                .box(0, 12, -4, 0, -4, 8, 1, 8)
+                                .animation(PartAnimation.SPIN))
+                .build();
+        assertEquals(2, model.parts().size());
+        assertEquals("body", model.parts().get(1).parent().orElseThrow());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EntityModelDefinition.builder(32, 32)
+                        .part("ring", part -> part.parent("body"))
+                        .part("body", part -> {})
+                        .build());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EntityModelDefinition.builder(32, 32)
+                        .part("body", part -> {})
+                        .part("body", part -> {})
+                        .build());
+        assertThrows(IllegalArgumentException.class, () -> ParticleDefinition.of(0));
+    }
+
+    @Test
+    void clientVisualsCheckWhatTheyAttachTo() {
+        NativeRegistrations registrations = new NativeRegistrations(GameSide.CLIENT);
+        NativeRegistrations.ModRegistrars demo = registrations.forMod("demo");
+        demo.block("plain", BlockDefinition.builder().build());
+        demo.block(
+                "machine",
+                BlockDefinition.builder()
+                        .blockEntity(BlockEntityDefinition.builder().build())
+                        .build());
+        demo.client().blockEntityRenderer(ResourceId.of("demo", "machine"), (entity, canvas) -> {});
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> demo.client().blockEntityRenderer(ResourceId.of("demo", "plain"), (entity, canvas) -> {}));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> demo.client().blockEntityRenderer(ResourceId.of("demo", "machine"), (entity, canvas) -> {}));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> registrations
+                        .forMod("other")
+                        .blockEntityRenderer(ResourceId.of("demo", "machine"), (e, c) -> {}));
+        DynamicTexture texture = demo.client().dynamicTexture("map", 4, 2);
+        assertEquals(ResourceId.of("demo", "dynamic/map"), texture.id());
+        assertThrows(IndexOutOfBoundsException.class, () -> texture.setPixel(4, 0, 0));
+        assertThrows(IllegalStateException.class, texture::upload, "no game texture yet");
+        List<int[]> uploads = new java.util.ArrayList<>();
+        registrations.dynamicTextures().getFirst().bind().accept(uploads::add);
+        texture.setPixel(1, 1, 0xFF00FF00);
+        texture.upload();
+        assertEquals(0xFF00FF00, uploads.getFirst()[1 * 4 + 1]);
+        assertThrows(IllegalArgumentException.class, () -> demo.client().dynamicTexture("huge", 5000, 1));
     }
 
     @Test

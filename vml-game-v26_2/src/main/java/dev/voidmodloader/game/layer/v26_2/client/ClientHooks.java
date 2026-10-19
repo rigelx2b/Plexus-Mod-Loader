@@ -1,23 +1,31 @@
 package dev.voidmodloader.game.layer.v26_2.client;
 
+import dev.voidmodloader.api.client.CameraPerspective;
 import dev.voidmodloader.api.client.ClientEvents;
 import dev.voidmodloader.api.client.ClientView;
 import dev.voidmodloader.api.client.HudCanvas;
 import dev.voidmodloader.api.client.ModScreen;
+import dev.voidmodloader.api.content.entity.EntityDefinition;
+import dev.voidmodloader.api.content.particle.ParticleDefinition;
 import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.WorldView;
 import dev.voidmodloader.game.layer.v26_2.LayerState;
 import dev.voidmodloader.game.layer.v26_2.Networking.VmlPayload;
 import dev.voidmodloader.game.layer.v26_2.Views;
+import dev.voidmodloader.game.layer.v26_2.content.Particles;
 import dev.voidmodloader.game.layer.v26_2.content.VmlMenu;
 import dev.voidmodloader.game.layer.v26_2.content.VmlMenus;
 import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.version.layer.ChannelEndpoint;
+import dev.voidmodloader.game.version.layer.GameLayerContext;
+import dev.voidmodloader.game.version.layer.NativeDeclarations.BlockEntityRendererDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.HudLayerDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.KeyBindingDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.KeyState;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -26,6 +34,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -34,9 +44,17 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.particle.ParticleResources;
+import net.minecraft.client.particle.SpriteSet;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LevelTargetBundle;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
+import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
@@ -45,6 +63,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -188,6 +207,75 @@ public final class ClientHooks {
         return true;
     }
 
+    /**
+     * Before the return of {@code ParticleResources.registerProviders()}: adds providers for mod
+     * particle types, whose sprites the game loads from {@code particles/<path>.json}. The game keeps
+     * the registration method and its factory interface private.
+     */
+    public static void onRegisterParticleProviders(ParticleResources resources) {
+        Map<ParticleType<?>, ParticleDefinition> particles = Particles.definitions();
+        if (particles.isEmpty()) {
+            return;
+        }
+        try {
+            Class<?> registration = Class.forName(
+                    ParticleResources.class.getName() + "$SpriteParticleRegistration",
+                    false,
+                    ParticleResources.class.getClassLoader());
+            Method register = ParticleResources.class.getDeclaredMethod("register", ParticleType.class, registration);
+            register.setAccessible(true);
+            for (Map.Entry<ParticleType<?>, ParticleDefinition> entry : particles.entrySet()) {
+                String name = String.valueOf(BuiltInRegistries.PARTICLE_TYPE.getKey(entry.getKey()));
+                Object factory = Proxy.newProxyInstance(
+                        ParticleResources.class.getClassLoader(),
+                        new Class<?>[] {registration},
+                        (proxy, method, arguments) -> switch (method.getName()) {
+                            case "create" -> new VmlParticle.Provider((SpriteSet) arguments[0], entry.getValue(), name);
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            case "equals" -> proxy == arguments[0];
+                            case "toString" -> "VmlParticleRegistration[" + name + "]";
+                            default -> throw new UnsupportedOperationException(method.getName());
+                        });
+                register.invoke(resources, entry.getKey(), factory);
+            }
+            LOGGER.info("[VML] Added {} mod particle provider(s)", particles.size());
+        } catch (ReflectiveOperationException e) {
+            LOGGER.error("[VML] VML-CLIENT-005 cannot add mod particle providers", e);
+        }
+    }
+
+    /** Before the return of {@code BlockEntityRenderers.createEntityRenderers}: adds mod painters. */
+    public static Map<BlockEntityType<?>, BlockEntityRenderer<?, ?>> onCreateBlockEntityRenderers(
+            BlockEntityRendererProvider.Context context, Map<BlockEntityType<?>, BlockEntityRenderer<?, ?>> renderers) {
+        List<BlockEntityRendererDeclaration> declarations = LayerState.context()
+                .map(layer -> layer.declarations().blockEntityRenderers())
+                .orElse(List.of());
+        if (declarations.isEmpty()) {
+            return renderers;
+        }
+        Map<BlockEntityType<?>, BlockEntityRenderer<?, ?>> all = new HashMap<>(renderers);
+        for (BlockEntityRendererDeclaration declaration : declarations) {
+            BlockEntityType<?> type = BuiltInRegistries.BLOCK_ENTITY_TYPE
+                    .getOptional(Views.id(declaration.block()))
+                    .orElseThrow(() -> new IllegalStateException(
+                            "VML-CLIENT-002 " + declaration.block() + " has no block entity type"));
+            all.put(type, new VmlBlockEntityRenderer(context, declaration));
+        }
+        LOGGER.info("[VML] Added {} mod block entity renderer(s)", declarations.size());
+        return Map.copyOf(all);
+    }
+
+    /** Before the return of {@code Camera.calculateFov(float)}: mods may change the field of view. */
+    public static float onCalculateFov(Camera camera, float partialTicks, float fov) {
+        GameLayerContext context = LayerState.context().orElse(null);
+        if (context == null || !context.events().hasListeners(ClientEvents.FIELD_OF_VIEW)) {
+            return fov;
+        }
+        float[] result = {fov};
+        context.events().publish(ClientEvents.FIELD_OF_VIEW, listener -> result[0] = listener.modifyFov(result[0]));
+        return Float.isFinite(result[0]) && result[0] > 0 ? result[0] : fov;
+    }
+
     /** Sends a packet over the client's connection. */
     public static void sendToServer(ServerboundCustomPayloadPacket packet) {
         ClientPacketListener connection = Minecraft.getInstance().getConnection();
@@ -230,6 +318,48 @@ public final class ClientHooks {
         public boolean isScreenOpen() {
             return minecraft.gui.screen() != null;
         }
+
+        @Override
+        public CameraPerspective cameraPerspective() {
+            return switch (minecraft.options.getCameraType()) {
+                case FIRST_PERSON -> CameraPerspective.FIRST_PERSON;
+                case THIRD_PERSON_BACK -> CameraPerspective.THIRD_PERSON_BACK;
+                case THIRD_PERSON_FRONT -> CameraPerspective.THIRD_PERSON_FRONT;
+            };
+        }
+
+        @Override
+        public void setCameraPerspective(CameraPerspective perspective) {
+            minecraft.options.setCameraType(CameraType.valueOf(perspective.name()));
+        }
+
+        @Override
+        public boolean setPostEffect(ResourceId effect) {
+            Identifier id = Views.id(effect);
+            if (minecraft.getShaderManager().getPostChain(id, LevelTargetBundle.MAIN_TARGETS) == null) {
+                return false;
+            }
+            try {
+                Method set = GameRenderer.class.getDeclaredMethod("setPostEffect", Identifier.class);
+                set.setAccessible(true);
+                set.invoke(minecraft.gameRenderer, id);
+                return true;
+            } catch (ReflectiveOperationException e) {
+                LOGGER.error("[VML] VML-CLIENT-005 cannot apply post effect {}", effect, e);
+                return false;
+            }
+        }
+
+        @Override
+        public void clearPostEffect() {
+            minecraft.gameRenderer.clearPostEffect();
+        }
+
+        @Override
+        public Optional<ResourceId> postEffect() {
+            return Optional.ofNullable(minecraft.gameRenderer.currentPostEffect())
+                    .map(Views::id);
+        }
     }
 
     record Canvas(GuiGraphicsExtractor graphics, Font font) implements HudCanvas {
@@ -258,6 +388,11 @@ public final class ClientHooks {
         public void fill(int x1, int y1, int x2, int y2, int argb) {
             graphics.fill(x1, y1, x2, y2, argb);
         }
+
+        @Override
+        public void drawTexture(ResourceId texture, int x, int y, int width, int height) {
+            graphics.blit(RenderPipelines.GUI_TEXTURED, Views.id(texture), x, y, 0.0f, 0.0f, width, height, 1, 1, 1, 1);
+        }
     }
 
     /** Before the return of {@code EntityRenderers.createEntityRenderers}: adds renderers for mod mobs. */
@@ -269,7 +404,20 @@ public final class ClientHooks {
             return renderers;
         }
         Map<EntityType<?>, EntityRenderer<?, ?>> all = new HashMap<>(renderers);
-        textures.forEach((type, texture) -> all.put(type, new VmlHumanoidRenderer(context, Views.id(texture))));
+        Map<EntityType<?>, EntityDefinition> definitions = EntityInstaller.definitions();
+        textures.forEach((type, texture) -> {
+            EntityDefinition definition = definitions.get(type);
+            all.put(
+                    type,
+                    definition != null && definition.model().isPresent()
+                            ? new VmlModelRenderer(
+                                    context,
+                                    VmlEntityModel.create(definition.model().get()),
+                                    Views.id(texture),
+                                    definition.width() * 0.5f,
+                                    String.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(type)))
+                            : new VmlHumanoidRenderer(context, Views.id(texture)));
+        });
         projectiles.forEach(type -> all.put(type, new ThrownItemRenderer<>(context)));
         LOGGER.info("[VML] Added {} mod entity renderer(s)", textures.size() + projectiles.size());
         return Map.copyOf(all);

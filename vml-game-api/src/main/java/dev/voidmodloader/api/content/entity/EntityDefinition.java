@@ -1,6 +1,7 @@
 package dev.voidmodloader.api.content.entity;
 
 import dev.voidmodloader.api.content.CreativeTab;
+import dev.voidmodloader.api.content.entity.model.EntityModelDefinition;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
@@ -13,7 +14,7 @@ import java.util.function.Supplier;
 
 /**
  * A mod mob: a pathfinding creature with the game's standard AI goals, drawn with the humanoid
- * (player-shaped) model and a 64×64 skin-layout texture.
+ * (player-shaped) model and a 64×64 skin-layout texture, or with its own box {@link #model()}.
  *
  * @param width hitbox width in blocks
  * @param height hitbox height in blocks
@@ -34,6 +35,7 @@ import java.util.function.Supplier;
  * @param riding whether and how players ride the mob
  * @param noGravity whether the mob floats
  * @param pushable whether other entities push the mob
+ * @param model a box model drawn with {@code texture}, or empty for the player-shaped model
  */
 @ApiStability(StabilityLevel.PREVIEW)
 public record EntityDefinition(
@@ -55,7 +57,8 @@ public record EntityDefinition(
         List<GoalEntry> goals,
         Riding riding,
         boolean noGravity,
-        boolean pushable) {
+        boolean pushable,
+        Optional<EntityModelDefinition> model) {
 
     public EntityDefinition {
         if (width <= 0 || height <= 0) {
@@ -72,6 +75,7 @@ public record EntityDefinition(
         naturalSpawns = List.copyOf(naturalSpawns);
         goals = List.copyOf(goals);
         Objects.requireNonNull(riding, "riding");
+        Objects.requireNonNull(model, "model");
     }
 
     /**
@@ -125,6 +129,7 @@ public record EntityDefinition(
         private Riding riding = Riding.NONE;
         private boolean noGravity;
         private boolean pushable = true;
+        private Optional<EntityModelDefinition> model = Optional.empty();
 
         private Builder(ResourceId texture) {
             this.texture = texture;
@@ -221,6 +226,12 @@ public record EntityDefinition(
             return this;
         }
 
+        /** Draws the mob with a box model instead of the player-shaped one. */
+        public Builder model(EntityModelDefinition model) {
+            this.model = Optional.of(model);
+            return this;
+        }
+
         public EntityDefinition build() {
             return new EntityDefinition(
                     width,
@@ -241,7 +252,8 @@ public record EntityDefinition(
                     goals,
                     riding,
                     noGravity,
-                    pushable);
+                    pushable,
+                    model);
         }
     }
 }

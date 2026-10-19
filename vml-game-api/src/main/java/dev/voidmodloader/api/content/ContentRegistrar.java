@@ -78,6 +78,9 @@ public interface ContentRegistrar {
      */
     <T> ItemComponentKey<T> itemComponent(String path, ComponentType<T> type);
 
+    /** Declares a particle type, spawnable with {@code WorldView.spawnParticles} and {@code /particle}. */
+    ContentHandle particle(String path, dev.voidmodloader.api.content.particle.ParticleDefinition definition);
+
     /** Declares an advancement criterion trigger {@code <mod id>:<path>}. */
     AdvancementTrigger advancementTrigger(String path);
 }

@@ -1,5 +1,6 @@
 package dev.voidmodloader.api.client;
 
+import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
 
@@ -27,4 +28,14 @@ public interface ClientRegistrar {
      * @throws IllegalStateException after registration closed ({@code VML-CLIENT-002})
      */
     void hudLayer(String path, HudLayer layer);
+
+    /**
+     * Draws extra things for a mod block that has a block entity.
+     *
+     * @throws IllegalArgumentException for a block that is not one of this mod's, or a second painter
+     */
+    void blockEntityRenderer(ResourceId block, BlockEntityPainter painter);
+
+    /** Declares a texture with pixels set by code, {@code <mod id>:dynamic/<path>}. */
+    DynamicTexture dynamicTexture(String path, int width, int height);
 }

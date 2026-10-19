@@ -1,11 +1,14 @@
 package com.example.vml.showcase;
 
+import dev.voidmodloader.api.client.CameraPerspective;
 import dev.voidmodloader.api.client.ClientEvents;
 import dev.voidmodloader.api.client.ClientRegistrar;
+import dev.voidmodloader.api.client.DynamicTexture;
 import dev.voidmodloader.api.client.KeyBinding;
 import dev.voidmodloader.api.client.KeyCodes;
 import dev.voidmodloader.api.lifecycle.ClientModInitializer;
 import dev.voidmodloader.api.lifecycle.ModContext;
+import dev.voidmodloader.api.resource.ResourceId;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -17,11 +20,43 @@ public final class NativeShowcaseClient implements ClientModInitializer {
     public void onInitializeClient(ModContext mod) {
         ClientRegistrar client = mod.client();
         KeyBinding showInfo = client.keyBinding("show_info", KeyCodes.K);
+        // The grinder shows what it grinds and how far along it is.
+        client.blockEntityRenderer(AdvancedContent.GRINDER, (entity, canvas) -> {
+            entity.inventory()
+                    .map(inventory -> inventory.get(0))
+                    .filter(stack -> !stack.isEmpty())
+                    .ifPresent(
+                            stack -> canvas.item(stack.item(), 0.5, 1.3, 0.5, 0.5f, canvas.animationTime() * 4 % 360));
+            int total = entity.data().getInt("total", AdvancedContent.GRIND_TICKS);
+            int percent = total == 0 ? 0 : entity.data().getInt("progress", 0) * 100 / total;
+            canvas.text("Grinding " + percent + "%", 0.5, 1.75, 0.5, 0.02f, 0xFFFFFFFF);
+        });
+        DynamicTexture noise = client.dynamicTexture("noise", 16, 16);
+        AtomicBoolean noiseUploaded = new AtomicBoolean();
+        AtomicBoolean fovReported = new AtomicBoolean();
+        mod.events().register(ClientEvents.FIELD_OF_VIEW, fov -> {
+            // The camera reports 0 before its first frame.
+            if (fov > 0 && fovReported.compareAndSet(false, true)) {
+                NativeShowcaseMod.LOGGER.info("[{}] Field of view event received", NativeShowcaseMod.MOD_ID);
+            }
+            return fov;
+        });
         AtomicBoolean firstFrame = new AtomicBoolean(true);
         client.hudLayer("status", canvas -> {
             String text = "Native Showcase";
             canvas.fill(2, 2, 6 + canvas.textWidth(text), 14, 0x80000000);
             canvas.drawText(text, 4, 4, 0xFFFFD54F);
+            if (noiseUploaded.compareAndSet(false, true)) {
+                for (int y = 0; y < noise.height(); y++) {
+                    for (int x = 0; x < noise.width(); x++) {
+                        noise.setPixel(x, y, ((x + y) % 2 == 0) ? 0xFFFFD54F : 0xFF5D4037);
+                    }
+                }
+                noise.upload();
+                NativeShowcaseMod.LOGGER.info(
+                        "[{}] Dynamic texture uploaded: {}", NativeShowcaseMod.MOD_ID, noise.id());
+            }
+            canvas.drawTexture(noise.id(), 8 + canvas.textWidth(text), 2, 12, 12);
             if (firstFrame.compareAndSet(true, false)) {
                 NativeShowcaseMod.LOGGER.info(
                         "[{}] HUD layer drew on a {}x{} screen",
@@ -64,6 +99,22 @@ public final class NativeShowcaseClient implements ClientModInitializer {
                             NativeShowcaseMod.MOD_ID,
                             view.isScreenOpen());
                     view.closeScreen();
+                    view.setCameraPerspective(CameraPerspective.THIRD_PERSON_BACK);
+                    NativeShowcaseMod.LOGGER.info(
+                            "[{}] Camera perspective: {}", NativeShowcaseMod.MOD_ID, view.cameraPerspective());
+                    view.setCameraPerspective(CameraPerspective.FIRST_PERSON);
+                    boolean loaded = view.setPostEffect(ResourceId.of(NativeShowcaseMod.MOD_ID, "sepia"));
+                    NativeShowcaseMod.LOGGER.info(
+                            "[{}] Post effect sepia loaded: {}, active: {}",
+                            NativeShowcaseMod.MOD_ID,
+                            loaded,
+                            view.postEffect().map(ResourceId::toString).orElse("none"));
+                } else if (ticks == 100) {
+                    view.clearPostEffect();
+                    NativeShowcaseMod.LOGGER.info(
+                            "[{}] Post effect cleared: {}",
+                            NativeShowcaseMod.MOD_ID,
+                            view.postEffect().isEmpty());
                     screenTicks.set(-1);
                 }
             }

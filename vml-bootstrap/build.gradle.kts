@@ -32,7 +32,7 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("se
         "[VML] System vml:game_brand: com.example.vml.brand.ExampleBrandProvider from custom_system_mod",
         "[VML] Startup report:",
         "[VML] Transformation plan: 23 rule(s) accepted, 0 rejected (1 from mods)",
-        "[VML] Native declarations: 5 block(s), 8 item(s), 1 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 39 game test(s)",
+        "[VML] Native declarations: 5 block(s), 8 item(s), 2 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 39 game test(s)",
         "[VML] Game layer dev.voidmodloader.game.layer.v26_2.GameLayer26_2 started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[VML] Phase GAME_LAUNCH: net.minecraft.server.Main",
@@ -81,7 +81,7 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
         "[VML] Drawing 1 mod HUD layer(s)",
         "[native_showcase] HUD layer drew on a",
         "[native_showcase] Overworld ready, load count 2",
-        "[VML] Added 2 mod entity renderer(s)",
+        "[VML] Added 3 mod entity renderer(s)",
         "[native_showcase] Spawned a golem friend next to VmlDev",
         "[native_showcase] Pocket dimension loaded: true",
         "[native_showcase] Terraces at 0 65 0: native_showcase:glow_block in native_showcase:glow_meadow",
@@ -92,6 +92,16 @@ tasks.named<dev.voidmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
         "[native_showcase] Grinder menu opened: true",
         "[native_showcase] VmlDev rides the golem: true",
         "[native_showcase] Client sees the player riding native_showcase:golem_friend",
+        "[VML] Added 1 mod particle provider(s)",
+        "[VML] Added 1 mod block entity renderer(s)",
+        "[native_showcase] Dynamic texture uploaded: native_showcase:dynamic/noise",
+        "[native_showcase] Field of view event received",
+        "[VML] Drew block entity renderer of native_showcase:grinder",
+        "[VML] Drew mod mob model native_showcase:wisp",
+        "[VML] Created mod particle native_showcase:sparkle",
+        "[native_showcase] Camera perspective: THIRD_PERSON_BACK",
+        "[native_showcase] Post effect sepia loaded: true, active: native_showcase:sepia",
+        "[native_showcase] Post effect cleared: true",
         "[VML] Opened mod menu native_showcase:grinder with 2 slot(s)",
         "[native_showcase] Closing the grinder menu (screen open: true)",
     )
@@ -139,7 +149,7 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
     gameArgumentOverrides.set(listOf("--universe", "universe", "--tests", "native_showcase:*"))
     expectedOutput.set(
         listOf(
-            "[VML] Native declarations: 5 block(s), 8 item(s), 1 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 39 game test(s)",
+            "[VML] Native declarations: 5 block(s), 8 item(s), 2 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 39 game test(s)",
             "[VML] Registered 5 block(s) and 8 item(s) from mods",
             "[VML] Transformed net/minecraft/commands/Commands with [vml:commands]",
             "[VML] Added 1 feature(s) to",

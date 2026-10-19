@@ -244,6 +244,11 @@ public final class EntityInstaller {
         return DEFINITIONS.containsKey(type) ? Boolean.TRUE : null;
     }
 
+    /** Definitions of mod mobs, for the client renderers. */
+    public static Map<EntityType<?>, EntityDefinition> definitions() {
+        return Map.copyOf(DEFINITIONS);
+    }
+
     /** Skin textures of mod mobs, for the client renderers. */
     public static Map<EntityType<?>, ResourceId> textures() {
         return Map.copyOf(TEXTURES);

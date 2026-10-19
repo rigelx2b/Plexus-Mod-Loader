@@ -25,6 +25,14 @@ public final class LayerState {
         layerContext.declarations().channels().forEach(channel -> byId.put(channel.id(), channel));
         channels = Map.copyOf(byId);
         layerContext.declarations().bindTransport(new Networking.Transport(layerContext.side()));
+        // Only client registrations declare dynamic textures, so the client class loads only there.
+        layerContext
+                .declarations()
+                .dynamicTextures()
+                .forEach(declaration -> declaration
+                        .bind()
+                        .accept(pixels ->
+                                dev.voidmodloader.game.layer.v26_2.client.DynamicTextures.upload(declaration, pixels)));
         try {
             // The generated pack is a known pack (ModPacks), so its test instances and biomes keep
             // worlds stable.

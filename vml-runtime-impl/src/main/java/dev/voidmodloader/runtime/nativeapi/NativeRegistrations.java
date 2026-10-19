@@ -1,11 +1,14 @@
 package dev.voidmodloader.runtime.nativeapi;
 
+import dev.voidmodloader.api.client.BlockEntityPainter;
 import dev.voidmodloader.api.client.ClientRegistrar;
+import dev.voidmodloader.api.client.DynamicTexture;
 import dev.voidmodloader.api.client.HudLayer;
 import dev.voidmodloader.api.client.KeyBinding;
 import dev.voidmodloader.api.command.CommandRegistrar;
 import dev.voidmodloader.api.command.LiteralCommand;
 import dev.voidmodloader.api.content.AdvancementTrigger;
+import dev.voidmodloader.api.content.ContentHandle;
 import dev.voidmodloader.api.content.ContentRegistrar;
 import dev.voidmodloader.api.content.SoundHandle;
 import dev.voidmodloader.api.content.block.BlockDefinition;
@@ -19,6 +22,7 @@ import dev.voidmodloader.api.content.item.ComponentType;
 import dev.voidmodloader.api.content.item.ItemComponentKey;
 import dev.voidmodloader.api.content.item.ItemDefinition;
 import dev.voidmodloader.api.content.item.ItemHandle;
+import dev.voidmodloader.api.content.particle.ParticleDefinition;
 import dev.voidmodloader.api.content.rule.GameRuleCategory;
 import dev.voidmodloader.api.content.rule.GameRuleKey;
 import dev.voidmodloader.api.devtools.gametest.GameTest;
@@ -71,6 +75,11 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final List<ChunkGeneratorDeclaration> chunkGenerators = new ArrayList<>();
     private final List<BiomeDeclaration> biomes = new ArrayList<>();
     private final Set<ResourceId> worldgenIds = new HashSet<>();
+    private final List<ParticleDeclaration> particles = new ArrayList<>();
+    private final Set<ResourceId> particleIds = new HashSet<>();
+    private final List<BlockEntityRendererDeclaration> blockEntityRenderers = new ArrayList<>();
+    private final Set<ResourceId> paintedBlocks = new HashSet<>();
+    private final List<DynamicTextureDeclaration> dynamicTextures = new ArrayList<>();
     private final List<FeatureDeclaration> features = new ArrayList<>();
     private final List<CommandDeclaration> commands = new ArrayList<>();
     private final List<ChannelEndpoint> channels = new ArrayList<>();
@@ -153,6 +162,21 @@ public final class NativeRegistrations implements NativeDeclarations {
     }
 
     @Override
+    public List<ParticleDeclaration> particles() {
+        return List.copyOf(particles);
+    }
+
+    @Override
+    public List<BlockEntityRendererDeclaration> blockEntityRenderers() {
+        return List.copyOf(blockEntityRenderers);
+    }
+
+    @Override
+    public List<DynamicTextureDeclaration> dynamicTextures() {
+        return List.copyOf(dynamicTextures);
+    }
+
+    @Override
     public List<FeatureDeclaration> features() {
         return List.copyOf(features);
     }
@@ -201,7 +225,8 @@ public final class NativeRegistrations implements NativeDeclarations {
                 + " key binding(s), " + hudLayers.size() + " HUD layer(s), " + projectiles.size() + " projectile(s), "
                 + itemComponents.size() + " item component(s), " + advancementTriggers.size()
                 + " advancement trigger(s), " + chunkGenerators.size() + " chunk generator(s), " + biomes.size()
-                + " biome(s)";
+                + " biome(s), " + particles.size() + " particle type(s), " + blockEntityRenderers.size()
+                + " block entity renderer(s), " + dynamicTextures.size() + " dynamic texture(s)";
     }
 
     private void checkOpen(String code, String what) {
@@ -343,6 +368,17 @@ public final class NativeRegistrations implements NativeDeclarations {
             return trigger;
         }
 
+        @Override
+        public ContentHandle particle(String path, ParticleDefinition definition) {
+            Objects.requireNonNull(definition, "definition");
+            checkOpen("VML-CONTENT-002", "Particle " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-CONTENT-001");
+            requireNew(particleIds, id, "VML-CONTENT-001", "particle type");
+            ContentHandleImpl handle = new ContentHandleImpl(id);
+            particles.add(new ParticleDeclaration(modId, id, definition, handle::markRegistered));
+            return handle;
+        }
+
         private ResourceId ruleId(String path) {
             checkOpen("VML-CONTENT-002", "Game rule " + modId + ":" + path);
             ResourceId id = idFor(modId, path, "VML-CONTENT-001");
@@ -439,6 +475,39 @@ public final class NativeRegistrations implements NativeDeclarations {
             ResourceId id = idFor(modId, path, "VML-CLIENT-002");
             requireNew(clientIds, id, "VML-CLIENT-002", "client registration");
             hudLayers.add(new HudLayerDeclaration(modId, id, layer));
+        }
+
+        @Override
+        public void blockEntityRenderer(ResourceId block, BlockEntityPainter painter) {
+            Objects.requireNonNull(block, "block");
+            Objects.requireNonNull(painter, "painter");
+            checkOpen("VML-CLIENT-002", "Block entity renderer for " + block);
+            boolean ownBlockEntity = blocks.stream()
+                    .anyMatch(declaration -> declaration.id().equals(block)
+                            && declaration.ownerModId().equals(modId)
+                            && declaration.definition().blockEntity().isPresent());
+            if (!ownBlockEntity) {
+                throw new IllegalArgumentException("VML-CLIENT-002 " + block
+                        + " is not a block with a block entity declared by " + modId + " (declare it first)");
+            }
+            if (!paintedBlocks.add(block)) {
+                throw new IllegalArgumentException("VML-CLIENT-002 " + block + " already has a block entity renderer");
+            }
+            blockEntityRenderers.add(new BlockEntityRendererDeclaration(modId, block, painter));
+        }
+
+        @Override
+        public DynamicTexture dynamicTexture(String path, int width, int height) {
+            checkOpen("VML-CLIENT-002", "Dynamic texture " + modId + ":" + path);
+            if (width < 1 || height < 1 || width > 4096 || height > 4096) {
+                throw new IllegalArgumentException(
+                        "VML-CLIENT-002 texture size must be 1-4096: " + width + "x" + height);
+            }
+            ResourceId id = idFor(modId, "dynamic/" + path, "VML-CLIENT-002");
+            requireNew(clientIds, id, "VML-CLIENT-002", "client registration");
+            DynamicTextureImpl texture = new DynamicTextureImpl(id, width, height);
+            dynamicTextures.add(new DynamicTextureDeclaration(modId, id, width, height, texture::bind));
+            return texture;
         }
 
         /** The client registrar, or {@code VML-CLIENT-001} on a dedicated server. */

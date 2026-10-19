@@ -1,6 +1,7 @@
 package dev.voidmodloader.api.client;
 
 import dev.voidmodloader.api.entity.PlayerView;
+import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
 import dev.voidmodloader.api.world.WorldView;
@@ -27,4 +28,25 @@ public interface ClientView {
 
     /** Whether any screen (menu, inventory, chat, mod screen) is open. */
     boolean isScreenOpen();
+
+    /** The camera perspective. */
+    CameraPerspective cameraPerspective();
+
+    /** Changes the camera perspective, as F5 does. */
+    void setCameraPerspective(CameraPerspective perspective);
+
+    /**
+     * Applies a full-screen post effect from {@code assets/<namespace>/post_effect/<path>.json}, with
+     * its shaders, until cleared. The game also replaces it when the camera entity or perspective
+     * changes (as when spectating a creeper).
+     *
+     * @return whether the effect loaded; failures are logged by the game
+     */
+    boolean setPostEffect(ResourceId effect);
+
+    /** Removes the post effect. */
+    void clearPostEffect();
+
+    /** The active post effect, if any. */
+    Optional<ResourceId> postEffect();
 }

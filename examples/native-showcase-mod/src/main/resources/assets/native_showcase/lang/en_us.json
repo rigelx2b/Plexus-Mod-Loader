@@ -21,5 +21,7 @@
   "entity.native_showcase.spark_bolt": "Spark Bolt",
   "advancements.native_showcase.used_wand.title": "Spark Caster",
   "advancements.native_showcase.used_wand.description": "Launch a spark bolt with the spark wand",
-  "biome.native_showcase.glow_meadow": "Glow Meadow"
+  "biome.native_showcase.glow_meadow": "Glow Meadow",
+  "entity.native_showcase.wisp": "Wisp",
+  "item.native_showcase.wisp_spawn_egg": "Wisp Spawn Egg"
 }

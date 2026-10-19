@@ -14,6 +14,7 @@ import dev.voidmodloader.api.world.WorldView;
 import dev.voidmodloader.game.layer.v26_2.commands.CommandInstaller;
 import dev.voidmodloader.game.layer.v26_2.content.ContentInstaller;
 import dev.voidmodloader.game.layer.v26_2.content.ItemComponents;
+import dev.voidmodloader.game.layer.v26_2.content.Particles;
 import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.layer.v26_2.gametest.GameTests;
 import dev.voidmodloader.game.layer.v26_2.worldgen.VmlChunkGenerator;
@@ -77,6 +78,7 @@ public final class GameHooks {
     public static void beforeRegistriesFreeze() {
         LayerState.context().ifPresent(context -> {
             ItemComponents.install(context.declarations().itemComponents());
+            Particles.install(context.declarations().particles());
             VmlChunkGenerator.install(context.declarations().chunkGenerators());
             ContentInstaller.install(context.declarations());
             EntityInstaller.install(context.declarations());

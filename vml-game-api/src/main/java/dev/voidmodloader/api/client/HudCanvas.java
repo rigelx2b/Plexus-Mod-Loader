@@ -24,4 +24,10 @@ public interface HudCanvas {
 
     /** Fills the rectangle from {@code (x1, y1)} inclusive to {@code (x2, y2)} exclusive. */
     void fill(int x1, int y1, int x2, int y2, int argb);
+
+    /**
+     * Draws a whole texture, such as {@code my_mod:textures/gui/icon.png} or a {@link DynamicTexture},
+     * stretched to {@code width × height}.
+     */
+    void drawTexture(dev.voidmodloader.api.resource.ResourceId texture, int x, int y, int width, int height);
 }
