@@ -50,11 +50,15 @@ public final class Networking {
     static <B extends FriendlyByteBuf> StreamCodec<B, CustomPacketPayload> extendCodec(
             CustomPacketPayload.FallbackProvider<B> fallback,
             List<CustomPacketPayload.TypeAndCodec<? super B, ?>> types) {
-        if (EXTENDING.get() || LayerState.channels().isEmpty()) {
+        if (EXTENDING.get()
+                || (LayerState.channels().isEmpty()
+                        && LayerState.configurationExchanges().isEmpty())) {
             return null;
         }
         List<CustomPacketPayload.TypeAndCodec<? super B, ?>> extended = new ArrayList<>(types);
-        for (ResourceId channel : LayerState.channels().keySet()) {
+        List<ResourceId> ids = new ArrayList<>(LayerState.channels().keySet());
+        ids.addAll(LayerState.configurationExchanges().keySet());
+        for (ResourceId channel : ids) {
             CustomPacketPayload.Type<VmlPayload> type = type(channel);
             extended.add(new CustomPacketPayload.TypeAndCodec<>(type, codec(type)));
         }

@@ -20,6 +20,7 @@ import dev.voidmodloader.game.layer.v26_2.content.VmlMenu;
 import dev.voidmodloader.game.layer.v26_2.content.VmlMenus;
 import dev.voidmodloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.voidmodloader.game.version.layer.ChannelEndpoint;
+import dev.voidmodloader.game.version.layer.ConfigurationEndpoint;
 import dev.voidmodloader.game.version.layer.GameLayerContext;
 import dev.voidmodloader.game.version.layer.NativeDeclarations;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.BlockEntityRendererDeclaration;
@@ -47,6 +48,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ClientConfigurationPacketListenerImpl;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.particle.ParticleResources;
@@ -182,6 +184,27 @@ public final class ClientHooks {
                 LOGGER.info("[VML] Drawing {} mod HUD layer(s)", layers.size());
             }
         });
+    }
+
+    /**
+     * Head of {@code ClientConfigurationPacketListenerImpl.handleCustomPayload}: answers mods'
+     * configuration exchanges; {@code true} when VML consumed the payload.
+     */
+    public static boolean onConfigurationPayload(
+            ClientConfigurationPacketListenerImpl listener, CustomPacketPayload payload) {
+        if (!(payload instanceof VmlPayload vmlPayload)) {
+            return false;
+        }
+        ConfigurationEndpoint exchange = LayerState.configurationExchanges()
+                .get(Views.id(vmlPayload.type().id()));
+        if (exchange == null) {
+            return false;
+        }
+        exchange.answer(vmlPayload.data()).ifPresent(answer -> {
+            listener.send(new ServerboundCustomPayloadPacket(new VmlPayload(vmlPayload.type(), answer)));
+            LOGGER.info("[VML] Answered configuration exchange {}", exchange.id());
+        });
+        return true;
     }
 
     /** Head of {@code ClientPacketListener.handleCustomPayload(CustomPacketPayload)}. */

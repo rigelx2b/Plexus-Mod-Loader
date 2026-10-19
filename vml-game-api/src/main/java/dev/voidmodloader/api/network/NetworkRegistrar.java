@@ -20,4 +20,13 @@ public interface NetworkRegistrar {
      * @throws IllegalStateException after registration closed ({@code VML-NETWORK-002})
      */
     <T> PayloadChannel<T> channel(String path, PayloadCodec<T> codec);
+
+    /**
+     * Declares configuration exchange {@code <mod id>:<path>}: a question the server asks each joining
+     * client before the player enters the world. Declare it in the common entrypoint, on both sides,
+     * and set its parts with the returned handle.
+     *
+     * @throws IllegalArgumentException for an invalid or used path ({@code VML-NETWORK-001})
+     */
+    <T> ConfigurationExchange<T> configurationExchange(String path, PayloadCodec<T> codec);
 }

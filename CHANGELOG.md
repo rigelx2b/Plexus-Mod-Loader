@@ -17,6 +17,7 @@
 ## 미발행 — Native API 4단계 (2026-10-20)
 
 - 묶음 A: 엔티티 데이터 옵션(추적자 동기화, 버전·마이그레이션), 모든 종류 파일의 리로드 리스너(`onDataFiles`/`onAssetFiles`), `PlayerEvents.LOGIN_CHECK`, 월드 백업 개수 제한
+- 묶음 E: 접속 준비 단계의 교환(`configurationExchange`: 서버 요청, 클라이언트 답, 서버 검사와 거절, 대기 시간)
 - 묶음 D: 월드에 그리기(`worldPainter`: 선·상자·점·글자·셰이더 사각형), 블록 엔티티 그리기의 블록 모델(`BlockEntityCanvas.block`)과 셰이더 사각형, 모드 코어 셰이더 파이프라인(`shaderPipeline`)
 - 묶음 C: 코드 배치 기능(`feature`, `FeaturePlacement`), 노이즈 지형에 끼우는 코드 density function(`densityFunction`), 코드 구조물(`structure`, `StructureDefinition`)과 생성 팩의 configured/placed feature·structure·structure_set
 - 고친 문제: `addFeature`로 바꾼 바이옴을 쓰는 노이즈 차원에서 기능 배치 중 게임이 멈추던 문제(생성기의 기능 색인을 다시 만듦)

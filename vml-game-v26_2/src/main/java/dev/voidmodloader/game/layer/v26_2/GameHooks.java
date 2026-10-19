@@ -47,6 +47,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerCommonPacketListenerImpl;
+import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.packs.repository.BuiltInPackSource;
 import net.minecraft.server.packs.repository.Pack;
@@ -127,6 +129,20 @@ public final class GameHooks {
     public static boolean onServerPayload(
             ServerGamePacketListenerImpl listener, ServerboundCustomPayloadPacket packet) {
         return Networking.receiveOnServer(listener, packet);
+    }
+
+    /** Head of {@code ServerConfigurationPacketListenerImpl.addOptionalTasks}: mods' configuration exchanges. */
+    public static void onAddConfigurationTasks(ServerConfigurationPacketListenerImpl listener) {
+        ConfigurationExchanges.addTasks(listener);
+    }
+
+    /**
+     * Head of {@code ServerCommonPacketListenerImpl.handleCustomPayload}, the configuration phase's
+     * handler; {@code true} when VML consumed an answer to a configuration exchange.
+     */
+    public static boolean onCommonPayload(
+            ServerCommonPacketListenerImpl listener, ServerboundCustomPayloadPacket packet) {
+        return ConfigurationExchanges.receive(listener, packet);
     }
 
     /** Before the return of {@code PlayerList.placeNewPlayer}. */

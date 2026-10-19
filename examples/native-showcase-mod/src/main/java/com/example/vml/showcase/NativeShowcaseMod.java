@@ -21,6 +21,7 @@ import dev.voidmodloader.api.event.player.PlayerEvents;
 import dev.voidmodloader.api.event.world.WorldEvents;
 import dev.voidmodloader.api.lifecycle.CommonModInitializer;
 import dev.voidmodloader.api.lifecycle.ModContext;
+import dev.voidmodloader.api.network.ConfigurationExchange;
 import dev.voidmodloader.api.network.PayloadChannel;
 import dev.voidmodloader.api.network.PayloadCodec;
 import dev.voidmodloader.api.resource.ResourceId;
@@ -29,6 +30,7 @@ import dev.voidmodloader.api.world.InteractionResult;
 import dev.voidmodloader.api.world.StoredData;
 import dev.voidmodloader.api.worldgen.BiomeSelector;
 import dev.voidmodloader.api.worldgen.GenerationStepName;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,6 +46,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
     static BlockHandle glowBlock;
     static ItemHandle spark;
     static PayloadChannel<String> greetings;
+    static ConfigurationExchange<String> handshake;
 
     @Override
     public void onInitializeCommon(ModContext mod) {
@@ -99,6 +102,17 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                                         }))));
 
         greetings = mod.network().channel("greetings", PayloadCodec.string());
+        // Before a player enters the world, the server asks for the client's showcase version.
+        handshake = mod.network()
+                .configurationExchange("handshake", PayloadCodec.string())
+                .serverRequest((id, name) -> Optional.of("showcase version?"))
+                .serverCheck((id, name, reply) -> {
+                    LOGGER.info("[{}] Handshake with {}: {}", MOD_ID, name, reply.orElse("no answer"));
+                    return reply.filter(version -> version.startsWith("showcase "))
+                                    .isPresent()
+                            ? Optional.empty()
+                            : Optional.of("Install Native Showcase on your client to join.");
+                });
         greetings.onServerReceive((message, sender) -> {
             LOGGER.info("[{}] Server received '{}' from {}", MOD_ID, message, sender.name());
             if (message.equals("thanks")) {

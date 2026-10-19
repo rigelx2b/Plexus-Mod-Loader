@@ -208,6 +208,7 @@ public final class NativeShowcaseClient implements ClientModInitializer {
                 }
             }
         });
+        NativeShowcaseMod.handshake.clientAnswer(request -> "showcase 0.1.0");
         NativeShowcaseMod.greetings.onClientReceive(message -> {
             pendingGreeting.set(message);
             NativeShowcaseMod.LOGGER.info("[{}] Client received greeting: {}", NativeShowcaseMod.MOD_ID, message);

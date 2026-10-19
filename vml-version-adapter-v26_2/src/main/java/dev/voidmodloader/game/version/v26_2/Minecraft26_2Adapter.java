@@ -126,6 +126,27 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V",
                         new InvokeHookAtHead(GAME_HOOKS, "onServerPayload", HeadHookResult.CANCEL_IF_TRUE)),
                 rule(
+                        "vml:configuration_tasks",
+                        ALL_SIDES,
+                        "net/minecraft/server/network/ServerConfigurationPacketListenerImpl",
+                        "addOptionalTasks",
+                        "()V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onAddConfigurationTasks", HeadHookResult.CONTINUE)),
+                rule(
+                        "vml:configuration_payloads",
+                        ALL_SIDES,
+                        "net/minecraft/server/network/ServerCommonPacketListenerImpl",
+                        "handleCustomPayload",
+                        "(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onCommonPayload", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
+                        "vml:client_configuration_payloads",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/multiplayer/ClientConfigurationPacketListenerImpl",
+                        "handleCustomPayload",
+                        "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onConfigurationPayload", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
                         "vml:player_joined",
                         ALL_SIDES,
                         "net/minecraft/server/players/PlayerList",

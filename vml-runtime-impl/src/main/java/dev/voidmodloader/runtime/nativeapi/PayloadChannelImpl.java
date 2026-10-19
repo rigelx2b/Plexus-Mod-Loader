@@ -89,32 +89,10 @@ final class PayloadChannelImpl<T> implements PayloadChannel<T>, ChannelEndpoint 
     }
 
     private byte[] encode(T payload, int limit) {
-        Objects.requireNonNull(payload, "payload");
-        ByteArrayPayloadWriter writer = new ByteArrayPayloadWriter();
-        codec.encode(payload, writer);
-        byte[] bytes = writer.toByteArray();
-        if (bytes.length > limit) {
-            throw new IllegalArgumentException("VML-NETWORK-003 payload on " + id + " is " + bytes.length
-                    + " bytes; the limit in this direction is " + limit);
-        }
-        return bytes;
+        return PayloadBytes.encode(codec, payload, limit, id);
     }
 
     private java.util.Optional<T> decode(byte[] data) {
-        try {
-            ByteArrayPayloadReader reader = new ByteArrayPayloadReader(data);
-            T payload = codec.decode(reader);
-            if (reader.remaining() != 0) {
-                throw new IllegalStateException(reader.remaining() + " byte(s) left unread");
-            }
-            return java.util.Optional.of(payload);
-        } catch (RuntimeException e) {
-            LOGGER.warn(
-                    "[VML] VML-NETWORK-004 dropped a malformed payload on {} (mod {}): {}",
-                    id,
-                    ownerModId,
-                    e.toString());
-            return java.util.Optional.empty();
-        }
+        return PayloadBytes.decode(codec, data, id, ownerModId);
     }
 }

@@ -33,6 +33,7 @@ import dev.voidmodloader.api.content.rule.GameRuleKey;
 import dev.voidmodloader.api.devtools.gametest.GameTest;
 import dev.voidmodloader.api.devtools.gametest.GameTestRegistrar;
 import dev.voidmodloader.api.devtools.gametest.TestArea;
+import dev.voidmodloader.api.network.ConfigurationExchange;
 import dev.voidmodloader.api.network.NetworkRegistrar;
 import dev.voidmodloader.api.network.PayloadChannel;
 import dev.voidmodloader.api.network.PayloadCodec;
@@ -54,6 +55,7 @@ import dev.voidmodloader.api.worldgen.StructureDefinition;
 import dev.voidmodloader.api.worldgen.TerrainGenerator;
 import dev.voidmodloader.api.worldgen.WorldgenRegistrar;
 import dev.voidmodloader.game.version.layer.ChannelEndpoint;
+import dev.voidmodloader.game.version.layer.ConfigurationEndpoint;
 import dev.voidmodloader.game.version.layer.NativeDeclarations;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.CodeFeatureDeclaration;
 import dev.voidmodloader.game.version.layer.NativeDeclarations.DensityFunctionDeclaration;
@@ -118,6 +120,7 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final List<FeatureDeclaration> features = new ArrayList<>();
     private final List<CommandDeclaration> commands = new ArrayList<>();
     private final List<ChannelEndpoint> channels = new ArrayList<>();
+    private final List<ConfigurationExchangeImpl<?>> configurationExchanges = new ArrayList<>();
     private final List<GameTestDeclaration> gameTests = new ArrayList<>();
     private final List<KeyBindingDeclaration> keyBindings = new ArrayList<>();
     private final List<HudLayerDeclaration> hudLayers = new ArrayList<>();
@@ -267,6 +270,11 @@ public final class NativeRegistrations implements NativeDeclarations {
     }
 
     @Override
+    public List<ConfigurationEndpoint> configurationExchanges() {
+        return List.copyOf(configurationExchanges);
+    }
+
+    @Override
     public List<GameTestDeclaration> gameTests() {
         return List.copyOf(gameTests);
     }
@@ -305,7 +313,8 @@ public final class NativeRegistrations implements NativeDeclarations {
                 + reloadListeners.size() + " reload listener(s), " + entityData.size() + " entity data key(s), "
                 + permissionIds.size() + " permission(s), " + codeFeatures.size() + " code feature(s), "
                 + densityFunctions.size() + " density function(s), " + structures.size() + " structure(s), "
-                + worldPainters.size() + " world painter(s), " + shaderPipelines.size() + " shader pipeline(s)";
+                + worldPainters.size() + " world painter(s), " + shaderPipelines.size() + " shader pipeline(s), "
+                + configurationExchanges.size() + " configuration exchange(s)";
     }
 
     private void checkOpen(String code, String what) {
@@ -632,6 +641,17 @@ public final class NativeRegistrations implements NativeDeclarations {
                         modId);
             }
             commands.add(new CommandDeclaration(modId, command));
+        }
+
+        @Override
+        public <T> ConfigurationExchange<T> configurationExchange(String path, PayloadCodec<T> codec) {
+            Objects.requireNonNull(codec, "codec");
+            checkOpen("VML-NETWORK-002", "Configuration exchange " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "VML-NETWORK-001");
+            requireNew(channelIds, id, "VML-NETWORK-001", "configuration exchange");
+            ConfigurationExchangeImpl<T> exchange = new ConfigurationExchangeImpl<>(id, modId, codec);
+            configurationExchanges.add(exchange);
+            return exchange;
         }
 
         @Override

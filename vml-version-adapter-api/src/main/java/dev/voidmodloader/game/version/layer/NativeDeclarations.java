@@ -92,6 +92,9 @@ public interface NativeDeclarations {
     /** Declared network channels. */
     List<ChannelEndpoint> channels();
 
+    /** Declared configuration exchanges, in declaration order. */
+    List<ConfigurationEndpoint> configurationExchanges();
+
     /** Registered game tests. */
     List<GameTestDeclaration> gameTests();
 

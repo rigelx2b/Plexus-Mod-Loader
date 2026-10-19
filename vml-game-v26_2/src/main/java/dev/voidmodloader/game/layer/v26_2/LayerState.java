@@ -2,10 +2,12 @@ package dev.voidmodloader.game.layer.v26_2;
 
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.game.version.layer.ChannelEndpoint;
+import dev.voidmodloader.game.version.layer.ConfigurationEndpoint;
 import dev.voidmodloader.game.version.layer.GameLayerContext;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -15,6 +17,7 @@ public final class LayerState {
 
     private static volatile GameLayerContext context;
     private static volatile Map<ResourceId, ChannelEndpoint> channels = Map.of();
+    private static volatile Map<ResourceId, ConfigurationEndpoint> configurationExchanges = Map.of();
     private static volatile Optional<GeneratedDataPack.Written> generatedDataPack = Optional.empty();
 
     private LayerState() {}
@@ -25,6 +28,12 @@ public final class LayerState {
         byId.put(SyncChannel.ID, new SyncChannel());
         layerContext.declarations().channels().forEach(channel -> byId.put(channel.id(), channel));
         channels = Map.copyOf(byId);
+        Map<ResourceId, ConfigurationEndpoint> exchanges = new LinkedHashMap<>();
+        layerContext
+                .declarations()
+                .configurationExchanges()
+                .forEach(exchange -> exchanges.put(exchange.id(), exchange));
+        configurationExchanges = Collections.unmodifiableMap(exchanges);
         layerContext.declarations().bindTransport(new Networking.Transport(layerContext.side()));
         // Only client registrations declare dynamic textures, so the client class loads only there.
         layerContext
@@ -51,6 +60,11 @@ public final class LayerState {
     /** Declared channels by ID. */
     public static Map<ResourceId, ChannelEndpoint> channels() {
         return channels;
+    }
+
+    /** Declared configuration exchanges by ID, in declaration order. */
+    public static Map<ResourceId, ConfigurationEndpoint> configurationExchanges() {
+        return configurationExchanges;
     }
 
     /** Directory of the data pack VML generates (game tests, biomes), if any. */
