@@ -24,6 +24,8 @@ import dev.voidmodloader.api.network.PayloadCodec;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.InteractionResult;
 import dev.voidmodloader.api.world.StoredData;
+import dev.voidmodloader.api.worldgen.BiomeSelector;
+import dev.voidmodloader.api.worldgen.GenerationStepName;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -97,6 +99,12 @@ public final class NativeShowcaseMod implements CommonModInitializer {
 
         mod.events().register(PlayerEvents.JOINED, player -> {
             LOGGER.info("[{}] Player joined: {}", MOD_ID, player.name());
+            LOGGER.info(
+                    "[{}] Pocket dimension loaded: {}",
+                    MOD_ID,
+                    player.world()
+                            .otherDimension(ResourceId.of(MOD_ID, "pocket"))
+                            .isPresent());
             if (player.world().gameRule(CreatureContent.golemsGreetPlayers)) {
                 player.world().spawnEntity(CreatureContent.GOLEM, player.x() + 2, player.y(), player.z());
                 LOGGER.info("[{}] Spawned a golem friend next to {}", MOD_ID, player.name());
@@ -111,6 +119,11 @@ public final class NativeShowcaseMod implements CommonModInitializer {
 
         MachineContent.declare(mod.content());
         CreatureContent.declare(mod.content(), mod.events());
+        mod.worldgen()
+                .addFeature(
+                        BiomeSelector.tag(ResourceId.minecraft("is_overworld")),
+                        GenerationStepName.UNDERGROUND_ORES,
+                        ResourceId.of(MOD_ID, "glow_ore"));
         mod.events().register(WorldEvents.READY, world -> {
             if (world.dimension().equals(ResourceId.minecraft("overworld"))) {
                 StoredData stats = world.storage(ResourceId.of(MOD_ID, "stats"));

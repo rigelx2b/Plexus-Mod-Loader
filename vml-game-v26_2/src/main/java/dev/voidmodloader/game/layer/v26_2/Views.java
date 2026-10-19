@@ -20,11 +20,15 @@ import java.util.UUID;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
@@ -38,7 +42,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /** Converts between game objects and the Native API's views and value types. */
 public final class Views {
@@ -242,6 +248,13 @@ public final class Views {
         }
 
         @Override
+        public Optional<WorldView> otherDimension(ResourceId dimension) {
+            ServerLevel other =
+                    serverLevel(level).getServer().getLevel(ResourceKey.create(Registries.DIMENSION, id(dimension)));
+            return Optional.ofNullable(other).map(Views::world);
+        }
+
+        @Override
         public <T> T gameRule(GameRuleKey<T> rule) {
             return EntityInstaller.value(serverLevel(level), rule);
         }
@@ -318,6 +331,27 @@ public final class Views {
         }
 
         @Override
+        public EntityView changeDimension(ResourceId dimension, double x, double y, double z) {
+            ServerLevel target = serverLevel(entity.level())
+                    .getServer()
+                    .getLevel(ResourceKey.create(Registries.DIMENSION, id(dimension)));
+            if (target == null) {
+                throw new IllegalArgumentException("No loaded dimension " + dimension);
+            }
+            Entity moved = entity.teleport(new TeleportTransition(
+                    target,
+                    new Vec3(x, y, z),
+                    Vec3.ZERO,
+                    entity.getYRot(),
+                    entity.getXRot(),
+                    TeleportTransition.DO_NOTHING));
+            if (moved == null) {
+                throw new IllegalStateException(type() + " could not change dimension");
+            }
+            return entity(moved);
+        }
+
+        @Override
         public String toString() {
             return type() + " " + name();
         }
@@ -352,6 +386,16 @@ public final class Views {
         public boolean hurt(float amount) {
             ServerLevel server = serverLevel(living.level());
             return living.hurtServer(server, server.damageSources().generic(), amount);
+        }
+
+        @Override
+        public boolean hurt(ResourceId damageType, float amount) {
+            ServerLevel server = serverLevel(living.level());
+            Holder<DamageType> type = server.registryAccess()
+                    .lookupOrThrow(Registries.DAMAGE_TYPE)
+                    .get(ResourceKey.create(Registries.DAMAGE_TYPE, id(damageType)))
+                    .orElseThrow(() -> new IllegalArgumentException("No damage type " + damageType));
+            return living.hurtServer(server, new DamageSource(type), amount);
         }
 
         @Override

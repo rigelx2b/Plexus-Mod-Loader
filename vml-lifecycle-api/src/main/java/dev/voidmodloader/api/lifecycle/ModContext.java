@@ -10,6 +10,7 @@ import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.stability.ApiStability;
 import dev.voidmodloader.api.stability.StabilityLevel;
 import dev.voidmodloader.api.system.SystemLookup;
+import dev.voidmodloader.api.worldgen.WorldgenRegistrar;
 
 /**
  * Information VML hands to a mod entrypoint about the mod being initialised and the process it runs
@@ -58,6 +59,9 @@ public interface ModContext {
 
     /** Declares this mod's network channels. */
     NetworkRegistrar network();
+
+    /** Attaches this mod's placed features to biomes. */
+    WorldgenRegistrar worldgen();
 
     /** Registers this mod's in-game tests. */
     GameTestRegistrar gameTests();

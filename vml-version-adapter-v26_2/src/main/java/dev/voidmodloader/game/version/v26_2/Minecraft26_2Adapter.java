@@ -200,6 +200,22 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;)Ljava/util/Map;",
                         new InvokeHookBeforeReturn(CLIENT_HOOKS, "onCreateEntityRenderers")),
                 rule(
+                        "vml:worldgen_features",
+                        ALL_SIDES,
+                        "net/minecraft/server/MinecraftServer",
+                        "createLevels",
+                        "()V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onCreateLevels", HeadHookResult.CONTINUE)),
+                rule(
+                        "vml:mod_dimension_stability",
+                        ALL_SIDES,
+                        "net/minecraft/world/level/levelgen/WorldDimensions",
+                        "checkStability",
+                        "(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/world/level/dimension/LevelStem;)"
+                                + "Lcom/mojang/serialization/Lifecycle;",
+                        new InvokeHookAtHead(
+                                GAME_HOOKS, "onCheckDimensionStability", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
                         "vml:creative_tabs",
                         ALL_SIDES,
                         "net/minecraft/world/item/CreativeModeTab",

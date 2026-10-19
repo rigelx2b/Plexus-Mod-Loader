@@ -6,8 +6,8 @@ import dev.voidmodloader.api.stability.StabilityLevel;
 /**
  * Registers in-game tests that run on Mojang's game test server ({@code net.minecraft.gametest.Main},
  * for example through the {@code vmlScenarios} Gradle tasks). Each test gets a fresh empty area; its
- * ID is {@code <mod id>:<name>}, so {@code --tests <mod id>:*} runs all of a mod's tests. Tests are
- * not offered in normal worlds: their generated data would mark every world as experimental.
+ * ID is {@code <mod id>:<name>}, so {@code --tests <mod id>:*} runs all of a mod's tests. In a
+ * normal world they also run with {@code /test run <mod id>:<name>}.
  *
  * <p><b>When:</b> inside common entrypoints.
  */

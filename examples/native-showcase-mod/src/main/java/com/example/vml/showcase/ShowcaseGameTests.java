@@ -2,6 +2,7 @@ package com.example.vml.showcase;
 
 import dev.voidmodloader.api.content.block.state.BlockProperty;
 import dev.voidmodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.voidmodloader.api.entity.EntityView;
 import dev.voidmodloader.api.entity.LivingEntityView;
 import dev.voidmodloader.api.entity.PlayerView;
 import dev.voidmodloader.api.inventory.InventoryView;
@@ -9,6 +10,8 @@ import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.world.BlockPos;
 import dev.voidmodloader.api.world.Direction;
 import dev.voidmodloader.api.world.StoredData;
+import dev.voidmodloader.api.world.WorldView;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -218,6 +221,40 @@ final class ShowcaseGameTests {
                 rejected = true;
             }
             test.assertTrue(rejected, "particles that need options are rejected");
+            test.succeed();
+        });
+        tests.register("mod_damage_type_from_data", test -> {
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            LivingEntityView golem =
+                    (LivingEntityView) test.world().spawnEntity(CreatureContent.GOLEM, at.x(), at.y(), at.z());
+            test.assertTrue(golem.hurt(ResourceId.of(NativeShowcaseMod.MOD_ID, "zap"), 3), "zap damage applied");
+            test.assertTrue(
+                    CreatureContent.lastGolemDamageType.equals(ResourceId.of(NativeShowcaseMod.MOD_ID, "zap")),
+                    "listener saw " + CreatureContent.lastGolemDamageType);
+            test.succeed();
+        });
+        tests.register("configured_feature_from_data", test -> {
+            test.runCommand("fill ~-3 ~1 ~-3 ~3 ~7 ~3 minecraft:stone");
+            int placed = test.runCommand("place feature native_showcase:glow_ore ~ ~4 ~");
+            test.assertTrue(placed == 1, "/place feature returned " + placed);
+            test.succeed();
+        });
+        tests.register("change_dimension", test -> {
+            ResourceId nether = ResourceId.minecraft("the_nether");
+            Optional<WorldView> netherWorld = test.world().otherDimension(nether);
+            test.assertTrue(netherWorld.isPresent(), "the nether is loaded");
+            test.assertTrue(
+                    test.world()
+                            .otherDimension(ResourceId.of(NativeShowcaseMod.MOD_ID, "missing"))
+                            .isEmpty(),
+                    "unknown dimensions are empty");
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            EntityView golem = test.world().spawnEntity(CreatureContent.GOLEM, at.x(), at.y(), at.z());
+            EntityView moved = golem.changeDimension(nether, 0.5, 70, 0.5);
+            test.assertTrue(
+                    moved.world().dimension().equals(nether),
+                    "golem moved to " + moved.world().dimension());
+            moved.remove();
             test.succeed();
         });
         tests.register("delayed_assertion", 20, test -> {

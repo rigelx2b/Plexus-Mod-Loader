@@ -12,6 +12,7 @@ import dev.voidmodloader.api.lifecycle.ModContext;
 import dev.voidmodloader.api.network.NetworkRegistrar;
 import dev.voidmodloader.api.runtime.GameSide;
 import dev.voidmodloader.api.system.SystemLookup;
+import dev.voidmodloader.api.worldgen.WorldgenRegistrar;
 import dev.voidmodloader.runtime.diagnostics.VmlLaunchException;
 import dev.voidmodloader.runtime.event.EventBus;
 import dev.voidmodloader.runtime.metadata.ModMetadata;
@@ -161,6 +162,11 @@ public final class EntrypointInvoker {
 
         @Override
         public NetworkRegistrar network() {
+            return registrars;
+        }
+
+        @Override
+        public WorldgenRegistrar worldgen() {
             return registrars;
         }
 

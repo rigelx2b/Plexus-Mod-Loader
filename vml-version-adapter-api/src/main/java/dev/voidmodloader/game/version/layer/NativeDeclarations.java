@@ -35,6 +35,9 @@ public interface NativeDeclarations {
     /** Declared sound events. */
     List<SoundDeclaration> sounds();
 
+    /** Features to attach to biomes. */
+    List<FeatureDeclaration> features();
+
     /** Registered top-level commands. */
     List<CommandDeclaration> commands();
 
@@ -117,6 +120,20 @@ public interface NativeDeclarations {
      * @param registered call after the game registered it
      */
     record SoundDeclaration(String ownerModId, ResourceId id, Runnable registered) {}
+
+    /**
+     * A placed feature to attach to biomes.
+     *
+     * @param ownerModId declaring mod
+     * @param biomes which biomes
+     * @param step generation step
+     * @param placedFeature placed feature ID
+     */
+    record FeatureDeclaration(
+            String ownerModId,
+            dev.voidmodloader.api.worldgen.BiomeSelector biomes,
+            dev.voidmodloader.api.worldgen.GenerationStepName step,
+            ResourceId placedFeature) {}
 
     /**
      * A registered command tree.

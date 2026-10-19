@@ -12,5 +12,6 @@
   "effect.native_showcase.glowing_heart": "Glowing Heart",
   "subtitles.native_showcase.chime": "Chime",
   "gamerule.native_showcase.golems_greet_players": "Golems greet players",
-  "gamerule.native_showcase.spark_multiplier": "Spark multiplier"
+  "gamerule.native_showcase.spark_multiplier": "Spark multiplier",
+  "death.attack.native_showcase.zap": "%s was zapped"
 }

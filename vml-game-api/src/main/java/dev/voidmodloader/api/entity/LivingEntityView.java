@@ -27,6 +27,15 @@ public interface LivingEntityView extends EntityView {
     boolean hurt(float amount);
 
     /**
+     * Deals damage of a data-defined damage type, such as {@code minecraft:magic} or one from the
+     * mod's {@code data/<mod id>/damage_type/}.
+     *
+     * @throws IllegalArgumentException for an unknown damage type
+     * @throws IllegalStateException on the client side
+     */
+    boolean hurt(ResourceId damageType, float amount);
+
+    /**
      * Adds a status effect, such as {@code minecraft:speed} or a mod effect.
      *
      * @param ticks duration in ticks (20 per second)

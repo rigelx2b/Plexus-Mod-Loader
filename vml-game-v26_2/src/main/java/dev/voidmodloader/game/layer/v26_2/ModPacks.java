@@ -15,6 +15,7 @@ import net.minecraft.server.packs.PackSelectionConfig;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.BuiltInPackSource;
+import net.minecraft.server.packs.repository.KnownPack;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackCompatibility;
 import net.minecraft.server.packs.repository.PackSource;
@@ -44,7 +45,8 @@ final class ModPacks {
                             "vml/" + mod.modId(),
                             mod.name(),
                             mod.name() + " " + mod.version() + " (VML)",
-                            new FilePackResources.FileResourcesSupplier(mod.jar())));
+                            new FilePackResources.FileResourcesSupplier(mod.jar()),
+                            new KnownPack("vml", mod.modId(), mod.version())));
                 }
             }
             if (type == PackType.SERVER_DATA) {
@@ -53,14 +55,21 @@ final class ModPacks {
                                 "vml/generated",
                                 "VML generated data",
                                 "Data VML derives from mod declarations",
-                                new PathPackResources.PathResourcesSupplier(directory))));
+                                new PathPackResources.PathResourcesSupplier(directory),
+                                new KnownPack("vml", "generated", LayerState.generatedDataPackVersion()))));
             }
         });
     }
 
-    private static Pack pack(String id, String title, String description, Pack.ResourcesSupplier resources) {
+    /**
+     * A required pack. Mod packs carry {@link KnownPack} information: the game treats registry
+     * entries from known packs as stable, so mod worldgen, dimension, and damage type data do not
+     * mark worlds as experimental, and clients with the same mod load them from their own jar.
+     */
+    private static Pack pack(
+            String id, String title, String description, Pack.ResourcesSupplier resources, KnownPack known) {
         return new Pack(
-                new PackLocationInfo(id, Component.literal(title), PackSource.BUILT_IN, Optional.empty()),
+                new PackLocationInfo(id, Component.literal(title), PackSource.BUILT_IN, Optional.of(known)),
                 resources,
                 new Pack.Metadata(
                         Component.literal(description), PackCompatibility.COMPATIBLE, FeatureFlagSet.of(), List.of()),

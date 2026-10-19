@@ -26,6 +26,7 @@ final class CreatureContent {
     static final ResourceId GLOWING_HEART = ResourceId.of(NativeShowcaseMod.MOD_ID, "glowing_heart");
     static final ResourceId CHIME = ResourceId.of(NativeShowcaseMod.MOD_ID, "chime");
     static final AtomicInteger GOLEM_DEATHS = new AtomicInteger();
+    static volatile ResourceId lastGolemDamageType = ResourceId.minecraft("generic");
 
     static GameRuleKey<Boolean> golemsGreetPlayers;
     static GameRuleKey<Integer> sparkMultiplier;
@@ -54,8 +55,12 @@ final class CreatureContent {
         content.sound("chime");
 
         // Damage above 100 at once never reaches a golem friend; golem deaths are counted.
-        events.register(
-                EntityEvents.ALLOW_DAMAGE, (entity, damage) -> !(entity.type().equals(GOLEM) && damage.amount() > 100));
+        events.register(EntityEvents.ALLOW_DAMAGE, (entity, damage) -> {
+            if (entity.type().equals(GOLEM)) {
+                lastGolemDamageType = damage.type();
+            }
+            return !(entity.type().equals(GOLEM) && damage.amount() > 100);
+        });
         events.register(EntityEvents.DIED, (entity, cause) -> {
             if (entity.type().equals(GOLEM)) {
                 GOLEM_DEATHS.incrementAndGet();

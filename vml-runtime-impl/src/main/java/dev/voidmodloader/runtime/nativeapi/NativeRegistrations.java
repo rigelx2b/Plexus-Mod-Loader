@@ -24,6 +24,9 @@ import dev.voidmodloader.api.network.PayloadChannel;
 import dev.voidmodloader.api.network.PayloadCodec;
 import dev.voidmodloader.api.resource.ResourceId;
 import dev.voidmodloader.api.runtime.GameSide;
+import dev.voidmodloader.api.worldgen.BiomeSelector;
+import dev.voidmodloader.api.worldgen.GenerationStepName;
+import dev.voidmodloader.api.worldgen.WorldgenRegistrar;
 import dev.voidmodloader.game.version.layer.ChannelEndpoint;
 import dev.voidmodloader.game.version.layer.NativeDeclarations;
 import dev.voidmodloader.game.version.layer.PayloadTransport;
@@ -54,6 +57,7 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final List<EffectDeclaration> effects = new ArrayList<>();
     private final List<GameRuleKey<?>> gameRules = new ArrayList<>();
     private final List<SoundDeclaration> sounds = new ArrayList<>();
+    private final List<FeatureDeclaration> features = new ArrayList<>();
     private final List<CommandDeclaration> commands = new ArrayList<>();
     private final List<ChannelEndpoint> channels = new ArrayList<>();
     private final List<GameTestDeclaration> gameTests = new ArrayList<>();
@@ -107,6 +111,11 @@ public final class NativeRegistrations implements NativeDeclarations {
     @Override
     public List<SoundDeclaration> sounds() {
         return List.copyOf(sounds);
+    }
+
+    @Override
+    public List<FeatureDeclaration> features() {
+        return List.copyOf(features);
     }
 
     @Override
@@ -176,7 +185,12 @@ public final class NativeRegistrations implements NativeDeclarations {
 
     /** One mod's view of the registrations; every ID is in the mod's namespace. */
     public final class ModRegistrars
-            implements ContentRegistrar, CommandRegistrar, NetworkRegistrar, GameTestRegistrar, ClientRegistrar {
+            implements ContentRegistrar,
+                    CommandRegistrar,
+                    NetworkRegistrar,
+                    GameTestRegistrar,
+                    ClientRegistrar,
+                    WorldgenRegistrar {
 
         private final String modId;
 
@@ -265,6 +279,15 @@ public final class NativeRegistrations implements NativeDeclarations {
         private <T> GameRuleKey<T> addRule(GameRuleKey<T> key) {
             gameRules.add(key);
             return key;
+        }
+
+        @Override
+        public void addFeature(BiomeSelector biomes, GenerationStepName step, ResourceId placedFeature) {
+            Objects.requireNonNull(biomes, "biomes");
+            Objects.requireNonNull(step, "step");
+            Objects.requireNonNull(placedFeature, "placedFeature");
+            checkOpen("VML-WORLDGEN-002", "Feature " + placedFeature);
+            features.add(new FeatureDeclaration(modId, biomes, step, placedFeature));
         }
 
         @Override

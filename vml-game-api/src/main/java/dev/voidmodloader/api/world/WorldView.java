@@ -107,4 +107,7 @@ public interface WorldView {
 
     /** Changes a game rule for this world; server side only. */
     <T> void setGameRule(dev.voidmodloader.api.content.rule.GameRuleKey<T> rule, T value);
+
+    /** Another loaded dimension of the same server, such as a mod dimension from data; server side only. */
+    Optional<WorldView> otherDimension(ResourceId dimension);
 }

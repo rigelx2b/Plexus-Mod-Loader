@@ -45,4 +45,13 @@ public interface EntityView {
 
     /** Moves the entity within its dimension; server side only. */
     void teleport(double x, double y, double z);
+
+    /**
+     * Moves the entity to another dimension, for example {@code minecraft:the_nether} or a mod
+     * dimension from data; server side only.
+     *
+     * @return the view of the entity in the new dimension (it may be a new object)
+     * @throws IllegalArgumentException for an unknown or unloaded dimension
+     */
+    EntityView changeDimension(dev.voidmodloader.api.resource.ResourceId dimension, double x, double y, double z);
 }

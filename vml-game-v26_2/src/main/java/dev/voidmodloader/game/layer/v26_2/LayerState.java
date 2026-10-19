@@ -1,14 +1,12 @@
 package dev.voidmodloader.game.layer.v26_2;
 
 import dev.voidmodloader.api.resource.ResourceId;
-import dev.voidmodloader.game.version.GameLaunchTarget;
 import dev.voidmodloader.game.version.layer.ChannelEndpoint;
 import dev.voidmodloader.game.version.layer.GameLayerContext;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -28,12 +26,9 @@ public final class LayerState {
         channels = Map.copyOf(byId);
         layerContext.declarations().bindTransport(new Networking.Transport(layerContext.side()));
         try {
-            // Test instances are data-pack registry entries; outside the game test server they would
-            // mark every world as using experimental settings, so they are only generated there.
-            generatedDataPack = GeneratedDataPack.write(
-                    layerContext.target() == GameLaunchTarget.GAME_TEST_SERVER
-                            ? layerContext.declarations().gameTests()
-                            : List.of());
+            // The generated pack is a known pack (ModPacks), so its test instances keep worlds stable.
+            generatedDataPack =
+                    GeneratedDataPack.write(layerContext.declarations().gameTests());
         } catch (IOException e) {
             throw new UncheckedIOException("VML could not write its generated data pack", e);
         }
@@ -52,5 +47,15 @@ public final class LayerState {
     /** Directory of the data pack VML generates (game test instances), if any. */
     static Optional<Path> generatedDataPack() {
         return generatedDataPack;
+    }
+
+    /** Version of the generated pack: changes whenever the registered game tests change. */
+    static String generatedDataPackVersion() {
+        return Integer.toHexString(context()
+                .map(c -> c.declarations().gameTests().stream()
+                        .map(test -> test.id() + "/" + test.maxTicks())
+                        .toList()
+                        .hashCode())
+                .orElse(0));
     }
 }

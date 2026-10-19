@@ -1,5 +1,6 @@
 package dev.voidmodloader.game.layer.v26_2;
 
+import com.mojang.serialization.Lifecycle;
 import dev.voidmodloader.api.entity.DamageInfo;
 import dev.voidmodloader.api.entity.LivingEntityView;
 import dev.voidmodloader.api.event.block.BlockEvents;
@@ -26,6 +27,8 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
@@ -43,6 +46,7 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.dimension.LevelStem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -212,4 +216,25 @@ public final class GameHooks {
 
     /** Living entities that already fired DIED; weak so dead entities are collected. */
     private static final Set<LivingEntity> DIED = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /** Head of {@code MinecraftServer.createLevels()}: attaches mod features to biomes. */
+    public static void onCreateLevels(MinecraftServer server) {
+        LayerState.context()
+                .ifPresent(context -> WorldgenModifier.apply(
+                        server.registryAccess(), context.declarations().features()));
+    }
+
+    /**
+     * Head of {@code WorldDimensions.checkStability}: dimensions in the namespace of a loaded VML
+     * mod are installed content, not experimental data packs, so they count as stable; others keep
+     * the game's verdict (null).
+     */
+    public static Lifecycle onCheckDimensionStability(ResourceKey<LevelStem> key, LevelStem stem) {
+        String namespace = key.identifier().getNamespace();
+        boolean modDimension = LayerState.context()
+                .map(context -> context.resourcePacks().stream()
+                        .anyMatch(pack -> pack.modId().equals(namespace)))
+                .orElse(false);
+        return modDimension ? Lifecycle.stable() : null;
+    }
 }
