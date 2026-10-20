@@ -1,0 +1,132 @@
+package dev.polyloader.tools.tickprobe;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.lang.instrument.ClassFileTransformer;
+import java.lang.instrument.Instrumentation;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.ProtectionDomain;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.jar.JarOutputStream;
+
+/**
+ * Agent entry point. Arguments: {@code out=<file>,target=<owner>.<method><descriptor>}, for example
+ * {@code out=ticks.txt,target=net/minecraft/gametest/framework/GameTestServer.tickServer(Ljava/util/function/BooleanSupplier;)V}.
+ * The target class is wrapped by {@link TickWrapper} when any class loader defines it; the durations
+ * are written to {@code out} when the JVM exits. A target that never loads, or that has no such
+ * method, is reported on standard error and leaves an empty file, so a broken run cannot pass as one
+ * with fast ticks.
+ */
+public final class TickProbeAgent {
+
+    private TickProbeAgent() {}
+
+    public static void premain(String arguments, Instrumentation instrumentation) {
+        Map<String, String> options = parse(arguments);
+        Path out = Path.of(require(options, "out"));
+        String target = require(options, "target");
+        int dot = target.indexOf('.');
+        int paren = target.indexOf('(');
+        if (dot < 0 || paren < dot) {
+            throw new IllegalArgumentException("target must look like owner.method(descriptor), got " + target);
+        }
+        String owner = target.substring(0, dot);
+        String method = target.substring(dot + 1, paren);
+        String descriptor = target.substring(paren);
+        // The recorder must be the same class for every loader, so it alone goes on the boot class
+        // path; the agent's own classes stay with the application class loader.
+        try {
+            instrumentation.appendToBootstrapClassLoaderSearch(new JarFile(recorderJar().toFile()));
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot put the tick recorder on the boot class path", e);
+        }
+        instrumentation.addTransformer(new ClassFileTransformer() {
+            @Override
+            public byte[] transform(
+                    ClassLoader loader,
+                    String className,
+                    Class<?> classBeingRedefined,
+                    ProtectionDomain protectionDomain,
+                    byte[] classfileBuffer) {
+                if (!owner.equals(className)) {
+                    return null;
+                }
+                try {
+                    byte[] wrapped = TickWrapper.wrap(classfileBuffer, method, descriptor).orElse(null);
+                    System.err.println(wrapped == null
+                            ? "[tick-probe] " + owner + " has no method " + method + descriptor + "; nothing is timed"
+                            : "[tick-probe] timing " + owner + "." + method + descriptor);
+                    return wrapped;
+                } catch (RuntimeException e) {
+                    // The JVM would drop this silently; the run must show that timing is missing.
+                    System.err.println("[tick-probe] cannot wrap " + owner + ": " + e);
+                    return null;
+                }
+            }
+        });
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                RecorderAccess.write(out);
+            } catch (IOException e) {
+                System.err.println("[tick-probe] cannot write " + out + ": " + e);
+            }
+        }, "tick-probe-writer"));
+    }
+
+    /** A temporary jar holding only {@code TickRecorder}, copied from this agent's own jar. */
+    private static Path recorderJar() throws IOException {
+        String entry = "dev/polyloader/tools/tickprobe/TickRecorder.class";
+        byte[] recorder;
+        try (InputStream input = TickProbeAgent.class.getClassLoader().getResourceAsStream(entry)) {
+            if (input == null) {
+                throw new IOException(entry + " is missing from the tick probe jar");
+            }
+            recorder = input.readAllBytes();
+        }
+        Path jar = Files.createTempFile("tick-recorder", ".jar");
+        jar.toFile().deleteOnExit();
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
+            output.putNextEntry(new JarEntry(entry));
+            output.write(recorder);
+            output.closeEntry();
+        }
+        return jar;
+    }
+
+    private static Map<String, String> parse(String arguments) {
+        Map<String, String> options = new LinkedHashMap<>();
+        if (arguments == null) {
+            return options;
+        }
+        for (String part : arguments.split(",")) {
+            int equals = part.indexOf('=');
+            if (equals > 0) {
+                options.put(part.substring(0, equals), part.substring(equals + 1));
+            }
+        }
+        return options;
+    }
+
+    private static String require(Map<String, String> options, String name) {
+        String value = options.get(name);
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("tick probe argument " + name + "=... is required");
+        }
+        return value;
+    }
+
+    /** Touches {@link TickRecorder} only after the jar is on the boot class path. */
+    private static final class RecorderAccess {
+
+        private RecorderAccess() {}
+
+        static void write(Path out) throws IOException {
+            TickRecorder.write(out);
+        }
+    }
+}

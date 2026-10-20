@@ -1,5 +1,11 @@
 # Changelog
 
+## 미발행 — 서버 틱·힙·GC 측정 (2026-10-21)
+
+- `:poly-bootstrap:tickBenchmark`: 바닐라와 PolyLoader를 같은 부하(바닐라에서도 도는 데이터 팩)로 번갈아 실행해 서버 틱 시간 p50/p95/p99·50ms 초과 비율, 피크 힙, GC 횟수·정지 시간을 비교. 결과는 [PERFORMANCE.md](docs/PERFORMANCE.md)
+- `tools/tick-probe`: 틱 메서드를 호출마다 재는 측정용 Java 에이전트(JDK Class-File API, 양쪽에 똑같이 붙임)
+- 시작 시간 벤치마크와 실행 명령을 함께 쓰도록 정리(`BenchmarkLaunch`)
+
 ## 미발행 — 변환 엔진: 순서 계약, call-site 변경, 접근 확대, 캐시 상한 (2026-10-21)
 
 - 같은 메서드를 고치는 규칙은 `after`가 하나의 순서를 정하면 함께 적용(시작 훅·반환 훅은 선언 순서대로 실행). 상수 교체와 같은 호출을 바꾸는 규칙 둘은 여전히 함께 쓸 수 없음 ([ADR-0013](docs/adr/0013-transform-order-callsite-access.md))

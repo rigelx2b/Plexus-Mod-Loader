@@ -36,7 +36,7 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | Fabric 모드 | 🧪 엔트리포인트만 쓰는 모드는 `Experimental`로 실행. Mixin·Fabric API 등은 기능별 진단 후 차단 ([ADR-0009](docs/adr/0009-loader-bridges.md)) |
 | 혼합 실행 행렬 | ✅ Native·Fabric·NeoForge 조합 5종과 변환 충돌 회귀를 `compatibilityMatrix`로 자동 검증 ([PHASE_06](docs/sprints/PHASE_06.md)) |
 | NeoForge / Forge 모드 | ⛔ `Blocked`. 필요한 FML 기능을 진단 |
-| 성능 | 시작 시간: 바닐라 7.14초 대 PolyLoader 7.23초(중앙값). 차이가 잡음 안에 있어 우위를 주장하지 않습니다 ([PERFORMANCE.md](docs/PERFORMANCE.md)) |
+| 성능 | 시작 시간(바닐라 7.14초 대 PolyLoader 7.23초)과 같은 부하의 서버 틱 시간(p95 22.1ms 대 21.6ms)·힙·GC 모두 차이가 실행 간 편차 안에 있어 우위도 저하도 주장하지 않습니다. 클라이언트 프레임 시간은 아직 측정하지 않았습니다 ([PERFORMANCE.md](docs/PERFORMANCE.md)) |
 | 설치·복구 | [INSTALL.md](docs/INSTALL.md), [CHANGELOG.md](CHANGELOG.md) |
 
 Phase별 결과와 알려진 제한은 [`docs/sprints/`](docs/sprints/)에 정리돼 있습니다.

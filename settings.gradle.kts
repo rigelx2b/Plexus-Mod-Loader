@@ -54,4 +54,5 @@ include(
     "test-mods:neoforge-blocked",
     "test-mods:transform-conflict",
     "tools:api-reference",
+    "tools:tick-probe",
 )

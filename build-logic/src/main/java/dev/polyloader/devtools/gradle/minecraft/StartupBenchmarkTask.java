@@ -1,6 +1,5 @@
 package dev.polyloader.devtools.gradle.minecraft;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -8,9 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.TimeUnit;
 import org.gradle.api.DefaultTask;
-import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.RegularFileProperty;
@@ -91,60 +88,27 @@ public abstract class StartupBenchmarkTask extends DefaultTask {
         getLogger().lifecycle(report);
     }
 
+    private static final List<String> PROGRAM_ARGUMENTS =
+            List.of("--universe", "universe", "--tests", "minecraft:always_pass");
+
     private List<String> vanillaCommand(MinecraftLaunchSpec spec, Path directory) throws IOException {
-        List<String> command = new ArrayList<>();
-        command.add(java());
-        command.addAll(spec.jvmArguments());
-        command.add("-Dlog4j.configurationFile="
-                + GameLaunchArguments.developmentLogConfig(directory).getAbsolutePath());
-        command.add("-cp");
-        List<String> classpath = new ArrayList<>(spec.libraries());
-        classpath.add(spec.gameJar());
-        command.add(String.join(File.pathSeparator, classpath));
-        command.add("net.minecraft.gametest.Main");
-        command.addAll(List.of("--universe", "universe", "--tests", "minecraft:always_pass"));
-        return command;
+        return BenchmarkLaunch.vanilla(java(), spec, directory, List.of(), PROGRAM_ARGUMENTS);
     }
 
     private List<String> polyCommand(MinecraftLaunchSpec spec, Path directory) throws IOException {
-        List<String> command = new ArrayList<>();
-        command.add(java());
-        command.addAll(GameLaunchArguments.jvmArguments(
+        return BenchmarkLaunch.poly(
+                java(),
                 spec,
-                "game_test_server",
                 directory,
+                getPolyRuntime().getFiles(),
                 getDevModJars().getFiles(),
-                GameLaunchArguments.developmentLogConfig(directory),
-                getTransformCacheDirectory().get().getAsFile()));
-        command.add("-cp");
-        List<String> classpath = new ArrayList<>();
-        getPolyRuntime().getFiles().forEach(file -> classpath.add(file.getAbsolutePath()));
-        classpath.addAll(spec.libraries());
-        command.add(String.join(File.pathSeparator, classpath));
-        command.add(RunMinecraftTask.BOOTSTRAP_MAIN_CLASS);
-        command.addAll(List.of("--universe", "universe", "--tests", "minecraft:always_pass"));
-        return command;
+                getTransformCacheDirectory().get().getAsFile(),
+                List.of(),
+                PROGRAM_ARGUMENTS);
     }
 
     private static double measure(List<String> command, Path directory) throws IOException, InterruptedException {
-        Files.createDirectories(directory.resolve("mods"));
-        Path log = directory.resolve("output.log");
-        long start = System.nanoTime();
-        Process process = new ProcessBuilder(command)
-                .directory(directory.toFile())
-                .redirectErrorStream(true)
-                .redirectOutput(log.toFile())
-                .start();
-        if (!process.waitFor(10, TimeUnit.MINUTES)) {
-            process.destroyForcibly();
-            throw new GradleException("Benchmark run timed out: " + directory);
-        }
-        double seconds = (System.nanoTime() - start) / 1e9;
-        String output = Files.readString(log, StandardCharsets.UTF_8);
-        if (process.exitValue() != 0 || !output.contains("All 1 required tests passed")) {
-            throw new GradleException("Benchmark run failed (exit " + process.exitValue() + "): " + log);
-        }
-        return seconds;
+        return BenchmarkLaunch.run(command, directory, "All 1 required tests passed", 10);
     }
 
     private String java() {
@@ -152,13 +116,10 @@ public abstract class StartupBenchmarkTask extends DefaultTask {
     }
 
     private static double median(List<Double> values) {
-        List<Double> sorted = values.stream().sorted().toList();
-        int middle = sorted.size() / 2;
-        return sorted.size() % 2 == 1 ? sorted.get(middle) : (sorted.get(middle - 1) + sorted.get(middle)) / 2;
+        return BenchmarkLaunch.median(values);
     }
 
     private static double stdDev(List<Double> values) {
-        double mean = values.stream().mapToDouble(Double::doubleValue).average().orElse(0);
-        return Math.sqrt(values.stream().mapToDouble(v -> (v - mean) * (v - mean)).sum() / Math.max(1, values.size() - 1));
+        return BenchmarkLaunch.stdDev(values);
     }
 }

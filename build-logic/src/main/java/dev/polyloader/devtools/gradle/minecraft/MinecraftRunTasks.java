@@ -131,6 +131,21 @@ final class MinecraftRunTasks {
             task.getWorkDirectory().set(project.getLayout().getBuildDirectory().dir("poly/startup-benchmark"));
             task.getTransformCacheDirectory().set(transformCache);
         });
+        // The build script supplies the tick probe agent jar (getProbeAgent).
+        project.getTasks().register("tickBenchmark", TickBenchmarkTask.class, task -> {
+            task.setGroup("verification");
+            task.setDescription(
+                    "Compares server tick times, heap and GC of vanilla and PolyLoader under the same load (design doc §14.4).");
+            task.getLaunchSpecFile().set(prepareServer.flatMap(PrepareMinecraftTask::getLaunchSpecFile));
+            task.getPolyRuntime().from(polyRuntime);
+            task.getDevModJars().from(devMods);
+            task.getJavaLauncher().set(toolchains.launcherFor(java.getToolchain()));
+            task.getRuns().convention(5);
+            task.getHoldTicks().convention(1200);
+            task.getWarmupTicks().convention(200);
+            task.getWorkDirectory().set(project.getLayout().getBuildDirectory().dir("poly/tick-benchmark"));
+            task.getTransformCacheDirectory().set(transformCache);
+        });
         project.getTasks().register("clientWorldReloadTest", ClientWorldReloadTask.class, task -> {
             task.setGroup("verification");
             task.setDescription("Opens the world saved by worldCreateSaveTest in the client through PolyLoader (opens a window).");

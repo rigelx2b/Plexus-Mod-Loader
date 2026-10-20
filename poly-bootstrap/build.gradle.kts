@@ -27,6 +27,21 @@ dependencies {
     polyDevMod(project(":test-mods:fabric-entrypoint-only"))
 }
 
+// The tick probe agent that tickBenchmark attaches to both vanilla and PolyLoader runs.
+val tickProbe = configurations.create("tickProbe") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    tickProbe(project(":tools:tick-probe"))
+}
+tasks.named<dev.polyloader.devtools.gradle.minecraft.TickBenchmarkTask>("tickBenchmark") {
+    probeAgent.from(tickProbe)
+    // -PtickBenchmarkRuns=<n> and -PtickBenchmarkTicks=<n> shorten or lengthen a measurement.
+    providers.gradleProperty("tickBenchmarkRuns").orNull?.let { runs = it.toInt() }
+    providers.gradleProperty("tickBenchmarkTicks").orNull?.let { holdTicks = it.toInt() }
+}
+
 tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serverBootSmokeTest") {
     expectedOutput.addAll(
         "[PolyLoader] Phase BOOTSTRAP",
