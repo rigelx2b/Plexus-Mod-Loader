@@ -51,15 +51,17 @@ public final class MinecraftCompilePlugin implements Plugin<Project> {
                                     .getBuildDirectory()
                                     .file("poly/minecraft-compile/" + gameVersion + "-client.json"));
                 });
-        ConfigurableFileCollection minecraft = project.files(project.provider(() -> {
-            MinecraftLaunchSpec spec = MinecraftLaunchSpec.read(
-                    prepare.get().getLaunchSpecFile().get().getAsFile().toPath());
-            List<File> files = new ArrayList<>();
-            files.add(new File(spec.gameJar()));
-            spec.libraries().forEach(library -> files.add(new File(library)));
-            return files;
-        }));
-        minecraft.builtBy(prepare);
+        // Derived from the task's output so Gradle knows the producer without reading the spec, which
+        // does not exist until prepareMinecraftCompile runs (a clean checkout has no build directory).
+        ConfigurableFileCollection minecraft =
+                project.files(prepare.flatMap(PrepareMinecraftTask::getLaunchSpecFile).map(specFile -> {
+                    MinecraftLaunchSpec spec =
+                            MinecraftLaunchSpec.read(specFile.getAsFile().toPath());
+                    List<File> files = new ArrayList<>();
+                    files.add(new File(spec.gameJar()));
+                    spec.libraries().forEach(library -> files.add(new File(library)));
+                    return files;
+                }));
         project.getDependencies().add("compileOnly", minecraft);
         // Unit tests of game-layer code that needs no running game (NBT conversion, for example).
         project.getDependencies().add("testImplementation", minecraft);
