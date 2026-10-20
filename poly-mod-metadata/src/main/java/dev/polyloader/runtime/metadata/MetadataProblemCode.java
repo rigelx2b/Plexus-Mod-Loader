@@ -16,7 +16,8 @@ public enum MetadataProblemCode {
     MISSING_CAPABILITY("POLY-METADATA-012", Severity.ERROR),
     UNKNOWN_CAPABILITY("POLY-METADATA-013", Severity.WARNING),
     INVALID_SYSTEM_REPLACEMENT("POLY-METADATA-014", Severity.ERROR),
-    INVALID_TRANSFORM_DECLARATION("POLY-METADATA-015", Severity.ERROR);
+    INVALID_TRANSFORM_DECLARATION("POLY-METADATA-015", Severity.ERROR),
+    INVALID_ACCESS_WIDENING("POLY-METADATA-016", Severity.ERROR);
 
     /** Whether a problem blocks loading the mod. */
     public enum Severity {

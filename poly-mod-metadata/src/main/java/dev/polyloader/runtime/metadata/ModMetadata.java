@@ -24,6 +24,7 @@ import java.util.Map;
  * @param capabilities capability IDs the mod requests, e.g. {@code system.provider.replace} (design doc §5.4.1)
  * @param replacesSystems systems this mod replaces
  * @param transforms class transformation rules this mod declares
+ * @param accessWidenings game classes and members this mod needs wider access to
  */
 public record ModMetadata(
         int schemaVersion,
@@ -37,7 +38,8 @@ public record ModMetadata(
         List<String> conflicts,
         List<String> capabilities,
         List<SystemReplacementDeclaration> replacesSystems,
-        List<TransformDeclaration> transforms) {
+        List<TransformDeclaration> transforms,
+        List<AccessWideningDeclaration> accessWidenings) {
 
     /** File name PolyLoader looks for at the root of a mod jar. */
     public static final String FILE_NAME = "poly.mod.json";
@@ -50,5 +52,36 @@ public record ModMetadata(
         capabilities = List.copyOf(capabilities);
         replacesSystems = List.copyOf(replacesSystems);
         transforms = List.copyOf(transforms);
+        accessWidenings = List.copyOf(accessWidenings);
+    }
+
+    /** Metadata without access widenings. */
+    public ModMetadata(
+            int schemaVersion,
+            ModId id,
+            SemanticVersion version,
+            String name,
+            ModEnvironment environment,
+            List<String> minecraftVersions,
+            ModEntrypoints entrypoints,
+            Map<String, VersionRange> depends,
+            List<String> conflicts,
+            List<String> capabilities,
+            List<SystemReplacementDeclaration> replacesSystems,
+            List<TransformDeclaration> transforms) {
+        this(
+                schemaVersion,
+                id,
+                version,
+                name,
+                environment,
+                minecraftVersions,
+                entrypoints,
+                depends,
+                conflicts,
+                capabilities,
+                replacesSystems,
+                transforms,
+                List.of());
     }
 }

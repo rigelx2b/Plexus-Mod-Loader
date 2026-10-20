@@ -11,20 +11,25 @@ public final class TransformException extends RuntimeException {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    private final transient TransformProblem problem;
+    private final transient TransformProblemCode code;
 
     public TransformException(TransformProblem problem) {
         super(problem.toString());
-        this.problem = problem;
+        this.code = problem.code();
     }
 
     public TransformException(TransformProblem problem, Throwable cause) {
         super(problem.toString(), cause);
-        this.problem = problem;
+        this.code = problem.code();
     }
 
-    /** The structured problem behind this exception. */
-    public TransformProblem problem() {
-        return problem;
+    public TransformException(AccessWideningProblem problem) {
+        super(problem.toString());
+        this.code = problem.code();
+    }
+
+    /** The stable code of the problem behind this exception. */
+    public TransformProblemCode code() {
+        return code;
     }
 }

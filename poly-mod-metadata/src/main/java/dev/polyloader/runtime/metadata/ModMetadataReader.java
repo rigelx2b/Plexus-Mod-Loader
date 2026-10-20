@@ -43,11 +43,15 @@ public final class ModMetadataReader {
             "capabilities",
             "provides",
             "replacesSystems",
-            "transforms");
+            "transforms",
+            "accessWidenings");
     private static final Set<String> NOT_SUPPORTED_YET = Set.of("provides");
 
     /** Capability that must be requested before declaring {@code transforms}. */
     public static final String TRANSFORM_CAPABILITY = "internal.bytecode.transform";
+
+    /** Capability that must be requested before declaring {@code accessWidenings}. */
+    public static final String MEMBER_ACCESS_CAPABILITY = "internal.member.access";
 
     /** Capability that must be requested before declaring {@code replacesSystems}. */
     public static final String REPLACE_SYSTEMS_CAPABILITY = "system.provider.replace";
@@ -197,6 +201,23 @@ public final class ModMetadataReader {
                     "$.capabilities",
                     "declaring transforms requires the capability '" + TRANSFORM_CAPABILITY + "'"));
         }
+        for (TransformDeclaration transform : transforms) {
+            String extra = TransformDeclaration.EXTRA_CAPABILITY.get(transform.actionType());
+            if (extra != null && !capabilities.contains(extra)) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.MISSING_CAPABILITY,
+                        "$.capabilities",
+                        "transform " + transform.id() + " (" + transform.actionType() + ") requires the capability '"
+                                + extra + "'"));
+            }
+        }
+        List<AccessWideningDeclaration> accessWidenings = accessWidenings(root, problems);
+        if (!accessWidenings.isEmpty() && !capabilities.contains(MEMBER_ACCESS_CAPABILITY)) {
+            problems.add(new MetadataProblem(
+                    MetadataProblemCode.MISSING_CAPABILITY,
+                    "$.capabilities",
+                    "declaring accessWidenings requires the capability '" + MEMBER_ACCESS_CAPABILITY + "'"));
+        }
 
         boolean valid = problems.stream().noneMatch(MetadataProblem::isError);
         if (!valid) {
@@ -215,8 +236,112 @@ public final class ModMetadataReader {
                         conflicts,
                         capabilities,
                         replacesSystems,
-                        transforms)),
+                        transforms,
+                        accessWidenings)),
                 problems);
+    }
+
+    private static List<AccessWideningDeclaration> accessWidenings(JsonObject root, List<MetadataProblem> problems) {
+        List<AccessWideningDeclaration> declarations = new ArrayList<>();
+        JsonElement element = root.get("accessWidenings");
+        if (element == null) {
+            return declarations;
+        }
+        if (!element.isJsonArray()) {
+            problems.add(new MetadataProblem(
+                    MetadataProblemCode.WRONG_TYPE, "$.accessWidenings", "Expected an array of access widenings"));
+            return declarations;
+        }
+        JsonArray array = element.getAsJsonArray();
+        for (int i = 0; i < array.size(); i++) {
+            String path = "$.accessWidenings[" + i + "]";
+            if (!array.get(i).isJsonObject()) {
+                problems.add(new MetadataProblem(MetadataProblemCode.WRONG_TYPE, path, "Expected an object"));
+                continue;
+            }
+            JsonObject entry = array.get(i).getAsJsonObject();
+            int before = problems.size();
+            Optional<String> minecraft = requiredString(entry, "minecraft", problems, path);
+            List<String> sides = stringArray(entry, "sides", true, problems, path + ".sides");
+            Optional<String> owner = requiredString(entry, "owner", problems, path);
+            Optional<String> kind = requiredString(entry, "kind", problems, path);
+            String name = optionalString(entry, "name", problems, path).orElse("");
+            String descriptor =
+                    optionalString(entry, "descriptor", problems, path).orElse("");
+            List<String> access = stringArray(entry, "access", true, problems, path + ".access");
+            if (kind.isPresent() && !AccessWideningDeclaration.KINDS.contains(kind.get())) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_ACCESS_WIDENING,
+                        path + ".kind",
+                        "'" + kind.get() + "' must be class, method or field"));
+            }
+            if (kind.isPresent() && kind.get().equals("class") && (!name.isEmpty() || !descriptor.isEmpty())) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_ACCESS_WIDENING,
+                        path,
+                        "a class widening has no name or descriptor"));
+            }
+            if (kind.isPresent()
+                    && AccessWideningDeclaration.KINDS.contains(kind.get())
+                    && !kind.get().equals("class")
+                    && (name.isEmpty() || descriptor.isEmpty())) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_ACCESS_WIDENING,
+                        path,
+                        "a " + kind.get() + " widening needs name and descriptor"));
+            }
+            for (String word : access) {
+                if (!AccessWideningDeclaration.ACCESS.contains(word)) {
+                    problems.add(new MetadataProblem(
+                            MetadataProblemCode.INVALID_ACCESS_WIDENING,
+                            path + ".access",
+                            "'" + word + "' must be accessible, extendable or mutable"));
+                }
+            }
+            boolean abortOnFailure = true;
+            if (entry.has("onFailure")) {
+                String policy = entry.get("onFailure").isJsonPrimitive()
+                        ? entry.get("onFailure").getAsString()
+                        : "";
+                switch (policy) {
+                    case "abort_startup" -> abortOnFailure = true;
+                    case "skip" -> abortOnFailure = false;
+                    default ->
+                        problems.add(new MetadataProblem(
+                                MetadataProblemCode.INVALID_ACCESS_WIDENING,
+                                path + ".onFailure",
+                                "expected abort_startup or skip"));
+                }
+            }
+            for (String side : sides) {
+                if (!side.equals("client") && !side.equals("dedicated_server")) {
+                    problems.add(new MetadataProblem(
+                            MetadataProblemCode.INVALID_ACCESS_WIDENING,
+                            path + ".sides",
+                            "'" + side + "' must be client or dedicated_server"));
+                }
+            }
+            if (problems.size() == before) {
+                declarations.add(new AccessWideningDeclaration(
+                        minecraft.orElseThrow(),
+                        sides,
+                        owner.orElseThrow().replace('.', '/'),
+                        kind.orElseThrow(),
+                        name,
+                        descriptor,
+                        Set.copyOf(access),
+                        abortOnFailure));
+            }
+        }
+        return declarations;
+    }
+
+    private static Optional<String> optionalString(
+            JsonObject object, String field, List<MetadataProblem> problems, String path) {
+        if (!object.has(field)) {
+            return Optional.empty();
+        }
+        return requiredString(object, field, problems, path);
     }
 
     private static List<SystemReplacementDeclaration> replacesSystems(JsonObject root, List<MetadataProblem> problems) {
@@ -328,6 +453,38 @@ public final class ModMetadataReader {
                             requiredString(action, argument, problems, path + ".action")
                                     .ifPresent(value -> actionArguments.put(argument, value));
                         }
+                        for (String argument :
+                                TransformDeclaration.OPTIONAL_ARGUMENTS.getOrDefault(actionType.get(), List.of())) {
+                            JsonElement value = action.get(argument);
+                            if (value == null) {
+                                continue;
+                            }
+                            if (value.isJsonPrimitive()) {
+                                actionArguments.put(argument, value.getAsString());
+                            } else {
+                                problems.add(new MetadataProblem(
+                                        MetadataProblemCode.WRONG_TYPE,
+                                        path + ".action." + argument,
+                                        "Expected a string or number"));
+                            }
+                        }
+                        String ordinal = actionArguments.get("ordinal");
+                        if (ordinal != null && !ordinal.equals("all") && !ordinal.matches("0|[1-9][0-9]{0,8}")) {
+                            problems.add(new MetadataProblem(
+                                    MetadataProblemCode.INVALID_TRANSFORM_DECLARATION,
+                                    path + ".action.ordinal",
+                                    "expected \"all\" or a call number counted from 0, got '" + ordinal + "'"));
+                        }
+                        String result = actionArguments.get("result");
+                        if (actionType.get().equals("invoke_hook_at_head")
+                                && result != null
+                                && !Set.of("continue", "cancel_if_true", "return_if_non_null")
+                                        .contains(result)) {
+                            problems.add(new MetadataProblem(
+                                    MetadataProblemCode.INVALID_TRANSFORM_DECLARATION,
+                                    path + ".action.result",
+                                    "expected continue, cancel_if_true or return_if_non_null"));
+                        }
                     }
                 }
             } else {
@@ -363,6 +520,15 @@ public final class ModMetadataReader {
                         path + ".id",
                         "rule ID '" + id.get() + "' must start with this mod's ID '" + modId + ":'"));
             }
+            List<String> after = stringArray(entry, "after", false, problems, path + ".after");
+            for (String earlier : after) {
+                if (!SYSTEM_ID.matcher(earlier).matches()) {
+                    problems.add(new MetadataProblem(
+                            MetadataProblemCode.INVALID_TRANSFORM_DECLARATION,
+                            path + ".after",
+                            "'" + earlier + "' is not a rule ID (namespace:path)"));
+                }
+            }
             if (problems.size() == before) {
                 declarations.add(new TransformDeclaration(
                         id.orElseThrow(),
@@ -373,7 +539,8 @@ public final class ModMetadataReader {
                         descriptor.orElseThrow(),
                         actionType.orElseThrow(),
                         actionArguments,
-                        abortOnFailure));
+                        abortOnFailure,
+                        after));
             }
         }
         return declarations;

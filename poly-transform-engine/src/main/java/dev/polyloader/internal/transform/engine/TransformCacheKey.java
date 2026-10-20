@@ -1,5 +1,6 @@
 package dev.polyloader.internal.transform.engine;
 
+import dev.polyloader.internal.transform.AccessWidening;
 import dev.polyloader.internal.transform.TransformRuleDefinition;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -10,7 +11,8 @@ import java.util.List;
 /**
  * Cache key for one transformed class. It hashes every input that can change the output (design doc
  * §12.4): the original class bytes (which also pin the Minecraft version and mappings), each
- * applied rule's full definition (ID, owner mod, game version, target, action, policy), and the
+ * applied rule's full definition (ID, owner mod, game version, target, action, policy, order), the
+ * access widenings of the class, and the
  * engine fingerprint (PolyLoader and ASM versions). Changing any of them yields a different key, so
  * invalidation is automatic.
  *
@@ -22,6 +24,16 @@ public record TransformCacheKey(String className, String digest) {
     /** Computes the key for transforming {@code original} with {@code rules}. */
     public static TransformCacheKey of(
             String className, byte[] original, List<TransformRuleDefinition> rules, String engineFingerprint) {
+        return of(className, original, rules, List.of(), engineFingerprint);
+    }
+
+    /** Computes the key for transforming {@code original} with {@code rules} and {@code widenings}. */
+    public static TransformCacheKey of(
+            String className,
+            byte[] original,
+            List<TransformRuleDefinition> rules,
+            List<AccessWidening> widenings,
+            String engineFingerprint) {
         try {
             MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
             update(sha256, "engine", engineFingerprint);
@@ -29,6 +41,13 @@ public record TransformCacheKey(String className, String digest) {
             sha256.update(original);
             for (TransformRuleDefinition rule : rules) {
                 update(sha256, "rule", canonical(rule));
+            }
+            // Widenings combine in any order, so their sorted text forms are hashed.
+            for (String widening : widenings.stream()
+                    .map(TransformCacheKey::canonical)
+                    .sorted()
+                    .toList()) {
+                update(sha256, "access", widening);
             }
             return new TransformCacheKey(className, HexFormat.of().formatHex(sha256.digest()));
         } catch (NoSuchAlgorithmException e) {
@@ -49,7 +68,23 @@ public record TransformCacheKey(String className, String digest) {
                 rule.sides().stream().map(Enum::name).sorted().toList().toString(),
                 rule.target().toString(),
                 rule.action().toString(),
-                rule.failurePolicy().name());
+                rule.failurePolicy().name(),
+                rule.after().toString());
+    }
+
+    /** Stable text form of an access widening; sets are sorted for the same reason as above. */
+    static String canonical(AccessWidening widening) {
+        return String.join(
+                "|",
+                widening.ownerModId(),
+                widening.gameVersion(),
+                widening.sides().stream().map(Enum::name).sorted().toList().toString(),
+                widening.ownerInternalName(),
+                widening.kind().name(),
+                widening.name(),
+                widening.descriptor(),
+                widening.access().stream().map(Enum::name).sorted().toList().toString(),
+                widening.failurePolicy().name());
     }
 
     private static void update(MessageDigest digest, String label, String value) {

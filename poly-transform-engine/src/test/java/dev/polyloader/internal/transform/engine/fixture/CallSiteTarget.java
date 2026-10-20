@@ -1,0 +1,59 @@
+package dev.polyloader.internal.transform.engine.fixture;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Javac-compiled class that {@code CallSiteAndAccessTest} transforms: calls to redirect, a method
+ * several rules change together, and private or final members to widen.
+ */
+public class CallSiteTarget {
+
+    public final List<String> log = new ArrayList<>();
+
+    private final int locked;
+
+    public CallSiteTarget() {
+        this.locked = 1;
+    }
+
+    /** Two static calls to {@code Math.abs(int)}. */
+    public static int twice(int n) {
+        return Math.abs(n) + Math.abs(n * 10);
+    }
+
+    /** A virtual call to {@code String.trim()}. */
+    public String greet(String name) {
+        StringBuilder text = new StringBuilder();
+        text.append("hi ").append(name);
+        return text.toString().trim();
+    }
+
+    /** Several rules change this method together. */
+    public String visit(String who) {
+        for (int i = 0; i < 1; i++) {
+            log.add("body:" + who);
+        }
+        return who.toUpperCase();
+    }
+
+    private int secret() {
+        return 7;
+    }
+
+    public int callSecret() {
+        return secret();
+    }
+
+    public int locked() {
+        return locked;
+    }
+
+    /** A final nested class to make extendable. */
+    public static final class Sealed {
+
+        public String name() {
+            return "sealed";
+        }
+    }
+}

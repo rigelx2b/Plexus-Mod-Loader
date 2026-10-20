@@ -193,7 +193,7 @@ class ClassTransformPlannerTest {
         TransformException failure =
                 assertThrows(TransformException.class, () -> executor.transform(OWNER, brandSource("modded")));
 
-        assertEquals(TransformProblemCode.PRECONDITION_FAILED, failure.problem().code());
+        assertEquals(TransformProblemCode.PRECONDITION_FAILED, failure.code());
     }
 
     @Test

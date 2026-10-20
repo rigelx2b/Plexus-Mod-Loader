@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
  *   <tr><td>{@code poly.transformDumpDir}</td><td>write before/after class files of transformations here</td></tr>
  *   <tr><td>{@code poly.reportDir}</td><td>directory for PolyLoader reports (default {@code .poly})</td></tr>
  *   <tr><td>{@code poly.transformCacheDir}</td><td>transformation cache (default {@code .poly/transform-cache}; {@code none} disables it)</td></tr>
+ *   <tr><td>{@code poly.transformCacheMaxMegabytes}</td><td>transformation cache size limit (default 256); least recently used entries are removed beyond it</td></tr>
  * </table>
  */
 public final class PolyLauncherMain {
@@ -75,8 +76,33 @@ public final class PolyLauncherMain {
                 reportDirectory.resolve("transform-cache").toString());
         Optional<Path> cacheDirectory =
                 cacheSetting.equals("none") ? Optional.empty() : Optional.of(Path.of(cacheSetting));
+        long cacheMaxBytes = cacheMaxMegabytes() * 1024 * 1024;
         return new LaunchConfiguration(
-                target, gameJar, modsDirectory, devModJars, dumpDirectory, reportDirectory, cacheDirectory);
+                target,
+                gameJar,
+                modsDirectory,
+                devModJars,
+                dumpDirectory,
+                reportDirectory,
+                cacheDirectory,
+                cacheMaxBytes);
+    }
+
+    private static long cacheMaxMegabytes() {
+        String text = System.getProperty("poly.transformCacheMaxMegabytes");
+        if (text == null) {
+            return LaunchConfiguration.DEFAULT_TRANSFORM_CACHE_MAX_BYTES / (1024 * 1024);
+        }
+        try {
+            long megabytes = Long.parseLong(text.strip());
+            if (megabytes > 0 && megabytes <= Long.MAX_VALUE / (1024 * 1024)) {
+                return megabytes;
+            }
+        } catch (NumberFormatException ignored) {
+            // Reported below with the same message as an out-of-range number.
+        }
+        throw new IllegalArgumentException(
+                "poly.transformCacheMaxMegabytes must be a positive whole number of megabytes, got " + text);
     }
 
     private static String required(String property) {

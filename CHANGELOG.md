@@ -1,5 +1,14 @@
 # Changelog
 
+## 미발행 — 변환 엔진: 순서 계약, call-site 변경, 접근 확대, 캐시 상한 (2026-10-21)
+
+- 같은 메서드를 고치는 규칙은 `after`가 하나의 순서를 정하면 함께 적용(시작 훅·반환 훅은 선언 순서대로 실행). 상수 교체와 같은 호출을 바꾸는 규칙 둘은 여전히 함께 쓸 수 없음 ([ADR-0013](docs/adr/0013-transform-order-callsite-access.md))
+- 새 동작 `RedirectCall`: 메서드 안의 특정 호출(모두 또는 n번째)을 정적 훅으로 바꿈
+- 접근 확대 `AccessWidening`(Fabric access widener와 같은 뜻: `accessible`, `extendable`, `mutable`), 대상이 없으면 `POLY-TRANSFORM-010`
+- `poly.mod.json`: `transforms`에 `invoke_hook_at_head`·`invoke_hook_before_return`·`redirect_call`과 `after`, 새 필드 `accessWidenings`(권한 `internal.callsite.intercept`, `internal.member.access`), 잘못된 접근 확대는 `POLY-METADATA-016`
+- 변환 캐시 크기 상한(기본 256 MiB, `-Dpoly.transformCacheMaxMegabytes`), 가장 오래 쓰지 않은 항목부터 정리
+- `transform-demo-mod`: 내장 규칙 뒤에 순서를 선언한 call-site 변경과 필드 접근 확대 예제
+
 ## 미발행 — 셰이더 텍스처·모드 유니폼, 상태별 블록 모델 (2026-10-21)
 
 - 모드 셰이더 파이프라인에 텍스처(`ShaderPipelineDefinition.Builder.texture`, `Sampler0`~`3`)와 텍스처 좌표(`VertexSink.vertex(x, y, z, u, v, argb)`)

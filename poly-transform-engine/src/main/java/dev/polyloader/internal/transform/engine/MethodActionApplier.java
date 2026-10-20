@@ -5,6 +5,7 @@ import dev.polyloader.internal.transform.InjectStaticCallAtHead;
 import dev.polyloader.internal.transform.InvokeHookAtHead;
 import dev.polyloader.internal.transform.InvokeHookBeforeReturn;
 import dev.polyloader.internal.transform.MethodTransformAction;
+import dev.polyloader.internal.transform.RedirectCall;
 import dev.polyloader.internal.transform.ReplaceConstantReturnWithStaticCall;
 import dev.polyloader.internal.transform.ReplaceReturnedStringConstant;
 import java.util.ArrayList;
@@ -47,7 +48,41 @@ final class MethodActionApplier {
             case InjectStaticCallAtHead inject -> checkHeadInjection(method);
             case InvokeHookAtHead hook -> checkHeadHook(hook.result(), method);
             case InvokeHookBeforeReturn hook -> checkReturnHook(method);
+            case RedirectCall redirect -> checkRedirect(redirect, method);
         };
+    }
+
+    /**
+     * Whether {@code action} depends on the whole body's shape, so it cannot share a method with
+     * another rule.
+     */
+    static boolean isExclusive(MethodTransformAction action) {
+        return action instanceof ReplaceReturnedStringConstant || action instanceof ReplaceConstantReturnWithStaticCall;
+    }
+
+    /**
+     * Applies the actions of all rules on one method, given in declared order. Call redirects go first,
+     * then return hooks, then head hooks in reverse, because each head hook is inserted in front of the
+     * previous ones; so head hooks run in declared order, and return hooks run in declared order at
+     * the method's own returns only. Callers must have checked every precondition on the original
+     * method.
+     */
+    static void applyInOrder(List<MethodTransformAction> actions, String ownerInternalName, MethodNode method) {
+        for (MethodTransformAction action : actions) {
+            if (action instanceof RedirectCall || isExclusive(action)) {
+                apply(action, ownerInternalName, method);
+            }
+        }
+        for (MethodTransformAction action : actions) {
+            if (action instanceof InvokeHookBeforeReturn) {
+                apply(action, ownerInternalName, method);
+            }
+        }
+        for (MethodTransformAction action : actions.reversed()) {
+            if (action instanceof InvokeHookAtHead || action instanceof InjectStaticCallAtHead) {
+                apply(action, ownerInternalName, method);
+            }
+        }
     }
 
     /** Applies {@code action}; callers must have checked the precondition on the same bytes. */
@@ -79,7 +114,73 @@ final class MethodActionApplier {
             }
             case InvokeHookAtHead hook -> applyHeadHook(hook, ownerInternalName, method);
             case InvokeHookBeforeReturn hook -> applyReturnHook(hook, ownerInternalName, method);
+            case RedirectCall redirect -> applyRedirect(redirect, method);
         }
+    }
+
+    /** The descriptor a {@link RedirectCall} hook must have: the receiver (unless static) and the arguments. */
+    static String redirectHookDescriptor(RedirectCall redirect, boolean staticCall) {
+        Type invoked = Type.getMethodType(redirect.invoked().descriptor());
+        List<Type> parameters = new ArrayList<>();
+        if (!staticCall) {
+            parameters.add(Type.getObjectType(redirect.invoked().ownerInternalName()));
+        }
+        parameters.addAll(List.of(invoked.getArgumentTypes()));
+        return Type.getMethodDescriptor(invoked.getReturnType(), parameters.toArray(Type[]::new));
+    }
+
+    /** Replaces the chosen matching calls in place; the stack shape is unchanged, so no frame changes. */
+    private static void applyRedirect(RedirectCall redirect, MethodNode method) {
+        List<MethodInsnNode> calls = matchingCalls(redirect, method);
+        List<MethodInsnNode> chosen =
+                redirect.ordinal() == RedirectCall.ALL ? calls : List.of(calls.get(redirect.ordinal()));
+        for (MethodInsnNode call : chosen) {
+            boolean staticCall = call.getOpcode() == Opcodes.INVOKESTATIC;
+            method.instructions.set(
+                    call,
+                    new MethodInsnNode(
+                            Opcodes.INVOKESTATIC,
+                            redirect.hookOwnerInternalName(),
+                            redirect.hookMethodName(),
+                            redirectHookDescriptor(redirect, staticCall),
+                            false));
+        }
+    }
+
+    /** Calls in {@code method} whose instruction names exactly the redirected method, in order. */
+    private static List<MethodInsnNode> matchingCalls(RedirectCall redirect, MethodNode method) {
+        List<MethodInsnNode> calls = new ArrayList<>();
+        for (AbstractInsnNode instruction : method.instructions) {
+            if (instruction instanceof MethodInsnNode call
+                    && call.owner.equals(redirect.invoked().ownerInternalName())
+                    && call.name.equals(redirect.invoked().name())
+                    && call.desc.equals(redirect.invoked().descriptor())) {
+                calls.add(call);
+            }
+        }
+        return calls;
+    }
+
+    private static Optional<String> checkRedirect(RedirectCall redirect, MethodNode method) {
+        Optional<String> body = checkHasBody(method);
+        if (body.isPresent()) {
+            return body;
+        }
+        List<MethodInsnNode> calls = matchingCalls(redirect, method);
+        if (calls.isEmpty()) {
+            return Optional.of("the method never calls " + redirect.invoked());
+        }
+        for (MethodInsnNode call : calls) {
+            if (call.getOpcode() == Opcodes.INVOKESPECIAL) {
+                return Optional.of("the call to " + redirect.invoked()
+                        + " is invokespecial (a super or private call), which cannot be redirected");
+            }
+        }
+        if (redirect.ordinal() != RedirectCall.ALL && redirect.ordinal() >= calls.size()) {
+            return Optional.of("call #" + redirect.ordinal() + " to " + redirect.invoked()
+                    + " was asked for, but the method makes only " + calls.size() + " such call(s)");
+        }
+        return Optional.empty();
     }
 
     /** The descriptor an {@link InvokeHookAtHead} hook must have for {@code method}. */

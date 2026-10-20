@@ -9,6 +9,7 @@ import dev.polyloader.game.version.GameVersionAdapter;
 import dev.polyloader.game.version.layer.GameLayer;
 import dev.polyloader.game.version.layer.GameLayerContext;
 import dev.polyloader.game.version.layer.ModResourcePack;
+import dev.polyloader.internal.transform.AccessWideningProblem;
 import dev.polyloader.internal.transform.TransformProblem;
 import dev.polyloader.internal.transform.TransformRuleDefinition;
 import dev.polyloader.internal.transform.engine.ClassTransformExecutor;
@@ -220,23 +221,37 @@ public final class PolyRuntime {
         TransformPlan plan;
         try (JarFile gameJar = new JarFile(configuration.gameJar().toFile())) {
             plan = new ClassTransformPlanner()
-                    .plan(rules, gameVersion, configuration.side(), internalName -> readClass(gameJar, internalName));
+                    .plan(
+                            rules,
+                            modRules.widenings(),
+                            gameVersion,
+                            configuration.side(),
+                            internalName -> readClass(gameJar, internalName));
         }
         LOGGER.info(
                 "[PolyLoader] Transformation plan: {} rule(s) accepted, {} rejected ({} from mods)",
                 plan.acceptedRuleCount(),
                 plan.rejected().size(),
                 modRules.rules().size());
+        if (!modRules.widenings().isEmpty()) {
+            LOGGER.info(
+                    "[PolyLoader] Access widenings: {} accepted, {} rejected",
+                    plan.acceptedWideningCount(),
+                    plan.rejectedWidenings().size());
+        }
         for (TransformProblem problem : plan.rejected()) {
             LOGGER.warn("[PolyLoader] Rejected transformation: {}", problem);
         }
-        failIfAny(
-                RuntimePhase.TRANSFORMATION_PLANNING,
-                plan.abortingProblems().stream().map(TransformProblem::toString).toList());
+        for (AccessWideningProblem problem : plan.rejectedWidenings()) {
+            LOGGER.warn("[PolyLoader] Rejected access widening: {}", problem);
+        }
+        failIfAny(RuntimePhase.TRANSFORMATION_PLANNING, plan.abortingProblemMessages());
         Optional<TransformCache> cache = configuration
                 .transformCacheDirectory()
-                .map(directory ->
-                        new DirectoryTransformCache(directory, warning -> LOGGER.warn("[PolyLoader] {}", warning)));
+                .map(directory -> new DirectoryTransformCache(
+                        directory,
+                        warning -> LOGGER.warn("[PolyLoader] {}", warning),
+                        configuration.transformCacheMaxBytes()));
         ClassTransformExecutor executor = new ClassTransformExecutor(
                 plan,
                 configuration.transformDumpDirectory(),

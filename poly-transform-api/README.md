@@ -23,7 +23,10 @@
 동작 검증은 `poly-transform-engine` 테스트가 담당합니다.
 
 ## 대표 흐름
-버전 어댑터가 규칙을 선언하고, 엔진이 계획을 세워 적용합니다. 문제는 `TransformProblem`으로 보고합니다.
+버전 어댑터와 모드(`poly.mod.json`)가 규칙과 접근 확대를 선언하고, 엔진이 계획을 세워 적용합니다. 문제는 `TransformProblem`·`AccessWideningProblem`으로 보고합니다.
 
 ## 알려진 제한
-동작은 `ReplaceReturnedStringConstant`와 `ReplaceConstantReturnWithStaticCall` 두 가지입니다. 모드가 규칙을 선언하는 경로는 아직 없습니다(ADR-0004).
+- 동작은 닫힌 집합입니다: 상수 교체 두 가지, 시작 훅 두 가지(`InjectStaticCallAtHead`, `InvokeHookAtHead`), `InvokeHookBeforeReturn`, `RedirectCall`.
+- 같은 메서드의 규칙은 `TransformRuleDefinition.after`로 하나의 순서를 정해야 함께 적용됩니다(ADR-0013).
+- 접근 확대(`AccessWidening`)는 클래스·메서드·필드의 접근 제어자만 바꿉니다.
+- Mixin의 나머지 의미(인자·지역 변수 수정 등)는 없습니다.

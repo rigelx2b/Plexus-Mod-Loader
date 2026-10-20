@@ -123,6 +123,46 @@ class TransformCacheTest {
         assertEquals((byte) 0xCA, second[0], "mutating a returned array must not corrupt later results");
     }
 
+    @Test
+    void cacheOverItsLimitDropsTheLeastRecentlyUsedEntries() throws Exception {
+        // Each entry is 32 + 100 bytes; the limit holds two of them.
+        DirectoryTransformCache cache = new DirectoryTransformCache(cacheDirectory, warnings::add, 300);
+        TransformCacheKey first = new TransformCacheKey("test/A", "a".repeat(64));
+        TransformCacheKey second = new TransformCacheKey("test/B", "b".repeat(64));
+        TransformCacheKey third = new TransformCacheKey("test/C", "c".repeat(64));
+        cache.put(first, new byte[100]);
+        cache.put(second, new byte[100]);
+        Files.setLastModifiedTime(cache.entryPath(first), java.nio.file.attribute.FileTime.fromMillis(1_000));
+        Files.setLastModifiedTime(cache.entryPath(second), java.nio.file.attribute.FileTime.fromMillis(2_000));
+        // A hit marks the first entry as used, so the second is now the oldest.
+        assertTrue(cache.get(first).isPresent());
+
+        cache.put(third, new byte[100]);
+
+        assertTrue(Files.exists(cache.entryPath(first)), "recently used entry is kept");
+        assertFalse(Files.exists(cache.entryPath(second)), "least recently used entry is removed");
+        assertTrue(Files.exists(cache.entryPath(third)), "the entry just written is kept");
+        assertEquals(List.of(), warnings);
+    }
+
+    @Test
+    void entryLargerThanTheLimitIsKeptAndReported() {
+        DirectoryTransformCache cache = new DirectoryTransformCache(cacheDirectory, warnings::add, 50);
+        TransformCacheKey big = new TransformCacheKey("test/Big", "d".repeat(64));
+
+        cache.put(big, new byte[100]);
+
+        assertTrue(cache.get(big).isPresent());
+        assertTrue(
+                warnings.getFirst().startsWith("POLY-TRANSFORM-009 the transform cache is still"), warnings::toString);
+    }
+
+    @Test
+    void limitMustBePositive() {
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> new DirectoryTransformCache(cacheDirectory, warnings::add, 0));
+    }
+
     private List<TransformReportEntry> run(TransformRuleDefinition rule, String fingerprint) {
         List<TransformReportEntry> report = new ArrayList<>();
         executor(plan(rule), fingerprint, report).transform(OWNER, ORIGINAL);

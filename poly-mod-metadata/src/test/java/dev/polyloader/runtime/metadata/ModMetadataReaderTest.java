@@ -199,6 +199,111 @@ class ModMetadataReaderTest {
                 result.problems().getFirst().code());
     }
 
+    private static final String REDIRECT = """
+            {"id": "example_copper_tools:tick_time", "minecraft": "26.2", "sides": ["client", "dedicated_server"],
+             "target": {"owner": "net/minecraft/server/MinecraftServer", "method": "tickServer",
+                        "descriptor": "(Ljava/util/function/BooleanSupplier;)V"},
+             "action": {"type": "redirect_call", "invokedOwner": "net.minecraft.Util", "invokedName": "getNanos",
+                        "invokedDescriptor": "()J", "ordinal": 1,
+                        "hookOwner": "com.example.copper.Hooks", "hookMethod": "nanos"},
+             "after": ["poly:server_tick_events"]}
+            """;
+
+    private static final String WIDENING = """
+            {"minecraft": "26.2", "sides": ["client"], "owner": "net.minecraft.client.Minecraft",
+             "kind": "field", "name": "fps", "descriptor": "I", "access": ["accessible", "mutable"]}
+            """;
+
+    @Test
+    void readsRedirectsWithOptionalOrdinalAndDeclaredOrder() {
+        ModMetadataReader.Result result = reader.read(
+                VALID.replace("\"transforms\": []", "\"transforms\": [" + REDIRECT + "]")
+                        .replace(
+                                "\"conflicts\": []",
+                                "\"capabilities\": [\"internal.bytecode.transform\", \"internal.callsite.intercept\"]"));
+
+        assertEquals(List.of(), result.problems());
+        TransformDeclaration declaration =
+                result.metadata().orElseThrow().transforms().getFirst();
+        assertEquals("1", declaration.actionArguments().get("ordinal"));
+        assertEquals("net.minecraft.Util", declaration.actionArguments().get("invokedOwner"));
+        assertEquals(List.of("poly:server_tick_events"), declaration.after());
+    }
+
+    @Test
+    void redirectsAlsoNeedTheCallSiteCapability() {
+        ModMetadataReader.Result result =
+                reader.read(VALID.replace("\"transforms\": []", "\"transforms\": [" + REDIRECT + "]")
+                        .replace("\"conflicts\": []", "\"capabilities\": [\"internal.bytecode.transform\"]"));
+
+        assertTrue(result.metadata().isEmpty());
+        assertEquals(
+                MetadataProblemCode.MISSING_CAPABILITY,
+                result.problems().getFirst().code());
+        assertTrue(result.problems().getFirst().message().contains("internal.callsite.intercept"));
+    }
+
+    @Test
+    void badOrdinalsAndHeadResultsAreRejected() {
+        String badOrdinal = REDIRECT.replace("\"ordinal\": 1", "\"ordinal\": \"first\"");
+        String badResult = TRANSFORM.replace(
+                "\"type\": \"replace_returned_string_constant\", \"expected\": \"Anvil\", \"replacement\": \"Anvil+\"",
+                "\"type\": \"invoke_hook_at_head\", \"hookOwner\": \"a.B\", \"hookMethod\": \"c\", \"result\": \"stop\"");
+        ModMetadataReader.Result result = reader.read(
+                VALID.replace("\"transforms\": []", "\"transforms\": [" + badOrdinal + ", " + badResult + "]")
+                        .replace(
+                                "\"conflicts\": []",
+                                "\"capabilities\": [\"internal.bytecode.transform\", \"internal.callsite.intercept\"]"));
+
+        assertEquals(
+                List.of("$.transforms[0].action.ordinal", "$.transforms[1].action.result"),
+                result.problems().stream().map(MetadataProblem::field).toList());
+    }
+
+    @Test
+    void readsAccessWideningsWithTheMemberAccessCapability() {
+        ModMetadataReader.Result result = reader.read(
+                VALID.replace("\"transforms\": []", "\"transforms\": [], \"accessWidenings\": [" + WIDENING + "]")
+                        .replace("\"conflicts\": []", "\"capabilities\": [\"internal.member.access\"]"));
+
+        assertEquals(List.of(), result.problems());
+        AccessWideningDeclaration widening =
+                result.metadata().orElseThrow().accessWidenings().getFirst();
+        assertEquals("net/minecraft/client/Minecraft", widening.owner());
+        assertEquals(java.util.Set.of("accessible", "mutable"), widening.access());
+        assertTrue(widening.abortOnFailure(), "a missing target stops the launch by default");
+
+        ModMetadataReader.Result withoutCapability = reader.read(
+                VALID.replace("\"transforms\": []", "\"transforms\": [], \"accessWidenings\": [" + WIDENING + "]"));
+        assertEquals(
+                MetadataProblemCode.MISSING_CAPABILITY,
+                withoutCapability.problems().getFirst().code());
+    }
+
+    @Test
+    void invalidAccessWideningsAreRejected() {
+        String classWithName = """
+                {"minecraft": "26.2", "sides": ["client"], "owner": "a/B", "kind": "class", "name": "x", "access": ["accessible"]}
+                """;
+        String unknownWords = """
+                {"minecraft": "26.2", "sides": ["server"], "owner": "a/B", "kind": "module", "access": ["visible"]}
+                """;
+        ModMetadataReader.Result result = reader.read(VALID.replace(
+                        "\"transforms\": []",
+                        "\"transforms\": [], \"accessWidenings\": [" + classWithName + ", " + unknownWords + "]")
+                .replace("\"conflicts\": []", "\"capabilities\": [\"internal.member.access\"]"));
+
+        assertEquals(
+                List.of(
+                        "$.accessWidenings[0]",
+                        "$.accessWidenings[1].kind",
+                        "$.accessWidenings[1].access",
+                        "$.accessWidenings[1].sides"),
+                result.problems().stream().map(MetadataProblem::field).toList());
+        assertTrue(result.problems().stream()
+                .allMatch(problem -> problem.code() == MetadataProblemCode.INVALID_ACCESS_WIDENING));
+    }
+
     @Test
     void unknownCapabilitiesAreWarnings() {
         ModMetadataReader.Result result =

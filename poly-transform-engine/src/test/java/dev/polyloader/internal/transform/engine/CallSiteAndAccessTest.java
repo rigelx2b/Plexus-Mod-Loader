@@ -1,0 +1,350 @@
+package dev.polyloader.internal.transform.engine;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.polyloader.api.runtime.GameSide;
+import dev.polyloader.internal.transform.AccessWidening;
+import dev.polyloader.internal.transform.AccessWidening.Access;
+import dev.polyloader.internal.transform.AccessWidening.Kind;
+import dev.polyloader.internal.transform.AccessWideningProblem;
+import dev.polyloader.internal.transform.HeadHookResult;
+import dev.polyloader.internal.transform.InvokeHookAtHead;
+import dev.polyloader.internal.transform.InvokeHookBeforeReturn;
+import dev.polyloader.internal.transform.MethodTarget;
+import dev.polyloader.internal.transform.MethodTransformAction;
+import dev.polyloader.internal.transform.RedirectCall;
+import dev.polyloader.internal.transform.ReplaceReturnedStringConstant;
+import dev.polyloader.internal.transform.TransformFailurePolicy;
+import dev.polyloader.internal.transform.TransformProblem;
+import dev.polyloader.internal.transform.TransformProblemCode;
+import dev.polyloader.internal.transform.TransformRuleDefinition;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+
+/**
+ * Call-site redirects, rules combined on one method in declared order, and access widening, applied
+ * to a javac-compiled class that is then loaded and run, so the JVM verifier checks every result.
+ */
+class CallSiteAndAccessTest {
+
+    private static final String FIXTURE = "dev/polyloader/internal/transform/engine/fixture/";
+    private static final String TARGET = FIXTURE + "CallSiteTarget";
+    private static final String HOOKS = FIXTURE + "CallSiteTargetHooks";
+    private static final String VISIT = "(Ljava/lang/String;)Ljava/lang/String;";
+    private static final MethodTarget ABS = new MethodTarget("java/lang/Math", "abs", "(I)I");
+    private static final MethodTarget TRIM = new MethodTarget("java/lang/String", "trim", "()Ljava/lang/String;");
+    private static final MethodTarget UPPER =
+            new MethodTarget("java/lang/String", "toUpperCase", "()Ljava/lang/String;");
+
+    @Test
+    void redirectReplacesEveryOrOneStaticCall() throws Exception {
+        Class<?> all = load(
+                plan(rule("test:abs_all", "twice", "(I)I", new RedirectCall(ABS, RedirectCall.ALL, HOOKS, "abs"))));
+        assertEquals(1003 + 1030, all.getMethod("twice", int.class).invoke(null, -3));
+
+        Class<?> second = load(plan(rule("test:abs_second", "twice", "(I)I", new RedirectCall(ABS, 1, HOOKS, "abs"))));
+        assertEquals(3 + 1030, second.getMethod("twice", int.class).invoke(null, -3));
+    }
+
+    @Test
+    void redirectPassesTheReceiverOfAVirtualCall() throws Exception {
+        Class<?> type =
+                load(plan(rule("test:trim", "greet", VISIT, new RedirectCall(TRIM, RedirectCall.ALL, HOOKS, "trim"))));
+        Object target = type.getConstructor().newInstance();
+
+        assertEquals("hi  x!", type.getMethod("greet", String.class).invoke(target, " x "));
+    }
+
+    @Test
+    void redirectWithoutAMatchingCallIsRejected() {
+        TransformPlan plan = plan(
+                rule("test:none", "greet", VISIT, new RedirectCall(ABS, RedirectCall.ALL, HOOKS, "abs")),
+                rule("test:too_far", "twice", "(I)I", new RedirectCall(ABS, 2, HOOKS, "abs")));
+
+        assertEquals(
+                List.of(TransformProblemCode.PRECONDITION_FAILED, TransformProblemCode.PRECONDITION_FAILED),
+                plan.rejected().stream().map(TransformProblem::code).toList());
+        assertTrue(plan.rejected().get(0).message().contains("never calls java/lang/Math.abs(I)I"));
+        assertTrue(plan.rejected().get(1).message().contains("only 2 such call(s)"));
+    }
+
+    @Test
+    void orderedRulesOnOneMethodRunInDeclaredOrder() throws Exception {
+        // Listed out of order on purpose: "after" decides.
+        TransformPlan plan = plan(
+                rule(
+                        "test:return_second",
+                        VISIT,
+                        new InvokeHookBeforeReturn(HOOKS, "visitReturnSecond"),
+                        "test:return_first"),
+                rule("test:head_second", VISIT, head("visitHeadSecond"), "test:head_first"),
+                rule(
+                        "test:shout",
+                        VISIT,
+                        new RedirectCall(UPPER, RedirectCall.ALL, HOOKS, "shout"),
+                        "test:head_second"),
+                rule("test:return_first", VISIT, new InvokeHookBeforeReturn(HOOKS, "visitReturnFirst"), "test:shout"),
+                rule("test:head_first", VISIT, head("visitHeadFirst")));
+        assertEquals(List.of(), plan.rejected());
+        assertEquals(
+                List.of("test:head_first", "test:head_second", "test:shout", "test:return_first", "test:return_second"),
+                plan.rulesByClass().get(TARGET).stream()
+                        .map(TransformRuleDefinition::ruleId)
+                        .toList());
+
+        Class<?> type = load(plan);
+        Object target = type.getConstructor().newInstance();
+
+        assertEquals("X?12", type.getMethod("visit", String.class).invoke(target, "x"));
+        assertEquals(
+                List.of("head1", "head2", "body:x", "return1", "return2"),
+                type.getField("log").get(target));
+    }
+
+    @Test
+    void rulesOnOneMethodWithoutOneOrderAreRejectedTogether() {
+        TransformPlan unordered =
+                plan(rule("test:a", VISIT, head("visitHeadFirst")), rule("test:b", VISIT, head("visitHeadSecond")));
+        TransformPlan cycle = plan(
+                rule("test:a", VISIT, head("visitHeadFirst"), "test:b"),
+                rule("test:b", VISIT, head("visitHeadSecond"), "test:a"));
+
+        for (TransformPlan plan : List.of(unordered, cycle)) {
+            assertEquals(
+                    List.of(TransformProblemCode.CONFLICTING_RULES, TransformProblemCode.CONFLICTING_RULES),
+                    plan.rejected().stream().map(TransformProblem::code).toList());
+            assertTrue(plan.rejected().getFirst().message().contains("declare an order"));
+            assertEquals(0, plan.acceptedRuleCount());
+        }
+    }
+
+    @Test
+    void constantReplacementsAndRepeatedRedirectsCannotBeCombined() {
+        TransformPlan constant = plan(
+                rule("test:a", VISIT, head("visitHeadFirst")),
+                rule("test:b", VISIT, new ReplaceReturnedStringConstant("x", "y"), "test:a"));
+        TransformPlan twice = plan(
+                rule("test:a", VISIT, new RedirectCall(UPPER, RedirectCall.ALL, HOOKS, "shout")),
+                rule("test:b", VISIT, new RedirectCall(UPPER, RedirectCall.ALL, HOOKS, "shout"), "test:a"));
+
+        assertTrue(constant.rejected().getFirst().message().contains("cannot be combined"));
+        assertTrue(twice.rejected().getFirst().message().contains("both redirect calls"));
+    }
+
+    @Test
+    void wideningMakesPrivateMembersPublicAndFinalFieldsWritable() throws Exception {
+        TransformPlan plan = new ClassTransformPlanner()
+                .plan(
+                        List.of(),
+                        List.of(
+                                widening(TARGET, Kind.METHOD, "secret", "()I", Access.ACCESSIBLE),
+                                widening(TARGET, Kind.FIELD, "locked", "I", Access.ACCESSIBLE),
+                                widening(TARGET, Kind.FIELD, "locked", "I", Access.MUTABLE)),
+                        "26.2",
+                        GameSide.CLIENT,
+                        CallSiteAndAccessTest::bytesOf);
+        assertEquals(List.of(), plan.rejectedWidenings());
+
+        Class<?> type = load(plan);
+        Object target = type.getConstructor().newInstance();
+        Method secret = type.getMethod("secret");
+        assertTrue(Modifier.isPublic(secret.getModifiers()));
+        assertTrue(Modifier.isFinal(secret.getModifiers()), "a formerly private method stays unoverridable");
+        assertEquals(7, secret.invoke(target));
+        Field locked = type.getField("locked");
+        assertFalse(Modifier.isFinal(locked.getModifiers()));
+        locked.setInt(target, 5);
+        assertEquals(5, type.getMethod("locked").invoke(target));
+    }
+
+    @Test
+    void extendableClassesAndMethodsLoseFinalAndCallsBecomeVirtual() throws Exception {
+        String nested = TARGET + "$Sealed";
+        TransformPlan plan = new ClassTransformPlanner()
+                .plan(
+                        List.of(),
+                        List.of(
+                                widening(nested, Kind.CLASS, "", "", Access.EXTENDABLE),
+                                widening(TARGET, Kind.METHOD, "secret", "()I", Access.EXTENDABLE)),
+                        "26.2",
+                        GameSide.CLIENT,
+                        CallSiteAndAccessTest::bytesOf);
+        ClassTransformExecutor executor = new ClassTransformExecutor(plan, Optional.empty(), entry -> {});
+
+        Class<?> sealed = load(plan, nested);
+        assertFalse(Modifier.isFinal(sealed.getModifiers()));
+        assertTrue(Modifier.isPublic(sealed.getModifiers()));
+
+        ClassNode target = parse(executor.transform(TARGET, bytes(TARGET)));
+        MethodNode secret = target.methods.stream()
+                .filter(method -> method.name.equals("secret"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                Opcodes.ACC_PROTECTED,
+                secret.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED | Opcodes.ACC_PRIVATE));
+        assertEquals(0, secret.access & Opcodes.ACC_FINAL);
+        for (MethodNode method : target.methods) {
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (instruction instanceof MethodInsnNode call && call.name.equals("secret")) {
+                    assertEquals(Opcodes.INVOKEVIRTUAL, call.getOpcode(), "calls to an extendable method are virtual");
+                }
+            }
+        }
+        Object instance = load(plan).getConstructor().newInstance();
+        assertEquals(7, instance.getClass().getMethod("callSecret").invoke(instance));
+    }
+
+    @Test
+    void wideningOfAMissingMemberIsRejectedWithWhatExists() {
+        TransformPlan plan = new ClassTransformPlanner()
+                .plan(
+                        List.of(),
+                        List.of(
+                                widening(TARGET, Kind.METHOD, "secret", "()J", Access.ACCESSIBLE),
+                                widening(FIXTURE + "Missing", Kind.CLASS, "", "", Access.ACCESSIBLE)),
+                        "26.2",
+                        GameSide.CLIENT,
+                        name -> name.endsWith("Missing") ? Optional.empty() : Optional.of(bytes(name)));
+
+        assertEquals(
+                List.of(TransformProblemCode.ACCESS_TARGET_NOT_FOUND, TransformProblemCode.ACCESS_TARGET_NOT_FOUND),
+                plan.rejectedWidenings().stream()
+                        .map(AccessWideningProblem::code)
+                        .toList());
+        assertTrue(plan.rejectedWidenings().getFirst().message().contains("descriptors [()I]"));
+        assertEquals(2, plan.abortingWideningProblems().size());
+    }
+
+    @Test
+    void wideningsRejectAccessThatDoesNotFitTheKind() {
+        assertThrows(
+                IllegalArgumentException.class, () -> widening(TARGET, Kind.METHOD, "secret", "()I", Access.MUTABLE));
+        assertThrows(
+                IllegalArgumentException.class, () -> widening(TARGET, Kind.FIELD, "locked", "I", Access.EXTENDABLE));
+        assertThrows(IllegalArgumentException.class, () -> widening(TARGET, Kind.CLASS, "x", "", Access.ACCESSIBLE));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> widening(TARGET, Kind.METHOD, "<init>", "()V", Access.EXTENDABLE));
+    }
+
+    @Test
+    void cacheKeyDependsOnWideningsButNotTheirOrder() {
+        AccessWidening first = widening(TARGET, Kind.METHOD, "secret", "()I", Access.ACCESSIBLE);
+        AccessWidening second = widening(TARGET, Kind.FIELD, "locked", "I", Access.MUTABLE);
+        byte[] original = bytes(TARGET);
+
+        assertEquals(
+                TransformCacheKey.of(TARGET, original, List.of(), List.of(first, second), "f"),
+                TransformCacheKey.of(TARGET, original, List.of(), List.of(second, first), "f"));
+        assertFalse(TransformCacheKey.of(TARGET, original, List.of(), List.of(first), "f")
+                .equals(TransformCacheKey.of(TARGET, original, List.of(), List.of(first, second), "f")));
+    }
+
+    private static InvokeHookAtHead head(String hook) {
+        return new InvokeHookAtHead(HOOKS, hook, HeadHookResult.CONTINUE);
+    }
+
+    private static TransformRuleDefinition rule(
+            String id, String descriptor, MethodTransformAction action, String... after) {
+        return rule(id, "visit", descriptor, action, after);
+    }
+
+    private static TransformRuleDefinition rule(
+            String id, String method, String descriptor, MethodTransformAction action, String... after) {
+        return new TransformRuleDefinition(
+                id,
+                "test",
+                "26.2",
+                EnumSet.allOf(GameSide.class),
+                new MethodTarget(TARGET, method, descriptor),
+                action,
+                TransformFailurePolicy.ABORT_STARTUP,
+                List.of(after));
+    }
+
+    private static AccessWidening widening(String owner, Kind kind, String name, String descriptor, Access access) {
+        return new AccessWidening(
+                "test",
+                "26.2",
+                EnumSet.allOf(GameSide.class),
+                owner,
+                kind,
+                name,
+                descriptor,
+                Set.of(access),
+                TransformFailurePolicy.ABORT_STARTUP);
+    }
+
+    private static TransformPlan plan(TransformRuleDefinition... rules) {
+        return new ClassTransformPlanner()
+                .plan(List.of(rules), "26.2", GameSide.CLIENT, name -> Optional.of(bytes(name)));
+    }
+
+    private static Class<?> load(TransformPlan plan) throws ClassNotFoundException {
+        return load(plan, TARGET);
+    }
+
+    /** Loads {@code className} and the other fixtures through the plan in a fresh class loader. */
+    private static Class<?> load(TransformPlan plan, String className) throws ClassNotFoundException {
+        ClassTransformExecutor executor = new ClassTransformExecutor(plan, Optional.empty(), entry -> {});
+        ClassLoader loader = new ClassLoader(CallSiteAndAccessTest.class.getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                synchronized (getClassLoadingLock(name)) {
+                    if (!name.startsWith(FIXTURE.replace('/', '.'))) {
+                        return super.loadClass(name, resolve);
+                    }
+                    Class<?> loaded = findLoadedClass(name);
+                    if (loaded == null) {
+                        String internalName = name.replace('.', '/');
+                        byte[] classFile = executor.transform(internalName, bytes(internalName));
+                        loaded = defineClass(name, classFile, 0, classFile.length);
+                    }
+                    return loaded;
+                }
+            }
+        };
+        return loader.loadClass(className.replace('/', '.'));
+    }
+
+    private static ClassNode parse(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        return node;
+    }
+
+    private static Optional<byte[]> bytesOf(String internalName) {
+        return Optional.of(bytes(internalName));
+    }
+
+    private static byte[] bytes(String internalName) {
+        try (InputStream input =
+                CallSiteAndAccessTest.class.getClassLoader().getResourceAsStream(internalName + ".class")) {
+            if (input == null) {
+                throw new IllegalStateException("missing test class " + internalName);
+            }
+            return input.readAllBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}

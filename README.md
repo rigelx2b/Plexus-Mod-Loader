@@ -16,7 +16,7 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 월드 저장·재불러오기 | ✅ 게임 테스트 서버에서 생성·저장(`worldCreateSaveTest`), 클라이언트에서 다시 열기(`clientWorldReloadTest`) |
 | 종료 생명주기 | ✅ `ModContext.onShutdown` 작업을 등록 역순으로 실행 |
 | PolyLoader Native 모드 | ✅ `poly.mod.json` 검증, 의존성 해석, common/client/server 엔트리포인트 |
-| 클래스 변환 | ✅ 사전 계획·descriptor/바이트코드 사전조건 검증·충돌 거부·전후 해시 보고, 모드 선언 변환(`transforms`), 무효화·손상 감지가 되는 변환 캐시 ([ADR-0007](docs/adr/0007-transform-cache-and-mod-transforms.md)) |
+| 클래스 변환 | ✅ 사전 계획·descriptor/바이트코드 사전조건 검증·충돌 거부·전후 해시 보고, 모드 선언 변환(`transforms`), 무효화·손상 감지·크기 상한이 있는 변환 캐시 ([ADR-0007](docs/adr/0007-transform-cache-and-mod-transforms.md)). 시작·반환 훅, call-site 변경, 접근 확대, 같은 메서드 규칙의 순서 계약(`after`) ([ADR-0013](docs/adr/0013-transform-order-callsite-access.md)) |
 | 시스템 교체 | ✅ `poly:game_brand`를 모드가 교체하고, 충돌을 시작 전에 진단합니다 ([ADR-0006](docs/adr/0006-system-replacement.md)) |
 | 진단 보고서 | ✅ `.poly/startup-report.json`(모드, 차단 파일, 활성 시스템, 변환 계획), `.poly/transformation-report.json`(실제 변환, 전후 해시, 캐시 여부) |
 | 이벤트 API | ✅ 서버 생명주기(STARTED/TICK/STOPPING), 플레이어 접속·퇴장, 블록 파괴, 클라이언트 틱 |
@@ -88,7 +88,7 @@ IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_
 | `poly-bootstrap` | JVM 진입점과 개발 실행 작업 |
 | `examples/minimal-native-mod` | 가장 작은 PolyLoader Native 모드 |
 | `examples/custom-system-mod` | `poly:game_brand` 시스템을 교체하는 예제 |
-| `examples/transform-demo-mod` | `poly.mod.json`만으로 Minecraft 메서드를 변환하는 예제 |
+| `examples/transform-demo-mod` | `poly.mod.json`으로 Minecraft 메서드를 변환하고(call-site 변경, 순서 선언 포함) 필드 접근을 넓히는 예제 |
 | `examples/native-showcase-mod` | Native API 전 영역 예제와 게임 내 테스트 52개 |
 | `build-logic` | Gradle 규약 플러그인, Minecraft 개발 환경, 모드 개발 플러그인(`dev.polyloader.mod`, `poly-gradle-plugin`으로 발행) |
 | `templates/poly-mod-template` | 새 PolyLoader 모드 프로젝트 템플릿 |

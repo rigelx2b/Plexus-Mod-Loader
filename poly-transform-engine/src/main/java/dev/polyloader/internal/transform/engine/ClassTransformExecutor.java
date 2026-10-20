@@ -1,5 +1,7 @@
 package dev.polyloader.internal.transform.engine;
 
+import dev.polyloader.internal.transform.AccessWidening;
+import dev.polyloader.internal.transform.MethodTransformAction;
 import dev.polyloader.internal.transform.TransformProblem;
 import dev.polyloader.internal.transform.TransformProblemCode;
 import dev.polyloader.internal.transform.TransformRuleDefinition;
@@ -9,8 +11,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -73,58 +78,69 @@ public final class ClassTransformExecutor {
     public static String fingerprint(String polyVersion) {
         String asmVersion = Optional.ofNullable(ClassReader.class.getPackage().getImplementationVersion())
                 .orElse("unknown");
-        return "poly=" + polyVersion + ";engine=1;asm-api=" + Opcodes.ASM9 + ";asm=" + asmVersion;
+        // engine=2: rules on one method are combined in declared order; access widening.
+        return "poly=" + polyVersion + ";engine=2;asm-api=" + Opcodes.ASM9 + ";asm=" + asmVersion;
     }
 
-    /** Whether the plan has rules for {@code internalName}. */
+    /** Whether the plan has rules or access widenings for {@code internalName}. */
     public boolean hasRulesFor(String internalName) {
-        return plan.rulesByClass().containsKey(internalName);
+        return plan.rulesByClass().containsKey(internalName)
+                || plan.wideningsByClass().containsKey(internalName);
     }
 
     /**
-     * Returns the transformed class file, or {@code original} itself when no rule targets the class.
+     * Returns the transformed class file, or {@code original} itself when no rule or access widening
+     * targets the class.
      *
      * @throws dev.polyloader.internal.transform.TransformException when a planned rule no longer
      *     matches or the result fails verification
      */
     public byte[] transform(String internalName, byte[] original) {
-        List<TransformRuleDefinition> rules = plan.rulesByClass().get(internalName);
-        if (rules == null) {
+        List<TransformRuleDefinition> rules = plan.rulesByClass().getOrDefault(internalName, List.of());
+        List<AccessWidening> widenings = plan.wideningsByClass().getOrDefault(internalName, List.of());
+        if (rules.isEmpty() && widenings.isEmpty()) {
             return original;
         }
-        TransformCacheKey key = TransformCacheKey.of(internalName, original, rules, engineFingerprint);
+        TransformCacheKey key = TransformCacheKey.of(internalName, original, rules, widenings, engineFingerprint);
         Optional<byte[]> cached = cache.flatMap(store -> store.get(key));
         if (cached.isPresent()) {
-            record(internalName, rules, original, cached.get(), true);
+            record(internalName, rules, widenings, original, cached.get(), true);
             return cached.get().clone();
         }
-        byte[] transformed = transformUncached(internalName, original, rules);
+        byte[] transformed = transformUncached(internalName, original, rules, widenings);
         cache.ifPresent(store -> store.put(key, transformed));
-        record(internalName, rules, original, transformed, false);
+        record(internalName, rules, widenings, original, transformed, false);
         return transformed;
     }
 
     private void record(
             String internalName,
             List<TransformRuleDefinition> rules,
+            List<AccessWidening> widenings,
             byte[] original,
             byte[] transformed,
             boolean fromCache) {
-        TransformReportEntry entry = new TransformReportEntry(
-                internalName,
-                rules.stream().map(TransformRuleDefinition::ruleId).toList(),
-                sha256(original),
-                sha256(transformed),
-                fromCache);
+        List<String> applied = new ArrayList<>();
+        rules.forEach(rule -> applied.add(rule.ruleId()));
+        widenings.stream()
+                .map(widening -> "access widening by " + widening.ownerModId())
+                .distinct()
+                .forEach(applied::add);
+        TransformReportEntry entry =
+                new TransformReportEntry(internalName, applied, sha256(original), sha256(transformed), fromCache);
         report.add(entry);
         transformListener.accept(entry);
         dumpDirectory.ifPresent(directory -> dump(directory, internalName, original, transformed));
     }
 
-    private static byte[] transformUncached(String internalName, byte[] original, List<TransformRuleDefinition> rules) {
+    private static byte[] transformUncached(
+            String internalName, byte[] original, List<TransformRuleDefinition> rules, List<AccessWidening> widenings) {
         ClassReader reader = new ClassReader(original);
         ClassNode classNode = new ClassNode();
         reader.accept(classNode, 0);
+        // Rules are in plan order; those on one method are applied together, after every
+        // precondition was checked on the untouched method.
+        Map<MethodNode, List<MethodTransformAction>> byMethod = new LinkedHashMap<>();
         for (TransformRuleDefinition rule : rules) {
             MethodNode method = ClassTransformPlanner.findMethod(classNode, rule.target())
                     .orElseThrow(() -> failure(
@@ -135,7 +151,21 @@ public final class ClassTransformExecutor {
             if (preconditionFailure.isPresent()) {
                 throw failure(TransformProblemCode.PRECONDITION_FAILED, rule, preconditionFailure.get());
             }
-            MethodActionApplier.apply(rule.action(), internalName, method);
+            byMethod.computeIfAbsent(method, ignored -> new ArrayList<>()).add(rule.action());
+        }
+        byMethod.forEach((method, actions) -> MethodActionApplier.applyInOrder(actions, internalName, method));
+        if (!widenings.isEmpty()) {
+            for (AccessWidening widening : widenings) {
+                Optional<String> missing = AccessWideningApplier.checkTarget(widening, classNode);
+                if (missing.isPresent()) {
+                    throw new dev.polyloader.internal.transform.TransformException(
+                            new dev.polyloader.internal.transform.AccessWideningProblem(
+                                    TransformProblemCode.ACCESS_TARGET_NOT_FOUND,
+                                    widening,
+                                    missing.get() + " (it disappeared between planning and class loading)"));
+                }
+            }
+            AccessWideningApplier.apply(classNode, widenings);
         }
         ClassWriter writer = new ClassWriter(reader, 0);
         classNode.accept(writer);
