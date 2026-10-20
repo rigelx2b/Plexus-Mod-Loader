@@ -206,8 +206,7 @@ public interface NativeDeclarations {
      * @param id biome ID
      * @param definition the biome
      */
-    record BiomeDeclaration(
-            String ownerModId, ResourceId id, dev.polyloader.api.worldgen.BiomeDefinition definition) {}
+    record BiomeDeclaration(String ownerModId, ResourceId id, dev.polyloader.api.worldgen.BiomeDefinition definition) {}
 
     /**
      * A feature written in code.
@@ -270,8 +269,7 @@ public interface NativeDeclarations {
      * @param id painter ID
      * @param painter what to draw
      */
-    record WorldPainterDeclaration(
-            String ownerModId, ResourceId id, dev.polyloader.api.client.WorldPainter painter) {}
+    record WorldPainterDeclaration(String ownerModId, ResourceId id, dev.polyloader.api.client.WorldPainter painter) {}
 
     /**
      * A render pipeline with a mod's core shader.

@@ -366,8 +366,7 @@ final class ShowcaseGameTests {
         });
         tests.register("natural_spawns_in_plains", test -> {
             List<ResourceId> creatures = test.world()
-                    .naturalSpawns(
-                            test.absolute(ABOVE_ORIGIN), dev.polyloader.api.content.entity.MobCategory.CREATURE);
+                    .naturalSpawns(test.absolute(ABOVE_ORIGIN), dev.polyloader.api.content.entity.MobCategory.CREATURE);
             test.assertTrue(creatures.contains(CreatureContent.GOLEM), "plains creatures: " + creatures);
             test.assertTrue(
                     creatures.contains(ResourceId.minecraft("cow")), "the game's own spawns stay: " + creatures);

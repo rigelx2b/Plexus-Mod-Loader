@@ -744,7 +744,8 @@ public final class NativeRegistrations implements NativeDeclarations {
             Objects.requireNonNull(definition, "definition");
             checkOpen("POLY-CLIENT-002", "Shader pipeline " + modId + ":" + path);
             ResourceId id = idFor(modId, path, "POLY-CLIENT-002");
-            requireNew(clientIds, ResourceId.of(modId, "shader_pipeline/" + path), "POLY-CLIENT-002", "shader pipeline");
+            requireNew(
+                    clientIds, ResourceId.of(modId, "shader_pipeline/" + path), "POLY-CLIENT-002", "shader pipeline");
             shaderPipelines.add(new ShaderPipelineDeclaration(modId, id, definition));
             return new ShaderPipeline(id);
         }

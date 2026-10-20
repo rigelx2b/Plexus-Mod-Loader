@@ -1,11 +1,11 @@
 package dev.polyloader.runtime.system;
 
 import dev.polyloader.api.runtime.GameSide;
+import dev.polyloader.api.system.PolySystem;
 import dev.polyloader.api.system.SystemContext;
 import dev.polyloader.api.system.SystemId;
 import dev.polyloader.api.system.SystemLookup;
 import dev.polyloader.api.system.SystemProvider;
-import dev.polyloader.api.system.PolySystem;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

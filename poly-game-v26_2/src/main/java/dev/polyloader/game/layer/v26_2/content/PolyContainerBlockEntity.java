@@ -32,7 +32,8 @@ final class PolyContainerBlockEntity extends BaseContainerBlockEntity implements
     private final BlockEntityDefinition definition;
     private NonNullList<ItemStack> items;
 
-    PolyContainerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, BlockEntityDefinition definition) {
+    PolyContainerBlockEntity(
+            BlockEntityType<?> type, BlockPos pos, BlockState state, BlockEntityDefinition definition) {
         super(type, pos, state);
         this.definition = definition;
         this.data = new BlockEntityData(this, definition);

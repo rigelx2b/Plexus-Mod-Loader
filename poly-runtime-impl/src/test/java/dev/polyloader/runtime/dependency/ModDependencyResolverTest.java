@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 
 class ModDependencyResolverTest {
 
-    private static final SemanticVersion PolyLoader = SemanticVersion.parse("0.1.0").orElseThrow();
+    private static final SemanticVersion PolyLoader =
+            SemanticVersion.parse("0.1.0").orElseThrow();
     private final ModDependencyResolver resolver = new ModDependencyResolver();
 
     @Test

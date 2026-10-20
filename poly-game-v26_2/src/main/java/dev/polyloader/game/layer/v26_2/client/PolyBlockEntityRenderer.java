@@ -186,7 +186,10 @@ final class PolyBlockEntityRenderer implements BlockEntityRenderer<BlockEntity, 
             poseStack.popPose();
         }
         if (!state.draws.isEmpty() && reported.compareAndSet(false, true)) {
-            LOGGER.info("[PolyLoader] Drew block entity renderer of {} ({} draw(s))", declaration.block(), state.draws.size());
+            LOGGER.info(
+                    "[PolyLoader] Drew block entity renderer of {} ({} draw(s))",
+                    declaration.block(),
+                    state.draws.size());
         }
     }
 }

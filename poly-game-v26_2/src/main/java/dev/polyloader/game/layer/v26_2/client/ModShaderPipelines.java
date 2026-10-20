@@ -138,7 +138,11 @@ final class ModShaderPipelines {
             LOGGER.info("[PolyLoader] Built mod shader pipeline {} ({})", id, definition.shader());
             return Optional.of(type);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.error("[PolyLoader] POLY-CLIENT-006 cannot build shader pipeline {} of {}", id, declaration.ownerModId(), e);
+            LOGGER.error(
+                    "[PolyLoader] POLY-CLIENT-006 cannot build shader pipeline {} of {}",
+                    id,
+                    declaration.ownerModId(),
+                    e);
             return Optional.empty();
         }
     }

@@ -3,8 +3,8 @@ package dev.polyloader.api.system.brand;
 import dev.polyloader.api.runtime.GameSide;
 import dev.polyloader.api.stability.ApiStability;
 import dev.polyloader.api.stability.StabilityLevel;
-import dev.polyloader.api.system.SystemId;
 import dev.polyloader.api.system.PolySystem;
+import dev.polyloader.api.system.SystemId;
 
 /**
  * System {@code poly:game_brand}: the mod brand the game reports about itself — shown through the

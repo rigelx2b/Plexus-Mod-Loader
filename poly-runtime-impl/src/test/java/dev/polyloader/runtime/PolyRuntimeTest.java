@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.polyloader.game.version.GameLaunchTarget;
+import dev.polyloader.runtime.diagnostics.PolyLaunchException;
 import dev.polyloader.runtime.diagnostics.StartupReport;
 import dev.polyloader.runtime.diagnostics.TransformationReport;
-import dev.polyloader.runtime.diagnostics.PolyLaunchException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -55,7 +55,8 @@ class PolyRuntimeTest {
         }
 
         assertEquals("poly", System.getProperty("poly.test.brand"), "game saw the default poly:game_brand system");
-        assertEquals("poly-game", System.getProperty("poly.test.loader"), "game classes come from the PolyLoader loader");
+        assertEquals(
+                "poly-game", System.getProperty("poly.test.loader"), "game classes come from the PolyLoader loader");
         assertEquals("test_mod", System.getProperty("poly.test.mod"), "mod entrypoint ran with its context");
     }
 
@@ -332,11 +333,7 @@ class PolyRuntimeTest {
         create.visitMaxs(0, 0);
         create.visitEnd();
         MethodVisitor brand = writer.visitMethod(
-                Opcodes.ACC_PUBLIC,
-                "brand",
-                "(Ldev/polyloader/api/runtime/GameSide;)Ljava/lang/String;",
-                null,
-                null);
+                Opcodes.ACC_PUBLIC, "brand", "(Ldev/polyloader/api/runtime/GameSide;)Ljava/lang/String;", null, null);
         brand.visitCode();
         brand.visitLdcInsn("test/brand");
         brand.visitInsn(Opcodes.ARETURN);
@@ -410,11 +407,7 @@ class PolyRuntimeTest {
         constructor.visitMaxs(0, 0);
         constructor.visitEnd();
         MethodVisitor initialize = writer.visitMethod(
-                Opcodes.ACC_PUBLIC,
-                "onInitializeCommon",
-                "(Ldev/polyloader/api/lifecycle/ModContext;)V",
-                null,
-                null);
+                Opcodes.ACC_PUBLIC, "onInitializeCommon", "(Ldev/polyloader/api/lifecycle/ModContext;)V", null, null);
         initialize.visitCode();
         initialize.visitLdcInsn("poly.test.mod");
         initialize.visitVarInsn(Opcodes.ALOAD, 1);

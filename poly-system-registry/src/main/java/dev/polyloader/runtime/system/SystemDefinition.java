@@ -1,8 +1,8 @@
 package dev.polyloader.runtime.system;
 
+import dev.polyloader.api.system.PolySystem;
 import dev.polyloader.api.system.SystemId;
 import dev.polyloader.api.system.SystemProvider;
-import dev.polyloader.api.system.PolySystem;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;

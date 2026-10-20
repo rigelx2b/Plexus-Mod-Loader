@@ -84,7 +84,11 @@ final class ConfigurationExchangeImpl<T> implements ConfigurationExchange<T>, Co
             return current.request(playerId, playerName)
                     .map(message -> PayloadBytes.encode(codec, message, PayloadChannelImpl.MAX_TO_CLIENT, id));
         } catch (RuntimeException e) {
-            LOGGER.error("[PolyLoader] POLY-NETWORK-005 request of {} ({}) failed; the exchange is skipped", id, ownerModId, e);
+            LOGGER.error(
+                    "[PolyLoader] POLY-NETWORK-005 request of {} ({}) failed; the exchange is skipped",
+                    id,
+                    ownerModId,
+                    e);
             return Optional.empty();
         }
     }
@@ -100,7 +104,8 @@ final class ConfigurationExchangeImpl<T> implements ConfigurationExchange<T>, Co
                     .map(current::answer)
                     .map(reply -> PayloadBytes.encode(codec, reply, PayloadChannelImpl.MAX_TO_SERVER, id));
         } catch (RuntimeException e) {
-            LOGGER.error("[PolyLoader] POLY-NETWORK-005 answer of {} ({}) failed; no answer is sent", id, ownerModId, e);
+            LOGGER.error(
+                    "[PolyLoader] POLY-NETWORK-005 answer of {} ({}) failed; no answer is sent", id, ownerModId, e);
             return Optional.empty();
         }
     }
@@ -117,7 +122,8 @@ final class ConfigurationExchangeImpl<T> implements ConfigurationExchange<T>, Co
         try {
             return current.check(playerId, playerName, decoded);
         } catch (RuntimeException e) {
-            LOGGER.error("[PolyLoader] POLY-NETWORK-005 check of {} ({}) failed; the player is refused", id, ownerModId, e);
+            LOGGER.error(
+                    "[PolyLoader] POLY-NETWORK-005 check of {} ({}) failed; the player is refused", id, ownerModId, e);
             return Optional.of("The server could not check your connection (" + id + ").");
         }
     }

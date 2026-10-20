@@ -130,7 +130,8 @@ public final class EntrypointInvoker {
             Throwable cause = e instanceof InvocationTargetException ite ? ite.getCause() : e;
             throw new PolyLaunchException(
                     RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
-                    "POLY-ENTRYPOINT-003 mod=" + mod.id() + " entrypoint " + className + " constructor failed: " + cause,
+                    "POLY-ENTRYPOINT-003 mod=" + mod.id() + " entrypoint " + className + " constructor failed: "
+                            + cause,
                     cause);
         }
     }

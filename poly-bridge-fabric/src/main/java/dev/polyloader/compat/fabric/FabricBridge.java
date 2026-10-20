@@ -91,7 +91,8 @@ public final class FabricBridge implements ModLoaderBridge {
                         "POLY-COMPAT-104",
                         true,
                         "dependencies",
-                        "requires " + missing + " (Fabric API and other Fabric mods are not available through PolyLoader)"));
+                        "requires " + missing
+                                + " (Fabric API and other Fabric mods are not available through PolyLoader)"));
             }
         }
         List<BridgedEntrypoint> entrypoints = new ArrayList<>();

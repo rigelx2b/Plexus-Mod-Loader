@@ -19,9 +19,9 @@ import dev.polyloader.internal.transform.engine.TransformPlan;
 import dev.polyloader.runtime.classloading.GameClassLoader;
 import dev.polyloader.runtime.dependency.DependencyProblem;
 import dev.polyloader.runtime.dependency.ModDependencyResolver;
+import dev.polyloader.runtime.diagnostics.PolyLaunchException;
 import dev.polyloader.runtime.diagnostics.StartupReport;
 import dev.polyloader.runtime.diagnostics.TransformationReport;
-import dev.polyloader.runtime.diagnostics.PolyLaunchException;
 import dev.polyloader.runtime.discovery.DiscoveredModFile;
 import dev.polyloader.runtime.discovery.ForeignModResolver;
 import dev.polyloader.runtime.discovery.ModFileKind;
@@ -235,7 +235,8 @@ public final class PolyRuntime {
                 plan.abortingProblems().stream().map(TransformProblem::toString).toList());
         Optional<TransformCache> cache = configuration
                 .transformCacheDirectory()
-                .map(directory -> new DirectoryTransformCache(directory, warning -> LOGGER.warn("[PolyLoader] {}", warning)));
+                .map(directory ->
+                        new DirectoryTransformCache(directory, warning -> LOGGER.warn("[PolyLoader] {}", warning)));
         ClassTransformExecutor executor = new ClassTransformExecutor(
                 plan,
                 configuration.transformDumpDirectory(),

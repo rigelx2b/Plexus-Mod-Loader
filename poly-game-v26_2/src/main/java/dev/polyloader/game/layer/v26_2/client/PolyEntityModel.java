@@ -40,7 +40,8 @@ final class PolyEntityModel extends EntityModel<PolyMobRenderState> {
 
     private final List<String> onDemandNames;
 
-    private PolyEntityModel(ModelPart root, Map<ModelPart, PartAnimation> animations, EntityModelDefinition definition) {
+    private PolyEntityModel(
+            ModelPart root, Map<ModelPart, PartAnimation> animations, EntityModelDefinition definition) {
         super(root);
         this.animations = animations;
         List<net.minecraft.client.animation.KeyframeAnimation> always = new ArrayList<>();

@@ -264,7 +264,8 @@ public final class ClientHooks {
                         ParticleResources.class.getClassLoader(),
                         new Class<?>[] {registration},
                         (proxy, method, arguments) -> switch (method.getName()) {
-                            case "create" -> new PolyParticle.Provider((SpriteSet) arguments[0], entry.getValue(), name);
+                            case "create" ->
+                                new PolyParticle.Provider((SpriteSet) arguments[0], entry.getValue(), name);
                             case "hashCode" -> System.identityHashCode(proxy);
                             case "equals" -> proxy == arguments[0];
                             case "toString" -> "PolyParticleRegistration[" + name + "]";

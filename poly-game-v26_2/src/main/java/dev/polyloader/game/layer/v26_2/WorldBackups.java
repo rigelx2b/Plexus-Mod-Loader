@@ -41,7 +41,8 @@ final class WorldBackups {
             for (ModResourcePack pack : context.resourcePacks()) {
                 current.put(pack.modId(), pack.version());
             }
-            Path record = server.getWorldPath(LevelResource.ROOT).resolve("poly").resolve("mods.properties");
+            Path record =
+                    server.getWorldPath(LevelResource.ROOT).resolve("poly").resolve("mods.properties");
             try {
                 Map<String, String> previous = read(record);
                 List<String> changes = changes(previous, current);

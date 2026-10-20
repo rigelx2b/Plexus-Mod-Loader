@@ -128,7 +128,8 @@ final class WorldgenModifier {
                                 true));
                 indexField.set(generator, index);
             } catch (IllegalAccessException e) {
-                throw new IllegalStateException("POLY-WORLDGEN-003 cannot refresh a chunk generator's feature index", e);
+                throw new IllegalStateException(
+                        "POLY-WORLDGEN-003 cannot refresh a chunk generator's feature index", e);
             }
         }
     }
