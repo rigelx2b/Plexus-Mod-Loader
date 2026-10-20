@@ -40,7 +40,7 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serve
         "[PolyLoader] System poly:game_brand: com.example.poly.brand.ExampleBrandProvider from custom_system_mod",
         "[PolyLoader] Startup report:",
         "[PolyLoader] Transformation plan: 31 rule(s) accepted, 0 rejected (1 from mods)",
-        "[PolyLoader] Native declarations: 6 block(s), 9 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 51 game test(s)",
+        "[PolyLoader] Native declarations: 6 block(s), 9 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 52 game test(s)",
         "[PolyLoader] Game layer $gameLayer started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[PolyLoader] Phase GAME_LAUNCH: net.minecraft.server.Main",
@@ -111,8 +111,12 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("cli
         "[native_showcase] Dynamic texture uploaded: native_showcase:dynamic/noise",
         "[native_showcase] Field of view event received",
         "[PolyLoader] Drew block entity renderer of native_showcase:grinder",
-        "[PolyLoader] World painter native_showcase:compass drew 3 shape(s) and 1 quad batch(es)",
+        "[PolyLoader] World painter native_showcase:compass drew 3 shape(s) and 2 quad batch(es)",
         "[PolyLoader] Built mod shader pipeline native_showcase:glow (native_showcase:core/glow)",
+        "[PolyLoader] Built mod shader pipeline native_showcase:pulse (native_showcase:core/pulse) with 1 texture(s) and 2 uniform(s)",
+        "[PolyLoader] Uploaded ModUniforms of mod shader pipeline native_showcase:pulse",
+        "[PolyLoader] Bound ModUniforms of mod shader pipeline native_showcase:pulse (2 field(s), 32 bytes)",
+        "[native_showcase] Grinder draws lamp state native_showcase:lamp[color=blue, lit=true]",
         "[PolyLoader] Drew mod mob model native_showcase:wisp",
         "[PolyLoader] Played mod mob animation wave of native_showcase:wisp",
         "[PolyLoader] Created mod particle native_showcase:sparkle",
@@ -174,13 +178,13 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
     gameArgumentOverrides.set(listOf("--universe", "universe", "--tests", "native_showcase:*"))
     expectedOutput.set(
         listOf(
-            "[PolyLoader] Native declarations: 6 block(s), 9 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 51 game test(s)",
+            "[PolyLoader] Native declarations: 6 block(s), 9 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 52 game test(s)",
             "[PolyLoader] Registered 6 block(s) and 9 item(s) from mods",
             "[PolyLoader] Transformed net/minecraft/commands/Commands with [poly:commands]",
             "[PolyLoader] Added 1 feature(s) to",
             "[PolyLoader] Added 1 natural spawn(s) to",
             "[native_showcase] Loaded 2 showcase message(s)",
-            "All 51 required tests passed",
+            "All 52 required tests passed",
         ),
     )
 }

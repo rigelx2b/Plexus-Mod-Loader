@@ -1,5 +1,6 @@
 package dev.polyloader.api.client;
 
+import dev.polyloader.api.content.block.state.BlockStateView;
 import dev.polyloader.api.resource.ResourceId;
 import dev.polyloader.api.stability.ApiStability;
 import dev.polyloader.api.stability.StabilityLevel;
@@ -36,7 +37,25 @@ public interface BlockEntityCanvas {
      *
      * @throws IllegalArgumentException if {@code block} is not a block
      */
-    void block(ResourceId block, double x, double y, double z, float scale, float yawDegrees);
+    default void block(ResourceId block, double x, double y, double z, float scale, float yawDegrees) {
+        block(defaultState(block), x, y, z, scale, yawDegrees);
+    }
+
+    /**
+     * Draws the block model of {@code state}, for example a lamp that is lit, placed like {@link
+     * #block(ResourceId, double, double, double, float, float)}. Get a state from {@link
+     * #defaultState} or {@link dev.polyloader.api.world.WorldView#stateAt}, and change it with {@link
+     * BlockStateView#with}.
+     */
+    void block(BlockStateView state, double x, double y, double z, float scale, float yawDegrees);
+
+    /**
+     * The default state of {@code block}, to change with {@link BlockStateView#with} and draw with
+     * {@link #block(BlockStateView, double, double, double, float, float)}.
+     *
+     * @throws IllegalArgumentException if {@code block} is not a block
+     */
+    BlockStateView defaultState(ResourceId block);
 
     /**
      * Quads drawn with a mod shader pipeline, four vertices per quad, in the same coordinates as the

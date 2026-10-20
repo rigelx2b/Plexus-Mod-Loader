@@ -85,6 +85,18 @@ public final class BlockStates {
         return new StateView(state);
     }
 
+    /**
+     * The game state behind a view from {@link #view}.
+     *
+     * @throws IllegalArgumentException for a view PolyLoader did not create
+     */
+    public static BlockState gameState(BlockStateView view) {
+        if (view instanceof StateView(BlockState state)) {
+            return state;
+        }
+        throw new IllegalArgumentException("not a block state from PolyLoader: " + view);
+    }
+
     static Direction toGame(dev.polyloader.api.world.Direction direction) {
         return Direction.valueOf(direction.name());
     }
@@ -133,6 +145,11 @@ public final class BlockStates {
                 throw new IllegalArgumentException(block() + " has no property " + property.name());
             }
             return (T) fromGameValue(game, state.getValue(game));
+        }
+
+        @Override
+        public <T> BlockStateView with(BlockProperty<T> property, T value) {
+            return new StateView(BlockStates.with(state, property, value));
         }
 
         @Override

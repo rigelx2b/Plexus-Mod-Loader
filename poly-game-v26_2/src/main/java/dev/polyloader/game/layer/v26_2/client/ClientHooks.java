@@ -1,5 +1,7 @@
 package dev.polyloader.game.layer.v26_2.client;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.systems.RenderPass;
 import dev.polyloader.api.client.CameraPerspective;
 import dev.polyloader.api.client.ClientEvents;
 import dev.polyloader.api.client.ClientView;
@@ -301,11 +303,12 @@ public final class ClientHooks {
     }
 
     /**
-     * Head of {@code LevelRenderer.submitFeatures}: mods' world painters draw this frame's shapes while
-     * the game's gizmo collection for the frame is open.
+     * Head of {@code LevelRenderer.submitFeatures}: uploads this frame's mod shader uniforms, then mods'
+     * world painters draw this frame's shapes while the game's gizmo collection for the frame is open.
      */
     public static void onSubmitWorldFeatures(
             LevelRenderer renderer, LevelRenderState state, SubmitNodeCollector collector, boolean renderOutline) {
+        ModShaderPipelines.uploadUniforms();
         LayerState.context().ifPresent(context -> {
             List<NativeDeclarations.WorldPainterDeclaration> painters =
                     context.declarations().worldPainters();
@@ -313,6 +316,14 @@ public final class ClientHooks {
                 WorldPainting.paint(painters, state, collector);
             }
         });
+    }
+
+    /**
+     * Before the return of {@code RenderPass.setPipeline(RenderPipeline)}: binds a mod pipeline's
+     * {@code ModUniforms} buffer. Runs for every pipeline switch in the game.
+     */
+    public static void onSetPipeline(RenderPass pass, RenderPipeline pipeline) {
+        ModShaderPipelines.bindUniforms(pass, pipeline);
     }
 
     /** Before the return of {@code Camera.calculateFov(float)}: mods may change the field of view. */

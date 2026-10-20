@@ -7,6 +7,15 @@ import dev.polyloader.api.stability.StabilityLevel;
 @ApiStability(StabilityLevel.PREVIEW)
 public interface VertexSink {
 
-    /** Adds a vertex with a colour {@code 0xAARRGGBB}; the shader receives it as {@code Position} and {@code Color}. */
-    VertexSink vertex(double x, double y, double z, int argb);
+    /**
+     * Adds a vertex with a texture coordinate and a colour {@code 0xAARRGGBB}; the shader receives
+     * them as {@code Position}, {@code UV0} and {@code Color}. The coordinate is used only by pipelines
+     * with textures; {@code (0, 0)} is the texture's top left corner and {@code (1, 1)} its bottom right.
+     */
+    VertexSink vertex(double x, double y, double z, float u, float v, int argb);
+
+    /** Adds a vertex with a colour {@code 0xAARRGGBB} and texture coordinate {@code (0, 0)}. */
+    default VertexSink vertex(double x, double y, double z, int argb) {
+        return vertex(x, y, z, 0, 0, argb);
+    }
 }

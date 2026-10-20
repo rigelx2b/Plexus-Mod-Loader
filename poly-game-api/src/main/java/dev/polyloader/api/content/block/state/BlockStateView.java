@@ -26,4 +26,12 @@ public interface BlockStateView {
     default <T> Optional<T> find(BlockProperty<T> property) {
         return has(property) ? Optional.of(get(property)) : Optional.empty();
     }
+
+    /**
+     * This state with one property changed; this snapshot stays as it is. It does not change the
+     * world: use {@link dev.polyloader.api.world.WorldView#setProperty} for that.
+     *
+     * @throws IllegalArgumentException when the block has no such property or the value is not allowed
+     */
+    <T> BlockStateView with(BlockProperty<T> property, T value);
 }

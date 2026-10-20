@@ -1,5 +1,12 @@
 # Changelog
 
+## 미발행 — 셰이더 텍스처·모드 유니폼, 상태별 블록 모델 (2026-10-21)
+
+- 모드 셰이더 파이프라인에 텍스처(`ShaderPipelineDefinition.Builder.texture`, `Sampler0`~`3`)와 텍스처 좌표(`VertexSink.vertex(x, y, z, u, v, argb)`)
+- 모드 유니폼(`Builder.uniform`, `ShaderUniform`): std140 블록 `ModUniforms`, 매 프레임 렌더 스레드에서 값을 올림, 잘못된 값은 `POLY-CLIENT-007`. 새 변환 규칙 `poly:client_shader_uniforms`(`RenderPass.setPipeline`)
+- 블록 엔티티 그리기의 상태별 블록 모델(`BlockEntityCanvas.block(BlockStateView, …)`, `defaultState`), 상태 사본 `BlockStateView.with`
+- 고친 문제: 깨끗한 체크아웃(`build/` 없음)에서 버전 모듈 컴파일이 실행 사양 파일을 찾지 못해 실패하던 문제
+
 ## 미발행 — 이름 변경: PolyLoader (2026-10-21)
 
 - 프로젝트 이름을 Void Mod Loader(VML)에서 PolyLoader로 바꿈. 패키지 `dev.polyloader`, 모듈 `poly-*`, 메타데이터 `poly.mod.json`, 오류 코드 `POLY-*`(번호와 의미는 그대로), 모드 ID `poly`, 보고서 폴더 `.poly/`. 전체 대응표는 [ADR-0012](docs/adr/0012-rename-to-polyloader.md)

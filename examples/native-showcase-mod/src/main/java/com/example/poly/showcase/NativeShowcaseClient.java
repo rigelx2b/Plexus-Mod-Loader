@@ -8,11 +8,14 @@ import dev.polyloader.api.client.KeyBinding;
 import dev.polyloader.api.client.KeyCodes;
 import dev.polyloader.api.client.ShaderPipeline;
 import dev.polyloader.api.client.ShaderPipelineDefinition;
+import dev.polyloader.api.client.ShaderUniform;
+import dev.polyloader.api.content.block.state.BlockStateView;
 import dev.polyloader.api.lifecycle.ClientModInitializer;
 import dev.polyloader.api.lifecycle.ModContext;
 import dev.polyloader.api.resource.ResourceId;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Client side of the showcase: a key binding, a HUD layer, and the greeting handler. */
@@ -28,6 +31,17 @@ public final class NativeShowcaseClient implements ClientModInitializer {
                 ShaderPipelineDefinition.builder(ResourceId.of(NativeShowcaseMod.MOD_ID, "core/glow"))
                         .blend(ShaderPipelineDefinition.Blend.ADDITIVE)
                         .build());
+        // A textured pipeline with the mod's own uniforms: core/pulse.fsh reads Sampler0 and
+        // ModUniforms { float Strength; vec4 Tint; }. The values are asked for once per frame.
+        AtomicLong frames = new AtomicLong();
+        ShaderPipeline pulse = client.shaderPipeline(
+                "pulse",
+                ShaderPipelineDefinition.builder(ResourceId.of(NativeShowcaseMod.MOD_ID, "core/pulse"))
+                        .texture(ResourceId.of(NativeShowcaseMod.MOD_ID, "textures/item/spark.png"))
+                        .uniform("Strength", ShaderUniform.Type.FLOAT, () ->
+                                new float[] {0.75f + 0.25f * (float) Math.sin(frames.incrementAndGet() / 20.0)})
+                        .uniform("Tint", ShaderUniform.Type.VEC4, () -> new float[] {1.0f, 0.85f, 0.4f, 1.0f})
+                        .build());
         // A small compass under the camera: a red line and label to the north, a box, a glowing quad.
         client.worldPainter("compass", canvas -> {
             double x = canvas.cameraX();
@@ -42,10 +56,26 @@ public final class NativeShowcaseClient implements ClientModInitializer {
                             .vertex(x - 0.6, y - 0.05, z + 0.6, 0x80FFD54F)
                             .vertex(x + 0.6, y - 0.05, z + 0.6, 0x80FFD54F)
                             .vertex(x + 0.6, y - 0.05, z - 0.6, 0x80FFD54F));
+            // The spark texture, tinted and pulsing through the pipeline's uniforms.
+            canvas.quads(
+                    pulse,
+                    quads -> quads.vertex(x - 0.3, y + 0.05, z - 1.3, 0, 0, 0xFFFFFFFF)
+                            .vertex(x - 0.3, y + 0.05, z - 0.7, 0, 1, 0xFFFFFFFF)
+                            .vertex(x + 0.3, y + 0.05, z - 0.7, 1, 1, 0xFFFFFFFF)
+                            .vertex(x + 0.3, y + 0.05, z - 1.3, 1, 0, 0xFFFFFFFF));
         });
         // The grinder shows what it grinds and how far along it is, under a spinning glow block.
+        AtomicBoolean lampStateReported = new AtomicBoolean();
         client.blockEntityRenderer(AdvancedContent.GRINDER, (entity, canvas) -> {
             canvas.block(NativeShowcaseMod.GLOW_BLOCK, 0.5, 2.2, 0.5, 0.35f, canvas.animationTime() * 3 % 360);
+            // A lamp model in a state other than its default: lit and blue.
+            BlockStateView lamp = canvas.defaultState(AdvancedContent.LAMP)
+                    .with(AdvancedContent.LIT, true)
+                    .with(AdvancedContent.COLOR, "blue");
+            canvas.block(lamp, 0.5, 2.7, 0.5, 0.25f, 0);
+            if (lampStateReported.compareAndSet(false, true)) {
+                NativeShowcaseMod.LOGGER.info("[{}] Grinder draws lamp state {}", NativeShowcaseMod.MOD_ID, lamp);
+            }
             canvas.quads(
                     glow,
                     quads -> quads.vertex(0, 1.01, 0, 0x60FFD54F)

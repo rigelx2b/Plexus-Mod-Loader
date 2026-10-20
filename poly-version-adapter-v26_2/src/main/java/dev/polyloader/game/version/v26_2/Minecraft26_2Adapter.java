@@ -349,6 +349,14 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "(Lnet/minecraft/client/renderer/state/level/LevelRenderState;"
                                 + "Lnet/minecraft/client/renderer/SubmitNodeCollector;Z)V",
                         new InvokeHookAtHead(CLIENT_HOOKS, "onSubmitWorldFeatures", HeadHookResult.CONTINUE)),
+                // setPipeline never writes its parameter slot (javap), as InvokeHookBeforeReturn requires.
+                rule(
+                        "poly:client_shader_uniforms",
+                        CLIENT_ONLY,
+                        "com/mojang/blaze3d/systems/RenderPass",
+                        "setPipeline",
+                        "(Lcom/mojang/blaze3d/pipeline/RenderPipeline;)V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onSetPipeline")),
                 rule(
                         "poly:client_fov",
                         CLIENT_ONLY,

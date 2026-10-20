@@ -5,8 +5,10 @@ import com.mojang.math.Axis;
 import dev.polyloader.api.client.BlockEntityCanvas;
 import dev.polyloader.api.client.ShaderPipeline;
 import dev.polyloader.api.client.VertexSink;
+import dev.polyloader.api.content.block.state.BlockStateView;
 import dev.polyloader.api.resource.ResourceId;
 import dev.polyloader.game.layer.v26_2.Views;
+import dev.polyloader.game.layer.v26_2.content.BlockStates;
 import dev.polyloader.game.layer.v26_2.content.ModBlockEntity;
 import dev.polyloader.game.version.layer.NativeDeclarations.BlockEntityRendererDeclaration;
 import java.util.ArrayList;
@@ -120,10 +122,15 @@ final class PolyBlockEntityRenderer implements BlockEntityRenderer<BlockEntity, 
                 }
 
                 @Override
-                public void block(ResourceId block, double x, double y, double z, float scale, float yawDegrees) {
+                public void block(BlockStateView block, double x, double y, double z, float scale, float yawDegrees) {
                     BlockModelRenderState blockState = new BlockModelRenderState();
-                    blocks.update(blockState, Views.block(block).defaultBlockState(), BLOCK_DISPLAY);
+                    blocks.update(blockState, BlockStates.gameState(block), BLOCK_DISPLAY);
                     state.draws.add(new BlockDraw(blockState, x, y, z, scale, yawDegrees));
+                }
+
+                @Override
+                public BlockStateView defaultState(ResourceId block) {
+                    return BlockStates.view(Views.block(block).defaultBlockState());
                 }
 
                 @Override

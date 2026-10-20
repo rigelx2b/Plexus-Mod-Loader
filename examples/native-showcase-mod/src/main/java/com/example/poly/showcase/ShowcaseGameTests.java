@@ -1,6 +1,7 @@
 package com.example.poly.showcase;
 
 import dev.polyloader.api.content.block.state.BlockProperty;
+import dev.polyloader.api.content.block.state.BlockStateView;
 import dev.polyloader.api.devtools.gametest.GameTestRegistrar;
 import dev.polyloader.api.devtools.gametest.TestArea;
 import dev.polyloader.api.entity.EntityView;
@@ -298,6 +299,24 @@ final class ShowcaseGameTests {
                 rejected = true;
             }
             test.assertTrue(rejected, "unknown colours are rejected");
+            test.succeed();
+        });
+        tests.register("block_state_snapshot_with", test -> {
+            test.setBlock(ABOVE_ORIGIN, AdvancedContent.LAMP);
+            BlockPos at = test.absolute(ABOVE_ORIGIN);
+            BlockStateView unlit = test.world().stateAt(at);
+            BlockStateView litBlue = unlit.with(AdvancedContent.LIT, true).with(AdvancedContent.COLOR, "blue");
+            test.assertTrue(litBlue.get(AdvancedContent.LIT), "the changed snapshot is lit");
+            test.assertTrue(litBlue.get(AdvancedContent.COLOR).equals("blue"), "the changed snapshot is blue");
+            test.assertTrue(!unlit.get(AdvancedContent.LIT), "the original snapshot is still unlit");
+            test.assertTrue(!test.world().stateAt(at).get(AdvancedContent.LIT), "the world did not change");
+            boolean rejected = false;
+            try {
+                unlit.with(AdvancedContent.COLOR, "purple");
+            } catch (IllegalArgumentException expected) {
+                rejected = true;
+            }
+            test.assertTrue(rejected, "values the block does not allow are rejected");
             test.succeed();
         });
         tests.register("choice_property_reads_game_blocks", test -> {
