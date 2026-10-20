@@ -1,6 +1,6 @@
 // Generates the API reference pages of the docs site from the public API's Javadoc:
 //   ./gradlew apiReference   ->   site/docs/api-reference/<package>.md
-// A build tool only; not published and not part of VML.
+// A build tool only; not published and not part of PolyLoader.
 plugins {
     java
 }
@@ -15,7 +15,7 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 // The modules mods compile against.
-val apiModules = listOf("vml-runtime-api", "vml-system-api", "vml-event-api", "vml-game-api", "vml-lifecycle-api")
+val apiModules = listOf("poly-runtime-api", "poly-system-api", "poly-event-api", "poly-game-api", "poly-lifecycle-api")
 
 tasks.register<JavaExec>("apiReference") {
     group = "documentation"
@@ -25,7 +25,7 @@ tasks.register<JavaExec>("apiReference") {
     inputs.files(sources)
     outputs.dir(output)
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass = "dev.voidmodloader.tools.apireference.ApiReferenceMain"
+    mainClass = "dev.polyloader.tools.apireference.ApiReferenceMain"
     args(listOf(output.asFile.path) + sources.map { it.asFile.path })
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }

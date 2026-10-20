@@ -1,6 +1,6 @@
 # native-showcase-mod
 
-VML Native API의 모든 영역을 한 모드에서 사용하는 예제입니다. 실제 26.2에서 동작을 검증하는 기준 모드이기도 합니다.
+PolyLoader Native API의 모든 영역을 한 모드에서 사용하는 예제입니다. 실제 26.2에서 동작을 검증하는 기준 모드이기도 합니다.
 
 | 영역 | 내용 |
 |---|---|
@@ -14,7 +14,7 @@ VML Native API의 모든 영역을 한 모드에서 사용하는 예제입니다
 | 게임 테스트 | 9개(`ShowcaseGameTests`) |
 
 ```powershell
-.\gradlew.bat :vml-bootstrap:nativeApiGameTests      # 게임 테스트 9개 (헤드리스)
-.\gradlew.bat :vml-bootstrap:clientWorldReloadTest   # 클라이언트: 키 바인딩·HUD·네트워크 왕복 (창이 열림)
-.\gradlew.bat :vml-bootstrap:runClient               # 직접 플레이
+.\gradlew.bat :poly-bootstrap:nativeApiGameTests      # 게임 테스트 9개 (헤드리스)
+.\gradlew.bat :poly-bootstrap:clientWorldReloadTest   # 클라이언트: 키 바인딩·HUD·네트워크 왕복 (창이 열림)
+.\gradlew.bat :poly-bootstrap:runClient               # 직접 플레이
 ```

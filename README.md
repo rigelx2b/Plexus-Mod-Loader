@@ -1,4 +1,4 @@
-# Void Mod Loader (VML)
+# PolyLoader
 
 Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
 
@@ -11,14 +11,14 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 항목 | 상태 |
 |---|---|
 | 대상 게임 | Minecraft 26.2 (Java 25) — [ADR-0001](docs/adr/0001-target-minecraft-26-2.md). 버전 목록 하나로 여러 버전을 지원하는 구조([ADR-0011](docs/adr/0011-multiple-minecraft-versions.md)) |
-| 클라이언트 실행 | ✅ VML을 거쳐 타이틀 화면까지 실행, 창 제목 `Minecraft* 26.2`(모드 적용 표시) |
-| 전용 서버 | ✅ VML을 거쳐 부팅, EULA 확인 단계까지 자동 검증(`serverBootSmokeTest`) |
+| 클라이언트 실행 | ✅ PolyLoader를 거쳐 타이틀 화면까지 실행, 창 제목 `Minecraft* 26.2`(모드 적용 표시) |
+| 전용 서버 | ✅ PolyLoader를 거쳐 부팅, EULA 확인 단계까지 자동 검증(`serverBootSmokeTest`) |
 | 월드 저장·재불러오기 | ✅ 게임 테스트 서버에서 생성·저장(`worldCreateSaveTest`), 클라이언트에서 다시 열기(`clientWorldReloadTest`) |
 | 종료 생명주기 | ✅ `ModContext.onShutdown` 작업을 등록 역순으로 실행 |
-| VML Native 모드 | ✅ `void.mod.json` 검증, 의존성 해석, common/client/server 엔트리포인트 |
+| PolyLoader Native 모드 | ✅ `poly.mod.json` 검증, 의존성 해석, common/client/server 엔트리포인트 |
 | 클래스 변환 | ✅ 사전 계획·descriptor/바이트코드 사전조건 검증·충돌 거부·전후 해시 보고, 모드 선언 변환(`transforms`), 무효화·손상 감지가 되는 변환 캐시 ([ADR-0007](docs/adr/0007-transform-cache-and-mod-transforms.md)) |
-| 시스템 교체 | ✅ `vml:game_brand`를 모드가 교체하고, 충돌을 시작 전에 진단합니다 ([ADR-0006](docs/adr/0006-system-replacement.md)) |
-| 진단 보고서 | ✅ `.vml/startup-report.json`(모드, 차단 파일, 활성 시스템, 변환 계획), `.vml/transformation-report.json`(실제 변환, 전후 해시, 캐시 여부) |
+| 시스템 교체 | ✅ `poly:game_brand`를 모드가 교체하고, 충돌을 시작 전에 진단합니다 ([ADR-0006](docs/adr/0006-system-replacement.md)) |
+| 진단 보고서 | ✅ `.poly/startup-report.json`(모드, 차단 파일, 활성 시스템, 변환 계획), `.poly/transformation-report.json`(실제 변환, 전후 해시, 캐시 여부) |
 | 이벤트 API | ✅ 서버 생명주기(STARTED/TICK/STOPPING), 플레이어 접속·퇴장, 블록 파괴, 클라이언트 틱 |
 | Native 콘텐츠 API | ✅ 블록·아이템·음식·창작 탭 등록, 모드 jar의 `assets/`·`data/`를 리소스·데이터 팩으로 자동 추가(레시피·전리품·태그·모델·번역) ([NATIVE_API.md](docs/NATIVE_API.md)) |
 | 월드·명령어·네트워크·클라이언트 API | ✅ 월드·플레이어 뷰, Brigadier 기반 명령어, 페이로드 채널, 키 바인딩, HUD 레이어 ([ADR-0010](docs/adr/0010-native-api-game-layer.md)) |
@@ -32,11 +32,11 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 클라이언트 그리기 | ✅ 몹 상자 모델, 블록 엔티티 그리기(블록 모델 포함), 월드에 선·상자·글자 그리기, 모드 코어 셰이더 파이프라인, 파티클, 시야각·시점, 후처리 셰이더, 동적 텍스처 |
 | 리소스·동기화·운영 | ✅ 리로드 리스너, 엔티티 데이터, 저장소 버전·동기화, 권한, 접속 이벤트, 접속 준비 단계 교환, 모드 변경 시 월드 백업 |
 | 게임 내 테스트 | ✅ 모드가 등록한 테스트를 Mojang 게임 테스트 서버에서 실행(`gameTests`, `nativeApiGameTests` 51개 통과) |
-| 모드 개발 SDK | ✅ `dev.voidmodloader.mod` Gradle 플러그인 + [`templates/vml-mod-template`](templates/vml-mod-template) |
+| 모드 개발 SDK | ✅ `dev.polyloader.mod` Gradle 플러그인 + [`templates/poly-mod-template`](templates/poly-mod-template) |
 | Fabric 모드 | 🧪 엔트리포인트만 쓰는 모드는 `Experimental`로 실행. Mixin·Fabric API 등은 기능별 진단 후 차단 ([ADR-0009](docs/adr/0009-loader-bridges.md)) |
 | 혼합 실행 행렬 | ✅ Native·Fabric·NeoForge 조합 5종과 변환 충돌 회귀를 `compatibilityMatrix`로 자동 검증 ([PHASE_06](docs/sprints/PHASE_06.md)) |
 | NeoForge / Forge 모드 | ⛔ `Blocked`. 필요한 FML 기능을 진단 |
-| 성능 | 시작 시간: 바닐라 7.14초 대 VML 7.23초(중앙값). 차이가 잡음 안에 있어 우위를 주장하지 않습니다 ([PERFORMANCE.md](docs/PERFORMANCE.md)) |
+| 성능 | 시작 시간: 바닐라 7.14초 대 PolyLoader 7.23초(중앙값). 차이가 잡음 안에 있어 우위를 주장하지 않습니다 ([PERFORMANCE.md](docs/PERFORMANCE.md)) |
 | 설치·복구 | [INSTALL.md](docs/INSTALL.md), [CHANGELOG.md](CHANGELOG.md) |
 
 Phase별 결과와 알려진 제한은 [`docs/sprints/`](docs/sprints/)에 정리돼 있습니다.
@@ -50,18 +50,18 @@ Phase별 결과와 알려진 제한은 [`docs/sprints/`](docs/sprints/)에 정�
 - 인터넷 연결: 첫 실행 때 Mojang에서 게임을 받습니다.
 
 ```powershell
-git clone <this repository> void-mod-loader
-cd void-mod-loader
+git clone <this repository> polyloader
+cd polyloader
 .\gradlew.bat check                              # 컴파일 + 포맷 검사 + 테스트
-.\gradlew.bat :vml-bootstrap:serverBootSmokeTest # 전용 서버를 VML로 부팅 (EULA 미동의 상태에서 검증)
-.\gradlew.bat :vml-bootstrap:runClient           # 클라이언트 실행 (run/client)
+.\gradlew.bat :poly-bootstrap:serverBootSmokeTest # 전용 서버를 PolyLoader로 부팅 (EULA 미동의 상태에서 검증)
+.\gradlew.bat :poly-bootstrap:runClient           # 클라이언트 실행 (run/client)
 ```
 
 Linux/macOS에서는 `./gradlew`를 사용합니다.
 
-- Minecraft 파일은 VML이 재배포하지 않습니다. 빌드 시 Mojang 서버에서 받아 해시를 검증하고 `~/.gradle/caches/vml-minecraft`에 캐시합니다.
-- 개발 실행은 오프라인 계정(`VmlDev`)을 사용합니다. 싱글플레이는 가능하지만 온라인 서버·Realms는 인증 오류가 납니다.
-- `runServer`는 Minecraft EULA 동의가 필요합니다. VML은 사용자를 대신해 동의하지 않습니다. 내용을 읽은 뒤 `run/server/eula.txt`에 `eula=true`를 직접 적으세요.
+- Minecraft 파일은 PolyLoader가 재배포하지 않습니다. 빌드 시 Mojang 서버에서 받아 해시를 검증하고 `~/.gradle/caches/poly-minecraft`에 캐시합니다.
+- 개발 실행은 오프라인 계정(`PolyDev`)을 사용합니다. 싱글플레이는 가능하지만 온라인 서버·Realms는 인증 오류가 납니다.
+- `runServer`는 Minecraft EULA 동의가 필요합니다. PolyLoader는 사용자를 대신해 동의하지 않습니다. 내용을 읽은 뒤 `run/server/eula.txt`에 `eula=true`를 직접 적으세요.
 
 IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_IN_INTELLIJ.md)를 보세요.
 
@@ -69,29 +69,29 @@ IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_
 
 | 경로 | 역할 |
 |---|---|
-| `vml-runtime-api` | 공개 API 기반: 안정성 등급 표시, `GameSide` |
-| `vml-lifecycle-api` | 공개 API: 모드 엔트리포인트와 `ModContext` |
-| `vml-event-api` | 공개 API: 이벤트 키·등록, 서버 생명주기 이벤트 |
-| `vml-system-api` | 공개 API: 교체 가능한 시스템의 계약(`SystemProvider`, `GameBrandSystem`) |
-| `vml-system-registry` | 시스템 정의, 교체 충돌 해결, 제공자 생성·검증 |
-| `vml-mod-metadata` | `void.mod.json` 파서·검증기, SemVer 범위 |
-| `vml-transform-api` | 변환 규칙 선언(대상·동작·실패 정책·오류 코드) |
-| `vml-transform-engine` | ASM 기반 변환 계획기·실행기 |
-| `vml-version-adapter-api` | Minecraft 버전 어댑터 계약 |
-| `vml-game-api` | 공개 API: 콘텐츠, 월드·엔티티 뷰, 명령어, 네트워크, 클라이언트, 게임 테스트 |
-| `vml-version-adapter-v26_2` | Minecraft 26.2 어댑터(변환 규칙). 지원 버전마다 하나(ADR-0011) |
-| `vml-game-v26_2` | Minecraft 26.2 게임 계층: Native API를 게임 클래스로 구현. 지원 버전마다 하나 |
-| `vml-runtime-impl` | 로딩 파이프라인, 게임 클래스로더, 엔트리포인트 호출 |
-| `vml-bridge-api` | 로더 브리지 SPI, 호환성 상태·발견 항목 |
-| `vml-bridge-fabric` | Fabric 메타데이터 분석, 엔트리포인트 실행 |
-| `vml-bridge-forge` | NeoForge·MinecraftForge 메타데이터 분석(진단 전용) |
-| `vml-bootstrap` | JVM 진입점과 개발 실행 작업 |
-| `examples/minimal-native-mod` | 가장 작은 VML Native 모드 |
-| `examples/custom-system-mod` | `vml:game_brand` 시스템을 교체하는 예제 |
-| `examples/transform-demo-mod` | `void.mod.json`만으로 Minecraft 메서드를 변환하는 예제 |
+| `poly-runtime-api` | 공개 API 기반: 안정성 등급 표시, `GameSide` |
+| `poly-lifecycle-api` | 공개 API: 모드 엔트리포인트와 `ModContext` |
+| `poly-event-api` | 공개 API: 이벤트 키·등록, 서버 생명주기 이벤트 |
+| `poly-system-api` | 공개 API: 교체 가능한 시스템의 계약(`SystemProvider`, `GameBrandSystem`) |
+| `poly-system-registry` | 시스템 정의, 교체 충돌 해결, 제공자 생성·검증 |
+| `poly-mod-metadata` | `poly.mod.json` 파서·검증기, SemVer 범위 |
+| `poly-transform-api` | 변환 규칙 선언(대상·동작·실패 정책·오류 코드) |
+| `poly-transform-engine` | ASM 기반 변환 계획기·실행기 |
+| `poly-version-adapter-api` | Minecraft 버전 어댑터 계약 |
+| `poly-game-api` | 공개 API: 콘텐츠, 월드·엔티티 뷰, 명령어, 네트워크, 클라이언트, 게임 테스트 |
+| `poly-version-adapter-v26_2` | Minecraft 26.2 어댑터(변환 규칙). 지원 버전마다 하나(ADR-0011) |
+| `poly-game-v26_2` | Minecraft 26.2 게임 계층: Native API를 게임 클래스로 구현. 지원 버전마다 하나 |
+| `poly-runtime-impl` | 로딩 파이프라인, 게임 클래스로더, 엔트리포인트 호출 |
+| `poly-bridge-api` | 로더 브리지 SPI, 호환성 상태·발견 항목 |
+| `poly-bridge-fabric` | Fabric 메타데이터 분석, 엔트리포인트 실행 |
+| `poly-bridge-forge` | NeoForge·MinecraftForge 메타데이터 분석(진단 전용) |
+| `poly-bootstrap` | JVM 진입점과 개발 실행 작업 |
+| `examples/minimal-native-mod` | 가장 작은 PolyLoader Native 모드 |
+| `examples/custom-system-mod` | `poly:game_brand` 시스템을 교체하는 예제 |
+| `examples/transform-demo-mod` | `poly.mod.json`만으로 Minecraft 메서드를 변환하는 예제 |
 | `examples/native-showcase-mod` | Native API 전 영역 예제와 게임 내 테스트 51개 |
-| `build-logic` | Gradle 규약 플러그인, Minecraft 개발 환경, 모드 개발 플러그인(`dev.voidmodloader.mod`, `vml-gradle-plugin`으로 발행) |
-| `templates/vml-mod-template` | 새 VML 모드 프로젝트 템플릿 |
+| `build-logic` | Gradle 규약 플러그인, Minecraft 개발 환경, 모드 개발 플러그인(`dev.polyloader.mod`, `poly-gradle-plugin`으로 발행) |
+| `templates/poly-mod-template` | 새 PolyLoader 모드 프로젝트 템플릿 |
 | `docs/` | 설계서, ADR, 아키텍처, 호환성, API 카탈로그 |
 
 모듈 의존 방향과 실행 흐름은 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)에 있습니다.

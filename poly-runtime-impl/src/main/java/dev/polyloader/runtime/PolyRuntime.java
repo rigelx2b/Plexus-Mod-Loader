@@ -1,0 +1,513 @@
+package dev.polyloader.runtime;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.polyloader.compat.bridge.BridgeAssessment;
+import dev.polyloader.compat.bridge.BridgedEntrypoint;
+import dev.polyloader.compat.bridge.CompatibilityFinding;
+import dev.polyloader.game.version.GameVersionAdapter;
+import dev.polyloader.game.version.layer.GameLayer;
+import dev.polyloader.game.version.layer.GameLayerContext;
+import dev.polyloader.game.version.layer.ModResourcePack;
+import dev.polyloader.internal.transform.TransformProblem;
+import dev.polyloader.internal.transform.TransformRuleDefinition;
+import dev.polyloader.internal.transform.engine.ClassTransformExecutor;
+import dev.polyloader.internal.transform.engine.ClassTransformPlanner;
+import dev.polyloader.internal.transform.engine.DirectoryTransformCache;
+import dev.polyloader.internal.transform.engine.TransformCache;
+import dev.polyloader.internal.transform.engine.TransformPlan;
+import dev.polyloader.runtime.classloading.GameClassLoader;
+import dev.polyloader.runtime.dependency.DependencyProblem;
+import dev.polyloader.runtime.dependency.ModDependencyResolver;
+import dev.polyloader.runtime.diagnostics.StartupReport;
+import dev.polyloader.runtime.diagnostics.TransformationReport;
+import dev.polyloader.runtime.diagnostics.PolyLaunchException;
+import dev.polyloader.runtime.discovery.DiscoveredModFile;
+import dev.polyloader.runtime.discovery.ForeignModResolver;
+import dev.polyloader.runtime.discovery.ModFileKind;
+import dev.polyloader.runtime.discovery.ModFileScanner;
+import dev.polyloader.runtime.event.EventBus;
+import dev.polyloader.runtime.lifecycle.EntrypointInvoker;
+import dev.polyloader.runtime.lifecycle.RuntimePhase;
+import dev.polyloader.runtime.lifecycle.ShutdownCoordinator;
+import dev.polyloader.runtime.metadata.MetadataProblem;
+import dev.polyloader.runtime.metadata.ModMetadata;
+import dev.polyloader.runtime.metadata.ModMetadataReader;
+import dev.polyloader.runtime.metadata.version.SemanticVersion;
+import dev.polyloader.runtime.nativeapi.NativeRegistrations;
+import dev.polyloader.runtime.system.BuiltInSystems;
+import dev.polyloader.runtime.system.SystemDefinition;
+import dev.polyloader.runtime.system.SystemRegistry;
+import dev.polyloader.runtime.system.SystemReplacementResolver;
+import dev.polyloader.runtime.transform.ModTransformRules;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.ServiceLoader;
+import java.util.jar.JarFile;
+import java.util.zip.ZipEntry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Runs PolyLoader's launch pipeline (design doc §11) and then hands control to Minecraft's {@code main}.
+ * Every phase is logged with the mod IDs and versions involved (§21 item 7). Problems found in a
+ * phase are all reported together, and the game never starts after an error-level problem.
+ */
+public final class PolyRuntime {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("PolyLoader");
+
+    /**
+     * Starts Minecraft through PolyLoader and returns when the game's {@code main} returns. The dedicated
+     * server keeps running on its own threads after that, so callers must not close the returned
+     * game unless they know the game has stopped (for example in tests).
+     */
+    public LaunchedGame launch(LaunchConfiguration configuration, String[] gameArguments) throws Throwable {
+        // BOOTSTRAP
+        SemanticVersion runtimeVersion = runtimeVersion();
+        LOGGER.info(
+                "[PolyLoader] Phase {}: PolyLoader {} on Java {} ({})",
+                RuntimePhase.BOOTSTRAP,
+                runtimeVersion,
+                Runtime.version(),
+                System.getProperty("java.vendor"));
+        String gameVersion = readGameVersion(configuration.gameJar());
+        GameVersionAdapter adapter = selectAdapter(gameVersion);
+        LOGGER.info(
+                "[PolyLoader] Minecraft {} ({}) via adapter {}, launch target {}",
+                gameVersion,
+                configuration.side(),
+                adapter.adapterId(),
+                configuration.target().id());
+
+        // DISCOVERY + compatibility classification
+        List<DiscoveredModFile> files =
+                new ModFileScanner().scan(configuration.modsDirectory(), configuration.devModJars());
+        LOGGER.info(
+                "[PolyLoader] Phase {}: {} mod file(s) in {} and {} dev mod jar(s)",
+                RuntimePhase.DISCOVERY,
+                files.size(),
+                configuration.modsDirectory(),
+                configuration.devModJars().size());
+        List<DiscoveredModFile> nativeFiles = new ArrayList<>();
+        List<StartupReport.BlockedFile> blockedFiles = new ArrayList<>();
+        ForeignModResolver foreignMods = new ForeignModResolver(PolyRuntime.class.getClassLoader());
+        List<ForeignModResolver.ForeignMod> bridgedMods = new ArrayList<>();
+        List<StartupReport.ForeignMod> foreignReport = new ArrayList<>();
+        for (DiscoveredModFile file : files) {
+            if (file.kind() == ModFileKind.POLY_NATIVE) {
+                nativeFiles.add(file);
+                continue;
+            }
+            if (file.kind() == ModFileKind.UNKNOWN) {
+                blockedFiles.add(new StartupReport.BlockedFile(
+                        file.path().getFileName().toString(), file.kind().name(), "NotAMod", "POLY-DISCOVERY-002"));
+                LOGGER.warn(
+                        "[PolyLoader] POLY-DISCOVERY-002 {} has no known mod metadata ({}, fabric.mod.json, "
+                                + "META-INF/neoforge.mods.toml, META-INF/mods.toml); it is NOT loaded.",
+                        file.path().getFileName(),
+                        ModMetadata.FILE_NAME);
+                continue;
+            }
+            Optional<ForeignModResolver.ForeignMod> foreign = foreignMods.assess(file, configuration.side());
+            if (foreign.isEmpty()) {
+                blockedFiles.add(new StartupReport.BlockedFile(
+                        file.path().getFileName().toString(), file.kind().name(), "Blocked", "POLY-COMPAT-001"));
+                LOGGER.warn(
+                        "[PolyLoader] POLY-COMPAT-001 {} is a {} mod and no bridge for it is installed (bridges: {}). "
+                                + "The mod is NOT loaded.",
+                        file.path().getFileName(),
+                        file.kind(),
+                        foreignMods.bridgeNames());
+                continue;
+            }
+            BridgeAssessment assessment = foreign.get().assessment();
+            LOGGER.atLevel(assessment.status().loadable() ? org.slf4j.event.Level.INFO : org.slf4j.event.Level.WARN)
+                    .log(
+                            "[PolyLoader] {} mod {} {} ({}): {}{}",
+                            assessment.loader(),
+                            assessment.modId(),
+                            assessment.version(),
+                            file.path().getFileName(),
+                            assessment.status(),
+                            assessment.status().loadable()
+                                    ? " - loaded through the " + assessment.loader() + " bridge"
+                                    : " - NOT loaded");
+            for (CompatibilityFinding finding : assessment.findings()) {
+                LOGGER.atLevel(finding.blocking() ? org.slf4j.event.Level.WARN : org.slf4j.event.Level.INFO)
+                        .log("[PolyLoader]   {}", finding);
+            }
+            foreignReport.add(new StartupReport.ForeignMod(
+                    assessment.loader(),
+                    assessment.modId(),
+                    assessment.version(),
+                    file.path().getFileName().toString(),
+                    assessment.status().name(),
+                    assessment.findings().stream()
+                            .map(CompatibilityFinding::toString)
+                            .toList()));
+            if (assessment.status().loadable()) {
+                bridgedMods.add(foreign.get());
+            }
+        }
+
+        // METADATA_VALIDATION
+        List<String> metadataErrors = new ArrayList<>();
+        List<ModMetadata> mods = new ArrayList<>();
+        Map<String, Path> modJars = new HashMap<>();
+        ModMetadataReader reader = new ModMetadataReader();
+        for (DiscoveredModFile file : nativeFiles) {
+            ModMetadataReader.Result result =
+                    reader.read(file.nativeMetadataJson().orElseThrow());
+            for (MetadataProblem problem : result.problems()) {
+                String line = file.path().getFileName() + " " + problem;
+                if (problem.isError()) {
+                    metadataErrors.add(line);
+                } else {
+                    LOGGER.warn("[PolyLoader] {}", line);
+                }
+            }
+            result.metadata().ifPresent(metadata -> {
+                mods.add(metadata);
+                modJars.putIfAbsent(metadata.id().value(), file.path());
+            });
+        }
+        failIfAny(RuntimePhase.METADATA_VALIDATION, metadataErrors);
+
+        // DEPENDENCY_RESOLUTION
+        ModDependencyResolver.Result resolution =
+                new ModDependencyResolver().resolve(mods, gameVersion, configuration.side(), runtimeVersion);
+        failIfAny(
+                RuntimePhase.DEPENDENCY_RESOLUTION,
+                resolution.problems().stream().map(DependencyProblem::toString).toList());
+        for (ModMetadata mod : resolution.loadOrder()) {
+            LOGGER.info(
+                    "[PolyLoader] Loaded mod {} {} ({}) from {}",
+                    mod.id(),
+                    mod.version(),
+                    mod.name(),
+                    modJars.get(mod.id().value()).getFileName());
+        }
+
+        // CONFLICT_RESOLUTION (system replacements are decided from metadata, before mod code runs)
+        List<SystemDefinition<?>> systemDefinitions = BuiltInSystems.definitions();
+        SystemReplacementResolver.Result replacements =
+                new SystemReplacementResolver().resolve(resolution.loadOrder(), systemDefinitions);
+        LOGGER.info(
+                "[PolyLoader] Phase {}: {} system(s), {} replacement(s)",
+                RuntimePhase.CONFLICT_RESOLUTION,
+                systemDefinitions.size(),
+                replacements.replacements().size());
+        failIfAny(RuntimePhase.CONFLICT_RESOLUTION, replacements.problems());
+
+        // TRANSFORMATION_PLANNING
+        List<TransformRuleDefinition> rules = new ArrayList<>(adapter.builtInTransformRules());
+        ModTransformRules.Result modRules = ModTransformRules.from(resolution.loadOrder());
+        failIfAny(RuntimePhase.TRANSFORMATION_PLANNING, modRules.problems());
+        rules.addAll(modRules.rules());
+        TransformPlan plan;
+        try (JarFile gameJar = new JarFile(configuration.gameJar().toFile())) {
+            plan = new ClassTransformPlanner()
+                    .plan(rules, gameVersion, configuration.side(), internalName -> readClass(gameJar, internalName));
+        }
+        LOGGER.info(
+                "[PolyLoader] Transformation plan: {} rule(s) accepted, {} rejected ({} from mods)",
+                plan.acceptedRuleCount(),
+                plan.rejected().size(),
+                modRules.rules().size());
+        for (TransformProblem problem : plan.rejected()) {
+            LOGGER.warn("[PolyLoader] Rejected transformation: {}", problem);
+        }
+        failIfAny(
+                RuntimePhase.TRANSFORMATION_PLANNING,
+                plan.abortingProblems().stream().map(TransformProblem::toString).toList());
+        Optional<TransformCache> cache = configuration
+                .transformCacheDirectory()
+                .map(directory -> new DirectoryTransformCache(directory, warning -> LOGGER.warn("[PolyLoader] {}", warning)));
+        ClassTransformExecutor executor = new ClassTransformExecutor(
+                plan,
+                configuration.transformDumpDirectory(),
+                entry -> LOGGER.info(
+                        "[PolyLoader] Transformed {} with {} (sha256 {} -> {}){}",
+                        entry.className(),
+                        entry.appliedRuleIds(),
+                        entry.sha256Before(),
+                        entry.sha256After(),
+                        entry.fromCache() ? " from cache" : ""),
+                cache,
+                ClassTransformExecutor.fingerprint(runtimeVersion.toString()));
+
+        List<Path> gameJars = new ArrayList<>();
+        gameJars.add(configuration.gameJar());
+        Optional<Path> gameLayerJar = adapter.gameLayerClass().map(PolyRuntime::locateGameLayerJar);
+        gameLayerJar.ifPresent(gameJars::add);
+        resolution.loadOrder().forEach(mod -> gameJars.add(modJars.get(mod.id().value())));
+        bridgedMods.forEach(mod -> gameJars.add(mod.jar()));
+        GameClassLoader gameClassLoader = new GameClassLoader(gameJars, PolyRuntime.class.getClassLoader(), executor);
+
+        // SYSTEM_REGISTRATION
+        SystemRegistry systems;
+        try {
+            systems = SystemRegistry.create(systemDefinitions, replacements, configuration.side(), gameClassLoader);
+        } catch (SystemRegistry.SystemSetupException e) {
+            throw new PolyLaunchException(RuntimePhase.SYSTEM_REGISTRATION.name(), e.problems());
+        }
+        for (SystemRegistry.ActiveSystem system : systems.activeSystems()) {
+            LOGGER.info(
+                    "[PolyLoader] System {}: {} from {}{}",
+                    system.systemId(),
+                    system.providerClass(),
+                    system.isDefault() ? "poly (default)" : system.providerModId(),
+                    system.overriddenModIds().isEmpty() ? "" : ", overriding " + system.overriddenModIds());
+        }
+        adapter.bindSystems(systems);
+        EventBus events = new EventBus();
+        adapter.bindEvents(events);
+        Path report = startupReport(
+                        runtimeVersion,
+                        gameVersion,
+                        configuration,
+                        adapter,
+                        resolution.loadOrder(),
+                        modJars,
+                        blockedFiles,
+                        foreignReport,
+                        systems,
+                        plan)
+                .writeTo(configuration.reportDirectory());
+        LOGGER.info("[PolyLoader] Startup report: {}", report.toAbsolutePath());
+
+        // LIFECYCLE_INITIALIZATION
+        LOGGER.info(
+                "[PolyLoader] Phase {}: {} mod(s)",
+                RuntimePhase.LIFECYCLE_INITIALIZATION,
+                resolution.loadOrder().size());
+        Thread.currentThread().setContextClassLoader(gameClassLoader);
+        ShutdownCoordinator shutdown = new ShutdownCoordinator();
+        shutdown.installJvmShutdownHook();
+        // Registered first, so it runs last: the report then covers classes loaded during mod shutdown.
+        shutdown.register(
+                "poly",
+                "write transformation report",
+                () -> new TransformationReport(gameVersion, executor.report())
+                        .writeTo(configuration.reportDirectory()));
+        NativeRegistrations registrations = new NativeRegistrations(configuration.side());
+        new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems, events, registrations)
+                .invokeAll(resolution.loadOrder());
+        invokeBridgedEntrypoints(bridgedMods, gameClassLoader);
+        LOGGER.info("[PolyLoader] Native declarations: {}", registrations.summary());
+        if (adapter.gameLayerClass().isPresent()) {
+            List<ModResourcePack> packs = resolution.loadOrder().stream()
+                    .map(mod -> new ModResourcePack(
+                            mod.id().value(),
+                            mod.name(),
+                            mod.version().toString(),
+                            modJars.get(mod.id().value())))
+                    .toList();
+            startGameLayer(
+                    adapter.gameLayerClass().get(),
+                    gameClassLoader,
+                    new GameLayerContext(configuration.side(), configuration.target(), events, packs, registrations));
+        } else {
+            registrations.close();
+        }
+
+        // GAME_LAUNCH
+        String mainClassName = adapter.mainClass(configuration.target());
+        LOGGER.info("[PolyLoader] Phase {}: {}", RuntimePhase.GAME_LAUNCH, mainClassName);
+        Class<?> mainClass = Class.forName(mainClassName, false, gameClassLoader);
+        MethodHandle main = MethodHandles.publicLookup()
+                .findStatic(mainClass, "main", MethodType.methodType(void.class, String[].class));
+        main.invokeExact(gameArguments);
+        return new LaunchedGame(gameVersion, gameClassLoader, shutdown, systems);
+    }
+
+    private static StartupReport startupReport(
+            SemanticVersion runtimeVersion,
+            String gameVersion,
+            LaunchConfiguration configuration,
+            GameVersionAdapter adapter,
+            List<ModMetadata> loadOrder,
+            Map<String, Path> modJars,
+            List<StartupReport.BlockedFile> blockedFiles,
+            List<StartupReport.ForeignMod> foreignMods,
+            SystemRegistry systems,
+            TransformPlan plan) {
+        return new StartupReport(
+                runtimeVersion.toString(),
+                gameVersion,
+                configuration.target().id(),
+                adapter.adapterId(),
+                loadOrder.stream()
+                        .map(mod -> new StartupReport.Mod(
+                                mod.id().value(),
+                                mod.version().toString(),
+                                mod.name(),
+                                modJars.get(mod.id().value()).getFileName().toString()))
+                        .toList(),
+                blockedFiles,
+                foreignMods,
+                systems.activeSystems().stream()
+                        .map(system -> new StartupReport.ActiveSystem(
+                                system.systemId().value(),
+                                system.providerClass(),
+                                system.providerModId(),
+                                system.overriddenModIds()))
+                        .toList(),
+                plan.rulesByClass().values().stream()
+                        .flatMap(List::stream)
+                        .map(rule -> new StartupReport.Transformation(
+                                rule.ruleId(),
+                                rule.ownerModId(),
+                                rule.target().toString(),
+                                rule.action().describe()))
+                        .toList(),
+                plan.rejected().stream().map(TransformProblem::toString).toList());
+    }
+
+    /** Common entrypoints of every bridged mod first, then the side-specific ones (Fabric's order). */
+    private static void invokeBridgedEntrypoints(
+            List<ForeignModResolver.ForeignMod> bridgedMods, ClassLoader gameClassLoader) {
+        for (String phase : List.of("common", "client", "server")) {
+            for (ForeignModResolver.ForeignMod mod : bridgedMods) {
+                for (BridgedEntrypoint entrypoint : mod.assessment().entrypoints()) {
+                    if (!entrypoint.phase().equals(phase)) {
+                        continue;
+                    }
+                    try {
+                        mod.bridge().invokeEntrypoint(entrypoint, gameClassLoader);
+                    } catch (Exception | LinkageError e) {
+                        throw new PolyLaunchException(
+                                RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                                "POLY-COMPAT-110 " + mod.assessment().loader() + " mod="
+                                        + mod.assessment().modId() + " entrypoint=" + entrypoint.className() + " threw "
+                                        + e,
+                                e);
+                    }
+                }
+            }
+        }
+    }
+
+    /** The jar that holds {@code className}, found on PolyLoader's own class path (ADR-0010). */
+    private static Path locateGameLayerJar(String className) {
+        if (!className.startsWith(GameClassLoader.GAME_LAYER_PREFIX)) {
+            throw new PolyLaunchException(
+                    RuntimePhase.BOOTSTRAP.name(),
+                    List.of("POLY-BOOTSTRAP-004 game layer " + className + " must be in package "
+                            + GameClassLoader.GAME_LAYER_PREFIX + "*"));
+        }
+        String resource = className.replace('.', '/') + ".class";
+        java.net.URL url = PolyRuntime.class.getClassLoader().getResource(resource);
+        if (url == null) {
+            throw new PolyLaunchException(
+                    RuntimePhase.BOOTSTRAP.name(),
+                    List.of("POLY-BOOTSTRAP-004 game layer " + className + " is not on PolyLoader's class path"));
+        }
+        try {
+            if (url.openConnection() instanceof java.net.JarURLConnection connection) {
+                return Path.of(connection.getJarFileURL().toURI());
+            }
+        } catch (IOException | java.net.URISyntaxException e) {
+            throw new PolyLaunchException(
+                    RuntimePhase.BOOTSTRAP.name(), "POLY-BOOTSTRAP-004 cannot locate the game layer jar: " + e, e);
+        }
+        throw new PolyLaunchException(
+                RuntimePhase.BOOTSTRAP.name(),
+                List.of("POLY-BOOTSTRAP-004 game layer " + className + " must be packaged in a jar, found " + url));
+    }
+
+    private static void startGameLayer(String className, ClassLoader gameClassLoader, GameLayerContext context) {
+        try {
+            Class<?> type = Class.forName(className, true, gameClassLoader);
+            GameLayer layer = (GameLayer) type.getConstructor().newInstance();
+            layer.start(context);
+            LOGGER.info("[PolyLoader] Game layer {} started", className);
+        } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
+            throw new PolyLaunchException(
+                    RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                    "POLY-BOOTSTRAP-005 game layer " + className + " failed to start: " + e,
+                    e);
+        }
+    }
+
+    private static void failIfAny(RuntimePhase phase, List<String> problems) {
+        if (!problems.isEmpty()) {
+            throw new PolyLaunchException(phase.name(), problems);
+        }
+    }
+
+    static SemanticVersion runtimeVersion() {
+        Properties properties = new Properties();
+        try (InputStream input = PolyRuntime.class.getResourceAsStream("poly-runtime.properties")) {
+            if (input == null) {
+                throw new IllegalStateException("poly-runtime.properties is missing from the PolyLoader runtime jar");
+            }
+            properties.load(input);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        String version = properties.getProperty("version");
+        return SemanticVersion.parse(version)
+                .orElseThrow(() -> new IllegalStateException("PolyLoader runtime version is not SemVer: " + version));
+    }
+
+    /** Reads the {@code id} from the {@code version.json} Mojang ships at the root of the game jar. */
+    static String readGameVersion(Path gameJar) {
+        try (JarFile jar = new JarFile(gameJar.toFile())) {
+            ZipEntry entry = jar.getEntry("version.json");
+            if (entry == null) {
+                throw new PolyLaunchException(
+                        RuntimePhase.BOOTSTRAP.name(),
+                        List.of("POLY-BOOTSTRAP-001 " + gameJar + " has no version.json; is it a Minecraft game jar?"));
+            }
+            try (InputStream input = jar.getInputStream(entry)) {
+                JsonObject version = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+                return version.get("id").getAsString();
+            }
+        } catch (IOException e) {
+            throw new PolyLaunchException(
+                    RuntimePhase.BOOTSTRAP.name(), "POLY-BOOTSTRAP-001 cannot read game jar " + gameJar, e);
+        }
+    }
+
+    private static GameVersionAdapter selectAdapter(String gameVersion) {
+        List<String> available = new ArrayList<>();
+        for (GameVersionAdapter adapter :
+                ServiceLoader.load(GameVersionAdapter.class, PolyRuntime.class.getClassLoader())) {
+            if (adapter.gameVersions().contains(gameVersion)) {
+                return adapter;
+            }
+            available.addAll(adapter.gameVersions());
+        }
+        throw new PolyLaunchException(
+                RuntimePhase.BOOTSTRAP.name(),
+                List.of("POLY-BOOTSTRAP-002 no version adapter for Minecraft " + gameVersion
+                        + "; this PolyLoader build supports " + available));
+    }
+
+    private static Optional<byte[]> readClass(JarFile jar, String internalName) {
+        ZipEntry entry = jar.getEntry(internalName + ".class");
+        if (entry == null) {
+            return Optional.empty();
+        }
+        try (InputStream input = jar.getInputStream(entry)) {
+            return Optional.of(input.readAllBytes());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read " + internalName + " from the game jar", e);
+        }
+    }
+}

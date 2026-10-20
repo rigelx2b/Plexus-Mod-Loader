@@ -1,0 +1,29 @@
+# poly-runtime-impl
+
+## 이 모듈이 하는 일
+PolyLoader 로딩 파이프라인을 실행합니다. 순서는 부트스트랩 → 검색·분류 → 메타데이터 검증 → 의존성 해석 → 변환 계획 → 게임 클래스로더 → 엔트리포인트 → 게임 `main`입니다.
+
+## 무엇을 소유하는가
+`dev.polyloader.runtime`(`PolyRuntime`, `LaunchConfiguration`, `LaunchedGame`)와 하위 패키지 `.discovery`, `.dependency`, `.classloading`(`GameClassLoader`), `.lifecycle`, `.diagnostics`
+
+## 무엇을 하지 않는가
+JVM 진입점과 시스템 속성 해석(그것은 `poly-bootstrap`), 버전별 지식(그것은 어댑터)은 다루지 않습니다.
+
+## 의존성
+`poly-lifecycle-api`, `poly-version-adapter-api`(api); `poly-mod-metadata`, `poly-transform-engine`, slf4j-api, gson
+
+## 주요 진입점
+`new PolyRuntime().launch(LaunchConfiguration, String[] gameArgs)`
+
+## 빌드·테스트
+```powershell
+.\gradlew.bat :poly-runtime-impl:check
+```
+
+`ModDependencyResolverTest` 7개, `ShutdownCoordinatorTest` 4개, `PolyRuntimeTest` 9개. `PolyRuntimeTest`는 합성 게임 jar와 모드 jar로 전체 파이프라인을 검증합니다.
+
+## 대표 흐름
+`docs/ARCHITECTURE.md`의 "실행 흐름"을 참고하세요. 단계마다 `[PolyLoader] Phase …` 로그를 남깁니다.
+
+## 알려진 제한
+시스템 등록·교체와 런타임 모니터링은 아직 없습니다. 종료 단계는 JVM 종료 훅으로만 연결됩니다. Native가 아닌 모드는 `Blocked`입니다.

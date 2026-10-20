@@ -1,7 +1,7 @@
 # Single source of truth for dependency versions (design doc §6.4). Supported Minecraft versions
 # live in minecraft-versions.properties (ADR-0011).
 # Libraries that Minecraft also ships (gson, slf4j) are pinned to the exact versions in the
-# Minecraft version manifests so VML and the game share one copy on the classpath (ADR-0005); with
+# Minecraft version manifests so PolyLoader and the game share one copy on the classpath (ADR-0005); with
 # several Minecraft versions, use the oldest version any of them ships.
 
 [versions]

@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="VML serverBootSmokeTest" type="GradleRunConfiguration" factoryName="Gradle">
+  <configuration default="false" name="PolyLoader serverBootSmokeTest" type="GradleRunConfiguration" factoryName="Gradle">
     <ExternalSystemSettings>
       <option name="executionName" />
       <option name="externalProjectPath" value="$PROJECT_DIR$" />
@@ -10,7 +10,7 @@
       </option>
       <option name="taskNames">
         <list>
-          <option value=":vml-bootstrap:serverBootSmokeTest" />
+          <option value=":poly-bootstrap:serverBootSmokeTest" />
         </list>
       </option>
       <option name="vmOptions" />

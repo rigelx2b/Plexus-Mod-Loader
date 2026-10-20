@@ -1,0 +1,67 @@
+package dev.polyloader.devtools.gradle.minecraft;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import org.gradle.api.Plugin;
+import org.gradle.api.Project;
+import org.gradle.api.file.ConfigurableFileCollection;
+import org.gradle.api.file.Directory;
+import org.gradle.api.plugins.JavaPluginExtension;
+import org.gradle.api.provider.Provider;
+import org.gradle.api.tasks.TaskProvider;
+import org.gradle.jvm.toolchain.JavaLanguageVersion;
+
+/**
+ * Compiles a version module ({@code poly-game-v<id>}, ADR-0011) against the Minecraft client jar of
+ * the version in its name and that jar's libraries (ADR-0010). Minecraft 26.x
+ * ships unobfuscated, so the downloaded jar is used as is; it is added as {@code compileOnly} and is
+ * therefore never packaged or published. The client jar is used because it contains the server
+ * classes too.
+ */
+public final class MinecraftCompilePlugin implements Plugin<Project> {
+
+    @Override
+    public void apply(Project project) {
+        project.getPluginManager().apply("java-library");
+        Provider<Directory> cache = project.getLayout()
+                .dir(project.provider(() -> project.getGradle()
+                        .getGradleUserHomeDir()
+                        .toPath()
+                        .resolve("caches")
+                        .resolve("poly-minecraft")
+                        .toFile()));
+        // A version module compiles against, and for the Java of, the version in its name.
+        MinecraftVersions versions = MinecraftVersions.of(project);
+        String gameVersion = versions.ofModule(project);
+        project.getExtensions()
+                .getByType(JavaPluginExtension.class)
+                .getToolchain()
+                .getLanguageVersion()
+                .set(JavaLanguageVersion.of(versions.javaVersion(gameVersion)));
+        TaskProvider<PrepareMinecraftTask> prepare = project.getTasks()
+                .register("prepareMinecraftCompile", PrepareMinecraftTask.class, task -> {
+                    task.setGroup("poly minecraft");
+                    task.setDescription("Downloads and verifies the Minecraft client jar and libraries to compile against.");
+                    task.getGameVersion().set(gameVersion);
+                    task.getSide().set("client");
+                    task.getCacheDirectory().set(cache);
+                    task.getLaunchSpecFile()
+                            .set(project.getLayout()
+                                    .getBuildDirectory()
+                                    .file("poly/minecraft-compile/" + gameVersion + "-client.json"));
+                });
+        ConfigurableFileCollection minecraft = project.files(project.provider(() -> {
+            MinecraftLaunchSpec spec = MinecraftLaunchSpec.read(
+                    prepare.get().getLaunchSpecFile().get().getAsFile().toPath());
+            List<File> files = new ArrayList<>();
+            files.add(new File(spec.gameJar()));
+            spec.libraries().forEach(library -> files.add(new File(library)));
+            return files;
+        }));
+        minecraft.builtBy(prepare);
+        project.getDependencies().add("compileOnly", minecraft);
+        // Unit tests of game-layer code that needs no running game (NBT conversion, for example).
+        project.getDependencies().add("testImplementation", minecraft);
+    }
+}

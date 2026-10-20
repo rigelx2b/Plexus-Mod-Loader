@@ -1,5 +1,9 @@
 # Changelog
 
+## 미발행 — 이름 변경: PolyLoader (2026-10-21)
+
+- 프로젝트 이름을 Void Mod Loader(VML)에서 PolyLoader로 바꿈. 패키지 `dev.polyloader`, 모듈 `poly-*`, 메타데이터 `poly.mod.json`, 오류 코드 `POLY-*`(번호와 의미는 그대로), 모드 ID `poly`, 보고서 폴더 `.poly/`. 전체 대응표는 [ADR-0012](docs/adr/0012-rename-to-polyloader.md)
+
 ## 미발행 — 문서 사이트와 API 레퍼런스 (2026-10-21)
 
 - `site/`를 Docusaurus 3 문서 사이트로 바꿈: 시작하기, Native API, 테스트, 레퍼런스, 기여 섹션, Minecraft 버전별 문서 드롭다운, 오프라인 검색(한국어 포함), 버전 값 한 곳(`site/src/versionInfo.js`)
@@ -9,9 +13,9 @@
 
 - 지원 버전 목록 `gradle/minecraft-versions.properties`(버전, 기본 버전, 버전별 Java). 버전 카탈로그의 `minecraft` 항목은 없앰
 - 버전마다 어댑터·게임 계층 모듈을 목록에서 자동으로 포함하고, 버전별 jar와 Java로 컴파일
-- `-PvmlMinecraft=<버전>`으로 실행·검증 버전 선택. 모드 프로젝트는 `gradle.properties`의 `vmlMinecraft`
+- `-PpolyMinecraft=<버전>`으로 실행·검증 버전 선택. 모드 프로젝트는 `gradle.properties`의 `polyMinecraft`
 - `./gradlew newMinecraftVersion -Pfrom=<버전> -Pto=<새 버전>`: 가장 가까운 버전의 모듈을 복사하고 이름을 바꿈. `./gradlew minecraftVersions`: 지원 버전 목록
-- `void.mod.json`의 `"minecraft"`가 와일드카드(`26.*`)와 범위(`>=26.2 <27`)를 받음. Native 예제와 템플릿은 `26.*`
+- `poly.mod.json`의 `"minecraft"`가 와일드카드(`26.*`)와 범위(`>=26.2 <27`)를 받음. Native 예제와 템플릿은 `26.*`
 - 버전 어댑터가 여러 핫픽스 버전을 맡을 수 있음(`GameVersionAdapter.gameVersions()`)
 
 ## 미발행 — Native API 4단계 (2026-10-20)
@@ -43,21 +47,21 @@
 
 ## 미발행 — Native API 1단계 (2026-10-19)
 
-- Native API(`vml-game-api`, 모두 `PREVIEW`)
+- Native API(`poly-game-api`, 모두 `PREVIEW`)
   - 블록·아이템·음식·창작 탭
   - 월드·엔티티·플레이어 뷰
   - 플레이어·블록·클라이언트 이벤트
   - 명령어, 네트워크 페이로드 채널, 키 바인딩, HUD 레이어
   - 게임 내 테스트
 - 모드 jar의 `assets/`·`data/`를 필수 리소스·데이터 팩으로 자동 추가
-- 게임 계층 `vml-game-v26_2`: Minecraft 26.2 jar에 컴파일되고 게임 클래스로더가 로드(ADR-0010)
+- 게임 계층 `poly-game-v26_2`: Minecraft 26.2 jar에 컴파일되고 게임 클래스로더가 로드(ADR-0010)
 - 변환 동작 추가
   - `InvokeHookAtHead`(인수 전달, 취소·조기 반환)
   - `InvokeHookBeforeReturn`(인수·반환값 전달, 매개변수 재할당 시 거부)
 - Gradle
-  - `vml.minecraft-compile` 플러그인 추가
+  - `poly.minecraft-compile` 플러그인 추가
   - 모드 프로젝트용 `gameTests` 작업 추가
-  - 모드 플러그인에 FabricMC 저장소를 추가해, 템플릿에서 `vmlRuntime`을 해석하지 못하던 문제 수정
+  - 모드 플러그인에 FabricMC 저장소를 추가해, 템플릿에서 `polyRuntime`을 해석하지 못하던 문제 수정
 - 예제 `native-showcase-mod`, 템플릿에 아이템·게임 테스트 예시
 
 
@@ -66,10 +70,10 @@
 Minecraft 26.2 / Java 25 대상 첫 미리보기입니다. 모든 공개 API는 `PREVIEW`입니다.
 
 - 부트스트랩, 변환 클래스로더, 로딩 파이프라인(검색 → 메타데이터 → 의존성 → 시스템 충돌 → 변환 계획 → 시스템 등록 → 엔트리포인트 → 게임 → 종료)
-- `void.mod.json` 스키마 1: 엔트리포인트, 의존성, 충돌, 권한(`capabilities`), 시스템 교체, 변환 선언
-- 시스템 교체 `vml:game_brand`, 서버 생명주기 이벤트
+- `poly.mod.json` 스키마 1: 엔트리포인트, 의존성, 충돌, 권한(`capabilities`), 시스템 교체, 변환 선언
+- 시스템 교체 `poly:game_brand`, 서버 생명주기 이벤트
 - 변환 엔진: 사전 계획, descriptor·바이트코드 사전조건, 충돌 거부, 진입 후크, 해시 기반 캐시
 - 로더 브리지: Fabric 엔트리포인트 실행(Experimental), Fabric·NeoForge·Forge 기능별 진단
-- 개발 도구: `dev.voidmodloader.mod` Gradle 플러그인, 모드 템플릿, 실제 게임 검증 작업, 혼합 로더 행렬, 시작 시간 벤치마크
+- 개발 도구: `dev.polyloader.mod` Gradle 플러그인, 모드 템플릿, 실제 게임 검증 작업, 혼합 로더 행렬, 시작 시간 벤치마크
 
 알려진 제한은 `docs/sprints/PHASE_0*.md`의 "남은 제한"과 `docs/COMPATIBILITY.md`에 있습니다.

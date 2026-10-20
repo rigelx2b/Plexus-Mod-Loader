@@ -6,9 +6,9 @@ plugins {
 }
 
 // Version and coordinates come from the main build so the published plugin matches the runtime.
-val vmlProperties = Properties().apply { file("../gradle.properties").inputStream().use(::load) }
-group = vmlProperties.getProperty("vml.group")
-version = vmlProperties.getProperty("vml.version")
+val polyProperties = Properties().apply { file("../gradle.properties").inputStream().use(::load) }
+group = polyProperties.getProperty("poly.group")
+version = polyProperties.getProperty("poly.version")
 
 java {
     withSourcesJar()
@@ -28,49 +28,49 @@ tasks.test {
 
 tasks.processResources {
     val values = mapOf(
-        "vml" to project.version.toString(),
+        "poly" to project.version.toString(),
         "java" to libs.versions.java.get(),
         "slf4j" to libs.versions.slf4j.get(),
     )
     inputs.properties(values)
-    filesMatching("**/vml-plugin.properties") {
+    filesMatching("**/poly-plugin.properties") {
         expand(values)
     }
     // The supported Minecraft versions, for mod projects (ADR-0011).
     from("../gradle/minecraft-versions.properties") {
-        into("dev/voidmodloader/devtools/gradle/minecraft")
+        into("dev/polyloader/devtools/gradle/minecraft")
     }
 }
 
 gradlePlugin {
     plugins {
-        create("vmlJavaConventions") {
-            id = "vml.java-conventions"
-            implementationClass = "dev.voidmodloader.devtools.gradle.VmlJavaConventionsPlugin"
+        create("polyJavaConventions") {
+            id = "poly.java-conventions"
+            implementationClass = "dev.polyloader.devtools.gradle.PolyJavaConventionsPlugin"
         }
-        create("vmlMinecraftDev") {
-            id = "vml.minecraft-dev"
-            implementationClass = "dev.voidmodloader.devtools.gradle.minecraft.MinecraftDevPlugin"
+        create("polyMinecraftDev") {
+            id = "poly.minecraft-dev"
+            implementationClass = "dev.polyloader.devtools.gradle.minecraft.MinecraftDevPlugin"
         }
-        create("vmlMinecraftCompile") {
-            id = "vml.minecraft-compile"
-            implementationClass = "dev.voidmodloader.devtools.gradle.minecraft.MinecraftCompilePlugin"
+        create("polyMinecraftCompile") {
+            id = "poly.minecraft-compile"
+            implementationClass = "dev.polyloader.devtools.gradle.minecraft.MinecraftCompilePlugin"
         }
-        create("vmlMinecraftVersions") {
-            id = "vml.minecraft-versions"
-            implementationClass = "dev.voidmodloader.devtools.gradle.minecraft.MinecraftVersionsPlugin"
+        create("polyMinecraftVersions") {
+            id = "poly.minecraft-versions"
+            implementationClass = "dev.polyloader.devtools.gradle.minecraft.MinecraftVersionsPlugin"
         }
-        create("vmlMod") {
-            id = "dev.voidmodloader.mod"
-            implementationClass = "dev.voidmodloader.devtools.gradle.minecraft.VmlModPlugin"
-            displayName = "Void Mod Loader mod development"
-            description = "Builds, validates, and runs VML Native mods against Minecraft through VML."
+        create("polyMod") {
+            id = "dev.polyloader.mod"
+            implementationClass = "dev.polyloader.devtools.gradle.minecraft.PolyModPlugin"
+            displayName = "PolyLoader mod development"
+            description = "Builds, validates, and runs PolyLoader Native mods against Minecraft through PolyLoader."
         }
     }
 }
 
 publishing {
     publications.withType<MavenPublication>().matching { it.name == "pluginMaven" }.configureEach {
-        artifactId = "vml-gradle-plugin"
+        artifactId = "poly-gradle-plugin"
     }
 }
