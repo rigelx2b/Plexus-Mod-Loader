@@ -321,6 +321,16 @@ public final class Views {
         }
 
         @Override
+        public dev.polyloader.api.tag.TagView tags() {
+            return GameTags.VIEW;
+        }
+
+        @Override
+        public boolean isBlockIn(BlockPos pos, dev.polyloader.api.tag.TagKey tag) {
+            return GameTags.isIn(level.getBlockState(pos(pos)).getBlock(), tag);
+        }
+
+        @Override
         public int emittedLight(BlockPos pos) {
             return level.getBlockState(pos(pos)).getLightEmission();
         }
@@ -356,6 +366,11 @@ public final class Views {
         @Override
         public ResourceId type() {
             return id(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
+        }
+
+        @Override
+        public boolean isIn(dev.polyloader.api.tag.TagKey tag) {
+            return GameTags.isIn(entity.getType(), tag);
         }
 
         @Override

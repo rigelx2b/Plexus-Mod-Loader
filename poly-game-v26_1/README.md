@@ -5,8 +5,8 @@ Minecraft 26.1의 게임 계층입니다([ADR-0010](../docs/adr/0010-native-api-
 
 ## 무엇을 소유하는가
 - `GameLayer26_1`(진입점), `LayerState`
-- `GameHooks`(공통 훅), `client.ClientHooks`(클라이언트 전용 훅)
-- `content`(`PolyBlock`, `PolyItem`, `ContentInstaller`), `commands`, `Networking`, `ModPacks`, `GeneratedDataPack`, `gametest`
+- `GameHooks`(공통 훅), `InteractionHooks`(상호작용 이벤트와 취소 가능한 블록 이벤트), `LifecycleHooks`(서버·월드·리스폰·엔티티 생명주기 이벤트), `client.ClientHooks`(클라이언트 전용 훅)
+- `content`(`PolyBlock`, `PolyItem`, `ContentInstaller`, `ModCreativeTabs`), `GameTags`, `client.CreativeTabPaging`, `commands`, `Networking`, `ModPacks`, `GeneratedDataPack`, `gametest`
 - `Views`: 게임 객체를 API 뷰로 바꿉니다.
 
 ## 무엇을 하지 않는가
@@ -25,7 +25,7 @@ Minecraft 26.1의 게임 계층입니다([ADR-0010](../docs/adr/0010-native-api-
 
 ## 빌드·테스트
 ```powershell
-.\gradlew.bat :poly-game-v26_1:check
+.\gradlew.bat :poly-game-v26_1:check   # BuiltInRulesTest: 내장 변환 규칙을 실제 26.1 클래스에 양쪽(클라이언트·서버)으로 적용하고 훅 시그니처 확인
 .\gradlew.bat :poly-bootstrap:nativeApiGameTests :poly-bootstrap:clientWorldReloadTest
 ```
 
@@ -39,6 +39,11 @@ Minecraft 26.1의 게임 계층입니다([ADR-0010](../docs/adr/0010-native-api-
 - 발전 과제 트리거: `PlayerTrigger`가 `net.minecraft.advancements.criterion`에 있습니다.
 - 이동 제어: `FlyingMoveControl`, `SmoothSwimmingMoveControl`은 제네릭이 아닙니다.
 - 게임 테스트: `GameTestHelper.makeMockServerPlayer(GameType)`이 없습니다. 26.2의 그 메서드가 하는 일(월드에 넣지 않은 서바이벌 `ServerPlayer`)을 `GameTestContextView`가 직접 합니다.
+- Native API 확장(이벤트 우선순위·결과, 상호작용 이벤트, 취소 가능한 블록 부수기·놓기, 서버·월드·리스폰·엔티티 생명주기 이벤트, 플레이어 죽음 훅, 태그, 모드 크리에이티브 탭 페이지, 아이템 툴팁, `GameTestContext` 도우미)은 26.2와 같은 코드입니다. 새 규칙 21개의 대상 메서드를 26.1과 26.2 jar에서 `javap -c`로 비교했습니다. 다른 곳은 규칙과 무관합니다.
+  - `ServerPlayerGameMode.useItemOn`, `Player.interactOn`, `Player.attack`: 본문만 다르고 시작 훅이라 영향이 없습니다.
+  - `BlockItem.place`: 발전 과제 트리거 패키지(`advancements.criterion`, 26.2는 `advancements.triggers`)만 다릅니다. `placeBlock` 호출 1번, `areturn` 7개, 매개변수 슬롯에 쓰지 않음은 같습니다.
+  - `CreativeModeInventoryScreen.init`: 화면을 `Minecraft.setScreen`으로 엽니다(26.2는 `Gui.setScreen`). `return`은 1개로 같습니다.
+  - 크리에이티브 탭은 26.2처럼 14자리(위·아래 줄 각 0~6열)를 모두 게임 탭이 씁니다.
 
 ## 알려진 제한
 클라이언트 쪽 변경(HUD, 월드 페인터, 셰이더 파이프라인, 화면)은 변환 계획과 훅 시그니처까지만 창 없이 확인했습니다. 창을 여는 `clientWorldReloadTest`는 실행하지 않았습니다.

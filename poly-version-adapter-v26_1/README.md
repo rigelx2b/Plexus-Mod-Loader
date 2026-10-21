@@ -26,7 +26,7 @@ Minecraft 26.1 전용 지식을 담습니다. 클라이언트/서버 진입점�
 `poly:client_brand`(CLIENT)와 `poly:server_brand`(양쪽)가 `"vanilla"`를 `"poly"`로 바꿉니다. 실패 정책은 DISABLE_RULE입니다.
 
 ## 26.2와 다른 점
-`poly-version-adapter-v26_2`를 복사했습니다. 규칙 46개 중 두 개의 대상이 다릅니다(26.1 jar를 `javap`로 확인).
+`poly-version-adapter-v26_2`를 복사했습니다. 규칙 67개 중 두 개의 대상이 다릅니다(26.1 jar를 `javap`로 확인). Native API 확장에서 더한 규칙 21개(`poly:block_break`, `poly:use_block`, `poly:use_item`, `poly:use_entity`, `poly:attack_entity`, `poly:block_place`, `poly:block_placed`, `poly:player_death`, `poly:world_loaded`, `poly:world_saving`, `poly:world_unloaded`, `poly:server_stopped`, `poly:player_respawned`, `poly:entity_joined_world`, `poly:creative_tab_pages`, `poly:client_creative_tabs_clicked`/`_released`/`_hovered`/`_drawn`, `poly:client_item_tooltip`, `poly:client_creative_page_buttons`)는 대상·디스크립터·사전조건이 26.2와 같습니다(`poly-game-v26_1` README).
 - `poly:client_hud`: `net/minecraft/client/gui/Hud` 대신 `net/minecraft/client/gui/Gui.extractRenderState`(디스크립터 같음).
 - `poly:client_world_painters`: `LevelRenderer.submitFeatures(LevelRenderState, SubmitNodeCollector, boolean)` 대신 `LevelRenderer.submitEntities(PoseStack, LevelRenderState, SubmitNodeCollector)`.
 
@@ -35,7 +35,7 @@ Minecraft 26.1 전용 지식을 담습니다. 클라이언트/서버 진입점�
 - 26.1 → 26.1.1: `SharedConstants`(월드·스냅숏 프로토콜 버전 상수), `DetectedVersion`, `PlayerEntry`(소셜 화면)
 - 26.1.1 → 26.1.2: 위 두 클래스, `Checkbox`, `AbstractReportScreen`, `ServerGamePacketListenerImpl.handleAttack`
 
-규칙 대상과 게임 계층이 쓰는 멤버는 바뀌지 않았습니다(`ServerGamePacketListenerImpl.handleCustomPayload`는 같음). 게임 계층은 버전 상수를 컴파일 시점에 넣지 않고 실행 중에 읽습니다. 실행할 때 런타임은 이 어댑터의 규칙을 실행 중인 버전으로 계획합니다(`AdapterTransformRules`).
+규칙 대상과 게임 계층이 쓰는 멤버는 바뀌지 않았습니다(`ServerGamePacketListenerImpl.handleCustomPayload`는 같음). 새 규칙 21개의 대상 클래스(`ServerPlayerGameMode`, `Player`, `BlockItem`, `ServerPlayer`, `MinecraftServer`, `ServerLevel`, `ServerLevel$EntityCallbacks`, `PlayerList`, `CreativeModeTabs`, `CreativeModeInventoryScreen`, `ItemStack`)와 게임 계층이 반사로 읽는 `AbstractContainerScreen`, `Screen`, `GameTestHelper`도 세 버전의 클라이언트 jar와 서버 jar에서 `javap -c`(상수 풀 번호 제외)로 같습니다. 게임 계층은 버전 상수를 컴파일 시점에 넣지 않고 실행 중에 읽습니다. 실행할 때 런타임은 이 어댑터의 규칙을 실행 중인 버전으로 계획합니다(`AdapterTransformRules`).
 
 ## 알려진 제한
 대상 jar SHA-1은 client `19177183…`(26.1), `377031a9…`(26.1.1), `4e618f09…`(26.1.2)입니다. 클라이언트 전용 규칙은 창 없이 변환 계획·사전조건·바이트코드 검증·훅 시그니처까지만 확인했습니다.

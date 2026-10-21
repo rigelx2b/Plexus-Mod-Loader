@@ -7,6 +7,7 @@ import dev.polyloader.api.data.DataTree;
 import dev.polyloader.api.inventory.ItemStackRef;
 import dev.polyloader.api.inventory.ItemStackView;
 import dev.polyloader.api.resource.ResourceId;
+import dev.polyloader.game.layer.v26_1.GameTags;
 import dev.polyloader.game.layer.v26_1.Views;
 import java.util.List;
 import java.util.Map;
@@ -98,6 +99,12 @@ public final class ItemComponents {
         @Override
         public int count() {
             return stack.isEmpty() ? 0 : stack.getCount();
+        }
+
+        @Override
+        public boolean isIn(dev.polyloader.api.tag.TagKey tag) {
+            boolean in = GameTags.isIn(stack.getItem(), tag);
+            return in && !stack.isEmpty();
         }
 
         @Override

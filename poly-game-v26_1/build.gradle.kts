@@ -8,6 +8,12 @@ description = "Game layer for Minecraft 26.1: implements the Native API with gam
 dependencies {
     implementation(project(":poly-version-adapter-api"))
     implementation(libs.slf4j.api)
+    // BuiltInRulesTest plans and applies the adapter's rules to the real game classes on the test class
+    // path, so client-only rules are checked without starting a client.
+    testImplementation(project(":poly-version-adapter-v26_1"))
+    testImplementation(project(":poly-transform-engine"))
+    testImplementation(libs.asm.tree)
+    testImplementation(libs.asm.util)
 }
 
 // The game jar references JetBrains annotations that are not on the class path; javac warns about

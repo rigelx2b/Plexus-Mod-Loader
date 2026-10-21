@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import dev.polyloader.api.content.entity.MobCategory;
 import dev.polyloader.api.devtools.gametest.TestArea;
 import dev.polyloader.api.resource.ResourceId;
+import dev.polyloader.api.tag.TagKey;
 import dev.polyloader.api.worldgen.BiomeDefinition;
 import dev.polyloader.api.worldgen.BiomeSelector;
 import dev.polyloader.api.worldgen.BiomeSpawn;
@@ -18,14 +19,19 @@ import dev.polyloader.game.version.layer.NativeDeclarations.BiomeDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.CodeFeatureDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.GameTestDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.StructureDeclaration;
+import dev.polyloader.game.version.layer.NativeDeclarations.TagEntriesDeclaration;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
@@ -36,8 +42,8 @@ import net.minecraft.world.level.levelgen.GenerationStep;
 
 /**
  * Writes the data PolyLoader derives from declarations: one {@code test_instance} per registered game test,
- * in the format of the game's own {@code minecraft:always_pass}, and one biome file per biome
- * defined in code. The directory is recreated on every start under the game directory
+ * in the format of the game's own {@code minecraft:always_pass}, one biome file per biome defined in
+ * code, and one tag file per tag that mods add entries to from code. The directory is recreated on every start under the game directory
  * ({@code .poly/generated-pack}), so it can be inspected.
  */
 final class GeneratedDataPack {
@@ -71,7 +77,8 @@ final class GeneratedDataPack {
         List<BiomeDeclaration> biomes = declarations.biomes();
         List<CodeFeatureDeclaration> features = declarations.codeFeatures();
         List<StructureDeclaration> structures = declarations.structures();
-        if (tests.isEmpty() && biomes.isEmpty() && features.isEmpty() && structures.isEmpty()) {
+        Map<TagKey, List<ResourceId>> tags = tagFiles(declarations.tagEntries());
+        if (tests.isEmpty() && biomes.isEmpty() && features.isEmpty() && structures.isEmpty() && tags.isEmpty()) {
             return Optional.empty();
         }
         int hash = 1;
@@ -119,7 +126,45 @@ final class GeneratedDataPack {
                             "worldgen/structure_set",
                             GSON.toJson(structureSetJson(structure.id(), structure.definition())));
         }
+        for (Map.Entry<TagKey, List<ResourceId>> tag : tags.entrySet()) {
+            hash = 31 * hash
+                    + writeFile(
+                            root,
+                            tag.getKey().id(),
+                            "tags/" + tag.getKey().registry().directory(),
+                            GSON.toJson(tagJson(tag.getValue())));
+        }
         return Optional.of(new Written(root, Integer.toHexString(hash)));
+    }
+
+    /** The entries every mod added to each tag from code, in declaration order, without repeats. */
+    static Map<TagKey, List<ResourceId>> tagFiles(List<TagEntriesDeclaration> declarations) {
+        Map<TagKey, Set<ResourceId>> merged = new LinkedHashMap<>();
+        for (TagEntriesDeclaration declaration : declarations) {
+            merged.computeIfAbsent(declaration.tag(), tag -> new LinkedHashSet<>())
+                    .addAll(declaration.entries());
+        }
+        Map<TagKey, List<ResourceId>> files = new LinkedHashMap<>();
+        merged.forEach((tag, entries) -> files.put(tag, List.copyOf(entries)));
+        return files;
+    }
+
+    /**
+     * A tag file that adds to the tag ({@code replace: false}). Entries are optional, so one that is
+     * not registered (reported as {@code POLY-CONTENT-007}) does not keep the whole tag from loading.
+     */
+    static JsonObject tagJson(List<ResourceId> entries) {
+        JsonObject json = new JsonObject();
+        json.addProperty("replace", false);
+        JsonArray values = new JsonArray();
+        for (ResourceId entry : entries) {
+            JsonObject value = new JsonObject();
+            value.addProperty("id", entry.toString());
+            value.addProperty("required", false);
+            values.add(value);
+        }
+        json.add("values", values);
+        return json;
     }
 
     /** The empty structure of a test area: the game's own for one block, else one PolyLoader writes. */

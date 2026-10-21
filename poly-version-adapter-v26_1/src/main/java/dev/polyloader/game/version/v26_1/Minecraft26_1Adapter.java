@@ -11,6 +11,7 @@ import dev.polyloader.internal.transform.InvokeHookAtHead;
 import dev.polyloader.internal.transform.InvokeHookBeforeReturn;
 import dev.polyloader.internal.transform.MethodTarget;
 import dev.polyloader.internal.transform.MethodTransformAction;
+import dev.polyloader.internal.transform.RedirectCall;
 import dev.polyloader.internal.transform.ReplaceConstantReturnWithStaticCall;
 import dev.polyloader.internal.transform.TransformFailurePolicy;
 import dev.polyloader.internal.transform.TransformRuleDefinition;
@@ -31,6 +32,11 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
     private static final String HOOKS = "dev/polyloader/game/version/v26_1/Minecraft26_1Hooks";
     private static final String GAME_HOOKS = "dev/polyloader/game/layer/v26_1/GameHooks";
     private static final String CLIENT_HOOKS = "dev/polyloader/game/layer/v26_1/client/ClientHooks";
+    private static final String INTERACTION_HOOKS = "dev/polyloader/game/layer/v26_1/InteractionHooks";
+    private static final String LIFECYCLE_HOOKS = "dev/polyloader/game/layer/v26_1/LifecycleHooks";
+    private static final String CREATIVE_PAGING = "dev/polyloader/game/layer/v26_1/client/CreativeTabPaging";
+    private static final String CREATIVE_SCREEN =
+            "net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen";
     private static final Set<GameSide> ALL_SIDES = EnumSet.allOf(GameSide.class);
     private static final Set<GameSide> CLIENT_ONLY = EnumSet.of(GameSide.CLIENT);
 
@@ -184,13 +190,81 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
                                 + "Lnet/minecraft/world/entity/player/Player;)"
                                 + "Lnet/minecraft/world/level/block/state/BlockState;",
                         new InvokeHookAtHead(GAME_HOOKS, "onPlayerWillDestroy", HeadHookResult.CONTINUE)),
+                // The head hook may refuse the break; the return hook reports breaks that happened.
+                rule(
+                        "poly:block_break",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayerGameMode",
+                        "destroyBlock",
+                        "(Lnet/minecraft/core/BlockPos;)Z",
+                        new InvokeHookAtHead(INTERACTION_HOOKS, "onDestroyBlock", HeadHookResult.RETURN_IF_NON_NULL)),
                 rule(
                         "poly:block_broken",
                         ALL_SIDES,
                         "net/minecraft/server/level/ServerPlayerGameMode",
                         "destroyBlock",
                         "(Lnet/minecraft/core/BlockPos;)Z",
-                        new InvokeHookBeforeReturn(GAME_HOOKS, "onDestroyBlockReturn")),
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onDestroyBlockReturn"),
+                        "poly:block_break"),
+                rule(
+                        "poly:use_block",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayerGameMode",
+                        "useItemOn",
+                        "(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;"
+                                + "Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;"
+                                + "Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;",
+                        new InvokeHookAtHead(INTERACTION_HOOKS, "onUseItemOn", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "poly:use_item",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayerGameMode",
+                        "useItem",
+                        "(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;"
+                                + "Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;)"
+                                + "Lnet/minecraft/world/InteractionResult;",
+                        new InvokeHookAtHead(INTERACTION_HOOKS, "onUseItem", HeadHookResult.RETURN_IF_NON_NULL)),
+                // Declared on Player and not overridden by ServerPlayer; the hooks skip the client's copy.
+                rule(
+                        "poly:use_entity",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/player/Player",
+                        "interactOn",
+                        "(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/InteractionHand;"
+                                + "Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/InteractionResult;",
+                        new InvokeHookAtHead(INTERACTION_HOOKS, "onInteractOn", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "poly:attack_entity",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/player/Player",
+                        "attack",
+                        "(Lnet/minecraft/world/entity/Entity;)V",
+                        new InvokeHookAtHead(INTERACTION_HOOKS, "onAttack", HeadHookResult.CANCEL_IF_TRUE)),
+                // BlockItem.place calls placeBlock once (javap); BedItem and DoubleHighBlockItem override
+                // placeBlock, so the hook calls it virtually. place never writes its parameter slot.
+                rule(
+                        "poly:block_place",
+                        ALL_SIDES,
+                        "net/minecraft/world/item/BlockItem",
+                        "place",
+                        "(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/InteractionResult;",
+                        new RedirectCall(
+                                new MethodTarget(
+                                        "net/minecraft/world/item/BlockItem",
+                                        "placeBlock",
+                                        "(Lnet/minecraft/world/item/context/BlockPlaceContext;"
+                                                + "Lnet/minecraft/world/level/block/state/BlockState;)Z"),
+                                0,
+                                INTERACTION_HOOKS,
+                                "onPlaceBlock")),
+                rule(
+                        "poly:block_placed",
+                        ALL_SIDES,
+                        "net/minecraft/world/item/BlockItem",
+                        "place",
+                        "(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/InteractionResult;",
+                        new InvokeHookBeforeReturn(INTERACTION_HOOKS, "onPlaceReturn"),
+                        "poly:block_place"),
                 rule(
                         "poly:level_tick",
                         ALL_SIDES,
@@ -226,6 +300,15 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
                         "die",
                         "(Lnet/minecraft/world/damagesource/DamageSource;)V",
                         new InvokeHookAtHead(GAME_HOOKS, "onDie", HeadHookResult.CONTINUE)),
+                // ServerPlayer.die overrides LivingEntity.die without calling it (javap), so server
+                // players need their own death hook.
+                rule(
+                        "poly:player_death",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayer",
+                        "die",
+                        "(Lnet/minecraft/world/damagesource/DamageSource;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onPlayerDie", HeadHookResult.CONTINUE)),
                 rule(
                         "poly:client_entity_renderers",
                         CLIENT_ONLY,
@@ -296,6 +379,69 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
                         "createLevels",
                         "()V",
                         new InvokeHookAtHead(GAME_HOOKS, "onCreateLevels", HeadHookResult.CONTINUE)),
+                // createLevels has one return and no parameters (javap).
+                rule(
+                        "poly:world_loaded",
+                        ALL_SIDES,
+                        "net/minecraft/server/MinecraftServer",
+                        "createLevels",
+                        "()V",
+                        new InvokeHookBeforeReturn(LIFECYCLE_HOOKS, "onLevelsCreated"),
+                        "poly:worldgen_features"),
+                rule(
+                        "poly:world_saving",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerLevel",
+                        "save",
+                        "(Lnet/minecraft/util/ProgressListener;ZZ)V",
+                        new InvokeHookAtHead(LIFECYCLE_HOOKS, "onLevelSave", HeadHookResult.CONTINUE)),
+                // stopServer saves every world, then closes each with ServerLevel.close() in a loop, and
+                // returns once at the end (javap). poly:server_stopping_event is its head hook.
+                rule(
+                        "poly:world_unloaded",
+                        ALL_SIDES,
+                        "net/minecraft/server/MinecraftServer",
+                        "stopServer",
+                        "()V",
+                        new RedirectCall(
+                                new MethodTarget("net/minecraft/server/level/ServerLevel", "close", "()V"),
+                                RedirectCall.ALL,
+                                LIFECYCLE_HOOKS,
+                                "onCloseLevel"),
+                        "poly:server_stopping_event"),
+                rule(
+                        "poly:server_stopped",
+                        ALL_SIDES,
+                        "net/minecraft/server/MinecraftServer",
+                        "stopServer",
+                        "()V",
+                        new InvokeHookBeforeReturn(LIFECYCLE_HOOKS, "onServerStopped"),
+                        "poly:world_unloaded"),
+                // respawn returns once and never writes its parameter slots (javap).
+                rule(
+                        "poly:player_respawned",
+                        ALL_SIDES,
+                        "net/minecraft/server/players/PlayerList",
+                        "respawn",
+                        "(Lnet/minecraft/server/level/ServerPlayer;ZLnet/minecraft/world/entity/Entity$RemovalReason;)"
+                                + "Lnet/minecraft/server/level/ServerPlayer;",
+                        new InvokeHookBeforeReturn(LIFECYCLE_HOOKS, "onPlayerRespawned")),
+                // EntityCallbacks is package-private, so its first call (ServerChunkCache.addEntity) is
+                // redirected instead of hooking the method itself.
+                rule(
+                        "poly:entity_joined_world",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerLevel$EntityCallbacks",
+                        "onTrackingStart",
+                        "(Lnet/minecraft/world/entity/Entity;)V",
+                        new RedirectCall(
+                                new MethodTarget(
+                                        "net/minecraft/server/level/ServerChunkCache",
+                                        "addEntity",
+                                        "(Lnet/minecraft/world/entity/Entity;)V"),
+                                0,
+                                LIFECYCLE_HOOKS,
+                                "onEntityTracked")),
                 rule(
                         "poly:mod_dimension_stability",
                         ALL_SIDES,
@@ -312,6 +458,51 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
                         "buildContents",
                         "(Lnet/minecraft/world/item/CreativeModeTab$ItemDisplayParameters;)V",
                         new InvokeHookBeforeReturn(GAME_HOOKS, "onCreativeTabBuilt")),
+                // Bootstrap calls validate() after the registries froze; it rejects two tabs at one
+                // position, which mod tabs on extra pages are by design. The hook checks per page.
+                rule(
+                        "poly:creative_tab_pages",
+                        ALL_SIDES,
+                        "net/minecraft/world/item/CreativeModeTabs",
+                        "validate",
+                        "()V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onValidateCreativeTabs", HeadHookResult.CANCEL_IF_TRUE)),
+                // The creative screen loops over CreativeModeTabs.tabs() once in each of these four
+                // methods (javap); the redirect hands them only the current page's tabs.
+                creativeTabsRedirect(
+                        "poly:client_creative_tabs_clicked",
+                        "mouseClicked",
+                        "(Lnet/minecraft/client/input/MouseButtonEvent;Z)Z"),
+                creativeTabsRedirect(
+                        "poly:client_creative_tabs_released",
+                        "mouseReleased",
+                        "(Lnet/minecraft/client/input/MouseButtonEvent;)Z"),
+                creativeTabsRedirect(
+                        "poly:client_creative_tabs_hovered",
+                        "extractRenderState",
+                        "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"),
+                creativeTabsRedirect(
+                        "poly:client_creative_tabs_drawn",
+                        "extractBackground",
+                        "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"),
+                // getTooltipLines returns twice (javap): the hidden-tooltip list and the built list; the
+                // hook skips the first by the same condition. It never writes its parameter slots.
+                rule(
+                        "poly:client_item_tooltip",
+                        CLIENT_ONLY,
+                        "net/minecraft/world/item/ItemStack",
+                        "getTooltipLines",
+                        "(Lnet/minecraft/world/item/Item$TooltipContext;Lnet/minecraft/world/entity/player/Player;"
+                                + "Lnet/minecraft/world/item/TooltipFlag;)Ljava/util/List;",
+                        new InvokeHookBeforeReturn(
+                                "dev/polyloader/game/layer/v26_1/client/ItemTooltips", "onTooltipLines")),
+                rule(
+                        "poly:client_creative_page_buttons",
+                        CLIENT_ONLY,
+                        CREATIVE_SCREEN,
+                        "init",
+                        "()V",
+                        new InvokeHookBeforeReturn(CREATIVE_PAGING, "onScreenInit")),
                 rule(
                         "poly:client_key_bindings",
                         CLIENT_ONLY,
@@ -411,13 +602,28 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
                         new InvokeHookAtHead(CLIENT_HOOKS, "onCreateMenuScreen", HeadHookResult.CANCEL_IF_TRUE)));
     }
 
+    private static TransformRuleDefinition creativeTabsRedirect(String id, String method, String descriptor) {
+        return rule(
+                id,
+                CLIENT_ONLY,
+                CREATIVE_SCREEN,
+                method,
+                descriptor,
+                new RedirectCall(
+                        new MethodTarget("net/minecraft/world/item/CreativeModeTabs", "tabs", "()Ljava/util/List;"),
+                        0,
+                        CREATIVE_PAGING,
+                        "onListTabs"));
+    }
+
     private static TransformRuleDefinition rule(
             String id,
             Set<GameSide> sides,
             String owner,
             String method,
             String descriptor,
-            MethodTransformAction action) {
+            MethodTransformAction action,
+            String... after) {
         return new TransformRuleDefinition(
                 id,
                 "poly",
@@ -425,7 +631,8 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
                 sides,
                 new MethodTarget(owner, method, descriptor),
                 action,
-                TransformFailurePolicy.ABORT_STARTUP);
+                TransformFailurePolicy.ABORT_STARTUP,
+                List.of(after));
     }
 
     private static List<TransformRuleDefinition> brandAndServerRules() {
