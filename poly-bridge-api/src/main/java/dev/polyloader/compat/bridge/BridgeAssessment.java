@@ -2,6 +2,7 @@ package dev.polyloader.compat.bridge;
 
 import dev.polyloader.api.stability.ApiStability;
 import dev.polyloader.api.stability.StabilityLevel;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -13,6 +14,8 @@ import java.util.List;
  * @param status overall status: {@link CompatibilityStatus#BLOCKED} if any finding blocks
  * @param findings every feature PolyLoader noticed
  * @param entrypoints entrypoints PolyLoader calls when the mod is loadable
+ * @param providedIds further IDs this jar answers to (Fabric {@code provides}, extra FML {@code [[mods]]})
+ * @param dependencies relationships with other mods, checked by the runtime across loaders
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public record BridgeAssessment(
@@ -21,11 +24,26 @@ public record BridgeAssessment(
         String version,
         CompatibilityStatus status,
         List<CompatibilityFinding> findings,
-        List<BridgedEntrypoint> entrypoints) {
+        List<BridgedEntrypoint> entrypoints,
+        List<String> providedIds,
+        List<BridgedDependency> dependencies) {
 
     public BridgeAssessment {
         findings = List.copyOf(findings);
         entrypoints = List.copyOf(entrypoints);
+        providedIds = List.copyOf(providedIds);
+        dependencies = List.copyOf(dependencies);
+    }
+
+    /** Builds an assessment without declared relationships; the status follows from the findings. */
+    public static BridgeAssessment of(
+            String loader,
+            String modId,
+            String version,
+            List<CompatibilityFinding> findings,
+            List<BridgedEntrypoint> entrypoints,
+            CompatibilityStatus statusWhenNothingBlocks) {
+        return of(loader, modId, version, findings, entrypoints, List.of(), List.of(), statusWhenNothingBlocks);
     }
 
     /** Builds an assessment whose status follows from the findings. */
@@ -35,6 +53,8 @@ public record BridgeAssessment(
             String version,
             List<CompatibilityFinding> findings,
             List<BridgedEntrypoint> entrypoints,
+            List<String> providedIds,
+            List<BridgedDependency> dependencies,
             CompatibilityStatus statusWhenNothingBlocks) {
         boolean blocked = findings.stream().anyMatch(CompatibilityFinding::blocking);
         return new BridgeAssessment(
@@ -43,6 +63,44 @@ public record BridgeAssessment(
                 version,
                 blocked ? CompatibilityStatus.BLOCKED : statusWhenNothingBlocks,
                 findings,
-                entrypoints);
+                entrypoints,
+                providedIds,
+                dependencies);
+    }
+
+    /** This assessment with {@code added} findings; a blocking one makes it {@link CompatibilityStatus#BLOCKED}. */
+    public BridgeAssessment withFindings(List<CompatibilityFinding> added) {
+        if (added.isEmpty()) {
+            return this;
+        }
+        List<CompatibilityFinding> all = new ArrayList<>(findings);
+        all.addAll(added);
+        boolean blocked = added.stream().anyMatch(CompatibilityFinding::blocking);
+        return new BridgeAssessment(
+                loader,
+                modId,
+                version,
+                blocked ? CompatibilityStatus.BLOCKED : status,
+                all,
+                entrypoints,
+                providedIds,
+                dependencies);
+    }
+
+    /** The mod ID and every provided ID. */
+    public List<String> allIds() {
+        List<String> ids = new ArrayList<>();
+        ids.add(modId);
+        ids.addAll(providedIds);
+        return ids;
+    }
+
+    /** The codes of the blocking findings, for messages about mods that depend on this one. */
+    public List<String> blockingCodes() {
+        return findings.stream()
+                .filter(CompatibilityFinding::blocking)
+                .map(CompatibilityFinding::code)
+                .distinct()
+                .toList();
     }
 }

@@ -9,7 +9,9 @@ public enum DependencyProblemCode {
     CONFLICTING_MODS("POLY-DEPENDENCY-005"),
     WRONG_ENVIRONMENT("POLY-DEPENDENCY-006"),
     UNSUPPORTED_MINECRAFT_VERSION("POLY-DEPENDENCY-007"),
-    RESERVED_MOD_ID("POLY-DEPENDENCY-008");
+    RESERVED_MOD_ID("POLY-DEPENDENCY-008"),
+    /** The dependency is installed, but it is a mod of another loader that PolyLoader cannot load. */
+    UNAVAILABLE_DEPENDENCY("POLY-DEPENDENCY-009");
 
     private final String code;
 

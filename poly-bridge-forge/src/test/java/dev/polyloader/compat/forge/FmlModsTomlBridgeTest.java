@@ -1,5 +1,6 @@
 package dev.polyloader.compat.forge;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.polyloader.api.runtime.GameSide;
@@ -8,6 +9,8 @@ import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.CompatibilityStatus;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class FmlModsTomlBridgeTest {
 
@@ -35,6 +38,42 @@ class FmlModsTomlBridgeTest {
         assertEquals(
                 List.of("POLY-COMPAT-201", "POLY-COMPAT-202", "POLY-COMPAT-203", "POLY-COMPAT-204"),
                 assessment.findings().stream().map(CompatibilityFinding::code).toList());
+    }
+
+    @Test
+    void everyModIdOfTheJarIsReported() {
+        BridgeAssessment assessment = new NeoForgeBridge().assess("""
+                        modLoader = "javafml"
+                        [[mods]]
+                        modId = "core"
+                        version = "2.0"
+                        [[mods]]
+                        modId = "core_addon"
+                        """, GameSide.CLIENT);
+
+        assertEquals(List.of("core", "core_addon"), assessment.allIds());
+    }
+
+    /** Values of an unexpected TOML type used to throw out of the bridge and stop the launch. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "mods = 3",
+                "mods = [1, 2]",
+                "[[mods]]\nmodId = 5\nversion = [1]",
+                "modLoader = 7\n[[mods]]\nmodId = \"a\"",
+                "mixins = \"a.json\"\n[[mods]]\nmodId = \"a\"",
+                "accessTransformers = 1\n[[mods]]\nmodId = \"a\"",
+                "dependencies = \"x\"\n[[mods]]\nmodId = \"a\"",
+                ""
+            })
+    void malformedMetadataNeverThrows(String metadata) {
+        for (GameSide side : GameSide.values()) {
+            BridgeAssessment neoForge = assertDoesNotThrow(() -> new NeoForgeBridge().assess(metadata, side));
+            BridgeAssessment forge = assertDoesNotThrow(() -> new MinecraftForgeBridge().assess(metadata, side));
+            assertEquals(CompatibilityStatus.BLOCKED, neoForge.status());
+            assertEquals(CompatibilityStatus.BLOCKED, forge.status());
+        }
     }
 
     @Test

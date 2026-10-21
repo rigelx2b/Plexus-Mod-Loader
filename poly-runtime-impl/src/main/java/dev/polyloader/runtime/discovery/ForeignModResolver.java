@@ -2,6 +2,8 @@ package dev.polyloader.runtime.discovery;
 
 import dev.polyloader.api.runtime.GameSide;
 import dev.polyloader.compat.bridge.BridgeAssessment;
+import dev.polyloader.compat.bridge.CompatibilityFinding;
+import dev.polyloader.compat.bridge.CompatibilityStatus;
 import dev.polyloader.compat.bridge.ModLoaderBridge;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,7 +30,13 @@ public final class ForeignModResolver {
      * @param bridge the bridge for its loader
      * @param assessment the bridge's verdict
      */
-    public record ForeignMod(Path jar, ModLoaderBridge bridge, BridgeAssessment assessment) {}
+    public record ForeignMod(Path jar, ModLoaderBridge bridge, BridgeAssessment assessment) {
+
+        /** This mod with more findings, such as dependency or link problems found later. */
+        public ForeignMod withFindings(List<CompatibilityFinding> added) {
+            return new ForeignMod(jar, bridge, assessment.withFindings(added));
+        }
+    }
 
     private final List<ModLoaderBridge> bridges = new ArrayList<>();
 
@@ -44,9 +52,28 @@ public final class ForeignModResolver {
     /** Assesses {@code file}, or returns empty when no installed bridge handles its loader. */
     public Optional<ForeignMod> assess(DiscoveredModFile file, GameSide side) {
         for (ModLoaderBridge bridge : bridges) {
-            if (bridge.metadataPath().equals(file.kind().metadataPath())) {
-                String metadata = readEntry(file.path(), bridge.metadataPath());
-                return Optional.of(new ForeignMod(file.path(), bridge, bridge.assess(metadata, side)));
+            if (!file.kind().metadataPath().isEmpty()
+                    && bridge.metadataPath().equals(file.kind().metadataPath())) {
+                BridgeAssessment assessment;
+                try {
+                    String metadata = readEntry(file.path(), bridge.metadataPath());
+                    assessment = bridge.assess(metadata, side);
+                } catch (RuntimeException | LinkageError e) {
+                    // A bridge must report, not throw; if it throws anyway, the jar is blocked with the reason.
+                    assessment = BridgeAssessment.of(
+                            bridge.loaderName(),
+                            "?",
+                            "?",
+                            List.of(new CompatibilityFinding(
+                                    "POLY-COMPAT-002",
+                                    true,
+                                    "assessment",
+                                    "the " + bridge.loaderName() + " bridge could not read " + bridge.metadataPath()
+                                            + ": " + e)),
+                            List.of(),
+                            CompatibilityStatus.BLOCKED);
+                }
+                return Optional.of(new ForeignMod(file.path(), bridge, assessment));
             }
         }
         return Optional.empty();

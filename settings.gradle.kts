@@ -53,6 +53,17 @@ include(
     "test-mods:fabric-entrypoint-only",
     "test-mods:neoforge-blocked",
     "test-mods:transform-conflict",
+    // Cross-loader dependency and robustness scenarios (compatibilityMatrix).
+    "test-mods:native-library",
+    "test-mods:native-addon",
+    "test-mods:fabric-library",
+    "test-mods:fabric-addon",
+    "test-mods:fabric-wrong-version",
+    "test-mods:fabric-chain",
+    "test-mods:fabric-stale",
+    "test-mods:fabric-loader-user",
+    "test-mods:fabric-malformed",
+    "test-mods:fml-library",
     "tools:api-reference",
     "tools:tick-probe",
 )

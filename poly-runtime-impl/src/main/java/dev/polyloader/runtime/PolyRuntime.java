@@ -18,6 +18,9 @@ import dev.polyloader.internal.transform.engine.DirectoryTransformCache;
 import dev.polyloader.internal.transform.engine.TransformCache;
 import dev.polyloader.internal.transform.engine.TransformPlan;
 import dev.polyloader.runtime.classloading.GameClassLoader;
+import dev.polyloader.runtime.compat.CrossLoaderLoadOrder;
+import dev.polyloader.runtime.compat.CrossLoaderModResolver;
+import dev.polyloader.runtime.compat.ModLinkVerifier;
 import dev.polyloader.runtime.dependency.DependencyProblem;
 import dev.polyloader.runtime.dependency.ModDependencyResolver;
 import dev.polyloader.runtime.diagnostics.PolyLaunchException;
@@ -105,11 +108,31 @@ public final class PolyRuntime {
         List<DiscoveredModFile> nativeFiles = new ArrayList<>();
         List<StartupReport.BlockedFile> blockedFiles = new ArrayList<>();
         ForeignModResolver foreignMods = new ForeignModResolver(PolyRuntime.class.getClassLoader());
-        List<ForeignModResolver.ForeignMod> bridgedMods = new ArrayList<>();
+        List<ForeignModResolver.ForeignMod> assessedForeignMods = new ArrayList<>();
         List<StartupReport.ForeignMod> foreignReport = new ArrayList<>();
         for (DiscoveredModFile file : files) {
             if (file.kind() == ModFileKind.POLY_NATIVE) {
                 nativeFiles.add(file);
+                continue;
+            }
+            if (file.kind() == ModFileKind.UNREADABLE) {
+                blockedFiles.add(new StartupReport.BlockedFile(
+                        file.path().getFileName().toString(), file.kind().name(), "Unreadable", "POLY-DISCOVERY-003"));
+                LOGGER.warn(
+                        "[PolyLoader] POLY-DISCOVERY-003 {} cannot be read as a jar ({}); it is NOT loaded. "
+                                + "Download it again.",
+                        file.path().getFileName(),
+                        file.detail().orElse("?"));
+                continue;
+            }
+            if (file.kind() == ModFileKind.FML_LIBRARY) {
+                blockedFiles.add(new StartupReport.BlockedFile(
+                        file.path().getFileName().toString(), file.kind().name(), "Blocked", "POLY-COMPAT-205"));
+                LOGGER.warn(
+                        "[PolyLoader] POLY-COMPAT-205 {} is a NeoForge/Forge library (FMLModType {}); FML is not"
+                                + " available, so it is NOT loaded.",
+                        file.path().getFileName(),
+                        file.detail().orElse("?"));
                 continue;
             }
             if (file.kind() == ModFileKind.UNKNOWN) {
@@ -134,34 +157,7 @@ public final class PolyRuntime {
                         foreignMods.bridgeNames());
                 continue;
             }
-            BridgeAssessment assessment = foreign.get().assessment();
-            LOGGER.atLevel(assessment.status().loadable() ? org.slf4j.event.Level.INFO : org.slf4j.event.Level.WARN)
-                    .log(
-                            "[PolyLoader] {} mod {} {} ({}): {}{}",
-                            assessment.loader(),
-                            assessment.modId(),
-                            assessment.version(),
-                            file.path().getFileName(),
-                            assessment.status(),
-                            assessment.status().loadable()
-                                    ? " - loaded through the " + assessment.loader() + " bridge"
-                                    : " - NOT loaded");
-            for (CompatibilityFinding finding : assessment.findings()) {
-                LOGGER.atLevel(finding.blocking() ? org.slf4j.event.Level.WARN : org.slf4j.event.Level.INFO)
-                        .log("[PolyLoader]   {}", finding);
-            }
-            foreignReport.add(new StartupReport.ForeignMod(
-                    assessment.loader(),
-                    assessment.modId(),
-                    assessment.version(),
-                    file.path().getFileName().toString(),
-                    assessment.status().name(),
-                    assessment.findings().stream()
-                            .map(CompatibilityFinding::toString)
-                            .toList()));
-            if (assessment.status().loadable()) {
-                bridgedMods.add(foreign.get());
-            }
+            assessedForeignMods.add(foreign.get());
         }
 
         // METADATA_VALIDATION
@@ -187,9 +183,69 @@ public final class PolyRuntime {
         }
         failIfAny(RuntimePhase.METADATA_VALIDATION, metadataErrors);
 
-        // DEPENDENCY_RESOLUTION
-        ModDependencyResolver.Result resolution =
-                new ModDependencyResolver().resolve(mods, gameVersion, configuration.side(), runtimeVersion);
+        // DEPENDENCY_RESOLUTION, across loaders: foreign mods first (they may be blocked, which native mods
+        // that need them must hear about), then native mods with the foreign result.
+        Map<String, String> nativeVersions = new HashMap<>();
+        mods.forEach(mod ->
+                nativeVersions.putIfAbsent(mod.id().value(), mod.version().toString()));
+        CrossLoaderModResolver.Result foreignResolution;
+        try (ModLinkVerifier linkVerifier = new ModLinkVerifier(
+                List.of(configuration.gameJar()), PolyRuntime.class.getClassLoader(), configuration.side())) {
+            foreignResolution = new CrossLoaderModResolver()
+                    .resolve(
+                            assessedForeignMods,
+                            nativeVersions,
+                            List.copyOf(modJars.values()),
+                            gameVersion,
+                            String.valueOf(Runtime.version().feature()),
+                            (mod, otherJars) -> linkVerifier.verify(
+                                    mod.jar(),
+                                    otherJars,
+                                    mod.bridge(),
+                                    mod.assessment().entrypoints().stream()
+                                            .map(BridgedEntrypoint::className)
+                                            .toList()));
+        }
+        List<ForeignModResolver.ForeignMod> bridgedMods = foreignResolution.loadable();
+        for (ForeignModResolver.ForeignMod mod : foreignResolution.mods()) {
+            BridgeAssessment assessment = mod.assessment();
+            LOGGER.atLevel(assessment.status().loadable() ? org.slf4j.event.Level.INFO : org.slf4j.event.Level.WARN)
+                    .log(
+                            "[PolyLoader] {} mod {} {} ({}): {}{}",
+                            assessment.loader(),
+                            assessment.modId(),
+                            assessment.version(),
+                            mod.jar().getFileName(),
+                            assessment.status(),
+                            assessment.status().loadable()
+                                    ? " - loaded through the " + assessment.loader() + " bridge"
+                                    : " - NOT loaded");
+            for (CompatibilityFinding finding : assessment.findings()) {
+                LOGGER.atLevel(finding.blocking() ? org.slf4j.event.Level.WARN : org.slf4j.event.Level.INFO)
+                        .log("[PolyLoader]   {}", finding);
+            }
+            foreignReport.add(new StartupReport.ForeignMod(
+                    assessment.loader(),
+                    assessment.modId(),
+                    assessment.version(),
+                    mod.jar().getFileName().toString(),
+                    assessment.status().name(),
+                    assessment.findings().stream()
+                            .map(CompatibilityFinding::toString)
+                            .toList()));
+        }
+        LOGGER.info(
+                "[PolyLoader] Foreign mods: {} loaded, {} not loaded",
+                bridgedMods.size(),
+                foreignResolution.mods().size() - bridgedMods.size());
+        ModDependencyResolver.Result resolution = new ModDependencyResolver()
+                .resolve(
+                        mods,
+                        gameVersion,
+                        configuration.side(),
+                        runtimeVersion,
+                        foreignResolution.loadableVersions(),
+                        foreignResolution.unavailable());
         failIfAny(
                 RuntimePhase.DEPENDENCY_RESOLUTION,
                 resolution.problems().stream().map(DependencyProblem::toString).toList());
@@ -320,9 +376,26 @@ public final class PolyRuntime {
                 () -> new TransformationReport(gameVersion, executor.report())
                         .writeTo(configuration.reportDirectory()));
         NativeRegistrations registrations = new NativeRegistrations(configuration.side());
-        new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems, events, registrations)
-                .invokeAll(resolution.loadOrder());
-        invokeBridgedEntrypoints(bridgedMods, gameClassLoader);
+        EntrypointInvoker invoker =
+                new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems, events, registrations);
+        List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
+        // Common entrypoints of every mod, then side-specific ones; within each, required mods first,
+        // whatever their loader.
+        for (CrossLoaderLoadOrder.LoadedMod mod : order) {
+            if (mod.nativeMod() != null) {
+                invoker.invokeCommon(mod.nativeMod());
+            } else {
+                invokeBridgedEntrypoints(mod.foreignMod(), "common", gameClassLoader);
+            }
+        }
+        String sidePhase = configuration.side() == dev.polyloader.api.runtime.GameSide.CLIENT ? "client" : "server";
+        for (CrossLoaderLoadOrder.LoadedMod mod : order) {
+            if (mod.nativeMod() != null) {
+                invoker.invokeSide(mod.nativeMod());
+            } else {
+                invokeBridgedEntrypoints(mod.foreignMod(), sidePhase, gameClassLoader);
+            }
+        }
         LOGGER.info("[PolyLoader] Native declarations: {}", registrations.summary());
         if (adapter.gameLayerClass().isPresent()) {
             List<ModResourcePack> packs = resolution.loadOrder().stream()
@@ -393,26 +466,21 @@ public final class PolyRuntime {
                 plan.rejected().stream().map(TransformProblem::toString).toList());
     }
 
-    /** Common entrypoints of every bridged mod first, then the side-specific ones (Fabric's order). */
+    /** The entrypoints of one bridged mod for {@code phase}, in declaration order. */
     private static void invokeBridgedEntrypoints(
-            List<ForeignModResolver.ForeignMod> bridgedMods, ClassLoader gameClassLoader) {
-        for (String phase : List.of("common", "client", "server")) {
-            for (ForeignModResolver.ForeignMod mod : bridgedMods) {
-                for (BridgedEntrypoint entrypoint : mod.assessment().entrypoints()) {
-                    if (!entrypoint.phase().equals(phase)) {
-                        continue;
-                    }
-                    try {
-                        mod.bridge().invokeEntrypoint(entrypoint, gameClassLoader);
-                    } catch (Exception | LinkageError e) {
-                        throw new PolyLaunchException(
-                                RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
-                                "POLY-COMPAT-110 " + mod.assessment().loader() + " mod="
-                                        + mod.assessment().modId() + " entrypoint=" + entrypoint.className() + " threw "
-                                        + e,
-                                e);
-                    }
-                }
+            ForeignModResolver.ForeignMod mod, String phase, ClassLoader gameClassLoader) {
+        for (BridgedEntrypoint entrypoint : mod.assessment().entrypoints()) {
+            if (!entrypoint.phase().equals(phase)) {
+                continue;
+            }
+            try {
+                mod.bridge().invokeEntrypoint(entrypoint, gameClassLoader);
+            } catch (Exception | LinkageError e) {
+                throw new PolyLaunchException(
+                        RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                        "POLY-COMPAT-110 " + mod.assessment().loader() + " mod="
+                                + mod.assessment().modId() + " entrypoint=" + entrypoint.className() + " threw " + e,
+                        e);
             }
         }
     }

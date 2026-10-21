@@ -1,0 +1,159 @@
+package dev.polyloader.bootstrap;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.polyloader.api.runtime.GameSide;
+import dev.polyloader.compat.bridge.BridgeAssessment;
+import dev.polyloader.compat.bridge.BridgedEntrypoint;
+import dev.polyloader.compat.bridge.CompatibilityFinding;
+import dev.polyloader.runtime.compat.CrossLoaderModResolver;
+import dev.polyloader.runtime.compat.ModLinkVerifier;
+import dev.polyloader.runtime.discovery.DiscoveredModFile;
+import dev.polyloader.runtime.discovery.ForeignModResolver;
+import dev.polyloader.runtime.discovery.ModFileKind;
+import dev.polyloader.runtime.discovery.ModFileScanner;
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+/**
+ * Assesses a corpus of real mods from Modrinth ({@code :poly-bootstrap:modCorpus}) for both sides without
+ * starting the game: every jar alone and all of them together go through discovery, the loader bridges, the
+ * cross-loader dependency resolution and the link check against the real game jar and libraries. Nothing may
+ * throw, every jar must end up loaded or blocked, and every blocked one must say why with a code. Run with
+ * {@code :poly-bootstrap:corpusAssessment}; the verdicts are written to {@code build/reports/poly/}.
+ */
+@EnabledIfSystemProperty(named = "poly.corpus", matches = ".+")
+class ModCorpusAssessmentTest {
+
+    private static final String JAVA = String.valueOf(Runtime.version().feature());
+
+    @ParameterizedTest
+    @EnumSource(GameSide.class)
+    void everyRealModIsLoadedOrBlockedWithAReason(GameSide side) throws IOException {
+        Path corpus = Path.of(System.getProperty("poly.corpus"));
+        JsonObject spec = JsonParser.parseString(Files.readString(
+                        Path.of(System.getProperty(side == GameSide.CLIENT ? "poly.clientSpec" : "poly.serverSpec")),
+                        StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        String gameVersion = spec.get("gameVersion").getAsString();
+        Path gameJar = Path.of(spec.get("gameJar").getAsString());
+        List<URL> libraries = new ArrayList<>();
+        for (var library : spec.getAsJsonArray("libraries")) {
+            libraries.add(Path.of(library.getAsString()).toUri().toURL());
+        }
+        List<Path> jars;
+        try (Stream<Path> files = Files.walk(corpus)) {
+            jars = files.filter(file -> file.toString().endsWith(".jar"))
+                    .sorted()
+                    .toList();
+        }
+        assertFalse(jars.isEmpty(), "no jars in " + corpus + "; run :poly-bootstrap:modCorpus first");
+
+        try (URLClassLoader platform = new URLClassLoader(
+                        libraries.toArray(URL[]::new), getClass().getClassLoader());
+                ModLinkVerifier verifier = new ModLinkVerifier(List.of(gameJar), platform, side)) {
+            ForeignModResolver bridges = new ForeignModResolver(getClass().getClassLoader());
+            CrossLoaderModResolver.LinkCheck linkCheck = (mod, others) -> verifier.verify(
+                    mod.jar(),
+                    others,
+                    mod.bridge(),
+                    mod.assessment().entrypoints().stream()
+                            .map(BridgedEntrypoint::className)
+                            .toList());
+            Map<Path, String> otherKinds = new LinkedHashMap<>();
+            List<ForeignModResolver.ForeignMod> foreign = new ArrayList<>();
+            for (DiscoveredModFile file : new ModFileScanner().scan(corpus.resolve("none"), jars)) {
+                if (file.kind() == ModFileKind.POLY_NATIVE
+                        || file.kind() == ModFileKind.FML_LIBRARY
+                        || file.kind() == ModFileKind.UNREADABLE
+                        || file.kind() == ModFileKind.UNKNOWN) {
+                    otherKinds.put(file.path(), file.kind().name());
+                    continue;
+                }
+                foreign.add(bridges.assess(file, side).orElseThrow());
+            }
+
+            Map<Path, BridgeAssessment> alone = new LinkedHashMap<>();
+            for (ForeignModResolver.ForeignMod mod : foreign) {
+                CrossLoaderModResolver.Result result = new CrossLoaderModResolver()
+                        .resolve(List.of(mod), Map.of(), List.of(), gameVersion, JAVA, linkCheck);
+                alone.put(mod.jar(), result.mods().getFirst().assessment());
+            }
+            CrossLoaderModResolver.Result together =
+                    new CrossLoaderModResolver().resolve(foreign, Map.of(), List.of(), gameVersion, JAVA, linkCheck);
+            assertEquals(foreign.size(), together.mods().size());
+
+            JsonArray report = new JsonArray();
+            for (ForeignModResolver.ForeignMod mod : together.mods()) {
+                BridgeAssessment assessment = mod.assessment();
+                if (!assessment.status().loadable()) {
+                    assertTrue(
+                            assessment.findings().stream().anyMatch(CompatibilityFinding::blocking),
+                            mod.jar() + " is blocked without a blocking finding");
+                }
+                JsonObject entry = new JsonObject();
+                entry.addProperty(
+                        "file", corpus.relativize(mod.jar()).toString().replace('\\', '/'));
+                entry.addProperty("loader", assessment.loader());
+                entry.addProperty("modId", assessment.modId());
+                entry.addProperty("version", assessment.version());
+                entry.addProperty("alone", alone.get(mod.jar()).status().name());
+                entry.addProperty("together", assessment.status().name());
+                JsonArray codes = new JsonArray();
+                assessment.blockingCodes().forEach(codes::add);
+                entry.add("blockingCodes", codes);
+                JsonArray findings = new JsonArray();
+                assessment.findings().forEach(finding -> findings.add(finding.toString()));
+                entry.add("findings", findings);
+                report.add(entry);
+            }
+            otherKinds.forEach((path, kind) -> {
+                JsonObject entry = new JsonObject();
+                entry.addProperty("file", corpus.relativize(path).toString().replace('\\', '/'));
+                entry.addProperty("kind", kind);
+                report.add(entry);
+            });
+            JsonObject summary = new JsonObject();
+            summary.addProperty("side", side.name());
+            summary.addProperty("gameVersion", gameVersion);
+            summary.addProperty("jars", jars.size());
+            summary.addProperty("foreignMods", foreign.size());
+            summary.addProperty("loadedTogether", together.loadable().size());
+            summary.addProperty(
+                    "loadedAlone",
+                    alone.values().stream().filter(a -> a.status().loadable()).count());
+            summary.add("mods", report);
+            Path out = Path.of(System.getProperty("poly.corpusReport"))
+                    .resolve("corpus-assessment-" + side.name().toLowerCase(java.util.Locale.ROOT) + ".json");
+            Files.createDirectories(out.getParent());
+            Files.writeString(
+                    out,
+                    new GsonBuilder()
+                            .setPrettyPrinting()
+                            .disableHtmlEscaping()
+                            .create()
+                            .toJson(summary),
+                    StandardCharsets.UTF_8);
+            System.out.println("[corpus] " + side + ": " + jars.size() + " jars, " + foreign.size() + " foreign mods, "
+                    + together.loadable().size() + " loadable together, report " + out);
+        }
+    }
+}

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.jar.JarFile;
+import java.util.jar.Manifest;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 
@@ -39,10 +40,14 @@ public final class ModFileScanner {
         return jars.stream().map(ModFileScanner::classify).toList();
     }
 
+    /**
+     * Classifies one jar. Never throws for the jar's contents: a file that is not a readable jar is {@link
+     * ModFileKind#UNREADABLE}, so one damaged download cannot stop the others from being reported.
+     */
     static DiscoveredModFile classify(Path jar) {
         try (JarFile jarFile = new JarFile(jar.toFile())) {
             for (ModFileKind kind : ModFileKind.values()) {
-                if (kind == ModFileKind.UNKNOWN) {
+                if (kind.metadataPath().isEmpty()) {
                     continue;
                 }
                 ZipEntry entry = jarFile.getEntry(kind.metadataPath());
@@ -57,9 +62,15 @@ public final class ModFileScanner {
                 }
                 return new DiscoveredModFile(jar, kind, nativeMetadata);
             }
+            Manifest manifest = jarFile.getManifest();
+            String fmlType =
+                    manifest == null ? null : manifest.getMainAttributes().getValue("FMLModType");
+            if (fmlType != null) {
+                return new DiscoveredModFile(jar, ModFileKind.FML_LIBRARY, Optional.empty(), Optional.of(fmlType));
+            }
             return new DiscoveredModFile(jar, ModFileKind.UNKNOWN, Optional.empty());
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to read mod jar " + jar, e);
+        } catch (IOException | RuntimeException e) {
+            return new DiscoveredModFile(jar, ModFileKind.UNREADABLE, Optional.empty(), Optional.of(String.valueOf(e)));
         }
     }
 }

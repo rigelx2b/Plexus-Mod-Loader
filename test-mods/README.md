@@ -1,0 +1,41 @@
+# test-mods
+
+## 이 모듈들이 하는 일
+호환성 시나리오(`:poly-bootstrap:compatibilityMatrix`)에 넣는 작은 모드들입니다. 하나하나가 PolyLoader가 다뤄야 하는 경우를 하나씩 재현합니다. 배포용 모드가 아닙니다.
+
+## 무엇을 소유하는가
+
+| 모듈 | 로더 | 재현하는 경우 | 기대 결과 |
+|---|---|---|---|
+| `fabric-entrypoint-only` | Fabric | 엔트리포인트만 쓰는 모드 | 로드 (`Experimental`) |
+| `neoforge-blocked` | NeoForge | Mixin을 쓰는 FML 모드 | 차단 (`201`, `202`), 다른 모드는 계속 |
+| `transform-conflict` | Native | 내장 규칙과 같은 메서드를 고치는 변환 | 두 규칙 모두 거부 (`POLY-TRANSFORM-004`) |
+| `native-library` | Native | 다른 로더의 모드가 의존하는 Native 라이브러리 | 로드 |
+| `fabric-library` | Fabric | 다른 로더의 모드가 의존하는 Fabric 라이브러리(`provides` 별칭 포함) | 로드 |
+| `native-addon` | Native | Fabric 모드에 의존하는 Native 모드 | 로드, Fabric 라이브러리 다음에 실행 |
+| `fabric-addon` | Fabric | Fabric 별칭과 Native 모드에 의존하는 Fabric 모드(`breaks` 포함) | 로드, 두 라이브러리 다음에 실행 |
+| `fabric-wrong-version` | Fabric | `minecraft: ~1.21.4` 모드 | 차단 (`114`) |
+| `fabric-chain` | Fabric | 차단된 Fabric·NeoForge 모드와 설치되지 않은 모드에 의존 | 차단 (`114`, 이유 3개) |
+| `fabric-stale` | Fabric | 26.2에 없는 메서드·클래스를 부르는 코드(컴파일용 스텁 `src/stubs`, jar에는 없음) | 차단 (`112`) |
+| `fabric-loader-user` | Fabric | `FabricLoader.getInstance()` 사용 | 차단 (`111`) |
+| `fabric-malformed` | Fabric | 값의 JSON 형식이 틀린 `fabric.mod.json` | 차단 (`100`), 예외 없음 |
+| `fml-library` | NeoForge | 매니페스트 `FMLModType`만 있는 라이브러리 jar | 차단 (`205`) |
+
+깨진 jar(`POLY-DISCOVERY-003`)는 `poly-bootstrap`의 `corruptTestJar` 작업이 만듭니다.
+
+## 무엇을 하지 않는가
+실제 배포 모드의 호환성을 대신하지 않습니다. 실제 모드는 `:poly-bootstrap:compatibilityCorpus`가 Modrinth에서 받아 검증합니다.
+
+## 의존성
+`poly-lifecycle-api`(Native), `net.fabricmc:fabric-loader`(Fabric, `compileOnly`, 비전이), slf4j-api
+
+## 빌드·테스트
+```powershell
+.\gradlew.bat :poly-bootstrap:compatibilityMatrix
+```
+
+## 대표 흐름
+`poly-bootstrap/build.gradle.kts`의 시나리오가 모드 묶음과 기대 로그 줄을 정합니다. 시나리오마다 새 게임 테스트 서버를 띄워 확인합니다.
+
+## 알려진 제한
+모두 전용 게임 테스트 서버에서만 실행합니다. 클라이언트 쪽 판정은 `corpusAssessment`가 게임을 띄우지 않고 확인합니다.

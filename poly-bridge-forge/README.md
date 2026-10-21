@@ -1,7 +1,7 @@
 # poly-bridge-forge
 
 ## 이 모듈이 하는 일
-`META-INF/neoforge.mods.toml`과 `META-INF/mods.toml`을 분석해 필요한 FML 기능을 진단합니다.
+`META-INF/neoforge.mods.toml`과 `META-INF/mods.toml`을 분석해 필요한 FML 기능을 진단합니다. jar에 든 모든 `[[mods]]` ID를 보고해, 그 ID가 필요한 다른 로더의 모드가 "설치됐지만 차단됨" 이유를 받게 합니다. 형식이 틀린 값은 예외 대신 `POLY-COMPAT-200`으로 보고합니다.
 
 ## 무엇을 소유하는가
 `dev.polyloader.compat.forge`(`NeoForgeBridge`, `MinecraftForgeBridge`)

@@ -13,6 +13,13 @@ public enum ModFileKind {
     NEOFORGE("META-INF/neoforge.mods.toml"),
     /** Contains {@code META-INF/mods.toml} (MinecraftForge). */
     FORGE("META-INF/mods.toml"),
+    /**
+     * No mod metadata, but its manifest names an {@code FMLModType} (a NeoForge or Forge library or language
+     * provider, such as Kotlin for Forge).
+     */
+    FML_LIBRARY(""),
+    /** The file could not be read as a jar (damaged or not a zip). */
+    UNREADABLE(""),
     /** No known mod metadata. */
     UNKNOWN("");
 
@@ -22,7 +29,7 @@ public enum ModFileKind {
         this.metadataPath = metadataPath;
     }
 
-    /** Path of the metadata file that identifies this kind inside a jar. */
+    /** Path of the metadata file that identifies this kind inside a jar; empty for kinds found otherwise. */
     public String metadataPath() {
         return metadataPath;
     }

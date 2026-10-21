@@ -3,6 +3,8 @@ package dev.polyloader.compat.bridge;
 import dev.polyloader.api.runtime.GameSide;
 import dev.polyloader.api.stability.ApiStability;
 import dev.polyloader.api.stability.StabilityLevel;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Lets PolyLoader recognise and, where possible, run mods built for another loader. Bridges are found
@@ -27,4 +29,35 @@ public interface ModLoaderBridge {
      * @throws Exception whatever the mod's entrypoint throws; PolyLoader reports it with the mod ID
      */
     void invokeEntrypoint(BridgedEntrypoint entrypoint, ClassLoader gameClassLoader) throws Exception;
+
+    /**
+     * Mod IDs this loader's own environment answers to, with the version PolyLoader stands in for, such as
+     * Fabric's {@code fabricloader}. {@code minecraft} and {@code java} are provided by the runtime for every
+     * bridge and are not listed here.
+     */
+    default Map<String, String> builtInMods() {
+        return Map.of();
+    }
+
+    /**
+     * Built-in IDs of the real loader that PolyLoader does not provide, with the reason, such as Fabric's
+     * {@code mixinextras}. A mod requiring one is blocked with that reason instead of "not installed".
+     */
+    default Map<String, String> unavailableBuiltInMods() {
+        return Map.of();
+    }
+
+    /**
+     * Class name prefixes (internal form, {@code net/fabricmc/}) that belong to this loader's runtime. A
+     * bridged mod that references a class under one of them which is neither in {@link #providedPackages()}
+     * nor in an installed mod is blocked before it runs.
+     */
+    default List<String> runtimePackages() {
+        return List.of();
+    }
+
+    /** Prefixes inside {@link #runtimePackages()} that PolyLoader does provide, such as {@code net/fabricmc/api/}. */
+    default List<String> providedPackages() {
+        return List.of();
+    }
 }

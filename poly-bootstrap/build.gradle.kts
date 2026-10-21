@@ -182,7 +182,15 @@ val fabric = ":test-mods:fabric-entrypoint-only"
 val neoforge = ":test-mods:neoforge-blocked"
 val nativeHello = "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER"
 val fabricHello = "[fabric_hello] Fabric main entrypoint ran (loaded by poly-game)"
-val neoforgeBlocked = "[PolyLoader] NeoForge mod blocked_example 1.0.0 (neoforge-blocked-0.1.0-alpha.1.jar): BLOCKED - NOT loaded"
+val nativeLib = ":test-mods:native-library"
+val fabricLib = ":test-mods:fabric-library"
+// A file in the mods folder that is not a readable jar, like a cut-off download.
+val corruptJar = tasks.register("corruptTestJar") {
+    val jar = layout.buildDirectory.file("poly/test-jars/corrupt-download.jar")
+    outputs.file(jar)
+    doLast { jar.get().asFile.apply { parentFile.mkdirs(); writeText("this download was cut off") } }
+}
+val neoforgeBlocked ="[PolyLoader] NeoForge mod blocked_example 1.0.0 (neoforge-blocked-0.1.0-alpha.1.jar): BLOCKED - NOT loaded"
 
 val matrix = listOf(
     scenarios.gameTest("matrixNativeOnly", modJars(native)) { expectedOutput.add(nativeHello) },
@@ -191,6 +199,58 @@ val matrix = listOf(
     scenarios.gameTest("matrixNativeFabric", modJars(native, fabric)) { expectedOutput.addAll(nativeHello, fabricHello) },
     scenarios.gameTest("matrixNativeFabricNeoForge", modJars(native, fabric, neoforge)) {
         expectedOutput.addAll(nativeHello, fabricHello, neoforgeBlocked)
+    },
+    // Mods of different loaders that need each other: all load, and each runs after what it needs.
+    scenarios.gameTest(
+        "dependencyCrossLoader",
+        modJars(native, nativeLib, ":test-mods:native-addon", fabricLib, ":test-mods:fabric-addon"),
+    ) {
+        expectedOutput.addAll(
+            "[PolyLoader] Fabric mod fabric_lib 1.2.0 (fabric-library-0.1.0-alpha.1.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+            "[PolyLoader] Fabric mod fabric_addon 0.3.0 (fabric-addon-0.1.0-alpha.1.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+            "[PolyLoader] Foreign mods: 2 loaded, 0 not loaded",
+            "[PolyLoader] Loaded mod native_lib 2.1.0",
+            "[PolyLoader] Loaded mod native_addon 1.0.0",
+            "[fabric_addon] fabric_lib says hello-from-fabric-lib, native_lib says 42",
+            "[native_addon] fabric_lib says hello-from-fabric-lib",
+            nativeHello,
+        )
+    },
+    // Mods that cannot run, including ones whose dependencies cannot run: each is reported and skipped, and
+    // the game starts with the rest.
+    scenarios.gameTest(
+        "dependencyBlockedChains",
+        modJars(
+            native,
+            fabricLib,
+            neoforge,
+            ":test-mods:fabric-wrong-version",
+            ":test-mods:fabric-chain",
+            ":test-mods:fabric-stale",
+            ":test-mods:fabric-loader-user",
+            ":test-mods:fabric-malformed",
+            ":test-mods:fml-library",
+        ) + files(corruptJar),
+    ) {
+        expectedOutput.addAll(
+            nativeHello,
+            "[fabric_lib] initialised",
+            "[PolyLoader] Fabric mod fabric_old 1.0.0 (fabric-wrong-version-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
+            "POLY-COMPAT-114 [blocking] dependencies: requires Minecraft ~1.21.4, but $minecraft is running",
+            "[PolyLoader] Fabric mod fabric_chain 1.0.0 (fabric-chain-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
+            "requires 'fabric_old' *, which is installed but not loaded: Fabric mod fabric_old 1.0.0",
+            "requires 'blocked_example' *, which is installed but not loaded: NeoForge mod blocked_example 1.0.0",
+            "requires 'fabric-api' *, which is not installed",
+            "[PolyLoader] Fabric mod fabric_stale 1.0.0 (fabric-stale-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
+            "POLY-COMPAT-112 [blocking] link check: 1 Minecraft class(es) this game version does not have (the mod was built for another version): net.minecraft.world.level.block.RemovedBlock",
+            "POLY-COMPAT-112 [blocking] link check: 1 Minecraft method(s) or field(s) this game version does not have (the mod was built for another version): net.minecraft.server.MinecraftServer#removedInThisVersion()I",
+            "[PolyLoader] Fabric mod fabric_loader_user 1.0.0 (fabric-loader-user-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
+            "POLY-COMPAT-111 [blocking] link check: 1 class(es) of the loader's runtime that PolyLoader does not provide: net.fabricmc.loader.api.FabricLoader",
+            "[PolyLoader] Fabric mod fabric_malformed ? (fabric-malformed-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
+            "POLY-COMPAT-205 fml-library-0.1.0-alpha.1.jar is a NeoForge/Forge library (FMLModType GAMELIBRARY)",
+            "POLY-DISCOVERY-003 corrupt-download.jar cannot be read as a jar",
+            "[PolyLoader] Foreign mods: 1 loaded, 6 not loaded",
+        )
     },
     scenarios.gameTest("regressionTransformConflict", modJars(native, ":test-mods:transform-conflict")) {
         expectedOutput.addAll(
@@ -215,6 +275,71 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
             "All 52 required tests passed",
         ),
     )
+}
+
+// Real mods from Modrinth, fixed by compat/mod-corpus-<version>.json (mod, version, SHA-512). The jars are
+// downloaded into build/poly/mod-corpus/<loader>/ and never committed.
+val corpusRoot = layout.buildDirectory.dir("poly/mod-corpus")
+val modCorpus = tasks.register<dev.polyloader.devtools.gradle.minecraft.ModCorpusTask>("modCorpus") {
+    group = "verification"
+    description = "Downloads the real-mod corpus listed in compat/mod-corpus-$minecraft.json (-PmodCorpusRefresh rebuilds the list from Modrinth)."
+    lockFile = layout.projectDirectory.file("compat/mod-corpus-$minecraft.json")
+    outputDirectory = corpusRoot
+    gameVersion = minecraft
+    refresh = providers.gradleProperty("modCorpusRefresh").map { it != "false" }.orElse(false)
+    topPerLoader = providers.gradleProperty("modCorpusTop").map(String::toInt).orElse(40)
+}
+fun corpus(vararg loaders: String): FileCollection =
+    files(loaders.map { loader -> corpusRoot.map { it.dir(loader).asFileTree.matching { include("*.jar") } } })
+// The counts below are those of the committed corpus; with -PmodCorpusRefresh they change.
+val corpusScenarios = listOf(
+    scenarios.gameTest("corpusFabric", corpus("fabric")) {
+        dependsOn(modCorpus)
+        expectedOutput.add("[PolyLoader] Foreign mods: 0 loaded, 42 not loaded")
+    },
+    scenarios.gameTest("corpusNeoForge", corpus("neoforge")) {
+        dependsOn(modCorpus)
+        expectedOutput.addAll(
+            "[PolyLoader] Foreign mods: 0 loaded, 40 not loaded",
+            "POLY-COMPAT-205 kotlinforforge-6.4.0-all.jar is a NeoForge/Forge library",
+        )
+    },
+    scenarios.gameTest("corpusForge", corpus("forge")) {
+        dependsOn(modCorpus)
+        expectedOutput.add("[PolyLoader] Foreign mods: 0 loaded, 41 not loaded")
+    },
+    scenarios.gameTest("corpusAll", corpus("fabric", "neoforge", "forge") + modJars(native, fabric)) {
+        dependsOn(modCorpus)
+        expectedOutput.addAll(nativeHello, fabricHello, "[PolyLoader] Foreign mods: 1 loaded, 123 not loaded")
+    },
+)
+
+// The same corpus assessed for client and server without starting the game (ModCorpusAssessmentTest).
+dependencies {
+    testImplementation(libs.gson)
+    testImplementation(project(":poly-bridge-api"))
+}
+tasks.register<Test>("corpusAssessment") {
+    group = "verification"
+    description = "Assesses the real-mod corpus for client and server: each mod alone and all together (no game)."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    filter { includeTestsMatching("*ModCorpusAssessmentTest") }
+    dependsOn("prepareMinecraftClient", "prepareMinecraftServer", modCorpus)
+    val launchSpecs = layout.buildDirectory.dir("poly/minecraft")
+    systemProperty("poly.corpus", corpusRoot.get().asFile.absolutePath)
+    systemProperty("poly.clientSpec", launchSpecs.get().file("$minecraft-client.json").asFile.absolutePath)
+    systemProperty("poly.serverSpec", launchSpecs.get().file("$minecraft-server.json").asFile.absolutePath)
+    systemProperty("poly.corpusReport", layout.buildDirectory.dir("reports/poly").get().asFile.absolutePath)
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}
+
+tasks.register("compatibilityCorpus") {
+    group = "verification"
+    description = "Real mods from Modrinth: no-game assessment for both sides and game test server runs (network)."
+    dependsOn(corpusScenarios, "corpusAssessment")
 }
 
 tasks.register("compatibilityMatrix") {

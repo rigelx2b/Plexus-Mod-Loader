@@ -124,6 +124,75 @@ class ModDependencyResolverTest {
                 codes(resolver.resolve(mods, "26.2", GameSide.CLIENT, PolyLoader)));
     }
 
+    @Test
+    void aNativeModMayRequireALoadableModOfAnotherLoader() {
+        List<ModMetadata> mods =
+                List.of(mod("addon", "1.0.0", ModEnvironment.BOTH, Map.of("fabric_lib", ">=1.2.0 <2.0.0")));
+
+        assertEquals(
+                List.of(),
+                codes(resolver.resolve(
+                        mods, "26.2", GameSide.CLIENT, PolyLoader, Map.of("fabric_lib", "1.2"), Map.of())));
+        assertEquals(
+                List.of(DependencyProblemCode.DEPENDENCY_VERSION_MISMATCH),
+                codes(resolver.resolve(
+                        mods, "26.2", GameSide.CLIENT, PolyLoader, Map.of("fabric_lib", "2.0.0+26.2"), Map.of())));
+    }
+
+    @Test
+    void aForeignVersionThatIsNotSemVerOnlySatisfiesAnyVersion() {
+        Map<String, String> foreign = Map.of("lib", "r42-final");
+
+        assertEquals(
+                List.of(DependencyProblemCode.DEPENDENCY_VERSION_MISMATCH),
+                codes(resolver.resolve(
+                        List.of(mod("aa", "1.0.0", ModEnvironment.BOTH, Map.of("lib", ">=1.0.0"))),
+                        "26.2",
+                        GameSide.CLIENT,
+                        PolyLoader,
+                        foreign,
+                        Map.of())));
+        assertEquals(
+                List.of(),
+                codes(resolver.resolve(
+                        List.of(mod("aa", "1.0.0", ModEnvironment.BOTH, Map.of("lib", "*"))),
+                        "26.2",
+                        GameSide.CLIENT,
+                        PolyLoader,
+                        foreign,
+                        Map.of())));
+    }
+
+    @Test
+    void requiringAnInstalledButBlockedModSaysWhy() {
+        ModDependencyResolver.Result result = resolver.resolve(
+                List.of(mod("addon", "1.0.0", ModEnvironment.BOTH, Map.of("sodium", "*"))),
+                "26.2",
+                GameSide.CLIENT,
+                PolyLoader,
+                Map.of(),
+                Map.of("sodium", "Fabric mod sodium 0.8.0 (sodium.jar) is BLOCKED: [POLY-COMPAT-101]"));
+
+        assertEquals(List.of(DependencyProblemCode.UNAVAILABLE_DEPENDENCY), codes(result));
+        assertTrue(result.problems().getFirst().toString().startsWith("POLY-DEPENDENCY-009 mod=addon"));
+        assertTrue(result.problems().getFirst().message().contains("POLY-COMPAT-101"));
+    }
+
+    @Test
+    void shortForeignVersionsAreReadAsSemVer() {
+        assertEquals(
+                "1.2.0",
+                ModDependencyResolver.lenientVersion("1.2").orElseThrow().toString());
+        assertEquals(
+                "7.0.0", ModDependencyResolver.lenientVersion("7").orElseThrow().toString());
+        assertEquals(
+                "3.1.0-beta.1+26.2",
+                ModDependencyResolver.lenientVersion("3.1.0-beta.1+26.2")
+                        .orElseThrow()
+                        .toString());
+        assertTrue(ModDependencyResolver.lenientVersion("1.2.3.4").isEmpty());
+    }
+
     private static ModMetadata withMinecraft(ModMetadata mod, String... minecraft) {
         return new ModMetadata(
                 mod.schemaVersion(),

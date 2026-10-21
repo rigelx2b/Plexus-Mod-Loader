@@ -53,27 +53,33 @@ public final class EntrypointInvoker {
     /** Runs every entrypoint of {@code mods}, which must already be in dependency order. */
     public void invokeAll(List<ModMetadata> mods) {
         for (ModMetadata mod : mods) {
-            invoke(
-                    mod,
-                    mod.entrypoints().common(),
-                    CommonModInitializer.class,
-                    CommonModInitializer::onInitializeCommon);
+            invokeCommon(mod);
         }
         for (ModMetadata mod : mods) {
-            switch (side) {
-                case CLIENT ->
-                    invoke(
-                            mod,
-                            mod.entrypoints().client(),
-                            ClientModInitializer.class,
-                            ClientModInitializer::onInitializeClient);
-                case DEDICATED_SERVER ->
-                    invoke(
-                            mod,
-                            mod.entrypoints().server(),
-                            DedicatedServerModInitializer.class,
-                            DedicatedServerModInitializer::onInitializeDedicatedServer);
-            }
+            invokeSide(mod);
+        }
+    }
+
+    /** Runs the common entrypoints of one mod. */
+    public void invokeCommon(ModMetadata mod) {
+        invoke(mod, mod.entrypoints().common(), CommonModInitializer.class, CommonModInitializer::onInitializeCommon);
+    }
+
+    /** Runs the client or dedicated-server entrypoints of one mod, for this process's side. */
+    public void invokeSide(ModMetadata mod) {
+        switch (side) {
+            case CLIENT ->
+                invoke(
+                        mod,
+                        mod.entrypoints().client(),
+                        ClientModInitializer.class,
+                        ClientModInitializer::onInitializeClient);
+            case DEDICATED_SERVER ->
+                invoke(
+                        mod,
+                        mod.entrypoints().server(),
+                        DedicatedServerModInitializer.class,
+                        DedicatedServerModInitializer::onInitializeDedicatedServer);
         }
     }
 
