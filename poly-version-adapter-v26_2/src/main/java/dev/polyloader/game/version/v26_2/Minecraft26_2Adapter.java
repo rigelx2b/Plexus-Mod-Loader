@@ -472,6 +472,17 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "poly:client_creative_tabs_drawn",
                         "extractBackground",
                         "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"),
+                // getTooltipLines returns twice (javap): the hidden-tooltip list and the built list; the
+                // hook skips the first by the same condition. It never writes its parameter slots.
+                rule(
+                        "poly:client_item_tooltip",
+                        CLIENT_ONLY,
+                        "net/minecraft/world/item/ItemStack",
+                        "getTooltipLines",
+                        "(Lnet/minecraft/world/item/Item$TooltipContext;Lnet/minecraft/world/entity/player/Player;"
+                                + "Lnet/minecraft/world/item/TooltipFlag;)Ljava/util/List;",
+                        new InvokeHookBeforeReturn(
+                                "dev/polyloader/game/layer/v26_2/client/ItemTooltips", "onTooltipLines")),
                 rule(
                         "poly:client_creative_page_buttons",
                         CLIENT_ONLY,

@@ -29,5 +29,13 @@ public final class ClientEvents {
     public static final EventKey<ClientConnectionListener> LEFT_WORLD =
             EventKey.of("poly:client/left_world", ClientConnectionListener.class);
 
+    /**
+     * The game built an item's tooltip; listeners may add, insert, or remove lines. Not fired for
+     * items whose tooltip the game hides. Fabric API: {@code ItemTooltipCallback}; NeoForge: {@code
+     * ItemTooltipEvent}.
+     */
+    public static final EventKey<ItemTooltipListener> ITEM_TOOLTIP =
+            EventKey.of("poly:client/item_tooltip", ItemTooltipListener.class);
+
     private ClientEvents() {}
 }

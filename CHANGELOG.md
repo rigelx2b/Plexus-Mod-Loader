@@ -40,6 +40,11 @@
 - The look of the paged creative screen (button placement, tab drawing) has not been checked by a person yet; no window-opening task was run
 - native-showcase-mod: a "Native Showcase" tab
 
+### Item tooltips
+
+- `ClientEvents.ITEM_TOOLTIP` with `ItemTooltipListener` and `TooltipLines` (read, add, insert, remove plain-text lines; section-sign formatting codes work), fired on the client thread after the game's lines; not for tooltips the game hides. New client-only rule `poly:client_item_tooltip` (return hook of `ItemStack.getTooltipLines`), covered by `BuiltInRulesTest` and `ItemTooltipsTest`; the drawn tooltip was not looked at (no window-opening task was run)
+- native-showcase-mod: items in `#native_showcase:sparkly` show "Sparkly" under their name
+
 ## 0.1.0-alpha.2 — 2026-10-21 (첫 공개 알파)
 
 ### 설치 프로그램, 첫 Poly 모드 튜토리얼, 라이선스, 배포 자동화 (2026-10-21)

@@ -101,6 +101,12 @@ public final class NativeShowcaseClient implements ClientModInitializer {
             }
             return fov;
         });
+        // Sparkly items (the item tag from TagContent) say so under their name.
+        mod.events().register(ClientEvents.ITEM_TOOLTIP, (stack, lines, advanced) -> {
+            if (stack.isIn(TagContent.SPARKLY)) {
+                lines.add(1, "§bSparkly");
+            }
+        });
         AtomicBoolean firstFrame = new AtomicBoolean(true);
         client.hudLayer("status", canvas -> {
             String text = "Native Showcase";
