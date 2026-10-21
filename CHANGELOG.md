@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Fabric class tweakers (2026-10-21)
+
+- Fabric mods with a class tweaker (`accessWidener` in `fabric.mod.json`) are no longer blocked for that alone. The Fabric bridge reads the file with Fabric Loader 0.19.5's grammar (`accessWidener v1/v2`, `classTweaker v1/v2`, `transitive-*`) and turns its `accessible`/`extendable`/`mutable` lines into PolyLoader access widenings, including the class access Fabric implies. The link check verifies every target against the game jar before the mod loads ([ADR-0018](docs/adr/0018-fabric-class-tweakers.md))
+- New codes:
+  - `POLY-COMPAT-125`: class tweaker missing, unreadable or malformed, listing each bad line by number
+  - `126`: namespace other than `official`
+  - `127`: `inject-interface` / `extend-enum`, not supported yet
+  - `128`: a target this game version lacks, blocking (link check)
+  - `129`: what a class tweaker widens, informational
+  - `130`: client targets left out on a dedicated server
+- `POLY-COMPAT-102` (any class tweaker blocks) is retired
+- Access widenings may now make a constructor `extendable` (protected; calls stay `invokespecial`). `mutable` leaves interface fields final. Transform engine revision 3
+- Bridges can read other entries of the mod jar (`ModJarContents`), and `BridgeAssessment` carries access widenings
+- New scenario `fabricClassTweaker` in `compatibilityMatrix` with test mods `fabric-class-tweaker` (widens and uses `Mth.SIN` and `SharedConstants.prefixDebugFlagName`) and `fabric-class-tweaker-stale` (blocked with `128`)
+- Real-mod corpus:
+  - All 80 class tweakers are read and match 26.2, with no format, namespace or target errors.
+  - 42 still block on interface injection (`127`), and Mixin blocks 74 of the 80 mods.
+  - Loadable foreign mods: 17 to 18 (`fabric-transitive-access-wideners-v1`).
+  - The game test server applies 433 widenings and starts normally (`corpusFabric` 18 loaded / 156 not, `corpusAll` 19 / 247).
+
 ## 0.1.0-alpha.2 — 2026-10-21 (첫 공개 알파)
 
 ### 설치 프로그램, 첫 Poly 모드 튜토리얼, 라이선스, 배포 자동화 (2026-10-21)

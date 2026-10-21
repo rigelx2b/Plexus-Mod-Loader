@@ -27,6 +27,8 @@
 | `fabric-nested-lib` | Fabric | `fabric-bundle` 안의 라이브러리. 자신도 `fabric-nested-deep`을 담음 | 로드, 바깥 모드보다 먼저 실행 |
 | `fabric-nested-deep` | Fabric | 두 겹 안쪽 중첩 jar | 로드 |
 | `fabric-nested-mixin` | Fabric | Mixin을 쓰는 중첩 모드 | 이것만 차단 (`101`) |
+| `fabric-class-tweaker` | Fabric | class tweaker로 26.2의 private 필드(`Mth.SIN`, accessible·mutable)와 private 메서드(`SharedConstants.prefixDebugFlagName`)를 넓히고 진입점에서 씀(컴파일용 스텁 `src/stubs`, jar에는 없음) | 로드, 두 멤버 모두 동작 |
+| `fabric-class-tweaker-stale` | Fabric | 26.2에 없는 필드·클래스를 넓히는 class tweaker | 차단 (`128`, 줄 번호 포함) |
 
 깨진 jar(`POLY-DISCOVERY-003`)는 `poly-bootstrap`의 `corruptTestJar` 작업이 만듭니다.
 
