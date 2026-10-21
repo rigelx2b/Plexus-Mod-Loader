@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.3 — 2026-10-22 (first public release)
 
 ### Native API parity on Minecraft 26.1, 26.1.1 and 26.1.2
 
@@ -108,7 +108,7 @@
 - `ClientEvents.ITEM_TOOLTIP` with `ItemTooltipListener` and `TooltipLines` (read, add, insert, remove plain-text lines; section-sign formatting codes work), fired on the client thread after the game's lines; not for tooltips the game hides. New client-only rule `poly:client_item_tooltip` (return hook of `ItemStack.getTooltipLines`), covered by `BuiltInRulesTest` and `ItemTooltipsTest`; the drawn tooltip was not looked at (no window-opening task was run)
 - native-showcase-mod: items in `#native_showcase:sparkly` show "Sparkly" under their name
 
-## 0.1.0-alpha.2 — 2026-10-21 (첫 공개 알파)
+## 0.1.0-alpha.2 — 2026-10-21 (공개하지 않음, 내용은 0.1.0-alpha.3에 포함)
 
 ### 설치 프로그램, 첫 Poly 모드 튜토리얼, 라이선스, 배포 자동화 (2026-10-21)
 
