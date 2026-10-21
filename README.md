@@ -119,20 +119,20 @@ Third-party components and their licenses are listed in [`THIRD_PARTY_NOTICES.md
 
 PolyLoader는 Minecraft의 실행 기반은 그대로 두고, 그 위의 게임 시스템을 확장하고 교체하는 모드 로더입니다. 자체 API인 **Native API**를 제공하고, 일부 Fabric 모드도 함께 실행합니다.
 
-**Poly 모드**(영어: Poly Mod)는 Native API로 만들어 PolyLoader에서 실행하는 모드입니다. Fabric 모드, Forge 모드처럼 부르는 이름입니다.
+**Poly 모드**(영어: Poly Mod)는 Native API로 만들어 PolyLoader에서 실행하는 모드입니다. Fabric 모드, Forge 모드와 같은 방식으로 부르는 이름입니다.
 
 > **알파 버전입니다.** 지원하는 Minecraft 버전은 26.2 하나이고, API는 바뀔 수 있습니다. 중요한 월드는 백업하세요.
 
 ### 설치 (플레이어)
 
-1. Minecraft Launcher에서 바닐라 26.2를 한 번 실행했다가 끄고, 런처를 닫습니다.
-2. [릴리스 페이지](https://github.com/xyrz47-spec/PolyLoader/releases/latest)에서 내려받습니다.
-   - Windows: `PolyLoader-<버전>.exe`. Java를 따로 설치하지 않아도 됩니다. 런처가 받아 둔 Java를 씁니다.
+1. Minecraft Launcher에서 바닐라 26.2를 한 번 실행한 뒤 런처를 닫습니다.
+2. [릴리스 페이지](https://github.com/xyrz47-spec/PolyLoader/releases/latest)에서 설치 파일을 내려받습니다.
+   - Windows: `PolyLoader-<버전>.exe`. Java를 따로 설치하지 않아도 됩니다. 런처에 들어 있는 Java를 사용합니다.
    - macOS·Linux: `PolyLoader-<버전>.jar`. Java 17 이상에서 실행합니다(`java -jar PolyLoader-<버전>.jar`).
 3. **설치**를 누릅니다.
 4. 런처에서 **PolyLoader 26.2** 프로필을 고르고 플레이합니다. 모드는 런처 폴더의 `mods/`에 넣습니다.
 
-자세한 내용과 제거 방법은 [설치 안내](https://polyloader.dothome.co.kr/ko/docs/getting-started/install/)에 있습니다. 설치 프로그램은 코드 서명이 없어 Windows에서 SmartScreen 경고가 뜰 수 있습니다.
+자세한 내용과 제거 방법은 [설치 안내](https://polyloader.dothome.co.kr/ko/docs/getting-started/install/)를 참고하세요. 설치 프로그램에 아직 코드 서명이 없어 Windows에서 SmartScreen 경고가 표시될 수 있습니다.
 
 ### 모드 만들기
 
@@ -163,11 +163,11 @@ Native API로 할 수 있는 일:
 | Fabric 모드 | 실험적. 엔트리포인트와 Fabric Loader API만 쓰는 모드는 실행됩니다. Mixin을 쓰는 모드는 아직 실행되지 않습니다 |
 | NeoForge·Forge 모드 | 실행하지 않음. 필요한 기능을 진단해 로그에 남깁니다 |
 
-PolyLoader는 실행할 수 없는 모드를 게임이 시작하기 전에 이유와 함께 제외합니다. 실제 인기 모드 124개로 이 판정을 검증했고, 판정 중 예외나 크래시는 없었습니다. 자세한 기준과 결과는 [호환성 문서](https://polyloader.dothome.co.kr/ko/docs/reference/compatibility/)에 있습니다.
+PolyLoader는 실행할 수 없는 모드를 게임이 시작되기 전에 이유와 함께 제외합니다. 실제 인기 모드 124개로 이 판정을 검증했고, 판정 중 예외나 크래시는 없었습니다. 자세한 기준과 결과는 [호환성 문서](https://polyloader.dothome.co.kr/ko/docs/reference/compatibility/)에 있습니다.
 
 ### 성능
 
-성능은 측정한 결과로만 말합니다([`docs/PERFORMANCE.md`](docs/PERFORMANCE.md)).
+성능은 측정 결과만 근거로 말합니다([`docs/PERFORMANCE.md`](docs/PERFORMANCE.md)).
 
 - 시작 시간, 서버 틱 시간, 메모리: 바닐라와의 차이가 측정 편차 안에 있습니다.
 - 클라이언트 프레임 시간: 개발용 모드를 함께 넣은 측정에서 PolyLoader 쪽이 약간 깁니다.
@@ -179,7 +179,7 @@ JDK 25와 Git이 필요합니다. 첫 빌드는 Mojang 서버에서 Minecraft를
 ```powershell
 git clone <이 저장소 주소> polyloader
 cd polyloader
-.\gradlew.bat check                                   # 컴파일, 형식 검사, 테스트
+.\gradlew.bat check                                   # 컴파일, 포맷 검사, 테스트
 .\gradlew.bat :poly-installer:installerDistributions  # 설치 파일 (poly-installer/build/distributions/)
 .\gradlew.bat :poly-bootstrap:runClient               # 개발용 클라이언트 실행
 ```
@@ -194,7 +194,7 @@ PolyLoader는 **PolyLoader Non-Commercial License 1.0**([`LICENSE`](LICENSE))을
   - PolyLoader로 게임을 하고 서버를 운영할 수 있습니다. Minecraft 약관이 허용하는 후원·게임 내 판매도 괜찮습니다.
   - 영상·방송을 만들 수 있고, 수익 창출 영상도 괜찮습니다.
   - 모드를 만들어 배포할 수 있습니다.
-- **하지 말 것:** PolyLoader나 수정본을 팔기, 유료 상품·모드팩·호스팅 상품에 넣기, 유료 서비스로 제공하기. 상업적 이용은 별도 라이선스가 필요합니다.
+- **할 수 없는 것:** PolyLoader나 수정본을 팔기, 유료 상품·모드팩·호스팅 상품에 넣기, 유료 서비스로 제공하기. 상업적 이용은 별도 라이선스가 필요합니다.
 - **수정본을 배포할 때:**
   - 같은 라이선스로 배포합니다.
   - 고지를 유지하고, 수정본임을 밝힙니다.
