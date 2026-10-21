@@ -5,7 +5,7 @@
 <h1 align="center">PolyLoader</h1>
 
 <p align="center">
-  A mod loader and Native API for Minecraft: Java Edition 26.2<br>
+  A mod loader and Native API for Minecraft: Java Edition 26.1 – 26.2<br>
   <a href="https://polyloader.dothome.co.kr/docs/">Docs</a> ·
   <a href="https://polyloader.dothome.co.kr/download/">Download</a> ·
   <a href="https://polyloader.dothome.co.kr/docs/getting-started/first-mod/">Make your first Poly Mod</a> ·
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img alt="Minecraft 26.2" src="https://img.shields.io/badge/Minecraft-26.2-62b47a">
+  <img alt="Minecraft 26.1 – 26.2" src="https://img.shields.io/badge/Minecraft-26.1%20%E2%80%93%2026.2-62b47a">
   <img alt="Java 25" src="https://img.shields.io/badge/Java-25-e76f00">
   <img alt="status alpha" src="https://img.shields.io/badge/status-alpha-f5b700">
   <img alt="license non-commercial" src="https://img.shields.io/badge/license-PolyLoader%20Non--Commercial-555">
@@ -26,16 +26,16 @@ PolyLoader is a mod loader that keeps Minecraft's launch foundation as it is and
 
 A **Poly Mod** is a mod made with the Native API that runs on PolyLoader, the same way people say Fabric mod or Forge mod.
 
-> **This is an alpha.** Minecraft 26.2 is the only supported version, and the API may change. Back up worlds you care about.
+> **This is an alpha.** It supports Minecraft 26.1, 26.1.1, 26.1.2 and 26.2, and the API may change. Back up worlds you care about.
 
 ## Install (players)
 
-1. Run vanilla 26.2 once in the Minecraft Launcher, quit the game, and close the launcher.
+1. Run the vanilla version you want (26.1, 26.1.1, 26.1.2 or 26.2) once in the Minecraft Launcher, quit the game, and close the launcher.
 2. Download from the [download page](https://polyloader.dothome.co.kr/download/) (the files are the [GitHub releases](https://github.com/xyrz47-spec/PolyLoader/releases/latest)).
    - Windows: `PolyLoader-<version>.exe`. No separate Java install is needed; it uses the Java the launcher downloaded.
    - macOS and Linux: `PolyLoader-<version>.jar`. Run it with Java 17 or newer (`java -jar PolyLoader-<version>.jar`).
 3. Click **Install**.
-4. Pick the **PolyLoader 26.2** profile in the launcher and play. Put mods in the launcher folder's `mods/`.
+4. Pick the **PolyLoader <Minecraft version>** profile (for example **PolyLoader 26.2**) in the launcher and play. Put mods in the launcher folder's `mods/`.
 
 The [install guide](https://polyloader.dothome.co.kr/docs/getting-started/install/) covers details and uninstalling. The installer is not code-signed, so Windows SmartScreen may warn about it.
 
@@ -58,7 +58,7 @@ What the Native API covers:
 - game system replacement
 - declarative bytecode transforms
 
-The public API exposes no Minecraft classes, so a mod that uses only the Native API can declare a version range such as `"minecraft": ["26.*"]`. How the API is growing toward what Fabric, Forge and NeoForge mods can do is tracked in [`docs/API_PARITY_ROADMAP.md`](docs/API_PARITY_ROADMAP.md).
+The public API exposes no Minecraft classes, so a mod that uses only the Native API can declare a version range such as `"minecraft": ["26.*"]`. How the API is growing toward what Fabric, Quilt, NeoForge and Forge mods can do is tracked in [`docs/API_PARITY_ROADMAP.md`](docs/API_PARITY_ROADMAP.md).
 
 ## Compatibility
 
@@ -66,6 +66,7 @@ The public API exposes no Minecraft classes, so a mod that uses only the Native 
 |---|---|
 | Poly Mods | Supported |
 | Fabric mods | Experimental. Mods that use only entrypoints and the Fabric Loader API run. Mods that use Mixin do not run yet |
+| Quilt mods | Not supported yet (a goal). Quilt mods that also ship `fabric.mod.json` are handled as Fabric mods |
 | NeoForge and Forge mods | Not run. PolyLoader diagnoses what they need and logs it |
 
 PolyLoader excludes mods it cannot run before the game starts, with the reason. This was checked against 124 real popular mods without a single exception or crash during assessment. The [compatibility page](https://polyloader.dothome.co.kr/docs/reference/compatibility/) has the criteria and results.
@@ -121,16 +122,16 @@ PolyLoader는 Minecraft의 실행 기반은 그대로 두고, 그 위의 게임 
 
 **Poly 모드**(영어: Poly Mod)는 Native API로 만들어 PolyLoader에서 실행하는 모드입니다. Fabric 모드, Forge 모드와 같은 방식으로 부르는 이름입니다.
 
-> **알파 버전입니다.** 지원하는 Minecraft 버전은 26.2 하나이고, API는 바뀔 수 있습니다. 중요한 월드는 백업하세요.
+> **알파 버전입니다.** Minecraft 26.1, 26.1.1, 26.1.2, 26.2를 지원하며, API는 바뀔 수 있습니다. 중요한 월드는 백업하세요.
 
 ### 설치 (플레이어)
 
-1. Minecraft Launcher에서 바닐라 26.2를 한 번 실행한 뒤 런처를 닫습니다.
+1. Minecraft Launcher에서 쓰려는 바닐라 버전(26.1, 26.1.1, 26.1.2, 26.2)을 한 번 실행한 뒤 런처를 닫습니다.
 2. [릴리스 페이지](https://github.com/xyrz47-spec/PolyLoader/releases/latest)에서 설치 파일을 다운로드합니다.
    - Windows: `PolyLoader-<버전>.exe`. Java를 따로 설치하지 않아도 됩니다. 런처에 들어 있는 Java를 사용합니다.
    - macOS·Linux: `PolyLoader-<버전>.jar`. Java 17 이상에서 실행합니다(`java -jar PolyLoader-<버전>.jar`).
 3. **설치**를 누릅니다.
-4. 런처에서 **PolyLoader 26.2** 프로필을 고르고 플레이합니다. 모드는 런처 폴더의 `mods/`에 넣습니다.
+4. 런처에서 **PolyLoader <Minecraft 버전>** 프로필(예: **PolyLoader 26.2**)을 고르고 플레이합니다. 모드는 런처 폴더의 `mods/`에 넣습니다.
 
 자세한 내용과 제거 방법은 [설치 안내](https://polyloader.dothome.co.kr/ko/docs/getting-started/install/)를 참고하세요. 설치 프로그램에 아직 코드 서명이 없어 Windows에서 SmartScreen 경고가 표시될 수 있습니다.
 
@@ -161,6 +162,7 @@ Native API로 할 수 있는 일:
 |---|---|
 | Poly 모드 | 지원 |
 | Fabric 모드 | 실험적. 엔트리포인트와 Fabric Loader API만 쓰는 모드는 실행됩니다. Mixin을 쓰는 모드는 아직 실행되지 않습니다 |
+| Quilt 모드 | 아직 지원하지 않음(목표). `fabric.mod.json`도 든 Quilt 모드는 Fabric 모드로 처리합니다 |
 | NeoForge·Forge 모드 | 실행하지 않음. 필요한 기능을 진단해 로그에 남깁니다 |
 
 PolyLoader는 실행할 수 없는 모드를 게임이 시작되기 전에 이유와 함께 제외합니다. 실제 인기 모드 124개로 이 판정을 검증했고, 판정 중 예외나 크래시는 없었습니다. 자세한 기준과 결과는 [호환성 문서](https://polyloader.dothome.co.kr/ko/docs/reference/compatibility/)에 있습니다.

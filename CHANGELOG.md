@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Quilt in the goals (2026-10-22)
+
+- Quilt mods join Fabric, NeoForge and Forge mods in PolyLoader's goal (design doc, API parity roadmap, website, READMEs). Today `quilt.mod.json` is not read: a jar with only that file is not loaded (`POLY-DISCOVERY-002`), and a Quilt mod that also ships `fabric.mod.json` is judged as a Fabric mod. Compatibility tables list Quilt as Untested
+- Website: the download page selects the newest Minecraft version first; the home page lists every Minecraft version the installer offers
+
 ## 0.1.0-alpha.3 — 2026-10-22 (first public release)
 
 ### Native API parity on Minecraft 26.1, 26.1.1 and 26.1.2
