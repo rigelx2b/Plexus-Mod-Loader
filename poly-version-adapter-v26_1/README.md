@@ -1,0 +1,41 @@
+# poly-version-adapter-v26_1
+
+## 이 모듈이 하는 일
+Minecraft 26.1 전용 지식을 담습니다. 클라이언트/서버 진입점과 브랜드 변환 규칙 2개가 있습니다.
+
+## 무엇을 소유하는가
+`dev.polyloader.game.version.v26_1.Minecraft26_1Adapter`와 `META-INF/services` 등록
+
+## 무엇을 하지 않는가
+다른 버전을 지원하지 않습니다. 이 모듈 밖에 Minecraft 이름을 두지 않습니다.
+
+## 의존성
+`poly-version-adapter-api`. Minecraft jar에는 컴파일 의존하지 않습니다. 이름은 `javap`로 검증한 문자열입니다.
+
+## 주요 진입점
+`Minecraft26_1Adapter`
+
+## 빌드·테스트
+```powershell
+.\gradlew.bat :poly-bootstrap:serverBootSmokeTest
+```
+
+실제 26.1에서 규칙 승인과 적용을 확인합니다. 클라이언트는 `:poly-bootstrap:runClient`로 확인합니다.
+
+## 대표 흐름
+`poly:client_brand`(CLIENT)와 `poly:server_brand`(양쪽)가 `"vanilla"`를 `"poly"`로 바꿉니다. 실패 정책은 DISABLE_RULE입니다.
+
+## 26.2와 다른 점
+`poly-version-adapter-v26_2`를 복사했습니다. 규칙 46개 중 두 개의 대상이 다릅니다(26.1 jar를 `javap`로 확인).
+- `poly:client_hud`: `net/minecraft/client/gui/Hud` 대신 `net/minecraft/client/gui/Gui.extractRenderState`(디스크립터 같음).
+- `poly:client_world_painters`: `LevelRenderer.submitFeatures(LevelRenderState, SubmitNodeCollector, boolean)` 대신 `LevelRenderer.submitEntities(PoseStack, LevelRenderState, SubmitNodeCollector)`.
+
+## 핫픽스
+`gameVersions()`는 `26.1`, `26.1.1`, `26.1.2`입니다(ADR-0011 4번, `gradle/minecraft-versions.properties`의 `hotfixes.26.1`). 세 클라이언트 jar를 클래스마다 비교했습니다.
+- 26.1 → 26.1.1: `SharedConstants`(월드·스냅숏 프로토콜 버전 상수), `DetectedVersion`, `PlayerEntry`(소셜 화면)
+- 26.1.1 → 26.1.2: 위 두 클래스, `Checkbox`, `AbstractReportScreen`, `ServerGamePacketListenerImpl.handleAttack`
+
+규칙 대상과 게임 계층이 쓰는 멤버는 바뀌지 않았습니다(`ServerGamePacketListenerImpl.handleCustomPayload`는 같음). 게임 계층은 버전 상수를 컴파일 시점에 넣지 않고 실행 중에 읽습니다. 실행할 때 런타임은 이 어댑터의 규칙을 실행 중인 버전으로 계획합니다(`AdapterTransformRules`).
+
+## 알려진 제한
+대상 jar SHA-1은 client `19177183…`(26.1), `377031a9…`(26.1.1), `4e618f09…`(26.1.2)입니다. 클라이언트 전용 규칙은 창 없이 변환 계획·사전조건·바이트코드 검증·훅 시그니처까지만 확인했습니다.
