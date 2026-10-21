@@ -41,7 +41,7 @@ val providedByMinecraft = setOf(
 val polyLoaderVersion = version.toString()
 val polyGroup = group.toString()
 val isWindows = System.getProperty("os.name").startsWith("Windows")
-val supportedMinecraft = dev.polyloader.devtools.gradle.minecraft.MinecraftVersions.of(project).supported
+val supportedMinecraft = dev.polyloader.devtools.gradle.minecraft.MinecraftVersions.of(project).runnable()
 
 val installerPayload = tasks.register<dev.polyloader.devtools.gradle.release.InstallerPayloadTask>("installerPayload") {
     description = "Collects the PolyLoader runtime jars and their index for the installer."

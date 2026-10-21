@@ -43,7 +43,7 @@ public final class VersionScaffolder {
             throw new IllegalArgumentException(
                     "Cannot copy Minecraft " + from + ": it is not in " + versions.supported());
         }
-        if (versions.supported().contains(to)) {
+        if (versions.runnable().contains(to)) {
             throw new IllegalArgumentException("Minecraft " + to + " is already supported");
         }
         if (!to.matches("[0-9A-Za-z][0-9A-Za-z.\\-]*")) {

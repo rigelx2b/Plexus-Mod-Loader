@@ -11,7 +11,9 @@ val testModVersion = project.version.toString()
 // Runs and checks use one Minecraft version: the default, or -PpolyMinecraft=<version> (ADR-0011).
 val minecraft = extra["polyMinecraftVersion"] as String
 val minecraftVersions = dev.polyloader.devtools.gradle.minecraft.MinecraftVersions.of(project)
-val gameLayer = dev.polyloader.devtools.gradle.minecraft.MinecraftVersions.gameLayerClass(minecraft)
+// A hotfix (hotfixes.<version>) runs on the modules, adapter and game layer of the version it is listed under.
+val minecraftModules = minecraftVersions.modulesVersion(minecraft)
+val gameLayer = dev.polyloader.devtools.gradle.minecraft.MinecraftVersions.gameLayerClass(minecraftModules)
 
 dependencies {
     implementation(project(":poly-runtime-impl"))
@@ -58,7 +60,7 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.FrameBenchmarkTask>("frameB
 tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serverBootSmokeTest") {
     expectedOutput.addAll(
         "[PolyLoader] Phase BOOTSTRAP",
-        "[PolyLoader] Minecraft $minecraft (DEDICATED_SERVER) via adapter minecraft-$minecraft",
+        "[PolyLoader] Minecraft $minecraft (DEDICATED_SERVER) via adapter minecraft-$minecraftModules",
         "[PolyLoader] Phase DISCOVERY: 5 mod file(s)",
         "[PolyLoader] Fabric mod fabric_hello 1.0.0 (fabric-entrypoint-only-$testModVersion.jar): EXPERIMENTAL - loaded through the Fabric bridge",
         "[fabric_hello] Fabric main entrypoint ran (loaded by poly-game)",
@@ -81,7 +83,7 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serve
 
 tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("worldCreateSaveTest") {
     expectedOutput.addAll(
-        "[PolyLoader] Minecraft $minecraft (DEDICATED_SERVER) via adapter minecraft-$minecraft, launch target game_test_server",
+        "[PolyLoader] Minecraft $minecraft (DEDICATED_SERVER) via adapter minecraft-$minecraftModules, launch target game_test_server",
         "[PolyLoader] Loaded mod minimal_native_mod 0.1.0",
         "[PolyLoader] Phase GAME_LAUNCH: net.minecraft.gametest.Main",
         "[PolyLoader] Access widenings: 1 accepted, 0 rejected",

@@ -1,0 +1,475 @@
+package dev.polyloader.game.version.v26_1;
+
+import dev.polyloader.api.runtime.GameSide;
+import dev.polyloader.api.system.SystemLookup;
+import dev.polyloader.game.version.EventPublisher;
+import dev.polyloader.game.version.GameLaunchTarget;
+import dev.polyloader.game.version.GameVersionAdapter;
+import dev.polyloader.internal.transform.HeadHookResult;
+import dev.polyloader.internal.transform.InjectStaticCallAtHead;
+import dev.polyloader.internal.transform.InvokeHookAtHead;
+import dev.polyloader.internal.transform.InvokeHookBeforeReturn;
+import dev.polyloader.internal.transform.MethodTarget;
+import dev.polyloader.internal.transform.MethodTransformAction;
+import dev.polyloader.internal.transform.ReplaceConstantReturnWithStaticCall;
+import dev.polyloader.internal.transform.TransformFailurePolicy;
+import dev.polyloader.internal.transform.TransformRuleDefinition;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Adapter for Minecraft: Java Edition 26.1 (Java 25, unobfuscated release, ADR-0001). The class and
+ * method names below were verified with {@code javap} against the 26.1 client jar
+ * (SHA-1 {@code 191771837687b766537a8c4607cb6fad79c533a1}).
+ */
+public final class Minecraft26_1Adapter implements GameVersionAdapter {
+
+    static final String GAME_VERSION = "26.1";
+    private static final String HOOKS = "dev/polyloader/game/version/v26_1/Minecraft26_1Hooks";
+    private static final String GAME_HOOKS = "dev/polyloader/game/layer/v26_1/GameHooks";
+    private static final String CLIENT_HOOKS = "dev/polyloader/game/layer/v26_1/client/ClientHooks";
+    private static final Set<GameSide> ALL_SIDES = EnumSet.allOf(GameSide.class);
+    private static final Set<GameSide> CLIENT_ONLY = EnumSet.of(GameSide.CLIENT);
+
+    @Override
+    public String adapterId() {
+        return "minecraft-" + GAME_VERSION;
+    }
+
+    @Override
+    public String gameVersion() {
+        return GAME_VERSION;
+    }
+
+    /**
+     * 26.1.1 and 26.1.2 are hotfixes this adapter also runs (ADR-0011 point 4). Compared class by class
+     * with 26.1 (client jars, SHA-1 {@code 377031a9…} and {@code 4e618f09…}), they change only {@code
+     * SharedConstants} constants (world and snapshot protocol versions; the game layer reads the version
+     * at run time), {@code DetectedVersion}, a few screens the layer does not use, and {@code
+     * ServerGamePacketListenerImpl.handleAttack}, which no rule targets. Every rule target and every member
+     * the game layer uses is unchanged.
+     */
+    @Override
+    public Set<String> gameVersions() {
+        return Set.of(GAME_VERSION, "26.1.1", "26.1.2");
+    }
+
+    @Override
+    public String mainClass(GameLaunchTarget target) {
+        return switch (target) {
+            case CLIENT -> "net.minecraft.client.main.Main";
+            case DEDICATED_SERVER -> "net.minecraft.server.Main";
+            // Mojang's headless GameTest runner; ships in the server jar (verified with javap).
+            case GAME_TEST_SERVER -> "net.minecraft.gametest.Main";
+        };
+    }
+
+    /**
+     * Routes the game's mod brand to the {@code poly:game_brand} system. Vanilla returns
+     * {@code "vanilla"}; any other brand makes Minecraft report itself as modded (window title,
+     * crash reports, server brand). Both rules are optional features, so a mismatch disables the
+     * rule instead of stopping the launch.
+     */
+    @Override
+    public void bindSystems(SystemLookup systems) {
+        Minecraft26_1Hooks.bind(systems);
+    }
+
+    @Override
+    public void bindEvents(EventPublisher events) {
+        Minecraft26_1Hooks.bindEvents(events);
+    }
+
+    @Override
+    public Optional<String> gameLayerClass() {
+        return Optional.of("dev.polyloader.game.layer.v26_1.GameLayer26_1");
+    }
+
+    @Override
+    public List<TransformRuleDefinition> builtInTransformRules() {
+        List<TransformRuleDefinition> rules = new ArrayList<>(brandAndServerRules());
+        rules.addAll(nativeApiRules());
+        return List.copyOf(rules);
+    }
+
+    /**
+     * Rules that connect the Native API game layer (ADR-0010). Every target was checked with
+     * {@code javap} against the 26.1 client jar; the hook parameter lists in {@code GameHooks} and
+     * {@code ClientHooks} mirror them. All are required features, so a mismatch stops the launch.
+     */
+    private static List<TransformRuleDefinition> nativeApiRules() {
+        return List.of(
+                rule(
+                        "poly:content_registration",
+                        ALL_SIDES,
+                        "net/minecraft/core/registries/BuiltInRegistries",
+                        "freeze",
+                        "()V",
+                        new InvokeHookAtHead(GAME_HOOKS, "beforeRegistriesFreeze", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:mod_resource_packs",
+                        ALL_SIDES,
+                        "net/minecraft/server/packs/repository/BuiltInPackSource",
+                        "loadPacks",
+                        "(Ljava/util/function/Consumer;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onLoadPacks", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:commands",
+                        ALL_SIDES,
+                        "net/minecraft/commands/Commands",
+                        "<init>",
+                        "(Lnet/minecraft/commands/Commands$CommandSelection;Lnet/minecraft/commands/CommandBuildContext;)V",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onCommandsCreated")),
+                rule(
+                        "poly:payload_codecs",
+                        ALL_SIDES,
+                        "net/minecraft/network/protocol/common/custom/CustomPacketPayload",
+                        "codec",
+                        "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload$FallbackProvider;"
+                                + "Ljava/util/List;)Lnet/minecraft/network/codec/StreamCodec;",
+                        new InvokeHookAtHead(GAME_HOOKS, "onPayloadCodec", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "poly:server_payloads",
+                        ALL_SIDES,
+                        "net/minecraft/server/network/ServerGamePacketListenerImpl",
+                        "handleCustomPayload",
+                        "(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onServerPayload", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
+                        "poly:configuration_tasks",
+                        ALL_SIDES,
+                        "net/minecraft/server/network/ServerConfigurationPacketListenerImpl",
+                        "addOptionalTasks",
+                        "()V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onAddConfigurationTasks", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:configuration_payloads",
+                        ALL_SIDES,
+                        "net/minecraft/server/network/ServerCommonPacketListenerImpl",
+                        "handleCustomPayload",
+                        "(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onCommonPayload", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
+                        "poly:client_configuration_payloads",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/multiplayer/ClientConfigurationPacketListenerImpl",
+                        "handleCustomPayload",
+                        "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onConfigurationPayload", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
+                        "poly:player_joined",
+                        ALL_SIDES,
+                        "net/minecraft/server/players/PlayerList",
+                        "placeNewPlayer",
+                        "(Lnet/minecraft/network/Connection;Lnet/minecraft/server/level/ServerPlayer;"
+                                + "Lnet/minecraft/server/network/CommonListenerCookie;)V",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onPlayerJoined")),
+                rule(
+                        "poly:player_leaving",
+                        ALL_SIDES,
+                        "net/minecraft/server/players/PlayerList",
+                        "remove",
+                        "(Lnet/minecraft/server/level/ServerPlayer;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onPlayerLeaving", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:block_break_capture",
+                        ALL_SIDES,
+                        "net/minecraft/world/level/block/Block",
+                        "playerWillDestroy",
+                        "(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;"
+                                + "Lnet/minecraft/world/level/block/state/BlockState;"
+                                + "Lnet/minecraft/world/entity/player/Player;)"
+                                + "Lnet/minecraft/world/level/block/state/BlockState;",
+                        new InvokeHookAtHead(GAME_HOOKS, "onPlayerWillDestroy", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:block_broken",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayerGameMode",
+                        "destroyBlock",
+                        "(Lnet/minecraft/core/BlockPos;)Z",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onDestroyBlockReturn")),
+                rule(
+                        "poly:level_tick",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerLevel",
+                        "tick",
+                        "(Ljava/util/function/BooleanSupplier;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onLevelTick", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:entity_attributes",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/ai/attributes/DefaultAttributes",
+                        "getSupplier",
+                        "(Lnet/minecraft/world/entity/EntityType;)Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier;",
+                        new InvokeHookAtHead(GAME_HOOKS, "onGetAttributes", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "poly:entity_has_attributes",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/ai/attributes/DefaultAttributes",
+                        "hasSupplier",
+                        "(Lnet/minecraft/world/entity/EntityType;)Z",
+                        new InvokeHookAtHead(GAME_HOOKS, "onHasAttributes", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "poly:entity_damage",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/LivingEntity",
+                        "hurtServer",
+                        "(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)Z",
+                        new InvokeHookAtHead(GAME_HOOKS, "onHurtServer", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "poly:entity_death",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/LivingEntity",
+                        "die",
+                        "(Lnet/minecraft/world/damagesource/DamageSource;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onDie", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:client_entity_renderers",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/renderer/entity/EntityRenderers",
+                        "createEntityRenderers",
+                        "(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;)Ljava/util/Map;",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onCreateEntityRenderers")),
+                rule(
+                        "poly:chunk_loaded",
+                        ALL_SIDES,
+                        "net/minecraft/world/level/chunk/LevelChunk",
+                        "registerAllBlockEntitiesAfterLevelLoad",
+                        "()V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onChunkLoaded", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:chunk_unloaded",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerLevel",
+                        "unload",
+                        "(Lnet/minecraft/world/level/chunk/LevelChunk;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onChunkUnloaded", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:server_reload_listeners",
+                        ALL_SIDES,
+                        "net/minecraft/server/ReloadableServerResources",
+                        "listeners",
+                        "()Ljava/util/List;",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onServerReloadListeners")),
+                rule(
+                        "poly:entity_data_save",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/Entity",
+                        "saveWithoutId",
+                        "(Lnet/minecraft/world/level/storage/ValueOutput;)V",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onEntitySaved")),
+                rule(
+                        "poly:entity_data_load",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/Entity",
+                        "load",
+                        "(Lnet/minecraft/world/level/storage/ValueInput;)V",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onEntityLoaded")),
+                rule(
+                        "poly:player_respawn_data",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayer",
+                        "restoreFrom",
+                        "(Lnet/minecraft/server/level/ServerPlayer;Z)V",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onPlayerRestored")),
+                rule(
+                        "poly:entity_tracking_data",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerEntity",
+                        "addPairing",
+                        "(Lnet/minecraft/server/level/ServerPlayer;)V",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onStartTracking")),
+                rule(
+                        "poly:login_check",
+                        ALL_SIDES,
+                        "net/minecraft/server/players/PlayerList",
+                        "canPlayerLogin",
+                        "(Ljava/net/SocketAddress;Lnet/minecraft/server/players/NameAndId;)Lnet/minecraft/network/chat/Component;",
+                        new InvokeHookAtHead(GAME_HOOKS, "onCanPlayerLogin", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "poly:worldgen_features",
+                        ALL_SIDES,
+                        "net/minecraft/server/MinecraftServer",
+                        "createLevels",
+                        "()V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onCreateLevels", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:mod_dimension_stability",
+                        ALL_SIDES,
+                        "net/minecraft/world/level/levelgen/WorldDimensions",
+                        "checkStability",
+                        "(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/world/level/dimension/LevelStem;)"
+                                + "Lcom/mojang/serialization/Lifecycle;",
+                        new InvokeHookAtHead(
+                                GAME_HOOKS, "onCheckDimensionStability", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "poly:creative_tabs",
+                        ALL_SIDES,
+                        "net/minecraft/world/item/CreativeModeTab",
+                        "buildContents",
+                        "(Lnet/minecraft/world/item/CreativeModeTab$ItemDisplayParameters;)V",
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onCreativeTabBuilt")),
+                rule(
+                        "poly:client_key_bindings",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Options",
+                        "load",
+                        "()V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onOptionsLoad", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:client_tick",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Minecraft",
+                        "tick",
+                        "()V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onClientTick")),
+                rule(
+                        "poly:client_hud",
+                        CLIENT_ONLY,
+                        // 26.1 has no Hud class; Gui draws the HUD with the same descriptor (javap).
+                        "net/minecraft/client/gui/Gui",
+                        "extractRenderState",
+                        "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onHudRendered")),
+                rule(
+                        "poly:client_payloads",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/multiplayer/ClientPacketListener",
+                        "handleCustomPayload",
+                        "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onClientPayload", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
+                        "poly:client_particle_providers",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/particle/ParticleResources",
+                        "registerProviders",
+                        "()V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onRegisterParticleProviders")),
+                rule(
+                        "poly:client_block_entity_renderers",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/renderer/blockentity/BlockEntityRenderers",
+                        "createEntityRenderers",
+                        "(Lnet/minecraft/client/renderer/blockentity/BlockEntityRendererProvider$Context;)Ljava/util/Map;",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onCreateBlockEntityRenderers")),
+                rule(
+                        "poly:client_world_painters",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/renderer/LevelRenderer",
+                        // 26.1 has no submitFeatures; submitEntities is its first step there (javap).
+                        "submitEntities",
+                        "(Lcom/mojang/blaze3d/vertex/PoseStack;"
+                                + "Lnet/minecraft/client/renderer/state/level/LevelRenderState;"
+                                + "Lnet/minecraft/client/renderer/SubmitNodeCollector;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onSubmitWorldFeatures", HeadHookResult.CONTINUE)),
+                // setPipeline never writes its parameter slot (javap), as InvokeHookBeforeReturn requires.
+                rule(
+                        "poly:client_shader_uniforms",
+                        CLIENT_ONLY,
+                        "com/mojang/blaze3d/systems/RenderPass",
+                        "setPipeline",
+                        "(Lcom/mojang/blaze3d/pipeline/RenderPipeline;)V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onSetPipeline")),
+                rule(
+                        "poly:client_fov",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Camera",
+                        "calculateFov",
+                        "(F)F",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onCalculateFov")),
+                rule(
+                        "poly:client_asset_reload",
+                        CLIENT_ONLY,
+                        "net/minecraft/server/packs/resources/ReloadableResourceManager",
+                        "<init>",
+                        "(Lnet/minecraft/server/packs/PackType;)V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onResourceManagerCreated")),
+                rule(
+                        "poly:client_joined_world",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/multiplayer/ClientPacketListener",
+                        "handleLogin",
+                        "(Lnet/minecraft/network/protocol/game/ClientboundLoginPacket;)V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onClientLogin")),
+                rule(
+                        "poly:client_left_world",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Minecraft",
+                        "disconnect",
+                        "(Lnet/minecraft/client/gui/screens/Screen;ZZ)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onClientDisconnect", HeadHookResult.CONTINUE)),
+                rule(
+                        "poly:client_menu_screens",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/gui/screens/MenuScreens",
+                        "create",
+                        "(Lnet/minecraft/world/inventory/MenuType;Lnet/minecraft/client/Minecraft;I"
+                                + "Lnet/minecraft/network/chat/Component;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onCreateMenuScreen", HeadHookResult.CANCEL_IF_TRUE)));
+    }
+
+    private static TransformRuleDefinition rule(
+            String id,
+            Set<GameSide> sides,
+            String owner,
+            String method,
+            String descriptor,
+            MethodTransformAction action) {
+        return new TransformRuleDefinition(
+                id,
+                "poly",
+                GAME_VERSION,
+                sides,
+                new MethodTarget(owner, method, descriptor),
+                action,
+                TransformFailurePolicy.ABORT_STARTUP);
+    }
+
+    private static List<TransformRuleDefinition> brandAndServerRules() {
+        return List.of(
+                new TransformRuleDefinition(
+                        "poly:client_brand",
+                        "poly",
+                        GAME_VERSION,
+                        Set.of(GameSide.CLIENT),
+                        new MethodTarget(
+                                "net/minecraft/client/ClientBrandRetriever",
+                                "getClientModName",
+                                "()Ljava/lang/String;"),
+                        new ReplaceConstantReturnWithStaticCall("vanilla", HOOKS, "clientModName"),
+                        TransformFailurePolicy.DISABLE_RULE),
+                new TransformRuleDefinition(
+                        "poly:server_brand",
+                        "poly",
+                        GAME_VERSION,
+                        EnumSet.allOf(GameSide.class),
+                        new MethodTarget(
+                                "net/minecraft/server/MinecraftServer", "getServerModName", "()Ljava/lang/String;"),
+                        new ReplaceConstantReturnWithStaticCall("vanilla", HOOKS, "serverModName"),
+                        TransformFailurePolicy.DISABLE_RULE),
+                // Server lifecycle events. tickServer and stopServer are declared on MinecraftServer and
+                // called by every server kind (dedicated, integrated, game test); verified with javap.
+                new TransformRuleDefinition(
+                        "poly:server_tick_events",
+                        "poly",
+                        GAME_VERSION,
+                        EnumSet.allOf(GameSide.class),
+                        new MethodTarget(
+                                "net/minecraft/server/MinecraftServer",
+                                "tickServer",
+                                "(Ljava/util/function/BooleanSupplier;)V"),
+                        new InjectStaticCallAtHead(HOOKS, "onServerTick"),
+                        TransformFailurePolicy.DISABLE_RULE),
+                new TransformRuleDefinition(
+                        "poly:server_stopping_event",
+                        "poly",
+                        GAME_VERSION,
+                        EnumSet.allOf(GameSide.class),
+                        new MethodTarget("net/minecraft/server/MinecraftServer", "stopServer", "()V"),
+                        new InjectStaticCallAtHead(HOOKS, "onServerStopping"),
+                        TransformFailurePolicy.DISABLE_RULE));
+    }
+}

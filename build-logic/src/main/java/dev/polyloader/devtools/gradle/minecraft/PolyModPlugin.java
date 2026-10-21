@@ -69,7 +69,12 @@ public final class PolyModPlugin implements Plugin<Project> {
         });
         project.getDependencies().add("polyRuntime", "dev.polyloader:poly-bootstrap:" + polyVersion);
         project.getDependencies()
-                .add("polyRuntime", "dev.polyloader:" + MinecraftVersions.adapterModule(gameVersion) + ":" + polyVersion);
+                .add(
+                        "polyRuntime",
+                        "dev.polyloader:"
+                                + MinecraftVersions.adapterModule(minecraftVersions.modulesVersion(gameVersion))
+                                + ":"
+                                + polyVersion);
 
         Configuration validator = project.getConfigurations().create("polyMetadataValidator", configuration -> {
             configuration.setCanBeConsumed(false);
