@@ -26,3 +26,6 @@ Thumbs.db
 # Hand-copied Minecraft files for new versions (never committed); only the README is tracked
 /MinecraftFiles/*
 !/MinecraftFiles/README.md
+
+# Claude Code agent worktrees
+.claude/worktrees/

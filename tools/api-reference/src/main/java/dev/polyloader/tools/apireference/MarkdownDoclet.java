@@ -52,12 +52,17 @@ import jdk.javadoc.doclet.Reporter;
 /**
  * A Javadoc doclet that writes the public API as Docusaurus Markdown: one page per package, a
  * section per type, and per member its signature, description, parameters, return value and
- * exceptions. The output directory comes from the {@value #OUTPUT_PROPERTY} system property.
+ * exceptions. The output directory comes from the {@value #OUTPUT_PROPERTY} system property, the site
+ * language of the surrounding words ({@code en} or {@code ko}, default {@code en}) from
+ * {@value #LOCALE_PROPERTY}.
  */
 public final class MarkdownDoclet implements Doclet {
 
     /** System property naming the output directory. */
     public static final String OUTPUT_PROPERTY = "poly.apiReference.output";
+
+    /** System property naming the site locale of the generated pages. */
+    public static final String LOCALE_PROPERTY = "poly.apiReference.locale";
 
     /** Package prefix left out of page names. */
     private static final String API_PREFIX = "dev.polyloader.api.";
@@ -69,6 +74,7 @@ public final class MarkdownDoclet implements Doclet {
     private javax.lang.model.util.Types types;
     private javax.lang.model.util.Elements elements;
     private Reporter reporter;
+    private ReferenceLabels labels = ReferenceLabels.ENGLISH;
 
     /** Anchor of each documented type, for links. */
     private final Map<TypeElement, String> typeAnchors = new LinkedHashMap<>();
@@ -113,6 +119,7 @@ public final class MarkdownDoclet implements Doclet {
             reporter.print(javax.tools.Diagnostic.Kind.ERROR, "System property " + OUTPUT_PROPERTY + " is not set");
             return false;
         }
+        labels = ReferenceLabels.forLocale(System.getProperty(LOCALE_PROPERTY, "en"));
         Map<PackageElement, List<TypeElement>> byPackage = new TreeMap<>(
                 Comparator.comparing(element -> element.getQualifiedName().toString()));
         for (TypeElement type : ElementFilter.typesIn(environment.getIncludedElements())) {
@@ -185,7 +192,7 @@ public final class MarkdownDoclet implements Doclet {
     private String packagePage(PackageElement pkg, List<TypeElement> types) {
         String name = pkg.getQualifiedName().toString();
         StringBuilder out = new StringBuilder();
-        String summary = firstSentence(pkg).orElse(types.size() + "개 형식");
+        String summary = firstSentence(pkg).orElse(labels.typeCount().formatted(types.size()));
         out.append("---\n")
                 .append("title: ")
                 .append(yaml(name))
@@ -199,12 +206,13 @@ public final class MarkdownDoclet implements Doclet {
                 .append("toc_max_heading_level: 2\n")
                 .append("custom_edit_url: null\n")
                 .append("---\n\n");
-        out.append(":::note[자동 생성]\n")
-                .append("이 페이지는 소스의 Javadoc에서 `./gradlew apiReference`로 만든 것입니다. ")
-                .append("설명은 코드에 적힌 영어 그대로입니다. 직접 고치지 말고 소스의 주석을 고친 뒤 다시 만드세요.\n")
-                .append(":::\n\n");
+        out.append(":::note[")
+                .append(labels.generatedTitle())
+                .append("]\n")
+                .append(labels.generatedNote())
+                .append("\n:::\n\n");
         markdown(pkg).ifPresent(text -> out.append(text).append("\n\n"));
-        out.append("| 형식 | 종류 | 설명 |\n|---|---|---|\n");
+        out.append(labels.typesHeader()).append("\n|---|---|---|\n");
         for (TypeElement type : types) {
             out.append("| [`")
                     .append(displayName(type))
@@ -233,13 +241,13 @@ public final class MarkdownDoclet implements Doclet {
         out.append("**")
                 .append(kindName(type))
                 .append("**");
-        stability(type).ifPresent(level -> out.append(" · 안정성 `").append(level).append('`'));
+        stability(type).ifPresent(level -> out.append(" · ").append(labels.stability()).append(" `").append(level).append('`'));
         out.append("\n\n```java\n").append(declaration(type)).append("\n```\n\n");
         markdown(type).ifPresent(text -> out.append(text).append("\n\n"));
 
         if (type.getKind() == ElementKind.RECORD) {
             Map<String, String> params = paramDescriptions(type);
-            out.append("| 구성 요소 | 타입 | 설명 |\n|---|---|---|\n");
+            out.append(labels.componentsHeader()).append("\n|---|---|---|\n");
             for (RecordComponentElement component : type.getRecordComponents()) {
                 String componentName = component.getSimpleName().toString();
                 out.append("| `")
@@ -253,7 +261,7 @@ public final class MarkdownDoclet implements Doclet {
             out.append('\n');
         }
         if (type.getKind() == ElementKind.ENUM) {
-            out.append("| 상수 | 설명 |\n|---|---|\n");
+            out.append(labels.constantsHeader()).append("\n|---|---|\n");
             for (VariableElement constant : ElementFilter.fieldsIn(type.getEnclosedElements())) {
                 if (constant.getKind() == ElementKind.ENUM_CONSTANT) {
                     out.append("| `")
@@ -270,7 +278,7 @@ public final class MarkdownDoclet implements Doclet {
                 .filter(field -> field.getModifiers().contains(Modifier.PUBLIC) || type.getKind().isInterface())
                 .toList();
         if (!fields.isEmpty()) {
-            out.append("| 상수·필드 | 타입 | 설명 |\n|---|---|---|\n");
+            out.append(labels.fieldsHeader()).append("\n|---|---|---|\n");
             for (VariableElement field : fields) {
                 memberCount++;
                 out.append("| `")
@@ -285,7 +293,7 @@ public final class MarkdownDoclet implements Doclet {
         }
         List<String> inherited = supertypes(type);
         if (!inherited.isEmpty()) {
-            out.append("상위 형식: ").append(String.join(", ", inherited)).append("\n\n");
+            out.append(labels.supertypes()).append(": ").append(String.join(", ", inherited)).append("\n\n");
         }
         for (Element member : documentedMembers(type)) {
             memberSection(type, (ExecutableElement) member, out);
@@ -311,11 +319,11 @@ public final class MarkdownDoclet implements Doclet {
         if (markdown(method).isEmpty()) {
             undocumentedCount++;
         }
-        stability(method).ifPresent(level -> out.append("안정성 `").append(level).append("`\n\n"));
+        stability(method).ifPresent(level -> out.append(labels.stability()).append(" `").append(level).append("`\n\n"));
         markdown(method).ifPresent(text -> out.append(text).append("\n\n"));
         if (!method.getParameters().isEmpty()) {
             Map<String, String> params = paramDescriptions(method);
-            out.append("| 인자 | 타입 | 설명 |\n|---|---|---|\n");
+            out.append(labels.parametersHeader()).append("\n|---|---|---|\n");
             for (VariableElement parameter : method.getParameters()) {
                 String parameterName = parameter.getSimpleName().toString();
                 out.append("| `")
@@ -329,12 +337,12 @@ public final class MarkdownDoclet implements Doclet {
             out.append('\n');
         }
         if (method.getKind() == ElementKind.METHOD && method.getReturnType().getKind() != TypeKind.VOID) {
-            out.append("**반환** `").append(typeName(method.getReturnType())).append('`');
+            out.append("**").append(labels.returns()).append("** `").append(typeName(method.getReturnType())).append('`');
             blockText(method, DocTree.Kind.RETURN).ifPresent(text -> out.append(" — ").append(text));
             out.append("\n\n");
         }
         for (Map.Entry<String, String> thrown : throwsDescriptions(method).entrySet()) {
-            out.append("**예외** `").append(thrown.getKey()).append('`');
+            out.append("**").append(labels.throwsLabel()).append("** `").append(thrown.getKey()).append('`');
             if (!thrown.getValue().isEmpty()) {
                 out.append(" — ").append(thrown.getValue());
             }
@@ -658,7 +666,7 @@ public final class MarkdownDoclet implements Doclet {
                 }
                 default -> {
                     if (tree.getKind() == DocTree.Kind.INHERIT_DOC) {
-                        out.append("(상위 형식의 설명 참고)");
+                        out.append(labels.inheritedDoc());
                     } else {
                         out.append(escape(tree.toString().replaceAll("\\s+", " ")));
                     }
@@ -739,13 +747,17 @@ public final class MarkdownDoclet implements Doclet {
         return Optional.empty();
     }
 
-    private static String kindName(TypeElement type) {
+    private String kindName(TypeElement type) {
         return switch (type.getKind()) {
-            case INTERFACE -> type.getAnnotation(FunctionalInterface.class) != null ? "함수형 인터페이스" : "인터페이스";
-            case ANNOTATION_TYPE -> "애너테이션";
-            case ENUM -> "열거형";
-            case RECORD -> "레코드";
-            default -> type.getModifiers().contains(Modifier.ABSTRACT) ? "추상 클래스" : "클래스";
+            case INTERFACE ->
+                type.getAnnotation(FunctionalInterface.class) != null
+                        ? labels.functionalInterface()
+                        : labels.interfaceKind();
+            case ANNOTATION_TYPE -> labels.annotationKind();
+            case ENUM -> labels.enumKind();
+            case RECORD -> labels.recordKind();
+            default ->
+                type.getModifiers().contains(Modifier.ABSTRACT) ? labels.abstractClassKind() : labels.classKind();
         };
     }
 

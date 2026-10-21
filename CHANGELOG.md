@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Website: English first, download page, 404 page (2026-10-21)
+
+- The website is English by default and Korean under `/ko/` (language menu in the navbar). Korean pages live in `site/i18n/ko/`; the API reference is generated in both languages (`./gradlew apiReference`)
+- New download page `/download/` that lists the GitHub releases of the public repository (`POLY_RELEASE_REPO`, default `xyrz47-spec/PolyLoader`) by Minecraft version: newest build with Windows (`.exe`) and other-OS (`.jar`) downloads, SHA-256, release notes, older builds. Release notes now start with a `Minecraft: <versions>` line and include an English install line
+- Missing pages show "404 ERROR" with links home, to the docs and to the download page, instead of the theme's "contact the site owner" text
+- Fixed: code blocks with line numbers had very tall lines and their copy/wrap buttons fell below the block, over the next paragraph (`--ifm-pre-padding` held two values; the theme needs one)
+- Fixed: navbar items wrapped onto two lines between 997 and 1320 px wide
+- READMEs lead with English; the public repository now holds only the player README, the license and the release files (`.github/public-repo/README.md`)
+
 ### Local Minecraft files for new versions
 
 - `MinecraftFiles/<version>/` (a copy of the launcher's `.minecraft/versions/<version>/`: `<version>.json`, `<version>.jar` or `client.jar`, optional `server.jar` bundler and Maven-layout `libraries/`) seeds the download cache instead of downloading. Another folder: `-PpolyMinecraftFiles=<path>`; mod projects use `<project>/MinecraftFiles` or the property
