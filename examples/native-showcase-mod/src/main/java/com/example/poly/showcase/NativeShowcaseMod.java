@@ -2,7 +2,9 @@ package com.example.poly.showcase;
 
 import dev.polyloader.api.command.CommandArgumentType;
 import dev.polyloader.api.command.CommandNode;
+import dev.polyloader.api.content.ContentHandle;
 import dev.polyloader.api.content.CreativeTab;
+import dev.polyloader.api.content.CreativeTabDefinition;
 import dev.polyloader.api.content.block.BlockBehavior;
 import dev.polyloader.api.content.block.BlockDefinition;
 import dev.polyloader.api.content.block.BlockHandle;
@@ -47,6 +49,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
     static ItemHandle spark;
     static PayloadChannel<String> greetings;
     static ConfigurationExchange<String> handshake;
+    static ContentHandle showcaseTab;
 
     @Override
     public void onInitializeCommon(ModContext mod) {
@@ -188,6 +191,16 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         InteractionContent.declare(mod.content(), mod.events());
         LifecycleContent.declare(mod.content(), mod.events());
         TagContent.declare(mod.content());
+        // A tab of the mod's own, on an extra page of the creative screen; its title is
+        // itemGroup.native_showcase.showcase in the language files.
+        showcaseTab = mod.content()
+                .creativeTab(
+                        "showcase",
+                        CreativeTabDefinition.builder()
+                                .icon(GLOW_BLOCK)
+                                .entries(GLOW_BLOCK, SPARK, STAR_FRUIT, InteractionContent.WARDED_BLOCK)
+                                .entry(ResourceId.minecraft("amethyst_shard"))
+                                .build());
         mod.worldgen()
                 .addFeature(
                         BiomeSelector.tag(ResourceId.minecraft("is_overworld")),

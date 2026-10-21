@@ -105,4 +105,15 @@ public interface ContentRegistrar {
      * @throws IllegalStateException after registration closed ({@code POLY-CONTENT-002})
      */
     void addToTag(TagKey tag, ResourceId... entries);
+
+    /**
+     * Declares a creative inventory tab {@code <mod id>:<path>}, titled by the translation of {@code
+     * itemGroup.<mod id>.<path>}. Entries and icon are checked when the registries freeze: one that is
+     * not a registered item then is reported ({@code POLY-CONTENT-008}) and left out (a missing icon
+     * falls back to the first valid entry).
+     *
+     * @throws IllegalArgumentException for an invalid or used path ({@code POLY-CONTENT-001})
+     * @throws IllegalStateException after registration closed ({@code POLY-CONTENT-002})
+     */
+    ContentHandle creativeTab(String path, CreativeTabDefinition definition);
 }

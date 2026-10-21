@@ -67,7 +67,7 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serve
         "[PolyLoader] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s)",
         "[PolyLoader] System poly:game_brand: com.example.poly.brand.ExampleBrandProvider from custom_system_mod",
         "[PolyLoader] Startup report:",
-        "[PolyLoader] Transformation plan: 46 rule(s) accepted, 0 rejected (2 from mods)",
+        "[PolyLoader] Transformation plan: 47 rule(s) accepted, 0 rejected (2 from mods)",
         "[PolyLoader] Access widenings: 1 accepted, 0 rejected",
         "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 62 game test(s)",
         "[PolyLoader] Game layer $gameLayer started",
@@ -346,6 +346,7 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
         listOf(
             "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 62 game test(s)",
             "[PolyLoader] Registered 7 block(s) and 10 item(s) from mods",
+            "[PolyLoader] Registered 1 creative tab(s) from mods on 1 extra page(s)",
             "[PolyLoader] Transformed net/minecraft/commands/Commands with [poly:commands]",
             "[PolyLoader] Added 1 feature(s) to",
             "[PolyLoader] Added 1 natural spawn(s) to",

@@ -13,6 +13,7 @@ import dev.polyloader.api.command.LiteralCommand;
 import dev.polyloader.api.content.AdvancementTrigger;
 import dev.polyloader.api.content.ContentHandle;
 import dev.polyloader.api.content.ContentRegistrar;
+import dev.polyloader.api.content.CreativeTabDefinition;
 import dev.polyloader.api.content.EntityDataKey;
 import dev.polyloader.api.content.EntityDataOptions;
 import dev.polyloader.api.content.SoundHandle;
@@ -59,6 +60,7 @@ import dev.polyloader.game.version.layer.ChannelEndpoint;
 import dev.polyloader.game.version.layer.ConfigurationEndpoint;
 import dev.polyloader.game.version.layer.NativeDeclarations;
 import dev.polyloader.game.version.layer.NativeDeclarations.CodeFeatureDeclaration;
+import dev.polyloader.game.version.layer.NativeDeclarations.CreativeTabDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.DensityFunctionDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.ShaderPipelineDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.StructureDeclaration;
@@ -127,6 +129,8 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final List<KeyBindingDeclaration> keyBindings = new ArrayList<>();
     private final List<HudLayerDeclaration> hudLayers = new ArrayList<>();
     private final List<TagEntriesDeclaration> tagEntries = new ArrayList<>();
+    private final List<CreativeTabDeclaration> creativeTabs = new ArrayList<>();
+    private final Set<ResourceId> creativeTabIds = new HashSet<>();
     private final Set<ResourceId> contentIds = new HashSet<>();
     private final Set<ResourceId> channelIds = new HashSet<>();
     private final Set<ResourceId> effectIds = new HashSet<>();
@@ -170,6 +174,11 @@ public final class NativeRegistrations implements NativeDeclarations {
     @Override
     public List<TagEntriesDeclaration> tagEntries() {
         return List.copyOf(tagEntries);
+    }
+
+    @Override
+    public List<CreativeTabDeclaration> creativeTabs() {
+        return List.copyOf(creativeTabs);
     }
 
     @Override
@@ -322,7 +331,8 @@ public final class NativeRegistrations implements NativeDeclarations {
                 + permissionIds.size() + " permission(s), " + codeFeatures.size() + " code feature(s), "
                 + densityFunctions.size() + " density function(s), " + structures.size() + " structure(s), "
                 + worldPainters.size() + " world painter(s), " + shaderPipelines.size() + " shader pipeline(s), "
-                + configurationExchanges.size() + " configuration exchange(s)";
+                + configurationExchanges.size() + " configuration exchange(s), " + creativeTabs.size()
+                + " creative tab(s), " + tagEntries.size() + " tag addition(s)";
     }
 
     private void checkOpen(String code, String what) {
@@ -487,6 +497,17 @@ public final class NativeRegistrations implements NativeDeclarations {
             }
             List<ResourceId> list = List.of(entries); // rejects null entries
             tagEntries.add(new TagEntriesDeclaration(modId, tag, list));
+        }
+
+        @Override
+        public ContentHandle creativeTab(String path, CreativeTabDefinition definition) {
+            Objects.requireNonNull(definition, "definition");
+            checkOpen("POLY-CONTENT-002", "Creative tab " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "POLY-CONTENT-001");
+            requireNew(creativeTabIds, id, "POLY-CONTENT-001", "creative tab");
+            ContentHandleImpl handle = new ContentHandleImpl(id);
+            creativeTabs.add(new CreativeTabDeclaration(modId, id, definition, handle::markRegistered));
+            return handle;
         }
 
         @Override

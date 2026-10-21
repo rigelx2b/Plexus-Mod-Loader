@@ -15,6 +15,7 @@ import dev.polyloader.api.world.WorldView;
 import dev.polyloader.game.layer.v26_2.commands.CommandInstaller;
 import dev.polyloader.game.layer.v26_2.content.ContentInstaller;
 import dev.polyloader.game.layer.v26_2.content.ItemComponents;
+import dev.polyloader.game.layer.v26_2.content.ModCreativeTabs;
 import dev.polyloader.game.layer.v26_2.content.Particles;
 import dev.polyloader.game.layer.v26_2.entity.EntityInstaller;
 import dev.polyloader.game.layer.v26_2.gametest.GameTests;
@@ -102,6 +103,7 @@ public final class GameHooks {
             EntityInstaller.install(context.declarations());
             GameTests.install(context.declarations().gameTests());
             GameTags.checkDeclaredEntries(context.declarations().tagEntries());
+            ModCreativeTabs.install(context.declarations().creativeTabs());
             context.declarations().close();
         });
     }
@@ -215,9 +217,18 @@ public final class GameHooks {
         WorldServices.tick(level);
     }
 
+    /**
+     * Head of {@code CreativeModeTabs.validate()}: {@code true} skips the game's position check when
+     * mod tabs on extra pages share positions with the game's tabs (PolyLoader checks per page).
+     */
+    public static boolean onValidateCreativeTabs() {
+        return ModCreativeTabs.validate();
+    }
+
     /** Before the return of {@code CreativeModeTab.buildContents}. */
     public static void onCreativeTabBuilt(CreativeModeTab tab, CreativeModeTab.ItemDisplayParameters parameters) {
         ContentInstaller.appendToCreativeTab(tab);
+        ModCreativeTabs.appendEntries(tab);
     }
 
     private static java.util.Optional<GameLayerContext> events() {

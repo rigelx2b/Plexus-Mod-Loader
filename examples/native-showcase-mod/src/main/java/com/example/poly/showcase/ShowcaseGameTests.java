@@ -49,6 +49,7 @@ final class ShowcaseGameTests {
         tests.register("content_is_registered", test -> {
             test.assertTrue(NativeShowcaseMod.glowBlock.isRegistered(), "glow block handle is registered");
             test.assertTrue(NativeShowcaseMod.spark.isRegistered(), "spark handle is registered");
+            test.assertTrue(NativeShowcaseMod.showcaseTab.isRegistered(), "creative tab handle is registered");
             test.succeed();
         });
         tests.register("place_glow_block", test -> {

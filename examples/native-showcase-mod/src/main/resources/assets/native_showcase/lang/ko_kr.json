@@ -24,5 +24,6 @@
   "biome.native_showcase.glow_meadow": "빛나는 초원",
   "entity.native_showcase.wisp": "도깨비불",
   "item.native_showcase.wisp_spawn_egg": "도깨비불 생성 알",
-  "block.native_showcase.warded_block": "보호 블록"
+  "block.native_showcase.warded_block": "보호 블록",
+  "itemGroup.native_showcase.showcase": "네이티브 쇼케이스"
 }

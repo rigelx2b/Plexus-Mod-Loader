@@ -34,6 +34,9 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
     private static final String CLIENT_HOOKS = "dev/polyloader/game/layer/v26_2/client/ClientHooks";
     private static final String INTERACTION_HOOKS = "dev/polyloader/game/layer/v26_2/InteractionHooks";
     private static final String LIFECYCLE_HOOKS = "dev/polyloader/game/layer/v26_2/LifecycleHooks";
+    private static final String CREATIVE_PAGING = "dev/polyloader/game/layer/v26_2/client/CreativeTabPaging";
+    private static final String CREATIVE_SCREEN =
+            "net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen";
     private static final Set<GameSide> ALL_SIDES = EnumSet.allOf(GameSide.class);
     private static final Set<GameSide> CLIENT_ONLY = EnumSet.of(GameSide.CLIENT);
 
@@ -442,6 +445,40 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "buildContents",
                         "(Lnet/minecraft/world/item/CreativeModeTab$ItemDisplayParameters;)V",
                         new InvokeHookBeforeReturn(GAME_HOOKS, "onCreativeTabBuilt")),
+                // Bootstrap calls validate() after the registries froze; it rejects two tabs at one
+                // position, which mod tabs on extra pages are by design. The hook checks per page.
+                rule(
+                        "poly:creative_tab_pages",
+                        ALL_SIDES,
+                        "net/minecraft/world/item/CreativeModeTabs",
+                        "validate",
+                        "()V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onValidateCreativeTabs", HeadHookResult.CANCEL_IF_TRUE)),
+                // The creative screen loops over CreativeModeTabs.tabs() once in each of these four
+                // methods (javap); the redirect hands them only the current page's tabs.
+                creativeTabsRedirect(
+                        "poly:client_creative_tabs_clicked",
+                        "mouseClicked",
+                        "(Lnet/minecraft/client/input/MouseButtonEvent;Z)Z"),
+                creativeTabsRedirect(
+                        "poly:client_creative_tabs_released",
+                        "mouseReleased",
+                        "(Lnet/minecraft/client/input/MouseButtonEvent;)Z"),
+                creativeTabsRedirect(
+                        "poly:client_creative_tabs_hovered",
+                        "extractRenderState",
+                        "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"),
+                creativeTabsRedirect(
+                        "poly:client_creative_tabs_drawn",
+                        "extractBackground",
+                        "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"),
+                rule(
+                        "poly:client_creative_page_buttons",
+                        CLIENT_ONLY,
+                        CREATIVE_SCREEN,
+                        "init",
+                        "()V",
+                        new InvokeHookBeforeReturn(CREATIVE_PAGING, "onScreenInit")),
                 rule(
                         "poly:client_key_bindings",
                         CLIENT_ONLY,
@@ -536,6 +573,20 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "(Lnet/minecraft/world/inventory/MenuType;Lnet/minecraft/client/Minecraft;I"
                                 + "Lnet/minecraft/network/chat/Component;)V",
                         new InvokeHookAtHead(CLIENT_HOOKS, "onCreateMenuScreen", HeadHookResult.CANCEL_IF_TRUE)));
+    }
+
+    private static TransformRuleDefinition creativeTabsRedirect(String id, String method, String descriptor) {
+        return rule(
+                id,
+                CLIENT_ONLY,
+                CREATIVE_SCREEN,
+                method,
+                descriptor,
+                new RedirectCall(
+                        new MethodTarget("net/minecraft/world/item/CreativeModeTabs", "tabs", "()Ljava/util/List;"),
+                        0,
+                        CREATIVE_PAGING,
+                        "onListTabs"));
     }
 
     private static TransformRuleDefinition rule(

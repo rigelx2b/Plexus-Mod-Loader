@@ -26,5 +26,6 @@
   "item.native_showcase.wisp_spawn_egg": "Wisp Spawn Egg",
   "block.native_showcase.stone_step": "Stone Step",
   "entity.native_showcase.minnow": "Minnow",
-  "block.native_showcase.warded_block": "Warded Block"
+  "block.native_showcase.warded_block": "Warded Block",
+  "itemGroup.native_showcase.showcase": "Native Showcase"
 }
