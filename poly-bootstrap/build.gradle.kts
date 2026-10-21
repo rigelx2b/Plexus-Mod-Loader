@@ -164,6 +164,39 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("cli
     )
 }
 
+// End-user installation: the installer jar installs a launcher profile into a fresh launcher folder, and the
+// profile is started the way the Minecraft Launcher starts it, with mods in mods/ (opens a window).
+val installerJarFiles = configurations.create("installerJar") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+dependencies {
+    installerJarFiles(project(mapOf("path" to ":poly-installer", "configuration" to "installerJarElements")))
+}
+tasks.register<dev.polyloader.devtools.gradle.minecraft.LauncherProfileLaunchTask>("launcherProfileTest") {
+    group = "verification"
+    description = "Installs PolyLoader with the installer jar and starts the profile like the Minecraft Launcher (opens a window)."
+    val worldCreateSave = tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("worldCreateSaveTest")
+    dependsOn(worldCreateSave)
+    installerJar.set(layout.file(installerJarFiles.elements.map { it.single().asFile }))
+    launchSpecFile.set(tasks.named<dev.polyloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
+        .flatMap { it.launchSpecFile })
+    modJars.from(modJars(":examples:minimal-native-mod", ":examples:native-showcase-mod", ":test-mods:fabric-entrypoint-only"))
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    sourceWorld.set(worldCreateSave.flatMap { it.runDirectory.dir("universe/gametestworld") })
+    worldName.set("poly_profile")
+    runDirectory.set(layout.buildDirectory.dir("poly/launcher-profile/minecraft"))
+    timeoutSeconds.set(180)
+    expectedOutput.addAll(
+        "[PolyLoader] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
+        "[minimal_native_mod] Client entrypoint called",
+        "[fabric_hello] Fabric client entrypoint ran",
+        "[PolyLoader] Configuration exchange native_showcase:handshake with PolyDev: answered, accepted",
+        "[native_showcase] HUD layer drew on a",
+        "PolyDev joined the game",
+    )
+}
+
 // Mixed-loader matrix (design doc §15.4) and regression scenarios, each on a fresh game test server.
 fun modJars(vararg projects: String): FileCollection =
     configurations.detachedConfiguration(*projects.map { dependencies.project(mapOf("path" to it)) }.toTypedArray())

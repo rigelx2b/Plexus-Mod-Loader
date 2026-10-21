@@ -21,7 +21,8 @@ import org.slf4j.LoggerFactory;
  *   <caption>System properties</caption>
  *   <tr><th>Property</th><th>Meaning</th></tr>
  *   <tr><td>{@code poly.launchTarget}</td><td>{@code client}, {@code dedicated_server}, or {@code game_test_server} (required)</td></tr>
- *   <tr><td>{@code poly.gameJar}</td><td>Minecraft game jar (required)</td></tr>
+ *   <tr><td>{@code poly.gameJar}</td><td>Minecraft game jar; without it, the one class path jar with a
+ *       {@code version.json} (how the Minecraft Launcher starts an installed PolyLoader profile)</td></tr>
  *   <tr><td>{@code poly.modsDir}</td><td>mods folder (default {@code mods})</td></tr>
  *   <tr><td>{@code poly.devModJars}</td><td>extra mod jars, separated by the path separator</td></tr>
  *   <tr><td>{@code poly.transformDumpDir}</td><td>write before/after class files of transformations here</td></tr>
@@ -58,7 +59,10 @@ public final class PolyLauncherMain {
         GameLaunchTarget target = GameLaunchTarget.parse(targetText)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "poly.launchTarget must be client, dedicated_server, or game_test_server, got " + targetText));
-        Path gameJar = Path.of(required("poly.gameJar"));
+        String gameJarSetting = System.getProperty("poly.gameJar");
+        Path gameJar = gameJarSetting == null || gameJarSetting.isBlank()
+                ? ClassPathGameJarLocator.locate(System.getProperty("java.class.path", ""))
+                : Path.of(gameJarSetting);
         if (!Files.isRegularFile(gameJar)) {
             throw new IllegalArgumentException("poly.gameJar does not exist: " + gameJar);
         }

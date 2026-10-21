@@ -46,6 +46,7 @@ include(
     "poly-bridge-fabric",
     "poly-bridge-forge",
     "poly-bootstrap",
+    "poly-installer",
     "examples:minimal-native-mod",
     "examples:custom-system-mod",
     "examples:transform-demo-mod",
