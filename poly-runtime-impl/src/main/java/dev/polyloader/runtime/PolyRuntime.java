@@ -30,6 +30,7 @@ import dev.polyloader.runtime.discovery.DiscoveredModFile;
 import dev.polyloader.runtime.discovery.ForeignModResolver;
 import dev.polyloader.runtime.discovery.ModFileKind;
 import dev.polyloader.runtime.discovery.ModFileScanner;
+import dev.polyloader.runtime.discovery.NestedJarExtractor;
 import dev.polyloader.runtime.event.EventBus;
 import dev.polyloader.runtime.lifecycle.EntrypointInvoker;
 import dev.polyloader.runtime.lifecycle.RuntimePhase;
@@ -158,6 +159,20 @@ public final class PolyRuntime {
                 continue;
             }
             assessedForeignMods.add(foreign.get());
+        }
+        // Jar-in-jar: every nested jar is a mod of its own (Fabric Loader's model), extracted by content hash.
+        NestedJarExtractor.Result nestedJars = new NestedJarExtractor(
+                        foreignMods, configuration.reportDirectory().resolve("nested-jars"), configuration.side())
+                .expand(assessedForeignMods);
+        assessedForeignMods = new ArrayList<>(nestedJars.mods());
+        for (NestedJarExtractor.NestedFile file : nestedJars.otherFiles()) {
+            blockedFiles.add(new StartupReport.BlockedFile(
+                    file.container() + "!/" + file.entry(), file.kind().name(), "NotAMod", "POLY-DISCOVERY-002"));
+            LOGGER.warn(
+                    "[PolyLoader] POLY-DISCOVERY-002 {} inside {} is not a mod of that loader ({}); it is NOT loaded.",
+                    file.entry(),
+                    file.container(),
+                    file.kind());
         }
 
         // METADATA_VALIDATION

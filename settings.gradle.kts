@@ -64,6 +64,11 @@ include(
     "test-mods:fabric-loader-user",
     "test-mods:fabric-malformed",
     "test-mods:fml-library",
+    // Jar-in-jar scenario (nestedJars).
+    "test-mods:fabric-bundle",
+    "test-mods:fabric-nested-lib",
+    "test-mods:fabric-nested-deep",
+    "test-mods:fabric-nested-mixin",
     "tools:api-reference",
     "tools:tick-probe",
 )

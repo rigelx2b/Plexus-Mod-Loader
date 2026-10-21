@@ -26,15 +26,27 @@ public final class ForeignModResolver {
     /**
      * A foreign mod and the bridge that assessed it.
      *
-     * @param jar the mod jar
+     * @param jar the mod jar (for a nested mod, its extracted copy)
      * @param bridge the bridge for its loader
      * @param assessment the bridge's verdict
+     * @param containerJar for a mod nested in another mod's jar, that jar; {@code null} for a jar that was
+     *     installed directly
      */
-    public record ForeignMod(Path jar, ModLoaderBridge bridge, BridgeAssessment assessment) {
+    public record ForeignMod(Path jar, ModLoaderBridge bridge, BridgeAssessment assessment, Path containerJar) {
+
+        /** A mod installed directly (in the mods folder or as a development mod). */
+        public ForeignMod(Path jar, ModLoaderBridge bridge, BridgeAssessment assessment) {
+            this(jar, bridge, assessment, null);
+        }
 
         /** This mod with more findings, such as dependency or link problems found later. */
         public ForeignMod withFindings(List<CompatibilityFinding> added) {
-            return new ForeignMod(jar, bridge, assessment.withFindings(added));
+            return new ForeignMod(jar, bridge, assessment.withFindings(added), containerJar);
+        }
+
+        /** Whether this mod came out of another mod's jar. */
+        public boolean nested() {
+            return containerJar != null;
         }
     }
 

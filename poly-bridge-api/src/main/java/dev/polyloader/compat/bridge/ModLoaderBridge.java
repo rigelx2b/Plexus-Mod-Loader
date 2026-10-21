@@ -60,4 +60,12 @@ public interface ModLoaderBridge {
     default List<String> providedPackages() {
         return List.of();
     }
+
+    /**
+     * Orders two version texts of this loader's mods, for choosing one of several copies of the same nested
+     * mod (the newest is used). The default compares the texts.
+     */
+    default int compareVersions(String first, String second) {
+        return first.compareTo(second);
+    }
 }

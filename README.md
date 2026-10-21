@@ -33,9 +33,9 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 리소스·동기화·운영 | ✅ 리로드 리스너, 엔티티 데이터, 저장소 버전·동기화, 권한, 접속 이벤트, 접속 준비 단계 교환, 모드 변경 시 월드 백업 |
 | 게임 내 테스트 | ✅ 모드가 등록한 테스트를 Mojang 게임 테스트 서버에서 실행(`gameTests`, `nativeApiGameTests` 52개 통과) |
 | 모드 개발 SDK | ✅ `dev.polyloader.mod` Gradle 플러그인 + [`templates/poly-mod-template`](templates/poly-mod-template). 명령 한 줄로 새 모드(`newPolyMod`), 블록·아이템 리소스 JSON 자동 생성(`polyResources`), 게임 실행 전 리소스 실수 검사(`checkPolyResources`) |
-| Fabric 모드 | 🧪 엔트리포인트만 쓰는 모드는 `Experimental`로 실행하고, Native·Fabric 모드끼리 서로 의존할 수 있습니다. Mixin·Fabric Loader 런타임 등은 기능별 진단 후 차단 ([ADR-0009](docs/adr/0009-loader-bridges.md), [ADR-0014](docs/adr/0014-cross-loader-dependencies-and-link-check.md)) |
+| Fabric 모드 | 🧪 엔트리포인트만 쓰는 모드는 `Experimental`로 실행하고, Native·Fabric 모드끼리 서로 의존할 수 있습니다. 중첩 jar(jar-in-jar)도 풀어서 판정합니다([ADR-0015](docs/adr/0015-fabric-nested-jars.md)). Mixin·Fabric Loader 런타임 등은 기능별 진단 후 차단 ([ADR-0009](docs/adr/0009-loader-bridges.md), [ADR-0014](docs/adr/0014-cross-loader-dependencies-and-link-check.md)) |
 | 혼합 실행 행렬 | ✅ Native·Fabric·NeoForge 조합 5종, 로더를 넘는 의존·차단 연쇄·망가진 파일, 변환 충돌 회귀를 `compatibilityMatrix`로 자동 검증 ([PHASE_06](docs/sprints/PHASE_06.md)) |
-| 시작 전 안전 판정 | ✅ 의존성 연쇄 판정과 바이트코드 링크 검사로, 실행할 수 없는 외부 모드를 게임 코드가 돌기 전에 이유와 함께 제외. 실제 인기 모드 124개(Fabric·NeoForge·Forge)에서 판정 예외·크래시 0건, 로드 가능 0개(Mixin·FML 필요) ([COMPATIBILITY.md](docs/COMPATIBILITY.md)) |
+| 시작 전 안전 판정 | ✅ 의존성 연쇄 판정과 바이트코드 링크 검사로, 실행할 수 없는 외부 모드를 게임 코드가 돌기 전에 이유와 함께 제외. 실제 인기 모드 124개(Fabric·NeoForge·Forge)와 그 중첩 모드 142개에서 판정 예외·크래시 0건. 제대로 도는 모드는 아직 없음(Mixin·FML 필요, `fabric-api`는 하위 모듈 1/44만 로드) ([COMPATIBILITY.md](docs/COMPATIBILITY.md)) |
 | NeoForge / Forge 모드 | ⛔ `Blocked`. 필요한 FML 기능을 진단 |
 | 성능 | 시작 시간(바닐라 7.14초 대 PolyLoader 7.23초)과 같은 부하의 서버 틱 시간(p95 22.1ms 대 21.6ms)·힙·GC 모두 차이가 실행 간 편차 안에 있어 우위도 저하도 주장하지 않습니다. 클라이언트 프레임 시간은 개발용 모드를 함께 넣은 PolyLoader 쪽이 p50 0.14ms 깁니다(0.66 대 0.80ms, 측정된 저하. 로더와 모드의 몫은 아직 나누지 않음) ([PERFORMANCE.md](docs/PERFORMANCE.md)) |
 | 설치·복구 | [INSTALL.md](docs/INSTALL.md), [CHANGELOG.md](CHANGELOG.md) |

@@ -18,6 +18,7 @@ import dev.polyloader.runtime.discovery.DiscoveredModFile;
 import dev.polyloader.runtime.discovery.ForeignModResolver;
 import dev.polyloader.runtime.discovery.ModFileKind;
 import dev.polyloader.runtime.discovery.ModFileScanner;
+import dev.polyloader.runtime.discovery.NestedJarExtractor;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -91,15 +92,22 @@ class ModCorpusAssessmentTest {
                 foreign.add(bridges.assess(file, side).orElseThrow());
             }
 
-            Map<Path, BridgeAssessment> alone = new LinkedHashMap<>();
+            // Nested jars are extracted next to the corpus and assessed as mods of their own.
+            NestedJarExtractor nested =
+                    new NestedJarExtractor(bridges, corpus.resolveSibling("mod-corpus-nested"), side);
+            Map<String, BridgeAssessment> alone = new LinkedHashMap<>();
             for (ForeignModResolver.ForeignMod mod : foreign) {
                 CrossLoaderModResolver.Result result = new CrossLoaderModResolver()
-                        .resolve(List.of(mod), Map.of(), List.of(), gameVersion, JAVA, linkCheck);
-                alone.put(mod.jar(), result.mods().getFirst().assessment());
+                        .resolve(nested.expand(List.of(mod)).mods(), Map.of(), List.of(), gameVersion, JAVA, linkCheck);
+                for (ForeignModResolver.ForeignMod part : result.mods()) {
+                    alone.putIfAbsent(key(part), part.assessment());
+                }
             }
+            List<ForeignModResolver.ForeignMod> expanded =
+                    nested.expand(foreign).mods();
             CrossLoaderModResolver.Result together =
-                    new CrossLoaderModResolver().resolve(foreign, Map.of(), List.of(), gameVersion, JAVA, linkCheck);
-            assertEquals(foreign.size(), together.mods().size());
+                    new CrossLoaderModResolver().resolve(expanded, Map.of(), List.of(), gameVersion, JAVA, linkCheck);
+            assertEquals(expanded.size(), together.mods().size());
 
             JsonArray report = new JsonArray();
             for (ForeignModResolver.ForeignMod mod : together.mods()) {
@@ -110,12 +118,12 @@ class ModCorpusAssessmentTest {
                             mod.jar() + " is blocked without a blocking finding");
                 }
                 JsonObject entry = new JsonObject();
-                entry.addProperty(
-                        "file", corpus.relativize(mod.jar()).toString().replace('\\', '/'));
+                entry.addProperty("file", display(corpus, mod));
+                entry.addProperty("nested", mod.nested());
                 entry.addProperty("loader", assessment.loader());
                 entry.addProperty("modId", assessment.modId());
                 entry.addProperty("version", assessment.version());
-                entry.addProperty("alone", alone.get(mod.jar()).status().name());
+                entry.addProperty("alone", alone.get(key(mod)).status().name());
                 entry.addProperty("together", assessment.status().name());
                 JsonArray codes = new JsonArray();
                 assessment.blockingCodes().forEach(codes::add);
@@ -136,10 +144,16 @@ class ModCorpusAssessmentTest {
             summary.addProperty("gameVersion", gameVersion);
             summary.addProperty("jars", jars.size());
             summary.addProperty("foreignMods", foreign.size());
+            summary.addProperty("nestedMods", expanded.size() - foreign.size());
             summary.addProperty("loadedTogether", together.loadable().size());
             summary.addProperty(
-                    "loadedAlone",
-                    alone.values().stream().filter(a -> a.status().loadable()).count());
+                    "loadedTogetherDirect",
+                    together.loadable().stream().filter(mod -> !mod.nested()).count());
+            summary.addProperty(
+                    "loadedAloneDirect",
+                    foreign.stream()
+                            .filter(mod -> alone.get(key(mod)).status().loadable())
+                            .count());
             summary.add("mods", report);
             Path out = Path.of(System.getProperty("poly.corpusReport"))
                     .resolve("corpus-assessment-" + side.name().toLowerCase(java.util.Locale.ROOT) + ".json");
@@ -152,8 +166,22 @@ class ModCorpusAssessmentTest {
                             .create()
                             .toJson(summary),
                     StandardCharsets.UTF_8);
-            System.out.println("[corpus] " + side + ": " + jars.size() + " jars, " + foreign.size() + " foreign mods, "
-                    + together.loadable().size() + " loadable together, report " + out);
+            System.out.println("[corpus] " + side + ": " + jars.size() + " jars, " + foreign.size() + " foreign mods"
+                    + " and " + (expanded.size() - foreign.size()) + " nested, "
+                    + together.loadable().size()
+                    + " loadable together, report " + out);
         }
+    }
+
+    /** Identifies a mod across runs: a nested jar file can sit in several containers. */
+    private static String key(ForeignModResolver.ForeignMod mod) {
+        return mod.containerJar() + "|" + mod.jar() + "|" + mod.assessment().modId();
+    }
+
+    private static String display(Path corpus, ForeignModResolver.ForeignMod mod) {
+        if (mod.nested()) {
+            return mod.containerJar().getFileName() + "!/" + mod.jar().getFileName();
+        }
+        return corpus.relativize(mod.jar()).toString().replace('\\', '/');
     }
 }

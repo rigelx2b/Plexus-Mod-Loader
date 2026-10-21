@@ -7,7 +7,7 @@
 `dev.polyloader.compat.fabric.FabricBridge`
 
 ## 무엇을 하지 않는가
-Fabric Loader를 시작하지 않습니다. Mixin, class tweaker, 중첩 jar, Fabric Loader 런타임(`net.fabricmc.loader.*`)은 제공하지 않고 진단합니다. 의존성의 최종 판정과 링크 검사는 런타임(`dev.polyloader.runtime.compat`)이 합니다.
+Fabric Loader를 시작하지 않습니다. Mixin, class tweaker, Fabric Loader 런타임(`net.fabricmc.loader.*`)은 제공하지 않고 진단합니다. 중첩 jar(`jars`)는 목록만 보고하고, 런타임이 풀어서 각각 판정합니다(ADR-0015). 의존성의 최종 판정과 링크 검사는 런타임(`dev.polyloader.runtime.compat`)이 합니다.
 
 ## 의존성
 `poly-bridge-api`, Gson, `net.fabricmc:fabric-loader`(비전이, `net.fabricmc.api` 인터페이스용)

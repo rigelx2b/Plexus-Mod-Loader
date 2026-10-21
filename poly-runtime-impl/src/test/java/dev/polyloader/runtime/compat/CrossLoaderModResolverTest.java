@@ -86,6 +86,108 @@ class CrossLoaderModResolverTest {
                         CompatibilityStatus.EXPERIMENTAL));
     }
 
+    /** A copy of {@code id} nested in {@code container}'s jar. */
+    private static ForeignMod nested(
+            ForeignMod container, String id, String version, BridgedDependency... dependencies) {
+        ForeignMod mod = mod(id, version, List.of(), dependencies);
+        return new ForeignMod(
+                Path.of(container.assessment().modId() + "-" + id + ".jar"),
+                mod.bridge(),
+                mod.assessment(),
+                container.jar());
+    }
+
+    private static ForeignMod blocked(String id) {
+        return mod(id, "1.0.0", List.of(), List.of(new CompatibilityFinding("POLY-COMPAT-101", true, "mixins", "1")));
+    }
+
+    private static List<String> statuses(CrossLoaderModResolver.Result result) {
+        return result.mods().stream()
+                .map(mod -> mod.assessment().modId() + "@" + mod.assessment().version() + "="
+                        + mod.assessment().status() + mod.assessment().blockingCodes())
+                .toList();
+    }
+
+    @Test
+    void aNestedModLoadsOnlyWhileItsContainerLoads() {
+        ForeignMod container = blocked("bundle");
+        ForeignMod lib = nested(container, "lib", "1.0.0");
+        CrossLoaderModResolver.Result result =
+                resolve(List.of(container, lib, mod("user", "1.0.0", List.of(), requires("lib", "*"))), Map.of());
+
+        assertEquals(
+                List.of(
+                        "bundle@1.0.0=BLOCKED[POLY-COMPAT-101]",
+                        "lib@1.0.0=BLOCKED[POLY-COMPAT-121]",
+                        "user@1.0.0=BLOCKED[POLY-COMPAT-114]"),
+                statuses(result));
+        assertTrue(details(find(result, "lib"), "POLY-COMPAT-121").getFirst().contains("bundle.jar"));
+    }
+
+    @Test
+    void aContainerWithBlockedNestedModsIsNotedAsPartial() {
+        ForeignMod bundle = mod("bundle", "1.0.0", List.of());
+        ForeignMod blockedChild = new ForeignMod(
+                Path.of("bundle-mixins.jar"), bundle.bridge(), blocked("mixins").assessment(), bundle.jar());
+        CrossLoaderModResolver.Result result =
+                resolve(List.of(bundle, nested(bundle, "lib", "1.0.0"), blockedChild), Map.of());
+
+        assertEquals(CompatibilityStatus.EXPERIMENTAL, find(result, "bundle").status());
+        assertEquals(
+                List.of("1 of its 2 nested mods are not loaded, so it works only in part: mixins [POLY-COMPAT-101]"),
+                details(find(result, "bundle"), "POLY-COMPAT-124"));
+    }
+
+    @Test
+    void aDirectlyInstalledCopyWinsOverNestedOnes() {
+        ForeignMod bundle = mod("bundle", "1.0.0", List.of());
+        CrossLoaderModResolver.Result result =
+                resolve(List.of(bundle, nested(bundle, "lib", "2.0.0"), mod("lib", "1.0.0", List.of())), Map.of());
+
+        assertEquals(
+                List.of(
+                        "bundle@1.0.0=EXPERIMENTAL[]",
+                        "lib@2.0.0=BLOCKED[POLY-COMPAT-122]",
+                        "lib@1.0.0=EXPERIMENTAL[]"),
+                statuses(result));
+        assertEquals("1.0.0", result.loadableVersions().get("lib"));
+    }
+
+    @Test
+    void theNewestNestedCopyIsUsedAndANextOneIfItCannotLoad() {
+        ForeignMod first = mod("first", "1.0.0", List.of());
+        ForeignMod second = mod("second", "1.0.0", List.of());
+        CrossLoaderModResolver.Result newest = resolve(
+                List.of(first, nested(first, "lib", "1.2.0"), second, nested(second, "lib", "1.3.0")), Map.of());
+
+        assertEquals("1.3.0", newest.loadableVersions().get("lib"));
+        assertTrue(details(newest.mods().get(1).assessment(), "POLY-COMPAT-122")
+                .getFirst()
+                .contains("1.3.0 from second-lib.jar"));
+
+        ForeignMod blockedSecond = blocked("second");
+        CrossLoaderModResolver.Result fallback = resolve(
+                List.of(first, nested(first, "lib", "1.2.0"), blockedSecond, nested(blockedSecond, "lib", "1.3.0")),
+                Map.of());
+
+        assertEquals("1.2.0", fallback.loadableVersions().get("lib"));
+        assertEquals(
+                List.of("POLY-COMPAT-121"), fallback.mods().get(3).assessment().blockingCodes());
+    }
+
+    @Test
+    void aNativeModWinsOverANestedCopyWithItsId() {
+        ForeignMod bundle = mod("bundle", "1.0.0", List.of());
+        CrossLoaderModResolver.Result result =
+                resolve(List.of(bundle, nested(bundle, "native_core", "9.0.0")), Map.of("native_core", "3.1.0"));
+
+        assertEquals(
+                List.of("POLY-COMPAT-122"), result.mods().get(1).assessment().blockingCodes());
+        assertEquals(
+                CompatibilityStatus.EXPERIMENTAL,
+                result.mods().get(0).assessment().status());
+    }
+
     private static CrossLoaderModResolver.Result resolve(List<ForeignMod> mods, Map<String, String> natives) {
         return new CrossLoaderModResolver().resolve(mods, natives, List.of(), "26.2", "25", null);
     }

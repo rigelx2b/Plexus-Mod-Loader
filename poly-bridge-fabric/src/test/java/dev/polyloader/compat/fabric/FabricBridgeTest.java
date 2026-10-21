@@ -53,11 +53,36 @@ class FabricBridgeTest {
 
         assertEquals(CompatibilityStatus.BLOCKED, assessment.status());
         assertEquals(
-                List.of("POLY-COMPAT-101", "POLY-COMPAT-102", "POLY-COMPAT-103", "POLY-COMPAT-105", "POLY-COMPAT-107"),
+                List.of("POLY-COMPAT-101", "POLY-COMPAT-102", "POLY-COMPAT-105", "POLY-COMPAT-107"),
                 assessment.findings().stream()
                         .map(CompatibilityFinding::code)
                         .sorted()
                         .toList());
+        assertEquals(List.of("META-INF/jars/x.jar"), assessment.nestedJars());
+    }
+
+    /** Nested jars no longer block by themselves (POLY-COMPAT-103 is retired); the runtime extracts them. */
+    @Test
+    void nestedJarsAreReportedForTheRuntimeToExtract() {
+        BridgeAssessment assessment = bridge.assess("""
+                {"schemaVersion": 1, "id": "bundle", "version": "1.0.0",
+                 "jars": [{"file": "META-INF/jars/a.jar"}, {"file": "META-INF/jars/b.jar"}]}
+                """, GameSide.CLIENT);
+
+        assertEquals(CompatibilityStatus.EXPERIMENTAL, assessment.status());
+        assertEquals(List.of("META-INF/jars/a.jar", "META-INF/jars/b.jar"), assessment.nestedJars());
+        assertEquals(
+                CompatibilityStatus.BLOCKED,
+                bridge.assess("{\"schemaVersion\": 1, \"id\": \"a\", \"jars\": [\"x.jar\"]}", GameSide.CLIENT)
+                        .status(),
+                "an entry without \"file\" cannot be followed");
+    }
+
+    @Test
+    void versionsAreOrderedLikeFabricLoader() {
+        assertTrue(bridge.compareVersions("1.10.0", "1.9.3") > 0);
+        assertTrue(bridge.compareVersions("2.0.0-beta.1", "2.0.0") < 0);
+        assertEquals(0, bridge.compareVersions("1.0.0+build.5", "1.0.0+build.9"));
     }
 
     /** Depending on other mods no longer blocks by itself; the runtime checks the dependencies (POLY-COMPAT-114). */

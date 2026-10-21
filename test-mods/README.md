@@ -20,6 +20,10 @@
 | `fabric-loader-user` | Fabric | `FabricLoader.getInstance()` 사용 | 차단 (`111`) |
 | `fabric-malformed` | Fabric | 값의 JSON 형식이 틀린 `fabric.mod.json` | 차단 (`100`), 예외 없음 |
 | `fml-library` | NeoForge | 매니페스트 `FMLModType`만 있는 라이브러리 jar | 차단 (`205`) |
+| `fabric-bundle` | Fabric | 라이브러리를 중첩 jar로 담은 모드 | 로드, `124` 경고(안쪽 하나가 막힘) |
+| `fabric-nested-lib` | Fabric | `fabric-bundle` 안의 라이브러리. 자신도 `fabric-nested-deep`을 담음 | 로드, 바깥 모드보다 먼저 실행 |
+| `fabric-nested-deep` | Fabric | 두 겹 안쪽 중첩 jar | 로드 |
+| `fabric-nested-mixin` | Fabric | Mixin을 쓰는 중첩 모드 | 이것만 차단 (`101`) |
 
 깨진 jar(`POLY-DISCOVERY-003`)는 `poly-bootstrap`의 `corruptTestJar` 작업이 만듭니다.
 

@@ -30,8 +30,9 @@ import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 /**
  * Fabric bridge, first stage: runs Fabric mods that only use the {@code main}, {@code client}, and
  * {@code server} entrypoints with the default language adapter. Everything that needs Fabric
- * Loader's runtime (Mixin, class tweakers, nested jars, {@code preLaunch}, other language adapters) is
- * reported per feature and blocks loading.
+ * Loader's runtime (Mixin, class tweakers, {@code preLaunch}, other language adapters) is reported per
+ * feature and blocks loading. Nested jars ({@code jars}) are reported for the runtime, which extracts them
+ * and assesses each one as a mod of its own, as Fabric Loader does.
  *
  * <p>Relationships with other mods ({@code depends}, {@code recommends}, {@code suggests}, {@code breaks},
  * {@code conflicts}) are reported as {@link BridgedDependency} values; the runtime checks them against every
@@ -111,10 +112,7 @@ public final class FabricBridge implements ModLoaderBridge {
             findings.add(new CompatibilityFinding(
                     "POLY-COMPAT-102", true, "class tweaker", "accessWidener " + text(root.get("accessWidener"))));
         }
-        if (nonEmpty(root, "jars")) {
-            findings.add(new CompatibilityFinding(
-                    "POLY-COMPAT-103", true, "nested jars", count(root, "jars") + " jar-in-jar dependencies"));
-        }
+        List<String> nestedJars = nestedJars(root, findings);
         List<BridgedDependency> dependencies = new ArrayList<>();
         dependencies(root, "depends", BridgedDependency.Kind.REQUIRED, dependencies, findings);
         dependencies(root, "recommends", BridgedDependency.Kind.OPTIONAL, dependencies, findings);
@@ -144,7 +142,43 @@ public final class FabricBridge implements ModLoaderBridge {
                 entrypoints,
                 provides,
                 dependencies,
+                nestedJars,
                 CompatibilityStatus.EXPERIMENTAL);
+    }
+
+    /**
+     * The {@code jars} entries: each is {@code {"file": "META-INF/jars/x.jar"}}, a jar inside this one that
+     * Fabric Loader treats as a mod of its own. The runtime extracts and assesses them.
+     */
+    private static List<String> nestedJars(JsonObject root, List<CompatibilityFinding> findings) {
+        List<String> files = new ArrayList<>();
+        JsonElement declared = root.get("jars");
+        if (declared == null || declared.isJsonNull()) {
+            return files;
+        }
+        if (!(declared instanceof JsonArray array)) {
+            findings.add(new CompatibilityFinding("POLY-COMPAT-100", true, "metadata", "\"jars\" is not an array"));
+            return files;
+        }
+        for (JsonElement element : array) {
+            if (element instanceof JsonObject entry && isString(entry.get("file"))) {
+                files.add(entry.get("file").getAsString());
+            } else {
+                findings.add(new CompatibilityFinding(
+                        "POLY-COMPAT-100", true, "metadata", "\"jars\" entry " + element + " has no text \"file\""));
+            }
+        }
+        return files;
+    }
+
+    /** Fabric Loader's ordering: semantic versions by their parts, anything else by its text. */
+    @Override
+    public int compareVersions(String first, String second) {
+        try {
+            return Version.parse(first).compareTo(Version.parse(second));
+        } catch (VersionParsingException | RuntimeException e) {
+            return first.compareTo(second);
+        }
     }
 
     private BridgeAssessment unreadable(String reason) {

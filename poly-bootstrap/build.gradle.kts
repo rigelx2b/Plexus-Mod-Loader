@@ -252,6 +252,23 @@ val matrix = listOf(
             "[PolyLoader] Foreign mods: 1 loaded, 6 not loaded",
         )
     },
+    // Jar-in-jar: the bundle's nested mods (two levels deep) load as mods of their own, before the bundle;
+    // the nested mod that needs Mixin is blocked alone.
+    scenarios.gameTest("nestedJars", modJars(native, ":test-mods:fabric-bundle")) {
+        expectedOutput.addAll(
+            nativeHello,
+            "[PolyLoader] Fabric mod fabric_bundle 1.0.0 (fabric-bundle-0.1.0-alpha.1.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+            "[PolyLoader] Fabric mod fabric_nested_lib 2.0.0 (fabric-nested-lib.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+            "POLY-COMPAT-120 [limited] nested jar: inside fabric-bundle-0.1.0-alpha.1.jar as META-INF/jars/fabric-nested-lib.jar",
+            "[PolyLoader] Fabric mod fabric_nested_deep 3.0.0 (fabric-nested-deep.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+            "POLY-COMPAT-120 [limited] nested jar: inside fabric-nested-lib.jar as META-INF/jars/fabric-nested-deep.jar",
+            "[PolyLoader] Fabric mod fabric_nested_mixin 1.0.0 (fabric-nested-mixin.jar): BLOCKED - NOT loaded",
+            "POLY-COMPAT-124 [limited] nested jars: 1 of its 2 nested mods are not loaded, so it works only in part: fabric_nested_mixin [POLY-COMPAT-101]",
+            "[PolyLoader] Foreign mods: 3 loaded, 1 not loaded",
+            "[fabric_nested_lib] initialised, deep library is two levels down",
+            "[fabric_bundle] nested library is ready",
+        )
+    },
     scenarios.gameTest("regressionTransformConflict", modJars(native, ":test-mods:transform-conflict")) {
         expectedOutput.addAll(
             "[PolyLoader] Rejected transformation: POLY-TRANSFORM-004 rule=poly:server_brand",
@@ -291,16 +308,17 @@ val modCorpus = tasks.register<dev.polyloader.devtools.gradle.minecraft.ModCorpu
 }
 fun corpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader -> corpusRoot.map { it.dir(loader).asFileTree.matching { include("*.jar") } } })
-// The counts below are those of the committed corpus; with -PmodCorpusRefresh they change.
+// The counts below are those of the committed corpus (nested mods included); with -PmodCorpusRefresh they
+// change.
 val corpusScenarios = listOf(
     scenarios.gameTest("corpusFabric", corpus("fabric")) {
         dependsOn(modCorpus)
-        expectedOutput.add("[PolyLoader] Foreign mods: 0 loaded, 42 not loaded")
+        expectedOutput.add("[PolyLoader] Foreign mods: 2 loaded, 172 not loaded")
     },
     scenarios.gameTest("corpusNeoForge", corpus("neoforge")) {
         dependsOn(modCorpus)
         expectedOutput.addAll(
-            "[PolyLoader] Foreign mods: 0 loaded, 40 not loaded",
+            "[PolyLoader] Foreign mods: 0 loaded, 50 not loaded",
             "POLY-COMPAT-205 kotlinforforge-6.4.0-all.jar is a NeoForge/Forge library",
         )
     },
@@ -310,7 +328,7 @@ val corpusScenarios = listOf(
     },
     scenarios.gameTest("corpusAll", corpus("fabric", "neoforge", "forge") + modJars(native, fabric)) {
         dependsOn(modCorpus)
-        expectedOutput.addAll(nativeHello, fabricHello, "[PolyLoader] Foreign mods: 1 loaded, 123 not loaded")
+        expectedOutput.addAll(nativeHello, fabricHello, "[PolyLoader] Foreign mods: 3 loaded, 263 not loaded")
     },
 )
 
