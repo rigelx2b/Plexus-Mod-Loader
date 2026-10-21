@@ -1,6 +1,8 @@
 # Changelog
 
-## 미발행 — 설치 프로그램, 첫 Poly Mod 튜토리얼, 라이선스, 배포 자동화 (2026-10-21)
+## 0.1.0-alpha.2 — 2026-10-21 (첫 공개 알파)
+
+### 설치 프로그램, 첫 Poly Mod 튜토리얼, 라이선스, 배포 자동화 (2026-10-21)
 
 - 플레이어용 설치 프로그램 `PolyLoader-<버전>.jar`·`.exe`: Minecraft Launcher에 "PolyLoader 26.2" 프로필을 추가하고 `mods/` 폴더를 만듭니다. 창과 명령줄(`install`, `uninstall`)을 모두 지원하고, `.exe`는 런처가 받아 둔 Java로 실행됩니다([ADR-0017](docs/adr/0017-launcher-profile-installation.md))
 - `poly.gameJar`가 없으면 클래스 경로에서 게임 jar를 찾습니다(런처 프로필 실행). 찾지 못하면 `POLY-BOOTSTRAP-006`
@@ -14,20 +16,20 @@
 - 성능 모드 PolyBoost 계획: [`docs/POLY_BOOST_PLAN.md`](docs/POLY_BOOST_PLAN.md)(코드·측정 없음)
 - 쓰지 않던 빈 `vml-*` 폴더와 `templates/vml-mod-template` 삭제
 
-## 미발행 — Fabric Loader 런타임 API (2026-10-21)
+### Fabric Loader 런타임 API (2026-10-21)
 
 - Fabric 모드에 `FabricLoader.getInstance()`를 제공합니다: 모드 조회(Poly Mod 포함), `ModMetadata`(`custom` 값 포함), `ModContainer`·`ModOrigin`, 모든 키의 진입점, `ObjectShare`, 설정 폴더, 실행 환경·인수([ADR-0016](docs/adr/0016-fabric-loader-api.md))
 - 언어 어댑터: `languageAdapters`를 선언한 모드가 어댑터를 제공하고, 그 어댑터를 쓰는 모드는 그 모드를 필요로 합니다(`fabric-language-adapter:<이름>`). 기본 어댑터는 클래스·정적 필드·정적 메서드를 지원합니다
 - 브리지 jar는 Fabric Loader 본체 대신 공개 API와 그 닫힘만 담습니다(Apache-2.0 고지 포함). `getGameInstance`·`getMappingResolver`를 쓰는 모드는 링크 검사가 막습니다(`POLY-COMPAT-111`). 로더 런타임 패키지에서 실제로 없는 클래스도 이제 막습니다. 브리지 준비 실패는 `POLY-COMPAT-003`
 - 새 시나리오 `fabricLoaderApi`와 테스트 모드 3개. 실제 모드 묶음에서 로드 가능한 외부 모드가 3개에서 17개로 늘었고(`placeholder-api`, `fabric-language-kotlin`과 Kotlin 라이브러리 13개 포함), 이 상태로 게임 테스트 서버가 정상 시작합니다
 
-## 미발행 — Fabric 중첩 jar (2026-10-21)
+### Fabric 중첩 jar (2026-10-21)
 
 - Fabric `jars`(jar-in-jar)를 풀어 각각 하나의 모드로 판정합니다. 여러 겹 중첩도 따라가고, `.poly/nested-jars/`에 내용 해시로 저장합니다. 바깥 모드가 로드될 때만 안쪽도 로드되고(`POLY-COMPAT-121`), 같은 모드의 사본은 하나만 씁니다(Native > 직접 설치 > 최고 버전, `122`). 출처 표시는 `120`, 없거나 읽을 수 없는 중첩 jar는 `123`, 일부만 로드되는 바깥 모드 경고는 `124`입니다([ADR-0015](docs/adr/0015-fabric-nested-jars.md))
 - 중첩 jar 자체로 차단하던 `POLY-COMPAT-103`은 폐기
 - 새 시나리오 `nestedJars`와 테스트 모드 4개. 실제 모드 묶음에서 중첩 모드 142개를 새로 판정(예외·크래시 0건). 로드 가능한 직접 설치 모드는 `fabric-api` 하나뿐이며, 하위 모듈은 44개 중 1개만 로드됩니다(`124`)
 
-## 미발행 — 로더를 넘는 의존성, 시작 전 링크 검사, 실제 모드 호환성 테스트 (2026-10-21)
+### 로더를 넘는 의존성, 시작 전 링크 검사, 실제 모드 호환성 테스트 (2026-10-21)
 
 - 서로 의존하는 모드: Poly Mod가 Fabric 모드에, Fabric 모드가 Native·Fabric 모드에 의존할 수 있습니다(`provides` 별칭 포함). 엔트리포인트는 로더를 가리지 않고 의존 대상이 먼저 돕니다([ADR-0014](docs/adr/0014-cross-loader-dependencies-and-link-check.md))
 - Fabric 의존성은 Fabric Loader의 버전 해석기로 판정합니다. `minecraft`·`java`·`fabricloader` 조건도 이제 확인하므로, 다른 Minecraft 버전용 Fabric 모드는 로드되지 않습니다
@@ -39,27 +41,27 @@
 - 고친 문제: `placeholder-api`처럼 Fabric Loader 런타임을 쓰는 라이브러리가 로드되어 게임 도중에 실패할 수 있던 문제. NeoForge 라이브러리가 "모드 아님"으로 보고되던 문제. 문서의 `POLY-COMPAT-110` 설명 오류(엔트리포인트 예외가 맞음)
 - `build-logic`: Java가 OS 인증서 저장소의 루트만 신뢰하는 PC(HTTPS 검사 소프트웨어 등)에서도 `modCorpus`가 받도록, Windows에서는 Windows 신뢰 저장소도 함께 신뢰(`SystemTrustedTls`)
 
-## 미발행 — 모드 제작 도구 (2026-10-21)
+### 모드 제작 도구 (2026-10-21)
 
 - `newPolyMod`(PolyLoader 저장소 루트): `-PmodId=ruby_mod [-PmodName=… -PmodPackage=… -PmodDir=…]`로 템플릿에서 새 모드 프로젝트를 만들고 모드 ID·이름·패키지·엔트리포인트 클래스·프로젝트 이름을 모두 바꿈
 - `dev.polyloader.mod` 플러그인의 `polyResources { item("ruby"); block("ruby_block") { minedWith = "pickaxe" } }`: 아이템 정의·모델·블록 상태·전리품·영어 이름·도구 태그를 빌드 때 생성(`generatePolyResources`). 직접 쓴 파일이 이기고, `lang/en_us.json`과 도구 태그는 합침
 - `checkPolyResources`(`check`에 포함): 게임이 건너뛰는 경로, JSON 문법, 없는 모델·텍스처, 빠뜨린 네임스페이스, 잘못된 번역 값을 게임을 켜기 전에 모두 보고. 새 오류 코드 `POLY-RESOURCE-004`~`009`
 - 모드 템플릿: 아이템 JSON 3개를 `polyResources`로 바꾸고 블록 하나와 블록 게임 테스트를 추가
 
-## 미발행 — 힙 고정 틱 측정, 클라이언트 프레임 벤치마크 (2026-10-21)
+### 힙 고정 틱 측정, 클라이언트 프레임 벤치마크 (2026-10-21)
 
 - `tickBenchmark -PtickBenchmarkHeap=2g`: 두 변형에 같은 고정 힙을 주고 GC 직후 힙도 비교(측정 3). 작업 부하를 돌 대신 유리로 채워 조명 계산 경쟁을 없앰
 - `:poly-bootstrap:frameBenchmark`: 바닐라 대 PolyLoader 클라이언트 프레임 시간(`Minecraft.runTick`) p50/p95/p99 비교
 - `frameBenchmark`: 게임 창을 닫은 뒤 다음 창을 열기 전에 기다림(기본 20초, `-PframeBenchmarkCooldown`), 실행마다 결과를 `runs.jsonl`에 바로 기록. 개발 PC(NVIDIA 노트북 GPU)가 창을 연달아 다시 여는 순간 디스플레이 드라이버 오류(버그체크 0xD1)로 재부팅된 뒤 추가
 - 첫 클라이언트 프레임 시간 측정(측정 4): 개발용 모드를 함께 넣은 PolyLoader가 바닐라보다 프레임 p50이 0.14ms 김(측정된 저하), p95·p99는 편차 안. [PERFORMANCE.md](docs/PERFORMANCE.md)
 
-## 미발행 — 서버 틱·힙·GC 측정 (2026-10-21)
+### 서버 틱·힙·GC 측정 (2026-10-21)
 
 - `:poly-bootstrap:tickBenchmark`: 바닐라와 PolyLoader를 같은 부하(바닐라에서도 도는 데이터 팩)로 번갈아 실행해 서버 틱 시간 p50/p95/p99·50ms 초과 비율, 피크 힙, GC 횟수·정지 시간을 비교. 결과는 [PERFORMANCE.md](docs/PERFORMANCE.md)
 - `tools/tick-probe`: 틱 메서드를 호출마다 재는 측정용 Java 에이전트(JDK Class-File API, 양쪽에 똑같이 붙임)
 - 시작 시간 벤치마크와 실행 명령을 함께 쓰도록 정리(`BenchmarkLaunch`)
 
-## 미발행 — 변환 엔진: 순서 계약, call-site 변경, 접근 확대, 캐시 상한 (2026-10-21)
+### 변환 엔진: 순서 계약, call-site 변경, 접근 확대, 캐시 상한 (2026-10-21)
 
 - 같은 메서드를 고치는 규칙은 `after`가 하나의 순서를 정하면 함께 적용(시작 훅·반환 훅은 선언 순서대로 실행). 상수 교체와 같은 호출을 바꾸는 규칙 둘은 여전히 함께 쓸 수 없음 ([ADR-0013](docs/adr/0013-transform-order-callsite-access.md))
 - 새 동작 `RedirectCall`: 메서드 안의 특정 호출(모두 또는 n번째)을 정적 훅으로 바꿈
@@ -68,23 +70,23 @@
 - 변환 캐시 크기 상한(기본 256 MiB, `-Dpoly.transformCacheMaxMegabytes`), 가장 오래 쓰지 않은 항목부터 정리
 - `transform-demo-mod`: 내장 규칙 뒤에 순서를 선언한 call-site 변경과 필드 접근 확대 예제
 
-## 미발행 — 셰이더 텍스처·모드 유니폼, 상태별 블록 모델 (2026-10-21)
+### 셰이더 텍스처·모드 유니폼, 상태별 블록 모델 (2026-10-21)
 
 - 모드 셰이더 파이프라인에 텍스처(`ShaderPipelineDefinition.Builder.texture`, `Sampler0`~`3`)와 텍스처 좌표(`VertexSink.vertex(x, y, z, u, v, argb)`)
 - 모드 유니폼(`Builder.uniform`, `ShaderUniform`): std140 블록 `ModUniforms`, 매 프레임 렌더 스레드에서 값을 올림, 잘못된 값은 `POLY-CLIENT-007`. 새 변환 규칙 `poly:client_shader_uniforms`(`RenderPass.setPipeline`)
 - 블록 엔티티 그리기의 상태별 블록 모델(`BlockEntityCanvas.block(BlockStateView, …)`, `defaultState`), 상태 사본 `BlockStateView.with`
 - 고친 문제: 깨끗한 체크아웃(`build/` 없음)에서 버전 모듈 컴파일이 실행 사양 파일을 찾지 못해 실패하던 문제
 
-## 미발행 — 이름 변경: PolyLoader (2026-10-21)
+### 이름 변경: PolyLoader (2026-10-21)
 
 - 프로젝트 이름을 Void Mod Loader(VML)에서 PolyLoader로 바꿈. 패키지 `dev.polyloader`, 모듈 `poly-*`, 메타데이터 `poly.mod.json`, 오류 코드 `POLY-*`(번호와 의미는 그대로), 모드 ID `poly`, 보고서 폴더 `.poly/`. 전체 대응표는 [ADR-0012](docs/adr/0012-rename-to-polyloader.md)
 
-## 미발행 — 문서 사이트와 API 레퍼런스 (2026-10-21)
+### 문서 사이트와 API 레퍼런스 (2026-10-21)
 
 - `site/`를 Docusaurus 3 문서 사이트로 바꿈: 시작하기, Native API, 테스트, 레퍼런스, 기여 섹션, Minecraft 버전별 문서 드롭다운, 오프라인 검색(한국어 포함), 버전 값 한 곳(`site/src/versionInfo.js`)
 - API 레퍼런스: `./gradlew apiReference`가 공개 API의 Javadoc에서 패키지별 페이지를 만듦(모든 형식과 멤버의 시그니처·설명·인자·반환값·예외)
 
-## 미발행 — 여러 Minecraft 버전 지원 구조 (2026-10-21)
+### 여러 Minecraft 버전 지원 구조 (2026-10-21)
 
 - 지원 버전 목록 `gradle/minecraft-versions.properties`(버전, 기본 버전, 버전별 Java). 버전 카탈로그의 `minecraft` 항목은 없앰
 - 버전마다 어댑터·게임 계층 모듈을 목록에서 자동으로 포함하고, 버전별 jar와 Java로 컴파일
@@ -93,7 +95,7 @@
 - `poly.mod.json`의 `"minecraft"`가 와일드카드(`26.*`)와 범위(`>=26.2 <27`)를 받음. Native 예제와 템플릿은 `26.*`
 - 버전 어댑터가 여러 핫픽스 버전을 맡을 수 있음(`GameVersionAdapter.gameVersions()`)
 
-## 미발행 — Native API 4단계 (2026-10-20)
+### Native API 4단계 (2026-10-20)
 
 - 묶음 A: 엔티티 데이터 옵션(추적자 동기화, 버전·마이그레이션), 모든 종류 파일의 리로드 리스너(`onDataFiles`/`onAssetFiles`), `PlayerEvents.LOGIN_CHECK`, 월드 백업 개수 제한
 - 묶음 E: 접속 준비 단계의 교환(`configurationExchange`: 서버 요청, 클라이언트 답, 서버 검사와 거절, 대기 시간)
@@ -103,7 +105,7 @@
 - 묶음 B: 블록 모양·충돌 모양(`BlockShape`, 상태별·방향별), 나는 몹과 헤엄치는 몹(`flying`, `swimming`: 길찾기·이동 제어·배회 목표), 몹 모델 키프레임 애니메이션(`KeyframeAnimation`, `ALWAYS`/`WHILE_MOVING`/`ON_DEMAND`, `MobView.playAnimation`)
 - 고친 문제: `custom_goal_seeks_glow_block` 게임 테스트가 약 10번에 1번 실패하던 문제(목표 블록이 탐색 반경 끝에 있었음)
 
-## 미발행 — Native API 3단계 (2026-10-19)
+### Native API 3단계 (2026-10-19)
 
 - 묶음 A(콘텐츠 심화): 이름 블록 속성(`choice`), 상태별 빛, 칸 배치 메뉴와 진행 막대, 아이템 데이터 컴포넌트와 실제 스택 참조(`ItemStackRef`), 투사체, 자연 스폰
 - 묶음 B(게임플레이): 몹별 AI 목표(`AiGoal`, `MobView`), 속도·방향·중력·탑승 API와 조종 가능한 탈것 몹, 피해량 수정(`MODIFY_DAMAGE`), 발전 과제 트리거와 부여·취소
@@ -112,7 +114,7 @@
 - 묶음 E(리소스·네트워크·운영): 데이터·에셋 리로드 리스너, 엔티티 데이터(저장·리스폰 유지·본인 동기화), 저장소 버전·마이그레이션·클라이언트 동기화, 블록 엔티티 데이터 버전, 권한 노드·공급자, 클라이언트 접속·퇴장 이벤트와 `leaveWorld`, 모드가 바뀐 월드의 자동 백업, 게임 테스트 공간 `TestArea`
 - 고친 문제: 모드 블록 상태가 게임의 상태 번호 표에 들어가지 않아 클라이언트로 보낼 수 없던 문제(1단계부터 있던 결함)
 
-## 미발행 — Native API 2단계 (2026-10-19)
+### Native API 2단계 (2026-10-19)
 
 - 블록 상태 속성, 블록 엔티티(데이터·틱·동기화), 상자형 인벤토리, 월드 저장소, 작업 예약, `WorldEvents.READY`
 - 몹 타입(AI 목표·속성·생성 알·렌더러), 상태 효과, 게임 규칙, 사운드, 파티클, 피해 취소·사망 이벤트
@@ -120,7 +122,7 @@
 - 모드 화면(Screen)과 위젯, `ModContext.configDirectory()`
 - 변환 엔진: 원시형 반환 메서드의 `RETURN_IF_NON_NULL`
 
-## 미발행 — Native API 1단계 (2026-10-19)
+### Native API 1단계 (2026-10-19)
 
 - Native API(`poly-game-api`, 모두 `PREVIEW`)
   - 블록·아이템·음식·창작 탭

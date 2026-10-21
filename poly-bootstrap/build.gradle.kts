@@ -5,6 +5,9 @@ plugins {
 
 description = "PolyLoader launcher entry point and Minecraft development run tasks."
 
+// Jar names of the example and test mods in expected log lines.
+val testModVersion = project.version.toString()
+
 // Runs and checks use one Minecraft version: the default, or -PpolyMinecraft=<version> (ADR-0011).
 val minecraft = extra["polyMinecraftVersion"] as String
 val minecraftVersions = dev.polyloader.devtools.gradle.minecraft.MinecraftVersions.of(project)
@@ -57,7 +60,7 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serve
         "[PolyLoader] Phase BOOTSTRAP",
         "[PolyLoader] Minecraft $minecraft (DEDICATED_SERVER) via adapter minecraft-$minecraft",
         "[PolyLoader] Phase DISCOVERY: 5 mod file(s)",
-        "[PolyLoader] Fabric mod fabric_hello 1.0.0 (fabric-entrypoint-only-0.1.0-alpha.1.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+        "[PolyLoader] Fabric mod fabric_hello 1.0.0 (fabric-entrypoint-only-$testModVersion.jar): EXPERIMENTAL - loaded through the Fabric bridge",
         "[fabric_hello] Fabric main entrypoint ran (loaded by poly-game)",
         "[PolyLoader] Loaded mod custom_system_mod 0.1.0",
         "[PolyLoader] Loaded mod minimal_native_mod 0.1.0",
@@ -223,7 +226,7 @@ val corruptJar = tasks.register("corruptTestJar") {
     outputs.file(jar)
     doLast { jar.get().asFile.apply { parentFile.mkdirs(); writeText("this download was cut off") } }
 }
-val neoforgeBlocked ="[PolyLoader] NeoForge mod blocked_example 1.0.0 (neoforge-blocked-0.1.0-alpha.1.jar): BLOCKED - NOT loaded"
+val neoforgeBlocked ="[PolyLoader] NeoForge mod blocked_example 1.0.0 (neoforge-blocked-$testModVersion.jar): BLOCKED - NOT loaded"
 
 val matrix = listOf(
     scenarios.gameTest("matrixNativeOnly", modJars(native)) { expectedOutput.add(nativeHello) },
@@ -239,8 +242,8 @@ val matrix = listOf(
         modJars(native, nativeLib, ":test-mods:native-addon", fabricLib, ":test-mods:fabric-addon"),
     ) {
         expectedOutput.addAll(
-            "[PolyLoader] Fabric mod fabric_lib 1.2.0 (fabric-library-0.1.0-alpha.1.jar): EXPERIMENTAL - loaded through the Fabric bridge",
-            "[PolyLoader] Fabric mod fabric_addon 0.3.0 (fabric-addon-0.1.0-alpha.1.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+            "[PolyLoader] Fabric mod fabric_lib 1.2.0 (fabric-library-$testModVersion.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+            "[PolyLoader] Fabric mod fabric_addon 0.3.0 (fabric-addon-$testModVersion.jar): EXPERIMENTAL - loaded through the Fabric bridge",
             "[PolyLoader] Foreign mods: 2 loaded, 0 not loaded",
             "[PolyLoader] Loaded mod native_lib 2.1.0",
             "[PolyLoader] Loaded mod native_addon 1.0.0",
@@ -268,19 +271,19 @@ val matrix = listOf(
         expectedOutput.addAll(
             nativeHello,
             "[fabric_lib] initialised",
-            "[PolyLoader] Fabric mod fabric_old 1.0.0 (fabric-wrong-version-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
+            "[PolyLoader] Fabric mod fabric_old 1.0.0 (fabric-wrong-version-$testModVersion.jar): BLOCKED - NOT loaded",
             "POLY-COMPAT-114 [blocking] dependencies: requires Minecraft ~1.21.4, but $minecraft is running",
-            "[PolyLoader] Fabric mod fabric_chain 1.0.0 (fabric-chain-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
+            "[PolyLoader] Fabric mod fabric_chain 1.0.0 (fabric-chain-$testModVersion.jar): BLOCKED - NOT loaded",
             "requires 'fabric_old' *, which is installed but not loaded: Fabric mod fabric_old 1.0.0",
             "requires 'blocked_example' *, which is installed but not loaded: NeoForge mod blocked_example 1.0.0",
             "requires 'fabric-api' *, which is not installed",
-            "[PolyLoader] Fabric mod fabric_stale 1.0.0 (fabric-stale-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
+            "[PolyLoader] Fabric mod fabric_stale 1.0.0 (fabric-stale-$testModVersion.jar): BLOCKED - NOT loaded",
             "POLY-COMPAT-112 [blocking] link check: 1 Minecraft class(es) this game version does not have (the mod was built for another version): net.minecraft.world.level.block.RemovedBlock",
             "POLY-COMPAT-112 [blocking] link check: 1 Minecraft method(s) or field(s) this game version does not have (the mod was built for another version): net.minecraft.server.MinecraftServer#removedInThisVersion()I",
-            "[PolyLoader] Fabric mod fabric_loader_user 1.0.0 (fabric-loader-user-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
+            "[PolyLoader] Fabric mod fabric_loader_user 1.0.0 (fabric-loader-user-$testModVersion.jar): BLOCKED - NOT loaded",
             "POLY-COMPAT-111 [blocking] link check: 1 method(s) of the loader's API that PolyLoader does not implement: net.fabricmc.loader.api.FabricLoader#getGameInstance",
-            "[PolyLoader] Fabric mod fabric_malformed ? (fabric-malformed-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
-            "POLY-COMPAT-205 fml-library-0.1.0-alpha.1.jar is a NeoForge/Forge library (FMLModType GAMELIBRARY)",
+            "[PolyLoader] Fabric mod fabric_malformed ? (fabric-malformed-$testModVersion.jar): BLOCKED - NOT loaded",
+            "POLY-COMPAT-205 fml-library-$testModVersion.jar is a NeoForge/Forge library (FMLModType GAMELIBRARY)",
             "POLY-DISCOVERY-003 corrupt-download.jar cannot be read as a jar",
             "[PolyLoader] Foreign mods: 1 loaded, 6 not loaded",
         )
@@ -290,9 +293,9 @@ val matrix = listOf(
     scenarios.gameTest("nestedJars", modJars(native, ":test-mods:fabric-bundle")) {
         expectedOutput.addAll(
             nativeHello,
-            "[PolyLoader] Fabric mod fabric_bundle 1.0.0 (fabric-bundle-0.1.0-alpha.1.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+            "[PolyLoader] Fabric mod fabric_bundle 1.0.0 (fabric-bundle-$testModVersion.jar): EXPERIMENTAL - loaded through the Fabric bridge",
             "[PolyLoader] Fabric mod fabric_nested_lib 2.0.0 (fabric-nested-lib.jar): EXPERIMENTAL - loaded through the Fabric bridge",
-            "POLY-COMPAT-120 [limited] nested jar: inside fabric-bundle-0.1.0-alpha.1.jar as META-INF/jars/fabric-nested-lib.jar",
+            "POLY-COMPAT-120 [limited] nested jar: inside fabric-bundle-$testModVersion.jar as META-INF/jars/fabric-nested-lib.jar",
             "[PolyLoader] Fabric mod fabric_nested_deep 3.0.0 (fabric-nested-deep.jar): EXPERIMENTAL - loaded through the Fabric bridge",
             "POLY-COMPAT-120 [limited] nested jar: inside fabric-nested-lib.jar as META-INF/jars/fabric-nested-deep.jar",
             "[PolyLoader] Fabric mod fabric_nested_mixin 1.0.0 (fabric-nested-mixin.jar): BLOCKED - NOT loaded",
