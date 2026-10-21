@@ -2,15 +2,24 @@ package dev.polyloader.game.layer.v26_2.gametest;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.polyloader.api.devtools.gametest.GameTestContext;
+import dev.polyloader.api.entity.EntityView;
 import dev.polyloader.api.entity.PlayerView;
 import dev.polyloader.api.resource.ResourceId;
 import dev.polyloader.api.world.BlockPos;
+import dev.polyloader.api.world.Direction;
+import dev.polyloader.api.world.InteractionResult;
 import dev.polyloader.api.world.WorldView;
 import dev.polyloader.game.layer.v26_2.Views;
+import dev.polyloader.game.layer.v26_2.content.BlockStates;
+import dev.polyloader.game.layer.v26_2.content.Interactions;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,6 +73,60 @@ final class GameTestContextView implements GameTestContext {
     @Override
     public void useBlock(BlockPos relative, PlayerView player) {
         helper.useBlock(Views.pos(relative), Views.gamePlayer(player));
+    }
+
+    @Override
+    public InteractionResult interactBlock(PlayerView player, BlockPos relative, Direction face) {
+        ServerPlayer serverPlayer = serverPlayer(player);
+        net.minecraft.core.BlockPos pos = helper.absolutePos(Views.pos(relative));
+        net.minecraft.core.Direction direction = BlockStates.toGame(face);
+        Vec3 hit = Vec3.atCenterOf(pos).add(direction.getUnitVec3().scale(0.5));
+        return Interactions.fromGame(serverPlayer.gameMode.useItemOn(
+                serverPlayer,
+                helper.getLevel(),
+                serverPlayer.getMainHandItem(),
+                InteractionHand.MAIN_HAND,
+                new BlockHitResult(hit, direction, pos, false)));
+    }
+
+    @Override
+    public InteractionResult interactItem(PlayerView player) {
+        ServerPlayer serverPlayer = serverPlayer(player);
+        return Interactions.fromGame(serverPlayer.gameMode.useItem(
+                serverPlayer, helper.getLevel(), serverPlayer.getMainHandItem(), InteractionHand.MAIN_HAND));
+    }
+
+    @Override
+    public InteractionResult interactEntity(PlayerView player, EntityView target) {
+        ServerPlayer serverPlayer = serverPlayer(player);
+        Entity entity = entity(target);
+        return Interactions.fromGame(serverPlayer.interactOn(entity, InteractionHand.MAIN_HAND, entity.position()));
+    }
+
+    @Override
+    public void attackEntity(PlayerView player, EntityView target) {
+        serverPlayer(player).attack(entity(target));
+    }
+
+    @Override
+    public boolean breakBlock(PlayerView player, BlockPos relative) {
+        return serverPlayer(player).gameMode.destroyBlock(helper.absolutePos(Views.pos(relative)));
+    }
+
+    private static ServerPlayer serverPlayer(PlayerView player) {
+        if (Views.gamePlayer(player) instanceof ServerPlayer serverPlayer) {
+            return serverPlayer;
+        }
+        throw new IllegalArgumentException(
+                "Interactions need a server player from createMockServerPlayer(), got " + player.name());
+    }
+
+    private Entity entity(EntityView target) {
+        Entity entity = helper.getLevel().getEntity(target.uuid());
+        if (entity == null) {
+            throw new IllegalArgumentException("No entity " + target.uuid() + " in the test world");
+        }
+        return entity;
     }
 
     @Override

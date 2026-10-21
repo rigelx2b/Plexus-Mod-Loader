@@ -23,5 +23,6 @@
   "advancements.native_showcase.used_wand.description": "불꽃 지팡이로 불꽃 탄환을 쏘세요",
   "biome.native_showcase.glow_meadow": "빛나는 초원",
   "entity.native_showcase.wisp": "도깨비불",
-  "item.native_showcase.wisp_spawn_egg": "도깨비불 생성 알"
+  "item.native_showcase.wisp_spawn_egg": "도깨비불 생성 알",
+  "block.native_showcase.warded_block": "보호 블록"
 }

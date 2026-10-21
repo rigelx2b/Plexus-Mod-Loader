@@ -69,7 +69,7 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serve
         "[PolyLoader] Startup report:",
         "[PolyLoader] Transformation plan: 32 rule(s) accepted, 0 rejected (2 from mods)",
         "[PolyLoader] Access widenings: 1 accepted, 0 rejected",
-        "[PolyLoader] Native declarations: 6 block(s), 9 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 52 game test(s)",
+        "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 58 game test(s)",
         "[PolyLoader] Game layer $gameLayer started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[PolyLoader] Phase GAME_LAUNCH: net.minecraft.server.Main",
@@ -115,7 +115,7 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("cli
         "[minimal_native_mod] Server started (dedicated=false",
         "PolyDev joined the game",
         "[PolyLoader] Added 1 mod key binding(s) to the controls",
-        "[PolyLoader] Registered 6 block(s) and 9 item(s) from mods",
+        "[PolyLoader] Registered 7 block(s) and 10 item(s) from mods",
         "[PolyLoader] Answered configuration exchange native_showcase:handshake",
         "[native_showcase] Handshake with PolyDev: showcase 0.1.0",
         "[PolyLoader] Configuration exchange native_showcase:handshake with PolyDev: answered, accepted",
@@ -344,13 +344,13 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
     gameArgumentOverrides.set(listOf("--universe", "universe", "--tests", "native_showcase:*"))
     expectedOutput.set(
         listOf(
-            "[PolyLoader] Native declarations: 6 block(s), 9 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 52 game test(s)",
-            "[PolyLoader] Registered 6 block(s) and 9 item(s) from mods",
+            "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 58 game test(s)",
+            "[PolyLoader] Registered 7 block(s) and 10 item(s) from mods",
             "[PolyLoader] Transformed net/minecraft/commands/Commands with [poly:commands]",
             "[PolyLoader] Added 1 feature(s) to",
             "[PolyLoader] Added 1 natural spawn(s) to",
             "[native_showcase] Loaded 2 showcase message(s)",
-            "All 52 required tests passed",
+            "All 58 required tests passed",
         ),
     )
 }

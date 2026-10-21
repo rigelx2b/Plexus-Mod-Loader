@@ -97,11 +97,11 @@ public final class BlockStates {
         throw new IllegalArgumentException("not a block state from PolyLoader: " + view);
     }
 
-    static Direction toGame(dev.polyloader.api.world.Direction direction) {
+    public static Direction toGame(dev.polyloader.api.world.Direction direction) {
         return Direction.valueOf(direction.name());
     }
 
-    static dev.polyloader.api.world.Direction fromGame(Direction direction) {
+    public static dev.polyloader.api.world.Direction fromGame(Direction direction) {
         return dev.polyloader.api.world.Direction.valueOf(direction.name());
     }
 

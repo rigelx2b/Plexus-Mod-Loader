@@ -11,6 +11,7 @@ import dev.polyloader.internal.transform.InvokeHookAtHead;
 import dev.polyloader.internal.transform.InvokeHookBeforeReturn;
 import dev.polyloader.internal.transform.MethodTarget;
 import dev.polyloader.internal.transform.MethodTransformAction;
+import dev.polyloader.internal.transform.RedirectCall;
 import dev.polyloader.internal.transform.ReplaceConstantReturnWithStaticCall;
 import dev.polyloader.internal.transform.TransformFailurePolicy;
 import dev.polyloader.internal.transform.TransformRuleDefinition;
@@ -31,6 +32,7 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
     private static final String HOOKS = "dev/polyloader/game/version/v26_2/Minecraft26_2Hooks";
     private static final String GAME_HOOKS = "dev/polyloader/game/layer/v26_2/GameHooks";
     private static final String CLIENT_HOOKS = "dev/polyloader/game/layer/v26_2/client/ClientHooks";
+    private static final String INTERACTION_HOOKS = "dev/polyloader/game/layer/v26_2/InteractionHooks";
     private static final Set<GameSide> ALL_SIDES = EnumSet.allOf(GameSide.class);
     private static final Set<GameSide> CLIENT_ONLY = EnumSet.of(GameSide.CLIENT);
 
@@ -171,13 +173,81 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                                 + "Lnet/minecraft/world/entity/player/Player;)"
                                 + "Lnet/minecraft/world/level/block/state/BlockState;",
                         new InvokeHookAtHead(GAME_HOOKS, "onPlayerWillDestroy", HeadHookResult.CONTINUE)),
+                // The head hook may refuse the break; the return hook reports breaks that happened.
+                rule(
+                        "poly:block_break",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayerGameMode",
+                        "destroyBlock",
+                        "(Lnet/minecraft/core/BlockPos;)Z",
+                        new InvokeHookAtHead(INTERACTION_HOOKS, "onDestroyBlock", HeadHookResult.RETURN_IF_NON_NULL)),
                 rule(
                         "poly:block_broken",
                         ALL_SIDES,
                         "net/minecraft/server/level/ServerPlayerGameMode",
                         "destroyBlock",
                         "(Lnet/minecraft/core/BlockPos;)Z",
-                        new InvokeHookBeforeReturn(GAME_HOOKS, "onDestroyBlockReturn")),
+                        new InvokeHookBeforeReturn(GAME_HOOKS, "onDestroyBlockReturn"),
+                        "poly:block_break"),
+                rule(
+                        "poly:use_block",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayerGameMode",
+                        "useItemOn",
+                        "(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;"
+                                + "Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;"
+                                + "Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;",
+                        new InvokeHookAtHead(INTERACTION_HOOKS, "onUseItemOn", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "poly:use_item",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayerGameMode",
+                        "useItem",
+                        "(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;"
+                                + "Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;)"
+                                + "Lnet/minecraft/world/InteractionResult;",
+                        new InvokeHookAtHead(INTERACTION_HOOKS, "onUseItem", HeadHookResult.RETURN_IF_NON_NULL)),
+                // Declared on Player and not overridden by ServerPlayer; the hooks skip the client's copy.
+                rule(
+                        "poly:use_entity",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/player/Player",
+                        "interactOn",
+                        "(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/InteractionHand;"
+                                + "Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/InteractionResult;",
+                        new InvokeHookAtHead(INTERACTION_HOOKS, "onInteractOn", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "poly:attack_entity",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/player/Player",
+                        "attack",
+                        "(Lnet/minecraft/world/entity/Entity;)V",
+                        new InvokeHookAtHead(INTERACTION_HOOKS, "onAttack", HeadHookResult.CANCEL_IF_TRUE)),
+                // BlockItem.place calls placeBlock once (javap); BedItem and DoubleHighBlockItem override
+                // placeBlock, so the hook calls it virtually. place never writes its parameter slot.
+                rule(
+                        "poly:block_place",
+                        ALL_SIDES,
+                        "net/minecraft/world/item/BlockItem",
+                        "place",
+                        "(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/InteractionResult;",
+                        new RedirectCall(
+                                new MethodTarget(
+                                        "net/minecraft/world/item/BlockItem",
+                                        "placeBlock",
+                                        "(Lnet/minecraft/world/item/context/BlockPlaceContext;"
+                                                + "Lnet/minecraft/world/level/block/state/BlockState;)Z"),
+                                0,
+                                INTERACTION_HOOKS,
+                                "onPlaceBlock")),
+                rule(
+                        "poly:block_placed",
+                        ALL_SIDES,
+                        "net/minecraft/world/item/BlockItem",
+                        "place",
+                        "(Lnet/minecraft/world/item/context/BlockPlaceContext;)Lnet/minecraft/world/InteractionResult;",
+                        new InvokeHookBeforeReturn(INTERACTION_HOOKS, "onPlaceReturn"),
+                        "poly:block_place"),
                 rule(
                         "poly:level_tick",
                         ALL_SIDES,
@@ -401,7 +471,8 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
             String owner,
             String method,
             String descriptor,
-            MethodTransformAction action) {
+            MethodTransformAction action,
+            String... after) {
         return new TransformRuleDefinition(
                 id,
                 "poly",
@@ -409,7 +480,8 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                 sides,
                 new MethodTarget(owner, method, descriptor),
                 action,
-                TransformFailurePolicy.ABORT_STARTUP);
+                TransformFailurePolicy.ABORT_STARTUP,
+                List.of(after));
     }
 
     private static List<TransformRuleDefinition> brandAndServerRules() {
