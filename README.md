@@ -126,7 +126,7 @@ PolyLoader는 Minecraft의 실행 기반은 그대로 두고, 그 위의 게임 
 ### 설치 (플레이어)
 
 1. Minecraft Launcher에서 바닐라 26.2를 한 번 실행한 뒤 런처를 닫습니다.
-2. [릴리스 페이지](https://github.com/xyrz47-spec/PolyLoader/releases/latest)에서 설치 파일을 내려받습니다.
+2. [릴리스 페이지](https://github.com/xyrz47-spec/PolyLoader/releases/latest)에서 설치 파일을 다운로드합니다.
    - Windows: `PolyLoader-<버전>.exe`. Java를 따로 설치하지 않아도 됩니다. 런처에 들어 있는 Java를 사용합니다.
    - macOS·Linux: `PolyLoader-<버전>.jar`. Java 17 이상에서 실행합니다(`java -jar PolyLoader-<버전>.jar`).
 3. **설치**를 누릅니다.
@@ -174,7 +174,7 @@ PolyLoader는 실행할 수 없는 모드를 게임이 시작되기 전에 이�
 
 ### 소스에서 빌드
 
-JDK 25와 Git이 필요합니다. 첫 빌드는 Mojang 서버에서 Minecraft를 내려받아 해시로 검증합니다. Minecraft 파일은 저장소에 없고 재배포하지 않습니다.
+JDK 25와 Git이 필요합니다. 첫 빌드는 Mojang 서버에서 Minecraft를 다운로드해 해시로 검증합니다. Minecraft 파일은 저장소에 없고 재배포하지 않습니다.
 
 ```powershell
 git clone <이 저장소 주소> polyloader
