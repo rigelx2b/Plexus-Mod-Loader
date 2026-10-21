@@ -330,6 +330,23 @@ val matrix = listOf(
             "[fabric_adapter_user] created by the poly_test language adapter",
         )
     },
+    // Fabric class tweakers (ADR-0018): access lines become access widenings of the real game classes, which
+    // the mod's entrypoint then uses; a class tweaker whose targets 26.2 lacks blocks its mod before start.
+    scenarios.gameTest(
+        "fabricClassTweaker",
+        modJars(native, ":test-mods:fabric-class-tweaker", ":test-mods:fabric-class-tweaker-stale"),
+    ) {
+        expectedOutput.addAll(
+            nativeHello,
+            "[PolyLoader] Fabric mod fabric_class_tweaker 1.0.0 (fabric-class-tweaker-$testModVersion.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+            "POLY-COMPAT-129 [limited] class tweaker: fabric_class_tweaker.classtweaker (accessWidener, official): 3 line(s), 1 of them transitive, become 4 access widening(s)",
+            "[PolyLoader] Fabric mod fabric_class_tweaker_stale 1.0.0 (fabric-class-tweaker-stale-$testModVersion.jar): BLOCKED - NOT loaded",
+            "POLY-COMPAT-128 [blocking] link check: 2 access widening target(s) this game version does not have (the class tweaker was written for another version): class net/minecraft/world/level/block/RemovedBlock (fabric_class_tweaker_stale.classtweaker:3), field net/minecraft/util/Mth.REMOVED_TABLE:[F (fabric_class_tweaker_stale.classtweaker:2)",
+            "[PolyLoader] Foreign mods: 1 loaded, 1 not loaded",
+            "[PolyLoader] Access widenings: 4 accepted, 0 rejected (4 from foreign mods' class tweakers)",
+            "[fabric_class_tweaker] Mth.SIN has 65536 entries, debug flag MC_DEBUG_CLASS_TWEAKER, SIN final: false",
+        )
+    },
     scenarios.gameTest("regressionTransformConflict", modJars(native, ":test-mods:transform-conflict")) {
         expectedOutput.addAll(
             "[PolyLoader] Rejected transformation: POLY-TRANSFORM-004 rule=poly:server_brand",
