@@ -31,17 +31,29 @@ public final class ForeignModResolver {
      * @param assessment the bridge's verdict
      * @param containerJar for a mod nested in another mod's jar, that jar; {@code null} for a jar that was
      *     installed directly
+     * @param nestedEntry for a nested mod, its path inside {@code containerJar}; {@code null} otherwise
      */
-    public record ForeignMod(Path jar, ModLoaderBridge bridge, BridgeAssessment assessment, Path containerJar) {
+    public record ForeignMod(
+            Path jar, ModLoaderBridge bridge, BridgeAssessment assessment, Path containerJar, String nestedEntry) {
 
         /** A mod installed directly (in the mods folder or as a development mod). */
         public ForeignMod(Path jar, ModLoaderBridge bridge, BridgeAssessment assessment) {
-            this(jar, bridge, assessment, null);
+            this(jar, bridge, assessment, null, null);
+        }
+
+        /** A mod nested in {@code containerJar} at an entry named like the extracted file. */
+        public ForeignMod(Path jar, ModLoaderBridge bridge, BridgeAssessment assessment, Path containerJar) {
+            this(
+                    jar,
+                    bridge,
+                    assessment,
+                    containerJar,
+                    containerJar == null ? null : "META-INF/jars/" + jar.getFileName());
         }
 
         /** This mod with more findings, such as dependency or link problems found later. */
         public ForeignMod withFindings(List<CompatibilityFinding> added) {
-            return new ForeignMod(jar, bridge, assessment.withFindings(added), containerJar);
+            return new ForeignMod(jar, bridge, assessment.withFindings(added), containerJar, nestedEntry);
         }
 
         /** Whether this mod came out of another mod's jar. */
@@ -54,6 +66,11 @@ public final class ForeignModResolver {
 
     public ForeignModResolver(ClassLoader bridgeClassLoader) {
         ServiceLoader.load(ModLoaderBridge.class, bridgeClassLoader).forEach(bridges::add);
+    }
+
+    /** The installed bridges. */
+    public List<ModLoaderBridge> bridges() {
+        return List.copyOf(bridges);
     }
 
     /** Loader names of the installed bridges, for diagnostics. */

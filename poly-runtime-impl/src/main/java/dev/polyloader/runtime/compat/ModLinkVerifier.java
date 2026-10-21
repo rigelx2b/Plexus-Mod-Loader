@@ -151,6 +151,14 @@ public final class ModLinkVerifier implements AutoCloseable {
                     }
                 } else if (entry instanceof MemberRefEntry member) {
                     String owner = elementType(member.owner().asInternalName());
+                    if (owner != null
+                            && !modClasses.contains(owner)
+                            && bridge.unsupportedMembers()
+                                    .contains(owner + "." + member.name().stringValue())) {
+                        problems.computeIfAbsent("POLY-COMPAT-111|unsupported", key -> new TreeSet<>())
+                                .add(owner.replace('/', '.') + "#"
+                                        + member.name().stringValue());
+                    }
                     if (owner != null && gameClasses.containsKey(owner) && !modClasses.contains(owner)) {
                         boolean field = member instanceof FieldRefEntry;
                         String name = member.name().stringValue();
@@ -175,7 +183,8 @@ public final class ModLinkVerifier implements AutoCloseable {
         }
         boolean runtimePackage = bridge.runtimePackages().stream().anyMatch(referenced::startsWith);
         boolean provided = bridge.providedPackages().stream().anyMatch(referenced::startsWith);
-        if (runtimePackage && !provided) {
+        // A loader runtime class must be both provided and actually present; otherwise it fails when used.
+        if (runtimePackage && !(provided && platformHas(referenced))) {
             problems.computeIfAbsent("POLY-COMPAT-111|runtime", key -> new TreeSet<>())
                     .add(referenced.replace('/', '.'));
             return;
@@ -211,6 +220,8 @@ public final class ModLinkVerifier implements AutoCloseable {
             String examples = String.join(", ", items.stream().limit(EXAMPLES).toList())
                     + (items.size() > EXAMPLES ? ", and " + (items.size() - EXAMPLES) + " more" : "");
             String detail = switch (key[1]) {
+                case "unsupported" ->
+                    items.size() + " method(s) of the loader's API that PolyLoader does not implement: " + examples;
                 case "runtime" ->
                     items.size() + " class(es) of the loader's runtime that PolyLoader does not" + " provide: "
                             + examples;

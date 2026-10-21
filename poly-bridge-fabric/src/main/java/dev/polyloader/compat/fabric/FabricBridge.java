@@ -7,11 +7,13 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import dev.polyloader.api.runtime.GameSide;
 import dev.polyloader.compat.bridge.BridgeAssessment;
+import dev.polyloader.compat.bridge.BridgeLaunchContext;
 import dev.polyloader.compat.bridge.BridgedDependency;
 import dev.polyloader.compat.bridge.BridgedEntrypoint;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.CompatibilityStatus;
 import dev.polyloader.compat.bridge.ModLoaderBridge;
+import dev.polyloader.compat.fabric.loader.FabricLoaderRuntime;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -19,6 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.api.DedicatedServerModInitializer;
@@ -26,12 +30,14 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.Version;
 import net.fabricmc.loader.api.VersionParsingException;
 import net.fabricmc.loader.api.metadata.version.VersionPredicate;
+import net.fabricmc.loader.impl.FabricLoaderImpl;
 
 /**
- * Fabric bridge, first stage: runs Fabric mods that only use the {@code main}, {@code client}, and
- * {@code server} entrypoints with the default language adapter. Everything that needs Fabric
- * Loader's runtime (Mixin, class tweakers, {@code preLaunch}, other language adapters) is reported per
- * feature and blocks loading. Nested jars ({@code jars}) are reported for the runtime, which extracts them
+ * Fabric bridge: runs Fabric mods' {@code main}, {@code client}, and {@code server} entrypoints and gives them
+ * Fabric Loader's runtime API ({@code FabricLoader.getInstance()}, see {@link FabricLoaderRuntime}). Language
+ * adapters other than the default come from the loaded mod that declares them; a mod that uses one requires
+ * {@code fabric-language-adapter:<name>}. What PolyLoader cannot provide (Mixin, class tweakers,
+ * {@code preLaunch}) is reported per feature and blocks loading. Nested jars ({@code jars}) are reported for the runtime, which extracts them
  * and assesses each one as a mod of its own, as Fabric Loader does.
  *
  * <p>Relationships with other mods ({@code depends}, {@code recommends}, {@code suggests}, {@code breaks},
@@ -42,6 +48,9 @@ import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 public final class FabricBridge implements ModLoaderBridge {
 
     private static final Map<String, String> PHASES = Map.of("main", "common", "client", "client", "server", "server");
+
+    /** Prefix of the ID a mod provides for each language adapter it declares ({@code languageAdapters}). */
+    static final String LANGUAGE_ADAPTER_PREFIX = "fabric-language-adapter:";
 
     /** Version of the Fabric Loader API jar on PolyLoader's class path, from {@code fabric-bridge.properties}. */
     static final String FABRIC_LOADER_VERSION = bundledFabricLoaderVersion();
@@ -75,7 +84,21 @@ public final class FabricBridge implements ModLoaderBridge {
 
     @Override
     public List<String> providedPackages() {
-        return List.of("net/fabricmc/api/");
+        return List.of("net/fabricmc/api/", "net/fabricmc/loader/api/", "net/fabricmc/loader/language/LanguageAdapter");
+    }
+
+    /** {@link FabricLoaderRuntime} does not implement these; mods that use them are blocked by the link check. */
+    @Override
+    public List<String> unsupportedMembers() {
+        return List.of(
+                "net/fabricmc/loader/api/FabricLoader.getGameInstance",
+                "net/fabricmc/loader/api/FabricLoader.getMappingResolver");
+    }
+
+    /** Builds Fabric Loader's runtime API from the loaded mods and makes {@code FabricLoader.getInstance()} return it. */
+    @Override
+    public void prepareLaunch(BridgeLaunchContext context) {
+        FabricLoaderImpl.INSTANCE.attachPolyLoaderRuntime(FabricLoaderRuntime.create(context, FABRIC_LOADER_VERSION));
     }
 
     @Override
@@ -127,7 +150,16 @@ public final class FabricBridge implements ModLoaderBridge {
                 }
             }
         }
-        List<BridgedEntrypoint> entrypoints = entrypoints(root, side, findings);
+        // A language adapter is provided by the mod that declares it, and needed by the mods that use it.
+        if (root.get("languageAdapters") instanceof JsonObject declaredAdapters) {
+            declaredAdapters.keySet().forEach(name -> provides.add(LANGUAGE_ADAPTER_PREFIX + name));
+        }
+        Set<String> adapters = new TreeSet<>();
+        List<BridgedEntrypoint> entrypoints = entrypoints(root, side, findings, adapters);
+        for (String adapter : adapters) {
+            dependencies.add(new BridgedDependency(
+                    LANGUAGE_ADAPTER_PREFIX + adapter, BridgedDependency.Kind.REQUIRED, "*", any -> true));
+        }
         String environment = string(root, "environment", "*");
         if ((environment.equals("client") && side == GameSide.DEDICATED_SERVER)
                 || (environment.equals("server") && side == GameSide.CLIENT)) {
@@ -192,7 +224,7 @@ public final class FabricBridge implements ModLoaderBridge {
     }
 
     private static List<BridgedEntrypoint> entrypoints(
-            JsonObject root, GameSide side, List<CompatibilityFinding> findings) {
+            JsonObject root, GameSide side, List<CompatibilityFinding> findings, Set<String> adapters) {
         List<BridgedEntrypoint> entrypoints = new ArrayList<>();
         if (!root.has("entrypoints")) {
             return entrypoints;
@@ -211,7 +243,10 @@ public final class FabricBridge implements ModLoaderBridge {
             String phase = PHASES.get(type);
             if (phase == null) {
                 findings.add(new CompatibilityFinding(
-                        "POLY-COMPAT-107", false, "entrypoint '" + type + "'", "ignored; only main/client/server run"));
+                        "POLY-COMPAT-107",
+                        false,
+                        "entrypoint '" + type + "'",
+                        "not run by PolyLoader; other mods can get it through FabricLoader.getEntrypoints"));
                 continue;
             }
             JsonElement list = declared.get(type);
@@ -222,13 +257,9 @@ public final class FabricBridge implements ModLoaderBridge {
                 elements.add(list);
             }
             for (JsonElement element : elements) {
+                String adapter = "default";
                 if (element instanceof JsonObject object) {
-                    String adapter = string(object, "adapter", "default");
-                    if (!adapter.equals("default")) {
-                        findings.add(new CompatibilityFinding(
-                                "POLY-COMPAT-106", true, "language adapter", "'" + adapter + "' is not supported"));
-                        continue;
-                    }
+                    adapter = string(object, "adapter", "default");
                     element = object.get("value");
                 }
                 if (!isString(element)) {
@@ -240,16 +271,20 @@ public final class FabricBridge implements ModLoaderBridge {
                     continue;
                 }
                 String className = element.getAsString();
-                if (className.contains("::")) {
+                if (adapter.equals("default") && className.contains("::")) {
                     findings.add(new CompatibilityFinding(
                             "POLY-COMPAT-106", true, "method entrypoint", className + " uses a member reference"));
                     continue;
+                }
+                if (!adapter.equals("default")) {
+                    // Provided by the mod that declares the adapter in languageAdapters; checked as a dependency.
+                    adapters.add(adapter);
                 }
                 boolean applies = phase.equals("common")
                         || (phase.equals("client") && side == GameSide.CLIENT)
                         || (phase.equals("server") && side == GameSide.DEDICATED_SERVER);
                 if (applies) {
-                    entrypoints.add(new BridgedEntrypoint(phase, className));
+                    entrypoints.add(new BridgedEntrypoint(phase, className, adapter));
                 }
             }
         }
@@ -314,15 +349,28 @@ public final class FabricBridge implements ModLoaderBridge {
         };
     }
 
+    /**
+     * Creates the entrypoint through {@link FabricLoaderRuntime} (its language adapter, one instance per mod and
+     * declaration, the same instance {@code getEntrypoints} returns) and calls it.
+     */
     @Override
     public void invokeEntrypoint(BridgedEntrypoint entrypoint, ClassLoader gameClassLoader) throws Exception {
-        Object instance = Class.forName(entrypoint.className(), true, gameClassLoader)
-                .getConstructor()
-                .newInstance();
+        FabricLoaderRuntime runtime = FabricLoaderImpl.INSTANCE.polyLoaderRuntime();
         switch (entrypoint.phase()) {
-            case "common" -> ((ModInitializer) instance).onInitialize();
-            case "client" -> ((ClientModInitializer) instance).onInitializeClient();
-            case "server" -> ((DedicatedServerModInitializer) instance).onInitializeServer();
+            case "common" ->
+                runtime.entrypointInstance("main", entrypoint.className(), entrypoint.adapter(), ModInitializer.class)
+                        .onInitialize();
+            case "client" ->
+                runtime.entrypointInstance(
+                                "client", entrypoint.className(), entrypoint.adapter(), ClientModInitializer.class)
+                        .onInitializeClient();
+            case "server" ->
+                runtime.entrypointInstance(
+                                "server",
+                                entrypoint.className(),
+                                entrypoint.adapter(),
+                                DedicatedServerModInitializer.class)
+                        .onInitializeServer();
             default -> throw new IllegalArgumentException("Unknown entrypoint phase " + entrypoint.phase());
         }
     }

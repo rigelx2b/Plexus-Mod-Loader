@@ -69,6 +69,10 @@ include(
     "test-mods:fabric-nested-lib",
     "test-mods:fabric-nested-deep",
     "test-mods:fabric-nested-mixin",
+    // Fabric Loader API scenario (fabricLoaderApi).
+    "test-mods:fabric-api-user",
+    "test-mods:fabric-adapter-provider",
+    "test-mods:fabric-adapter-user",
     "tools:api-reference",
     "tools:tick-probe",
 )

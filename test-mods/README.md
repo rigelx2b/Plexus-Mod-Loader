@@ -17,7 +17,10 @@
 | `fabric-wrong-version` | Fabric | `minecraft: ~1.21.4` 모드 | 차단 (`114`) |
 | `fabric-chain` | Fabric | 차단된 Fabric·NeoForge 모드와 설치되지 않은 모드에 의존 | 차단 (`114`, 이유 3개) |
 | `fabric-stale` | Fabric | 26.2에 없는 메서드·클래스를 부르는 코드(컴파일용 스텁 `src/stubs`, jar에는 없음) | 차단 (`112`) |
-| `fabric-loader-user` | Fabric | `FabricLoader.getInstance()` 사용 | 차단 (`111`) |
+| `fabric-loader-user` | Fabric | PolyLoader가 제공하지 않는 `FabricLoader.getGameInstance()` 사용 | 차단 (`111`) |
+| `fabric-api-user` | Fabric | `FabricLoader.getInstance()`로 모드 조회·메타데이터·사용자 진입점·공유 객체·설정 폴더 사용 | 로드, 모두 동작 |
+| `fabric-adapter-provider` | Fabric | `languageAdapters`로 어댑터 `poly_test` 제공 | 로드 |
+| `fabric-adapter-user` | Fabric | 진입점을 `poly_test` 어댑터로 생성 | 로드, 어댑터가 진입점을 만듦 |
 | `fabric-malformed` | Fabric | 값의 JSON 형식이 틀린 `fabric.mod.json` | 차단 (`100`), 예외 없음 |
 | `fml-library` | NeoForge | 매니페스트 `FMLModType`만 있는 라이브러리 jar | 차단 (`205`) |
 | `fabric-bundle` | Fabric | 라이브러리를 중첩 jar로 담은 모드 | 로드, `124` 경고(안쪽 하나가 막힘) |

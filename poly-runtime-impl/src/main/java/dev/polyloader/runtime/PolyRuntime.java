@@ -3,6 +3,7 @@ package dev.polyloader.runtime;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.polyloader.compat.bridge.BridgeAssessment;
+import dev.polyloader.compat.bridge.BridgeLaunchContext;
 import dev.polyloader.compat.bridge.BridgedEntrypoint;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.game.version.GameVersionAdapter;
@@ -394,6 +395,45 @@ public final class PolyRuntime {
         EntrypointInvoker invoker =
                 new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems, events, registrations);
         List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
+        // Bridges that emulate their loader's runtime API (Fabric's FabricLoader) see every loaded mod first.
+        BridgeLaunchContext bridgeContext = new BridgeLaunchContext(
+                configuration.side(),
+                gameVersion,
+                configuration.gameJar(),
+                Path.of("").toAbsolutePath(),
+                List.of(gameArguments),
+                gameClassLoader,
+                order.stream()
+                        .map(mod -> mod.nativeMod() != null
+                                ? new BridgeLaunchContext.LoadedMod(
+                                        "PolyLoader",
+                                        mod.nativeMod().id().value(),
+                                        mod.nativeMod().version().toString(),
+                                        mod.nativeMod().name(),
+                                        List.of(),
+                                        modJars.get(mod.nativeMod().id().value()),
+                                        null,
+                                        null)
+                                : new BridgeLaunchContext.LoadedMod(
+                                        mod.foreignMod().assessment().loader(),
+                                        mod.foreignMod().assessment().modId(),
+                                        mod.foreignMod().assessment().version(),
+                                        mod.foreignMod().assessment().modId(),
+                                        mod.foreignMod().assessment().providedIds(),
+                                        mod.foreignMod().jar(),
+                                        mod.foreignMod().containerJar(),
+                                        mod.foreignMod().nestedEntry()))
+                        .toList());
+        for (dev.polyloader.compat.bridge.ModLoaderBridge bridge : foreignMods.bridges()) {
+            try {
+                bridge.prepareLaunch(bridgeContext);
+            } catch (RuntimeException | LinkageError e) {
+                throw new PolyLaunchException(
+                        RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                        "POLY-COMPAT-003 the " + bridge.loaderName() + " bridge failed to prepare the launch: " + e,
+                        e);
+            }
+        }
         // Common entrypoints of every mod, then side-specific ones; within each, required mods first,
         // whatever their loader.
         for (CrossLoaderLoadOrder.LoadedMod mod : order) {

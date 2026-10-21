@@ -62,6 +62,21 @@ public interface ModLoaderBridge {
     }
 
     /**
+     * Members inside {@link #providedPackages()} that PolyLoader does not implement, as {@code owner.name} in
+     * internal form ({@code net/fabricmc/loader/api/FabricLoader.getGameInstance}). A bridged mod that calls
+     * or reads one is blocked before it runs, instead of failing when it gets there.
+     */
+    default List<String> unsupportedMembers() {
+        return List.of();
+    }
+
+    /**
+     * Called once, after PolyLoader has decided which mods load and created the game class loader, and before
+     * any entrypoint runs. A bridge that provides its loader's runtime API sets it up here.
+     */
+    default void prepareLaunch(BridgeLaunchContext context) {}
+
+    /**
      * Orders two version texts of this loader's mods, for choosing one of several copies of the same nested
      * mod (the newest is used). The default compares the texts.
      */

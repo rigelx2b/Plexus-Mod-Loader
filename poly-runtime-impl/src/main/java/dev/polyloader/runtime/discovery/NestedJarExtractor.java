@@ -123,7 +123,8 @@ public final class NestedJarExtractor {
                                     extracted,
                                     nested.get().bridge(),
                                     nested.get().assessment(),
-                                    mod.jar())
+                                    mod.jar(),
+                                    entryName)
                             .withFindings(List.of(new CompatibilityFinding(
                                     "POLY-COMPAT-120",
                                     false,

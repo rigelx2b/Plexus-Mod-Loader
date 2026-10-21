@@ -245,7 +245,7 @@ val matrix = listOf(
             "POLY-COMPAT-112 [blocking] link check: 1 Minecraft class(es) this game version does not have (the mod was built for another version): net.minecraft.world.level.block.RemovedBlock",
             "POLY-COMPAT-112 [blocking] link check: 1 Minecraft method(s) or field(s) this game version does not have (the mod was built for another version): net.minecraft.server.MinecraftServer#removedInThisVersion()I",
             "[PolyLoader] Fabric mod fabric_loader_user 1.0.0 (fabric-loader-user-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
-            "POLY-COMPAT-111 [blocking] link check: 1 class(es) of the loader's runtime that PolyLoader does not provide: net.fabricmc.loader.api.FabricLoader",
+            "POLY-COMPAT-111 [blocking] link check: 1 method(s) of the loader's API that PolyLoader does not implement: net.fabricmc.loader.api.FabricLoader#getGameInstance",
             "[PolyLoader] Fabric mod fabric_malformed ? (fabric-malformed-0.1.0-alpha.1.jar): BLOCKED - NOT loaded",
             "POLY-COMPAT-205 fml-library-0.1.0-alpha.1.jar is a NeoForge/Forge library (FMLModType GAMELIBRARY)",
             "POLY-DISCOVERY-003 corrupt-download.jar cannot be read as a jar",
@@ -267,6 +267,31 @@ val matrix = listOf(
             "[PolyLoader] Foreign mods: 3 loaded, 1 not loaded",
             "[fabric_nested_lib] initialised, deep library is two levels down",
             "[fabric_bundle] nested library is ready",
+        )
+    },
+    // Fabric Loader's runtime API: FabricLoader.getInstance() answers from the mods PolyLoader loaded, and a
+    // language adapter declared by one mod creates another mod's entrypoint.
+    scenarios.gameTest(
+        "fabricLoaderApi",
+        modJars(
+            native,
+            nativeLib,
+            fabricLib,
+            ":test-mods:fabric-api-user",
+            ":test-mods:fabric-adapter-provider",
+            ":test-mods:fabric-adapter-user",
+        ),
+    ) {
+        expectedOutput.addAll(
+            "[PolyLoader] Foreign mods: 4 loaded, 0 not loaded",
+            "[fabric_api_user] environment SERVER, Minecraft $minecraft",
+            "[fabric_api_user] Poly Mod native_lib 2.1.0 is loaded: true",
+            "[fabric_api_user] custom value answer = 42",
+            "[fabric_api_user] 1 custom entrypoint(s): hello through a custom entrypoint",
+            "[fabric_api_user] the main entrypoint FabricLoader returns is this instance: true",
+            "[fabric_api_user] object share delivered fabric_api_user:answer = 42",
+            "[fabric_api_user] config directory exists: true",
+            "[fabric_adapter_user] created by the poly_test language adapter",
         )
     },
     scenarios.gameTest("regressionTransformConflict", modJars(native, ":test-mods:transform-conflict")) {
@@ -313,7 +338,7 @@ fun corpus(vararg loaders: String): FileCollection =
 val corpusScenarios = listOf(
     scenarios.gameTest("corpusFabric", corpus("fabric")) {
         dependsOn(modCorpus)
-        expectedOutput.add("[PolyLoader] Foreign mods: 2 loaded, 172 not loaded")
+        expectedOutput.add("[PolyLoader] Foreign mods: 17 loaded, 157 not loaded")
     },
     scenarios.gameTest("corpusNeoForge", corpus("neoforge")) {
         dependsOn(modCorpus)
@@ -328,7 +353,7 @@ val corpusScenarios = listOf(
     },
     scenarios.gameTest("corpusAll", corpus("fabric", "neoforge", "forge") + modJars(native, fabric)) {
         dependsOn(modCorpus)
-        expectedOutput.addAll(nativeHello, fabricHello, "[PolyLoader] Foreign mods: 3 loaded, 263 not loaded")
+        expectedOutput.addAll(nativeHello, fabricHello, "[PolyLoader] Foreign mods: 18 loaded, 248 not loaded")
     },
 )
 
