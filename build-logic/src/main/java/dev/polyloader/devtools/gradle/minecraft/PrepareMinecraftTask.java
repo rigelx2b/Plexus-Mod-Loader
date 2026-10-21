@@ -11,7 +11,7 @@ import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
-/** Downloads and verifies one side of a Minecraft distribution and writes its launch spec. */
+/** Downloads (or copies from local files) and verifies one side of a Minecraft distribution and writes its launch spec. */
 @DisableCachingByDefault(because = "Downloads into a machine-wide cache outside the build directory")
 public abstract class PrepareMinecraftTask extends DefaultTask {
 
@@ -27,6 +27,13 @@ public abstract class PrepareMinecraftTask extends DefaultTask {
     @Internal
     public abstract DirectoryProperty getCacheDirectory();
 
+    /**
+     * Hand-copied Minecraft files ({@link LocalMinecraftFiles}) that seed the cache instead of
+     * downloading; absent when there are none.
+     */
+    @Internal
+    public abstract DirectoryProperty getLocalFilesDirectory();
+
     @OutputFile
     public abstract RegularFileProperty getLaunchSpecFile();
 
@@ -40,8 +47,13 @@ public abstract class PrepareMinecraftTask extends DefaultTask {
 
     @TaskAction
     public void prepare() {
+        Path localFiles = getLocalFilesDirectory().isPresent()
+                ? getLocalFilesDirectory().get().getAsFile().toPath()
+                : null;
         MinecraftDistributionInstaller installer = new MinecraftDistributionInstaller(
-                getCacheDirectory().get().getAsFile().toPath(), getLogger());
+                getCacheDirectory().get().getAsFile().toPath(),
+                LocalMinecraftFiles.at(localFiles, getLogger()),
+                getLogger());
         String side = getSide().get();
         MinecraftLaunchSpec spec =
                 switch (side) {

@@ -35,6 +35,10 @@ public abstract class NewMinecraftVersionTask extends DefaultTask {
     @Internal
     public abstract DirectoryProperty getRepositoryRoot();
 
+    /** Hand-copied Minecraft files ({@link LocalMinecraftFiles}); absent when there are none. */
+    @Internal
+    public abstract DirectoryProperty getLocalMinecraftFiles();
+
     @TaskAction
     public void scaffold() {
         if (!getFrom().isPresent() || !getTo().isPresent()) {
@@ -77,5 +81,9 @@ public abstract class NewMinecraftVersionTask extends DefaultTask {
                         MinecraftVersions.gameLayerModule(to),
                         to,
                         MinecraftVersions.FILE);
+        Path local = getLocalMinecraftFiles().isPresent()
+                ? getLocalMinecraftFiles().get().getAsFile().toPath()
+                : null;
+        getLogger().lifecycle(LocalMinecraftFiles.at(local, getLogger()).describe(to));
     }
 }

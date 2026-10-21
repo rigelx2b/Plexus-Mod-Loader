@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Local Minecraft files for new versions
+
+- `MinecraftFiles/<version>/` (a copy of the launcher's `.minecraft/versions/<version>/`: `<version>.json`, `<version>.jar` or `client.jar`, optional `server.jar` bundler and Maven-layout `libraries/`) seeds the download cache instead of downloading. Another folder: `-PpolyMinecraftFiles=<path>`; mod projects use `<project>/MinecraftFiles` or the property
+- Every local jar is checked against the SHA-1 in the version JSON before it is copied into the cache; a mismatch fails with the file, both hashes, and what to do. Missing files, other libraries, and assets are still downloaded. Local version JSONs with a different `id` or `inheritsFrom` (modded profiles) are rejected
+- The installer now fails with a clear message for version JSONs it cannot run (pre-1.13 `minecraftArguments`, natives-only libraries, no `downloads.<side>`, non-bundler server jars) instead of a `NullPointerException`
+- `newMinecraftVersion` prints which local files it found for `-Pto`. `MinecraftFiles/README.md` documents the layout and next steps; everything else in `MinecraftFiles/` is ignored by git. Versions before 26.1 are obfuscated and still need a mapping layer that does not exist
+
 ## 0.1.0-alpha.2 — 2026-10-21 (첫 공개 알파)
 
 ### 설치 프로그램, 첫 Poly 모드 튜토리얼, 라이선스, 배포 자동화 (2026-10-21)

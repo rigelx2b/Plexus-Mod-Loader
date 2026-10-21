@@ -17,6 +17,7 @@ public final class MinecraftVersionsPlugin implements Plugin<Project> {
             task.setDescription("Copies a supported Minecraft version's modules to start supporting a new version"
                     + " (-Pfrom=<version> -Pto=<version> [-Pjava=<version>]).");
             task.getRepositoryRoot().set(project.getLayout().getProjectDirectory());
+            task.getLocalMinecraftFiles().set(LocalMinecraftFiles.directory(project));
             task.getFrom().set(project.getProviders().gradleProperty("from"));
             task.getTo().set(project.getProviders().gradleProperty("to"));
             task.getJavaVersion()

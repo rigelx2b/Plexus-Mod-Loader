@@ -3,6 +3,7 @@ package dev.polyloader.devtools.gradle.minecraft;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -28,6 +30,8 @@ import org.gradle.api.logging.Logger;
  * Installs a Minecraft client or dedicated server distribution into a shared cache, following
  * Mojang's version manifest (library rules, JVM arguments, assets). All downloads are hash-verified.
  * The Minecraft jars are downloaded from Mojang at build time and are never redistributed by PolyLoader.
+ * Files copied by hand into a {@link LocalMinecraftFiles} directory are verified the same way and
+ * copied into the cache instead of being downloaded.
  */
 final class MinecraftDistributionInstaller {
 
@@ -38,20 +42,23 @@ final class MinecraftDistributionInstaller {
 
     private final VerifiedDownloader downloader = new VerifiedDownloader();
     private final Path cacheRoot;
+    private final LocalMinecraftFiles localFiles;
     private final Logger logger;
 
-    MinecraftDistributionInstaller(Path cacheRoot, Logger logger) {
+    MinecraftDistributionInstaller(Path cacheRoot, LocalMinecraftFiles localFiles, Logger logger) {
         this.cacheRoot = cacheRoot;
+        this.localFiles = localFiles;
         this.logger = logger;
     }
 
     MinecraftLaunchSpec installClient(String gameVersion) {
         JsonObject version = versionJson(gameVersion);
         Path versionDir = cacheRoot.resolve("versions").resolve(gameVersion);
+        checkClientLaunchFormat(version, gameVersion);
 
-        JsonObject clientDownload =
-                version.getAsJsonObject("downloads").getAsJsonObject("client");
+        JsonObject clientDownload = download(version, "client", gameVersion);
         Path clientJar = versionDir.resolve("client-" + gameVersion + ".jar");
+        localFiles.seedClientJar(gameVersion, string(clientDownload, "sha1"), clientJar);
         downloader.downloadSha1Verified(uri(clientDownload, "url"), string(clientDownload, "sha1"), clientJar);
 
         List<String> libraries = new ArrayList<>();
@@ -60,9 +67,15 @@ final class MinecraftDistributionInstaller {
             if (!LibraryRules.allows(library.getAsJsonArray("rules"))) {
                 continue;
             }
-            JsonObject artifact =
-                    library.getAsJsonObject("downloads").getAsJsonObject("artifact");
+            JsonObject downloads = library.getAsJsonObject("downloads");
+            JsonObject artifact = downloads == null ? null : downloads.getAsJsonObject("artifact");
+            if (artifact == null) {
+                throw new IllegalStateException("Library " + library.get("name") + " in the version JSON of Minecraft "
+                        + gameVersion + " has no downloads.artifact (natives-only entries of versions before"
+                        + " 1.19 are not supported).");
+            }
             Path target = cacheRoot.resolve("libraries").resolve(string(artifact, "path"));
+            localFiles.seedLibrary(gameVersion, string(artifact, "path"), string(artifact, "sha1"), target);
             downloader.downloadSha1Verified(uri(artifact, "url"), string(artifact, "sha1"), target);
             libraries.add(target.toString());
         }
@@ -115,9 +128,9 @@ final class MinecraftDistributionInstaller {
     MinecraftLaunchSpec installServer(String gameVersion) {
         JsonObject version = versionJson(gameVersion);
         Path versionDir = cacheRoot.resolve("versions").resolve(gameVersion);
-        JsonObject serverDownload =
-                version.getAsJsonObject("downloads").getAsJsonObject("server");
+        JsonObject serverDownload = download(version, "server", gameVersion);
         Path bundlerJar = versionDir.resolve("server-bundler-" + gameVersion + ".jar");
+        localFiles.seedServerBundler(gameVersion, string(serverDownload, "sha1"), bundlerJar);
         downloader.downloadSha1Verified(uri(serverDownload, "url"), string(serverDownload, "sha1"), bundlerJar);
 
         Path extractedDir = versionDir.resolve("server");
@@ -148,7 +161,18 @@ final class MinecraftDistributionInstaller {
     private JsonObject versionJson(String gameVersion) {
         Path versionFile =
                 cacheRoot.resolve("versions").resolve(gameVersion).resolve(gameVersion + ".json");
-        if (!Files.isRegularFile(versionFile)) {
+        Optional<Path> localJson = localFiles.versionJson(gameVersion);
+        if (localJson.isPresent()) {
+            checkLocalVersionJson(localJson.get(), gameVersion);
+            try {
+                if (!Files.isRegularFile(versionFile) || Files.mismatch(localJson.get(), versionFile) != -1) {
+                    LocalMinecraftFiles.copy(localJson.get(), versionFile);
+                    logger.lifecycle("Using local Minecraft version JSON {}", localJson.get());
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        } else if (!Files.isRegularFile(versionFile)) {
             JsonObject manifest =
                     JsonParser.parseString(downloader.fetchString(VERSION_MANIFEST)).getAsJsonObject();
             JsonObject entry = null;
@@ -167,6 +191,47 @@ final class MinecraftDistributionInstaller {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** Rejects a local version JSON that is not the vanilla JSON of {@code gameVersion}. */
+    static void checkLocalVersionJson(Path file, String gameVersion) {
+        JsonObject json;
+        try {
+            json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read " + file, e);
+        } catch (JsonParseException | IllegalStateException e) {
+            throw new IllegalStateException(
+                    "Local Minecraft version JSON " + file + " is not a JSON object: " + e.getMessage(), e);
+        }
+        JsonElement id = json.get("id");
+        if (id == null || !id.getAsString().equals(gameVersion)) {
+            throw new IllegalStateException("Local Minecraft version JSON " + file + " has id " + id + ", expected \""
+                    + gameVersion + "\". Copy .minecraft/versions/" + gameVersion + "/ as is.");
+        }
+        if (json.has("inheritsFrom")) {
+            throw new IllegalStateException("Local Minecraft version JSON " + file + " inherits from "
+                    + json.get("inheritsFrom") + " (a modded launcher profile). Copy the vanilla version folder"
+                    + " .minecraft/versions/" + gameVersion + "/ instead.");
+        }
+    }
+
+    /** Rejects version JSONs from before 1.13, which use {@code minecraftArguments} instead of {@code arguments}. */
+    static void checkClientLaunchFormat(JsonObject version, String gameVersion) {
+        if (!version.has("arguments")) {
+            throw new IllegalStateException("The version JSON of Minecraft " + gameVersion + " has no 'arguments'"
+                    + (version.has("minecraftArguments") ? " (it uses the pre-1.13 'minecraftArguments' format)" : "")
+                    + "; PolyLoader's client launcher supports only the 'arguments' format of 1.13 and later.");
+        }
+    }
+
+    private static JsonObject download(JsonObject version, String side, String gameVersion) {
+        JsonObject downloads = version.getAsJsonObject("downloads");
+        if (downloads == null || !downloads.has(side)) {
+            throw new IllegalStateException("The version JSON of Minecraft " + gameVersion + " has no downloads."
+                    + side + " entry, so the " + side + " jar cannot be verified or downloaded.");
+        }
+        return downloads.getAsJsonObject(side);
     }
 
     private String installAssets(JsonObject assetIndex, Path assetsDir) {
@@ -210,7 +275,8 @@ final class MinecraftDistributionInstaller {
             throws IOException {
         ZipEntry entry = bundler.getEntry(listName);
         if (entry == null) {
-            throw new IllegalStateException("Server bundler is missing " + listName);
+            throw new IllegalStateException("Server jar is missing " + listName + "; it is not a server bundler"
+                    + " (Minecraft versions before 1.18 ship a plain server jar, which is not supported)");
         }
         List<BundledFile> files = new ArrayList<>();
         try (InputStream input = bundler.getInputStream(entry)) {

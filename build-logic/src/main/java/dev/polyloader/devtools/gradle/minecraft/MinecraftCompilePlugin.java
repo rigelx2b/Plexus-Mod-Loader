@@ -46,6 +46,7 @@ public final class MinecraftCompilePlugin implements Plugin<Project> {
                     task.getGameVersion().set(gameVersion);
                     task.getSide().set("client");
                     task.getCacheDirectory().set(cache);
+                    task.getLocalFilesDirectory().set(LocalMinecraftFiles.directory(project));
                     task.getLaunchSpecFile()
                             .set(project.getLayout()
                                     .getBuildDirectory()

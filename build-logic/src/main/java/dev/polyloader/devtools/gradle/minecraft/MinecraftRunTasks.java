@@ -49,6 +49,7 @@ final class MinecraftRunTasks {
                     task.getGameVersion().convention(gameVersion);
                     task.getSide().set("client");
                     task.getCacheDirectory().set(cache);
+                    task.getLocalFilesDirectory().set(LocalMinecraftFiles.directory(project));
                     task.getLaunchSpecFile()
                             .set(launchSpecs.flatMap(dir ->
                                     task.getGameVersion().map(version -> dir.file(version + "-client.json"))));
@@ -60,6 +61,7 @@ final class MinecraftRunTasks {
                     task.getGameVersion().convention(gameVersion);
                     task.getSide().set("server");
                     task.getCacheDirectory().set(cache);
+                    task.getLocalFilesDirectory().set(LocalMinecraftFiles.directory(project));
                     task.getLaunchSpecFile()
                             .set(launchSpecs.flatMap(dir ->
                                     task.getGameVersion().map(version -> dir.file(version + "-server.json"))));
