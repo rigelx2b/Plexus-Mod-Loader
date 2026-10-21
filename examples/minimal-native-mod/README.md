@@ -1,7 +1,7 @@
 # minimal-native-mod
 
 ## 이 모듈이 하는 일
-가장 작은 PolyLoader Native 모드입니다. common과 client 엔트리포인트가 호출됐다는 사실만 로그로 남깁니다.
+가장 작은 Poly Mod입니다. common과 client 엔트리포인트가 호출됐다는 사실만 로그로 남깁니다.
 
 ## 무엇을 소유하는가
 `com.example.poly.minimal`, `poly.mod.json`

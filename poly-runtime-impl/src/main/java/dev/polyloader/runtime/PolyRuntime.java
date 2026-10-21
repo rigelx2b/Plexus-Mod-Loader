@@ -199,8 +199,8 @@ public final class PolyRuntime {
         }
         failIfAny(RuntimePhase.METADATA_VALIDATION, metadataErrors);
 
-        // DEPENDENCY_RESOLUTION, across loaders: foreign mods first (they may be blocked, which native mods
-        // that need them must hear about), then native mods with the foreign result.
+        // DEPENDENCY_RESOLUTION, across loaders: foreign mods first (they may be blocked, which Poly Mods
+        // that need them must hear about), then Poly Mods with the foreign result.
         Map<String, String> nativeVersions = new HashMap<>();
         mods.forEach(mod ->
                 nativeVersions.putIfAbsent(mod.id().value(), mod.version().toString()));

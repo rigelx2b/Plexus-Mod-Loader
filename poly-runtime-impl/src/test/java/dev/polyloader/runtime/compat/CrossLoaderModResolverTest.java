@@ -319,7 +319,7 @@ class CrossLoaderModResolverTest {
         assertEquals(CompatibilityStatus.BLOCKED, find(result, "native_core").status());
         assertTrue(details(find(result, "native_core"), "POLY-COMPAT-117")
                 .getFirst()
-                .contains("Native"));
+                .contains("Poly Mod"));
         assertEquals(
                 CompatibilityStatus.EXPERIMENTAL, find(result, "self_alias").status(), "an alias of itself");
     }

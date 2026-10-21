@@ -12,8 +12,8 @@
 | `transform-conflict` | Native | 내장 규칙과 같은 메서드를 고치는 변환 | 두 규칙 모두 거부 (`POLY-TRANSFORM-004`) |
 | `native-library` | Native | 다른 로더의 모드가 의존하는 Native 라이브러리 | 로드 |
 | `fabric-library` | Fabric | 다른 로더의 모드가 의존하는 Fabric 라이브러리(`provides` 별칭 포함) | 로드 |
-| `native-addon` | Native | Fabric 모드에 의존하는 Native 모드 | 로드, Fabric 라이브러리 다음에 실행 |
-| `fabric-addon` | Fabric | Fabric 별칭과 Native 모드에 의존하는 Fabric 모드(`breaks` 포함) | 로드, 두 라이브러리 다음에 실행 |
+| `native-addon` | Native | Fabric 모드에 의존하는 Poly Mod | 로드, Fabric 라이브러리 다음에 실행 |
+| `fabric-addon` | Fabric | Fabric 별칭과 Poly Mod에 의존하는 Fabric 모드(`breaks` 포함) | 로드, 두 라이브러리 다음에 실행 |
 | `fabric-wrong-version` | Fabric | `minecraft: ~1.21.4` 모드 | 차단 (`114`) |
 | `fabric-chain` | Fabric | 차단된 Fabric·NeoForge 모드와 설치되지 않은 모드에 의존 | 차단 (`114`, 이유 3개) |
 | `fabric-stale` | Fabric | 26.2에 없는 메서드·클래스를 부르는 코드(컴파일용 스텁 `src/stubs`, jar에는 없음) | 차단 (`112`) |

@@ -16,7 +16,7 @@ import org.gradle.jvm.toolchain.JavaLanguageVersion;
 import org.gradle.jvm.toolchain.JavaToolchainService;
 
 /**
- * Plugin for PolyLoader Native mod projects ({@code plugins { id("dev.polyloader.mod") }}).
+ * Plugin for Poly Mod projects (mods built on PolyLoader's Native API) ({@code plugins { id("dev.polyloader.mod") }}).
  *
  * <ul>
  *   <li>Java toolchain matching the Minecraft version the mod runs on: PolyLoader's default, or the one set

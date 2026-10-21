@@ -69,7 +69,7 @@ gradlePlugin {
             id = "dev.polyloader.mod"
             implementationClass = "dev.polyloader.devtools.gradle.minecraft.PolyModPlugin"
             displayName = "PolyLoader mod development"
-            description = "Builds, validates, and runs PolyLoader Native mods against Minecraft through PolyLoader, and generates and checks their resource files."
+            description = "Builds, validates, and runs Poly Mods against Minecraft through PolyLoader, and generates and checks their resource files."
         }
     }
 }

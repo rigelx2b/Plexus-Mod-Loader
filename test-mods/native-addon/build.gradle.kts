@@ -2,7 +2,7 @@ plugins {
     id("poly.java-conventions")
 }
 
-description = "Native mod that requires a Fabric library."
+description = "Poly Mod that requires a Fabric library."
 
 dependencies {
     compileOnly(project(":poly-lifecycle-api"))

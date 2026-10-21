@@ -6,7 +6,7 @@ import dev.polyloader.api.lifecycle.ModContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Common entrypoint of the smallest possible PolyLoader Native mod: it only proves it was called. */
+/** Common entrypoint of the smallest possible Poly Mod: it only proves it was called. */
 public final class MinimalNativeMod implements CommonModInitializer {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("minimal_native_mod");

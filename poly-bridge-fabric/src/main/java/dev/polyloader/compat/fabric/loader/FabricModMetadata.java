@@ -23,7 +23,7 @@ import net.fabricmc.loader.impl.util.version.StringVersion;
 
 /**
  * {@link ModMetadata} of a loaded mod: read from {@code fabric.mod.json} for Fabric mods, built from what
- * PolyLoader knows for native mods ({@code getType()} is {@code poly}) and for the built-in {@code minecraft},
+ * PolyLoader knows for Poly Mods ({@code getType()} is {@code poly}) and for the built-in {@code minecraft},
  * {@code java} and {@code fabricloader} ({@code builtin}).
  */
 final class FabricModMetadata implements ModMetadata {

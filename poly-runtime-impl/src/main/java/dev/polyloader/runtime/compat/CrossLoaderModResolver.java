@@ -41,7 +41,7 @@ import java.util.TreeMap;
  *   <li>{@code POLY-COMPAT-124} (warning): a loaded mod some of whose nested mods are not loaded
  * </ul>
  *
- * <p>Native mods are not decided here; {@link dev.polyloader.runtime.dependency.ModDependencyResolver} checks
+ * <p>Poly Mods (native mods) are not decided here; {@link dev.polyloader.runtime.dependency.ModDependencyResolver} checks
  * them with the result of this class.
  */
 public final class CrossLoaderModResolver {
@@ -65,10 +65,10 @@ public final class CrossLoaderModResolver {
             Map<String, String> unavailable) {}
 
     /**
-     * Resolves {@code foreign} together with the native mods.
+     * Resolves {@code foreign} together with the Poly Mods.
      *
-     * @param nativeVersions ID of each native mod to its version
-     * @param nativeJars the native mod jars, which foreign mods may link against
+     * @param nativeVersions ID of each Poly Mod to its version
+     * @param nativeJars the Poly Mod jars, which foreign mods may link against
      * @param gameVersion Minecraft version of this launch
      * @param javaVersion Java feature version of this launch, such as {@code 25}
      * @param linkCheck class checks for mods that pass the metadata checks; {@code null} skips them
@@ -195,7 +195,7 @@ public final class CrossLoaderModResolver {
         }
 
         /**
-         * For each ID with several loadable copies: a directly installed one (or a native mod) wins over nested
+         * For each ID with several loadable copies: a directly installed one (or a Poly Mod) wins over nested
          * ones, and among nested ones the newest wins.
          */
         private Map<Integer, String> chooseCopies() {
@@ -221,8 +221,7 @@ public final class CrossLoaderModResolver {
                 }
                 if (nativeVersions.containsKey(id)) {
                     nested.forEach(index -> replaced.putIfAbsent(
-                            index,
-                            "the PolyLoader Native mod '" + id + "' " + nativeVersions.get(id) + " is used instead"));
+                            index, "the Poly Mod '" + id + "' " + nativeVersions.get(id) + " is used instead"));
                     continue;
                 }
                 Integer direct = entry.getValue().stream()
@@ -288,8 +287,7 @@ public final class CrossLoaderModResolver {
                 List<Integer> indexes = owner.getValue();
                 String reason;
                 if (nativeVersions.containsKey(id)) {
-                    reason = "the ID '" + id + "' is also the ID of an installed PolyLoader Native mod; remove one of"
-                            + " them";
+                    reason = "the ID '" + id + "' is also the ID of an installed Poly Mod; remove one of" + " them";
                 } else if (indexes.size() > 1) {
                     reason = "the ID '" + id + "' is used by " + indexes.size() + " installed jars ("
                             + String.join(

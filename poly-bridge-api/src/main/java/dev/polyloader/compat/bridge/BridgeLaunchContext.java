@@ -37,7 +37,7 @@ public record BridgeLaunchContext(
     /**
      * One loaded mod.
      *
-     * @param loader {@code PolyLoader} for a native mod, otherwise the bridge's loader name
+     * @param loader {@code PolyLoader} for a Poly Mod, otherwise the bridge's loader name
      * @param modId its ID
      * @param version its version text
      * @param name its display name
