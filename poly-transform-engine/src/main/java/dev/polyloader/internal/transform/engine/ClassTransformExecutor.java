@@ -79,7 +79,8 @@ public final class ClassTransformExecutor {
         String asmVersion = Optional.ofNullable(ClassReader.class.getPackage().getImplementationVersion())
                 .orElse("unknown");
         // engine=2: rules on one method are combined in declared order; access widening.
-        return "poly=" + polyVersion + ";engine=2;asm-api=" + Opcodes.ASM9 + ";asm=" + asmVersion;
+        // engine=3: extendable constructors; interface fields stay final when made mutable.
+        return "poly=" + polyVersion + ";engine=3;asm-api=" + Opcodes.ASM9 + ";asm=" + asmVersion;
     }
 
     /** Whether the plan has rules or access widenings for {@code internalName}. */

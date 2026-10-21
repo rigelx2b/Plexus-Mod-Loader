@@ -78,7 +78,8 @@ class ModCorpusAssessmentTest {
                     mod.bridge(),
                     mod.assessment().entrypoints().stream()
                             .map(BridgedEntrypoint::className)
-                            .toList());
+                            .toList(),
+                    mod.assessment().accessWidenings());
             Map<Path, String> otherKinds = new LinkedHashMap<>();
             List<ForeignModResolver.ForeignMod> foreign = new ArrayList<>();
             for (DiscoveredModFile file : new ModFileScanner().scan(corpus.resolve("none"), jars)) {

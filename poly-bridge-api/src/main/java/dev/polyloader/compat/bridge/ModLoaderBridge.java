@@ -24,6 +24,17 @@ public interface ModLoaderBridge {
     BridgeAssessment assess(String metadata, GameSide side);
 
     /**
+     * Analyses a mod from its metadata file contents and the files that metadata points to, such as a
+     * Fabric class tweaker. The runtime calls this one; the default ignores {@code jar}. Never throws for
+     * malformed metadata or files; reports them.
+     *
+     * @param jar the other entries of the same jar, readable during this call only
+     */
+    default BridgeAssessment assess(String metadata, GameSide side, ModJarContents jar) {
+        return assess(metadata, side);
+    }
+
+    /**
      * Instantiates and calls one entrypoint of a loadable mod.
      *
      * @throws Exception whatever the mod's entrypoint throws; PolyLoader reports it with the mod ID

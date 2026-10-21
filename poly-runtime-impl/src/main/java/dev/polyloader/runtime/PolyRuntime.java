@@ -10,6 +10,7 @@ import dev.polyloader.game.version.GameVersionAdapter;
 import dev.polyloader.game.version.layer.GameLayer;
 import dev.polyloader.game.version.layer.GameLayerContext;
 import dev.polyloader.game.version.layer.ModResourcePack;
+import dev.polyloader.internal.transform.AccessWidening;
 import dev.polyloader.internal.transform.AccessWideningProblem;
 import dev.polyloader.internal.transform.TransformProblem;
 import dev.polyloader.internal.transform.TransformRuleDefinition;
@@ -21,6 +22,7 @@ import dev.polyloader.internal.transform.engine.TransformPlan;
 import dev.polyloader.runtime.classloading.GameClassLoader;
 import dev.polyloader.runtime.compat.CrossLoaderLoadOrder;
 import dev.polyloader.runtime.compat.CrossLoaderModResolver;
+import dev.polyloader.runtime.compat.ForeignAccessWidenings;
 import dev.polyloader.runtime.compat.ModLinkVerifier;
 import dev.polyloader.runtime.dependency.DependencyProblem;
 import dev.polyloader.runtime.dependency.ModDependencyResolver;
@@ -220,7 +222,8 @@ public final class PolyRuntime {
                                     mod.bridge(),
                                     mod.assessment().entrypoints().stream()
                                             .map(BridgedEntrypoint::className)
-                                            .toList()));
+                                            .toList(),
+                                    mod.assessment().accessWidenings()));
         }
         List<ForeignModResolver.ForeignMod> bridgedMods = foreignResolution.loadable();
         for (ForeignModResolver.ForeignMod mod : foreignResolution.mods()) {
@@ -291,11 +294,18 @@ public final class PolyRuntime {
         failIfAny(RuntimePhase.TRANSFORMATION_PLANNING, modRules.problems());
         rules.addAll(modRules.rules());
         TransformPlan plan;
+        List<AccessWidening> widenings = new ArrayList<>(modRules.widenings());
+        int foreignWidenings;
         try (JarFile gameJar = new JarFile(configuration.gameJar().toFile())) {
+            // Class tweakers of loadable Fabric mods, already checked against this game by the link check.
+            List<AccessWidening> foreign = ForeignAccessWidenings.from(
+                    bridgedMods, gameVersion, configuration.side(), internalName -> readClass(gameJar, internalName));
+            foreignWidenings = foreign.size();
+            widenings.addAll(foreign);
             plan = new ClassTransformPlanner()
                     .plan(
                             rules,
-                            modRules.widenings(),
+                            widenings,
                             gameVersion,
                             configuration.side(),
                             internalName -> readClass(gameJar, internalName));
@@ -305,11 +315,12 @@ public final class PolyRuntime {
                 plan.acceptedRuleCount(),
                 plan.rejected().size(),
                 modRules.rules().size());
-        if (!modRules.widenings().isEmpty()) {
+        if (!widenings.isEmpty()) {
             LOGGER.info(
-                    "[PolyLoader] Access widenings: {} accepted, {} rejected",
+                    "[PolyLoader] Access widenings: {} accepted, {} rejected ({} from foreign mods' class tweakers)",
                     plan.acceptedWideningCount(),
-                    plan.rejectedWidenings().size());
+                    plan.rejectedWidenings().size(),
+                    foreignWidenings);
         }
         for (TransformProblem problem : plan.rejected()) {
             LOGGER.warn("[PolyLoader] Rejected transformation: {}", problem);

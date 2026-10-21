@@ -18,6 +18,8 @@ import java.util.List;
  * @param dependencies relationships with other mods, checked by the runtime across loaders
  * @param nestedJars paths of jars inside this jar that the loader treats as mods of their own (Fabric
  *     {@code jars}); the runtime extracts and assesses them
+ * @param accessWidenings access widenings the mod asks for (Fabric class tweakers), applied when it loads
+ *     after the runtime has checked their targets
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public record BridgeAssessment(
@@ -29,7 +31,8 @@ public record BridgeAssessment(
         List<BridgedEntrypoint> entrypoints,
         List<String> providedIds,
         List<BridgedDependency> dependencies,
-        List<String> nestedJars) {
+        List<String> nestedJars,
+        List<BridgedAccessWidening> accessWidenings) {
 
     public BridgeAssessment {
         findings = List.copyOf(findings);
@@ -37,6 +40,7 @@ public record BridgeAssessment(
         providedIds = List.copyOf(providedIds);
         dependencies = List.copyOf(dependencies);
         nestedJars = List.copyOf(nestedJars);
+        accessWidenings = List.copyOf(accessWidenings);
     }
 
     /** Builds an assessment without declared relationships; the status follows from the findings. */
@@ -93,7 +97,23 @@ public record BridgeAssessment(
                 entrypoints,
                 providedIds,
                 dependencies,
-                nestedJars);
+                nestedJars,
+                List.of());
+    }
+
+    /** This assessment with {@code widenings} as its access widenings (replacing any it had). */
+    public BridgeAssessment withAccessWidenings(List<BridgedAccessWidening> widenings) {
+        return new BridgeAssessment(
+                loader,
+                modId,
+                version,
+                status,
+                findings,
+                entrypoints,
+                providedIds,
+                dependencies,
+                nestedJars,
+                widenings);
     }
 
     /** This assessment with {@code added} findings; a blocking one makes it {@link CompatibilityStatus#BLOCKED}. */
@@ -113,7 +133,8 @@ public record BridgeAssessment(
                 entrypoints,
                 providedIds,
                 dependencies,
-                nestedJars);
+                nestedJars,
+                accessWidenings);
     }
 
     /** The mod ID and every provided ID. */

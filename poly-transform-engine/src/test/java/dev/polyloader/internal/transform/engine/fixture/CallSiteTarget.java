@@ -14,7 +14,12 @@ public class CallSiteTarget {
     private final int locked;
 
     public CallSiteTarget() {
-        this.locked = 1;
+        this(1);
+    }
+
+    /** A private constructor to make extendable; the public one calls it with invokespecial. */
+    private CallSiteTarget(int locked) {
+        this.locked = locked;
     }
 
     /** Two static calls to {@code Math.abs(int)}. */
@@ -47,6 +52,11 @@ public class CallSiteTarget {
 
     public int locked() {
         return locked;
+    }
+
+    /** An interface field, which must stay final even when made mutable. */
+    public interface Limits {
+        List<String> NAMES = List.of("limit");
     }
 
     /** A final nested class to make extendable. */

@@ -18,10 +18,12 @@ import java.util.regex.Pattern;
  *       calls do.
  *   <li>{@link Access#EXTENDABLE}: a class becomes {@code public}, non-{@code final} and non-sealed; a
  *       method becomes non-{@code final} and at least {@code protected}, and the owner's own {@code
- *       invokespecial} calls to it become virtual calls so overrides take effect.
+ *       invokespecial} calls to it become virtual calls so overrides take effect. A constructor becomes at
+ *       least {@code protected}, so subclasses can call it; calls to it stay {@code invokespecial}.
  *   <li>{@link Access#MUTABLE}: a field becomes non-{@code final}. A {@code static final} field with a
  *       constant value is copied into the code that reads it when that code is compiled, so changing
- *       it at run time does not reach such readers.
+ *       it at run time does not reach such readers. Fields of an interface stay {@code final}, which the
+ *       JVM requires; Fabric's access widener leaves them alone too.
  * </ul>
  *
  * <p>Widenings only add access, so any number of them on one member combine (their access sets are
@@ -101,9 +103,6 @@ public record AccessWidening(
                 requireOnly(access, EnumSet.of(Access.ACCESSIBLE, Access.EXTENDABLE), "a method");
                 if (name.equals("<clinit>")) {
                     throw new IllegalArgumentException("a class initialiser cannot be widened");
-                }
-                if (name.equals("<init>") && access.contains(Access.EXTENDABLE)) {
-                    throw new IllegalArgumentException("a constructor can be made accessible, not extendable");
                 }
             }
             case FIELD -> {

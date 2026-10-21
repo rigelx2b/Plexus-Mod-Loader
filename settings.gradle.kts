@@ -74,6 +74,9 @@ include(
     "test-mods:fabric-api-user",
     "test-mods:fabric-adapter-provider",
     "test-mods:fabric-adapter-user",
+    // Fabric class tweaker scenario (fabricClassTweaker).
+    "test-mods:fabric-class-tweaker",
+    "test-mods:fabric-class-tweaker-stale",
     "tools:api-reference",
     "tools:tick-probe",
 )

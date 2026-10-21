@@ -1,6 +1,7 @@
 package dev.polyloader.runtime.compat;
 
 import dev.polyloader.api.runtime.GameSide;
+import dev.polyloader.compat.bridge.BridgedAccessWidening;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.ModLoaderBridge;
 import java.io.IOException;
@@ -44,6 +45,10 @@ import java.util.jar.JarFile;
  *       mods keep in client-only code
  *   <li>{@code POLY-COMPAT-118} (blocking): class files newer than this Java runtime reads
  *   <li>{@code POLY-COMPAT-119} (blocking): a declared entrypoint class that is not in any installed jar
+ *   <li>{@code POLY-COMPAT-128} (blocking): an access widening (Fabric class tweaker line) whose class or exact
+ *       member this game version does not have, or whose class is not a game class
+ *   <li>{@code POLY-COMPAT-130} (not blocking): access widenings of client classes on a dedicated server,
+ *       which has none; they are not applied there, as under Fabric Loader
  * </ul>
  *
  * <p>Only references in the constant pool are checked; which code paths actually run is not analysed. Members
@@ -97,6 +102,22 @@ public final class ModLinkVerifier implements AutoCloseable {
      */
     public List<CompatibilityFinding> verify(
             Path modJar, Collection<Path> otherModJars, ModLoaderBridge bridge, Collection<String> entrypointClasses) {
+        return verify(modJar, otherModJars, bridge, entrypointClasses, List.of());
+    }
+
+    /**
+     * Checks one mod jar and the access widenings it asks for.
+     *
+     * @param accessWidenings the mod's access widenings ({@link
+     *     dev.polyloader.compat.bridge.BridgeAssessment#accessWidenings()}); each class must be a game class and
+     *     each member must be declared by that exact class, as the transform planner requires
+     */
+    public List<CompatibilityFinding> verify(
+            Path modJar,
+            Collection<Path> otherModJars,
+            ModLoaderBridge bridge,
+            Collection<String> entrypointClasses,
+            List<BridgedAccessWidening> accessWidenings) {
         Set<String> modClasses = new HashSet<>(classesIn(modJar));
         for (Path other : otherModJars) {
             modClasses.addAll(classesIn(other));
@@ -124,7 +145,45 @@ public final class ModLinkVerifier implements AutoCloseable {
                         .add(entrypoint);
             }
         }
+        for (BridgedAccessWidening widening : accessWidenings) {
+            checkAccessWidening(widening, problems);
+        }
         return findings(problems);
+    }
+
+    /** Whether {@code className} (internal form) is in a package only the client jar has. */
+    static boolean isClientClass(String className) {
+        return CLIENT_PACKAGES.stream().anyMatch(className::startsWith);
+    }
+
+    private void checkAccessWidening(BridgedAccessWidening widening, Map<String, Set<String>> problems) {
+        String owner = widening.owner();
+        String where = widening.describeTarget() + " (" + widening.source() + ")";
+        if (!gameClasses.containsKey(owner)) {
+            if (side == GameSide.DEDICATED_SERVER && isClientClass(owner)) {
+                problems.computeIfAbsent("POLY-COMPAT-130|client-widening", key -> new TreeSet<>())
+                        .add(where);
+            } else if (platformHas(owner)) {
+                problems.computeIfAbsent("POLY-COMPAT-128|not-game", key -> new TreeSet<>())
+                        .add(where);
+            } else {
+                problems.computeIfAbsent("POLY-COMPAT-128|widening", key -> new TreeSet<>())
+                        .add(where);
+            }
+            return;
+        }
+        if (widening.kind() == BridgedAccessWidening.Kind.CLASS) {
+            return;
+        }
+        Optional<ClassShape> shape = shape(owner);
+        boolean field = widening.kind() == BridgedAccessWidening.Kind.FIELD;
+        boolean declared = shape.isPresent()
+                && (field ? shape.get().fields() : shape.get().methods())
+                        .contains(widening.name() + widening.descriptor());
+        if (!declared) {
+            problems.computeIfAbsent("POLY-COMPAT-128|widening", key -> new TreeSet<>())
+                    .add(where);
+        }
     }
 
     private void checkClass(
@@ -240,9 +299,18 @@ public final class ModLinkVerifier implements AutoCloseable {
                 case "classfile" -> "class files this Java runtime cannot read: " + examples;
                 case "jdk" -> items.size() + " JDK class(es) this Java runtime does not have: " + examples;
                 case "entrypoint" -> "entrypoint class(es) not found in any installed jar: " + examples;
+                case "widening" ->
+                    items.size() + " access widening target(s) this game version does not have (the class"
+                            + " tweaker was written for another version): " + examples;
+                case "not-game" ->
+                    items.size() + " access widening target(s) outside the game jar; PolyLoader widens only"
+                            + " game classes: " + examples;
+                case "client-widening" ->
+                    items.size() + " access widening(s) of client classes, absent on a dedicated server and"
+                            + " not applied: " + examples;
                 default -> examples;
             };
-            boolean blocking = !code.equals("POLY-COMPAT-113");
+            boolean blocking = !code.equals("POLY-COMPAT-113") && !code.equals("POLY-COMPAT-130");
             findings.add(new CompatibilityFinding(code, blocking, "link check", detail));
         }
         return findings;
