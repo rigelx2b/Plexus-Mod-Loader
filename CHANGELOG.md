@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Public Maven repository for the mod SDK (2026-10-21)
+
+- Mod developers no longer need the PolyLoader repository. The website hosts a Maven repository at `https://polyloader.dothome.co.kr/maven/` with the `dev.polyloader.mod` plugin and everything a mod project resolves through it ([ADR-0008](docs/adr/0008-mod-sdk-distribution.md), follow-up)
+- `./gradlew publishSdk` publishes that set into `.poly/sdk-maven` (git-ignored, kept by `clean`, accumulates versions; another folder with `-PpolySdkRepo=<folder>`), including the included build's plugin, then checks it (`verifySdkRepository`):
+  - 17 modules, found from the modules `dev.polyloader.mod` uses (`poly-lifecycle-api`, `poly-bootstrap`, `poly-mod-metadata`, every version adapter) through the dependency graph. Not the installer, examples, test mods or tools
+  - No source jars. JavaDoc jars only for `poly-lifecycle-api`, `poly-runtime-api`, `poly-system-api`, `poly-event-api` and `poly-game-api`
+  - `dev.polyloader:poly-gradle-plugin` and the `dev.polyloader.mod` marker only, without sources
+  - `dev.polyloader:poly-mod-template:<version>@zip`, the mod template set to that version (`packageModTemplate`)
+  - One version is about 2.8 MB. `publishToMavenLocal` is unchanged (all modules, with sources)
+- JavaDoc is built with `--no-fonts`, which leaves out about 3.8 MB of web fonts per module
+- New `initPolyMod -PmodId=<id> [-PmodName] [-PmodPackage]` in the `dev.polyloader.mod` plugin renames an unzipped template in place, with the same renaming as `newPolyMod`
+- Mod projects (template, `examples/crystal-garden`, `dev.polyloader.mod`) look for PolyLoader in the website repository first, then Maven Local. `-PpolyLocalSdk` puts Maven Local first, to try a local build of a version that is already published
+- Website: `npm run build:site` copies the SDK folder (`POLY_SDK_REPO`, `sdkRepo` in `deploy.local.json`, default `../.poly/sdk-maven`) to `maven/`, with an index page and content types in `maven/.htaccess`. `npm run deploy:site` never deletes files below `maven/`, so a build without the SDK folder (CI) keeps the server's copy. `maven-metadata.xml` is uploaded after the files of its versions
+
 ### Website: English first, download page, 404 page (2026-10-21)
 
 - The website is English by default and Korean under `/ko/` (language menu in the navbar). Korean pages live in `site/i18n/ko/`; the API reference is generated in both languages (`./gradlew apiReference`)
