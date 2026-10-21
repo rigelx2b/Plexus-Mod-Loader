@@ -391,7 +391,7 @@ fun corpus(vararg loaders: String): FileCollection =
 val corpusScenarios = listOf(
     scenarios.gameTest("corpusFabric", corpus("fabric")) {
         dependsOn(modCorpus)
-        expectedOutput.add("[PolyLoader] Foreign mods: 17 loaded, 157 not loaded")
+        expectedOutput.add("[PolyLoader] Foreign mods: 18 loaded, 156 not loaded")
     },
     scenarios.gameTest("corpusNeoForge", corpus("neoforge")) {
         dependsOn(modCorpus)
@@ -406,7 +406,7 @@ val corpusScenarios = listOf(
     },
     scenarios.gameTest("corpusAll", corpus("fabric", "neoforge", "forge") + modJars(native, fabric)) {
         dependsOn(modCorpus)
-        expectedOutput.addAll(nativeHello, fabricHello, "[PolyLoader] Foreign mods: 18 loaded, 248 not loaded")
+        expectedOutput.addAll(nativeHello, fabricHello, "[PolyLoader] Foreign mods: 19 loaded, 247 not loaded")
     },
 )
 
