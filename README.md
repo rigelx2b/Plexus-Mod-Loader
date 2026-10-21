@@ -67,7 +67,8 @@ The public API exposes no Minecraft classes, so a mod that uses only the Native 
 | Poly Mods | Supported |
 | Fabric mods | Experimental. Mods that use only entrypoints and the Fabric Loader API run. Mods that use Mixin do not run yet |
 | Quilt mods | Not supported yet (a goal). Quilt mods that also ship `fabric.mod.json` are handled as Fabric mods |
-| NeoForge and Forge mods | Not run. PolyLoader diagnoses what they need and logs it |
+| NeoForge mods | Not run. PolyLoader diagnoses what they need and logs it |
+| Forge mods | Not run. PolyLoader diagnoses what they need and logs it |
 
 PolyLoader excludes mods it cannot run before the game starts, with the reason. This was checked against 124 real popular mods without a single exception or crash during assessment. The [compatibility page](https://polyloader.dothome.co.kr/docs/reference/compatibility/) has the criteria and results.
 
@@ -163,7 +164,8 @@ Native API로 할 수 있는 일:
 | Poly 모드 | 지원 |
 | Fabric 모드 | 실험적. 엔트리포인트와 Fabric Loader API만 쓰는 모드는 실행됩니다. Mixin을 쓰는 모드는 아직 실행되지 않습니다 |
 | Quilt 모드 | 아직 지원하지 않음(목표). `fabric.mod.json`도 든 Quilt 모드는 Fabric 모드로 처리합니다 |
-| NeoForge·Forge 모드 | 실행하지 않음. 필요한 기능을 진단해 로그에 남깁니다 |
+| NeoForge 모드 | 실행하지 않음. 필요한 기능을 진단해 로그에 남깁니다 |
+| Forge 모드 | 실행하지 않음. 필요한 기능을 진단해 로그에 남깁니다 |
 
 PolyLoader는 실행할 수 없는 모드를 게임이 시작되기 전에 이유와 함께 제외합니다. 실제 인기 모드 124개로 이 판정을 검증했고, 판정 중 예외나 크래시는 없었습니다. 자세한 기준과 결과는 [호환성 문서](https://polyloader.dothome.co.kr/ko/docs/reference/compatibility/)에 있습니다.
 
