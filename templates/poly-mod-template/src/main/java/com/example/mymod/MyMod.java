@@ -1,6 +1,8 @@
 package com.example.mymod;
 
 import dev.polyloader.api.content.CreativeTab;
+import dev.polyloader.api.content.block.BlockDefinition;
+import dev.polyloader.api.content.block.BlockSound;
 import dev.polyloader.api.content.item.ItemDefinition;
 import dev.polyloader.api.content.item.ItemRarity;
 import dev.polyloader.api.entity.PlayerView;
@@ -8,6 +10,7 @@ import dev.polyloader.api.event.server.ServerEvents;
 import dev.polyloader.api.lifecycle.CommonModInitializer;
 import dev.polyloader.api.lifecycle.ModContext;
 import dev.polyloader.api.resource.ResourceId;
+import dev.polyloader.api.world.BlockPos;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,7 +27,8 @@ public final class MyMod implements CommonModInitializer {
                         ServerEvents.STARTED,
                         server -> LOGGER.info("[{}] Server started at tick {}", context.modId(), server.tickCount()));
 
-        // An item; its name and model come from src/main/resources/assets/my_mod.
+        // An item and a block. Their models, names and the block's drop come from polyResources in
+        // build.gradle.kts, so no JSON file is needed for them.
         ResourceId ruby = context.content()
                 .item(
                         "ruby",
@@ -33,12 +37,30 @@ public final class MyMod implements CommonModInitializer {
                                 .creativeTab(CreativeTab.INGREDIENTS)
                                 .build())
                 .id();
+        ResourceId rubyBlock = context.content()
+                .block(
+                        "ruby_block",
+                        BlockDefinition.builder()
+                                .strength(5.0f, 6.0f)
+                                .requiresCorrectTool()
+                                .sound(BlockSound.METAL)
+                                .item(ItemDefinition.builder()
+                                        .creativeTab(CreativeTab.BUILDING_BLOCKS)
+                                        .build())
+                                .build())
+                .id();
 
-        // An in-game test; run it with `./gradlew gameTests -PpolyTests=my_mod:*`.
+        // In-game tests; run them with `./gradlew gameTests -PpolyTests=my_mod:*`.
         context.gameTests().register("ruby_can_be_given", test -> {
             PlayerView player = test.createMockPlayer();
             player.give(ruby, 2);
             test.assertTrue(player.countItem(ruby) == 2, "the player holds 2 rubies");
+            test.succeed();
+        });
+        context.gameTests().register("ruby_block_can_be_placed", test -> {
+            BlockPos here = BlockPos.of(0, 1, 0);
+            test.setBlock(here, rubyBlock);
+            test.assertBlock(here, rubyBlock);
             test.succeed();
         });
     }

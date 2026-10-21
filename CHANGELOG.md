@@ -1,5 +1,12 @@
 # Changelog
 
+## 미발행 — 모드 제작 도구 (2026-10-21)
+
+- `newPolyMod`(PolyLoader 저장소 루트): `-PmodId=ruby_mod [-PmodName=… -PmodPackage=… -PmodDir=…]`로 템플릿에서 새 모드 프로젝트를 만들고 모드 ID·이름·패키지·엔트리포인트 클래스·프로젝트 이름을 모두 바꿈
+- `dev.polyloader.mod` 플러그인의 `polyResources { item("ruby"); block("ruby_block") { minedWith = "pickaxe" } }`: 아이템 정의·모델·블록 상태·전리품·영어 이름·도구 태그를 빌드 때 생성(`generatePolyResources`). 직접 쓴 파일이 이기고, `lang/en_us.json`과 도구 태그는 합침
+- `checkPolyResources`(`check`에 포함): 게임이 건너뛰는 경로, JSON 문법, 없는 모델·텍스처, 빠뜨린 네임스페이스, 잘못된 번역 값을 게임을 켜기 전에 모두 보고. 새 오류 코드 `POLY-RESOURCE-004`~`009`
+- 모드 템플릿: 아이템 JSON 3개를 `polyResources`로 바꾸고 블록 하나와 블록 게임 테스트를 추가
+
 ## 미발행 — 힙 고정 틱 측정, 클라이언트 프레임 벤치마크 (2026-10-21)
 
 - `tickBenchmark -PtickBenchmarkHeap=2g`: 두 변형에 같은 고정 힙을 주고 GC 직후 힙도 비교(측정 3). 작업 부하를 돌 대신 유리로 채워 조명 계산 경쟁을 없앰

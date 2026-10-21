@@ -1,5 +1,6 @@
 package dev.polyloader.devtools.gradle.minecraft;
 
+import dev.polyloader.devtools.gradle.mod.ModResourceTasks;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -22,6 +23,9 @@ import org.gradle.jvm.toolchain.JavaToolchainService;
  *       with {@code polyMinecraft=<version>} in {@code gradle.properties}
  *   <li>{@code compileOnly} dependencies on the public PolyLoader API and SLF4J (both provided at run time)
  *   <li>{@code validatePolyModJson} — runs PolyLoader's own metadata validator; part of {@code check}
+ *   <li>{@code polyResources { item(..); block(..) }} and {@code generatePolyResources} — the standard model,
+ *       block state, item definition, loot table, name and tool tag files of simple content
+ *   <li>{@code checkPolyResources} — finds broken resource paths, JSON and references; part of {@code check}
  *   <li>{@code runClient}, {@code runServer}, {@code worldCreateSaveTest}, {@code clientWorldReloadTest},
  *       {@code serverBootSmokeTest} — run the game through the published PolyLoader runtime with this mod
  * </ul>
@@ -84,6 +88,7 @@ public final class PolyModPlugin implements Plugin<Project> {
             task.getJavaLauncher().set(toolchains.launcherFor(java.getToolchain()));
         });
         project.getTasks().named("check").configure(check -> check.dependsOn(validate));
+        ModResourceTasks.register(project);
 
         MinecraftRunTasks.register(
                 project,

@@ -32,7 +32,7 @@ Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 �
 | 클라이언트 그리기 | ✅ 몹 상자 모델, 블록 엔티티 그리기(상태별 블록 모델 포함), 월드에 선·상자·글자 그리기, 모드 코어 셰이더 파이프라인(텍스처·모드 유니폼), 파티클, 시야각·시점, 후처리 셰이더, 동적 텍스처 |
 | 리소스·동기화·운영 | ✅ 리로드 리스너, 엔티티 데이터, 저장소 버전·동기화, 권한, 접속 이벤트, 접속 준비 단계 교환, 모드 변경 시 월드 백업 |
 | 게임 내 테스트 | ✅ 모드가 등록한 테스트를 Mojang 게임 테스트 서버에서 실행(`gameTests`, `nativeApiGameTests` 52개 통과) |
-| 모드 개발 SDK | ✅ `dev.polyloader.mod` Gradle 플러그인 + [`templates/poly-mod-template`](templates/poly-mod-template) |
+| 모드 개발 SDK | ✅ `dev.polyloader.mod` Gradle 플러그인 + [`templates/poly-mod-template`](templates/poly-mod-template). 명령 한 줄로 새 모드(`newPolyMod`), 블록·아이템 리소스 JSON 자동 생성(`polyResources`), 게임 실행 전 리소스 실수 검사(`checkPolyResources`) |
 | Fabric 모드 | 🧪 엔트리포인트만 쓰는 모드는 `Experimental`로 실행. Mixin·Fabric API 등은 기능별 진단 후 차단 ([ADR-0009](docs/adr/0009-loader-bridges.md)) |
 | 혼합 실행 행렬 | ✅ Native·Fabric·NeoForge 조합 5종과 변환 충돌 회귀를 `compatibilityMatrix`로 자동 검증 ([PHASE_06](docs/sprints/PHASE_06.md)) |
 | NeoForge / Forge 모드 | ⛔ `Blocked`. 필요한 FML 기능을 진단 |

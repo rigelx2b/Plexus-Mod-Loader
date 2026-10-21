@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.gson)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
+    testImplementation(gradleTestKit())
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -60,11 +61,15 @@ gradlePlugin {
             id = "poly.minecraft-versions"
             implementationClass = "dev.polyloader.devtools.gradle.minecraft.MinecraftVersionsPlugin"
         }
+        create("polyModTemplate") {
+            id = "poly.mod-template"
+            implementationClass = "dev.polyloader.devtools.gradle.mod.ModTemplatePlugin"
+        }
         create("polyMod") {
             id = "dev.polyloader.mod"
             implementationClass = "dev.polyloader.devtools.gradle.minecraft.PolyModPlugin"
             displayName = "PolyLoader mod development"
-            description = "Builds, validates, and runs PolyLoader Native mods against Minecraft through PolyLoader."
+            description = "Builds, validates, and runs PolyLoader Native mods against Minecraft through PolyLoader, and generates and checks their resource files."
         }
     }
 }
