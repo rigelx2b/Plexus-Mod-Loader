@@ -102,6 +102,33 @@ class VersionScaffolderTest {
         assertThrows(IllegalArgumentException.class, () -> MinecraftVersions.parse(properties));
     }
 
+    @Test
+    void hotfixesRunOnTheModulesOfTheVersionTheyAreListedUnder() {
+        Properties properties = new Properties();
+        properties.setProperty("supported", "26.1, 26.2");
+        properties.setProperty("default", "26.2");
+        properties.setProperty("java.26.1", "25");
+        properties.setProperty("java.26.2", "25");
+        properties.setProperty("hotfixes.26.1", "26.1.1, 26.1.2");
+
+        MinecraftVersions versions = MinecraftVersions.parse(properties);
+
+        assertEquals(List.of("26.1", "26.2"), versions.supported());
+        assertEquals(List.of("26.1", "26.1.1", "26.1.2", "26.2"), versions.runnable());
+        assertEquals("26.1", versions.modulesVersion("26.1.2"));
+        assertEquals("26.2", versions.modulesVersion("26.2"));
+        assertEquals(25, versions.javaVersion("26.1.1"));
+        // Hotfixes have no modules of their own.
+        assertTrue(versions.versionOfModule("poly-game-v26_1_1").isEmpty());
+        assertThrows(org.gradle.api.GradleException.class, () -> versions.modulesVersion("26.1.3"));
+
+        properties.setProperty("hotfixes.26.0", "26.0.1");
+        assertThrows(IllegalArgumentException.class, () -> MinecraftVersions.parse(properties));
+        properties.remove("hotfixes.26.0");
+        properties.setProperty("hotfixes.26.2", "26.1.1");
+        assertThrows(IllegalArgumentException.class, () -> MinecraftVersions.parse(properties));
+    }
+
     private void writeVersions(String content) throws IOException {
         write(MinecraftVersions.FILE, "# comment\n" + content);
     }

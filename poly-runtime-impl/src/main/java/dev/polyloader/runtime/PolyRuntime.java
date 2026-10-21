@@ -47,6 +47,7 @@ import dev.polyloader.runtime.system.BuiltInSystems;
 import dev.polyloader.runtime.system.SystemDefinition;
 import dev.polyloader.runtime.system.SystemRegistry;
 import dev.polyloader.runtime.system.SystemReplacementResolver;
+import dev.polyloader.runtime.transform.AdapterTransformRules;
 import dev.polyloader.runtime.transform.ModTransformRules;
 import java.io.IOException;
 import java.io.InputStream;
@@ -289,7 +290,8 @@ public final class PolyRuntime {
         failIfAny(RuntimePhase.CONFLICT_RESOLUTION, replacements.problems());
 
         // TRANSFORMATION_PLANNING
-        List<TransformRuleDefinition> rules = new ArrayList<>(adapter.builtInTransformRules());
+        List<TransformRuleDefinition> rules =
+                new ArrayList<>(AdapterTransformRules.forGameVersion(adapter, gameVersion));
         ModTransformRules.Result modRules = ModTransformRules.from(resolution.loadOrder());
         failIfAny(RuntimePhase.TRANSFORMATION_PLANNING, modRules.problems());
         rules.addAll(modRules.rules());

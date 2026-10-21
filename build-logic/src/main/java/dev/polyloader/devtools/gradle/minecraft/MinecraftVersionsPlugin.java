@@ -1,5 +1,6 @@
 package dev.polyloader.devtools.gradle.minecraft;
 
+import java.util.List;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 
@@ -36,6 +37,9 @@ public final class MinecraftVersionsPlugin implements Plugin<Project> {
                                     version.equals(versions.defaultVersion()) ? " [default]" : "",
                                     MinecraftVersions.adapterModule(version),
                                     MinecraftVersions.gameLayerModule(version));
+                    for (String hotfix : versions.hotfixes().getOrDefault(version, List.of())) {
+                        task.getLogger().lifecycle("Minecraft {}: hotfix, runs on the modules of {}", hotfix, version);
+                    }
                 }
             });
         });
