@@ -22,6 +22,13 @@ public interface EntityView {
     /** Entity type, for example {@code minecraft:pig}. */
     ResourceId type();
 
+    /**
+     * Whether the entity's type is in an entity type tag, for example {@code #minecraft:skeletons}.
+     *
+     * @throws IllegalArgumentException when {@code tag} is not an entity type tag
+     */
+    boolean isIn(dev.polyloader.api.tag.TagKey tag);
+
     /** Display name as plain text. */
     String name();
 

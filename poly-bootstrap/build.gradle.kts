@@ -69,7 +69,7 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serve
         "[PolyLoader] Startup report:",
         "[PolyLoader] Transformation plan: 46 rule(s) accepted, 0 rejected (2 from mods)",
         "[PolyLoader] Access widenings: 1 accepted, 0 rejected",
-        "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 60 game test(s)",
+        "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 62 game test(s)",
         "[PolyLoader] Game layer $gameLayer started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[PolyLoader] Phase GAME_LAUNCH: net.minecraft.server.Main",
@@ -344,13 +344,13 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
     gameArgumentOverrides.set(listOf("--universe", "universe", "--tests", "native_showcase:*"))
     expectedOutput.set(
         listOf(
-            "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 60 game test(s)",
+            "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 62 game test(s)",
             "[PolyLoader] Registered 7 block(s) and 10 item(s) from mods",
             "[PolyLoader] Transformed net/minecraft/commands/Commands with [poly:commands]",
             "[PolyLoader] Added 1 feature(s) to",
             "[PolyLoader] Added 1 natural spawn(s) to",
             "[native_showcase] Loaded 2 showcase message(s)",
-            "All 60 required tests passed",
+            "All 62 required tests passed",
             "[native_showcase] Server starting (dedicated=false)",
             "[native_showcase] Overworld loaded",
             "[native_showcase] Overworld saving",

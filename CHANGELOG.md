@@ -25,6 +25,12 @@
 - Fixed: `EntityEvents.DIED` never fired for server players (`ServerPlayer.die` does not call `LivingEntity.die`), and could not fire again for a respawned player for the same ID reason
 - native-showcase-mod: `LifecycleContent` (respawn counter in entity data, lifecycle log lines checked by `nativeApiGameTests`) and 2 game tests
 
+### Tags
+
+- Tag API (`dev.polyloader.api.tag`): `TagKey` (`block`, `item`, `entityType`), `TagRegistry`, `TagView` (`contains`, `entries`) from `WorldView.tags()`, and `WorldView.isBlockIn`, `EntityView.isIn`, `ItemStackRef.isIn`. A tag of the wrong kind is refused with `IllegalArgumentException`
+- `ContentRegistrar.addToTag(tag, entries...)` writes `replace: false` tag files with optional entries to the generated data pack; entries that are not registered when the registries freeze are reported with the new code `POLY-CONTENT-007` and left out
+- native-showcase-mod: `TagContent` (`#native_showcase:warded` now drives the warded block's protection, `#native_showcase:sparkly`, the warded block added to `#minecraft:mineable/pickaxe`) and 2 game tests
+
 ## 0.1.0-alpha.2 — 2026-10-21 (첫 공개 알파)
 
 ### 설치 프로그램, 첫 Poly 모드 튜토리얼, 라이선스, 배포 자동화 (2026-10-21)

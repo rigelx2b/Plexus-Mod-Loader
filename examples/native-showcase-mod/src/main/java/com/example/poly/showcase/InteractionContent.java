@@ -82,9 +82,9 @@ final class InteractionContent {
                 (player, target) -> onWard(target.world(), target.blockPos()) ? EventResult.DENY : EventResult.PASS);
     }
 
-    /** Whether the block below {@code pos} is a warded block. */
+    /** Whether the block below {@code pos} is in {@code #native_showcase:warded} (from {@link TagContent}). */
     private static boolean onWard(WorldView world, BlockPos pos) {
-        return world.blockAt(pos.offset(0, -1, 0)).equals(WARDED_BLOCK);
+        return world.isBlockIn(pos.offset(0, -1, 0), TagContent.WARDED);
     }
 
     static void registerTests(GameTestRegistrar tests) {

@@ -187,6 +187,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         MovementContent.declare(mod.content());
         InteractionContent.declare(mod.content(), mod.events());
         LifecycleContent.declare(mod.content(), mod.events());
+        TagContent.declare(mod.content());
         mod.worldgen()
                 .addFeature(
                         BiomeSelector.tag(ResourceId.minecraft("is_overworld")),
@@ -206,6 +207,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         MovementContent.registerTests(mod.gameTests());
         InteractionContent.registerTests(mod.gameTests());
         LifecycleContent.registerTests(mod.gameTests());
+        TagContent.registerTests(mod.gameTests());
         CodeWorldgenContent.registerTests(mod.gameTests());
         try {
             java.nio.file.Path config = mod.configDirectory().resolve("showcase.properties");

@@ -16,6 +16,8 @@ import dev.polyloader.api.network.PayloadReader;
 import dev.polyloader.api.network.PayloadWriter;
 import dev.polyloader.api.resource.ResourceId;
 import dev.polyloader.api.runtime.GameSide;
+import dev.polyloader.api.tag.TagKey;
+import dev.polyloader.api.tag.TagRegistry;
 import dev.polyloader.game.version.layer.ChannelEndpoint;
 import dev.polyloader.game.version.layer.PayloadTransport;
 import java.util.ArrayList;
@@ -74,6 +76,33 @@ class NativeRegistrationsTest {
 
         assertTrue(content.getMessage().startsWith("POLY-CONTENT-002"), content.getMessage());
         assertTrue(command.getMessage().startsWith("POLY-COMMAND-002"), command.getMessage());
+    }
+
+    @Test
+    void tagEntriesAddUpAcrossCallsAndCloseWithRegistration() {
+        NativeRegistrations registrations = new NativeRegistrations(GameSide.CLIENT);
+        NativeRegistrations.ModRegistrars demo = registrations.forMod("demo");
+        TagKey pickaxe = TagKey.block(ResourceId.minecraft("mineable/pickaxe"));
+        demo.addToTag(pickaxe, ResourceId.of("demo", "ore"), ResourceId.of("demo", "bricks"));
+        registrations.forMod("other").addToTag(pickaxe, ResourceId.of("other", "stone"));
+
+        assertEquals(2, registrations.tagEntries().size());
+        assertEquals("demo", registrations.tagEntries().getFirst().ownerModId());
+        assertEquals(
+                List.of(ResourceId.of("demo", "ore"), ResourceId.of("demo", "bricks")),
+                registrations.tagEntries().getFirst().entries());
+        assertEquals(
+                TagRegistry.BLOCK, registrations.tagEntries().getFirst().tag().registry());
+        assertEquals("#minecraft:mineable/pickaxe", pickaxe.toString());
+
+        IllegalArgumentException empty = assertThrows(IllegalArgumentException.class, () -> demo.addToTag(pickaxe));
+        assertTrue(empty.getMessage().startsWith("POLY-CONTENT-001"), empty.getMessage());
+        assertThrows(NullPointerException.class, () -> demo.addToTag(pickaxe, (ResourceId) null));
+
+        registrations.close();
+        IllegalStateException late =
+                assertThrows(IllegalStateException.class, () -> demo.addToTag(pickaxe, ResourceId.of("demo", "late")));
+        assertTrue(late.getMessage().startsWith("POLY-CONTENT-002"), late.getMessage());
     }
 
     @Test

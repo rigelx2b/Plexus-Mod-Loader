@@ -45,6 +45,7 @@ import dev.polyloader.api.resource.ResourceId;
 import dev.polyloader.api.resource.ResourceRegistrar;
 import dev.polyloader.api.resource.ResourceReloadListener;
 import dev.polyloader.api.runtime.GameSide;
+import dev.polyloader.api.tag.TagKey;
 import dev.polyloader.api.worldgen.BiomeDefinition;
 import dev.polyloader.api.worldgen.BiomeSelector;
 import dev.polyloader.api.worldgen.CodeFeature;
@@ -61,6 +62,7 @@ import dev.polyloader.game.version.layer.NativeDeclarations.CodeFeatureDeclarati
 import dev.polyloader.game.version.layer.NativeDeclarations.DensityFunctionDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.ShaderPipelineDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.StructureDeclaration;
+import dev.polyloader.game.version.layer.NativeDeclarations.TagEntriesDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.WorldPainterDeclaration;
 import dev.polyloader.game.version.layer.PayloadTransport;
 import java.util.ArrayList;
@@ -124,6 +126,7 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final List<GameTestDeclaration> gameTests = new ArrayList<>();
     private final List<KeyBindingDeclaration> keyBindings = new ArrayList<>();
     private final List<HudLayerDeclaration> hudLayers = new ArrayList<>();
+    private final List<TagEntriesDeclaration> tagEntries = new ArrayList<>();
     private final Set<ResourceId> contentIds = new HashSet<>();
     private final Set<ResourceId> channelIds = new HashSet<>();
     private final Set<ResourceId> effectIds = new HashSet<>();
@@ -162,6 +165,11 @@ public final class NativeRegistrations implements NativeDeclarations {
     @Override
     public List<EffectDeclaration> effects() {
         return List.copyOf(effects);
+    }
+
+    @Override
+    public List<TagEntriesDeclaration> tagEntries() {
+        return List.copyOf(tagEntries);
     }
 
     @Override
@@ -467,6 +475,18 @@ public final class NativeRegistrations implements NativeDeclarations {
             ContentHandleImpl handle = new ContentHandleImpl(id);
             particles.add(new ParticleDeclaration(modId, id, definition, handle::markRegistered));
             return handle;
+        }
+
+        @Override
+        public void addToTag(TagKey tag, ResourceId... entries) {
+            Objects.requireNonNull(tag, "tag");
+            Objects.requireNonNull(entries, "entries");
+            checkOpen("POLY-CONTENT-002", "Entries of tag " + tag);
+            if (entries.length == 0) {
+                throw new IllegalArgumentException("POLY-CONTENT-001 addToTag(" + tag + ") needs at least one entry");
+            }
+            List<ResourceId> list = List.of(entries); // rejects null entries
+            tagEntries.add(new TagEntriesDeclaration(modId, tag, list));
         }
 
         @Override

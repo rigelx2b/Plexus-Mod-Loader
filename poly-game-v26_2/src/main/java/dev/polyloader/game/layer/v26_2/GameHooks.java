@@ -101,6 +101,7 @@ public final class GameHooks {
             ContentInstaller.install(context.declarations());
             EntityInstaller.install(context.declarations());
             GameTests.install(context.declarations().gameTests());
+            GameTags.checkDeclaredEntries(context.declarations().tagEntries());
             context.declarations().close();
         });
     }
