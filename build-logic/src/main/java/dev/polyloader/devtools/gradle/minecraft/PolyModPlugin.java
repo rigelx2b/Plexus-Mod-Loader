@@ -1,5 +1,6 @@
 package dev.polyloader.devtools.gradle.minecraft;
 
+import dev.polyloader.devtools.gradle.mod.InitPolyModTask;
 import dev.polyloader.devtools.gradle.mod.ModResourceTasks;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,12 +29,36 @@ import org.gradle.jvm.toolchain.JavaToolchainService;
  *   <li>{@code checkPolyResources} — finds broken resource paths, JSON and references; part of {@code check}
  *   <li>{@code runClient}, {@code runServer}, {@code worldCreateSaveTest}, {@code clientWorldReloadTest},
  *       {@code serverBootSmokeTest} — run the game through the published PolyLoader runtime with this mod
+ *   <li>{@code initPolyMod} — renames an unzipped copy of the mod template to a new mod ID, name and package
  * </ul>
  *
- * <p>PolyLoader artifacts are resolved from Maven Local until PolyLoader is published to a public repository
- * ({@code ./gradlew publishToMavenLocal} in the PolyLoader repository).
+ * <p>PolyLoader artifacts come from the public SDK repository {@value #SDK_REPOSITORY_URL} (ADR-0008), then
+ * from Maven Local, where contributors put local builds ({@code ./gradlew publishToMavenLocal} in the
+ * PolyLoader repository). Gradle takes a version from the first repository that has it, so a local build of a
+ * published version needs {@code -P}{@value #LOCAL_SDK_PROPERTY}, which puts Maven Local first.
  */
 public final class PolyModPlugin implements Plugin<Project> {
+
+    /** The public SDK repository on the PolyLoader website ({@code publishSdk} in the PolyLoader repository). */
+    public static final String SDK_REPOSITORY_URL = "https://polyloader.dothome.co.kr/maven/";
+
+    /** The name mod projects give the SDK repository ({@code maven(SDK_REPOSITORY_URL) { name = ... }}). */
+    public static final String SDK_REPOSITORY_NAME = "PolyLoader";
+
+    /**
+     * The Gradle property ({@code -PpolyLocalSdk}) that puts Maven Local before the SDK repository, for
+     * contributors trying a local PolyLoader build of a version that is already published.
+     */
+    public static final String LOCAL_SDK_PROPERTY = "polyLocalSdk";
+
+    /** The module a mod compiles against ({@code compileOnly}); its API dependencies come with it. */
+    public static final String API_MODULE = "poly-lifecycle-api";
+
+    /** The module that starts the game for {@code runClient} and the game tests, with a version adapter. */
+    public static final String LAUNCHER_MODULE = "poly-bootstrap";
+
+    /** The module that checks {@code poly.mod.json} ({@code validatePolyModJson}). */
+    public static final String METADATA_MODULE = "poly-mod-metadata";
 
     @Override
     public void apply(Project project) {
@@ -44,7 +69,20 @@ public final class PolyModPlugin implements Plugin<Project> {
         String gameVersion = minecraftVersions.selected(project);
 
         project.getPluginManager().apply(JavaLibraryPlugin.class);
-        project.getRepositories().mavenLocal();
+        // -PpolyLocalSdk: Maven Local first, so a local build of a version the SDK repository already has wins.
+        boolean localFirst =
+                project.getProviders().gradleProperty(LOCAL_SDK_PROPERTY).isPresent();
+        if (localFirst) {
+            project.getRepositories().mavenLocal();
+        }
+        project.getRepositories().maven(repository -> {
+            repository.setName(SDK_REPOSITORY_NAME);
+            repository.setUrl(SDK_REPOSITORY_URL);
+            repository.content(content -> content.includeGroup("dev.polyloader"));
+        });
+        if (!localFirst) {
+            project.getRepositories().mavenLocal();
+        }
         project.getRepositories().mavenCentral();
         // The Fabric bridge needs Fabric Loader's API interfaces at run time; only that group comes
         // from FabricMC's repository.
@@ -60,14 +98,14 @@ public final class PolyModPlugin implements Plugin<Project> {
                 .getLanguageVersion()
                 .set(JavaLanguageVersion.of(minecraftVersions.javaVersion(gameVersion)));
 
-        project.getDependencies().add("compileOnly", "dev.polyloader:poly-lifecycle-api:" + polyVersion);
+        project.getDependencies().add("compileOnly", "dev.polyloader:" + API_MODULE + ":" + polyVersion);
         project.getDependencies().add("compileOnly", "org.slf4j:slf4j-api:" + versions.getProperty("slf4j"));
 
         Configuration runtime = project.getConfigurations().create("polyRuntime", configuration -> {
             configuration.setCanBeConsumed(false);
             configuration.setCanBeResolved(true);
         });
-        project.getDependencies().add("polyRuntime", "dev.polyloader:poly-bootstrap:" + polyVersion);
+        project.getDependencies().add("polyRuntime", "dev.polyloader:" + LAUNCHER_MODULE + ":" + polyVersion);
         project.getDependencies()
                 .add(
                         "polyRuntime",
@@ -80,7 +118,7 @@ public final class PolyModPlugin implements Plugin<Project> {
             configuration.setCanBeConsumed(false);
             configuration.setCanBeResolved(true);
         });
-        project.getDependencies().add("polyMetadataValidator", "dev.polyloader:poly-mod-metadata:" + polyVersion);
+        project.getDependencies().add("polyMetadataValidator", "dev.polyloader:" + METADATA_MODULE + ":" + polyVersion);
 
         JavaToolchainService toolchains = project.getExtensions().getByType(JavaToolchainService.class);
         TaskProvider<JavaExec> validate = project.getTasks().register("validatePolyModJson", JavaExec.class, task -> {
@@ -94,6 +132,15 @@ public final class PolyModPlugin implements Plugin<Project> {
         });
         project.getTasks().named("check").configure(check -> check.dependsOn(validate));
         ModResourceTasks.register(project);
+        project.getTasks().register("initPolyMod", InitPolyModTask.class, task -> {
+            task.setGroup("poly mod");
+            task.setDescription("Renames this copy of the mod template to a new mod"
+                    + " (-PmodId=<mod_id> [-PmodName=<name>] [-PmodPackage=<package>]).");
+            task.getModId().set(project.getProviders().gradleProperty("modId"));
+            task.getModName().set(project.getProviders().gradleProperty("modName"));
+            task.getModPackage().set(project.getProviders().gradleProperty("modPackage"));
+            task.getProjectDirectory().set(project.getLayout().getProjectDirectory());
+        });
 
         MinecraftRunTasks.register(
                 project,

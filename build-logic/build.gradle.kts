@@ -1,4 +1,5 @@
 import java.util.Properties
+import org.gradle.kotlin.dsl.support.serviceOf
 
 plugins {
     `java-gradle-plugin`
@@ -61,6 +62,10 @@ gradlePlugin {
             id = "poly.minecraft-versions"
             implementationClass = "dev.polyloader.devtools.gradle.minecraft.MinecraftVersionsPlugin"
         }
+        create("polySdkRepository") {
+            id = "poly.sdk-repository"
+            implementationClass = "dev.polyloader.devtools.gradle.release.SdkRepositoryPlugin"
+        }
         create("polyModTemplate") {
             id = "poly.mod-template"
             implementationClass = "dev.polyloader.devtools.gradle.mod.ModTemplatePlugin"
@@ -78,4 +83,43 @@ publishing {
     publications.withType<MavenPublication>().matching { it.name == "pluginMaven" }.configureEach {
         artifactId = "poly-gradle-plugin"
     }
+}
+
+// The public SDK repository (ADR-0008, `./gradlew publishSdk` in the main build runs `:publishSdk` here):
+// the plugin jar without sources, and the marker of dev.polyloader.mod only; the other plugin IDs are for
+// this repository. publishToMavenLocal still installs everything, sources included.
+val sdkRepository = rootDir.resolve("..").toPath()
+    .resolve(providers.gradleProperty("polySdkRepo").getOrElse(".poly/sdk-maven")).normalize().toFile()
+val sdkComponent = serviceOf<SoftwareComponentFactory>().adhoc("polySdk")
+components.add(sdkComponent)
+// Only the jar variants; the class and resource folder variants are not publishable.
+for ((configuration, scope) in listOf("apiElements" to "compile", "runtimeElements" to "runtime")) {
+    sdkComponent.addVariantsFromConfiguration(configurations[configuration]) {
+        if (configurationVariant.name == configuration) mapToMavenScope(scope) else skip()
+    }
+}
+publishing {
+    repositories {
+        maven {
+            name = "polySdk"
+            url = uri(sdkRepository)
+        }
+    }
+    publications.create<MavenPublication>("sdk") {
+        from(sdkComponent)
+        artifactId = "poly-gradle-plugin"
+    }
+}
+val sdkPublications = setOf("sdk", "polyModPluginMarkerMaven")
+tasks.withType<PublishToMavenRepository>().configureEach {
+    val toSdk = name.endsWith("ToPolySdkRepository")
+    enabled = toSdk == sdkPublications.any { name.startsWith("publish${it.replaceFirstChar(Char::uppercase)}Publication") }
+}
+tasks.withType<PublishToMavenLocal>().configureEach {
+    enabled = !name.startsWith("publishSdkPublication")
+}
+tasks.register("publishSdk") {
+    group = "publishing"
+    description = "Publishes the dev.polyloader.mod plugin, without sources, into the SDK repository folder."
+    dependsOn("publishSdkPublicationToPolySdkRepository", "publishPolyModPluginMarkerMavenPublicationToPolySdkRepository")
 }

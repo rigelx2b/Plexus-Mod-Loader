@@ -1,10 +1,11 @@
 // Shared configuration lives in build-logic convention plugins (poly.java-conventions, poly.minecraft-dev).
 // The root project lists the supported Minecraft versions and adds new ones (ADR-0011), starts new
-// mod projects from templates/poly-mod-template (newPolyMod), and builds the test mods for the version a
-// build runs (below).
+// mod projects from templates/poly-mod-template (newPolyMod), publishes the mod SDK for the website's
+// Maven repository (publishSdk, ADR-0008), and builds the test mods for the version a build runs (below).
 plugins {
     id("poly.minecraft-versions")
     id("poly.mod-template")
+    id("poly.sdk-repository")
 }
 
 // The test mods and the transform example are written for Minecraft 26.2 and name it in their metadata
