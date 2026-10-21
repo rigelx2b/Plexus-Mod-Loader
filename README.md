@@ -7,8 +7,8 @@
 <p align="center">
   Minecraft: Java Edition 26.2용 모드 로더와 Native API<br>
   <a href="https://polyloader.dothome.co.kr/docs/">문서</a> ·
-  <a href="../../releases/latest">내려받기</a> ·
-  <a href="https://polyloader.dothome.co.kr/docs/getting-started/first-mod/">첫 Poly Mod 만들기</a> ·
+  <a href="https://github.com/xyrz47-spec/PolyLoader/releases/latest">내려받기</a> ·
+  <a href="https://polyloader.dothome.co.kr/docs/getting-started/first-mod/">첫 Poly 모드 만들기</a> ·
   <a href="CHANGELOG.md">변경 기록</a>
 </p>
 
@@ -23,14 +23,14 @@
 
 PolyLoader는 Minecraft의 실행 기반은 그대로 두고, 그 위의 게임 시스템을 확장하고 교체하는 모드 로더입니다. 자체 API인 **Native API**를 제공하고, 일부 Fabric 모드도 함께 실행합니다.
 
-**Poly Mod**는 Native API로 만들어 PolyLoader에서 실행하는 모드입니다. Fabric 모드, Forge 모드처럼 부르는 이름입니다.
+**Poly 모드**(영어: Poly Mod)는 Native API로 만들어 PolyLoader에서 실행하는 모드입니다. Fabric 모드, Forge 모드처럼 부르는 이름입니다.
 
 > **알파 버전입니다.** 지원하는 Minecraft 버전은 26.2 하나이고, API는 바뀔 수 있습니다. 중요한 월드는 백업하세요.
 
 ## 설치 (플레이어)
 
 1. Minecraft Launcher에서 바닐라 26.2를 한 번 실행했다가 끄고, 런처를 닫습니다.
-2. [릴리스 페이지](../../releases/latest)에서 내려받습니다.
+2. [릴리스 페이지](https://github.com/xyrz47-spec/PolyLoader/releases/latest)에서 내려받습니다.
    - Windows: `PolyLoader-<버전>.exe`. Java를 따로 설치하지 않아도 됩니다. 런처가 받아 둔 Java를 씁니다.
    - macOS·Linux: `PolyLoader-<버전>.jar`. Java 17 이상에서 실행합니다(`java -jar PolyLoader-<버전>.jar`).
 3. **설치**를 누릅니다.
@@ -40,9 +40,9 @@ PolyLoader는 Minecraft의 실행 기반은 그대로 두고, 그 위의 게임 
 
 ## 모드 만들기
 
-Poly Mod는 Java 25와 Gradle로 만듭니다. 명령 한 줄로 프로젝트를 만들고, 게임을 켜지 않고도 게임 테스트로 확인할 수 있습니다.
+Poly 모드는 Java 25와 Gradle로 만듭니다. 명령 한 줄로 프로젝트를 만들고, 게임을 켜지 않고도 게임 테스트로 확인할 수 있습니다.
 
-- [첫 Poly Mod 만들기](https://polyloader.dothome.co.kr/docs/getting-started/first-mod/): 자라는 크리스털 모드 **Crystal Garden**을 처음부터 만듭니다. 완성본은 [`examples/crystal-garden`](examples/crystal-garden)에 있습니다.
+- [첫 Poly 모드 만들기](https://polyloader.dothome.co.kr/docs/getting-started/first-mod/): 자라는 크리스털 모드 **Crystal Garden**을 처음부터 만듭니다. 완성본은 [`examples/crystal-garden`](examples/crystal-garden)에 있습니다.
 - [Native API 안내](https://polyloader.dothome.co.kr/docs/native-api/)와 [API 레퍼런스](https://polyloader.dothome.co.kr/docs/api-reference/)
 
 Native API로 할 수 있는 일:
@@ -63,7 +63,7 @@ Native API로 할 수 있는 일:
 
 | 모드 | 상태 |
 |---|---|
-| Poly Mod | 지원 |
+| Poly 모드 | 지원 |
 | Fabric 모드 | 실험적. 엔트리포인트와 Fabric Loader API만 쓰는 모드는 실행됩니다. Mixin을 쓰는 모드는 아직 실행되지 않습니다 |
 | NeoForge·Forge 모드 | 실행하지 않음. 필요한 기능을 진단해 로그에 남깁니다 |
 
@@ -92,7 +92,7 @@ macOS·Linux에서는 `./gradlew`를 씁니다. 모듈 구조, 검증 작업, �
 
 ## 라이선스
 
-PolyLoader는 **PolyLoader Non-Commercial License 1.0**([`LICENSE`](LICENSE))을 따릅니다. 소스를 공개하지만, 상업적 이용을 막으므로 OSI 기준의 오픈소스 라이선스는 아닙니다. 아래는 이해를 돕는 요약이며, 효력이 있는 것은 영어 원문입니다.
+PolyLoader는 **PolyLoader Non-Commercial License 1.0**([`LICENSE`](LICENSE))을 따릅니다. 지금은 배포 파일과 문서만 공개하고 소스는 비공개이며, 오픈소스 공개는 나중에 검토합니다. 상업적 이용을 막으므로 OSI 기준의 오픈소스 라이선스는 아닙니다. 아래는 이해를 돕는 요약이며, 효력이 있는 것은 영어 원문입니다.
 
 - **할 수 있는 것:** 비상업적 목적으로 사용, 소스 열람, 수정, 재배포
   - PolyLoader로 게임을 하고 서버를 운영할 수 있습니다. Minecraft 약관이 허용하는 후원·게임 내 판매도 괜찮습니다.

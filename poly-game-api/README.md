@@ -1,7 +1,7 @@
 # poly-game-api
 
 ## 이 모듈이 하는 일
-Poly Mod가 게임 내용을 다루는 공개 API입니다. Minecraft 타입을 노출하지 않습니다. 모든 타입은 `PREVIEW`입니다.
+Poly 모드가 게임 내용을 다루는 공개 API입니다. Minecraft 타입을 노출하지 않습니다. 모든 타입은 `PREVIEW`입니다.
 
 | 패키지 | 내용 |
 |---|---|

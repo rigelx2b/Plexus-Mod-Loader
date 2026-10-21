@@ -1,6 +1,6 @@
 # PolyLoader 모드 템플릿
 
-Poly Mod를 새로 시작하기 위한 독립 Gradle 프로젝트입니다.
+Poly 모드를 새로 시작하기 위한 독립 Gradle 프로젝트입니다.
 
 ## 새 모드 만들기
 

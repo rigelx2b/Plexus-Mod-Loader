@@ -266,7 +266,7 @@ final class InstallerWindow {
             Map.entry(
                     "installed",
                     "Minecraft %2$s용 PolyLoader %1$s를 설치했습니다.\n\nMinecraft Launcher에서"
-                            + " \"PolyLoader %3$s\" 프로필을 고르고 플레이를 누르세요.\nPoly Mod(와 지원되는 Fabric 모드)는"
+                            + " \"PolyLoader %3$s\" 프로필을 고르고 플레이를 누르세요.\nPoly 모드(와 지원되는 Fabric 모드)는"
                             + " mods 폴더에 넣습니다."),
             Map.entry("removed", "Minecraft %s용 PolyLoader를 제거했습니다. mods 폴더는 그대로 두었습니다."),
             Map.entry("failed", "설치하지 못했습니다"),
