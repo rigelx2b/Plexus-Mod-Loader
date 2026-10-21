@@ -12,17 +12,36 @@ import java.util.concurrent.TimeUnit;
 import org.gradle.api.GradleException;
 
 /**
- * Builds and runs the two variants every benchmark compares on Mojang's game test server: vanilla
- * (game jar on the class path, no PolyLoader) and PolyLoader with the development mods (design doc
- * §14.4). Both get the same extra JVM and program arguments.
+ * Builds and runs the two variants every benchmark compares: vanilla (game jar on the class path, no
+ * PolyLoader) and PolyLoader with the development mods (design doc §14.4). Both get the same extra JVM
+ * and program arguments.
  */
 final class BenchmarkLaunch {
 
     private BenchmarkLaunch() {}
 
-    /** The vanilla command: the game test server straight from the game jar. */
+    /** What a benchmark run starts: the vanilla main class and the matching PolyLoader launch target. */
+    enum Target {
+        GAME_TEST_SERVER("net.minecraft.gametest.Main", "game_test_server"),
+        CLIENT("net.minecraft.client.main.Main", "client");
+
+        final String vanillaMainClass;
+        final String polyLaunchTarget;
+
+        Target(String vanillaMainClass, String polyLaunchTarget) {
+            this.vanillaMainClass = vanillaMainClass;
+            this.polyLaunchTarget = polyLaunchTarget;
+        }
+    }
+
+    /** The vanilla command: {@code target} straight from the game jar. */
     static List<String> vanilla(
-            String java, MinecraftLaunchSpec spec, Path directory, List<String> extraJvm, List<String> programArgs)
+            String java,
+            Target target,
+            MinecraftLaunchSpec spec,
+            Path directory,
+            List<String> extraJvm,
+            List<String> programArgs)
             throws IOException {
         List<String> command = new ArrayList<>();
         command.add(java);
@@ -34,7 +53,7 @@ final class BenchmarkLaunch {
         List<String> classpath = new ArrayList<>(spec.libraries());
         classpath.add(spec.gameJar());
         command.add(String.join(File.pathSeparator, classpath));
-        command.add("net.minecraft.gametest.Main");
+        command.add(target.vanillaMainClass);
         command.addAll(programArgs);
         return command;
     }
@@ -42,6 +61,7 @@ final class BenchmarkLaunch {
     /** The PolyLoader command: the bootstrap with the development mods and a shared transform cache. */
     static List<String> poly(
             String java,
+            Target target,
             MinecraftLaunchSpec spec,
             Path directory,
             Collection<File> polyRuntime,
@@ -54,7 +74,7 @@ final class BenchmarkLaunch {
         command.add(java);
         command.addAll(GameLaunchArguments.jvmArguments(
                 spec,
-                "game_test_server",
+                target.polyLaunchTarget,
                 directory,
                 devModJars,
                 GameLaunchArguments.developmentLogConfig(directory),

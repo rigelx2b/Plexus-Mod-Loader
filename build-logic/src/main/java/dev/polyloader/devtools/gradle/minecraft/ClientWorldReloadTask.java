@@ -29,6 +29,8 @@ import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Nested;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.jvm.toolchain.JavaLauncher;
 import org.gradle.work.DisableCachingByDefault;
@@ -43,12 +45,14 @@ import org.gradle.work.DisableCachingByDefault;
 public abstract class ClientWorldReloadTask extends DefaultTask {
 
     @InputFile
+    @PathSensitive(PathSensitivity.NONE)
     public abstract RegularFileProperty getLaunchSpecFile();
 
     @Classpath
     public abstract ConfigurableFileCollection getClasspath();
 
     @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
     public abstract ConfigurableFileCollection getDevModJars();
 
 
@@ -57,6 +61,7 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
 
     /** Saved world to copy into the client's {@code saves/} folder and open. */
     @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
     public abstract DirectoryProperty getSourceWorld();
 
     @Input
@@ -158,7 +163,7 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
                         getExpectedOutput().get().size());
     }
 
-    private static void copyDirectory(Path source, Path target) throws IOException {
+    static void copyDirectory(Path source, Path target) throws IOException {
         try (Stream<Path> paths = Files.walk(source)) {
             for (Path path : paths.toList()) {
                 Path destination = target.resolve(source.relativize(path).toString());

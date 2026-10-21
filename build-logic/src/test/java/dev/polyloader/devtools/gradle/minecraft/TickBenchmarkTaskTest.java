@@ -1,6 +1,7 @@
 package dev.polyloader.devtools.gradle.minecraft;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -8,8 +9,10 @@ import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
+import org.gradle.api.GradleException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -25,6 +28,15 @@ class TickBenchmarkTaskTest {
         assertEquals(95, TickBenchmarkTask.percentile(sorted, 95));
         assertEquals(99, TickBenchmarkTask.percentile(sorted, 99));
         assertEquals(7, TickBenchmarkTask.percentile(new long[] {7}, 99));
+    }
+
+    @Test
+    void aFixedHeapSetsTheSameMinimumAndMaximum() {
+        assertEquals(List.of(), TickBenchmarkTask.heapArguments(null));
+        assertEquals(List.of("-Xms2g", "-Xmx2g"), TickBenchmarkTask.heapArguments("2g"));
+        assertEquals(List.of("-Xms2048m", "-Xmx2048m"), TickBenchmarkTask.heapArguments("2048m"));
+        assertThrows(GradleException.class, () -> TickBenchmarkTask.heapArguments("2 GB"));
+        assertThrows(GradleException.class, () -> TickBenchmarkTask.heapArguments("0g"));
     }
 
     @Test
@@ -50,7 +62,10 @@ class TickBenchmarkTaskTest {
                 .getAsJsonObject();
         assertEquals(1200, hold.get("setup_ticks").getAsInt());
         assertTrue(hold.get("required").getAsBoolean());
-        assertTrue(Files.readString(pack.resolve("data/poly_tick_benchmark/function/tick.mcfunction"))
-                .contains("summon minecraft:pig"));
+        String tick = Files.readString(pack.resolve("data/poly_tick_benchmark/function/tick.mcfunction"));
+        assertTrue(tick.contains("summon minecraft:pig"));
+        // An opaque block would queue lighting work faster than the light engine drains it.
+        assertTrue(tick.contains("minecraft:glass replace minecraft:air"));
+        assertTrue(!tick.contains("minecraft:stone"), tick);
     }
 }

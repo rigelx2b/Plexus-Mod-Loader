@@ -19,6 +19,8 @@ import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.JavaExec;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.work.DisableCachingByDefault;
 
 /**
@@ -32,6 +34,7 @@ public abstract class RunMinecraftTask extends JavaExec {
     static final String BOOTSTRAP_MAIN_CLASS = "dev.polyloader.bootstrap.PolyLauncherMain";
 
     @InputFile
+    @PathSensitive(PathSensitivity.NONE)
     public abstract RegularFileProperty getLaunchSpecFile();
 
     /** {@code client}, {@code dedicated_server}, or {@code game_test_server}. */
@@ -48,6 +51,7 @@ public abstract class RunMinecraftTask extends JavaExec {
 
     /** Mod jars built in this repository, passed to PolyLoader directly instead of being copied. */
     @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
     public abstract ConfigurableFileCollection getDevModJars();
 
     /** Transformation cache shared by all development runs; cache keys make sharing safe. */

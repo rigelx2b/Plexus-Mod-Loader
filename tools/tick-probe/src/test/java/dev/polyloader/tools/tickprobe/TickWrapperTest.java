@@ -33,7 +33,8 @@ class TickWrapperTest {
 
     @Test
     void wrappedMethodRunsTheOriginalBodyAndRecordsEachCall(@TempDir Path directory) throws Exception {
-        int before = TickRecorder.durations().length;
+        // Calls recorded by other tests stay out of the written file.
+        int before = TickRecorder.mark();
         Class<?> type = load(TickWrapper.wrap(bytes(), "tick", "(Ljava/util/function/BooleanSupplier;)V")
                 .orElseThrow());
         Object sample = type.getConstructor().newInstance();
@@ -51,10 +52,15 @@ class TickWrapperTest {
         assertTrue(Modifier.isPrivate(renamed.getModifiers()));
 
         Path out = directory.resolve("ticks.txt");
-        TickRecorder.write(out);
+        assertEquals(2, TickRecorder.write(out));
         List<String> lines = Files.readAllLines(out);
-        assertEquals(before + 2, lines.size());
+        assertEquals(2, lines.size(), "only the calls since the mark are written");
         assertTrue(lines.stream().allMatch(line -> Long.parseLong(line) >= 0));
+        assertTrue(Files.notExists(directory.resolve("ticks.txt.partial")), "the file is moved into place");
+
+        TickRecorder.mark();
+        tick.invoke(sample, always);
+        assertEquals(1, TickRecorder.write(out), "a later mark starts a new window");
     }
 
     @Test

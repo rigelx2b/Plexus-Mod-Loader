@@ -31,6 +31,9 @@ import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Nested;
+import org.gradle.api.tasks.Optional;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.jvm.toolchain.JavaLauncher;
 import org.gradle.work.DisableCachingByDefault;
@@ -39,7 +42,7 @@ import org.gradle.work.DisableCachingByDefault;
  * Compares server tick times, heap and garbage collection of vanilla and PolyLoader under the same load
  * (design doc §14.1, §14.4). Each run starts Mojang's game test server with a data pack that defines
  * the test {@code poly_tick_benchmark:hold}, which waits {@link #getHoldTicks()} ticks and passes, and
- * a tick function that keeps 40 pigs alive and fills and clears a 16×16×16 block cube every tick. The
+ * a tick function that keeps 40 pigs alive and fills and clears a 16×16×16 cube of glass every tick. The
  * pack works without PolyLoader, so both variants do the same work.
  *
  * <p>Both variants get the same measuring tools: the tick probe agent ({@code tools/tick-probe}) times
@@ -47,6 +50,11 @@ import org.gradle.work.DisableCachingByDefault;
  * collections. Runs alternate (vanilla, PolyLoader, …) after one discarded warm-up of each, each in a
  * fresh directory; the first {@link #getWarmupTicks()} ticks of every run are discarded. Raw tick
  * times stay in each run directory, and {@code tick-benchmark.json} holds every run's figures.
+ *
+ * <p>Peak heap use depends on when G1 decides to grow the heap, so it varies widely between runs. To
+ * compare memory, set {@link #getHeapSize()}: both variants then get the same fixed heap ({@code -Xms}
+ * = {@code -Xmx}), and the largest heap still in use after a collection shows what each variant keeps
+ * alive.
  */
 @DisableCachingByDefault(because = "Benchmarks must run every time")
 public abstract class TickBenchmarkTask extends DefaultTask {
@@ -55,16 +63,19 @@ public abstract class TickBenchmarkTask extends DefaultTask {
             "net/minecraft/gametest/framework/GameTestServer.tickServer(Ljava/util/function/BooleanSupplier;)V";
 
     @InputFile
+    @PathSensitive(PathSensitivity.NONE)
     public abstract RegularFileProperty getLaunchSpecFile();
 
     @Classpath
     public abstract ConfigurableFileCollection getPolyRuntime();
 
     @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
     public abstract ConfigurableFileCollection getDevModJars();
 
     /** The tick probe agent jar. */
     @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
     public abstract ConfigurableFileCollection getProbeAgent();
 
     @Nested
@@ -82,6 +93,14 @@ public abstract class TickBenchmarkTask extends DefaultTask {
     @Input
     public abstract Property<Integer> getWarmupTicks();
 
+    /**
+     * A fixed heap size for both variants, such as {@code 2g}, passed as {@code -Xms} and {@code -Xmx}.
+     * When absent, the JVM picks its default heap.
+     */
+    @Input
+    @Optional
+    public abstract Property<String> getHeapSize();
+
     @Internal
     public abstract DirectoryProperty getWorkDirectory();
 
@@ -97,6 +116,7 @@ public abstract class TickBenchmarkTask extends DefaultTask {
             double maxMillis,
             double over50MillisPercent,
             double peakHeapMiB,
+            double peakHeapAfterGcMiB,
             int collections,
             double pauseMillis,
             double longestPauseMillis) {
@@ -106,7 +126,8 @@ public abstract class TickBenchmarkTask extends DefaultTask {
             return String.format(
                     Locale.ROOT,
                     "{\"ticks\": %d, \"p50Millis\": %.4f, \"p95Millis\": %.4f, \"p99Millis\": %.4f, \"maxMillis\": %.4f,"
-                            + " \"over50MillisPercent\": %.4f, \"peakHeapMiB\": %.1f, \"collections\": %d,"
+                            + " \"over50MillisPercent\": %.4f, \"peakHeapMiB\": %.1f, \"peakHeapAfterGcMiB\": %.1f,"
+                            + " \"collections\": %d,"
                             + " \"pauseMillis\": %.2f, \"longestPauseMillis\": %.2f}",
                     ticks,
                     p50Millis,
@@ -115,6 +136,7 @@ public abstract class TickBenchmarkTask extends DefaultTask {
                     maxMillis,
                     over50MillisPercent,
                     peakHeapMiB,
+                    peakHeapAfterGcMiB,
                     collections,
                     pauseMillis,
                     longestPauseMillis);
@@ -139,15 +161,17 @@ public abstract class TickBenchmarkTask extends DefaultTask {
             for (String variant : results.keySet()) {
                 Path directory = work.resolve(variant + "-" + i);
                 writeWorkload(directory.resolve("packs/poly_tick_benchmark"), packFormat, hold);
-                List<String> extraJvm = List.of(
-                        "-javaagent:" + probe + "=out=" + directory.resolve("ticks.txt").toAbsolutePath() + ",target="
-                                + TICK_TARGET,
-                        "-XX:StartFlightRecording=filename=" + directory.resolve("run.jfr").toAbsolutePath()
-                                + ",settings=default,dumponexit=true");
+                List<String> extraJvm = new ArrayList<>(heapArguments(getHeapSize().getOrNull()));
+                extraJvm.add("-javaagent:" + probe + "=out=" + directory.resolve("ticks.txt").toAbsolutePath()
+                        + ",target=" + TICK_TARGET);
+                extraJvm.add("-XX:StartFlightRecording=filename=" + directory.resolve("run.jfr").toAbsolutePath()
+                        + ",settings=default,dumponexit=true");
                 List<String> command = variant.equals("vanilla")
-                        ? BenchmarkLaunch.vanilla(java(), spec, directory, extraJvm, programArgs)
+                        ? BenchmarkLaunch.vanilla(
+                                java(), BenchmarkLaunch.Target.GAME_TEST_SERVER, spec, directory, extraJvm, programArgs)
                         : BenchmarkLaunch.poly(
                                 java(),
+                                BenchmarkLaunch.Target.GAME_TEST_SERVER,
                                 spec,
                                 directory,
                                 getPolyRuntime().getFiles(),
@@ -175,6 +199,17 @@ public abstract class TickBenchmarkTask extends DefaultTask {
         getLogger().lifecycle(report);
     }
 
+    /** {@code -Xms} and {@code -Xmx} for a fixed heap of {@code size}, or nothing when {@code size} is null. */
+    static List<String> heapArguments(String size) {
+        if (size == null) {
+            return List.of();
+        }
+        if (!size.matches("[1-9][0-9]*[kKmMgG]?")) {
+            throw new GradleException("heapSize must be a JVM memory size such as 2g or 2048m, not '" + size + "'");
+        }
+        return List.of("-Xms" + size, "-Xmx" + size);
+    }
+
     private RunResult analyse(Path directory) throws IOException {
         long[] all = Files.readAllLines(directory.resolve("ticks.txt")).stream()
                 .filter(line -> !line.isBlank())
@@ -189,12 +224,19 @@ public abstract class TickBenchmarkTask extends DefaultTask {
         Arrays.sort(ticks);
         long over = Arrays.stream(ticks).filter(nanos -> nanos > 50_000_000L).count();
         long peakHeap = 0;
+        long peakHeapAfterGc = 0;
         int collections = 0;
         Duration pauses = Duration.ZERO;
         Duration longest = Duration.ZERO;
         for (RecordedEvent event : RecordingFile.readAllEvents(directory.resolve("run.jfr"))) {
             switch (event.getEventType().getName()) {
-                case "jdk.GCHeapSummary" -> peakHeap = Math.max(peakHeap, event.getLong("heapUsed"));
+                case "jdk.GCHeapSummary" -> {
+                    long used = event.getLong("heapUsed");
+                    peakHeap = Math.max(peakHeap, used);
+                    if ("After GC".equals(event.getString("when"))) {
+                        peakHeapAfterGc = Math.max(peakHeapAfterGc, used);
+                    }
+                }
                 case "jdk.GarbageCollection" -> {
                     collections++;
                     pauses = pauses.plus(event.getDuration("sumOfPauses"));
@@ -214,6 +256,7 @@ public abstract class TickBenchmarkTask extends DefaultTask {
                 millis(ticks[ticks.length - 1]),
                 100.0 * over / ticks.length,
                 peakHeap / (1024.0 * 1024.0),
+                peakHeapAfterGc / (1024.0 * 1024.0),
                 collections,
                 pauses.toNanos() / 1e6,
                 longest.toNanos() / 1e6);
@@ -233,9 +276,12 @@ public abstract class TickBenchmarkTask extends DefaultTask {
         StringBuilder json = new StringBuilder();
         json.append("{\n  \"scenario\": \"game test server, test poly_tick_benchmark:hold for ")
                 .append(hold)
-                .append(" ticks, data pack: 40 pigs and a 16x16x16 fill/clear every tick\",\n");
+                .append(" ticks, data pack: 40 pigs and a 16x16x16 glass fill/clear every tick\",\n");
         json.append("  \"runsPerVariant\": ").append(runs).append(",\n  \"warmupRunsDiscarded\": 1,\n");
         json.append("  \"warmupTicksDiscarded\": ").append(getWarmupTicks().get()).append(",\n");
+        json.append("  \"heapSize\": ")
+                .append(getHeapSize().isPresent() ? "\"" + getHeapSize().get() + "\"" : "\"JVM default\"")
+                .append(",\n");
         json.append("  \"java\": \"")
                 .append(getJavaLauncher().get().getMetadata().getJavaRuntimeVersion())
                 .append("\",\n");
@@ -250,7 +296,7 @@ public abstract class TickBenchmarkTask extends DefaultTask {
                     Locale.ROOT,
                     "    \"median\": {\"ticks\": %.0f, \"p50Millis\": %.3f, \"p95Millis\": %.3f, \"p99Millis\": %.3f,"
                             + " \"maxMillis\": %.3f, \"over50MillisPercent\": %.3f, \"peakHeapMiB\": %.1f,"
-                            + " \"collections\": %.0f, \"pauseMillis\": %.1f, \"longestPauseMillis\": %.2f},\n",
+                            + " \"peakHeapAfterGcMiB\": %.1f, \"collections\": %.0f, \"pauseMillis\": %.1f, \"longestPauseMillis\": %.2f},\n",
                     median(list, run -> run.ticks()),
                     median(list, RunResult::p50Millis),
                     median(list, RunResult::p95Millis),
@@ -258,16 +304,21 @@ public abstract class TickBenchmarkTask extends DefaultTask {
                     median(list, RunResult::maxMillis),
                     median(list, RunResult::over50MillisPercent),
                     median(list, RunResult::peakHeapMiB),
+                    median(list, RunResult::peakHeapAfterGcMiB),
                     median(list, run -> run.collections()),
                     median(list, RunResult::pauseMillis),
                     median(list, RunResult::longestPauseMillis)));
             json.append(String.format(
                     Locale.ROOT,
-                    "    \"stdDev\": {\"p50Millis\": %.3f, \"p95Millis\": %.3f, \"p99Millis\": %.3f, \"peakHeapMiB\": %.1f}\n",
+                    "    \"stdDev\": {\"p50Millis\": %.3f, \"p95Millis\": %.3f, \"p99Millis\": %.3f, \"peakHeapMiB\": %.1f,"
+                            + " \"peakHeapAfterGcMiB\": %.1f, \"collections\": %.1f, \"pauseMillis\": %.1f}\n",
                     stdDev(list, RunResult::p50Millis),
                     stdDev(list, RunResult::p95Millis),
                     stdDev(list, RunResult::p99Millis),
-                    stdDev(list, RunResult::peakHeapMiB)));
+                    stdDev(list, RunResult::peakHeapMiB),
+                    stdDev(list, RunResult::peakHeapAfterGcMiB),
+                    stdDev(list, run -> run.collections()),
+                    stdDev(list, RunResult::pauseMillis)));
             json.append(++variants < results.size() ? "  },\n" : "  }\n");
         }
         return json.append("}\n").toString();
@@ -283,7 +334,10 @@ public abstract class TickBenchmarkTask extends DefaultTask {
 
     /**
      * The workload data pack. The load function force-loads the area and builds a walled pen; the
-     * tick function keeps 40 pigs in it and fills, then clears, a cube of stone.
+     * tick function keeps 40 pigs in it and fills, then clears, a cube of glass. Glass and air have
+     * the same light properties, so the fill queues no lighting work: with stone, the light engine
+     * fell behind and its queue grew for the whole run, which made the heap figures measure that race
+     * instead of the loader.
      */
     static void writeWorkload(Path pack, String packFormat, int holdTicks) throws IOException {
         write(pack.resolve("pack.mcmeta"), "{\"pack\": {\"description\": \"PolyLoader tick benchmark workload\", "
@@ -309,8 +363,8 @@ public abstract class TickBenchmarkTask extends DefaultTask {
         write(pack.resolve("data/poly_tick_benchmark/function/tick.mcfunction"), """
                 execute store result score #pigs poly_bench if entity @e[type=minecraft:pig]
                 execute if score #pigs poly_bench matches ..39 run summon minecraft:pig 40 100 40
-                fill 0 100 0 15 115 15 minecraft:stone replace minecraft:air
-                fill 0 100 0 15 115 15 minecraft:air replace minecraft:stone
+                fill 0 100 0 15 115 15 minecraft:glass replace minecraft:air
+                fill 0 100 0 15 115 15 minecraft:air replace minecraft:glass
                 """);
     }
 

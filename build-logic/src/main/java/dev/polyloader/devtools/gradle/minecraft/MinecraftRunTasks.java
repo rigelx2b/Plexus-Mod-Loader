@@ -162,6 +162,25 @@ final class MinecraftRunTasks {
             task.getTransformCacheDirectory().set(transformCache);
             task.getExpectedOutput().add("joined the game");
         });
+        // The build script supplies the tick probe agent jar (getProbeAgent).
+        project.getTasks().register("frameBenchmark", FrameBenchmarkTask.class, task -> {
+            task.setGroup("verification");
+            task.setDescription(
+                    "Compares client frame times of vanilla and PolyLoader in the same world (design doc §14.4; opens windows).");
+            task.dependsOn(worldCreateSave);
+            task.getLaunchSpecFile().set(prepareClient.flatMap(PrepareMinecraftTask::getLaunchSpecFile));
+            task.getPolyRuntime().from(polyRuntime);
+            task.getDevModJars().from(devMods);
+            task.getJavaLauncher().set(toolchains.launcherFor(java.getToolchain()));
+            task.getSourceWorld()
+                    .set(worldCreateSave.flatMap(run -> run.getRunDirectory().dir("universe/" + GAME_TEST_WORLD)));
+            task.getRuns().convention(5);
+            task.getSettleSeconds().convention(10);
+            task.getMeasureSeconds().convention(30);
+            task.getCooldownSeconds().convention(20);
+            task.getWorkDirectory().set(project.getLayout().getBuildDirectory().dir("poly/frame-benchmark"));
+            task.getTransformCacheDirectory().set(transformCache);
+        });
     }
 
     /**

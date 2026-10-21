@@ -1,5 +1,12 @@
 # Changelog
 
+## 미발행 — 힙 고정 틱 측정, 클라이언트 프레임 벤치마크 (2026-10-21)
+
+- `tickBenchmark -PtickBenchmarkHeap=2g`: 두 변형에 같은 고정 힙을 주고 GC 직후 힙도 비교(측정 3). 작업 부하를 돌 대신 유리로 채워 조명 계산 경쟁을 없앰
+- `:poly-bootstrap:frameBenchmark`: 바닐라 대 PolyLoader 클라이언트 프레임 시간(`Minecraft.runTick`) p50/p95/p99 비교
+- `frameBenchmark`: 게임 창을 닫은 뒤 다음 창을 열기 전에 기다림(기본 20초, `-PframeBenchmarkCooldown`), 실행마다 결과를 `runs.jsonl`에 바로 기록. 개발 PC(NVIDIA 노트북 GPU)가 창을 연달아 다시 여는 순간 디스플레이 드라이버 오류(버그체크 0xD1)로 재부팅된 뒤 추가
+- 첫 클라이언트 프레임 시간 측정(측정 4): 개발용 모드를 함께 넣은 PolyLoader가 바닐라보다 프레임 p50이 0.14ms 김(측정된 저하), p95·p99는 편차 안. [PERFORMANCE.md](docs/PERFORMANCE.md)
+
 ## 미발행 — 서버 틱·힙·GC 측정 (2026-10-21)
 
 - `:poly-bootstrap:tickBenchmark`: 바닐라와 PolyLoader를 같은 부하(바닐라에서도 도는 데이터 팩)로 번갈아 실행해 서버 틱 시간 p50/p95/p99·50ms 초과 비율, 피크 힙, GC 횟수·정지 시간을 비교. 결과는 [PERFORMANCE.md](docs/PERFORMANCE.md)

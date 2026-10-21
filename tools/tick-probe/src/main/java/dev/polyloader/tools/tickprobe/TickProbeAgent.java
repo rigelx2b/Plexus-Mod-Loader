@@ -1,15 +1,19 @@
 package dev.polyloader.tools.tickprobe;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
@@ -18,7 +22,8 @@ import java.util.jar.JarOutputStream;
  * Agent entry point. Arguments: {@code out=<file>,target=<owner>.<method><descriptor>}, for example
  * {@code out=ticks.txt,target=net/minecraft/gametest/framework/GameTestServer.tickServer(Ljava/util/function/BooleanSupplier;)V}.
  * The target class is wrapped by {@link TickWrapper} when any class loader defines it; the durations
- * are written to {@code out} when the JVM exits. A target that never loads, or that has no such
+ * are written to {@code out} when the JVM exits. With {@code control=stdin} the agent also takes the
+ * commands {@code mark} and {@code dump} on standard input. A target that never loads, or that has no such
  * method, is reported on standard error and leaves an empty file, so a broken run cannot pass as one
  * with fast ticks.
  */
@@ -69,13 +74,51 @@ public final class TickProbeAgent {
                 }
             }
         });
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            try {
-                RecorderAccess.write(out);
-            } catch (IOException e) {
-                System.err.println("[tick-probe] cannot write " + out + ": " + e);
+        AtomicBoolean written = new AtomicBoolean();
+        String control = options.getOrDefault("control", "none");
+        switch (control) {
+            case "stdin" -> Thread.ofPlatform()
+                    .daemon()
+                    .name("tick-probe-control")
+                    .start(() -> readCommands(out, written));
+            case "none" -> {}
+            default -> throw new IllegalArgumentException("control must be stdin or none, got " + control);
+        }
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> writeOnce(out, written), "tick-probe-writer"));
+    }
+
+    /**
+     * Reads commands, one per line, from standard input: {@code mark} drops every call recorded so
+     * far from the output, and {@code dump} writes the output file now. A measuring task uses them to
+     * time a window of a run whose process it then stops without a normal exit, as the client needs.
+     */
+    private static void readCommands(Path out, AtomicBoolean written) {
+        try (BufferedReader input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = input.readLine()) != null) {
+                switch (line.trim()) {
+                    case "mark" -> System.err.println("[tick-probe] mark after " + RecorderAccess.mark() + " calls");
+                    case "dump" -> writeOnce(out, written);
+                    case "" -> {}
+                    default -> System.err.println("[tick-probe] unknown command: " + line.trim());
+                }
             }
-        }, "tick-probe-writer"));
+        } catch (IOException e) {
+            System.err.println("[tick-probe] cannot read commands: " + e);
+        }
+    }
+
+    /** Writes the output file unless a {@code dump} already did, so the file keeps the dumped window. */
+    private static void writeOnce(Path out, AtomicBoolean written) {
+        if (!written.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            int calls = RecorderAccess.write(out);
+            System.err.println("[tick-probe] wrote " + calls + " calls to " + out);
+        } catch (IOException e) {
+            System.err.println("[tick-probe] cannot write " + out + ": " + e);
+        }
     }
 
     /** A temporary jar holding only {@code TickRecorder}, copied from this agent's own jar. */
@@ -125,8 +168,12 @@ public final class TickProbeAgent {
 
         private RecorderAccess() {}
 
-        static void write(Path out) throws IOException {
-            TickRecorder.write(out);
+        static int write(Path out) throws IOException {
+            return TickRecorder.write(out);
+        }
+
+        static int mark() {
+            return TickRecorder.mark();
         }
     }
 }

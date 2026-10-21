@@ -37,9 +37,19 @@ dependencies {
 }
 tasks.named<dev.polyloader.devtools.gradle.minecraft.TickBenchmarkTask>("tickBenchmark") {
     probeAgent.from(tickProbe)
-    // -PtickBenchmarkRuns=<n> and -PtickBenchmarkTicks=<n> shorten or lengthen a measurement.
+    // -PtickBenchmarkRuns=<n> and -PtickBenchmarkTicks=<n> shorten or lengthen a measurement;
+    // -PtickBenchmarkHeap=<size> (such as 2g) gives both variants the same fixed heap.
     providers.gradleProperty("tickBenchmarkRuns").orNull?.let { runs = it.toInt() }
     providers.gradleProperty("tickBenchmarkTicks").orNull?.let { holdTicks = it.toInt() }
+    providers.gradleProperty("tickBenchmarkHeap").orNull?.let { heapSize = it }
+}
+tasks.named<dev.polyloader.devtools.gradle.minecraft.FrameBenchmarkTask>("frameBenchmark") {
+    probeAgent.from(tickProbe)
+    // -PframeBenchmarkRuns=<n> and -PframeBenchmarkSeconds=<n> shorten or lengthen a measurement;
+    // -PframeBenchmarkCooldown=<seconds> sets the pause between two client windows (default 20).
+    providers.gradleProperty("frameBenchmarkRuns").orNull?.let { runs = it.toInt() }
+    providers.gradleProperty("frameBenchmarkSeconds").orNull?.let { measureSeconds = it.toInt() }
+    providers.gradleProperty("frameBenchmarkCooldown").orNull?.let { cooldownSeconds = it.toInt() }
 }
 
 tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serverBootSmokeTest") {

@@ -18,6 +18,8 @@ import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Nested;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.jvm.toolchain.JavaLauncher;
 import org.gradle.work.DisableCachingByDefault;
@@ -33,12 +35,14 @@ import org.gradle.work.DisableCachingByDefault;
 public abstract class StartupBenchmarkTask extends DefaultTask {
 
     @InputFile
+    @PathSensitive(PathSensitivity.NONE)
     public abstract RegularFileProperty getLaunchSpecFile();
 
     @Classpath
     public abstract ConfigurableFileCollection getPolyRuntime();
 
     @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
     public abstract ConfigurableFileCollection getDevModJars();
 
     @Nested
@@ -92,12 +96,14 @@ public abstract class StartupBenchmarkTask extends DefaultTask {
             List.of("--universe", "universe", "--tests", "minecraft:always_pass");
 
     private List<String> vanillaCommand(MinecraftLaunchSpec spec, Path directory) throws IOException {
-        return BenchmarkLaunch.vanilla(java(), spec, directory, List.of(), PROGRAM_ARGUMENTS);
+        return BenchmarkLaunch.vanilla(
+                java(), BenchmarkLaunch.Target.GAME_TEST_SERVER, spec, directory, List.of(), PROGRAM_ARGUMENTS);
     }
 
     private List<String> polyCommand(MinecraftLaunchSpec spec, Path directory) throws IOException {
         return BenchmarkLaunch.poly(
                 java(),
+                BenchmarkLaunch.Target.GAME_TEST_SERVER,
                 spec,
                 directory,
                 getPolyRuntime().getFiles(),
