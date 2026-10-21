@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Event priorities and decision results
+
+- `EventPriority` (`HIGHEST`, `HIGH`, `NORMAL`, `LOW`, `LOWEST`) and `EventRegistry.register(key, priority, listener)`. Listeners run by priority, then in registration order; the existing `register(key, listener)` uses `NORMAL`, so existing mods keep their behaviour
+- `EventResult` (`PASS`, `ALLOW`, `DENY`): the standard result of decision events. The first listener that does not return `PASS` decides and later listeners are skipped. A decision listener returning `null` is disabled with the new code `POLY-EVENT-003`
+- Roadmap of the remaining Fabric API / NeoForge gaps: [`docs/API_PARITY_ROADMAP.md`](docs/API_PARITY_ROADMAP.md)
+
 ## 0.1.0-alpha.2 — 2026-10-21 (첫 공개 알파)
 
 ### 설치 프로그램, 첫 Poly 모드 튜토리얼, 라이선스, 배포 자동화 (2026-10-21)
