@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Native API parity on Minecraft 26.1, 26.1.1 and 26.1.2
+
+- The Native API expansion (event priorities and results, interaction events, cancellable block break and place, server, world, respawn and entity lifecycle events, the `poly:player_death` fix, identity-keyed entity data, tags, paged mod creative tabs, the client item tooltip event, `GameTestContext` helpers) now also runs on 26.1, 26.1.1 and 26.1.2. `poly-game-v26_1` uses the same code as 26.2; the 21 new rules in `Minecraft26_1Adapter` keep their 26.2 targets, descriptors and preconditions, checked with `javap -c` against the 26.1 jars; 26.1.1 and 26.1.2 have the same target classes on client and server. New `BuiltInRulesTest` for 26.1 (all 67 rules on both sides against the 26.1 classes). Verified for 26.1, 26.1.2 and 26.2: `serverBootSmokeTest`, `worldCreateSaveTest`, `nativeApiGameTests` (62 game tests), `compatibilityMatrix` (11 scenarios). Client-only rules were checked without a window
+
 ### Minecraft 26.1, 26.1.1 and 26.1.2 (2026-10-21)
 
 - PolyLoader now also runs Minecraft 26.1, 26.1.1 and 26.1.2 (all unobfuscated, Java 25); 26.2 stays the default. New modules `poly-version-adapter-v26_1` and `poly-game-v26_1`, copied from 26.2 and fixed against the 26.1 jar. What differs from 26.2 is listed in each module's README: the HUD hook targets `Gui` (26.1 has no `Hud`), world painters hook `LevelRenderer.submitEntities` (no `submitFeatures`), mod shader pipelines declare uniforms one by one (no bind group layouts), block entity types are created reflectively (private constructor), and smaller API differences
