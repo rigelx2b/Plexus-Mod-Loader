@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Minecraft 26.1, 26.1.1 and 26.1.2 (2026-10-21)
+
+- PolyLoader now also runs Minecraft 26.1, 26.1.1 and 26.1.2 (all unobfuscated, Java 25); 26.2 stays the default. New modules `poly-version-adapter-v26_1` and `poly-game-v26_1`, copied from 26.2 and fixed against the 26.1 jar. What differs from 26.2 is listed in each module's README: the HUD hook targets `Gui` (26.1 has no `Hud`), world painters hook `LevelRenderer.submitEntities` (no `submitFeatures`), mod shader pipelines declare uniforms one by one (no bind group layouts), block entity types are created reflectively (private constructor), and smaller API differences
+- 26.1.1 and 26.1.2 run on the 26.1 modules: compared class by class, they change no transformation target and no game member the game layer uses. `gradle/minecraft-versions.properties` lists them as `hotfixes.26.1`; hotfixes have no modules of their own, can be picked with `-PpolyMinecraft`, and are offered by the installer
+- Fixed: an adapter covering several versions (`GameVersionAdapter.gameVersions()`, ADR-0011) had all its built-in rules rejected on any version but the one they name (`POLY-TRANSFORM-006`). The runtime now plans the selected adapter's own rules for the running version (`AdapterTransformRules`); mod rules still need the exact version
+- The test mods and `transform-demo-mod` are built for the version a build runs, so `serverBootSmokeTest`, `worldCreateSaveTest`, `nativeApiGameTests` and `compatibilityMatrix` verify every supported version with the same expected lines. `compatibilityCorpus` still needs `compat/mod-corpus-<version>.json`, which exists for 26.2 only
+- Verified for each of 26.1, 26.1.1 and 26.1.2 with `-PpolyMinecraft=<version>`: `serverBootSmokeTest`, `worldCreateSaveTest`, `nativeApiGameTests` (52 game tests), `compatibilityMatrix` (11 scenarios). Client-only rules were checked without a window (transformation plan, preconditions, bytecode verification and hook signatures against the client jar); `clientWorldReloadTest` was not run
+
 ### Website: English first, download page, 404 page (2026-10-21)
 
 - The website is English by default and Korean under `/ko/` (language menu in the navbar). Korean pages live in `site/i18n/ko/`; the API reference is generated in both languages (`./gradlew apiReference`)
