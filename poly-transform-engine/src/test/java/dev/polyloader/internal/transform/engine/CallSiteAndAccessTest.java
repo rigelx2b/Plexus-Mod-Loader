@@ -243,7 +243,55 @@ class CallSiteAndAccessTest {
         assertThrows(IllegalArgumentException.class, () -> widening(TARGET, Kind.CLASS, "x", "", Access.ACCESSIBLE));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> widening(TARGET, Kind.METHOD, "<init>", "()V", Access.EXTENDABLE));
+                () -> widening(TARGET, Kind.METHOD, "<clinit>", "()V", Access.ACCESSIBLE));
+    }
+
+    /** As Fabric's access widener: subclasses may call the constructor, and calls to it stay invokespecial. */
+    @Test
+    void anExtendableConstructorBecomesProtectedAndKeepsItsCalls() throws Exception {
+        TransformPlan plan = new ClassTransformPlanner()
+                .plan(
+                        List.of(),
+                        List.of(widening(TARGET, Kind.METHOD, "<init>", "(I)V", Access.EXTENDABLE)),
+                        "26.2",
+                        GameSide.CLIENT,
+                        CallSiteAndAccessTest::bytesOf);
+        assertEquals(List.of(), plan.rejectedWidenings());
+        ClassTransformExecutor executor = new ClassTransformExecutor(plan, Optional.empty(), entry -> {});
+
+        ClassNode target = parse(executor.transform(TARGET, bytes(TARGET)));
+        MethodNode constructor = target.methods.stream()
+                .filter(method -> method.name.equals("<init>") && method.desc.equals("(I)V"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                Opcodes.ACC_PROTECTED,
+                constructor.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED | Opcodes.ACC_PRIVATE));
+        for (MethodNode method : target.methods) {
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (instruction instanceof MethodInsnNode call && call.name.equals("<init>")) {
+                    assertEquals(Opcodes.INVOKESPECIAL, call.getOpcode(), "constructor calls stay invokespecial");
+                }
+            }
+        }
+        Object instance = load(plan).getConstructor().newInstance();
+        assertEquals(1, instance.getClass().getMethod("locked").invoke(instance));
+    }
+
+    @Test
+    void aMutableInterfaceFieldStaysFinal() throws Exception {
+        String limits = TARGET + "$Limits";
+        TransformPlan plan = new ClassTransformPlanner()
+                .plan(
+                        List.of(),
+                        List.of(widening(limits, Kind.FIELD, "NAMES", "Ljava/util/List;", Access.MUTABLE)),
+                        "26.2",
+                        GameSide.CLIENT,
+                        CallSiteAndAccessTest::bytesOf);
+
+        Field names = load(plan, limits).getField("NAMES");
+        assertTrue(Modifier.isFinal(names.getModifiers()));
+        assertEquals(List.of("limit"), names.get(null));
     }
 
     @Test

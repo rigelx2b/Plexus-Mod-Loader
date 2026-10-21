@@ -78,7 +78,8 @@ final class AccessWideningApplier {
                 if (access.contains(Access.ACCESSIBLE)) {
                     field.access = makePublic(field.access);
                 }
-                if (access.contains(Access.MUTABLE)) {
+                if (access.contains(Access.MUTABLE) && !isInterface) {
+                    // Interface fields must stay final (JVMS 4.5).
                     field.access &= ~Opcodes.ACC_FINAL;
                 }
             }
@@ -119,6 +120,10 @@ final class AccessWideningApplier {
             method.access &= ~Opcodes.ACC_FINAL;
             if ((method.access & Opcodes.ACC_PUBLIC) == 0) {
                 method.access = (method.access & ~VISIBILITY) | Opcodes.ACC_PROTECTED;
+            }
+            if (method.name.equals("<init>")) {
+                // Constructors are not inherited; subclasses call them with invokespecial, as the owner does.
+                return;
             }
             // invokespecial would keep calling this exact method; overrides must take effect.
             int virtualCall = isInterface ? Opcodes.INVOKEINTERFACE : Opcodes.INVOKEVIRTUAL;
