@@ -1,5 +1,6 @@
 package dev.polyloader.devtools.gradle.mod;
 
+import dev.polyloader.devtools.gradle.minecraft.PolyModPlugin;
 import java.nio.file.Path;
 import java.util.List;
 import org.gradle.api.DefaultTask;
@@ -50,13 +51,10 @@ public abstract class NewPolyModTask extends DefaultTask {
             throw new GradleException("Usage: ./gradlew newPolyMod -PmodId=<mod_id> [-PmodName=\"<Name>\"]"
                     + " [-PmodPackage=<java.package>] [-PmodDir=<folder>]");
         }
-        String modId = getModId().get();
         ModProjectScaffolder.ModNames names;
         try {
-            names = new ModProjectScaffolder.ModNames(
-                    modId,
-                    getModName().getOrElse(titleCase(modId)),
-                    getModPackage().getOrElse("com.example." + modId.replace("_", "")));
+            names = ModProjectScaffolder.ModNames.withDefaults(
+                    getModId().get(), getModName().getOrNull(), getModPackage().getOrNull());
         } catch (IllegalArgumentException e) {
             throw new GradleException(e.getMessage(), e);
         }
@@ -75,8 +73,10 @@ public abstract class NewPolyModTask extends DefaultTask {
                         """
                         Created the mod {} ("{}", {} files) in {}
                           entry point: {}.{}
-                        Next (the first time, publish PolyLoader locally in this repository:
-                        ./gradlew publishToMavenLocal and ./gradlew -p build-logic publishToMavenLocal):
+                        PolyLoader comes from {}. To try a local PolyLoader build
+                        instead, run ./gradlew publishToMavenLocal and ./gradlew -p build-logic publishToMavenLocal
+                        in this repository with a version that repository does not have.
+                        Next:
                           cd {}
                           ./gradlew build        compiles, checks poly.mod.json and the resources
                           ./gradlew runClient    starts the game with the mod""",
@@ -86,20 +86,7 @@ public abstract class NewPolyModTask extends DefaultTask {
                         target,
                         names.javaPackage(),
                         names.className(),
+                        PolyModPlugin.SDK_REPOSITORY_URL,
                         target);
-    }
-
-    private static String titleCase(String modId) {
-        StringBuilder name = new StringBuilder();
-        for (String part : modId.split("_")) {
-            if (part.isEmpty()) {
-                continue;
-            }
-            if (!name.isEmpty()) {
-                name.append(' ');
-            }
-            name.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
-        }
-        return name.toString();
     }
 }

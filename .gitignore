@@ -6,6 +6,10 @@ build/
 # Game run directories (worlds, logs, options, downloaded state)
 run/
 
+# The SDK Maven repository publishSdk fills and the website build copies to /maven/ (ADR-0008); it keeps
+# every published version, so clean does not touch it
+/.poly/
+
 # IntelliJ IDEA — shared run configurations live in .run/
 .idea/
 *.iml

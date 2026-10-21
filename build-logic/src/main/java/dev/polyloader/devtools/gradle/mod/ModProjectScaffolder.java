@@ -17,7 +17,8 @@ import javax.lang.model.SourceVersion;
 /**
  * Creates a new mod project from {@code templates/poly-mod-template}: copies it and renames the mod
  * ID, name, Java package, entry point class, and project name everywhere they appear, so the copy builds
- * as the new mod straight away.
+ * as the new mod straight away ({@code newPolyMod}). {@link #renameInPlace} does the same to an unzipped
+ * copy of the template ({@code initPolyMod}).
  */
 public final class ModProjectScaffolder {
 
@@ -60,6 +61,36 @@ public final class ModProjectScaffolder {
                 throw new IllegalArgumentException("'" + modName + "' cannot be the mod name: write it without"
                         + " quotes, backslashes or line breaks (such as Ruby Tools)");
             }
+        }
+
+        /**
+         * Names with the defaults of {@code newPolyMod} and {@code initPolyMod}: the display name is the mod ID
+         * in title case, the package {@code com.example.<mod ID without _>}.
+         *
+         * @param modName the display name, or {@code null} for the default
+         * @param javaPackage the Java package, or {@code null} for the default
+         * @throws IllegalArgumentException as the constructor does
+         */
+        public static ModNames withDefaults(String modId, String modName, String javaPackage) {
+            String id = modId == null ? "" : modId;
+            return new ModNames(
+                    modId,
+                    modName != null ? modName : titleCase(id),
+                    javaPackage != null ? javaPackage : "com.example." + id.replace("_", ""));
+        }
+
+        private static String titleCase(String modId) {
+            StringBuilder name = new StringBuilder();
+            for (String part : modId.split("_")) {
+                if (part.isEmpty()) {
+                    continue;
+                }
+                if (!name.isEmpty()) {
+                    name.append(' ');
+                }
+                name.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
+            }
+            return name.toString();
         }
 
         /** The entry point class: the mod ID in UpperCamelCase, ending in {@code Mod}. */
@@ -129,6 +160,76 @@ public final class ModProjectScaffolder {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /**
+     * Renames an unzipped copy of the template in place ({@code initPolyMod}): the same replacements as {@link
+     * #scaffold}, with files moved to their renamed paths and the template's emptied folders removed. Folders
+     * {@code scaffold} skips ({@code build}, {@code .gradle}, {@code run}, ...) are left alone. Returns the files
+     * written or moved.
+     *
+     * @throws IllegalArgumentException if {@code project} is not an untouched copy of the template (its entry
+     *     point {@code com.example.mymod.MyMod} and {@code poly.mod.json} must still be there)
+     */
+    public static List<Path> renameInPlace(Path project, ModNames names) {
+        Path entryPoint = project.resolve(
+                "src/main/java/" + TEMPLATE_PACKAGE.replace('.', '/') + "/" + TEMPLATE_CLASS + ".java");
+        if (!Files.isRegularFile(project.resolve("src/main/resources/poly.mod.json"))
+                || !Files.isRegularFile(entryPoint)) {
+            throw new IllegalArgumentException(project + " is not an unchanged copy of the PolyLoader mod template ("
+                    + project.relativize(entryPoint).toString().replace('\\', '/')
+                    + " is missing); it was renamed already, or is another project");
+        }
+        try {
+            List<Path> files = templateFiles(project);
+            // Check every move first, so a conflict leaves the project as it was.
+            for (Path file : files) {
+                Path destination = renamed(project, file, names);
+                if (!destination.equals(file) && Files.exists(destination)) {
+                    throw new IllegalArgumentException(
+                            destination + " already exists; move it away or start from a fresh copy of the template");
+                }
+            }
+            List<Path> changed = new ArrayList<>();
+            List<Path> emptied = new ArrayList<>();
+            for (Path file : files) {
+                Path destination = renamed(project, file, names);
+                boolean moved = !destination.equals(file);
+                if (moved) {
+                    Files.createDirectories(destination.getParent());
+                }
+                if (TEXT_EXTENSIONS.contains(extension(file))) {
+                    String text = Files.readString(file, StandardCharsets.UTF_8);
+                    String renamed = names.rename(text);
+                    if (moved || !renamed.equals(text)) {
+                        Files.writeString(destination, renamed, StandardCharsets.UTF_8);
+                        changed.add(destination);
+                    }
+                    if (moved) {
+                        Files.delete(file);
+                        emptied.add(file.getParent());
+                    }
+                } else if (moved) {
+                    Files.move(file, destination);
+                    changed.add(destination);
+                    emptied.add(file.getParent());
+                }
+            }
+            for (Path directory : emptied) {
+                for (Path current = directory;
+                        current != null && !current.equals(project) && Files.isDirectory(current) && isEmpty(current);
+                        current = current.getParent()) {
+                    Files.delete(current);
+                }
+            }
+            return changed;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static Path renamed(Path root, Path file, ModNames names) {
+        return root.resolve(names.rename(root.relativize(file).toString().replace('\\', '/')));
     }
 
     private static List<Path> templateFiles(Path template) throws IOException {

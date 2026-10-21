@@ -71,6 +71,75 @@ class ModProjectScaffolderTest {
     }
 
     @Test
+    void defaultsComeFromTheModId() {
+        ModProjectScaffolder.ModNames names = ModProjectScaffolder.ModNames.withDefaults("ruby_tools", null, null);
+        assertEquals("Ruby Tools", names.modName());
+        assertEquals("com.example.rubytools", names.javaPackage());
+        assertThrows(
+                IllegalArgumentException.class, () -> ModProjectScaffolder.ModNames.withDefaults(null, null, null));
+    }
+
+    @Test
+    void unzippedTemplateIsRenamedInPlace() throws IOException {
+        Path project = workspace.resolve("unzipped");
+        copyTemplate(project);
+
+        List<Path> changed = ModProjectScaffolder.renameInPlace(project, RUBY);
+
+        Path entryPoint = project.resolve("src/main/java/io/github/you/rubytools/RubyToolsMod.java");
+        assertTrue(changed.contains(entryPoint), changed::toString);
+        assertTrue(Files.readString(entryPoint, StandardCharsets.UTF_8).startsWith("package io.github.you.rubytools;"));
+        assertFalse(Files.exists(project.resolve("src/main/java/com")), "the template's package folders are removed");
+        assertTrue(Files.readString(project.resolve("settings.gradle.kts"), StandardCharsets.UTF_8)
+                .contains("rootProject.name = \"ruby-tools\""));
+        assertTrue(Files.size(project.resolve("gradle/wrapper/gradle-wrapper.jar")) > 0);
+        assertNoTemplateNames(project);
+
+        // A second run finds no template left to rename and changes nothing.
+        assertThrows(IllegalArgumentException.class, () -> ModProjectScaffolder.renameInPlace(project, RUBY));
+        assertTrue(Files.exists(entryPoint));
+    }
+
+    @Test
+    void renameInPlaceLeavesTheProjectAloneOnAConflict() throws IOException {
+        Path project = workspace.resolve("conflict");
+        copyTemplate(project);
+        Path taken = project.resolve("src/main/java/io/github/you/rubytools/RubyToolsMod.java");
+        Files.createDirectories(taken.getParent());
+        Files.writeString(taken, "mine");
+
+        assertThrows(IllegalArgumentException.class, () -> ModProjectScaffolder.renameInPlace(project, RUBY));
+        assertEquals("mine", Files.readString(taken));
+        assertTrue(Files.exists(project.resolve("src/main/java/com/example/mymod/MyMod.java")));
+        assertTrue(Files.readString(project.resolve("settings.gradle.kts")).contains("my-poly-mod"));
+    }
+
+    private static void copyTemplate(Path target) throws IOException {
+        try (Stream<Path> files = Files.walk(TEMPLATE)) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                Path destination = target.resolve(TEMPLATE.relativize(file).toString());
+                Files.createDirectories(destination.getParent());
+                Files.copy(file, destination);
+            }
+        }
+    }
+
+    private static void assertNoTemplateNames(Path project) throws IOException {
+        try (Stream<Path> files = Files.walk(project)) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                assertFalse(file.toString().contains("mymod"), file::toString);
+                if (file.toString().endsWith(".jar")) {
+                    continue;
+                }
+                String text = Files.readString(file, StandardCharsets.UTF_8);
+                for (String old : List.of("my_mod", "MyMod", "com.example.mymod", "my-poly-mod")) {
+                    assertFalse(text.contains(old), () -> file + " still contains " + old);
+                }
+            }
+        }
+    }
+
+    @Test
     void existingFolderWithFilesIsRefused() throws IOException {
         Path target = workspace.resolve("taken");
         Files.createDirectories(target);
