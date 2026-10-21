@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.polyloader.api.command.CommandNode;
+import dev.polyloader.api.content.ContentHandle;
+import dev.polyloader.api.content.CreativeTabDefinition;
 import dev.polyloader.api.content.block.BlockDefinition;
 import dev.polyloader.api.content.block.BlockHandle;
 import dev.polyloader.api.content.item.ItemDefinition;
@@ -16,6 +18,8 @@ import dev.polyloader.api.network.PayloadReader;
 import dev.polyloader.api.network.PayloadWriter;
 import dev.polyloader.api.resource.ResourceId;
 import dev.polyloader.api.runtime.GameSide;
+import dev.polyloader.api.tag.TagKey;
+import dev.polyloader.api.tag.TagRegistry;
 import dev.polyloader.game.version.layer.ChannelEndpoint;
 import dev.polyloader.game.version.layer.PayloadTransport;
 import java.util.ArrayList;
@@ -74,6 +78,66 @@ class NativeRegistrationsTest {
 
         assertTrue(content.getMessage().startsWith("POLY-CONTENT-002"), content.getMessage());
         assertTrue(command.getMessage().startsWith("POLY-COMMAND-002"), command.getMessage());
+    }
+
+    @Test
+    void tagEntriesAddUpAcrossCallsAndCloseWithRegistration() {
+        NativeRegistrations registrations = new NativeRegistrations(GameSide.CLIENT);
+        NativeRegistrations.ModRegistrars demo = registrations.forMod("demo");
+        TagKey pickaxe = TagKey.block(ResourceId.minecraft("mineable/pickaxe"));
+        demo.addToTag(pickaxe, ResourceId.of("demo", "ore"), ResourceId.of("demo", "bricks"));
+        registrations.forMod("other").addToTag(pickaxe, ResourceId.of("other", "stone"));
+
+        assertEquals(2, registrations.tagEntries().size());
+        assertEquals("demo", registrations.tagEntries().getFirst().ownerModId());
+        assertEquals(
+                List.of(ResourceId.of("demo", "ore"), ResourceId.of("demo", "bricks")),
+                registrations.tagEntries().getFirst().entries());
+        assertEquals(
+                TagRegistry.BLOCK, registrations.tagEntries().getFirst().tag().registry());
+        assertEquals("#minecraft:mineable/pickaxe", pickaxe.toString());
+
+        IllegalArgumentException empty = assertThrows(IllegalArgumentException.class, () -> demo.addToTag(pickaxe));
+        assertTrue(empty.getMessage().startsWith("POLY-CONTENT-001"), empty.getMessage());
+        assertThrows(NullPointerException.class, () -> demo.addToTag(pickaxe, (ResourceId) null));
+
+        registrations.close();
+        IllegalStateException late =
+                assertThrows(IllegalStateException.class, () -> demo.addToTag(pickaxe, ResourceId.of("demo", "late")));
+        assertTrue(late.getMessage().startsWith("POLY-CONTENT-002"), late.getMessage());
+    }
+
+    @Test
+    void creativeTabsNeedEntriesAndUniqueIds() {
+        NativeRegistrations registrations = new NativeRegistrations(GameSide.CLIENT);
+        NativeRegistrations.ModRegistrars demo = registrations.forMod("demo");
+        ResourceId gem = ResourceId.of("demo", "gem");
+        CreativeTabDefinition tab = CreativeTabDefinition.builder()
+                .entries(gem, ResourceId.minecraft("diamond"))
+                .build();
+
+        ContentHandle handle = demo.creativeTab("gems", tab);
+
+        assertEquals(ResourceId.of("demo", "gems"), handle.id());
+        assertEquals(gem, tab.iconOrFirstEntry(), "without an icon the first entry is shown");
+        assertEquals(
+                ResourceId.minecraft("emerald"),
+                CreativeTabDefinition.builder()
+                        .icon(ResourceId.minecraft("emerald"))
+                        .entry(gem)
+                        .build()
+                        .iconOrFirstEntry());
+        assertEquals(1, registrations.creativeTabs().size());
+        assertFalse(handle.isRegistered());
+        registrations.creativeTabs().getFirst().registered().run();
+        assertTrue(handle.isRegistered());
+
+        IllegalArgumentException duplicate =
+                assertThrows(IllegalArgumentException.class, () -> demo.creativeTab("gems", tab));
+        assertTrue(duplicate.getMessage().startsWith("POLY-CONTENT-001"), duplicate.getMessage());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> CreativeTabDefinition.builder().build());
     }
 
     @Test

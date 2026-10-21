@@ -130,6 +130,17 @@ public interface WorldView {
     /** The biome at {@code pos}, for example {@code minecraft:plains}. */
     ResourceId biomeAt(BlockPos pos);
 
+    /** The block, item, and entity type tags the game loaded (the server's data, or the client's copy). */
+    dev.polyloader.api.tag.TagView tags();
+
+    /**
+     * Whether the block at {@code pos} is in a block tag, for example {@code #minecraft:logs}.
+     * Unloaded positions read as air.
+     *
+     * @throws IllegalArgumentException when {@code tag} is not a block tag
+     */
+    boolean isBlockIn(BlockPos pos, dev.polyloader.api.tag.TagKey tag);
+
     /** Light the block at {@code pos} emits, 0–15. */
     int emittedLight(BlockPos pos);
 

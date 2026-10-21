@@ -38,6 +38,49 @@
   - Loadable foreign mods: 17 to 18 (`fabric-transitive-access-wideners-v1`).
   - The game test server applies 433 widenings and starts normally (`corpusFabric` 18 loaded / 156 not, `corpusAll` 19 / 247).
 
+### Event priorities, decision results and interaction events
+
+- `EventPriority` (`HIGHEST`, `HIGH`, `NORMAL`, `LOW`, `LOWEST`) and `EventRegistry.register(key, priority, listener)`. Listeners run by priority, then in registration order; the existing `register(key, listener)` uses `NORMAL`, so existing mods keep their behaviour
+- `EventResult` (`PASS`, `ALLOW`, `DENY`): the standard result of decision events. The first listener that does not return `PASS` decides and later listeners are skipped. A decision listener returning `null` is disabled with the new code `POLY-EVENT-003`
+- Server-side interaction events with results (`dev.polyloader.api.event.interaction`): `InteractionEvents.USE_BLOCK`, `USE_ITEM`, `USE_ENTITY` (`InteractionResult`; `PASS` continues, anything else ends the click) and `ATTACK_ENTITY` (`EventResult.DENY` cancels). New `Hand` enum
+- `BlockEvents.BREAK` (before, cancellable; fires before `BROKEN`), `BlockEvents.PLACE` (cancellable) and `PLACED` for players placing block items, including beds and doors
+- New transformation rules (javap-verified against 26.2): `poly:use_block`, `poly:use_item`, `poly:use_entity`, `poly:attack_entity`, `poly:block_break`, `poly:block_place` (call redirect), `poly:block_placed`; hooks in the new `InteractionHooks`
+- `GameTestContext.interactBlock`, `interactItem`, `interactEntity`, `attackEntity`, `breakBlock`: a mock server player acts like a client's input, events included
+- native-showcase-mod: `warded_block` and 6 game tests proving that each event cancels its action and that the uncancelled action still works
+- Roadmap of the remaining Fabric API / NeoForge gaps: [`docs/API_PARITY_ROADMAP.md`](docs/API_PARITY_ROADMAP.md)
+
+### Server, world, respawn and entity lifecycle events
+
+- `ServerEvents.STARTING` (before worlds are created) and `STOPPED` (after worlds are saved and closed)
+- `WorldEvents.LOADED`, `SAVING`, `UNLOADED` with the shared `WorldListener`
+- `PlayerEvents.COPY` (old and new player object during a respawn, after entity data was copied) and `PlayerEvents.RESPAWNED`
+- `EntityEvents.JOINED_WORLD` for every entity kind (spawned, loaded with its chunk, or arriving from another dimension)
+- New transformation rules: `poly:world_loaded`, `poly:world_saving`, `poly:world_unloaded` (call redirect of `ServerLevel.close()` in `stopServer`), `poly:server_stopped`, `poly:player_respawned`, `poly:entity_joined_world` (call redirect, because `ServerLevel.EntityCallbacks` is package-private), `poly:player_death`; hooks in the new `LifecycleHooks`
+- `GameTestContext.createConnectedMockPlayer`, `respawn`, `disconnect`: a player that joins over an in-memory connection and respawns through the client's respawn request
+- Fixed: `EntityDataKey` data of a respawned player was lost, because entity data was kept in a map that compares entities by entity ID and the game hands the old ID to the new player object; it is now keyed by identity
+- Fixed: `EntityEvents.DIED` never fired for server players (`ServerPlayer.die` does not call `LivingEntity.die`), and could not fire again for a respawned player for the same ID reason
+- native-showcase-mod: `LifecycleContent` (respawn counter in entity data, lifecycle log lines checked by `nativeApiGameTests`) and 2 game tests
+
+### Tags
+
+- Tag API (`dev.polyloader.api.tag`): `TagKey` (`block`, `item`, `entityType`), `TagRegistry`, `TagView` (`contains`, `entries`) from `WorldView.tags()`, and `WorldView.isBlockIn`, `EntityView.isIn`, `ItemStackRef.isIn`. A tag of the wrong kind is refused with `IllegalArgumentException`
+- `ContentRegistrar.addToTag(tag, entries...)` writes `replace: false` tag files with optional entries to the generated data pack; entries that are not registered when the registries freeze are reported with the new code `POLY-CONTENT-007` and left out
+- native-showcase-mod: `TagContent` (`#native_showcase:warded` now drives the warded block's protection, `#native_showcase:sparkly`, the warded block added to `#minecraft:mineable/pickaxe`) and 2 game tests
+
+### Mod creative tabs
+
+- `ContentRegistrar.creativeTab(path, CreativeTabDefinition)` declares a mod's own tab with an icon and entries (mod or game items), titled `itemGroup.<mod id>.<path>`. The game's tabs through the `CreativeTab` enum work as before
+- Mod tabs go on extra pages of the creative screen (ten per page; the game's right-hand tabs stay on every page) with page buttons above the tabs. New rules: `poly:creative_tab_pages` (the game's position check does not know pages; PolyLoader checks per page instead when mod tabs exist), client-only `poly:client_creative_tabs_clicked`/`_released`/`_hovered`/`_drawn` (call redirects of `CreativeModeTabs.tabs()`) and `poly:client_creative_page_buttons`
+- Entries or icons that are not registered items when the registries freeze are reported with the new code `POLY-CONTENT-008` and left out
+- New unit test `BuiltInRulesTest` (poly-game-v26_2) plans and applies every built-in rule to the real 26.2 classes for the client and the dedicated server and checks that every inserted call reaches a public static hook with the exact descriptor, and that hook classes resolve their private accessors. This covers client-only rules without opening a window
+- The look of the paged creative screen (button placement, tab drawing) has not been checked by a person yet; no window-opening task was run
+- native-showcase-mod: a "Native Showcase" tab
+
+### Item tooltips
+
+- `ClientEvents.ITEM_TOOLTIP` with `ItemTooltipListener` and `TooltipLines` (read, add, insert, remove plain-text lines; section-sign formatting codes work), fired on the client thread after the game's lines; not for tooltips the game hides. New client-only rule `poly:client_item_tooltip` (return hook of `ItemStack.getTooltipLines`), covered by `BuiltInRulesTest` and `ItemTooltipsTest`; the drawn tooltip was not looked at (no window-opening task was run)
+- native-showcase-mod: items in `#native_showcase:sparkly` show "Sparkly" under their name
+
 ## 0.1.0-alpha.2 — 2026-10-21 (첫 공개 알파)
 
 ### 설치 프로그램, 첫 Poly 모드 튜토리얼, 라이선스, 배포 자동화 (2026-10-21)

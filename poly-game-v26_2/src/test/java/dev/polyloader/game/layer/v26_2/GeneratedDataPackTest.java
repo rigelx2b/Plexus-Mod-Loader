@@ -6,8 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import com.google.gson.JsonObject;
 import dev.polyloader.api.content.entity.MobCategory;
 import dev.polyloader.api.resource.ResourceId;
+import dev.polyloader.api.tag.TagKey;
 import dev.polyloader.api.worldgen.BiomeDefinition;
 import dev.polyloader.api.worldgen.GenerationStepName;
+import dev.polyloader.game.version.layer.NativeDeclarations.TagEntriesDeclaration;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class GeneratedDataPackTest {
@@ -44,5 +48,29 @@ class GeneratedDataPackTest {
         assertEquals(8, json.getAsJsonObject("spawners").size(), "every spawn group is present");
         assertFalse(json.get("has_precipitation").getAsBoolean());
         assertEquals(0.5f, json.get("temperature").getAsFloat());
+    }
+
+    @Test
+    void tagEntriesFromCodeMergeIntoOneAddingFilePerTag() {
+        TagKey pickaxe = TagKey.block(ResourceId.minecraft("mineable/pickaxe"));
+        TagKey gems = TagKey.item(ResourceId.of("demo", "gems"));
+        Map<TagKey, List<ResourceId>> files = GeneratedDataPack.tagFiles(List.of(
+                new TagEntriesDeclaration("demo", pickaxe, List.of(ResourceId.of("demo", "ore"))),
+                new TagEntriesDeclaration("demo", gems, List.of(ResourceId.of("demo", "ruby"))),
+                new TagEntriesDeclaration(
+                        "other", pickaxe, List.of(ResourceId.of("other", "brick"), ResourceId.of("demo", "ore")))));
+
+        assertEquals(List.of(pickaxe, gems), List.copyOf(files.keySet()));
+        assertEquals(List.of(ResourceId.of("demo", "ore"), ResourceId.of("other", "brick")), files.get(pickaxe));
+
+        JsonObject json = GeneratedDataPack.tagJson(files.get(pickaxe));
+        assertFalse(json.get("replace").getAsBoolean(), "code adds to the tag, it does not replace it");
+        JsonObject first = json.getAsJsonArray("values").get(0).getAsJsonObject();
+        assertEquals("demo:ore", first.get("id").getAsString());
+        assertFalse(first.get("required").getAsBoolean(), "a missing entry must not break the whole tag");
+        assertEquals("block", pickaxe.registry().directory());
+        assertEquals(
+                "entity_type",
+                TagKey.entityType(ResourceId.minecraft("skeletons")).registry().directory());
     }
 }

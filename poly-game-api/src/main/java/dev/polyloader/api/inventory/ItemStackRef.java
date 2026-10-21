@@ -26,6 +26,14 @@ public interface ItemStackRef {
     }
 
     /**
+     * Whether the stack's item is in an item tag, for example {@code #minecraft:logs}; {@code false}
+     * for an empty stack.
+     *
+     * @throws IllegalArgumentException when {@code tag} is not an item tag
+     */
+    boolean isIn(dev.polyloader.api.tag.TagKey tag);
+
+    /**
      * Changes the count; 0 empties the stack.
      *
      * @throws IllegalArgumentException for a negative count or one above the stack size

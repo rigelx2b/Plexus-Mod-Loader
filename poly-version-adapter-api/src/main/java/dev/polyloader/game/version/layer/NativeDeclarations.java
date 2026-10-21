@@ -29,6 +29,12 @@ public interface NativeDeclarations {
     /** Declared status effects. */
     List<EffectDeclaration> effects();
 
+    /** Tag entries added from code, in declaration order. */
+    List<TagEntriesDeclaration> tagEntries();
+
+    /** Declared mod creative tabs, in declaration order (which sets their page and position). */
+    List<CreativeTabDeclaration> creativeTabs();
+
     /** Declared game rules. */
     List<dev.polyloader.api.content.rule.GameRuleKey<?>> gameRules();
 
@@ -390,6 +396,34 @@ public interface NativeDeclarations {
      * @param layer the layer
      */
     record HudLayerDeclaration(String ownerModId, ResourceId id, HudLayer layer) {}
+
+    /**
+     * A declared creative tab.
+     *
+     * @param ownerModId declaring mod
+     * @param id tab ID
+     * @param definition icon and entries, not yet checked against the item registry
+     * @param registered call after the game registered the tab
+     */
+    record CreativeTabDeclaration(
+            String ownerModId,
+            ResourceId id,
+            dev.polyloader.api.content.CreativeTabDefinition definition,
+            Runnable registered) {}
+
+    /**
+     * Entries a mod adds to a tag from code.
+     *
+     * @param ownerModId declaring mod
+     * @param tag the tag
+     * @param entries IDs in the tag's registry, not yet checked against it
+     */
+    record TagEntriesDeclaration(String ownerModId, dev.polyloader.api.tag.TagKey tag, List<ResourceId> entries) {
+
+        public TagEntriesDeclaration {
+            entries = List.copyOf(entries);
+        }
+    }
 
     /** The game's state of one key binding. */
     interface KeyState {

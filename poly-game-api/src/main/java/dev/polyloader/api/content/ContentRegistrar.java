@@ -13,8 +13,10 @@ import dev.polyloader.api.content.item.ItemDefinition;
 import dev.polyloader.api.content.item.ItemHandle;
 import dev.polyloader.api.content.rule.GameRuleCategory;
 import dev.polyloader.api.content.rule.GameRuleKey;
+import dev.polyloader.api.resource.ResourceId;
 import dev.polyloader.api.stability.ApiStability;
 import dev.polyloader.api.stability.StabilityLevel;
+import dev.polyloader.api.tag.TagKey;
 
 /**
  * Declares a mod's blocks and items. IDs are {@code <mod id>:<path>}.
@@ -91,4 +93,27 @@ public interface ContentRegistrar {
 
     /** Declares an advancement criterion trigger {@code <mod id>:<path>}. */
     AdvancementTrigger advancementTrigger(String path);
+
+    /**
+     * Adds entries to a tag of any namespace, as a tag file with {@code "replace": false} in the mod
+     * jar would; PolyLoader writes them to its generated data pack. Several calls and several mods add
+     * up. Entries are checked when the registries freeze: an entry that is not registered then is
+     * reported ({@code POLY-CONTENT-007}) and left out, the rest of the tag still loads.
+     *
+     * @param entries block, item, or entity type IDs matching the tag's registry
+     * @throws IllegalArgumentException for no entries
+     * @throws IllegalStateException after registration closed ({@code POLY-CONTENT-002})
+     */
+    void addToTag(TagKey tag, ResourceId... entries);
+
+    /**
+     * Declares a creative inventory tab {@code <mod id>:<path>}, titled by the translation of {@code
+     * itemGroup.<mod id>.<path>}. Entries and icon are checked when the registries freeze: one that is
+     * not a registered item then is reported ({@code POLY-CONTENT-008}) and left out (a missing icon
+     * falls back to the first valid entry).
+     *
+     * @throws IllegalArgumentException for an invalid or used path ({@code POLY-CONTENT-001})
+     * @throws IllegalStateException after registration closed ({@code POLY-CONTENT-002})
+     */
+    ContentHandle creativeTab(String path, CreativeTabDefinition definition);
 }

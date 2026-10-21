@@ -13,6 +13,7 @@ import dev.polyloader.api.command.LiteralCommand;
 import dev.polyloader.api.content.AdvancementTrigger;
 import dev.polyloader.api.content.ContentHandle;
 import dev.polyloader.api.content.ContentRegistrar;
+import dev.polyloader.api.content.CreativeTabDefinition;
 import dev.polyloader.api.content.EntityDataKey;
 import dev.polyloader.api.content.EntityDataOptions;
 import dev.polyloader.api.content.SoundHandle;
@@ -45,6 +46,7 @@ import dev.polyloader.api.resource.ResourceId;
 import dev.polyloader.api.resource.ResourceRegistrar;
 import dev.polyloader.api.resource.ResourceReloadListener;
 import dev.polyloader.api.runtime.GameSide;
+import dev.polyloader.api.tag.TagKey;
 import dev.polyloader.api.worldgen.BiomeDefinition;
 import dev.polyloader.api.worldgen.BiomeSelector;
 import dev.polyloader.api.worldgen.CodeFeature;
@@ -58,9 +60,11 @@ import dev.polyloader.game.version.layer.ChannelEndpoint;
 import dev.polyloader.game.version.layer.ConfigurationEndpoint;
 import dev.polyloader.game.version.layer.NativeDeclarations;
 import dev.polyloader.game.version.layer.NativeDeclarations.CodeFeatureDeclaration;
+import dev.polyloader.game.version.layer.NativeDeclarations.CreativeTabDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.DensityFunctionDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.ShaderPipelineDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.StructureDeclaration;
+import dev.polyloader.game.version.layer.NativeDeclarations.TagEntriesDeclaration;
 import dev.polyloader.game.version.layer.NativeDeclarations.WorldPainterDeclaration;
 import dev.polyloader.game.version.layer.PayloadTransport;
 import java.util.ArrayList;
@@ -124,6 +128,9 @@ public final class NativeRegistrations implements NativeDeclarations {
     private final List<GameTestDeclaration> gameTests = new ArrayList<>();
     private final List<KeyBindingDeclaration> keyBindings = new ArrayList<>();
     private final List<HudLayerDeclaration> hudLayers = new ArrayList<>();
+    private final List<TagEntriesDeclaration> tagEntries = new ArrayList<>();
+    private final List<CreativeTabDeclaration> creativeTabs = new ArrayList<>();
+    private final Set<ResourceId> creativeTabIds = new HashSet<>();
     private final Set<ResourceId> contentIds = new HashSet<>();
     private final Set<ResourceId> channelIds = new HashSet<>();
     private final Set<ResourceId> effectIds = new HashSet<>();
@@ -162,6 +169,16 @@ public final class NativeRegistrations implements NativeDeclarations {
     @Override
     public List<EffectDeclaration> effects() {
         return List.copyOf(effects);
+    }
+
+    @Override
+    public List<TagEntriesDeclaration> tagEntries() {
+        return List.copyOf(tagEntries);
+    }
+
+    @Override
+    public List<CreativeTabDeclaration> creativeTabs() {
+        return List.copyOf(creativeTabs);
     }
 
     @Override
@@ -314,7 +331,8 @@ public final class NativeRegistrations implements NativeDeclarations {
                 + permissionIds.size() + " permission(s), " + codeFeatures.size() + " code feature(s), "
                 + densityFunctions.size() + " density function(s), " + structures.size() + " structure(s), "
                 + worldPainters.size() + " world painter(s), " + shaderPipelines.size() + " shader pipeline(s), "
-                + configurationExchanges.size() + " configuration exchange(s)";
+                + configurationExchanges.size() + " configuration exchange(s), " + creativeTabs.size()
+                + " creative tab(s), " + tagEntries.size() + " tag addition(s)";
     }
 
     private void checkOpen(String code, String what) {
@@ -466,6 +484,29 @@ public final class NativeRegistrations implements NativeDeclarations {
             requireNew(particleIds, id, "POLY-CONTENT-001", "particle type");
             ContentHandleImpl handle = new ContentHandleImpl(id);
             particles.add(new ParticleDeclaration(modId, id, definition, handle::markRegistered));
+            return handle;
+        }
+
+        @Override
+        public void addToTag(TagKey tag, ResourceId... entries) {
+            Objects.requireNonNull(tag, "tag");
+            Objects.requireNonNull(entries, "entries");
+            checkOpen("POLY-CONTENT-002", "Entries of tag " + tag);
+            if (entries.length == 0) {
+                throw new IllegalArgumentException("POLY-CONTENT-001 addToTag(" + tag + ") needs at least one entry");
+            }
+            List<ResourceId> list = List.of(entries); // rejects null entries
+            tagEntries.add(new TagEntriesDeclaration(modId, tag, list));
+        }
+
+        @Override
+        public ContentHandle creativeTab(String path, CreativeTabDefinition definition) {
+            Objects.requireNonNull(definition, "definition");
+            checkOpen("POLY-CONTENT-002", "Creative tab " + modId + ":" + path);
+            ResourceId id = idFor(modId, path, "POLY-CONTENT-001");
+            requireNew(creativeTabIds, id, "POLY-CONTENT-001", "creative tab");
+            ContentHandleImpl handle = new ContentHandleImpl(id);
+            creativeTabs.add(new CreativeTabDeclaration(modId, id, definition, handle::markRegistered));
             return handle;
         }
 
