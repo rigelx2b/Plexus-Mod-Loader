@@ -1,5 +1,6 @@
 package dev.polyloader.game.layer.v26_2;
 
+import com.google.common.collect.MapMaker;
 import com.mojang.serialization.Lifecycle;
 import dev.polyloader.api.entity.DamageInfo;
 import dev.polyloader.api.entity.LivingEntityView;
@@ -27,7 +28,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -290,6 +290,11 @@ public final class GameHooks {
         }
     }
 
+    /** Head of {@code ServerPlayer.die(DamageSource)}, which does not call {@code LivingEntity.die}. */
+    public static void onPlayerDie(ServerPlayer player, DamageSource source) {
+        onDie(player, source);
+    }
+
     /** Head of {@code LivingEntity.die(DamageSource)}: fires DIED once per entity. */
     public static void onDie(LivingEntity entity, DamageSource source) {
         if (entity.level().isClientSide() || entity.isRemoved()) {
@@ -318,8 +323,12 @@ public final class GameHooks {
                 type, amount, Optional.ofNullable(source.getEntity()).map(Views::entity));
     }
 
-    /** Living entities that already fired DIED; weak so dead entities are collected. */
-    private static final Set<LivingEntity> DIED = Collections.newSetFromMap(new WeakHashMap<>());
+    /**
+     * Living entities that already fired DIED; weak so dead entities are collected, and by identity
+     * because a respawned player object takes over the dead one's entity ID (Entity.equals).
+     */
+    private static final Set<LivingEntity> DIED =
+            Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
 
     /** Before the return of {@code ReloadableServerResources.listeners()}: adds the mod data listener. */
     public static List<PreparableReloadListener> onServerReloadListeners(
@@ -382,12 +391,19 @@ public final class GameHooks {
         return refusal[0] == null ? null : Component.literal(refusal[0]);
     }
 
-    /** Before the return of {@code ServerPlayer.restoreFrom}: the respawned player keeps its data. */
+    /**
+     * Before the return of {@code ServerPlayer.restoreFrom}: the respawned player keeps its data, then
+     * {@code PlayerEvents.COPY} fires.
+     */
     public static void onPlayerRestored(ServerPlayer player, ServerPlayer oldPlayer, boolean restoreAll) {
         EntityData.copy(oldPlayer, player);
+        LifecycleHooks.onPlayerCopied(player, oldPlayer, restoreAll);
     }
 
-    /** Head of {@code MinecraftServer.createLevels()}: attaches mod features to biomes. */
+    /**
+     * Head of {@code MinecraftServer.createLevels()}: attaches mod features to biomes, then fires
+     * {@code ServerEvents.STARTING}.
+     */
     public static void onCreateLevels(MinecraftServer server) {
         WorldBackups.beforeLoading(server);
         LayerState.context().ifPresent(context -> {
@@ -395,6 +411,7 @@ public final class GameHooks {
                     server.registryAccess(), context.declarations().features());
             WorldgenModifier.applySpawns(server.registryAccess(), EntityInstaller.naturalSpawns());
         });
+        LifecycleHooks.onServerStarting(server);
     }
 
     /**

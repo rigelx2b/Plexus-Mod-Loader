@@ -4,9 +4,23 @@ import dev.polyloader.api.event.EventKey;
 import dev.polyloader.api.stability.ApiStability;
 import dev.polyloader.api.stability.StabilityLevel;
 
-/** Player connection events, fired on the server thread of every server kind. */
+/** Player connection and respawn events, fired on the server thread of every server kind. */
 @ApiStability(StabilityLevel.PREVIEW)
 public final class PlayerEvents {
+
+    /**
+     * The game is building the new player object for a respawn (after death or when leaving the End)
+     * and copying data from the old one. Fabric API: {@code ServerPlayerEvents.COPY_FROM}; NeoForge:
+     * {@code PlayerEvent.Clone}.
+     */
+    public static final EventKey<PlayerCopyListener> COPY = EventKey.of("poly:player/copy", PlayerCopyListener.class);
+
+    /**
+     * A player respawned and the new player object is in its world. Fabric API: {@code
+     * ServerPlayerEvents.AFTER_RESPAWN}; NeoForge: {@code PlayerEvent.PlayerRespawnEvent}.
+     */
+    public static final EventKey<PlayerRespawnedListener> RESPAWNED =
+            EventKey.of("poly:player/respawned", PlayerRespawnedListener.class);
 
     /** A player finished joining the server and is in the world. */
     public static final EventKey<PlayerJoinedListener> JOINED =

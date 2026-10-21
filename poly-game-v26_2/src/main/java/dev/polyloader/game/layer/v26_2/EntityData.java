@@ -1,17 +1,16 @@
 package dev.polyloader.game.layer.v26_2;
 
+import com.google.common.collect.MapMaker;
 import dev.polyloader.api.content.EntityDataKey;
 import dev.polyloader.api.data.DataTree;
 import dev.polyloader.api.resource.ResourceId;
 import dev.polyloader.api.world.StoredData;
 import dev.polyloader.game.layer.v26_2.content.Nbt;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.WeakHashMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
@@ -30,7 +29,10 @@ final class EntityData {
     /** Reserved key that holds a data version inside each saved tree. */
     private static final String VERSION_KEY = "poly_version";
 
-    private static final Map<Entity, Map<ResourceId, DataTree>> DATA = Collections.synchronizedMap(new WeakHashMap<>());
+    // Weak identity keys: Entity.equals compares entity IDs, and a respawn gives the new player object
+    // the old one's ID after its data was copied, so an equality-keyed map would mix the two up.
+    private static final Map<Entity, Map<ResourceId, DataTree>> DATA =
+            new MapMaker().weakKeys().makeMap();
 
     private EntityData() {}
 

@@ -33,6 +33,7 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
     private static final String GAME_HOOKS = "dev/polyloader/game/layer/v26_2/GameHooks";
     private static final String CLIENT_HOOKS = "dev/polyloader/game/layer/v26_2/client/ClientHooks";
     private static final String INTERACTION_HOOKS = "dev/polyloader/game/layer/v26_2/InteractionHooks";
+    private static final String LIFECYCLE_HOOKS = "dev/polyloader/game/layer/v26_2/LifecycleHooks";
     private static final Set<GameSide> ALL_SIDES = EnumSet.allOf(GameSide.class);
     private static final Set<GameSide> CLIENT_ONLY = EnumSet.of(GameSide.CLIENT);
 
@@ -283,6 +284,15 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "die",
                         "(Lnet/minecraft/world/damagesource/DamageSource;)V",
                         new InvokeHookAtHead(GAME_HOOKS, "onDie", HeadHookResult.CONTINUE)),
+                // ServerPlayer.die overrides LivingEntity.die without calling it (javap), so server
+                // players need their own death hook.
+                rule(
+                        "poly:player_death",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayer",
+                        "die",
+                        "(Lnet/minecraft/world/damagesource/DamageSource;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onPlayerDie", HeadHookResult.CONTINUE)),
                 rule(
                         "poly:client_entity_renderers",
                         CLIENT_ONLY,
@@ -353,6 +363,69 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "createLevels",
                         "()V",
                         new InvokeHookAtHead(GAME_HOOKS, "onCreateLevels", HeadHookResult.CONTINUE)),
+                // createLevels has one return and no parameters (javap).
+                rule(
+                        "poly:world_loaded",
+                        ALL_SIDES,
+                        "net/minecraft/server/MinecraftServer",
+                        "createLevels",
+                        "()V",
+                        new InvokeHookBeforeReturn(LIFECYCLE_HOOKS, "onLevelsCreated"),
+                        "poly:worldgen_features"),
+                rule(
+                        "poly:world_saving",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerLevel",
+                        "save",
+                        "(Lnet/minecraft/util/ProgressListener;ZZ)V",
+                        new InvokeHookAtHead(LIFECYCLE_HOOKS, "onLevelSave", HeadHookResult.CONTINUE)),
+                // stopServer saves every world, then closes each with ServerLevel.close() in a loop, and
+                // returns once at the end (javap). poly:server_stopping_event is its head hook.
+                rule(
+                        "poly:world_unloaded",
+                        ALL_SIDES,
+                        "net/minecraft/server/MinecraftServer",
+                        "stopServer",
+                        "()V",
+                        new RedirectCall(
+                                new MethodTarget("net/minecraft/server/level/ServerLevel", "close", "()V"),
+                                RedirectCall.ALL,
+                                LIFECYCLE_HOOKS,
+                                "onCloseLevel"),
+                        "poly:server_stopping_event"),
+                rule(
+                        "poly:server_stopped",
+                        ALL_SIDES,
+                        "net/minecraft/server/MinecraftServer",
+                        "stopServer",
+                        "()V",
+                        new InvokeHookBeforeReturn(LIFECYCLE_HOOKS, "onServerStopped"),
+                        "poly:world_unloaded"),
+                // respawn returns once and never writes its parameter slots (javap).
+                rule(
+                        "poly:player_respawned",
+                        ALL_SIDES,
+                        "net/minecraft/server/players/PlayerList",
+                        "respawn",
+                        "(Lnet/minecraft/server/level/ServerPlayer;ZLnet/minecraft/world/entity/Entity$RemovalReason;)"
+                                + "Lnet/minecraft/server/level/ServerPlayer;",
+                        new InvokeHookBeforeReturn(LIFECYCLE_HOOKS, "onPlayerRespawned")),
+                // EntityCallbacks is package-private, so its first call (ServerChunkCache.addEntity) is
+                // redirected instead of hooking the method itself.
+                rule(
+                        "poly:entity_joined_world",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerLevel$EntityCallbacks",
+                        "onTrackingStart",
+                        "(Lnet/minecraft/world/entity/Entity;)V",
+                        new RedirectCall(
+                                new MethodTarget(
+                                        "net/minecraft/server/level/ServerChunkCache",
+                                        "addEntity",
+                                        "(Lnet/minecraft/world/entity/Entity;)V"),
+                                0,
+                                LIFECYCLE_HOOKS,
+                                "onEntityTracked")),
                 rule(
                         "poly:mod_dimension_stability",
                         ALL_SIDES,

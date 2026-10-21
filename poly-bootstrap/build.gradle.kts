@@ -67,9 +67,9 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serve
         "[PolyLoader] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s)",
         "[PolyLoader] System poly:game_brand: com.example.poly.brand.ExampleBrandProvider from custom_system_mod",
         "[PolyLoader] Startup report:",
-        "[PolyLoader] Transformation plan: 32 rule(s) accepted, 0 rejected (2 from mods)",
+        "[PolyLoader] Transformation plan: 46 rule(s) accepted, 0 rejected (2 from mods)",
         "[PolyLoader] Access widenings: 1 accepted, 0 rejected",
-        "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 58 game test(s)",
+        "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 60 game test(s)",
         "[PolyLoader] Game layer $gameLayer started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[PolyLoader] Phase GAME_LAUNCH: net.minecraft.server.Main",
@@ -85,7 +85,7 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("world
         "[PolyLoader] Loaded mod minimal_native_mod 0.1.0",
         "[PolyLoader] Phase GAME_LAUNCH: net.minecraft.gametest.Main",
         "[PolyLoader] Access widenings: 1 accepted, 0 rejected",
-        "[PolyLoader] Transformed net/minecraft/server/MinecraftServer with [poly:server_brand, poly:server_tick_events, transform_demo_mod:tick_start_nanos, poly:server_stopping_event, poly:worldgen_features, access widening by transform_demo_mod]",
+        "[PolyLoader] Transformed net/minecraft/server/MinecraftServer with [poly:server_brand, poly:server_tick_events, transform_demo_mod:tick_start_nanos, poly:server_stopping_event, poly:world_unloaded, poly:server_stopped, poly:worldgen_features, poly:world_loaded, access widening by transform_demo_mod]",
         "[PolyLoader] System poly:game_brand: com.example.poly.brand.ExampleBrandProvider from custom_system_mod",
         "[PolyLoader] Transformed net/minecraft/world/level/storage/LevelStorageSource with [transform_demo_mod:storage_format_name]",
         "[transform_demo_mod] tickServer start time comes from the mod hook; MinecraftServer.tickCount is public: true",
@@ -344,13 +344,18 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
     gameArgumentOverrides.set(listOf("--universe", "universe", "--tests", "native_showcase:*"))
     expectedOutput.set(
         listOf(
-            "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 58 game test(s)",
+            "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 60 game test(s)",
             "[PolyLoader] Registered 7 block(s) and 10 item(s) from mods",
             "[PolyLoader] Transformed net/minecraft/commands/Commands with [poly:commands]",
             "[PolyLoader] Added 1 feature(s) to",
             "[PolyLoader] Added 1 natural spawn(s) to",
             "[native_showcase] Loaded 2 showcase message(s)",
-            "All 58 required tests passed",
+            "All 60 required tests passed",
+            "[native_showcase] Server starting (dedicated=false)",
+            "[native_showcase] Overworld loaded",
+            "[native_showcase] Overworld saving",
+            "[native_showcase] Overworld unloaded",
+            "[native_showcase] Server stopped after",
         ),
     )
 }

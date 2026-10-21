@@ -4,9 +4,17 @@ import dev.polyloader.api.event.EventKey;
 import dev.polyloader.api.stability.ApiStability;
 import dev.polyloader.api.stability.StabilityLevel;
 
-/** Living entity events, fired on the server thread. */
+/** Entity events, fired on the server thread. */
 @ApiStability(StabilityLevel.PREVIEW)
 public final class EntityEvents {
+
+    /**
+     * An entity of any kind joins a server world: spawned, loaded with its chunk, or arriving from
+     * another dimension. Fabric API: {@code ServerEntityEvents.ENTITY_LOAD}; NeoForge: {@code
+     * EntityJoinLevelEvent} (not cancellable here).
+     */
+    public static final EventKey<EntityJoinedWorldListener> JOINED_WORLD =
+            EventKey.of("poly:entity/joined_world", EntityJoinedWorldListener.class);
 
     /** A living entity is about to take damage; any listener returning {@code false} cancels it. */
     public static final EventKey<AllowDamageListener> ALLOW_DAMAGE =

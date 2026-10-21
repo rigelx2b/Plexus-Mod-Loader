@@ -1,5 +1,6 @@
 package dev.polyloader.game.layer.v26_2.gametest;
 
+import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.polyloader.api.devtools.gametest.GameTestContext;
 import dev.polyloader.api.entity.EntityView;
@@ -12,10 +13,24 @@ import dev.polyloader.api.world.WorldView;
 import dev.polyloader.game.layer.v26_2.Views;
 import dev.polyloader.game.layer.v26_2.content.BlockStates;
 import dev.polyloader.game.layer.v26_2.content.Interactions;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestInfo;
+import net.minecraft.gametest.framework.GameTestListener;
+import net.minecraft.gametest.framework.GameTestRunner;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
@@ -28,8 +43,20 @@ import org.slf4j.LoggerFactory;
 final class GameTestContextView implements GameTestContext {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("PolyLoader");
+    private static final Field TEST_INFO;
+
+    static {
+        try {
+            TEST_INFO = GameTestHelper.class.getDeclaredField("testInfo");
+            TEST_INFO.setAccessible(true);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
 
     private final GameTestHelper helper;
+    /** Players this test connected; removed from the server when the test ends. */
+    private final List<UUID> connectedPlayers = new ArrayList<>();
 
     GameTestContextView(GameTestHelper helper) {
         this.helper = helper;
@@ -68,6 +95,110 @@ final class GameTestContextView implements GameTestContext {
     @Override
     public PlayerView createMockServerPlayer() {
         return Views.player(helper.makeMockServerPlayer(GameType.SURVIVAL));
+    }
+
+    @Override
+    public PlayerView createConnectedMockPlayer() {
+        MinecraftServer server = helper.getLevel().getServer();
+        // As GameTestHelper.makeMockServerPlayerInLevel, but a plain survival player: that helper's
+        // player always reports creative mode.
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "poly-test-player"), false);
+        ServerPlayer player =
+                new ServerPlayer(server, helper.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        if (connectedPlayers.isEmpty()) {
+            removeConnectedPlayersWhenDone();
+        }
+        connectedPlayers.add(player.getUUID());
+        server.getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setGameMode(GameType.SURVIVAL);
+        reportLoaded(player);
+        return Views.player(player);
+    }
+
+    @Override
+    public PlayerView respawn(PlayerView player, boolean returnedFromEnd) {
+        ServerPlayer connected = connectedPlayer(player);
+        if (returnedFromEnd) {
+            // What the game sets when the End credits start.
+            connected.wonGame = true;
+        } else if (connected.getHealth() > 0) {
+            throw new IllegalStateException("Only a dead player respawns after death: " + player.name());
+        }
+        // The packet a client sends from the death or credits screen; the game then respawns the player,
+        // and restarts the client-load wait as for a real client.
+        connected.connection.handleClientCommand(
+                new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+        ServerPlayer respawned = connected.connection.getPlayer();
+        reportLoaded(respawned);
+        return Views.player(respawned);
+    }
+
+    @Override
+    public void disconnect(PlayerView player) {
+        ServerPlayer connected = connectedPlayer(player);
+        PlayerList players = helper.getLevel().getServer().getPlayerList();
+        ServerPlayer current = players.getPlayer(connected.getUUID());
+        if (current != null) {
+            players.remove(current);
+        }
+    }
+
+    /**
+     * Sends what a client sends once it shows the world: until then the game keeps a joined or
+     * respawned player invulnerable.
+     */
+    private static void reportLoaded(ServerPlayer player) {
+        player.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+    }
+
+    private ServerPlayer connectedPlayer(PlayerView player) {
+        ServerPlayer serverPlayer = serverPlayer(player);
+        if (!connectedPlayers.contains(serverPlayer.getUUID()) || serverPlayer.connection == null) {
+            throw new IllegalArgumentException(
+                    "Not a player from this test's createConnectedMockPlayer(): " + player.name());
+        }
+        return serverPlayer;
+    }
+
+    /** Removes this test's connected players from the server when the test passes or fails. */
+    private void removeConnectedPlayersWhenDone() {
+        GameTestInfo info;
+        try {
+            info = (GameTestInfo) TEST_INFO.get(helper);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("Cannot read GameTestHelper.testInfo", e);
+        }
+        info.addListener(new GameTestListener() {
+            @Override
+            public void testStructureLoaded(GameTestInfo test) {}
+
+            @Override
+            public void testPassed(GameTestInfo test, GameTestRunner runner) {
+                removeConnectedPlayers();
+            }
+
+            @Override
+            public void testFailed(GameTestInfo test, GameTestRunner runner) {
+                removeConnectedPlayers();
+            }
+
+            @Override
+            public void testAddedForRerun(GameTestInfo original, GameTestInfo rerun, GameTestRunner runner) {}
+        });
+    }
+
+    private void removeConnectedPlayers() {
+        PlayerList players = helper.getLevel().getServer().getPlayerList();
+        for (UUID id : connectedPlayers) {
+            ServerPlayer player = players.getPlayer(id);
+            if (player != null) {
+                players.remove(player);
+            }
+        }
+        connectedPlayers.clear();
     }
 
     @Override

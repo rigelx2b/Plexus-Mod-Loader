@@ -5,7 +5,7 @@ Minecraft 26.2의 게임 계층입니다([ADR-0010](../docs/adr/0010-native-api-
 
 ## 무엇을 소유하는가
 - `GameLayer26_2`(진입점), `LayerState`
-- `GameHooks`(공통 훅), `InteractionHooks`(상호작용 이벤트와 취소 가능한 블록 이벤트), `client.ClientHooks`(클라이언트 전용 훅)
+- `GameHooks`(공통 훅), `InteractionHooks`(상호작용 이벤트와 취소 가능한 블록 이벤트), `LifecycleHooks`(서버·월드·리스폰·엔티티 생명주기 이벤트), `client.ClientHooks`(클라이언트 전용 훅)
 - `content`(`PolyBlock`, `PolyItem`, `ContentInstaller`), `commands`, `Networking`, `ModPacks`, `GeneratedDataPack`, `gametest`
 - `Views`: 게임 객체를 API 뷰로 바꿉니다.
 

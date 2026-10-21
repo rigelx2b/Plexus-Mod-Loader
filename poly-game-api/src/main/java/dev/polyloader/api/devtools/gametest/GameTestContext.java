@@ -43,6 +43,40 @@ public interface GameTestContext {
      */
     PlayerView createMockServerPlayer();
 
+    /**
+     * Creates a survival-mode player that joins the server like a client over an in-memory connection
+     * ({@code PlayerEvents.JOINED} fires) and reports that it finished loading, so it can take damage.
+     * It stands where the game puts new players. Interactions work as for {@link
+     * #createMockServerPlayer()}.
+     *
+     * <p>While connected it affects the whole test world like a real player: mobs far from every player
+     * despawn and mobs spawn near it, which disturbs other tests running at the same time. Call {@link
+     * #disconnect} before the test function returns; players still connected when the test ends are
+     * disconnected then.
+     */
+    PlayerView createConnectedMockPlayer();
+
+    /**
+     * Respawns a player from {@link #createConnectedMockPlayer()} as its client asks from the death
+     * screen (or after the End credits): the game builds a new player object, {@code
+     * PlayerEvents.COPY} and {@code RESPAWNED} fire, and the new player reports that it loaded.
+     *
+     * @param returnedFromEnd {@code true} to respawn as when leaving the End (everything is kept);
+     *     {@code false} to respawn after death
+     * @return the new player
+     * @throws IllegalArgumentException when {@code player} is not a connected mock player of this test
+     * @throws IllegalStateException when respawning after death and the player is alive
+     */
+    PlayerView respawn(PlayerView player, boolean returnedFromEnd);
+
+    /**
+     * Disconnects a player from {@link #createConnectedMockPlayer()} ({@code PlayerEvents.LEAVING}
+     * fires); does nothing for a player that already left.
+     *
+     * @throws IllegalArgumentException when {@code player} is not a connected mock player of this test
+     */
+    void disconnect(PlayerView player);
+
     /** Makes {@code player} use (right-click) the block at a test-relative position with an empty hand. */
     void useBlock(BlockPos relative, PlayerView player);
 

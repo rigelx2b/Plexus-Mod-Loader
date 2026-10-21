@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### Event priorities and decision results
+### Event priorities, decision results and interaction events
 
 - `EventPriority` (`HIGHEST`, `HIGH`, `NORMAL`, `LOW`, `LOWEST`) and `EventRegistry.register(key, priority, listener)`. Listeners run by priority, then in registration order; the existing `register(key, listener)` uses `NORMAL`, so existing mods keep their behaviour
 - `EventResult` (`PASS`, `ALLOW`, `DENY`): the standard result of decision events. The first listener that does not return `PASS` decides and later listeners are skipped. A decision listener returning `null` is disabled with the new code `POLY-EVENT-003`
@@ -12,6 +12,18 @@
 - `GameTestContext.interactBlock`, `interactItem`, `interactEntity`, `attackEntity`, `breakBlock`: a mock server player acts like a client's input, events included
 - native-showcase-mod: `warded_block` and 6 game tests proving that each event cancels its action and that the uncancelled action still works
 - Roadmap of the remaining Fabric API / NeoForge gaps: [`docs/API_PARITY_ROADMAP.md`](docs/API_PARITY_ROADMAP.md)
+
+### Server, world, respawn and entity lifecycle events
+
+- `ServerEvents.STARTING` (before worlds are created) and `STOPPED` (after worlds are saved and closed)
+- `WorldEvents.LOADED`, `SAVING`, `UNLOADED` with the shared `WorldListener`
+- `PlayerEvents.COPY` (old and new player object during a respawn, after entity data was copied) and `PlayerEvents.RESPAWNED`
+- `EntityEvents.JOINED_WORLD` for every entity kind (spawned, loaded with its chunk, or arriving from another dimension)
+- New transformation rules: `poly:world_loaded`, `poly:world_saving`, `poly:world_unloaded` (call redirect of `ServerLevel.close()` in `stopServer`), `poly:server_stopped`, `poly:player_respawned`, `poly:entity_joined_world` (call redirect, because `ServerLevel.EntityCallbacks` is package-private), `poly:player_death`; hooks in the new `LifecycleHooks`
+- `GameTestContext.createConnectedMockPlayer`, `respawn`, `disconnect`: a player that joins over an in-memory connection and respawns through the client's respawn request
+- Fixed: `EntityDataKey` data of a respawned player was lost, because entity data was kept in a map that compares entities by entity ID and the game hands the old ID to the new player object; it is now keyed by identity
+- Fixed: `EntityEvents.DIED` never fired for server players (`ServerPlayer.die` does not call `LivingEntity.die`), and could not fire again for a respawned player for the same ID reason
+- native-showcase-mod: `LifecycleContent` (respawn counter in entity data, lifecycle log lines checked by `nativeApiGameTests`) and 2 game tests
 
 ## 0.1.0-alpha.2 — 2026-10-21 (첫 공개 알파)
 
