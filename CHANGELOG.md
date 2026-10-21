@@ -9,6 +9,7 @@
 - Fixed: an adapter covering several versions (`GameVersionAdapter.gameVersions()`, ADR-0011) had all its built-in rules rejected on any version but the one they name (`POLY-TRANSFORM-006`). The runtime now plans the selected adapter's own rules for the running version (`AdapterTransformRules`); mod rules still need the exact version
 - The test mods and `transform-demo-mod` are built for the version a build runs, so `serverBootSmokeTest`, `worldCreateSaveTest`, `nativeApiGameTests` and `compatibilityMatrix` verify every supported version with the same expected lines. `compatibilityCorpus` still needs `compat/mod-corpus-<version>.json`, which exists for 26.2 only
 - Verified for each of 26.1, 26.1.1 and 26.1.2 with `-PpolyMinecraft=<version>`: `serverBootSmokeTest`, `worldCreateSaveTest`, `nativeApiGameTests` (52 game tests), `compatibilityMatrix` (11 scenarios). Client-only rules were checked without a window (transformation plan, preconditions, bytecode verification and hook signatures against the client jar); `clientWorldReloadTest` was not run
+- Minecraft 26.3 is not supported yet. Its modules compile and pass `serverBootSmokeTest` and `compatibilityMatrix` (branch `wip-minecraft-26_3`), but `native-showcase-mod` ships 26.2-format worldgen JSON (`noise_settings`, `configured_feature`, block states) that 26.3 cannot read, so `worldCreateSaveTest` and `nativeApiGameTests` fail. Native mods that ship vanilla-format data are tied to its format version even with `"26.*"`
 
 ### Website: English first, download page, 404 page (2026-10-21)
 
