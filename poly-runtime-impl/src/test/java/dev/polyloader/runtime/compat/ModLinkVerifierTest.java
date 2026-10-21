@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.polyloader.api.runtime.GameSide;
 import dev.polyloader.compat.bridge.BridgeAssessment;
+import dev.polyloader.compat.bridge.BridgedAccessWidening;
+import dev.polyloader.compat.bridge.BridgedAccessWidening.Access;
+import dev.polyloader.compat.bridge.BridgedAccessWidening.Kind;
 import dev.polyloader.compat.bridge.BridgedEntrypoint;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.ModLoaderBridge;
@@ -26,6 +29,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -219,5 +223,63 @@ class ModLinkVerifierTest {
         Path mod = mod("future_java", code -> code.ldc(ClassDesc.of("java.lang.FutureFeature")));
 
         assertEquals(List.of("POLY-COMPAT-118"), blockingCodes(verify(mod, GameSide.CLIENT, List.of(), List.of())));
+    }
+
+    private static BridgedAccessWidening widening(String owner, Kind kind, String name, String descriptor, int line) {
+        return new BridgedAccessWidening(
+                "mod.accesswidener:" + line, owner, kind, name, descriptor, Set.of(Access.ACCESSIBLE));
+    }
+
+    private List<CompatibilityFinding> verifyWidenings(GameSide side, List<BridgedAccessWidening> widenings)
+            throws IOException {
+        Path mod = mod("widening_user", code -> {});
+        try (ModLinkVerifier verifier =
+                new ModLinkVerifier(List.of(gameJar), getClass().getClassLoader(), side)) {
+            return verifier.verify(mod, List.of(), FABRIC_LIKE, List.of(), widenings);
+        }
+    }
+
+    @Test
+    void accessWideningsOfMembersTheGameDeclaresPass() throws IOException {
+        assertEquals(
+                List.of(),
+                verifyWidenings(
+                        GameSide.CLIENT,
+                        List.of(
+                                widening("net/minecraft/world/Base", Kind.CLASS, "", "", 2),
+                                widening("net/minecraft/world/Base", Kind.FIELD, "count", "I", 3),
+                                widening("net/minecraft/world/Base", Kind.METHOD, "tick", "()V", 4))));
+    }
+
+    /** The planner widens only members a class declares itself, so an inherited one does not count. */
+    @Test
+    void accessWideningTargetsThisGameLacksBlockWithTheirLines() throws IOException {
+        List<CompatibilityFinding> findings = verifyWidenings(
+                GameSide.CLIENT,
+                List.of(
+                        widening("net/minecraft/world/Gone", Kind.CLASS, "", "", 2),
+                        widening("net/minecraft/world/Base", Kind.FIELD, "count", "J", 3),
+                        widening("net/minecraft/world/Child", Kind.METHOD, "tick", "()V", 4),
+                        widening("java/lang/String", Kind.FIELD, "value", "[B", 5)));
+
+        assertEquals(List.of("POLY-COMPAT-128", "POLY-COMPAT-128"), blockingCodes(findings));
+        String all = findings.toString();
+        assertTrue(all.contains("class net/minecraft/world/Gone (mod.accesswidener:2)"), all);
+        assertTrue(all.contains("field net/minecraft/world/Base.count:J (mod.accesswidener:3)"), all);
+        assertTrue(all.contains("method net/minecraft/world/Child.tick()V (mod.accesswidener:4)"), all);
+        assertTrue(all.contains("outside the game jar"), all);
+        assertTrue(all.contains("field java/lang/String.value:[B (mod.accesswidener:5)"), all);
+    }
+
+    @Test
+    void accessWideningsOfClientClassesOnlyNoteOnAServer() throws IOException {
+        List<BridgedAccessWidening> widenings =
+                List.of(widening("net/minecraft/client/Minecraft", Kind.FIELD, "instance", "I", 2));
+
+        List<CompatibilityFinding> server = verifyWidenings(GameSide.DEDICATED_SERVER, widenings);
+
+        assertEquals(List.of(), blockingCodes(server));
+        assertEquals("POLY-COMPAT-130", server.getFirst().code());
+        assertEquals(List.of("POLY-COMPAT-128"), blockingCodes(verifyWidenings(GameSide.CLIENT, widenings)));
     }
 }

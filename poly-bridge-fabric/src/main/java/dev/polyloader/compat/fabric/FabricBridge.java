@@ -8,18 +8,22 @@ import com.google.gson.JsonParser;
 import dev.polyloader.api.runtime.GameSide;
 import dev.polyloader.compat.bridge.BridgeAssessment;
 import dev.polyloader.compat.bridge.BridgeLaunchContext;
+import dev.polyloader.compat.bridge.BridgedAccessWidening;
 import dev.polyloader.compat.bridge.BridgedDependency;
 import dev.polyloader.compat.bridge.BridgedEntrypoint;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.CompatibilityStatus;
+import dev.polyloader.compat.bridge.ModJarContents;
 import dev.polyloader.compat.bridge.ModLoaderBridge;
 import dev.polyloader.compat.fabric.loader.FabricLoaderRuntime;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
@@ -36,8 +40,10 @@ import net.fabricmc.loader.impl.FabricLoaderImpl;
  * Fabric bridge: runs Fabric mods' {@code main}, {@code client}, and {@code server} entrypoints and gives them
  * Fabric Loader's runtime API ({@code FabricLoader.getInstance()}, see {@link FabricLoaderRuntime}). Language
  * adapters other than the default come from the loaded mod that declares them; a mod that uses one requires
- * {@code fabric-language-adapter:<name>}. What PolyLoader cannot provide (Mixin, class tweakers,
- * {@code preLaunch}) is reported per feature and blocks loading. Nested jars ({@code jars}) are reported for the runtime, which extracts them
+ * {@code fabric-language-adapter:<name>}. A class tweaker ({@code accessWidener}) is read with Fabric Loader's
+ * grammar and its access lines become access widenings the runtime checks and applies (ADR-0018). What PolyLoader
+ * cannot provide (Mixin, interface injection and enum extension in class tweakers, {@code preLaunch}) is reported
+ * per feature and blocks loading. Nested jars ({@code jars}) are reported for the runtime, which extracts them
  * and assesses each one as a mod of its own, as Fabric Loader does.
  *
  * <p>Relationships with other mods ({@code depends}, {@code recommends}, {@code suggests}, {@code breaks},
@@ -101,8 +107,14 @@ public final class FabricBridge implements ModLoaderBridge {
         FabricLoaderImpl.INSTANCE.attachPolyLoaderRuntime(FabricLoaderRuntime.create(context, FABRIC_LOADER_VERSION));
     }
 
+    /** Assesses metadata on its own: a declared class tweaker cannot be read and blocks the mod. */
     @Override
     public BridgeAssessment assess(String metadata, GameSide side) {
+        return assess(metadata, side, ModJarContents.NONE);
+    }
+
+    @Override
+    public BridgeAssessment assess(String metadata, GameSide side, ModJarContents jar) {
         JsonObject root;
         try {
             JsonElement parsed = JsonParser.parseString(metadata);
@@ -131,9 +143,9 @@ public final class FabricBridge implements ModLoaderBridge {
                     "mixins",
                     count(root, "mixins") + " Mixin configuration(s); PolyLoader has no Mixin service yet"));
         }
-        if (root.has("accessWidener")) {
-            findings.add(new CompatibilityFinding(
-                    "POLY-COMPAT-102", true, "class tweaker", "accessWidener " + text(root.get("accessWidener"))));
+        List<BridgedAccessWidening> accessWidenings = List.of();
+        if (root.has("accessWidener") && !root.get("accessWidener").isJsonNull()) {
+            accessWidenings = classTweaker(root.get("accessWidener"), jar, findings);
         }
         List<String> nestedJars = nestedJars(root, findings);
         List<BridgedDependency> dependencies = new ArrayList<>();
@@ -167,15 +179,113 @@ public final class FabricBridge implements ModLoaderBridge {
                     "POLY-COMPAT-108", true, "environment", "mod is " + environment + "-only, process is " + side));
         }
         return BridgeAssessment.of(
-                loaderName(),
-                id,
-                version,
-                findings,
-                entrypoints,
-                provides,
-                dependencies,
-                nestedJars,
-                CompatibilityStatus.EXPERIMENTAL);
+                        loaderName(),
+                        id,
+                        version,
+                        findings,
+                        entrypoints,
+                        provides,
+                        dependencies,
+                        nestedJars,
+                        CompatibilityStatus.EXPERIMENTAL)
+                .withAccessWidenings(accessWidenings);
+    }
+
+    /**
+     * Reads the class tweaker the metadata names and returns its access widenings, or nothing when the file
+     * blocks the mod:
+     *
+     * <ul>
+     *   <li>{@code POLY-COMPAT-125}: the file is missing, unreadable, or has lines Fabric Loader refuses
+     *   <li>{@code POLY-COMPAT-126}: its namespace is not {@code official}; 26.2 has no other names
+     *   <li>{@code POLY-COMPAT-127}: it injects interfaces or extends enums, which PolyLoader does not do
+     *   <li>{@code POLY-COMPAT-129} (not blocking): what will be widened
+     * </ul>
+     */
+    private static List<BridgedAccessWidening> classTweaker(
+            JsonElement declared, ModJarContents jar, List<CompatibilityFinding> findings) {
+        if (!isString(declared)) {
+            findings.add(new CompatibilityFinding(
+                    "POLY-COMPAT-100", true, "metadata", "\"accessWidener\" is not a path text: " + declared));
+            return List.of();
+        }
+        String path = declared.getAsString();
+        Optional<byte[]> bytes;
+        try {
+            bytes = jar.read(path);
+        } catch (UncheckedIOException e) {
+            findings.add(new CompatibilityFinding(
+                    "POLY-COMPAT-125", true, "class tweaker", path + " cannot be read: " + e.getCause()));
+            return List.of();
+        }
+        if (bytes.isEmpty()) {
+            findings.add(new CompatibilityFinding(
+                    "POLY-COMPAT-125",
+                    true,
+                    "class tweaker",
+                    path + " is named in fabric.mod.json but not in the jar"));
+            return List.of();
+        }
+        ClassTweakerFile file = ClassTweakerFile.parse(path, new String(bytes.get(), StandardCharsets.UTF_8));
+        boolean blocked = false;
+        if (!file.problems().isEmpty()) {
+            findings.add(new CompatibilityFinding(
+                    "POLY-COMPAT-125",
+                    true,
+                    "class tweaker",
+                    file.problems().size() + " line(s) Fabric Loader would refuse: "
+                            + examples(file.problems().stream()
+                                    .map(problem -> file.where(problem.line()) + " " + problem.message())
+                                    .toList())));
+            blocked = true;
+        }
+        ClassTweakerFile.Header header = file.header();
+        if (header != null && !header.namespace().equals(ClassTweakerFile.RUNTIME_NAMESPACE)) {
+            findings.add(new CompatibilityFinding(
+                    "POLY-COMPAT-126",
+                    true,
+                    "class tweaker",
+                    path + " names classes in the '" + header.namespace() + "' namespace; Minecraft 26.2 runs"
+                            + " with Mojang's names ('" + ClassTweakerFile.RUNTIME_NAMESPACE + "') and has no"
+                            + " mappings to translate other names, so Fabric Loader refuses it too"));
+            blocked = true;
+        }
+        if (!file.unsupported().isEmpty()) {
+            findings.add(new CompatibilityFinding(
+                    "POLY-COMPAT-127",
+                    true,
+                    "class tweaker",
+                    file.unsupported().size() + " line(s) PolyLoader does not apply (interface injection and"
+                            + " enum extension change classes in ways PolyLoader does not): "
+                            + examples(file.unsupported().stream()
+                                    .map(line -> file.where(line.line()) + " " + line.directive() + " " + line.target()
+                                            + " " + line.argument())
+                                    .toList())));
+            blocked = true;
+        }
+        if (blocked || header == null) {
+            return List.of();
+        }
+        List<BridgedAccessWidening> widenings = file.accessWidenings();
+        long transitive = file.entries().stream()
+                .filter(ClassTweakerFile.Entry::transitive)
+                .count();
+        findings.add(new CompatibilityFinding(
+                "POLY-COMPAT-129",
+                false,
+                "class tweaker",
+                path + " (" + header.format() + ", " + header.namespace() + "): "
+                        + file.entries().size()
+                        + " line(s), " + transitive + " of them transitive, become " + widenings.size()
+                        + " access widening(s); their targets are checked against this game before the mod"
+                        + " loads"));
+        return widenings;
+    }
+
+    private static String examples(List<String> items) {
+        int shown = 5;
+        return String.join("; ", items.stream().limit(shown).toList())
+                + (items.size() > shown ? "; and " + (items.size() - shown) + " more" : "");
     }
 
     /**

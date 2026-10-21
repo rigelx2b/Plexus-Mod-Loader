@@ -4,6 +4,7 @@ import dev.polyloader.api.runtime.GameSide;
 import dev.polyloader.compat.bridge.BridgeAssessment;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.CompatibilityStatus;
+import dev.polyloader.compat.bridge.ModJarContents;
 import dev.polyloader.compat.bridge.ModLoaderBridge;
 import java.io.IOException;
 import java.io.InputStream;
@@ -84,10 +85,16 @@ public final class ForeignModResolver {
             if (!file.kind().metadataPath().isEmpty()
                     && bridge.metadataPath().equals(file.kind().metadataPath())) {
                 BridgeAssessment assessment;
-                try {
-                    String metadata = readEntry(file.path(), bridge.metadataPath());
-                    assessment = bridge.assess(metadata, side);
-                } catch (RuntimeException | LinkageError e) {
+                try (JarFile jar = new JarFile(file.path().toFile())) {
+                    String metadata = new String(
+                            readEntry(jar, bridge.metadataPath())
+                                    .orElseThrow(() -> new UncheckedIOException(new IOException(
+                                            bridge.metadataPath() + " is missing from " + file.path()))),
+                            StandardCharsets.UTF_8);
+                    // Files the metadata points to (a Fabric class tweaker) are read from the same jar.
+                    ModJarContents contents = path -> readEntry(jar, path);
+                    assessment = bridge.assess(metadata, side, contents);
+                } catch (IOException | RuntimeException | LinkageError e) {
                     // A bridge must report, not throw; if it throws anyway, the jar is blocked with the reason.
                     assessment = BridgeAssessment.of(
                             bridge.loaderName(),
@@ -108,14 +115,15 @@ public final class ForeignModResolver {
         return Optional.empty();
     }
 
-    private static String readEntry(Path jar, String entryName) {
-        try (JarFile jarFile = new JarFile(jar.toFile())) {
-            ZipEntry entry = jarFile.getEntry(entryName);
-            try (InputStream input = jarFile.getInputStream(entry)) {
-                return new String(input.readAllBytes(), StandardCharsets.UTF_8);
-            }
+    private static Optional<byte[]> readEntry(JarFile jar, String entryName) {
+        ZipEntry entry = jar.getEntry(entryName);
+        if (entry == null || entry.isDirectory()) {
+            return Optional.empty();
+        }
+        try (InputStream input = jar.getInputStream(entry)) {
+            return Optional.of(input.readAllBytes());
         } catch (IOException e) {
-            throw new UncheckedIOException("Failed to read " + entryName + " from " + jar, e);
+            throw new UncheckedIOException("Failed to read " + entryName + " from " + jar.getName(), e);
         }
     }
 }

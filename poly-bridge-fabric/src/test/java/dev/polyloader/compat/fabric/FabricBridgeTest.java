@@ -7,11 +7,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.polyloader.api.runtime.GameSide;
 import dev.polyloader.compat.bridge.BridgeAssessment;
+import dev.polyloader.compat.bridge.BridgedAccessWidening;
 import dev.polyloader.compat.bridge.BridgedDependency;
 import dev.polyloader.compat.bridge.BridgedEntrypoint;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.CompatibilityStatus;
+import dev.polyloader.compat.bridge.ModJarContents;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -53,7 +61,8 @@ class FabricBridgeTest {
 
         assertEquals(CompatibilityStatus.BLOCKED, assessment.status());
         assertEquals(
-                List.of("POLY-COMPAT-101", "POLY-COMPAT-102", "POLY-COMPAT-105", "POLY-COMPAT-107"),
+                // The class tweaker cannot be read from metadata alone (POLY-COMPAT-102 is retired).
+                List.of("POLY-COMPAT-101", "POLY-COMPAT-105", "POLY-COMPAT-107", "POLY-COMPAT-125"),
                 assessment.findings().stream()
                         .map(CompatibilityFinding::code)
                         .sorted()
@@ -180,6 +189,119 @@ class FabricBridgeTest {
             BridgeAssessment assessment = assertDoesNotThrow(() -> bridge.assess(metadata, side), metadata);
             assertTrue(assessment.status() != null, metadata);
         }
+    }
+
+    private static final String CLASS_TWEAKER_MOD = """
+            {"schemaVersion": 1, "id": "tweaked", "version": "1.0.0", "accessWidener": "tweaked.classtweaker",
+             "entrypoints": {"main": ["a.Main"]}}
+            """;
+
+    private static ModJarContents jarWith(String path, String text) {
+        Map<String, byte[]> files = Map.of(path, text.getBytes(StandardCharsets.UTF_8));
+        return entry -> Optional.ofNullable(files.get(entry));
+    }
+
+    private static List<String> codes(BridgeAssessment assessment) {
+        return assessment.findings().stream().map(CompatibilityFinding::code).toList();
+    }
+
+    @Test
+    void aClassTweakerWithAccessLinesBecomesAccessWidenings() {
+        BridgeAssessment assessment =
+                bridge.assess(CLASS_TWEAKER_MOD, GameSide.DEDICATED_SERVER, jarWith("tweaked.classtweaker", """
+                        classTweaker v1 official
+                        accessible field net/minecraft/util/Mth SIN [F
+                        transitive-accessible method net/minecraft/SharedConstants debugFlag (Ljava/lang/String;)Z
+                        """));
+
+        assertEquals(CompatibilityStatus.EXPERIMENTAL, assessment.status());
+        assertEquals(List.of("POLY-COMPAT-129"), codes(assessment));
+        assertEquals(
+                "POLY-COMPAT-129 [limited] class tweaker: tweaked.classtweaker (classTweaker, official): 2 line(s), 1"
+                        + " of them transitive, become 4 access widening(s); their targets are checked against this"
+                        + " game before the mod loads",
+                assessment.findings().getFirst().toString());
+        assertEquals(
+                List.of(
+                        "field net/minecraft/util/Mth.SIN:[F",
+                        "class net/minecraft/util/Mth",
+                        "method net/minecraft/SharedConstants.debugFlag(Ljava/lang/String;)Z",
+                        "class net/minecraft/SharedConstants"),
+                assessment.accessWidenings().stream()
+                        .map(BridgedAccessWidening::describeTarget)
+                        .toList());
+        assertEquals(
+                Set.of(BridgedAccessWidening.Access.ACCESSIBLE),
+                assessment.accessWidenings().getFirst().access());
+        assertEquals(
+                "tweaked.classtweaker:3", assessment.accessWidenings().get(2).source());
+    }
+
+    @Test
+    void aMissingOrUnreadableClassTweakerBlocks() {
+        BridgeAssessment missing = bridge.assess(CLASS_TWEAKER_MOD, GameSide.CLIENT, ModJarContents.NONE);
+        assertEquals(CompatibilityStatus.BLOCKED, missing.status());
+        assertEquals(
+                "POLY-COMPAT-125 [blocking] class tweaker: tweaked.classtweaker is named in fabric.mod.json but not in"
+                        + " the jar",
+                missing.findings().getFirst().toString());
+
+        BridgeAssessment unreadable = bridge.assess(CLASS_TWEAKER_MOD, GameSide.CLIENT, path -> {
+            throw new UncheckedIOException(new IOException("truncated zip entry"));
+        });
+        assertEquals(List.of("POLY-COMPAT-125"), codes(unreadable));
+        assertTrue(unreadable.findings().getFirst().detail().contains("truncated zip entry"));
+        assertEquals(List.of(), unreadable.accessWidenings());
+    }
+
+    @Test
+    void malformedLinesBlockWithTheirLineNumbers() {
+        BridgeAssessment assessment = bridge.assess(
+                CLASS_TWEAKER_MOD,
+                GameSide.CLIENT,
+                jarWith(
+                        "tweaked.classtweaker",
+                        "accessWidener v2 official\naccessible class net.minecraft.A\nmutable method a/B c ()V\n"));
+
+        assertEquals(CompatibilityStatus.BLOCKED, assessment.status());
+        assertEquals(
+                "POLY-COMPAT-125 [blocking] class tweaker: 2 line(s) Fabric Loader would refuse:"
+                        + " tweaked.classtweaker:2 Class-names must be specified as a/b/C, not a.b.C, but found:"
+                        + " net.minecraft.A; tweaked.classtweaker:3 Methods cannot be made mutable",
+                assessment.findings().getFirst().toString());
+        assertEquals(List.of(), assessment.accessWidenings());
+    }
+
+    @Test
+    void namespacesThatNeedMappingsBlock() {
+        BridgeAssessment assessment = bridge.assess(
+                CLASS_TWEAKER_MOD,
+                GameSide.CLIENT,
+                jarWith(
+                        "tweaked.classtweaker",
+                        "accessWidener v2 intermediary\naccessible class net/minecraft/class_1\n"));
+
+        assertEquals(List.of("POLY-COMPAT-126"), codes(assessment));
+        assertTrue(assessment.findings().getFirst().detail().contains("'intermediary' namespace"));
+        assertEquals(List.of(), assessment.accessWidenings());
+    }
+
+    @Test
+    void interfaceInjectionBlocksWithTheLinesThatNeedIt() {
+        BridgeAssessment assessment =
+                bridge.assess(CLASS_TWEAKER_MOD, GameSide.CLIENT, jarWith("tweaked.classtweaker", """
+                        classTweaker v1 official
+                        accessible class net/minecraft/A
+                        transitive-inject-interface net/minecraft/A net/example/Extra
+                        """));
+
+        assertEquals(CompatibilityStatus.BLOCKED, assessment.status());
+        assertEquals(
+                "POLY-COMPAT-127 [blocking] class tweaker: 1 line(s) PolyLoader does not apply (interface injection"
+                        + " and enum extension change classes in ways PolyLoader does not): tweaked.classtweaker:3"
+                        + " transitive-inject-interface net/minecraft/A net/example/Extra",
+                assessment.findings().getFirst().toString());
+        assertEquals(List.of(), assessment.accessWidenings());
     }
 
     @Test
