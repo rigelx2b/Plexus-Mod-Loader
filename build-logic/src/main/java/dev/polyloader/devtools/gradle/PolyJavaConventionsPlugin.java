@@ -2,6 +2,7 @@ package dev.polyloader.devtools.gradle;
 
 import com.diffplug.gradle.spotless.SpotlessExtension;
 import com.diffplug.gradle.spotless.SpotlessPlugin;
+import java.io.File;
 import java.util.List;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
@@ -10,14 +11,15 @@ import org.gradle.api.artifacts.VersionCatalog;
 import org.gradle.api.artifacts.VersionCatalogsExtension;
 import org.gradle.api.plugins.JavaLibraryPlugin;
 import org.gradle.api.plugins.JavaPluginExtension;
+import org.gradle.api.provider.Provider;
 import org.gradle.api.publish.PublishingExtension;
 import org.gradle.api.publish.maven.MavenPublication;
 import org.gradle.api.publish.maven.plugins.MavenPublishPlugin;
-import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.api.tasks.javadoc.Javadoc;
 import org.gradle.api.tasks.testing.Test;
 import org.gradle.external.javadoc.StandardJavadocDocletOptions;
+import org.gradle.jvm.tasks.Jar;
 import org.gradle.jvm.toolchain.JavaLanguageVersion;
 
 /**
@@ -52,6 +54,13 @@ public final class PolyJavaConventionsPlugin implements Plugin<Project> {
             publication.from(project.getComponents().getByName("java"));
             publication.setArtifactId(project.getName());
         });
+
+        // Every jar carries PolyLoader's license and the third-party notices (LICENSE section 4).
+        project.getTasks().named("jar", Jar.class).configure(jar -> jar.from(
+                project.files(
+                        new File(project.getRootDir(), "LICENSE"),
+                        new File(project.getRootDir(), "THIRD_PARTY_NOTICES.md")),
+                spec -> spec.into("META-INF")));
 
         project.getTasks().withType(JavaCompile.class).configureEach(compile -> {
             compile.getOptions().setEncoding("UTF-8");

@@ -1,5 +1,19 @@
 # Changelog
 
+## 미발행 — 설치 프로그램, 첫 Poly Mod 튜토리얼, 라이선스, 배포 자동화 (2026-10-21)
+
+- 플레이어용 설치 프로그램 `PolyLoader-<버전>.jar`·`.exe`: Minecraft Launcher에 "PolyLoader 26.2" 프로필을 추가하고 `mods/` 폴더를 만듭니다. 창과 명령줄(`install`, `uninstall`)을 모두 지원하고, `.exe`는 런처가 받아 둔 Java로 실행됩니다([ADR-0017](docs/adr/0017-launcher-profile-installation.md))
+- `poly.gameJar`가 없으면 클래스 경로에서 게임 jar를 찾습니다(런처 프로필 실행). 찾지 못하면 `POLY-BOOTSTRAP-006`
+- `:poly-bootstrap:launcherProfileTest`: 설치 jar로 새 런처 폴더에 설치하고, 런처와 같은 방식으로 프로필을 실행해 월드 접속까지 확인
+- "Poly Mod": PolyLoader의 Native API로 만든 모드를 부르는 이름(Fabric 모드·Forge 모드처럼). 문서와 메시지를 이 이름으로 통일
+- 튜토리얼 "첫 Poly Mod 만들기"를 새 예제 [Crystal Garden](examples/crystal-garden)으로 다시 씀: 자라는 블록(블록 상태·블록 엔티티), 엔티티 데이터·월드 저장소, 명령어·권한, 접속 확인, 블록 엔티티 그리기·HUD·키, 게임 테스트 4개
+- 라이선스: PolyLoader Non-Commercial License 1.0(비상업적 사용·수정·배포 허용, 상업적 이용 제한, 자동 분석·AI 재구현을 파생물로 정의). 제3자 고지 `THIRD_PARTY_NOTICES.md`. 모든 jar의 `META-INF`에 둘 다 들어갑니다
+- GitHub용 README. 개발 현황과 모듈 표는 `docs/DEVELOPMENT.md`로 옮김
+- 웹사이트: 호스팅용 빌드 `npm run build:site`(출력 폴더·주소는 커밋하지 않는 `deploy.local.json`), FTP 배포 `npm run deploy:site`(바뀐 파일만), 페이지를 폴더 형식(`docs/intro/`)으로 만들어 Apache에서 바로 동작. 플레이어 설치 안내 페이지 추가. 기여·내부 구조 페이지는 저장소의 `docs/`로 옮김
+- GitHub Actions: `ci.yml`(검증), `release.yml`(태그 → 릴리스에 설치 파일), `docs.yml`(웹사이트 배포). 절차는 [`docs/RELEASE_AND_DEPLOY.md`](docs/RELEASE_AND_DEPLOY.md)
+- 성능 모드 PolyBoost 계획: [`docs/POLY_BOOST_PLAN.md`](docs/POLY_BOOST_PLAN.md)(코드·측정 없음)
+- 쓰지 않던 빈 `vml-*` 폴더와 `templates/vml-mod-template` 삭제
+
 ## 미발행 — Fabric Loader 런타임 API (2026-10-21)
 
 - Fabric 모드에 `FabricLoader.getInstance()`를 제공합니다: 모드 조회(Poly Mod 포함), `ModMetadata`(`custom` 값 포함), `ModContainer`·`ModOrigin`, 모든 키의 진입점, `ObjectShare`, 설정 폴더, 실행 환경·인수([ADR-0016](docs/adr/0016-fabric-loader-api.md))
@@ -15,9 +29,9 @@
 
 ## 미발행 — 로더를 넘는 의존성, 시작 전 링크 검사, 실제 모드 호환성 테스트 (2026-10-21)
 
-- 서로 의존하는 모드: Native 모드가 Fabric 모드에, Fabric 모드가 Native·Fabric 모드에 의존할 수 있습니다(`provides` 별칭 포함). 엔트리포인트는 로더를 가리지 않고 의존 대상이 먼저 돕니다([ADR-0014](docs/adr/0014-cross-loader-dependencies-and-link-check.md))
+- 서로 의존하는 모드: Poly Mod가 Fabric 모드에, Fabric 모드가 Native·Fabric 모드에 의존할 수 있습니다(`provides` 별칭 포함). 엔트리포인트는 로더를 가리지 않고 의존 대상이 먼저 돕니다([ADR-0014](docs/adr/0014-cross-loader-dependencies-and-link-check.md))
 - Fabric 의존성은 Fabric Loader의 버전 해석기로 판정합니다. `minecraft`·`java`·`fabricloader` 조건도 이제 확인하므로, 다른 Minecraft 버전용 Fabric 모드는 로드되지 않습니다
-- 차단 연쇄: 필요한 모드가 없음·차단됨·버전 불일치(`POLY-COMPAT-114`), `breaks`(`115`), `conflicts` 경고(`116`), 중복 ID(`117`). 각 모드가 모든 이유를 받습니다. Native 모드가 차단된 외부 모드에 의존하면 `POLY-DEPENDENCY-009`. 다른 모드 의존 자체를 차단하던 `POLY-COMPAT-104`는 폐기
+- 차단 연쇄: 필요한 모드가 없음·차단됨·버전 불일치(`POLY-COMPAT-114`), `breaks`(`115`), `conflicts` 경고(`116`), 중복 ID(`117`). 각 모드가 모든 이유를 받습니다. Poly Mod가 차단된 외부 모드에 의존하면 `POLY-DEPENDENCY-009`. 다른 모드 의존 자체를 차단하던 `POLY-COMPAT-104`는 폐기
 - 시작 전 링크 검사(`ModLinkVerifier`): 로드하려는 외부 모드가 이 게임 버전에 없는 Minecraft 멤버(`112`), 제공하지 않는 Fabric Loader 런타임(`111`), 없는 JDK 클래스·읽을 수 없는 클래스 파일(`118`), 없는 엔트리포인트(`119`)를 쓰면 게임 도중이 아니라 시작 전에 제외합니다
 - 크래시 대신 진단: 깨진 jar(`POLY-DISCOVERY-003`), NeoForge 라이브러리 jar(`POLY-COMPAT-205`), 형식이 틀린 `fabric.mod.json`·`mods.toml` 값, 예외를 던지는 브리지(`POLY-COMPAT-002`)를 그 파일만 제외하고 계속 판정합니다
 - 실제 모드 호환성 테스트 `compatibilityCorpus`: Modrinth에서 26.2용 인기 모드 124개(Fabric·NeoForge·Forge 각 상위 40개와 필수 의존 모드)를 SHA-512로 고정한 목록(`poly-bootstrap/compat/mod-corpus-26.2.json`)으로 받습니다. 클라이언트·서버에서 모드 하나씩과 전부 함께 판정하고, 게임 테스트 서버에서도 실행합니다. 결과: 판정 예외·크래시 0건, 로드 가능 0개(Mixin·FML 필요). [COMPATIBILITY.md](docs/COMPATIBILITY.md)

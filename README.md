@@ -1,102 +1,120 @@
-# PolyLoader
+<p align="center">
+  <img src="site/static/img/logo.svg" alt="PolyLoader" width="96" height="96">
+</p>
 
-Minecraft: Java Edition의 실행 기반은 유지하면서, 그 위의 게임 시스템을 폭넓게 확장·교체·재구성할 수 있도록 만드는 독자 Java 모드 로더 및 모딩 플랫폼입니다. 전체 목표와 설계는 [`docs/PROJECT_PLAN_AND_DESIGN.md`](docs/PROJECT_PLAN_AND_DESIGN.md)에 있습니다.
+<h1 align="center">PolyLoader</h1>
 
-## 문서 사이트
+<p align="center">
+  Minecraft: Java Edition 26.2용 모드 로더와 Native API<br>
+  <a href="https://polyloader.dothome.co.kr/docs/">문서</a> ·
+  <a href="../../releases/latest">내려받기</a> ·
+  <a href="https://polyloader.dothome.co.kr/docs/getting-started/first-mod/">첫 Poly Mod 만들기</a> ·
+  <a href="CHANGELOG.md">변경 기록</a>
+</p>
 
-모드 프로젝트 만드는 법, Native API 안내, 모든 공개 함수의 레퍼런스는 [`site/`](site/README.md)의 문서 웹사이트(Docusaurus)에 있습니다. `site/`에서 `npm ci` 후 `npm start`로 띄우고, 시작 페이지는 `site/docs/getting-started/first-mod/index.mdx`입니다. API 레퍼런스는 `./gradlew apiReference`로 다시 만듭니다.
+<p align="center">
+  <img alt="Minecraft 26.2" src="https://img.shields.io/badge/Minecraft-26.2-62b47a">
+  <img alt="Java 25" src="https://img.shields.io/badge/Java-25-e76f00">
+  <img alt="status alpha" src="https://img.shields.io/badge/status-alpha-f5b700">
+  <img alt="license non-commercial" src="https://img.shields.io/badge/license-PolyLoader%20Non--Commercial-555">
+</p>
 
-## 현재 상태 — 0.1.0-alpha.1 개발자 미리보기 (Phase 0–7 1단계 + Native API 4단계)
+---
 
-| 항목 | 상태 |
+PolyLoader는 Minecraft의 실행 기반은 그대로 두고, 그 위의 게임 시스템을 확장하고 교체하는 모드 로더입니다. 자체 API인 **Native API**를 제공하고, 일부 Fabric 모드도 함께 실행합니다.
+
+**Poly Mod**는 Native API로 만들어 PolyLoader에서 실행하는 모드입니다. Fabric 모드, Forge 모드처럼 부르는 이름입니다.
+
+> **알파 버전입니다.** 지원하는 Minecraft 버전은 26.2 하나이고, API는 바뀔 수 있습니다. 중요한 월드는 백업하세요.
+
+## 설치 (플레이어)
+
+1. Minecraft Launcher에서 바닐라 26.2를 한 번 실행했다가 끄고, 런처를 닫습니다.
+2. [릴리스 페이지](../../releases/latest)에서 내려받습니다.
+   - Windows: `PolyLoader-<버전>.exe`. Java를 따로 설치하지 않아도 됩니다. 런처가 받아 둔 Java를 씁니다.
+   - macOS·Linux: `PolyLoader-<버전>.jar`. Java 17 이상에서 실행합니다(`java -jar PolyLoader-<버전>.jar`).
+3. **설치**를 누릅니다.
+4. 런처에서 **PolyLoader 26.2** 프로필을 고르고 플레이합니다. 모드는 런처 폴더의 `mods/`에 넣습니다.
+
+자세한 내용과 제거 방법은 [설치 안내](https://polyloader.dothome.co.kr/docs/getting-started/install/)에 있습니다. 설치 프로그램은 코드 서명이 없어 Windows에서 SmartScreen 경고가 뜰 수 있습니다.
+
+## 모드 만들기
+
+Poly Mod는 Java 25와 Gradle로 만듭니다. 명령 한 줄로 프로젝트를 만들고, 게임을 켜지 않고도 게임 테스트로 확인할 수 있습니다.
+
+- [첫 Poly Mod 만들기](https://polyloader.dothome.co.kr/docs/getting-started/first-mod/): 자라는 크리스털 모드 **Crystal Garden**을 처음부터 만듭니다. 완성본은 [`examples/crystal-garden`](examples/crystal-garden)에 있습니다.
+- [Native API 안내](https://polyloader.dothome.co.kr/docs/native-api/)와 [API 레퍼런스](https://polyloader.dothome.co.kr/docs/api-reference/)
+
+Native API로 할 수 있는 일:
+- 블록·아이템·몹·효과 만들기
+- 블록 엔티티와 메뉴
+- 월드 생성과 차원
+- 명령어와 권한
+- 네트워크와 접속 확인
+- 저장 데이터와 동기화
+- HUD·화면·셰이더 그리기
+- 게임 내 테스트
+- 게임 시스템 교체
+- 선언형 바이트코드 변환
+
+공개 API에는 Minecraft 클래스가 드러나지 않습니다. 그래서 Native API만 쓰는 모드는 `"minecraft": ["26.*"]`처럼 버전 범위를 적어 둘 수 있습니다.
+
+## 호환성
+
+| 모드 | 상태 |
 |---|---|
-| 대상 게임 | Minecraft 26.2 (Java 25) — [ADR-0001](docs/adr/0001-target-minecraft-26-2.md). 버전 목록 하나로 여러 버전을 지원하는 구조([ADR-0011](docs/adr/0011-multiple-minecraft-versions.md)) |
-| 클라이언트 실행 | ✅ PolyLoader를 거쳐 타이틀 화면까지 실행, 창 제목 `Minecraft* 26.2`(모드 적용 표시) |
-| 전용 서버 | ✅ PolyLoader를 거쳐 부팅, EULA 확인 단계까지 자동 검증(`serverBootSmokeTest`) |
-| 월드 저장·재불러오기 | ✅ 게임 테스트 서버에서 생성·저장(`worldCreateSaveTest`), 클라이언트에서 다시 열기(`clientWorldReloadTest`) |
-| 종료 생명주기 | ✅ `ModContext.onShutdown` 작업을 등록 역순으로 실행 |
-| PolyLoader Native 모드 | ✅ `poly.mod.json` 검증, 의존성 해석, common/client/server 엔트리포인트 |
-| 클래스 변환 | ✅ 사전 계획·descriptor/바이트코드 사전조건 검증·충돌 거부·전후 해시 보고, 모드 선언 변환(`transforms`), 무효화·손상 감지·크기 상한이 있는 변환 캐시 ([ADR-0007](docs/adr/0007-transform-cache-and-mod-transforms.md)). 시작·반환 훅, call-site 변경, 접근 확대, 같은 메서드 규칙의 순서 계약(`after`) ([ADR-0013](docs/adr/0013-transform-order-callsite-access.md)) |
-| 시스템 교체 | ✅ `poly:game_brand`를 모드가 교체하고, 충돌을 시작 전에 진단합니다 ([ADR-0006](docs/adr/0006-system-replacement.md)) |
-| 진단 보고서 | ✅ `.poly/startup-report.json`(모드, 차단 파일, 활성 시스템, 변환 계획), `.poly/transformation-report.json`(실제 변환, 전후 해시, 캐시 여부) |
-| 이벤트 API | ✅ 서버 생명주기(STARTED/TICK/STOPPING), 플레이어 접속·퇴장, 블록 파괴, 클라이언트 틱 |
-| Native 콘텐츠 API | ✅ 블록·아이템·음식·창작 탭 등록, 모드 jar의 `assets/`·`data/`를 리소스·데이터 팩으로 자동 추가(레시피·전리품·태그·모델·번역) ([NATIVE_API.md](docs/NATIVE_API.md)) |
-| 월드·명령어·네트워크·클라이언트 API | ✅ 월드·플레이어 뷰, Brigadier 기반 명령어, 페이로드 채널, 키 바인딩, HUD 레이어 ([ADR-0010](docs/adr/0010-native-api-game-layer.md)) |
-| 블록 상태·블록 엔티티·인벤토리 | ✅ 상태 속성, 저장되는 블록 데이터와 틱, 상자형 인벤토리, 월드 저장소, 작업 예약 |
-| 몹·효과·규칙·사운드 | ✅ AI 몹·생성 알·렌더러, 상태 효과, 게임 규칙, 사운드·파티클, 피해 취소·사망 이벤트 |
-| 월드 생성·차원 | ✅ 모드 데이터 팩의 월드 생성·차원·피해 유형을 "실험적" 판정 없이 사용, 바이옴 기능 추가, 차원 이동 |
-| 클라이언트 화면 | ✅ 모드 화면(라벨·버튼·입력칸), 키 바인딩, HUD |
-| 콘텐츠 심화 | ✅ 이름 속성, 상태별 빛, 칸 배치 메뉴, 아이템 데이터 컴포넌트, 투사체, 자연 스폰 |
-| 게임플레이 | ✅ AI 목표, 이동·탑승, 나는 몹·헤엄치는 몹, 블록 모양·충돌, 키프레임 애니메이션, 피해량 수정, 발전 과제 |
-| 코드 월드 생성 | ✅ 코드 바이옴·지형 생성기, 코드 배치 기능·구조물, 노이즈 지형의 코드 density function, 청크 강제 로드·이벤트 |
-| 클라이언트 그리기 | ✅ 몹 상자 모델, 블록 엔티티 그리기(상태별 블록 모델 포함), 월드에 선·상자·글자 그리기, 모드 코어 셰이더 파이프라인(텍스처·모드 유니폼), 파티클, 시야각·시점, 후처리 셰이더, 동적 텍스처 |
-| 리소스·동기화·운영 | ✅ 리로드 리스너, 엔티티 데이터, 저장소 버전·동기화, 권한, 접속 이벤트, 접속 준비 단계 교환, 모드 변경 시 월드 백업 |
-| 게임 내 테스트 | ✅ 모드가 등록한 테스트를 Mojang 게임 테스트 서버에서 실행(`gameTests`, `nativeApiGameTests` 52개 통과) |
-| 모드 개발 SDK | ✅ `dev.polyloader.mod` Gradle 플러그인 + [`templates/poly-mod-template`](templates/poly-mod-template). 명령 한 줄로 새 모드(`newPolyMod`), 블록·아이템 리소스 JSON 자동 생성(`polyResources`), 게임 실행 전 리소스 실수 검사(`checkPolyResources`) |
-| Fabric 모드 | 🧪 엔트리포인트만 쓰는 모드는 `Experimental`로 실행하고, Native·Fabric 모드끼리 서로 의존할 수 있습니다. 중첩 jar(jar-in-jar)도 풀어서 판정합니다([ADR-0015](docs/adr/0015-fabric-nested-jars.md)). Mixin·Fabric Loader 런타임 등은 기능별 진단 후 차단 ([ADR-0009](docs/adr/0009-loader-bridges.md), [ADR-0014](docs/adr/0014-cross-loader-dependencies-and-link-check.md)) |
-| 혼합 실행 행렬 | ✅ Native·Fabric·NeoForge 조합 5종, 로더를 넘는 의존·차단 연쇄·망가진 파일, 변환 충돌 회귀를 `compatibilityMatrix`로 자동 검증 ([PHASE_06](docs/sprints/PHASE_06.md)) |
-| 시작 전 안전 판정 | ✅ 의존성 연쇄 판정과 바이트코드 링크 검사로, 실행할 수 없는 외부 모드를 게임 코드가 돌기 전에 이유와 함께 제외. 실제 인기 모드 124개(Fabric·NeoForge·Forge)와 그 중첩 모드 142개에서 판정 예외·크래시 0건. 제대로 도는 모드는 아직 없음(Mixin·FML 필요, `fabric-api`는 하위 모듈 1/44만 로드) ([COMPATIBILITY.md](docs/COMPATIBILITY.md)) |
-| NeoForge / Forge 모드 | ⛔ `Blocked`. 필요한 FML 기능을 진단 |
-| 성능 | 시작 시간(바닐라 7.14초 대 PolyLoader 7.23초)과 같은 부하의 서버 틱 시간(p95 22.1ms 대 21.6ms)·힙·GC 모두 차이가 실행 간 편차 안에 있어 우위도 저하도 주장하지 않습니다. 클라이언트 프레임 시간은 개발용 모드를 함께 넣은 PolyLoader 쪽이 p50 0.14ms 깁니다(0.66 대 0.80ms, 측정된 저하. 로더와 모드의 몫은 아직 나누지 않음) ([PERFORMANCE.md](docs/PERFORMANCE.md)) |
-| 설치·복구 | [INSTALL.md](docs/INSTALL.md), [CHANGELOG.md](CHANGELOG.md) |
+| Poly Mod | 지원 |
+| Fabric 모드 | 실험적. 엔트리포인트와 Fabric Loader API만 쓰는 모드는 실행됩니다. Mixin을 쓰는 모드는 아직 실행되지 않습니다 |
+| NeoForge·Forge 모드 | 실행하지 않음. 필요한 기능을 진단해 로그에 남깁니다 |
 
-Phase별 결과와 알려진 제한은 [`docs/sprints/`](docs/sprints/)에 정리돼 있습니다.
+PolyLoader는 실행할 수 없는 모드를 게임이 시작하기 전에 이유와 함께 제외합니다. 실제 인기 모드 124개로 이 판정을 검증했고, 판정 중 예외나 크래시는 없었습니다. 자세한 기준과 결과는 [호환성 문서](https://polyloader.dothome.co.kr/docs/reference/compatibility/)에 있습니다.
 
-## 빠른 시작 (Windows PowerShell)
+## 성능
 
-필요한 것:
-- JDK 25: 컴파일과 Minecraft 26.2 실행용. Gradle toolchain이 자동으로 찾습니다.
-- Gradle을 실행할 JDK: 17 이상이면 됩니다. 검증은 JDK 25로 했습니다.
-- Git
-- 인터넷 연결: 첫 실행 때 Mojang에서 게임을 받습니다.
+성능은 측정한 결과로만 말합니다([`docs/PERFORMANCE.md`](docs/PERFORMANCE.md)).
+
+- 시작 시간, 서버 틱 시간, 메모리: 바닐라와의 차이가 측정 편차 안에 있습니다.
+- 클라이언트 프레임 시간: 개발용 모드를 함께 넣은 측정에서 PolyLoader 쪽이 약간 깁니다.
+
+## 소스에서 빌드
+
+JDK 25와 Git이 필요합니다. 첫 빌드는 Mojang 서버에서 Minecraft를 내려받아 해시로 검증합니다. Minecraft 파일은 저장소에 없고 재배포하지 않습니다.
 
 ```powershell
-git clone <this repository> polyloader
+git clone <이 저장소 주소> polyloader
 cd polyloader
-.\gradlew.bat check                              # 컴파일 + 포맷 검사 + 테스트
-.\gradlew.bat :poly-bootstrap:serverBootSmokeTest # 전용 서버를 PolyLoader로 부팅 (EULA 미동의 상태에서 검증)
-.\gradlew.bat :poly-bootstrap:runClient           # 클라이언트 실행 (run/client)
+.\gradlew.bat check                                   # 컴파일, 형식 검사, 테스트
+.\gradlew.bat :poly-installer:installerDistributions  # 설치 파일 (poly-installer/build/distributions/)
+.\gradlew.bat :poly-bootstrap:runClient               # 개발용 클라이언트 실행
 ```
 
-Linux/macOS에서는 `./gradlew`를 사용합니다.
+macOS·Linux에서는 `./gradlew`를 씁니다. 모듈 구조, 검증 작업, 개발 현황은 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)에 있습니다. 작업 규칙은 [`AGENTS.md`](AGENTS.md)를 따릅니다.
 
-- Minecraft 파일은 PolyLoader가 재배포하지 않습니다. 빌드 시 Mojang 서버에서 받아 해시를 검증하고 `~/.gradle/caches/poly-minecraft`에 캐시합니다.
-- 개발 실행은 오프라인 계정(`PolyDev`)을 사용합니다. 싱글플레이는 가능하지만 온라인 서버·Realms는 인증 오류가 납니다.
-- `runServer`는 Minecraft EULA 동의가 필요합니다. PolyLoader는 사용자를 대신해 동의하지 않습니다. 내용을 읽은 뒤 `run/server/eula.txt`에 `eula=true`를 직접 적으세요.
+## 라이선스
 
-IntelliJ IDEA 사용법은 [`docs/DEVELOPMENT_IN_INTELLIJ.md`](docs/DEVELOPMENT_IN_INTELLIJ.md)를 보세요.
+PolyLoader는 **PolyLoader Non-Commercial License 1.0**([`LICENSE`](LICENSE))을 따릅니다. 소스를 공개하지만, 상업적 이용을 막으므로 OSI 기준의 오픈소스 라이선스는 아닙니다. 아래는 이해를 돕는 요약이며, 효력이 있는 것은 영어 원문입니다.
 
-## 저장소 구조
+- **할 수 있는 것:** 비상업적 목적으로 사용, 소스 열람, 수정, 재배포
+  - PolyLoader로 게임을 하고 서버를 운영할 수 있습니다. Minecraft 약관이 허용하는 후원·게임 내 판매도 괜찮습니다.
+  - 영상·방송을 만들 수 있고, 수익 창출 영상도 괜찮습니다.
+  - 모드를 만들어 배포할 수 있습니다.
+- **하지 말 것:** PolyLoader나 수정본을 팔기, 유료 상품·모드팩·호스팅 상품에 넣기, 유료 서비스로 제공하기. 상업적 이용은 별도 라이선스가 필요합니다.
+- **수정본을 배포할 때:**
+  - 같은 라이선스로 배포합니다.
+  - 고지를 유지하고, 수정본임을 밝힙니다.
+  - 이름을 "PolyLoader"로 하지 않습니다.
+- **자동 분석과 AI:**
+  - PolyLoader를 입력으로 삼아 분석·디컴파일·번역·재생성해 만든 결과물은 이 라이선스의 파생물입니다. 사람이 했든, AI 같은 자동 도구("Reverse Engineering Anything", "클린룸 재작성")로 했든 같습니다.
+  - 상업용 AI 학습·검색 자료로 쓸 수 없습니다.
+  - 법이 보장하는 상호운용성 분석 권리는 그대로입니다.
+- **모드:**
+  - 공개 API만 쓰는 모드는 이 라이선스의 대상이 아닙니다. 모드 제작자가 자기 모드의 라이선스를 정합니다.
+  - `templates/`와 `examples/`의 코드는 자유롭게 가져다 쓸 수 있습니다.
+- **기여:** 기여한 내용은 프로젝트가 앞으로 오픈소스 등 다른 라이선스로 배포할 수 있도록 허락됩니다.
 
-| 경로 | 역할 |
-|---|---|
-| `poly-runtime-api` | 공개 API 기반: 안정성 등급 표시, `GameSide` |
-| `poly-lifecycle-api` | 공개 API: 모드 엔트리포인트와 `ModContext` |
-| `poly-event-api` | 공개 API: 이벤트 키·등록, 서버 생명주기 이벤트 |
-| `poly-system-api` | 공개 API: 교체 가능한 시스템의 계약(`SystemProvider`, `GameBrandSystem`) |
-| `poly-system-registry` | 시스템 정의, 교체 충돌 해결, 제공자 생성·검증 |
-| `poly-mod-metadata` | `poly.mod.json` 파서·검증기, SemVer 범위 |
-| `poly-transform-api` | 변환 규칙 선언(대상·동작·실패 정책·오류 코드) |
-| `poly-transform-engine` | ASM 기반 변환 계획기·실행기 |
-| `poly-version-adapter-api` | Minecraft 버전 어댑터 계약 |
-| `poly-game-api` | 공개 API: 콘텐츠, 월드·엔티티 뷰, 명령어, 네트워크, 클라이언트, 게임 테스트 |
-| `poly-version-adapter-v26_2` | Minecraft 26.2 어댑터(변환 규칙). 지원 버전마다 하나(ADR-0011) |
-| `poly-game-v26_2` | Minecraft 26.2 게임 계층: Native API를 게임 클래스로 구현. 지원 버전마다 하나 |
-| `poly-runtime-impl` | 로딩 파이프라인, 게임 클래스로더, 엔트리포인트 호출 |
-| `poly-bridge-api` | 로더 브리지 SPI, 호환성 상태·발견 항목 |
-| `poly-bridge-fabric` | Fabric 메타데이터 분석, 엔트리포인트 실행 |
-| `poly-bridge-forge` | NeoForge·MinecraftForge 메타데이터 분석(진단 전용) |
-| `poly-bootstrap` | JVM 진입점과 개발 실행 작업 |
-| `examples/minimal-native-mod` | 가장 작은 PolyLoader Native 모드 |
-| `examples/custom-system-mod` | `poly:game_brand` 시스템을 교체하는 예제 |
-| `examples/transform-demo-mod` | `poly.mod.json`으로 Minecraft 메서드를 변환하고(call-site 변경, 순서 선언 포함) 필드 접근을 넓히는 예제 |
-| `examples/native-showcase-mod` | Native API 전 영역 예제와 게임 내 테스트 52개 |
-| `build-logic` | Gradle 규약 플러그인, Minecraft 개발 환경, 모드 개발 플러그인(`dev.polyloader.mod`, `poly-gradle-plugin`으로 발행) |
-| `templates/poly-mod-template` | 새 PolyLoader 모드 프로젝트 템플릿 |
-| `docs/` | 설계서, ADR, 아키텍처, 호환성, API 카탈로그 |
+포함된 제3자 구성요소의 라이선스는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)에 있습니다.
 
-모듈 의존 방향과 실행 흐름은 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)에 있습니다.
+---
 
-## 기여 규칙
-
-사람과 AI 코딩 에이전트 모두 [`AGENTS.md`](AGENTS.md)의 규칙을 따릅니다.
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
+Minecraft는 Mojang Synergies AB의 상표입니다.
