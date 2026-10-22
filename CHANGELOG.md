@@ -1,10 +1,36 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.7 — 2026-10-22
+
+### Highlights
+
+- The installer is simpler: the Minecraft version, the game's memory and Install. Everything else is under "Advanced".
+- MinecraftForge itself now starts through PolyLoader in our tests: Forge loads, creates a world and passes a game test. Forge mods do not load in an installed PolyLoader yet.
+
+### 주요 변경
+
+- 설치 프로그램을 단순하게 바꿨습니다. Minecraft 버전, 게임 메모리, 설치 버튼만 보이고 나머지는 "고급 설정"에 있습니다.
+- MinecraftForge 자체가 이제 PolyLoader 위에서 시작됩니다(테스트 환경). Forge가 로드되고 월드를 만들고 게임 테스트를 통과합니다. 설치한 PolyLoader에서 Forge 모드가 로드되는 것은 아직입니다.
+
+### Installer (2026-10-22)
+
+- The main view shows the Minecraft version, the memory (-Xmx) and Install; the launcher folder, the profile option, starting memory, closing when done, uninstall and the log are under "Advanced" (closed). Enter presses Install
+
+### MinecraftForge on PolyLoader's game class loader (2026-10-22, ADR-0021 G3b–G3d)
+
+- `ForgeInstallation` prepares Forge's files on the player's PC: the installer (SHA-1 pinned per Minecraft version in `forge-releases.properties`), the libraries its `version.json` lists (each checked by SHA-1), and the game jar with Forge's binary patches, in `.poly/forge/<version>/`
+- `ForgeBootModules` defines FML's BOOT layer in the game class loader. Libraries PolyLoader's class path already has are shared; `cpw.mods.modlauncher` is ModLauncher's API plus PolyLoader's own `Launcher`, `Environment` and launch (`forge-host.jar`, written from ModLauncher's public API, not copied)
+- `PolyModLauncher` runs FML's services in ModLauncher's order and defines the SERVICE, PLUGIN and GAME layers in the game class loader. Launch plugins (access transformers, `RuntimeDistCleaner`, …) and transformation services become a class transformation stage. Forge's launch handler starts the game; `polyloader_server_gametest` starts Mojang's game test server, which Forge only runs outside production
+- Bridge API: `GameHost` and `ModLoaderBridge.gameHost` for a loader that starts the game itself, `GameModuleLayers` for module layers. The game class loader can define layers whose classes are not transformed, expose jars as resources only, and gives module packages their manifest's version attributes (FML reads its version from them)
+- `PolyRuntime` asks for the host when Forge mods are found (or `-Dpoly.forge=always`): transformation is planned against the patched jar, FML finds and loads the Forge mods, and the game starts through Forge. New codes: `POLY-COMPAT-206` (Forge's files could not be prepared, or PolyLoader's class path lacks Forge's file systems), `207` (Forge mods together with Fabric mods, not run yet), `208` (FML failed while starting)
+- Java finds file systems on the class path only, so Forge's `securemodules`, `unsafe`, `JarJarFileSystems` and `roimfs` must be on PolyLoader's class path, as Forge's own shim puts them. The installed launcher profile does not have them yet, so an installed PolyLoader still leaves Forge mods out (`206`)
+- On Forge's patched jar one built-in rule, `poly:server_brand`, no longer matches and is rejected; the other 70 apply. `-Dpoly.transform.disable=<rule IDs|*>` leaves built-in rules out, for diagnosing such conflicts
+- New scenarios on 26.2: `forgeGameTest` (Forge's mod loading, a world, a GameTest, saving) and `forgeServerBoot` (up to the EULA check)
 
 ### Website (2026-10-22)
 
-- Home page and introduction: "Before the game starts, PolyLoader checks your mods. Mods that cannot run are left out of the launch, with the reason in the log." (Korean: "게임을 시작하기 전 모드를 확인하고 / 실행이 불가한 모드는 로그와 함께 실행에서 제외합니다.") Website only, so no new build
+- Home page and introduction: "Before the game starts, PolyLoader checks your mods. Mods that cannot run are left out of the launch, with the reason in the log." (Korean: "게임을 시작하기 전 모드를 확인하고 / 실행이 불가한 모드는 로그와 함께 실행에서 제외합니다.")
+- Error codes `POLY-COMPAT-206` to `208`
 
 ## 0.1.0-alpha.6 — 2026-10-22
 
