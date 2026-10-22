@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0-alpha.8 — 2026-10-22
+
+### Highlights
+
+- A Forge mod now runs through PolyLoader in our tests: Forge creates it, runs its setup event and registers its item, next to a Poly mod in the same game. An installed PolyLoader does not load Forge mods yet.
+
+### 주요 변경
+
+- Forge 모드가 이제 PolyLoader 위에서 실행됩니다(테스트 환경). Forge가 모드를 만들고 설정 이벤트를 실행하고 아이템을 등록하며, 같은 게임에서 Poly 모드도 함께 동작합니다. 설치한 PolyLoader에서 Forge 모드가 로드되는 것은 아직입니다.
+
+### Forge mods through FML (2026-10-22, ADR-0021 G4)
+
+- FML sees exactly the Forge mods PolyLoader found: their jars are resources of the game class loader, where FML's `ClasspathLocator` finds them. FML's own mods folder scan (`ModsFolderLocator`) is left out of the BOOT layer; it read every jar in `mods/` as a Forge mod and stopped at Fabric and Poly mods as "not a Forge mod"
+- New test mod `forge-hello`, written as for Forge (`@Mod`, the mod event bus, `FMLCommonSetupEvent`, a `DeferredRegister` item) and compiled against the real 26.2 game classes and Forge's API. `forgeGameTest` now runs it with a Poly mod: FML constructs it in module `forge_hello`, its setup listener sees `forge_hello:hello_item` registered, and the Poly mod works in the same run
+- Build: a module not named after a Minecraft version can compile against game classes with `polyCompileMinecraft=<version>` in its `gradle.properties` (`poly.minecraft-compile`)
+
 ## 0.1.0-alpha.7 — 2026-10-22
 
 ### Highlights
