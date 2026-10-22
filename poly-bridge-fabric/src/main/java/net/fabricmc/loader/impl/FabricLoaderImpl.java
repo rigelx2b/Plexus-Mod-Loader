@@ -1,6 +1,7 @@
 package net.fabricmc.loader.impl;
 
 import dev.polyloader.compat.fabric.loader.FabricLoaderRuntime;
+import dev.polyloader.compat.fabric.loader.PolyGameProvider;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Collection;
@@ -13,13 +14,14 @@ import net.fabricmc.loader.api.MappingResolver;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.ObjectShare;
 import net.fabricmc.loader.api.entrypoint.EntrypointContainer;
+import net.fabricmc.loader.impl.game.GameProvider;
 
 /**
  * PolyLoader's stand-in for Fabric Loader's internal {@code FabricLoaderImpl}. Fabric Loader's public API reads
  * {@code FabricLoaderImpl.INSTANCE} in {@code FabricLoader.getInstance()}; this class has that field and hands
  * every call to {@link FabricLoaderRuntime}, which the Fabric bridge attaches before any entrypoint runs (ADR-0016).
- * It is not Fabric Loader's implementation, and nothing but the field and the {@link FabricLoader} methods is
- * provided: mods that use other members of this class are blocked by the link check.
+ * It is not Fabric Loader's implementation, and nothing but the field, the {@link FabricLoader} methods and {@link
+ * #getGameProvider()} is provided: mods that use other members of this class are blocked by the link check.
  */
 public final class FabricLoaderImpl implements FabricLoader {
 
@@ -98,6 +100,16 @@ public final class FabricLoaderImpl implements FabricLoader {
     @Override
     public String getRawGameVersion() {
         return polyLoaderRuntime().getRawGameVersion();
+    }
+
+    /** Fabric Loader's description of the running game; only its descriptive methods exist (see {@link GameProvider}). */
+    public GameProvider getGameProvider() {
+        return new PolyGameProvider(getRawGameVersion(), getGameDir());
+    }
+
+    /** As {@link #getGameProvider()}; PolyLoader always has a game when Fabric code runs. */
+    public GameProvider tryGetGameProvider() {
+        return runtime == null ? null : getGameProvider();
     }
 
     @Override

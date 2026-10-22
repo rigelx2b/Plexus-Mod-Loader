@@ -104,12 +104,16 @@ public final class FabricBridge implements ModLoaderBridge {
 
     @Override
     public List<String> providedPackages() {
-        // FabricLauncher and FabricLauncherBase: Fabric Loader's internal launcher, which some mods use to add jars.
+        // Stand-ins of Fabric Loader's internal classes that mods use: the launcher (adding jars), FabricLoaderImpl and
+        // its GameProvider (the game version). The link check also checks their members, so a mod that uses a member
+        // a stand-in lacks is blocked.
         return List.of(
                 "net/fabricmc/api/",
                 "net/fabricmc/loader/api/",
                 "net/fabricmc/loader/language/LanguageAdapter",
-                "net/fabricmc/loader/impl/launch/FabricLauncher");
+                "net/fabricmc/loader/impl/launch/FabricLauncher",
+                "net/fabricmc/loader/impl/FabricLoaderImpl",
+                "net/fabricmc/loader/impl/game/GameProvider");
     }
 
     /** Builds Fabric Loader's runtime API from the loaded mods and makes {@code FabricLoader.getInstance()} return it. */

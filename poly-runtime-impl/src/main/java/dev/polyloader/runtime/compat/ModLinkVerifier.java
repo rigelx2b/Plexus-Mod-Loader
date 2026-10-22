@@ -39,7 +39,9 @@ import java.util.jar.JarFile;
  * <p>Findings:
  *
  * <ul>
- *   <li>{@code POLY-COMPAT-111} (blocking): a class of the loader's runtime that PolyLoader does not provide
+ *   <li>{@code POLY-COMPAT-111} (blocking): a class of the loader's runtime that PolyLoader does not provide, or a
+ *       method or field missing from a runtime class PolyLoader provides only in part (its stand-ins of Fabric Loader's
+ *       internal classes)
  *   <li>{@code POLY-COMPAT-112} (blocking): a Minecraft class, method or field this game version does not have
  *   <li>{@code POLY-COMPAT-113} (not blocking): classes no installed mod has, usually an optional integration
  *       with a mod that is not installed; also client classes referenced on a dedicated server, which Fabric
@@ -307,6 +309,20 @@ public final class ModLinkVerifier implements AutoCloseable {
                                 .add(owner.replace('/', '.') + "#"
                                         + member.name().stringValue());
                     }
+                    if (owner != null
+                            && !modClasses.contains(owner)
+                            && providedRuntimeClass(owner, bridge)
+                            && !hasMember(
+                                    owner,
+                                    member.name().stringValue(),
+                                    member.type().stringValue(),
+                                    member instanceof FieldRefEntry)) {
+                        problems.computeIfAbsent("POLY-COMPAT-111|runtime-member", key -> new TreeSet<>())
+                                .add(owner.replace('/', '.')
+                                        + (member instanceof FieldRefEntry ? "." : "#")
+                                        + member.name().stringValue()
+                                        + member.type().stringValue());
+                    }
                     if (owner != null && gameClasses.containsKey(owner) && !modClasses.contains(owner)) {
                         boolean field = member instanceof FieldRefEntry;
                         String name = member.name().stringValue();
@@ -388,6 +404,9 @@ public final class ModLinkVerifier implements AutoCloseable {
             String detail = switch (key[1]) {
                 case "unsupported" ->
                     items.size() + " method(s) of the loader's API that PolyLoader does not implement: " + examples;
+                case "runtime-member" ->
+                    items.size() + " method(s) or field(s) of the loader's runtime that PolyLoader does not provide: "
+                            + examples;
                 case "runtime" ->
                     items.size() + " class(es) of the loader's runtime that PolyLoader does not" + " provide: "
                             + examples;
@@ -536,6 +555,13 @@ public final class ModLinkVerifier implements AutoCloseable {
         } catch (IOException e) {
             return null;
         }
+    }
+
+    /** A class of the loader's runtime that PolyLoader provides and has on its class path. */
+    private boolean providedRuntimeClass(String className, ModLoaderBridge bridge) {
+        return bridge.runtimePackages().stream().anyMatch(className::startsWith)
+                && bridge.providedPackages().stream().anyMatch(className::startsWith)
+                && platformHas(className);
     }
 
     private boolean platformHas(String className) {

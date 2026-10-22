@@ -11,8 +11,9 @@ import net.fabricmc.api.EnvType;
 /**
  * PolyLoader's stand-in for Fabric Loader's internal {@code FabricLauncher}, which some mods use through {@link
  * FabricLauncherBase#getLauncher()} (adding a jar they unpacked to the class path, reading class bytes). The methods
- * have Fabric Loader 0.19.5's signatures; PolyLoader's game class loader answers them. {@code getMappingConfiguration}
- * is left out: PolyLoader runs unobfuscated Minecraft and has no Fabric mapping configuration.
+ * have Fabric Loader 0.19.5's signatures; PolyLoader's game class loader answers them. Two are left out, so the link
+ * check blocks mods that call them: {@code getMappingConfiguration} (PolyLoader runs unobfuscated Minecraft and has no
+ * Fabric mapping configuration) and {@code getEntrypoint} (PolyLoader starts the game itself).
  */
 public interface FabricLauncher {
 
@@ -41,9 +42,6 @@ public interface FabricLauncher {
     Manifest getManifest(Path originPath);
 
     boolean isDevelopment();
-
-    /** Not available: PolyLoader starts the game itself, so there is no Fabric game entrypoint. */
-    String getEntrypoint();
 
     List<Path> getClassPath();
 }

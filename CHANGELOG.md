@@ -4,11 +4,13 @@
 
 ### Fabric: Fabric Loader's launcher, and LaunchWrapper references (2026-10-22)
 
-- Fabric Loader's internal `FabricLauncherBase.getLauncher()` and `FabricLauncher` are provided (signatures of Fabric Loader 0.19.5), answered by PolyLoader's game class loader: `addToClassPath` adds a jar the mod unpacked, and class bytes, resources, the environment and the development flag are available. `getMappingConfiguration` is not (no Fabric mappings on unobfuscated Minecraft), and `getEntrypoint` throws. CustomSkinLoader adds its common jar this way
+- Fabric Loader's internal `FabricLauncherBase.getLauncher()` and `FabricLauncher` are provided (signatures of Fabric Loader 0.19.5), answered by PolyLoader's game class loader: `addToClassPath` adds a jar the mod unpacked, and class bytes, resources, the environment and the development flag are available. `getMappingConfiguration` and `getEntrypoint` are not (no Fabric mappings on unobfuscated Minecraft; PolyLoader starts the game itself). CustomSkinLoader adds its common jar this way
+- `FabricLoaderImpl.getGameProvider()` and a `GameProvider` with the methods that describe the game (ID, name, raw and normalized version, directory). veinminer reads the game version this way
+- Link check: for these partial stand-ins of Fabric Loader's internal classes, members they lack block the mod (`POLY-COMPAT-111`) instead of failing later with `NoSuchMethodError`
 - New bridge SPI `GameClassPath`: the game class loader takes jars while the game starts
 - Link check: references to LaunchWrapper (`net.minecraft.launchwrapper`, a library of the 1.6-1.12 launchers, never game classes) are noted as a missing library (`POLY-COMPAT-113`) instead of blocking as missing game classes (`112`). Multi-version mods keep such code for old versions
-- Real-mod corpus on 26.2 (client verdict): `customskinloader-bootstrap` now loads; 128 foreign mods load together (was 127), 43 of the directly installed Fabric mods (was 42). Its run on the client has not been checked yet
-- New test mod `fabric-launcher-user` in `fabricLoaderApi`
+- Real-mod corpus, client verdict: on 26.2 `customskinloader-bootstrap` now loads (128 foreign mods together, was 127; 43 directly installed Fabric mods, was 42); on 26.1 `customskinloader-bootstrap` and `veinminer` now load (122 together, was 116; 41 direct, was 39). Their run on the client has not been checked yet
+- New test mod `fabric-launcher-user` in `fabricLoaderApi`; `fabric-loader-user` now uses Fabric's own launcher `Knot`, which is still not provided
 
 ## 0.1.0-alpha.10 — 2026-10-22
 

@@ -102,12 +102,6 @@ public final class PolyFabricLauncher extends FabricLauncherBase {
     }
 
     @Override
-    public String getEntrypoint() {
-        throw new UnsupportedOperationException(
-                "PolyLoader starts the game itself; there is no Fabric game entrypoint");
-    }
-
-    @Override
     public List<Path> getClassPath() {
         return gameClassLoader instanceof GameClassPath classPath ? classPath.jars() : List.of();
     }

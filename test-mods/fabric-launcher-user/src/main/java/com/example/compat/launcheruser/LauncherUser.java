@@ -8,6 +8,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.impl.FabricLoaderImpl;
+import net.fabricmc.loader.impl.game.GameProvider;
 import net.fabricmc.loader.impl.launch.FabricLauncher;
 import net.fabricmc.loader.impl.launch.FabricLauncherBase;
 import org.slf4j.Logger;
@@ -15,7 +17,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Unpacks the jar it carries and adds it to the game class path with Fabric Loader's internal launcher, then uses a
- * class from it, as CustomSkinLoader does with its common jar.
+ * class from it, as CustomSkinLoader does with its common jar; reads the game version through {@code FabricLoaderImpl},
+ * as veinminer does.
  */
 public final class LauncherUser implements ModInitializer {
 
@@ -47,5 +50,11 @@ public final class LauncherUser implements ModInitializer {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("extra-lib.jar was not usable after addToClassPath", e);
         }
+        // As veinminer reads the game version.
+        GameProvider game = ((FabricLoaderImpl) FabricLoader.getInstance()).getGameProvider();
+        LOGGER.info(
+                "[fabric_launcher_user] FabricLoaderImpl game provider: {} {}",
+                game.getGameId(),
+                game.getRawGameVersion());
     }
 }

@@ -115,9 +115,14 @@ class ModLinkVerifierTest {
     }
 
     private List<CompatibilityFinding> verify(Path mod, GameSide side, List<Path> others, List<String> entrypoints) {
+        return verify(mod, side, others, entrypoints, FABRIC_LIKE);
+    }
+
+    private List<CompatibilityFinding> verify(
+            Path mod, GameSide side, List<Path> others, List<String> entrypoints, ModLoaderBridge bridge) {
         try (ModLinkVerifier verifier =
                 new ModLinkVerifier(List.of(gameJar), getClass().getClassLoader(), side)) {
-            return verifier.verify(mod, others, FABRIC_LIKE, entrypoints);
+            return verifier.verify(mod, others, bridge, entrypoints);
         }
     }
 
@@ -170,6 +175,60 @@ class ModLinkVerifierTest {
         assertTrue(all.contains("net.minecraft.world.Child#removed()V"), all);
         assertTrue(all.contains("net.minecraft.world.Base.countLjava/lang/String;"), all);
         assertTrue(all.contains("net.minecraft.world.Gone"), all);
+    }
+
+    /**
+     * A runtime class PolyLoader provides only in part (a stand-in of a loader's internal class): members it has
+     * resolve, members it lacks block the mod, as they would fail with {@link NoSuchMethodError}.
+     */
+    @Test
+    void membersMissingFromAPartialRuntimeClassBlock() throws IOException {
+        ClassDesc partial = ClassDesc.of(PartialRuntime.class.getName());
+        ModLoaderBridge bridge = new ModLoaderBridge() {
+            @Override
+            public String loaderName() {
+                return "Fabric";
+            }
+
+            @Override
+            public String metadataPath() {
+                return "fabric.mod.json";
+            }
+
+            @Override
+            public BridgeAssessment assess(String metadata, GameSide side) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void invokeEntrypoint(BridgedEntrypoint entrypoint, ClassLoader gameClassLoader) {}
+
+            @Override
+            public List<String> runtimePackages() {
+                return List.of(PartialRuntime.class.getName().replace('.', '/'));
+            }
+
+            @Override
+            public List<String> providedPackages() {
+                return runtimePackages();
+            }
+        };
+        Path known = mod("known", code -> code.invokestatic(partial, "known", MethodTypeDesc.of(CD_String)));
+        Path unknown = mod("unknown", code -> code.invokestatic(partial, "unknown", MethodTypeDesc.of(CD_String)));
+
+        assertEquals(List.of(), verify(known, GameSide.CLIENT, List.of(), List.of(), bridge));
+        List<CompatibilityFinding> findings = verify(unknown, GameSide.CLIENT, List.of(), List.of(), bridge);
+        assertEquals(List.of("POLY-COMPAT-111"), blockingCodes(findings));
+        assertTrue(findings.toString().contains("PartialRuntime#unknown()Ljava/lang/String;"), findings::toString);
+    }
+
+    /** Stands in for a loader's internal class that PolyLoader provides only in part. */
+    static final class PartialRuntime {
+        private PartialRuntime() {}
+
+        static String known() {
+            return "known";
+        }
     }
 
     /** LaunchWrapper was a library of the old launchers, not game classes; multi-version mods reference it. */

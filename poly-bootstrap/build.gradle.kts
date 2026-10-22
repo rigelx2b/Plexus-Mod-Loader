@@ -342,7 +342,7 @@ val matrix = listOf(
             "POLY-COMPAT-112 [blocking] link check: 1 Minecraft class(es) this game version does not have (the mod was built for another version): net.minecraft.world.level.block.RemovedBlock",
             "POLY-COMPAT-112 [blocking] link check: 1 Minecraft method(s) or field(s) this game version does not have (the mod was built for another version): net.minecraft.server.MinecraftServer#removedInThisVersion()I",
             "[PolyLoader] Fabric mod fabric_loader_user 1.0.0 (fabric-loader-user-$testModVersion.jar): BLOCKED - NOT loaded",
-            "class(es) of the loader's runtime that PolyLoader does not provide: net.fabricmc.loader.impl.game.GameProvider",
+            "class(es) of the loader's runtime that PolyLoader does not provide: net.fabricmc.loader.impl.launch.knot.Knot",
             "[PolyLoader] Fabric mod fabric_malformed ? (fabric-malformed-$testModVersion.jar): BLOCKED - NOT loaded",
             "POLY-COMPAT-205 fml-library-$testModVersion.jar is a NeoForge/Forge library (FMLModType GAMELIBRARY)",
             "POLY-DISCOVERY-003 corrupt-download.jar cannot be read as a jar",
@@ -392,6 +392,7 @@ val matrix = listOf(
             "[fabric_adapter_user] created by the poly_test language adapter",
             // Fabric Loader's internal launcher (FabricLauncherBase.getLauncher), as CustomSkinLoader uses it.
             "[fabric_launcher_user] extra-lib says hello-from-extra-lib (loaded by poly-game), environment SERVER, development false",
+            "[fabric_launcher_user] FabricLoaderImpl game provider: minecraft $minecraft",
         )
     },
     // Fabric class tweakers (ADR-0018): access lines become access widenings of the real game classes, which
