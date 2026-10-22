@@ -256,20 +256,23 @@ if (minecraft == "26.2") {
     // Forge and a Forge mod on the game test server, which needs no EULA: FML loads Forge and forge_hello
     // (ServerModLoader), the mod's constructor and setup listener run and its item is registered, a world is created,
     // Mojang's always_pass test runs and the world is saved.
-    scenarios.gameTest("forgeGameTest", modJars(":test-mods:forge-hello", ":test-mods:forge-at", native)) {
+    scenarios.gameTest("forgeGameTest", modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native)) {
         classpath(forgeClassPath)
         description = "Runs MinecraftForge and a Forge mod through PolyLoader on the game test server: Forge's mod loading, the mod's events and item, a world, a GameTest, saving."
         systemProperty("poly.forge", "always")
         // -PpolyTransformDisable=<rule IDs or *> for diagnosing a rule that conflicts with Forge's patches.
         providers.gradleProperty("polyTransformDisable").orNull?.let { systemProperty("poly.transform.disable", it) }
         expectedOutput.addAll(
-            "[PolyLoader] MinecraftForge 26.2-65.1.5 loads 2 Forge mod(s) itself on PolyLoader's game class loader",
+            "[PolyLoader] MinecraftForge 26.2-65.1.5 loads 3 Forge mod(s) itself on PolyLoader's game class loader",
             "[PolyLoader] Launching target 'polyloader_server_gametest'",
             "Forge mod loading, version 65.1.5",
             "[forge_hello] Constructed by FML in module ",
             "[forge_hello] Common setup: item forge_hello:hello_item is registered",
             // The mod's META-INF/accesstransformer.cfg widens a private field and a private method of the game.
             "[forge_at] Mth.SIN has 65536 entries, debug flag MC_DEBUG_ACCESS_TRANSFORMER, SIN final: false",
+            // Forge's Mixin applies the configuration the mod's manifest names (MixinConfigs).
+            "[forge_mixin] tickServer @Inject ran; getServerModName() = ",
+            "+forge_mixin",
             nativeHello,
         )
         expectedFiles.add("universe/gametestworld/level.dat")

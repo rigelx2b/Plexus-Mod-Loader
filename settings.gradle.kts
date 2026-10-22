@@ -71,6 +71,7 @@ include(
     "test-mods:fml-library",
     "test-mods:forge-hello",
     "test-mods:forge-at",
+    "test-mods:forge-mixin",
     // Jar-in-jar scenario (nestedJars).
     "test-mods:fabric-bundle",
     "test-mods:fabric-nested-lib",

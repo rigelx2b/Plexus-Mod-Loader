@@ -49,6 +49,8 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
     private final GameClassBytes classes;
     private final Map<String, List<ITransformer<?>>> transformersByTarget = new HashMap<>();
     private final Set<String> classesWithTransformers = new HashSet<>();
+    /** How deep this thread is in {@link #transform(String, byte[], boolean)}. */
+    private final ThreadLocal<Integer> processing = ThreadLocal.withInitial(() -> 0);
 
     ForgeClassTransformer(Collection<ILaunchPluginService> plugins, GameClassBytes classes) {
         this.plugins = plugins;
@@ -85,14 +87,30 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
         return result == null ? bytes : result;
     }
 
-    /** A class no jar holds, created by a launch plugin that handles empty classes (Mixin), or {@code null}. */
+    /**
+     * A class no jar holds, created by a launch plugin that handles empty classes (Mixin), or {@code null}. Not while a
+     * plugin is processing a class on this thread: a missing class it asks for comes from its own code, which ModLauncher
+     * loads in the BOOT layer, where nothing is generated (Mixin probes for classes while it creates its transformer).
+     */
     @Override
     public byte[] generate(String className) {
+        if (processing.get() > 0) {
+            return null;
+        }
         return transform(className, new byte[0], true);
     }
 
     /** The transformed class, or {@code null} when nothing changed it. */
     private byte[] transform(String className, byte[] input, boolean empty) {
+        processing.set(processing.get() + 1);
+        try {
+            return transformOnce(className, input, empty);
+        } finally {
+            processing.set(processing.get() - 1);
+        }
+    }
+
+    private byte[] transformOnce(String className, byte[] input, boolean empty) {
         String internalName = className.replace('.', '/');
         Type type = Type.getObjectType(internalName);
         String reason = ITransformerActivity.CLASSLOADING_REASON;

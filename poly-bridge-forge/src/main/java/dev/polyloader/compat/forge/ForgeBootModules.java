@@ -28,8 +28,10 @@ import java.util.zip.ZipEntry;
  * Forge's {@code ForgeBootstrap} makes them modules, with three differences:
  *
  * <ul>
- *   <li>Libraries PolyLoader's class path already has (Minecraft's libraries, ASM, Mixin) are not duplicated; modules
- *       that require them read PolyLoader's class path instead.
+ *   <li>Libraries PolyLoader's class path already has (Minecraft's libraries, ASM) are not duplicated; modules that
+ *       require them read PolyLoader's class path instead, and what they export only to such a module is exported to
+ *       the class path. Forge's Mixin is the exception: it stays a module, ahead of the Fabric fork on the class path.
+ *       As in Forge's own BOOT layer (securemodules), a jar's {@code module-info} becomes an open module.
  *   <li>{@code cpw.mods.modlauncher} keeps ModLauncher's API packages but takes {@code Launcher}, {@code Environment}
  *       and the launch itself ({@code dev.polyloader.compat.forge.modlauncher}) from PolyLoader's {@code
  *       forge-host.jar}; ModLauncher's own implementation classes are left out.
@@ -46,6 +48,7 @@ final class ForgeBootModules {
     static final String HOST_PACKAGE = "dev.polyloader.compat.forge.modlauncher";
     private static final String FMLLOADER = "net.minecraftforge.fmlloader";
     private static final String IMPLEMENTATION_PREFIX = "cpw/mods/modlauncher/";
+    private static final String MIXIN_BOOTSTRAP = "org/spongepowered/asm/launch/MixinBootstrap.class";
     /** Service implementations the BOOT layer leaves out; see the class comment. */
     private static final Set<String> LEFT_OUT_PROVIDERS =
             Set.of("net.minecraftforge.fml.loading.moddiscovery.ModsFolderLocator");
@@ -77,6 +80,11 @@ final class ForgeBootModules {
                     continue;
                 } else if (contains(jar, IMPLEMENTATION_PREFIX + "Launcher.class")) {
                     modLauncher = library;
+                } else if (contains(jar, MIXIN_BOOTSTRAP)) {
+                    // Forge's Mixin (the original, with its ModLauncher services) stays a module although
+                    // PolyLoader's class path has Fabric's fork of the same packages: the game class loader resolves
+                    // a module's packages before its parent, so FML and Forge mods get Forge's Mixin.
+                    modules.add(library);
                 } else if (onClassPath(jar, classPath)) {
                     onClassPath.add(library);
                 } else {
@@ -127,6 +135,13 @@ final class ForgeBootModules {
         Module classPathModule = classPath.getUnnamedModule();
         for (Module module : controller.layer().modules()) {
             controller.addReads(module, classPathModule);
+            // A package exported only to modules that PolyLoader's class path stands in for is exported to the class
+            // path instead.
+            for (ModuleDescriptor.Exports exports : module.getDescriptor().exports()) {
+                if (exports.isQualified() && standsIn(exports.targets(), controller.layer())) {
+                    controller.addExports(module, exports.source(), classPathModule);
+                }
+            }
         }
         return controller.layer();
     }
@@ -140,7 +155,9 @@ final class ForgeBootModules {
         if (descriptor.isAutomatic()) {
             return withoutLeftOutProviders(reference);
         }
-        ModuleDescriptor.Builder builder = ModuleDescriptor.newModule(descriptor.name(), descriptor.modifiers());
+        // An open module, as securemodules reads a module-info for Forge's own BOOT layer: MixinExtras, a GAME layer
+        // module, reflects into Mixin's internals.
+        ModuleDescriptor.Builder builder = ModuleDescriptor.newOpenModule(descriptor.name());
         descriptor.version().ifPresent(builder::version);
         for (ModuleDescriptor.Requires requires : descriptor.requires()) {
             if (available.contains(requires.name())) {
@@ -148,7 +165,6 @@ final class ForgeBootModules {
             }
         }
         descriptor.exports().forEach(builder::exports);
-        descriptor.opens().forEach(builder::opens);
         descriptor.uses().forEach(builder::uses);
         provideKept(descriptor, builder);
         builder.packages(descriptor.packages());
@@ -285,6 +301,11 @@ final class ForgeBootModules {
         }
         var manifest = jar.getManifest();
         return manifest != null && manifest.getMainAttributes().getValue(new Attributes.Name("FMLModType")) != null;
+    }
+
+    /** Whether none of {@code targets} is a module of {@code layer} or its parents, so the class path answers them. */
+    private static boolean standsIn(Set<String> targets, ModuleLayer layer) {
+        return targets.stream().noneMatch(target -> layer.findModule(target).isPresent());
     }
 
     private static boolean contains(JarFile jar, String entry) {

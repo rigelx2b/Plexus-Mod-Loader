@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Forge: access transformers and Mixin (2026-10-23, ADR-0021 G5)
+
+- MinecraftForge mods' access transformers (`META-INF/accesstransformer.cfg`) apply, through Forge's own `accesstransformer` launch plugin. Test mod `forge-at` reads a private field and calls a private method of the game from its constructor
+- MinecraftForge mods' Mixin configurations (the manifest's `MixinConfigs`) apply, with Forge's own Mixin 0.8.7 and MixinExtras: Forge's Mixin is a module of FML's boot layer, ahead of the Fabric fork on PolyLoader's class path. Test mod `forge-mixin` injects into a method Forge patches and one PolyLoader transforms
+- FML's boot layer: a library's `module-info` becomes an open module, as in Forge's own boot layer; a package exported only to a module the class path stands in for is exported to the class path
+- ModLauncher services: while a launch plugin is processing a class, a class nothing has is not offered to the plugins to generate (Mixin looks for classes while it builds its transformer)
+- Still: Forge mods do not run next to Fabric mods (`POLY-COMPAT-207`), so the real-mod corpus's Forge folder, which has jars for several loaders, loads none yet
+
 ## 0.1.0-alpha.11 — 2026-10-22
 
 ### Highlights
