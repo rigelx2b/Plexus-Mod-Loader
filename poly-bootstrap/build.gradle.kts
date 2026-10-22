@@ -1,3 +1,5 @@
+import java.util.concurrent.Callable
+
 plugins {
     id("poly.java-conventions")
     id("poly.minecraft-dev")
@@ -654,4 +656,41 @@ tasks.register("compatibilityMatrix") {
     group = "verification"
     description = "Runs every mixed-loader and regression scenario on the game test server."
     dependsOn(matrix)
+}
+
+// Performance with real Fabric mods (Fabric plan F7): the same startup and tick benchmarks as above, with the corpus's
+// Fabric mods (as corpusFabric runs them on the game test server) in the PolyLoader variant. The vanilla variant runs no
+// mods, so the difference is what those mods cost through PolyLoader, not PolyLoader against Fabric Loader.
+val fabricBenchmarkMods = gameTestCorpus("fabric") + modJars(gameTestHarness)
+tasks.register<dev.polyloader.devtools.gradle.minecraft.StartupBenchmarkTask>("startupBenchmarkFabric") {
+    group = "verification"
+    description = "Game test server startup-to-exit time: vanilla versus PolyLoader with the corpus's Fabric mods."
+    dependsOn(modCorpus)
+    val base = tasks.named<dev.polyloader.devtools.gradle.minecraft.StartupBenchmarkTask>("startupBenchmark")
+    launchSpecFile.set(base.flatMap { it.launchSpecFile })
+    // Through a Callable: base.map would make this task run the base benchmark first.
+    polyRuntime.from(Callable { base.get().polyRuntime })
+    devModJars.from(fabricBenchmarkMods)
+    javaLauncher.set(base.flatMap { it.javaLauncher })
+    runs.convention(5)
+    workDirectory.set(layout.buildDirectory.dir("poly/startup-benchmark-fabric"))
+    transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
+}
+tasks.register<dev.polyloader.devtools.gradle.minecraft.TickBenchmarkTask>("tickBenchmarkFabric") {
+    group = "verification"
+    description = "Server tick times, heap and GC: vanilla versus PolyLoader with the corpus's Fabric mods."
+    dependsOn(modCorpus)
+    val base = tasks.named<dev.polyloader.devtools.gradle.minecraft.TickBenchmarkTask>("tickBenchmark")
+    launchSpecFile.set(base.flatMap { it.launchSpecFile })
+    // Through a Callable: base.map would make this task run the base benchmark first.
+    polyRuntime.from(Callable { base.get().polyRuntime })
+    devModJars.from(fabricBenchmarkMods)
+    probeAgent.from(tickProbe)
+    javaLauncher.set(base.flatMap { it.javaLauncher })
+    runs.convention(5)
+    holdTicks.convention(1200)
+    warmupTicks.convention(200)
+    providers.gradleProperty("tickBenchmarkHeap").orNull?.let { heapSize = it }
+    workDirectory.set(layout.buildDirectory.dir("poly/tick-benchmark-fabric"))
+    transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
 }
