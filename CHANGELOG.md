@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.11 — 2026-10-22
+
+### Highlights
+
+- Fabric mods are now fully supported on Minecraft 26.1 and 26.2. With popular Fabric mods together (138 on 26.2, Sodium, Iris and Lithium among them) you can play a world, save it and quit, and they start a dedicated server. The only mods left out in our tests are ones Fabric Loader refuses too.
+- CustomSkinLoader and veinminer now work, and collective now loads on servers.
+
+### 주요 변경
+
+- 이제 Minecraft 26.1과 26.2에서 Fabric 모드를 완전히 지원합니다. 인기 Fabric 모드(26.2는 Sodium, Iris, Lithium 등 138개)를 함께 넣고 월드를 플레이하고 저장한 뒤 나올 수 있고, 전용 서버도 시작됩니다. 테스트에서 빠진 모드는 Fabric Loader도 실행하지 않는 경우뿐이었습니다.
+- CustomSkinLoader와 veinminer가 동작하고, collective가 서버에서도 로드됩니다.
 
 ### Fabric: Fabric Loader's launcher, and LaunchWrapper references (2026-10-22)
 
