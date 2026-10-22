@@ -70,6 +70,7 @@ include(
     "test-mods:fabric-malformed",
     "test-mods:fml-library",
     "test-mods:forge-hello",
+    "test-mods:forge-at",
     // Jar-in-jar scenario (nestedJars).
     "test-mods:fabric-bundle",
     "test-mods:fabric-nested-lib",
