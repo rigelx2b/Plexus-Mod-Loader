@@ -63,7 +63,6 @@ final class InstallerWindow {
                 new JLabel("PolyLoader " + payload.polyVersion(), new ImageIcon(ProfileIcon.image(48)), JLabel.LEADING);
         header.setFont(header.getFont().deriveFont(Font.BOLD, 20f));
         header.setIconTextGap(12);
-        JLabel subtitle = new JLabel(text("subtitle"));
 
         version = new JComboBox<>(payload.minecraftVersions().toArray(String[]::new));
         version.setSelectedItem(payload.newestMinecraftVersion());
@@ -99,72 +98,94 @@ final class InstallerWindow {
         log.setLineWrap(true);
         log.setWrapStyleWord(true);
 
+        // The main view holds only what most players change: the version, the memory, Install. Everything else (the
+        // launcher folder, the profile option, starting memory, closing, uninstall, the log) is under "Advanced".
         JPanel form = new JPanel(new GridBagLayout());
-        GridBagConstraints c = new GridBagConstraints();
-        c.insets = new Insets(4, 4, 4, 4);
-        c.anchor = GridBagConstraints.WEST;
-        c.gridx = 0;
-        c.gridy = 0;
-        c.gridwidth = 3;
+        GridBagConstraints c = constraints();
+        c.gridwidth = 2;
         form.add(header, c);
-        c.gridy++;
-        form.add(subtitle, c);
         c.gridwidth = 1;
         c.gridy++;
         form.add(new JLabel(text("minecraft")), c);
         c.gridx = 1;
         c.fill = GridBagConstraints.HORIZONTAL;
+        c.weightx = 1;
         form.add(version, c);
         c.gridx = 0;
         c.gridy++;
         c.fill = GridBagConstraints.NONE;
-        form.add(new JLabel(text("directory")), c);
-        c.gridx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.weightx = 1;
-        form.add(directory, c);
-        c.gridx = 2;
         c.weightx = 0;
-        c.fill = GridBagConstraints.NONE;
-        form.add(browse, c);
-        c.gridx = 1;
-        c.gridy++;
-        c.gridwidth = 2;
-        form.add(profile, c);
-        c.gridwidth = 1;
-        c.gridx = 0;
-        c.gridy++;
         form.add(new JLabel(text("maxMemory")), c);
         c.gridx = 1;
         c.fill = GridBagConstraints.HORIZONTAL;
         form.add(maximumMemory, c);
-        c.gridx = 2;
+        c.gridy++;
         c.fill = GridBagConstraints.NONE;
         form.add(memoryHint, c);
-        c.gridx = 0;
-        c.gridy++;
-        form.add(new JLabel(text("minMemory")), c);
-        c.gridx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        form.add(minimumMemory, c);
-        c.fill = GridBagConstraints.NONE;
-        c.gridy++;
-        c.gridwidth = 2;
-        form.add(closeWhenDone, c);
-        JPanel buttons = new JPanel();
-        buttons.add(install);
-        buttons.add(uninstall);
-        c.gridy++;
-        c.anchor = GridBagConstraints.EAST;
-        form.add(buttons, c);
+
+        JPanel advanced = new JPanel(new GridBagLayout());
+        GridBagConstraints a = constraints();
+        advanced.add(new JLabel(text("directory")), a);
+        a.gridx = 1;
+        a.fill = GridBagConstraints.HORIZONTAL;
+        a.weightx = 1;
+        advanced.add(directory, a);
+        a.gridx = 2;
+        a.fill = GridBagConstraints.NONE;
+        a.weightx = 0;
+        advanced.add(browse, a);
+        a.gridx = 0;
+        a.gridy++;
+        advanced.add(new JLabel(text("minMemory")), a);
+        a.gridx = 1;
+        a.fill = GridBagConstraints.HORIZONTAL;
+        advanced.add(minimumMemory, a);
+        a.fill = GridBagConstraints.NONE;
+        a.gridy++;
+        a.gridwidth = 2;
+        advanced.add(profile, a);
+        a.gridy++;
+        advanced.add(closeWhenDone, a);
+        a.gridy++;
+        advanced.add(uninstall, a);
+        a.gridx = 0;
+        a.gridy++;
+        a.gridwidth = 3;
+        a.fill = GridBagConstraints.BOTH;
+        a.weighty = 1;
+        advanced.add(new JScrollPane(log), a);
+        advanced.setVisible(false);
+
+        JButton toggle = new JButton(text("advancedShow"));
+        toggle.setBorderPainted(false);
+        toggle.setContentAreaFilled(false);
+        toggle.addActionListener(event -> {
+            advanced.setVisible(!advanced.isVisible());
+            toggle.setText(text(advanced.isVisible() ? "advancedHide" : "advancedShow"));
+            frame.pack();
+        });
+        JPanel buttons = new JPanel(new BorderLayout());
+        buttons.add(toggle, BorderLayout.WEST);
+        buttons.add(install, BorderLayout.EAST);
 
         JPanel content = new JPanel(new BorderLayout(8, 8));
-        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        content.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
         content.add(form, BorderLayout.NORTH);
-        content.add(new JScrollPane(log), BorderLayout.CENTER);
+        content.add(advanced, BorderLayout.CENTER);
+        content.add(buttons, BorderLayout.SOUTH);
         frame.setContentPane(content);
+        frame.getRootPane().setDefaultButton(install);
         frame.pack();
         frame.setLocationRelativeTo(null);
+    }
+
+    private static GridBagConstraints constraints() {
+        GridBagConstraints c = new GridBagConstraints();
+        c.insets = new Insets(4, 4, 4, 4);
+        c.anchor = GridBagConstraints.WEST;
+        c.gridx = 0;
+        c.gridy = 0;
+        return c;
     }
 
     static void open(InstallerPayload payload) {
@@ -334,12 +355,11 @@ final class InstallerWindow {
 
     private static final Map<String, String> ENGLISH = Map.ofEntries(
             Map.entry("title", "PolyLoader %s installer"),
-            Map.entry("subtitle", "Adds a PolyLoader profile to the Minecraft Launcher."),
             Map.entry("minecraft", "Minecraft version"),
             Map.entry("directory", "Launcher folder"),
             Map.entry("browse", "Browse…"),
             Map.entry("profile", "Create a launcher profile"),
-            Map.entry("maxMemory", "Maximum memory (-Xmx)"),
+            Map.entry("maxMemory", "Memory (-Xmx)"),
             Map.entry("minMemory", "Starting memory (-Xms)"),
             Map.entry("launcherDefault", "Launcher default"),
             Map.entry("notSet", "Not set"),
@@ -347,6 +367,8 @@ final class InstallerWindow {
             Map.entry("memoryHint", "For example 4G"),
             Map.entry("badMemory", "Check the memory"),
             Map.entry("closeWhenDone", "Close the installer when done"),
+            Map.entry("advancedShow", "Advanced ▸"),
+            Map.entry("advancedHide", "Advanced ▾"),
             Map.entry(
                     "notifyInstalled",
                     "Installed for Minecraft %s. Choose the profile \"PolyLoader %s\" in the Minecraft Launcher."
@@ -372,12 +394,11 @@ final class InstallerWindow {
 
     private static final Map<String, String> KOREAN = Map.ofEntries(
             Map.entry("title", "PolyLoader %s 설치"),
-            Map.entry("subtitle", "Minecraft Launcher에 PolyLoader 프로필을 추가합니다."),
             Map.entry("minecraft", "Minecraft 버전"),
             Map.entry("directory", "런처 폴더"),
             Map.entry("browse", "찾아보기…"),
             Map.entry("profile", "런처 프로필 만들기"),
-            Map.entry("maxMemory", "최대 메모리 (-Xmx)"),
+            Map.entry("maxMemory", "메모리 (-Xmx)"),
             Map.entry("minMemory", "시작 메모리 (-Xms)"),
             Map.entry("launcherDefault", "런처 기본값"),
             Map.entry("notSet", "지정 안 함"),
@@ -385,6 +406,8 @@ final class InstallerWindow {
             Map.entry("memoryHint", "예: 4G"),
             Map.entry("badMemory", "메모리 값을 확인하세요"),
             Map.entry("closeWhenDone", "완료되면 설치 프로그램 닫기"),
+            Map.entry("advancedShow", "고급 설정 ▸"),
+            Map.entry("advancedHide", "고급 설정 ▾"),
             Map.entry(
                     "notifyInstalled",
                     "Minecraft %s용으로 설치했습니다. Minecraft Launcher에서 \"PolyLoader %s\" 프로필을 고르세요."
