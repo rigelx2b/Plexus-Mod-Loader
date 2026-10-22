@@ -1,6 +1,44 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.4 — 2026-10-22
+
+### Highlights
+
+- Fabric mods that use Mixin now run, the way Fabric Loader runs them.
+- Of 52 popular Fabric mods for 26.2, 42 load on the client and 28 on a dedicated server; most of the rest are client-only. All 44 Fabric API modules load.
+- 137 Fabric mods together, Sodium, Iris and Lithium among them, load on the client and join a world. 99 get through a real dedicated server start.
+- Fabric mods were also tested with popular mods for Minecraft 26.1: 88 start a real dedicated server, and the client joins a world.
+- Fabric mods that use `getGameInstance` or class tweaker enum extension now load too. PolyLoader now provides every part of Fabric Loader's public API.
+- NeoForge and Forge mods still do not run. Work on Forge has started (plan and first building block).
+- The download page shows what changed in every build.
+
+### 주요 변경
+
+- Mixin을 쓰는 Fabric 모드가 이제 실행됩니다. Fabric Loader와 같은 방식입니다.
+- 26.2용 인기 Fabric 모드 52개 중 클라이언트에서 42개, 전용 서버에서 28개가 로드됩니다. 나머지는 대부분 클라이언트 전용입니다. Fabric API 모듈 44개도 모두 로드됩니다.
+- Sodium, Iris, Lithium을 포함한 Fabric 모드 137개를 함께 넣고 클라이언트에서 월드에 들어갈 수 있습니다. 실제 전용 서버는 99개로 시작됩니다.
+- Minecraft 26.1용 인기 모드로도 시험했습니다. 88개로 실제 전용 서버가 시작되고, 클라이언트는 월드에 들어갑니다.
+- `getGameInstance`나 class tweaker의 enum 확장을 쓰는 Fabric 모드도 이제 로드됩니다. 이제 Fabric Loader 공개 API를 빠짐없이 제공합니다.
+- NeoForge·Forge 모드는 아직 실행되지 않습니다. Forge 지원 작업을 시작했습니다(계획과 첫 구성 요소).
+- 다운로드 페이지에서 빌드마다 바뀐 점을 볼 수 있습니다.
+
+### Fabric mods on the client (2026-10-22)
+
+- Fixed: the thread context class loader became the game class loader only after Fabric's `preLaunch`. Mod code that runs earlier and finds services with `ServiceLoader.load(Class)` failed; with Sodium and ImmediatelyFast, ImmediatelyFast's Mixin config plugin stopped the launch ("No implementation found for PlatformService"). It is now set right after the game class loader is created, before Mixin starts, as Fabric's Knot does
+- New scenario `:poly-bootstrap:corpusFabricClient` (opens a window, not part of `compatibilityCorpus`): every Fabric mod of the 26.2 corpus plus `fabric-mixin` in the client, up to joining a saved world. 137 foreign mods load and initialise, and Iris, Sodium and the `fabric-mixin` client mixin run
+- `fabric-mixin` accepts a missing `Mth.SIN` table: Lithium's `math.sine_lut` mixin removes it, under Fabric Loader too
+- `FabricLoader.getGameInstance()` returns the game object, as in Fabric Loader: the client's `Minecraft` object, or the server whose `runServer()` started (new rule `poly:server_running`; integrated servers are not returned). The version adapters provide it (`GameVersionAdapter.gameInstance`), and bridges get it through `BridgeLaunchContext.gameInstance`. The Fabric bridge no longer blocks any public API member; `POLY-COMPAT-111` remains for Fabric Loader internal classes, and the `fabric-loader-user` test mod now uses one (`FabricLauncherBase`)
+- Real-mod corpus for Minecraft 26.1 (`compat/mod-corpus-26.1.json`, 127 jars from Modrinth). Jars are now kept per version in `build/poly/mod-corpus/<version>/`. Only the reviewed 26.2 corpus has exact expected counts; other versions check a clean start, world save and server start. On 26.1: 88 foreign mods through the real dedicated server start, 86 on the game test server, and the client joins a world
+- Class tweaker `extend-enum` lines are applied as in Fabric Loader: the enum gets a `public static final` stub constant after its existing ones, marked `org.spongepowered.asm.mixin.StubEnumConstant`, which Mixin's enum support lets the mod's mixin initialise (`EnumExtender`, adapted from FabricMC class-tweaker 0.3.0, Apache-2.0). `POLY-COMPAT-127` is retired. The `fabric-mixin` test mod adds `Difficulty.POLY_MIXIN_TEST`
+- `launcherProfileTest` also installs the `fabric-mixin` test mod, so the installed launcher profile is checked to carry Mixin
+- Forge groundwork (ADR-0021 G2, not used at run time yet): `ForgePatchSet` in `poly-bridge-forge` applies the binary patches of Forge's installer (`data/<side>.lzma`: LZMA zip of `.binpatch` files, GDIFF deltas, format read from `binarypatcher` 1.3.4) to the vanilla jar. For Forge 26.2-65.1.5's server patches the result is byte-identical to Forge's installer output for all 1394 classes (`ForgePatchSetTest` with `-PforgeInstaller`, `-PforgeVanillaServer`, `-PforgePatchedServer`). New library XZ for Java 1.9 (public domain)
+- Plans: the rest of Fabric support in `docs/plans/FABRIC_FULL_SUPPORT.md`; Forge support in `docs/plans/FORGE_SUPPORT.md` with the proposed [ADR-0021](docs/adr/0021-forge-on-polyloader.md) (run Forge's own code on a Forge-patched game jar built on the player's PC; nothing implemented yet)
+
+### Releases carry a short summary (2026-10-22)
+
+- Each version section of `CHANGELOG.md` starts with `### Highlights` and `### 주요 변경`, a few bullets each. `.github/scripts/release-notes.py` turns them into the `## Highlights` and `## 주요 변경` sections of the release notes and refuses a version without them
+- The download page shows the first highlight under every build in the list; the rest open with one click
+- New `.github/scripts/publish-release.py` publishes a release to the public repository from this PC (draft, upload, publish), for as long as there is no private source repository running `release.yml`
 
 ### Fabric mods run as under Fabric Loader: Mixin, interface injection, environment stripping (2026-10-22)
 
@@ -20,7 +58,7 @@
 - New libraries in the runtime and installer: Mixin, MixinExtras and ASM `asm-commons` (listed in `THIRD_PARTY_NOTICES.md`)
 - New test mods: `fabric-mixin` (`@Inject`, `@Invoker`, `@Accessor`, `@ModifyArg`, MixinExtras `@WrapOperation`, a config plugin, a mixin stacked on a method PolyLoader already transformed, plain, nested and generic interface injection), `fabric-mixin-broken`, `fabric-gametest-harness`. New scenarios `fabricMixin` (in `compatibilityMatrix`) and `corpusFabricServer` (the real `net.minecraft.server.Main` with every corpus Fabric mod, up to the EULA check)
 - Real-mod corpus on Minecraft 26.2 (`compatibilityCorpus`): directly installed Fabric mods that load together went from 3 to 42 of 52 on the client and from 3 to 28 on the dedicated server (most of the rest are client-only, `108`); Fabric API submodules from 2 to 44 of 44 (37 on the server). 99 mods pass the real dedicated server start; 97 create a world, pass GameTest, tick and save on the game test server. NeoForge and Forge mods still do not load. Details in `docs/COMPATIBILITY.md`
-- Not verified: running these mods on the client (rendering, screens); `clientWorldReloadTest` and `launcherProfileTest` were not run
+- The client was verified later the same day (`corpusFabricClient`, above). `launcherProfileTest` was not run
 
 ### Quilt in the goals (2026-10-22)
 
