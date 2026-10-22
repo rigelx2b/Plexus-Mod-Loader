@@ -23,6 +23,7 @@
 | `fabric-adapter-user` | Fabric | 진입점을 `poly_test` 어댑터로 생성 | 로드, 어댑터가 진입점을 만듦 |
 | `fabric-malformed` | Fabric | 값의 JSON 형식이 틀린 `fabric.mod.json` | 차단 (`100`), 예외 없음 |
 | `fml-library` | NeoForge | 매니페스트 `FMLModType`만 있는 라이브러리 jar | 차단 (`205`) |
+| `forge-hello` | MinecraftForge | Forge 모드를 Forge에서처럼 씀: `@Mod`, 모드 이벤트 버스, `FMLCommonSetupEvent`, `DeferredRegister`로 아이템 하나. 실제 26.2 게임 클래스와 Forge API로 컴파일(`gradle.properties`의 `polyCompileMinecraft`) | FML이 로드, 모두 동작 (`forgeGameTest`) |
 | `fabric-bundle` | Fabric | 라이브러리를 중첩 jar로 담은 모드 | 로드, `124` 경고(안쪽 하나가 막힘) |
 | `fabric-nested-lib` | Fabric | `fabric-bundle` 안의 라이브러리. 자신도 `fabric-nested-deep`을 담음 | 로드, 바깥 모드보다 먼저 실행 |
 | `fabric-nested-deep` | Fabric | 두 겹 안쪽 중첩 jar | 로드 |

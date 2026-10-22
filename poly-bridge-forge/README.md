@@ -5,7 +5,8 @@
 - MinecraftForge를 PolyLoader 게임 클래스로더 위에서 실행합니다([ADR-0021](../docs/adr/0021-forge-on-polyloader.md), 제안). Forge 모드가 있거나 `-Dpoly.forge=always`일 때 `MinecraftForgeBridge.gameHost`가 `ForgeGameHost`를 돌려줍니다.
   1. `ForgeInstallation`: Forge 설치 프로그램(SHA-1 고정, `forge-releases.properties`)과 그 `version.json`의 라이브러리를 SHA-1로 확인해 `.poly/forge/<버전>/`에 받고, 바닐라 jar에 Forge 바이너리 패치를 적용합니다(`ForgePatchSet`, G2).
   2. `ForgeBootModules`: Forge 라이브러리를 FML의 BOOT 레이어 모듈로 게임 클래스로더에 정의합니다. PolyLoader 클래스 경로에 이미 있는 라이브러리는 나누어 쓰고, `cpw.mods.modlauncher`는 ModLauncher의 API와 PolyLoader의 구현(`forge-host.jar`)으로 만듭니다.
-  3. `PolyModLauncher`(`src/forgeHost`, `forge-host.jar`로 묶임): ModLauncher의 서비스 계약을 구현합니다. FML의 서비스를 ModLauncher 순서대로 부르고, SERVICE·PLUGIN·GAME 레이어를 게임 클래스로더에 정의하고, 실행 플러그인을 변환 단계로 설치하고, Forge의 실행 핸들러로 게임을 시작합니다. 게임 테스트 서버는 `GameTestLaunchHandler`(`polyloader_server_gametest`)로 시작합니다.
+  3. FML이 보는 Forge 모드는 PolyLoader가 찾은 것뿐입니다. 그 jar를 게임 클래스로더의 리소스로 두어 FML의 `ClasspathLocator`가 찾게 하고, FML의 mods 폴더 검색(`ModsFolderLocator`)은 BOOT 레이어에서 뺍니다. 같은 폴더의 Fabric·Poly 모드 때문에 FML이 멈추지 않습니다.
+  4. `PolyModLauncher`(`src/forgeHost`, `forge-host.jar`로 묶임): ModLauncher의 서비스 계약을 구현합니다. FML의 서비스를 ModLauncher 순서대로 부르고, SERVICE·PLUGIN·GAME 레이어를 게임 클래스로더에 정의하고, 실행 플러그인을 변환 단계로 설치하고, Forge의 실행 핸들러로 게임을 시작합니다. 게임 테스트 서버는 `GameTestLaunchHandler`(`polyloader_server_gametest`)로 시작합니다.
 
 ## 무엇을 소유하는가
 - `dev.polyloader.compat.forge`(`NeoForgeBridge`, `MinecraftForgeBridge`, `ForgeGameHost`, `ForgeInstallation`, `ForgeBootModules`, `ForgePatchSet`, `ForgeBinaryPatch`)
@@ -24,14 +25,15 @@
 ## 빌드·테스트
 ```powershell
 .\gradlew.bat :poly-bridge-forge:check
-.\gradlew.bat :poly-bootstrap:forgeGameTest :poly-bootstrap:forgeServerBoot   # Forge만 넣고 실행 (네트워크, 26.2)
+.\gradlew.bat :poly-bootstrap:forgeGameTest     # Forge + 테스트 모드 forge_hello + Poly 모드 (네트워크, 26.2)
+.\gradlew.bat :poly-bootstrap:forgeServerBoot   # Forge만 넣고 전용 서버 (네트워크, 26.2)
 ```
 
 ## 대표 흐름
 검색에서 Forge 모드를 찾으면 런타임이 `gameHost`를 묻습니다. 호스트가 Forge 파일을 준비하고, 런타임은 패치된 jar로 변환 계획을 세운 뒤 게임 클래스로더를 만듭니다. 호스트가 FML을 시작해 레이어를 정의하고, 런타임은 Poly 모드와 게임 계층을 준비한 다음 Forge의 실행 핸들러로 게임을 시작합니다.
 
 ## 알려진 제한
-- Forge 모드 자체(G4 이후), access transformer·Forge Mixin(G5), 클라이언트(G7)는 아직 검증하지 않았습니다. 지금 검증한 것은 Forge만 넣은 서버 시작과 게임 테스트 서버(26.2)입니다.
+- 검증한 것: Forge만 넣은 전용 서버 시작, 그리고 게임 테스트 서버에서 테스트 모드 `forge_hello`(생성자, 모드 이벤트 버스, `DeferredRegister` 아이템)와 Poly 모드를 함께 실행(26.2). access transformer·Forge Mixin(G5), 실제 모드(G6), 클라이언트(G7)는 아직입니다.
 - 런처 프로필에는 위의 Forge 파일 시스템 jar가 아직 없어서, 설치한 PolyLoader에서는 Forge 모드가 `POLY-COMPAT-206`으로 로드되지 않습니다(G7).
 - 패치된 jar에서 PolyLoader 내장 규칙 `poly:server_brand`는 맞지 않아 거부됩니다(Forge가 서버 브랜드를 바꿈).
 - [ADR-0009](../docs/adr/0009-loader-bridges.md)도 보세요.

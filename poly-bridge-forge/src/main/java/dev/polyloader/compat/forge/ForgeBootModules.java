@@ -35,6 +35,9 @@ import java.util.zip.ZipEntry;
  *       forge-host.jar}; ModLauncher's own implementation classes are left out.
  *   <li>Mod files (a {@code META-INF/mods.toml}, or an {@code FMLModType} in the manifest) are not modules here; FML
  *       finds them as resources and puts them into the PLUGIN and GAME layers itself.
+ *   <li>FML does not scan the mods folder ({@code ModsFolderLocator} is not provided). PolyLoader found the Forge mods
+ *       there already and hands FML those as resources; FML would otherwise stop at every Fabric and Poly mod in the
+ *       folder as "not a Forge mod".
  * </ul>
  */
 final class ForgeBootModules {
@@ -43,6 +46,9 @@ final class ForgeBootModules {
     static final String HOST_PACKAGE = "dev.polyloader.compat.forge.modlauncher";
     private static final String FMLLOADER = "net.minecraftforge.fmlloader";
     private static final String IMPLEMENTATION_PREFIX = "cpw/mods/modlauncher/";
+    /** Service implementations the BOOT layer leaves out; see the class comment. */
+    private static final Set<String> LEFT_OUT_PROVIDERS =
+            Set.of("net.minecraftforge.fml.loading.moddiscovery.ModsFolderLocator");
 
     /**
      * Forge's libraries sorted by where they go.
@@ -125,11 +131,14 @@ final class ForgeBootModules {
         return controller.layer();
     }
 
-    /** A module of the BOOT layer without the requires PolyLoader's class path answers instead. */
-    private static ModuleReference withRequires(ModuleReference reference, Set<String> available) {
+    /**
+     * A module of the BOOT layer without the requires PolyLoader's class path answers instead, and without the
+     * {@linkplain #LEFT_OUT_PROVIDERS left-out} service implementations.
+     */
+    static ModuleReference withRequires(ModuleReference reference, Set<String> available) {
         ModuleDescriptor descriptor = reference.descriptor();
         if (descriptor.isAutomatic()) {
-            return reference;
+            return withoutLeftOutProviders(reference);
         }
         ModuleDescriptor.Builder builder = ModuleDescriptor.newModule(descriptor.name(), descriptor.modifiers());
         descriptor.version().ifPresent(builder::version);
@@ -141,10 +150,37 @@ final class ForgeBootModules {
         descriptor.exports().forEach(builder::exports);
         descriptor.opens().forEach(builder::opens);
         descriptor.uses().forEach(builder::uses);
-        descriptor.provides().forEach(builder::provides);
+        provideKept(descriptor, builder);
         builder.packages(descriptor.packages());
         descriptor.mainClass().ifPresent(builder::mainClass);
         return delegate(builder.build(), reference);
+    }
+
+    /** An automatic module (FML's loader) as it is, but without the left-out service implementations. */
+    private static ModuleReference withoutLeftOutProviders(ModuleReference reference) {
+        ModuleDescriptor descriptor = reference.descriptor();
+        if (descriptor.provides().stream()
+                .flatMap(provides -> provides.providers().stream())
+                .noneMatch(LEFT_OUT_PROVIDERS::contains)) {
+            return reference;
+        }
+        ModuleDescriptor.Builder builder = ModuleDescriptor.newAutomaticModule(descriptor.name());
+        descriptor.version().ifPresent(builder::version);
+        provideKept(descriptor, builder);
+        builder.packages(descriptor.packages());
+        descriptor.mainClass().ifPresent(builder::mainClass);
+        return delegate(builder.build(), reference);
+    }
+
+    private static void provideKept(ModuleDescriptor descriptor, ModuleDescriptor.Builder builder) {
+        for (ModuleDescriptor.Provides provides : descriptor.provides()) {
+            List<String> kept = provides.providers().stream()
+                    .filter(provider -> !LEFT_OUT_PROVIDERS.contains(provider))
+                    .toList();
+            if (!kept.isEmpty()) {
+                builder.provides(provides.service(), kept);
+            }
+        }
     }
 
     /**

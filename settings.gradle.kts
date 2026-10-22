@@ -69,6 +69,7 @@ include(
     "test-mods:fabric-loader-user",
     "test-mods:fabric-malformed",
     "test-mods:fml-library",
+    "test-mods:forge-hello",
     // Jar-in-jar scenario (nestedJars).
     "test-mods:fabric-bundle",
     "test-mods:fabric-nested-lib",

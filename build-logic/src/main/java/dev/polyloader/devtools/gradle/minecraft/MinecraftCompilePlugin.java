@@ -18,8 +18,13 @@ import org.gradle.jvm.toolchain.JavaLanguageVersion;
  * ships unobfuscated, so the downloaded jar is used as is; it is added as {@code compileOnly} and is
  * therefore never packaged or published. The client jar is used because it contains the server
  * classes too.
+ *
+ * <p>A module not named after a version (a test mod that compiles against game classes) names its version with the
+ * Gradle property {@value #VERSION_PROPERTY}, usually in its own {@code gradle.properties}.
  */
 public final class MinecraftCompilePlugin implements Plugin<Project> {
+
+    static final String VERSION_PROPERTY = "polyCompileMinecraft";
 
     @Override
     public void apply(Project project) {
@@ -33,7 +38,11 @@ public final class MinecraftCompilePlugin implements Plugin<Project> {
                         .toFile()));
         // A version module compiles against, and for the Java of, the version in its name.
         MinecraftVersions versions = MinecraftVersions.of(project);
-        String gameVersion = versions.ofModule(project);
+        String gameVersion = versions.versionOfModule(project.getName())
+                .orElseGet(() -> project.hasProperty(VERSION_PROPERTY)
+                        ? versions.modulesVersion(
+                                project.property(VERSION_PROPERTY).toString())
+                        : versions.ofModule(project));
         project.getExtensions()
                 .getByType(JavaPluginExtension.class)
                 .getToolchain()

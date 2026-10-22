@@ -20,7 +20,8 @@ import java.util.Optional;
  * MinecraftForge on PolyLoader (ADR-0021): prepares Forge's files ({@link ForgeInstallation}), defines FML's BOOT
  * layer in the game class loader ({@link ForgeBootModules}), and hands over to PolyLoader's implementation of
  * ModLauncher's launch ({@code PolyModLauncher}, inside that layer), which runs FML's own discovery and Forge's own
- * launch handler.
+ * launch handler. FML sees exactly the Forge mods PolyLoader found: they are resources of the game class loader, where
+ * FML's {@code ClasspathLocator} finds them, and FML's own mods folder scan is left out ({@link ForgeBootModules}).
  *
  * <p>Thread: created and used by the launching thread only.
  */
@@ -31,6 +32,7 @@ final class ForgeGameHost implements GameHost {
     private final GameHost.Request request;
     private final ForgeInstallation.Prepared files;
     private final ForgeBootModules.Libraries libraries;
+    private final List<Path> modJars;
     private final Path hostJar;
     private ForgeLaunch launch;
 
@@ -38,20 +40,23 @@ final class ForgeGameHost implements GameHost {
             GameHost.Request request,
             ForgeInstallation.Prepared files,
             ForgeBootModules.Libraries libraries,
+            List<Path> modJars,
             Path hostJar) {
         this.request = request;
         this.files = files;
         this.libraries = libraries;
+        this.modJars = List.copyOf(modJars);
         this.hostJar = hostJar;
     }
 
     /**
-     * Prepares Forge's files for {@code request}'s Minecraft version.
+     * Prepares Forge's files for {@code request}'s Minecraft version, to run {@code modJars} (the Forge mods PolyLoader
+     * found).
      *
      * @throws IOException when PolyLoader has no Forge release for that version, or the files cannot be downloaded,
      *     checked or patched
      */
-    static ForgeGameHost create(GameHost.Request request) throws IOException {
+    static ForgeGameHost create(GameHost.Request request, List<Path> modJars) throws IOException {
         if (java.nio.file.spi.FileSystemProvider.installedProviders().stream()
                 .noneMatch(provider -> provider.getScheme().equalsIgnoreCase("union"))) {
             throw new IOException("PolyLoader's class path does not have Forge's file systems (net.minecraftforge:"
@@ -70,7 +75,7 @@ final class ForgeGameHost implements GameHost {
                 request.log());
         ForgeBootModules.Libraries libraries =
                 ForgeBootModules.sort(files.libraries(), ForgeGameHost.class.getClassLoader());
-        return new ForgeGameHost(request, files, libraries, extractHostJar(files.directory()));
+        return new ForgeGameHost(request, files, libraries, modJars, extractHostJar(files.directory()));
     }
 
     @Override
@@ -87,6 +92,7 @@ final class ForgeGameHost implements GameHost {
     public List<Path> resourceJars() {
         List<Path> jars = new ArrayList<>(libraries.modFiles());
         jars.add(files.patchedGame());
+        jars.addAll(modJars);
         return jars;
     }
 

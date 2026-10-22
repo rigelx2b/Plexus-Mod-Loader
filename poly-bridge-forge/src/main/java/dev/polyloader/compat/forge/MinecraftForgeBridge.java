@@ -22,6 +22,6 @@ public final class MinecraftForgeBridge extends FmlModsTomlBridge {
     /** FML loads Forge mods itself on PolyLoader's game class loader (ADR-0021). */
     @Override
     public Optional<GameHost> gameHost(GameHost.Request request, List<Path> modJars) throws IOException {
-        return Optional.of(ForgeGameHost.create(request));
+        return Optional.of(ForgeGameHost.create(request, modJars));
     }
 }

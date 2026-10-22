@@ -238,7 +238,7 @@ val corruptJar = tasks.register("corruptTestJar") {
 }
 val neoforgeBlocked ="[PolyLoader] NeoForge mod blocked_example 1.0.0 (neoforge-blocked-$testModVersion.jar): BLOCKED - NOT loaded"
 
-// MinecraftForge through FML on PolyLoader (ADR-0021 G3d): Forge alone, no mods. Forge's installer, libraries and patched server jar are prepared once in the run folder's .poly/forge/
+// MinecraftForge through FML on PolyLoader (ADR-0021 G3d, G4): Forge with the forge-hello test mod, and Forge alone. Forge's installer, libraries and patched server jar are prepared once in the run folder's .poly/forge/
 // (network on the first run). Only Minecraft versions with a pinned Forge release (forge-releases.properties).
 val forgeClassPath = configurations.create("forgeClassPath") {
     isCanBeConsumed = false
@@ -251,18 +251,22 @@ dependencies {
     forgeClassPath(libs.forge.roimfs)
 }
 if (minecraft == "26.2") {
-    // Forge alone on the game test server, which needs no EULA: FML loads Forge (ServerModLoader), a world is created,
+    // Forge and a Forge mod on the game test server, which needs no EULA: FML loads Forge and forge_hello
+    // (ServerModLoader), the mod's constructor and setup listener run and its item is registered, a world is created,
     // Mojang's always_pass test runs and the world is saved.
-    scenarios.gameTest("forgeGameTest", files()) {
+    scenarios.gameTest("forgeGameTest", modJars(":test-mods:forge-hello", native)) {
         classpath(forgeClassPath)
-        description = "Runs MinecraftForge alone through PolyLoader on the game test server: Forge's mod loading, a world, a GameTest, saving."
+        description = "Runs MinecraftForge and a Forge mod through PolyLoader on the game test server: Forge's mod loading, the mod's events and item, a world, a GameTest, saving."
         systemProperty("poly.forge", "always")
         // -PpolyTransformDisable=<rule IDs or *> for diagnosing a rule that conflicts with Forge's patches.
         providers.gradleProperty("polyTransformDisable").orNull?.let { systemProperty("poly.transform.disable", it) }
         expectedOutput.addAll(
-            "[PolyLoader] MinecraftForge 26.2-65.1.5 loads 0 Forge mod(s) itself on PolyLoader's game class loader",
+            "[PolyLoader] MinecraftForge 26.2-65.1.5 loads 1 Forge mod(s) itself on PolyLoader's game class loader",
             "[PolyLoader] Launching target 'polyloader_server_gametest'",
             "Forge mod loading, version 65.1.5",
+            "[forge_hello] Constructed by FML in module ",
+            "[forge_hello] Common setup: item forge_hello:hello_item is registered",
+            nativeHello,
         )
         expectedFiles.add("universe/gametestworld/level.dat")
     }
