@@ -12,12 +12,10 @@
 ### Highlights
 
 - The installer can now set up a dedicated server. Choose "Server" and a folder; it downloads Mojang's server and writes `run.bat`, `run.sh` and `polyloader-server.jar`. You still accept Minecraft's EULA yourself.
-- The download page has a way to support PolyLoader on GitHub Sponsors.
 
 ### 주요 변경
 
 - 설치 프로그램으로 전용 서버도 설치할 수 있습니다. "서버"와 폴더를 고르면 Mojang 서버를 받고 `run.bat`, `run.sh`, `polyloader-server.jar`를 만듭니다. Minecraft EULA 동의는 직접 합니다.
-- 다운로드 페이지에서 GitHub Sponsors로 PolyLoader를 후원할 수 있습니다.
 
 ### Server install (2026-10-22)
 
@@ -25,11 +23,6 @@
 - `polyloader-server.jar` holds only a manifest: `Main-Class` is the new `PolyServerMain` (`PolyLauncherMain` with the launch target defaulting to `dedicated_server`), and `Class-Path` lists every jar, so `java -jar polyloader-server.jar nogui` works on any host. `ClassPathGameJarLocator` now follows manifest `Class-Path` entries, as the JVM does, to find the game jar
 - `run.bat` and `run.sh` carry the memory setting; `mods/` is created. The installer never writes `eula.txt`: the first start stops at Minecraft's EULA check. Installing again keeps worlds, settings, mods and `eula.txt`
 - New check `:poly-installer:serverInstallTest`: installs a server with the installer jar (network) and starts it through PolyLoader up to the EULA check. Forge mods on an installed server are still left out (`POLY-COMPAT-206`), as on the client
-
-### Website (2026-10-22)
-
-- Download page: a "Support PolyLoader" box linking to GitHub Sponsors, and a footer link. The URL is `POLY_SPONSOR_URL` (default `https://github.com/sponsors/xyrz47-spec`)
-- Install guide: the dedicated server section describes the server install
 
 ## 0.1.0-alpha.8 — 2026-10-22
 
@@ -74,11 +67,6 @@
 - On Forge's patched jar one built-in rule, `poly:server_brand`, no longer matches and is rejected; the other 70 apply. `-Dpoly.transform.disable=<rule IDs|*>` leaves built-in rules out, for diagnosing such conflicts
 - New scenarios on 26.2: `forgeGameTest` (Forge's mod loading, a world, a GameTest, saving) and `forgeServerBoot` (up to the EULA check)
 
-### Website (2026-10-22)
-
-- Home page and introduction: "Before the game starts, PolyLoader checks your mods. Mods that cannot run are left out of the launch, with the reason in the log." (Korean: "게임을 시작하기 전 모드를 확인하고 / 실행이 불가한 모드는 로그와 함께 실행에서 제외합니다.")
-- Error codes `POLY-COMPAT-206` to `208`
-
 ## 0.1.0-alpha.6 — 2026-10-22
 
 ### Highlights
@@ -100,27 +88,17 @@
 
 - The installer can set the game's memory: maximum (-Xmx) and starting (-Xms). It suggests a maximum that fits your PC.
 - When the install is done, a notification says whether it worked, and the installer closes by itself. Click the notification to open the mods folder.
-- The website is easier to read, with short lines and a gentle page transition.
 
 ### 주요 변경
 
 - 설치 프로그램에서 게임 메모리를 정할 수 있습니다. 최대(-Xmx)와 시작(-Xms) 메모리이며, PC에 맞는 최대 메모리를 미리 골라 둡니다.
 - 설치가 끝나면 설치 여부를 알림으로 알려 주고, 설치 프로그램은 저절로 닫힙니다. 알림을 누르면 mods 폴더가 열립니다.
-- 웹사이트 문장을 짧은 줄로 나눠 읽기 쉽게 했고, 페이지를 옮길 때 부드러운 전환 효과를 넣었습니다.
 
 ### Installer: memory, notification, closing when done (2026-10-22)
 
 - New memory settings in the installer window ("Maximum memory (-Xmx)", "Starting memory (-Xms)") and on the command line (`--max-memory`, `--min-memory`; also `--xmx`, `--xms`). Sizes such as `4G`, `4096M` or `4096` (MiB). They are written to the launcher profile's `javaArgs`, which the launcher uses instead of its default `-Xmx2G`. Other JVM arguments already in the profile are kept; "Launcher default" leaves `javaArgs` alone. The window suggests 4G on a PC with about 8 GB and 6G with 16 GB or more. A maximum below 1G or a starting size above the maximum is refused; a maximum above the PC's memory gives a warning (`JavaMemory`)
 - When an install or uninstall ends, a system notification says how it went (`DesktopNotification`, a short-lived tray icon). Clicking the notification after an install opens `mods/`. The installer then closes after 10 seconds, unless "Close the installer when done" is unticked or there is a warning to read. Without a notification area the installer shows its dialog as before
 - `launcherProfileTest` installs with `--max-memory 3G --min-memory 1G`, checks the profile's `javaArgs`, and starts the game with them as the launcher does
-
-### Website (2026-10-22)
-
-- Home page: the tagline names the goal, "Fabric, Forge, NeoForge and Quilt in one mod loader". The loader cards still say what runs today
-- Long descriptions are split into short lines (home, developers, introduction); the status table in the introduction breaks each row into lines
-- Page transition: the content of the new page fades in when you follow a link inside the site (`src/clientModules/pageTransition.js`); off when the system asks for reduced motion
-- The install guide explains the memory settings and the notification. The Fabric row now also gives the 26.1 client result (119 mods)
-- The Korean footer's "Project" column is translated
 
 ## 0.1.0-alpha.4 — 2026-10-22
 
@@ -156,12 +134,6 @@
 - Forge groundwork (ADR-0021 G2, not used at run time yet): `ForgePatchSet` in `poly-bridge-forge` applies the binary patches of Forge's installer (`data/<side>.lzma`: LZMA zip of `.binpatch` files, GDIFF deltas, format read from `binarypatcher` 1.3.4) to the vanilla jar. For Forge 26.2-65.1.5's server patches the result is byte-identical to Forge's installer output for all 1394 classes (`ForgePatchSetTest` with `-PforgeInstaller`, `-PforgeVanillaServer`, `-PforgePatchedServer`). New library XZ for Java 1.9 (public domain)
 - Plans: the rest of Fabric support in `docs/plans/FABRIC_FULL_SUPPORT.md`; Forge support in `docs/plans/FORGE_SUPPORT.md` with the proposed [ADR-0021](docs/adr/0021-forge-on-polyloader.md) (run Forge's own code on a Forge-patched game jar built on the player's PC; nothing implemented yet)
 
-### Releases carry a short summary (2026-10-22)
-
-- Each version section of `CHANGELOG.md` starts with `### Highlights` and `### 주요 변경`, a few bullets each. `.github/scripts/release-notes.py` turns them into the `## Highlights` and `## 주요 변경` sections of the release notes and refuses a version without them
-- The download page shows the first highlight under every build in the list; the rest open with one click
-- New `.github/scripts/publish-release.py` publishes a release to the public repository from this PC (draft, upload, publish), for as long as there is no private source repository running `release.yml`
-
 ### Fabric mods run as under Fabric Loader: Mixin, interface injection, environment stripping (2026-10-22)
 
 - Fabric mods that use Mixin now load and run ([ADR-0020](docs/adr/0020-fabric-mixin-and-runtime-fidelity.md)). PolyLoader starts Mixin 0.8.7 (`net.fabricmc:sponge-mixin` 0.17.4, the build Fabric Loader 0.19.5 ships) and MixinExtras 0.5.5 on its game class loader through `PolyMixinService`, adapted from Fabric Loader's `MixinServiceKnot`. Configurations are added mod by mod with each mod's compatibility level, as in Fabric Loader. Mixin starts only when a loaded Fabric mod has a Mixin configuration
@@ -181,11 +153,6 @@
 - New test mods: `fabric-mixin` (`@Inject`, `@Invoker`, `@Accessor`, `@ModifyArg`, MixinExtras `@WrapOperation`, a config plugin, a mixin stacked on a method PolyLoader already transformed, plain, nested and generic interface injection), `fabric-mixin-broken`, `fabric-gametest-harness`. New scenarios `fabricMixin` (in `compatibilityMatrix`) and `corpusFabricServer` (the real `net.minecraft.server.Main` with every corpus Fabric mod, up to the EULA check)
 - Real-mod corpus on Minecraft 26.2 (`compatibilityCorpus`): directly installed Fabric mods that load together went from 3 to 42 of 52 on the client and from 3 to 28 on the dedicated server (most of the rest are client-only, `108`); Fabric API submodules from 2 to 44 of 44 (37 on the server). 99 mods pass the real dedicated server start; 97 create a world, pass GameTest, tick and save on the game test server. NeoForge and Forge mods still do not load. Details in `docs/COMPATIBILITY.md`
 - The client was verified later the same day (`corpusFabricClient`, above). `launcherProfileTest` was not run
-
-### Quilt in the goals (2026-10-22)
-
-- Quilt mods join Fabric, NeoForge and Forge mods in PolyLoader's goal (design doc, API parity roadmap, website, READMEs). Today `quilt.mod.json` is not read: a jar with only that file is not loaded (`POLY-DISCOVERY-002`), and a Quilt mod that also ships `fabric.mod.json` is judged as a Fabric mod. Compatibility tables list Quilt as Untested
-- Website: the download page selects the newest Minecraft version first; the home page lists every Minecraft version the installer offers
 
 ## 0.1.0-alpha.3 — 2026-10-22 (first public release)
 
@@ -214,16 +181,6 @@
 - JavaDoc is built with `--no-fonts`, which leaves out about 3.8 MB of web fonts per module
 - New `initPolyMod -PmodId=<id> [-PmodName] [-PmodPackage]` in the `dev.polyloader.mod` plugin renames an unzipped template in place, with the same renaming as `newPolyMod`
 - Mod projects (template, `examples/crystal-garden`, `dev.polyloader.mod`) look for PolyLoader in the website repository first, then Maven Local. `-PpolyLocalSdk` puts Maven Local first, to try a local build of a version that is already published
-- Website: `npm run build:site` copies the SDK folder (`POLY_SDK_REPO`, `sdkRepo` in `deploy.local.json`, default `../.poly/sdk-maven`) to `maven/`, with an index page and content types in `maven/.htaccess`. `npm run deploy:site` never deletes files below `maven/`, so a build without the SDK folder (CI) keeps the server's copy. `maven-metadata.xml` is uploaded after the files of its versions
-
-### Website: English first, download page, 404 page (2026-10-21)
-
-- The website is English by default and Korean under `/ko/` (language menu in the navbar). Korean pages live in `site/i18n/ko/`; the API reference is generated in both languages (`./gradlew apiReference`)
-- New download page `/download/` that lists the GitHub releases of the public repository (`POLY_RELEASE_REPO`, default `xyrz47-spec/PolyLoader`) by Minecraft version: newest build with Windows (`.exe`) and other-OS (`.jar`) downloads, SHA-256, release notes, older builds. Release notes now start with a `Minecraft: <versions>` line and include an English install line
-- Missing pages show "404 ERROR" with links home, to the docs and to the download page, instead of the theme's "contact the site owner" text
-- Fixed: code blocks with line numbers had very tall lines and their copy/wrap buttons fell below the block, over the next paragraph (`--ifm-pre-padding` held two values; the theme needs one)
-- Fixed: navbar items wrapped onto two lines between 997 and 1320 px wide
-- READMEs lead with English; the public repository now holds only the player README, the license and the release files (`.github/public-repo/README.md`)
 
 ### Local Minecraft files for new versions
 
@@ -305,10 +262,6 @@
 - "Poly 모드": PolyLoader의 Native API로 만든 모드를 부르는 이름(Fabric 모드·Forge 모드처럼). 문서와 메시지를 이 이름으로 통일
 - 튜토리얼 "첫 Poly 모드 만들기"를 새 예제 [Crystal Garden](examples/crystal-garden)으로 다시 씀: 자라는 블록(블록 상태·블록 엔티티), 엔티티 데이터·월드 저장소, 명령어·권한, 접속 확인, 블록 엔티티 그리기·HUD·키, 게임 테스트 4개
 - 라이선스: PolyLoader Non-Commercial License 1.0(비상업적 사용·수정·배포 허용, 상업적 이용 제한, 자동 분석·AI 재구현을 파생물로 정의). 제3자 고지 `THIRD_PARTY_NOTICES.md`. 모든 jar의 `META-INF`에 둘 다 들어갑니다
-- GitHub용 README. 개발 현황과 모듈 표는 `docs/DEVELOPMENT.md`로 옮김
-- 웹사이트: 호스팅용 빌드 `npm run build:site`(출력 폴더·주소는 커밋하지 않는 `deploy.local.json`), FTP 배포 `npm run deploy:site`(바뀐 파일만), 페이지를 폴더 형식(`docs/intro/`)으로 만들어 Apache에서 바로 동작. 플레이어 설치 안내 페이지 추가. 기여·내부 구조 페이지는 저장소의 `docs/`로 옮김
-- GitHub Actions: `ci.yml`(검증), `release.yml`(태그 → 릴리스에 설치 파일), `docs.yml`(웹사이트 배포). 절차는 [`docs/RELEASE_AND_DEPLOY.md`](docs/RELEASE_AND_DEPLOY.md)
-- 성능 모드 PolyBoost 계획: [`docs/POLY_BOOST_PLAN.md`](docs/POLY_BOOST_PLAN.md)(코드·측정 없음)
 - 쓰지 않던 빈 `vml-*` 폴더와 `templates/vml-mod-template` 삭제
 
 ### Fabric Loader 런타임 API (2026-10-21)
@@ -435,7 +388,6 @@
   - 모드 프로젝트용 `gameTests` 작업 추가
   - 모드 플러그인에 FabricMC 저장소를 추가해, 템플릿에서 `polyRuntime`을 해석하지 못하던 문제 수정
 - 예제 `native-showcase-mod`, 템플릿에 아이템·게임 테스트 예시
-
 
 ## 0.1.0-alpha.1 — 2026-10-19 (개발자 미리보기)
 
