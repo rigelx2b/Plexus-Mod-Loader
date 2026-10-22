@@ -45,7 +45,8 @@ import java.util.jar.JarFile;
  *   <li>{@code POLY-COMPAT-112} (blocking): a Minecraft class, method or field this game version does not have
  *   <li>{@code POLY-COMPAT-113} (not blocking): classes no installed mod has, usually an optional integration
  *       with a mod that is not installed; also client classes referenced on a dedicated server, which Fabric
- *       mods keep in client-only code
+ *       mods keep in client-only code; and Minecraft members this game lacks when their type is such a class or the
+ *       class using them is another loader's code path (it uses NeoForge's or Forge's API, which nothing installed has)
  *   <li>{@code POLY-COMPAT-118} (blocking): class files newer than this Java runtime reads
  *   <li>{@code POLY-COMPAT-119} (blocking): a declared entrypoint class that is not in any installed jar
  *   <li>{@code POLY-COMPAT-128} (blocking): an access widening (Fabric class tweaker line) whose class is on
@@ -78,6 +79,13 @@ public final class ModLinkVerifier implements AutoCloseable {
     private static final List<String> CLIENT_PACKAGES = List.of(
             "net/minecraft/client/", "net/minecraft/realms/", "com/mojang/blaze3d/", "com/mojang/realmsclient/");
     private static final List<String> JDK_PACKAGES = List.of("java/", "javax/", "jdk/");
+    /**
+     * API packages of other loaders. A class of a multi-loader jar that uses one of them, when nothing installed has
+     * it, is that loader's code path: it fails as it loads, under Fabric Loader too, so it never runs. Minecraft
+     * members it uses that this game lacks (methods the other loader patches into Minecraft) are noted, not blocking.
+     */
+    private static final List<String> OTHER_LOADER_PACKAGES = List.of("net/neoforged/", "net/minecraftforge/");
+
     private static final int EXAMPLES = 5;
 
     private final List<JarFile> gameJars = new ArrayList<>();
@@ -293,6 +301,7 @@ public final class ModLinkVerifier implements AutoCloseable {
         }
         Set<String> checkedClasses = new HashSet<>();
         try {
+            boolean otherLoaderCode = usesAbsentOtherLoaderApi(model, modClasses);
             for (PoolEntry entry : model.constantPool()) {
                 if (entry instanceof ClassEntry classEntry) {
                     String referenced = elementType(classEntry.asInternalName());
@@ -330,10 +339,12 @@ public final class ModLinkVerifier implements AutoCloseable {
                         if (!hasMember(owner, name, descriptor, field)) {
                             // A member whose type names a class nothing installed has belongs to an optional
                             // integration (another loader's code path in a multi-loader jar): it fails only if run.
-                            boolean optional = descriptorClasses(descriptor).stream()
-                                    .anyMatch(type -> !modClasses.contains(type)
-                                            && !gameClasses.containsKey(type)
-                                            && !platformHas(type));
+                            // So does any member a class of another loader's code path uses.
+                            boolean optional = otherLoaderCode
+                                    || descriptorClasses(descriptor).stream()
+                                            .anyMatch(type -> !modClasses.contains(type)
+                                                    && !gameClasses.containsKey(type)
+                                                    && !platformHas(type));
                             problems.computeIfAbsent(
                                             optional ? "POLY-COMPAT-113|optional-member" : "POLY-COMPAT-112|member",
                                             key -> new TreeSet<>())
@@ -346,6 +357,22 @@ public final class ModLinkVerifier implements AutoCloseable {
             problems.computeIfAbsent("POLY-COMPAT-118|classfile", key -> new TreeSet<>())
                     .add(className + " (" + e.getMessage() + ")");
         }
+    }
+
+    /** Whether {@code model} uses a class of {@link #OTHER_LOADER_PACKAGES} that nothing installed has. */
+    private boolean usesAbsentOtherLoaderApi(ClassModel model, Set<String> modClasses) {
+        for (PoolEntry entry : model.constantPool()) {
+            if (entry instanceof ClassEntry classEntry) {
+                String referenced = elementType(classEntry.asInternalName());
+                if (referenced != null
+                        && OTHER_LOADER_PACKAGES.stream().anyMatch(referenced::startsWith)
+                        && !modClasses.contains(referenced)
+                        && !platformHas(referenced)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void checkClassReference(

@@ -32,6 +32,7 @@
 | `fabric-class-tweaker` | Fabric | class tweaker로 26.2의 private 필드(`Mth.SIN`, accessible·mutable)와 private 메서드(`SharedConstants.prefixDebugFlagName`)를 넓히고 진입점에서 씀(컴파일용 스텁 `src/stubs`, jar에는 없음) | 로드, 두 멤버 모두 동작 |
 | `fabric-class-tweaker-stale` | Fabric | 26.2에 없는 필드·클래스를 넓히는 class tweaker | 로드, 그 줄은 적용하지 않음 (`137`, 줄 번호 포함). Fabric Loader도 그런 줄은 아무것에도 적용하지 않음 |
 | `fabric-mixin` | Fabric | Mixin(`@Inject`·`@Invoker`·`@Accessor`·`@ModifyArg`)·MixinExtras(`@WrapOperation`)·설정 플러그인·클라이언트 전용 설정으로 26.2 클래스와 자기 클래스를 바꾸고, class tweaker로 일반·중첩·제네릭 인터페이스를 `MinecraftServer`에 주입(컴파일용 스텁 `src/stubs`) | 로드, 모두 동작. PolyLoader가 이미 변환한 메서드 위에 Mixin이 쌓임 |
+| `fabric-client-session` | Fabric | 클라이언트 Mixin으로 월드에서 200틱을 보낸 뒤 "저장 후 타이틀로"처럼 나가고 클라이언트를 끔(실제 클라이언트 jar로 컴파일). `corpusFabricClient`에서 실제 모드와 함께 | 로드, 틱·저장·종료까지 |
 | `fabric-mixin-broken` | Fabric | jar에 없는 Mixin 설정과 더 새 Mixin이 필요한 `required` 설정 | 차단 (`132`), 없는 설정은 `136` 경고 |
 | `fabric-gametest-harness` | Fabric | 실제 모드 묶음을 Mojang 게임 테스트 서버에서 돌릴 때만 쓰는 하네스. Fabric API가 `net.minecraft.server.Main`에서 하는 레지스트리 동결을 게임 테스트 시작에서도 함 | 로드. PolyLoader 기능이 아님 |
 

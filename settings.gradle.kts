@@ -86,6 +86,7 @@ include(
     // Mixin scenario (fabricMixin, ADR-0020).
     "test-mods:fabric-mixin",
     "test-mods:fabric-mixin-broken",
+    "test-mods:fabric-client-session",
     // Harness glue for headless corpus runs on Mojang's game test server (compatibilityCorpus).
     "test-mods:fabric-gametest-harness",
     "tools:api-reference",

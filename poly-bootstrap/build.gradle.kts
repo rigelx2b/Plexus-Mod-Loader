@@ -516,7 +516,7 @@ val corpusScenarios = listOf(
     scenarios.gameTest("corpusFabric", gameTestCorpus("fabric") + modJars(gameTestHarness)) {
         dependsOn(modCorpus)
         expectedOutput.addAll(
-            corpusCounts("[PolyLoader] Foreign mods: 97 loaded, 74 not loaded"),
+            corpusCounts("[PolyLoader] Foreign mods: 98 loaded, 73 not loaded"),
             "[poly_gametest_harness] froze registries after mod initialisation",
             "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
@@ -529,8 +529,8 @@ val corpusScenarios = listOf(
         gameArgumentOverrides.set(listOf<String>())
         expectedOutput.set(
             listOf(
-                corpusCounts("[PolyLoader] Foreign mods: 99 loaded, 75 not loaded"),
-                corpusCounts("[PolyLoader] Initialising 99 foreign mod(s)", "[PolyLoader] Initialising "),
+                corpusCounts("[PolyLoader] Foreign mods: 100 loaded, 74 not loaded"),
+                corpusCounts("[PolyLoader] Initialising 100 foreign mod(s)", "[PolyLoader] Initialising "),
                 "You need to agree to the EULA",
             ),
         )
@@ -607,7 +607,8 @@ tasks.register<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
     launchSpecFile.set(reload.flatMap { it.launchSpecFile })
     // Through a Callable: reload.map would open clientWorldReloadTest's window first.
     classpath.from(Callable { reload.get().classpath })
-    devModJars.from(modJars(":test-mods:fabric-mixin"))
+    // fabric-client-session plays 200 ticks in the world, then saves and quits as a player does.
+    devModJars.from(modJars(":test-mods:fabric-mixin", ":test-mods:fabric-client-session"))
     devModJars.from(corpus("fabric"))
     // CustomSkinLoader's one jar for every loader sits in the corpus's forge folder; players put it in a Fabric
     // mods folder too, and it is the mod that needs Fabric Loader's launcher (FabricLauncherBase.addToClassPath).
@@ -620,12 +621,21 @@ tasks.register<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
     transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
     expectedOutput.addAll(
         "[PolyLoader] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
-        corpusCounts("[PolyLoader] Foreign mods: 137 loaded, 38 not loaded"),
-        corpusCounts("[PolyLoader] Initialising 137 foreign mod(s)", "[PolyLoader] Initialising "),
+        corpusCounts("[PolyLoader] Foreign mods: 140 loaded, 37 not loaded"),
+        corpusCounts("[PolyLoader] Initialising 140 foreign mod(s)", "[PolyLoader] Initialising "),
+        // CustomSkinLoader adds its common jar with FabricLauncherBase and reads version.json through the system class
+        // loader to pick the rules for this version.
+        "(CustomSkinLoader Bootstrap) Added CustomSkinLoader Common jar to Fabric class path",
+        "(CustomSkinLoader Bootstrap) Transformed Fabric target net.minecraft.client.resources.SkinManager with",
         "[fabric_mixin] client createTitle @Inject ran",
         "[fabric_mixin] getGameInstance() is this client: true",
         corpusCounts("(Iris) Shaders are disabled because no valid shaderpack is selected", "joined the game"),
         "joined the game",
+        "[fabric_client_session] 200 client ticks in the world; save and quit",
+        // Only when the integrated server stops (opening the world saves too).
+        "(MinecraftServer) Stopping server",
+        "(MinecraftServer) Saving worlds",
+        "[fabric_client_session] left the saved world; stopping the client",
     )
 }
 

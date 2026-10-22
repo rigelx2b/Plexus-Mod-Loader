@@ -9,8 +9,16 @@
 - Link check: for these partial stand-ins of Fabric Loader's internal classes, members they lack block the mod (`POLY-COMPAT-111`) instead of failing later with `NoSuchMethodError`
 - New bridge SPI `GameClassPath`: the game class loader takes jars while the game starts
 - Link check: references to LaunchWrapper (`net.minecraft.launchwrapper`, a library of the 1.6-1.12 launchers, never game classes) are noted as a missing library (`POLY-COMPAT-113`) instead of blocking as missing game classes (`112`). Multi-version mods keep such code for old versions
-- Real-mod corpus, client verdict: on 26.2 `customskinloader-bootstrap` now loads (128 foreign mods together, was 127; 43 directly installed Fabric mods, was 42); on 26.1 `customskinloader-bootstrap` and `veinminer` now load (122 together, was 116; 41 direct, was 39). Their run on the client has not been checked yet
+- Real-mod corpus, client verdict: on 26.2 `customskinloader-bootstrap` now loads (128 foreign mods together, was 127; 43 directly installed Fabric mods, was 42); on 26.1 `customskinloader-bootstrap` and `veinminer` now load (122 together, was 116; 41 direct, was 39)
 - New test mod `fabric-launcher-user` in `fabricLoaderApi`; `fabric-loader-user` now uses Fabric's own launcher `Knot`, which is still not provided
+
+### Fabric: real clients, and another loader's code paths (2026-10-22)
+
+- Link check: a class that uses NeoForge's or Forge's API, which nothing installed has, is that loader's code path in a multi-loader jar; it fails as it loads, under Fabric Loader too. Minecraft members it uses that this game lacks (methods NeoForge patches into Minecraft) are now noted (`POLY-COMPAT-113`) instead of blocking the mod (`112`). The same member in any other class still blocks. `collective` now loads on the dedicated server (it was blocked by its NeoForge network handler)
+- The game class loader looks up resources as it loads classes: what its own jars and modules hold comes from them, not from a copy of the game jar on the JVM class path; PolyLoader's own resources and the shared libraries' still come from the class path. The Minecraft Launcher puts the vanilla game jar on the class path; with Forge, FML must find Forge's patched game jar instead
+- Real-mod corpus on the client (`corpusFabricClient`, a game window, both versions): the player joins the saved world, plays 200 ticks, saves and quits to the title screen, and the client stops (new test mod `fabric-client-session`). On 26.2, 140 foreign mods load and initialise; on 26.1, 128. CustomSkinLoader adds its common jar to the class path, picks its rules for the running version from `version.json` and transforms the skin classes; veinminer loads on 26.1
+- Real-mod corpus on servers: on 26.2, dedicated server 100 foreign mods (was 99) and game test server 98 (was 97); on 26.1, 93 (was 88) and 91 (was 86). The directly installed Fabric mods still blocked are client-only mods on a server (`108`), the corpus's copies of one mod for several loaders (`117`) and, on 26.1, mods that need Minecraft 26.1.2 or a newer Sodium (`114`); Fabric Loader blocks all of them
+- With CustomSkinLoader installed, the client leaves a "Client shutdown from post-main" crash report after it stops: the mod keeps non-daemon pool threads for a minute and Minecraft's shutdown watchdog reports after 15 seconds. The world is saved before that; it is the same under Fabric Loader
 
 ## 0.1.0-alpha.10 — 2026-10-22
 

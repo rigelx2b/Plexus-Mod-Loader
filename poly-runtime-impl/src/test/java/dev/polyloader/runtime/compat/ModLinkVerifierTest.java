@@ -178,6 +178,26 @@ class ModLinkVerifierTest {
     }
 
     /**
+     * A class of another loader's code path (it uses NeoForge's API, which nothing installed has) fails as it loads, so
+     * Minecraft members it uses that this game lacks, such as methods NeoForge patches in, only note, as collective's
+     * NeoForge network handler does on Fabric. The same member in other code still blocks.
+     */
+    @Test
+    void membersUsedByAnotherLoadersCodePathOnlyNote() throws IOException {
+        Path neoForgePath = mod("multi_loader", code -> {
+            code.ldc(ClassDesc.of("net.neoforged.neoforge.network.handling.IPayloadContext"));
+            code.invokevirtual(CHILD, "removed", MethodTypeDesc.of(CD_void));
+        });
+        Path plain = mod("stale", code -> code.invokevirtual(CHILD, "removed", MethodTypeDesc.of(CD_void)));
+
+        List<CompatibilityFinding> findings = verify(neoForgePath, GameSide.CLIENT, List.of(), List.of());
+
+        assertEquals(List.of(), blockingCodes(findings));
+        assertTrue(findings.toString().contains("net.minecraft.world.Child#removed()V"), findings::toString);
+        assertEquals(List.of("POLY-COMPAT-112"), blockingCodes(verify(plain, GameSide.CLIENT, List.of(), List.of())));
+    }
+
+    /**
      * A runtime class PolyLoader provides only in part (a stand-in of a loader's internal class): members it has
      * resolve, members it lacks block the mod, as they would fail with {@link NoSuchMethodError}.
      */
