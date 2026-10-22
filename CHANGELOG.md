@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.0-alpha.6 — 2026-10-22
+
+### Highlights
+
+- Groundwork for Forge mods: PolyLoader can now give mods the Java module setup Forge is built on. Forge mods do not run yet, and nothing changes for players.
+
+### 주요 변경
+
+- Forge 모드를 위한 기반 작업: Forge가 전제로 하는 Java 모듈 구성을 PolyLoader가 만들 수 있게 됐습니다. Forge 모드는 아직 실행되지 않고, 플레이어에게 바뀌는 점은 없습니다.
+
+### Forge groundwork: modules in the game class loader (2026-10-22)
+
+- ADR-0021 revised after reading Forge's own source jars: `fmlcore`, `javafmllanguage` and Forge itself use the JPMS game layer (services found on the layer, mod classes opened with `findModule`, module opens), so replacing only `fmlloader`'s state classes is not enough. The proposal now: the game class loader also defines the JPMS game layer for Minecraft, Forge, FML and Forge mods, and PolyLoader implements ModLauncher's service contracts. Running ModLauncher itself stays rejected (it would own the game classes). G3 is split into G3a–G3d in `docs/plans/FORGE_SUPPORT.md`, with where each Forge jar goes
+- G3a: `GameClassLoader.defineModuleLayer` defines a module layer whose modules belong to the game class loader. Their classes go through PolyLoader's transformer and the bridges' stages like any other and land in their named module; `Class.forName(module, name)`, `ServiceLoader.load(layer, …)` and module resources work (`GameClassLoaderModulesTest`). Not used at run time yet; runs without modules are unchanged
+
 ## 0.1.0-alpha.5 — 2026-10-22
 
 ### Highlights
