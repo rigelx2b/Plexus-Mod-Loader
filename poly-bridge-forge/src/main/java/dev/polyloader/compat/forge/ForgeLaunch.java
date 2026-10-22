@@ -24,6 +24,8 @@ public interface ForgeLaunch {
      * @param launchTarget Forge's launch handler: {@code forge_server}, {@code forge_client}, or PolyLoader's {@code
      *     polyloader_server_gametest}
      * @param minecraftVersion the game version, ModLauncher's {@code --version}
+     * @param modJars the Forge mods PolyLoader found and FML will accept; those that provide a ModLauncher or FML
+     *     service go to the SERVICE layer, in place of FML's own scan of the mods folder
      * @param bootLayer the layer with FML's loader libraries and the {@code cpw.mods.modlauncher} module
      * @param layers defines the SERVICE, PLUGIN and GAME layers in the game class loader
      * @param classes the game class loader's classes, for launch plugins that read other classes
@@ -33,12 +35,14 @@ public interface ForgeLaunch {
             String minecraftVersion,
             Path gameDirectory,
             List<String> gameArguments,
+            List<Path> modJars,
             ModuleLayer bootLayer,
             GameModuleLayers layers,
             GameClassBytes classes,
             Consumer<String> log) {
         public Request {
             gameArguments = List.copyOf(gameArguments);
+            modJars = List.copyOf(modJars);
         }
     }
 

@@ -159,6 +159,35 @@ class ForgeModRequirementsTest {
                         .kept());
     }
 
+    /** CustomSkinLoader: a ModLauncher service without mods.toml, client-only by its fabric.mod.json. */
+    @Test
+    void aServiceJarDeclaredClientOnlyByItsFabricMetadataIsLeftOutOnAServerOnly() throws Exception {
+        Path skins = jar(
+                "skins.jar",
+                Map.of(
+                        "META-INF/services/cpw.mods.modlauncher.api.ITransformationService",
+                        "example.SkinService",
+                        "fabric.mod.json",
+                        "{\"schemaVersion\": 1, \"id\": \"skins\", \"version\": \"1\", \"environment\": \"client\"}"));
+        Path broken = jar(
+                "broken.jar",
+                Map.of(
+                        "META-INF/services/cpw.mods.modlauncher.api.ITransformationService",
+                        "example.Service",
+                        "fabric.mod.json",
+                        "{ not json"));
+
+        ForgeModRequirements.Result server = ForgeModRequirements.check(
+                List.of(skins, broken), "26.2", "65.1.5", GameSide.DEDICATED_SERVER, ranges());
+        ForgeModRequirements.Result client =
+                ForgeModRequirements.check(List.of(skins, broken), "26.2", "65.1.5", GameSide.CLIENT, ranges());
+
+        assertEquals(List.of(broken), server.kept());
+        assertEquals("skins", server.excluded().getFirst().modId());
+        assertTrue(server.excluded().getFirst().reasons().getFirst().contains("client-only"));
+        assertEquals(List.of(skins, broken), client.kept());
+    }
+
     private static byte[] clientOnlyModClass() {
         return ClassFile.of()
                 .build(

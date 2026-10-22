@@ -7,7 +7,8 @@ import java.util.Optional;
 /**
  * PolyLoader's stand-in for ModLauncher's launcher (ADR-0021). FML and the access transformer library read only
  * {@link #INSTANCE}, {@link #environment()} and {@link #blackboard()} (checked with {@code javap} on Forge
- * 26.2-65.1.5's jars), so that is all this class has; PolyLoader's {@code PolyModLauncher} does the launching. Not
+ * 26.2-65.1.5's jars), so that is all this class has, with the private field {@code argumentHandler} that mods read
+ * through reflection ({@link ArgumentHandler}); PolyLoader's {@code PolyModLauncher} does the launching. Not
  * ModLauncher's code.
  */
 public final class Launcher {
@@ -17,14 +18,16 @@ public final class Launcher {
 
     private final Environment environment;
     private final TypesafeMap blackboard = new TypesafeMap();
+    private final ArgumentHandler argumentHandler;
 
-    private Launcher(Environment environment) {
+    private Launcher(Environment environment, String[] arguments) {
         this.environment = environment;
+        this.argumentHandler = new ArgumentHandler(arguments);
     }
 
-    /** Creates the launcher and makes it {@link #INSTANCE}. */
-    public static Launcher install(Environment environment) {
-        Launcher launcher = new Launcher(environment);
+    /** Creates the launcher with ModLauncher's launch {@code arguments} and makes it {@link #INSTANCE}. */
+    public static Launcher install(Environment environment, String[] arguments) {
+        Launcher launcher = new Launcher(environment, arguments);
         INSTANCE = launcher;
         return launcher;
     }

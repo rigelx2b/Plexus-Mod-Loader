@@ -25,7 +25,7 @@ import java.util.zip.ZipEntry;
 
 /**
  * FML's BOOT layer on PolyLoader (ADR-0021): Forge's loader libraries as modules of the game class loader, the way
- * Forge's {@code ForgeBootstrap} makes them modules, with three differences:
+ * Forge's {@code ForgeBootstrap} makes them modules, with these differences:
  *
  * <ul>
  *   <li>Libraries PolyLoader's class path already has (Minecraft's libraries, ASM) are not duplicated; modules that
@@ -40,6 +40,8 @@ import java.util.zip.ZipEntry;
  *   <li>FML does not scan the mods folder ({@code ModsFolderLocator} is not provided). PolyLoader found the Forge mods
  *       there already and hands FML those as resources; FML would otherwise stop at every Fabric and Poly mod in the
  *       folder as "not a Forge mod".
+ *   <li>night-config's {@code ConfigFormat} closes the file it opens for an empty config ({@link
+ *       NightConfigEmptyFilePatch}); left open, Windows refuses to replace that file on the next save.
  * </ul>
  */
 final class ForgeBootModules {
@@ -108,6 +110,8 @@ final class ForgeBootModules {
                 ModuleFinder.of(libraries.modules().toArray(Path[]::new)).findAll()) {
             references.put(reference.descriptor().name(), reference);
         }
+        references.computeIfPresent(
+                NightConfigEmptyFilePatch.MODULE, (name, reference) -> NightConfigEmptyFilePatch.patching(reference));
         ModuleReference modLauncher = modLauncher(libraries.modLauncher(), hostJar);
         references.put(MODLAUNCHER, modLauncher);
         Set<String> available = new HashSet<>(references.keySet());

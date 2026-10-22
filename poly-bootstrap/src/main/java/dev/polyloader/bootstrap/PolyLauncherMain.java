@@ -51,6 +51,11 @@ public final class PolyLauncherMain {
         } catch (PolyLaunchException e) {
             LOGGER.error("[PolyLoader] {}", e.getMessage(), e.getCause());
             System.exit(1);
+        } catch (Throwable e) {
+            // The game's main method failed. Threads that mods started (executors that are not daemons) would keep
+            // the process running without a game, so it ends here.
+            LOGGER.error("[PolyLoader] POLY-BOOTSTRAP-007 the game stopped with an error; exiting", e);
+            System.exit(1);
         }
     }
 

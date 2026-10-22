@@ -31,6 +31,7 @@ import java.util.function.BiFunction;
 import joptsimple.OptionParser;
 import joptsimple.OptionSet;
 import joptsimple.OptionSpec;
+import net.minecraftforge.fml.loading.ModDirTransformerDiscoverer;
 import net.minecraftforge.securemodules.SecureModuleFinder;
 
 /**
@@ -97,7 +98,10 @@ public final class PolyModLauncher implements ForgeLaunch, IModuleLayerManager {
             // the mods'.
             System.getProperties().putIfAbsent("production", "true");
         }
-        Launcher.install(environment);
+        // As ModLauncher received them: its launch target, then the game's arguments.
+        List<String> launchArguments = new ArrayList<>(List.of("--launchTarget", request.launchTarget()));
+        launchArguments.addAll(request.gameArguments());
+        Launcher.install(environment, launchArguments.toArray(String[]::new));
         environment.computePropertyIfAbsent(IEnvironment.Keys.MLSPEC_VERSION.get(), k -> MODLAUNCHER_VERSION);
         environment.computePropertyIfAbsent(IEnvironment.Keys.MLIMPL_VERSION.get(), k -> MODLAUNCHER_VERSION);
         environment.computePropertyIfAbsent(IEnvironment.Keys.MODLIST.get(), k -> modList);
@@ -119,12 +123,19 @@ public final class PolyModLauncher implements ForgeLaunch, IModuleLayerManager {
                 .accept("ModLauncher services: launch plugins " + plugins.keySet() + ", launch handlers "
                         + handlers.keySet());
 
-        // SERVICE layer: jars that transformer discovery services name (transformation services in mods/).
+        // SERVICE layer: the Forge mods PolyLoader found that provide a transformation service, a mod locator or a
+        // dependency locator, which Forge's ModDirTransformerDiscoverer would take from mods/ (and FML's
+        // ClasspathLocator then leaves out). Its own scan of mods/ would also take jars PolyLoader left out or gave to
+        // another loader, and misses mods PolyLoader reads from elsewhere; it still runs, as it loads FML's paths and
+        // config.
         List<ITransformerDiscoveryService> discovery = load(boot, ITransformerDiscoveryService.class);
-        List<SecureJar> serviceJars = new ArrayList<>();
         for (ITransformerDiscoveryService service : discovery) {
-            for (NamedPath path : service.candidates(request.gameDirectory(), request.launchTarget())) {
-                serviceJars.add(SecureJar.from(path.paths()));
+            service.candidates(request.gameDirectory(), request.launchTarget());
+        }
+        List<SecureJar> serviceJars = new ArrayList<>();
+        for (Path jar : request.modJars()) {
+            if (ModDirTransformerDiscoverer.isServiceProvider(jar)) {
+                serviceJars.add(SecureJar.from(jar));
             }
         }
         ModuleLayer serviceLayer = define(Layer.SERVICE, serviceJars, false);

@@ -156,6 +156,7 @@ final class ForgeGameHost implements GameHost {
                             request.gameVersion(),
                             request.gameDirectory(),
                             request.gameArguments(),
+                            modJars,
                             boot,
                             layers,
                             classes,

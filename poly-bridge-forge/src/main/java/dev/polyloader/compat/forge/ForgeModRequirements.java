@@ -1,5 +1,10 @@
 package dev.polyloader.compat.forge;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import dev.polyloader.api.runtime.GameSide;
 import java.io.IOException;
 import java.io.InputStream;
@@ -35,7 +40,11 @@ import org.tomlj.TomlTable;
  *
  * <p>Version ranges are Maven's, as FML reads them ({@link VersionRanges}). A jar without {@code mods.toml} (a
  * ModLauncher service such as CustomSkinLoader's) is passed on unchecked, and so is a mod of a language loader other
- * than Forge's own ({@code javafml}, {@code lowcodefml}), whose version PolyLoader does not know.
+ * than Forge's own ({@code javafml}, {@code lowcodefml}), whose version PolyLoader does not know. The exception is a
+ * jar without {@code mods.toml} that another loader's metadata in it declares client-only ({@code fabric.mod.json}
+ * {@code "environment": "client"}): FML cannot tell its side, and on a server its service still changes Minecraft's
+ * classes for client code (CustomSkinLoader adds a client interface to {@code ResourceManager}, and the server stops
+ * when it loads that class), so it is left out on a server.
  */
 final class ForgeModRequirements {
 
@@ -86,11 +95,22 @@ final class ForgeModRequirements {
             List<Path> jars, String minecraftVersion, String forgeVersion, GameSide side, VersionRanges ranges) {
         Map<Path, ModsToml> mods = new LinkedHashMap<>();
         Map<Path, List<String>> failures = new LinkedHashMap<>();
+        Map<Path, String> otherIds = new HashMap<>();
         for (Path jar : jars) {
             try {
                 ModsToml toml = ModsToml.read(jar);
                 if (toml != null) {
                     mods.put(jar, toml);
+                } else if (side != GameSide.CLIENT) {
+                    Optional<String> clientOnly = clientOnlyFabricId(jar);
+                    if (clientOnly.isPresent()) {
+                        otherIds.put(jar, clientOnly.get());
+                        failures.put(
+                                jar,
+                                List.of("it is a client-only mod (its fabric.mod.json says \"environment\": \"client\","
+                                        + " and it has no mods.toml for FML to check); on a server its ModLauncher"
+                                        + " service would still change Minecraft's classes for client code"));
+                    }
                 }
             } catch (IOException | RuntimeException e) {
                 failures.put(jar, List.of("its META-INF/mods.toml cannot be read (" + e.getMessage() + ")"));
@@ -137,12 +157,37 @@ final class ForgeModRequirements {
             } else {
                 ModsToml toml = mods.get(jar);
                 String id = toml == null || toml.versions().isEmpty()
-                        ? "?"
+                        ? otherIds.getOrDefault(jar, "?")
                         : toml.versions().keySet().iterator().next();
                 excluded.add(new Excluded(jar, id, reasons));
             }
         }
         return new Result(List.copyOf(kept), List.copyOf(excluded));
+    }
+
+    /** The id in the jar's {@code fabric.mod.json} when it declares {@code "environment": "client"}. */
+    private static Optional<String> clientOnlyFabricId(Path jar) throws IOException {
+        try (JarFile file = new JarFile(jar.toFile())) {
+            ZipEntry entry = file.getEntry("fabric.mod.json");
+            if (entry == null) {
+                return Optional.empty();
+            }
+            try (InputStream input = file.getInputStream(entry)) {
+                JsonElement json = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+                if (!(json instanceof JsonObject object)
+                        || !(object.get("environment") instanceof JsonPrimitive environment)
+                        || !environment.getAsString().equals("client")) {
+                    return Optional.empty();
+                }
+                return Optional.of(
+                        object.get("id") instanceof JsonPrimitive id
+                                ? id.getAsString()
+                                : jar.getFileName().toString());
+            } catch (JsonParseException e) {
+                // Unreadable: the side is unknown, so the jar is passed on unchecked like any other without mods.toml.
+                return Optional.empty();
+            }
+        }
     }
 
     private static List<String> reasons(

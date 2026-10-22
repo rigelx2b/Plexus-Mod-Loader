@@ -553,15 +553,15 @@ val corpusScenarios = listOf(
     scenarios.gameTest("corpusForge", gameTestCorpus("forge")) {
         dependsOn(modCorpus)
         classpath(forgeClassPath)
-        // G6 so far: the requirements check and FML constructing the mods. Starting the world still fails on Windows:
-        // Forge Config API Port saves Open Parties and Claims' server config while Forge is loading it, and replacing
-        // the file is refused (AccessDeniedException); see docs/plans/FORGE_SUPPORT.md.
+        // The requirements check (POLY-COMPAT-209), FML constructing the mods, and the world created, ticked and saved.
         expectedOutput.addAll(
             corpusCounts(
-                "MinecraftForge 26.2-65.1.5: 31 of 38 Forge mod file(s) meet their requirements; 7 left out",
+                "MinecraftForge 26.2-65.1.5: 30 of 38 Forge mod file(s) meet their requirements; 8 left out",
                 "MinecraftForge 26.2-65.1.5",
             ),
             "Forge mod loading, version 65.1.5",
+            "All 1 required tests passed",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
     },
     scenarios.gameTest("corpusAll", gameTestCorpus("fabric", "neoforge", "forge") + modJars(native, fabric, gameTestHarness)) {

@@ -36,6 +36,8 @@ forgeJarJar = "0.4.2"
 forgeRoimfs = "1.0.0"
 # The Maven version ranges FML checks mods.toml with (a Forge library; PolyLoader's tests use the same).
 mavenArtifact = "3.8.8"
+# The config library of Forge 26.2-65.1.5, for the test of PolyLoader's fix to it (NightConfigEmptyFilePatch).
+nightConfig = "3.7.4"
 # The option parser ModLauncher's API uses; Minecraft ships this version, so FML's services share the game's copy.
 joptSimple = "5.0.4"
 
@@ -59,6 +61,7 @@ forge-unsafe = { module = "net.minecraftforge:unsafe", version.ref = "forgeUnsaf
 forge-jarjar-filesystems = { module = "net.minecraftforge:JarJarFileSystems", version.ref = "forgeJarJar" }
 forge-roimfs = { module = "net.minecraftforge:roimfs", version.ref = "forgeRoimfs" }
 maven-artifact = { module = "org.apache.maven:maven-artifact", version.ref = "mavenArtifact" }
+night-config-core = { module = "com.electronwill.night-config:core", version.ref = "nightConfig" }
 forge-fmlloader = { module = "net.minecraftforge:fmlloader", version.ref = "forgeFml" }
 forge-forgespi = { module = "net.minecraftforge:forgespi", version.ref = "forgeSpi" }
 forge-universal = { module = "net.minecraftforge:forge", version.ref = "forgeFml" }
