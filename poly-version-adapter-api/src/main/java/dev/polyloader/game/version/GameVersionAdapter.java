@@ -64,6 +64,15 @@ public interface GameVersionAdapter {
     }
 
     /**
+     * The running game object, for loader APIs that hand it to mods (Fabric Loader's {@code getGameInstance}): the
+     * client's {@code Minecraft} object from its constructor on, or the dedicated server once it starts running.
+     * Empty before then, and on adapters that do not track it. Called from any thread, after the game started.
+     */
+    default java.util.Optional<Object> gameInstance() {
+        return java.util.Optional.empty();
+    }
+
+    /**
      * Fully qualified name of this version's {@link dev.polyloader.game.version.layer.GameLayer}
      * entry class, or empty when the adapter has no game layer. The class must be in a jar on PolyLoader's
      * class path under {@code dev.polyloader.game.layer.}; PolyLoader adds that jar to the game class

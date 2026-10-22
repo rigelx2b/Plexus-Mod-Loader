@@ -18,8 +18,8 @@ Fabric 모드를 Fabric Loader에서와 같은 방식으로 실행합니다([ADR
 
 ## 무엇을 하지 않는가
 - Fabric Loader 자체(Knot)는 시작하지 않습니다. 게임 클래스는 PolyLoader 게임 클래스로더가 정의합니다.
-- class tweaker의 `extend-enum`은 적용하지 않고 막습니다(`POLY-COMPAT-127`). `official`이 아닌 이름 공간도 막습니다(`126`).
-- `FabricLoader.getGameInstance()`는 제공하지 않습니다. 이것을 쓰는 모드는 링크 검사가 막습니다(`111`).
+- class tweaker의 `official`이 아닌 이름 공간은 막습니다(`126`). `extend-enum`은 Fabric Loader처럼 빈 enum 상수를 더합니다(`EnumExtender`).
+- Fabric Loader 내부 클래스(`net.fabricmc.loader.impl.*` 중 대체본이 없는 것)는 제공하지 않습니다. 이것을 쓰는 모드는 링크 검사가 막습니다(`111`). `FabricLoader.getGameInstance()`는 버전 어댑터가 알려 주는 게임 객체를 돌려줍니다(클라이언트는 `Minecraft`, 서버는 `runServer`가 시작된 서버).
 - 의존성의 최종 판정, 링크 검사, 중첩 jar 풀기, 진입점 호출 시점의 결정은 런타임(`poly-runtime-impl`)과 버전 어댑터가 합니다.
 
 ## 의존성

@@ -384,6 +384,9 @@ public final class PolyRuntime {
                 executor,
                 sharedLibraries,
                 warning -> LOGGER.warn("[PolyLoader] {}", warning));
+        // Mod code that runs from here on (Mixin config plugins, Fabric's preLaunch) finds its services through
+        // ServiceLoader.load(Class), which reads the context class loader; Fabric's Knot sets it this early too.
+        Thread.currentThread().setContextClassLoader(gameClassLoader);
 
         // Bridges that emulate their loader's runtime API (Fabric's FabricLoader) see every loaded mod first, and
         // bridges whose loader transforms classes (Fabric's Mixin) install that before any class is defined.
@@ -397,7 +400,8 @@ public final class PolyRuntime {
                         Path.of("").toAbsolutePath(),
                         List.of(gameArguments),
                         gameClassLoader,
-                        order.stream().map(mod -> loadedMod(mod, modJars)).toList()),
+                        order.stream().map(mod -> loadedMod(mod, modJars)).toList(),
+                        () -> adapter.gameInstance().orElse(null)),
                 gameClassLoader);
 
         // SYSTEM_REGISTRATION
@@ -437,7 +441,6 @@ public final class PolyRuntime {
                 "[PolyLoader] Phase {}: {} mod(s)",
                 RuntimePhase.LIFECYCLE_INITIALIZATION,
                 resolution.loadOrder().size());
-        Thread.currentThread().setContextClassLoader(gameClassLoader);
         ShutdownCoordinator shutdown = new ShutdownCoordinator();
         shutdown.installJvmShutdownHook();
         // Registered first, so it runs last: the report then covers classes loaded during mod shutdown.

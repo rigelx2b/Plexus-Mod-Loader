@@ -76,8 +76,23 @@ public final class Minecraft26_1Hooks {
         publisher.publish(ServerEvents.TICK, listener -> listener.onServerTick(view));
     }
 
+    /** The server whose {@code runServer} started last, until it stops. */
+    private static volatile Object runningServer;
+
+    static Object runningServer() {
+        return runningServer;
+    }
+
+    /** Injected at the start of {@code MinecraftServer.runServer()}, on the server thread. */
+    public static void onServerRunning(Object server) {
+        runningServer = server;
+    }
+
     /** Injected at the start of {@code MinecraftServer.stopServer()}. */
     public static void onServerStopping(Object server) {
+        if (runningServer == server) {
+            runningServer = null;
+        }
         EventPublisher publisher = events;
         if (publisher == null || serverEventsDisabled) {
             return;

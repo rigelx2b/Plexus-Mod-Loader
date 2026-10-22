@@ -21,6 +21,9 @@ public abstract class MinecraftClientMixin {
         if (!fabricMixin$reported) {
             fabricMixin$reported = true;
             System.out.println("[fabric_mixin] client createTitle @Inject ran: " + title);
+            @SuppressWarnings("deprecation")
+            Object game = net.fabricmc.loader.api.FabricLoader.getInstance().getGameInstance();
+            System.out.println("[fabric_mixin] getGameInstance() is this client: " + (game == (Object) this));
         }
     }
 }

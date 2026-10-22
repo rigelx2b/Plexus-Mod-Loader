@@ -29,6 +29,9 @@ public abstract class MinecraftServerMixin {
             MinecraftServer server = (MinecraftServer) (Object) this;
             System.out.println(
                     "[fabric_mixin] tickServer @Inject ran; getServerModName() = " + server.getServerModName());
+            @SuppressWarnings("deprecation")
+            Object game = net.fabricmc.loader.api.FabricLoader.getInstance().getGameInstance();
+            System.out.println("[fabric_mixin] getGameInstance() is this server: " + (game == server));
             // Called on MinecraftServer itself, as a Loom-compiled mod calls injected methods; they resolve to the
             // default methods of the interfaces the class tweaker injected.
             String generic = Arrays.stream(MinecraftServer.class.getGenericInterfaces())

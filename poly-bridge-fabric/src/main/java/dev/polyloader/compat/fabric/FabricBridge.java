@@ -106,12 +106,6 @@ public final class FabricBridge implements ModLoaderBridge {
         return List.of("net/fabricmc/api/", "net/fabricmc/loader/api/", "net/fabricmc/loader/language/LanguageAdapter");
     }
 
-    /** {@link FabricLoaderRuntime} does not implement these; mods that use them are blocked by the link check. */
-    @Override
-    public List<String> unsupportedMembers() {
-        return List.of("net/fabricmc/loader/api/FabricLoader.getGameInstance");
-    }
-
     /** Builds Fabric Loader's runtime API from the loaded mods and makes {@code FabricLoader.getInstance()} return it. */
     @Override
     public void prepareLaunch(BridgeLaunchContext context) {
@@ -130,13 +124,19 @@ public final class FabricBridge implements ModLoaderBridge {
             return Optional.empty();
         }
         EnvironmentStripper stripper = new EnvironmentStripper(context.side());
-        InterfaceInjector injector = InterfaceInjector.fromMods(context);
+        List<ClassTweakerFile> tweakers = InterfaceInjector.classTweakers(context);
+        InterfaceInjector injector = InterfaceInjector.of(tweakers.stream()
+                .flatMap(file -> file.injectedInterfaces().stream())
+                .toList());
+        EnumExtender extender = EnumExtender.of(tweakers.stream()
+                .flatMap(file -> file.enumExtensions().stream())
+                .toList());
         Optional<BridgeClassTransformer> mixin = FabricMixinBootstrap.start(
                 context,
-                FabricClassTransformer.preMixinView(classes, stripper, injector),
+                FabricClassTransformer.preMixinView(classes, stripper, injector, extender),
                 FABRIC_LOADER_VERSION,
                 MIXIN_EXTRAS_VERSION);
-        return Optional.of(new FabricClassTransformer(stripper, injector, mixin));
+        return Optional.of(new FabricClassTransformer(stripper, injector, extender, mixin));
     }
     /**
      * Runs the loaded Fabric mods' {@code preLaunch} entrypoints, after Mixin is ready and before the game, as Fabric
@@ -245,9 +245,8 @@ public final class FabricBridge implements ModLoaderBridge {
      * <ul>
      *   <li>{@code POLY-COMPAT-125}: the file is missing, unreadable, or has lines Fabric Loader refuses
      *   <li>{@code POLY-COMPAT-126}: its namespace is not {@code official}; 26.2 has no other names
-     *   <li>{@code POLY-COMPAT-127}: it extends enums, which PolyLoader does not do
-     *   <li>{@code POLY-COMPAT-129} (not blocking): what will be widened and which interfaces are added (the bridge
-     *       adds them when the classes load, before Mixin, as Fabric Loader does; ADR-0020)
+     *   <li>{@code POLY-COMPAT-129} (not blocking): what will be widened, which interfaces and enum constants are
+     *       added (the bridge adds them when the classes load, before Mixin, as Fabric Loader does; ADR-0020)
      * </ul>
      */
     private static ClassTweaks classTweaker(
@@ -298,19 +297,6 @@ public final class FabricBridge implements ModLoaderBridge {
                             + " mappings to translate other names, so Fabric Loader refuses it too"));
             blocked = true;
         }
-        if (!file.unsupported().isEmpty()) {
-            findings.add(new CompatibilityFinding(
-                    "POLY-COMPAT-127",
-                    true,
-                    "class tweaker",
-                    file.unsupported().size() + " line(s) PolyLoader does not apply (enum extension adds"
-                            + " constants to game enums, which PolyLoader does not do): "
-                            + examples(file.unsupported().stream()
-                                    .map(line -> file.where(line.line()) + " " + line.directive() + " " + line.target()
-                                            + " " + line.argument())
-                                    .toList())));
-            blocked = true;
-        }
         if (blocked || header == null) {
             return ClassTweaks.NONE;
         }
@@ -331,6 +317,9 @@ public final class FabricBridge implements ModLoaderBridge {
                         + " line(s), " + transitive + " of them transitive, become " + widenings.size()
                         + " access widening(s)"
                         + (injections.isEmpty() ? "" : " and " + injections.size() + " interface injection(s)")
+                        + (file.enumExtensions().isEmpty()
+                                ? ""
+                                : ", and " + file.enumExtensions().size() + " enum constant(s) are added")
                         + "; their targets are checked against this game before the mod loads"));
         return new ClassTweaks(widenings, injections);
     }

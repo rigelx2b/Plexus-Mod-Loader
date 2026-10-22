@@ -63,7 +63,14 @@ final class InterfaceInjector {
 
     /** The injections of every loaded Fabric mod's class tweaker, in load order and then file order. */
     static InterfaceInjector fromMods(BridgeLaunchContext context) {
-        List<ClassTweakerFile.InjectedInterface> lines = new ArrayList<>();
+        return of(classTweakers(context).stream()
+                .flatMap(file -> file.injectedInterfaces().stream())
+                .toList());
+    }
+
+    /** The class tweaker of every loaded Fabric mod that has one, in load order. */
+    static List<ClassTweakerFile> classTweakers(BridgeLaunchContext context) {
+        List<ClassTweakerFile> files = new ArrayList<>();
         for (BridgeLaunchContext.LoadedMod mod : context.mods()) {
             if (!mod.loader().equals("Fabric")) {
                 continue;
@@ -75,9 +82,9 @@ final class InterfaceInjector {
             }
             String path = declared.getAsString();
             // The bridge assessed this class tweaker already; only a readable, accepted one lets the mod load.
-            lines.addAll(ClassTweakerFile.parse(path, read(mod, path)).injectedInterfaces());
+            files.add(ClassTweakerFile.parse(path, read(mod, path)));
         }
-        return of(lines);
+        return files;
     }
 
     private static String read(BridgeLaunchContext.LoadedMod mod, String path) {

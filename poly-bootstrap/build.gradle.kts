@@ -69,7 +69,7 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serve
         "[PolyLoader] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s)",
         "[PolyLoader] System poly:game_brand: com.example.poly.brand.ExampleBrandProvider from custom_system_mod",
         "[PolyLoader] Startup report:",
-        "[PolyLoader] Transformation plan: 49 rule(s) accepted, 0 rejected (2 from mods)",
+        "[PolyLoader] Transformation plan: 50 rule(s) accepted, 0 rejected (2 from mods)",
         "[PolyLoader] Access widenings: 1 accepted, 0 rejected",
         "[PolyLoader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 62 game test(s)",
         "[PolyLoader] Game layer $gameLayer started",
@@ -88,7 +88,7 @@ tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("world
         "[PolyLoader] Phase GAME_LAUNCH: net.minecraft.gametest.Main",
         "[PolyLoader] Access widenings: 1 accepted, 0 rejected",
         // A Fabric mod is installed (fabric_hello), so call redirects come after the Fabric stage (ADR-0020).
-        "[PolyLoader] Transformed net/minecraft/server/MinecraftServer with [poly:server_brand, poly:server_tick_events, poly:server_stopping_event, poly:world_unloaded, poly:server_stopped, poly:worldgen_features, poly:world_loaded, access widening by transform_demo_mod]",
+        "[PolyLoader] Transformed net/minecraft/server/MinecraftServer with [poly:server_brand, poly:server_tick_events, poly:server_running, poly:server_stopping_event, poly:world_unloaded, poly:server_stopped, poly:worldgen_features, poly:world_loaded, access widening by transform_demo_mod]",
         "[PolyLoader] Transformed net/minecraft/server/MinecraftServer with [transform_demo_mod:tick_start_nanos]",
         "[PolyLoader] System poly:game_brand: com.example.poly.brand.ExampleBrandProvider from custom_system_mod",
         "[PolyLoader] Transformed net/minecraft/world/level/storage/LevelStorageSource with [transform_demo_mod:storage_format_name]",
@@ -188,7 +188,10 @@ tasks.register<dev.polyloader.devtools.gradle.minecraft.LauncherProfileLaunchTas
     installerJar.set(layout.file(installerJarFiles.elements.map { it.single().asFile }))
     launchSpecFile.set(tasks.named<dev.polyloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
         .flatMap { it.launchSpecFile })
-    modJars.from(modJars(":examples:minimal-native-mod", ":examples:native-showcase-mod", ":test-mods:fabric-entrypoint-only"))
+    // fabric-mixin: the installed profile must carry Mixin and MixinExtras, which only Fabric mods need (ADR-0020).
+    modJars.from(modJars(
+        ":examples:minimal-native-mod", ":examples:native-showcase-mod", ":test-mods:fabric-entrypoint-only",
+        ":test-mods:fabric-mixin"))
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     sourceWorld.set(worldCreateSave.flatMap { it.runDirectory.dir("universe/gametestworld") })
     worldName.set("poly_profile")
@@ -198,6 +201,8 @@ tasks.register<dev.polyloader.devtools.gradle.minecraft.LauncherProfileLaunchTas
         "[PolyLoader] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
         "[minimal_native_mod] Client entrypoint called",
         "[fabric_hello] Fabric client entrypoint ran",
+        "[fabric_mixin] client createTitle @Inject ran",
+        "[fabric_mixin] getGameInstance() is this client: true",
         "[PolyLoader] Configuration exchange native_showcase:handshake with PolyDev: answered, accepted",
         "[native_showcase] HUD layer drew on a",
         "PolyDev joined the game",
@@ -288,7 +293,7 @@ val matrix = listOf(
             "POLY-COMPAT-112 [blocking] link check: 1 Minecraft class(es) this game version does not have (the mod was built for another version): net.minecraft.world.level.block.RemovedBlock",
             "POLY-COMPAT-112 [blocking] link check: 1 Minecraft method(s) or field(s) this game version does not have (the mod was built for another version): net.minecraft.server.MinecraftServer#removedInThisVersion()I",
             "[PolyLoader] Fabric mod fabric_loader_user 1.0.0 (fabric-loader-user-$testModVersion.jar): BLOCKED - NOT loaded",
-            "POLY-COMPAT-111 [blocking] link check: 1 method(s) of the loader's API that PolyLoader does not implement: net.fabricmc.loader.api.FabricLoader#getGameInstance",
+            "class(es) of the loader's runtime that PolyLoader does not provide: net.fabricmc.loader.impl.launch.FabricLauncher",
             "[PolyLoader] Fabric mod fabric_malformed ? (fabric-malformed-$testModVersion.jar): BLOCKED - NOT loaded",
             "POLY-COMPAT-205 fml-library-$testModVersion.jar is a NeoForge/Forge library (FMLModType GAMELIBRARY)",
             "POLY-DISCOVERY-003 corrupt-download.jar cannot be read as a jar",
@@ -376,10 +381,12 @@ val matrix = listOf(
             "[fabric_mixin] @Invoker and @Inject on SharedConstants: mixin-was-here, MC_DEBUG_PLAIN",
             "[fabric_mixin] @Accessor: Mth.SIN has 65536 entries",
             "[fabric_mixin] @ModifyArg on a mod class: sum = 32; MixinExtras @WrapOperation: product = 200",
+            "[fabric_mixin] extend-enum: Difficulty.POLY_MIXIN_TEST is an enum constant: true",
             "[fabric_mixin] mixinextras is loaded: true",
             "[fabric_mixin] tickServer @Inject ran; getServerModName() = poly+fabric_mixin",
+            "[fabric_mixin] getGameInstance() is this server: true",
             "POLY-COMPAT-129 [limited] class tweaker: fabric_mixin.classtweaker (classTweaker, official): 0 line(s), 0 of them transitive, become 0 access widening(s) and 2 interface injection(s)",
-            "[PolyLoader] Fabric bridge transforms classes with environment stripping, interface injection (2 line(s)), then Mixin 0.8.7 (FabricMC 0.17.4+mixin.0.8.7) with MixinExtras 0.5.5",
+            "[PolyLoader] Fabric bridge transforms classes with environment stripping, interface injection (2 line(s)), enum extension (1 line(s)), then Mixin 0.8.7 (FabricMC 0.17.4+mixin.0.8.7) with MixinExtras 0.5.5",
             "[PolyLoader] Initialising 1 foreign mod(s)",
             "[fabric_mixin] inject-interface: hello from an injected interface, tagged, generic com.example.compat.mixin.Injected${'$'}Tagged<java.lang.String>",
         )
@@ -416,8 +423,8 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
 }
 
 // Real mods from Modrinth, fixed by compat/mod-corpus-<version>.json (mod, version, SHA-512). The jars are
-// downloaded into build/poly/mod-corpus/<loader>/ and never committed.
-val corpusRoot = layout.buildDirectory.dir("poly/mod-corpus")
+// downloaded into build/poly/mod-corpus/<version>/<loader>/ and never committed.
+val corpusRoot = layout.buildDirectory.dir("poly/mod-corpus/$minecraft")
 val modCorpus = tasks.register<dev.polyloader.devtools.gradle.minecraft.ModCorpusTask>("modCorpus") {
     group = "verification"
     description = "Downloads the real-mod corpus listed in compat/mod-corpus-$minecraft.json (-PmodCorpusRefresh rebuilds the list from Modrinth)."
@@ -441,15 +448,19 @@ fun gameTestCorpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader ->
         corpusRoot.map { it.dir(loader).asFileTree.matching { include("*.jar"); exclude(notOnGameTestServer) } }
     })
-// The counts below are those of the committed corpus (nested mods included); with -PmodCorpusRefresh they
-// change.
+// The counts below are those of the committed 26.2 corpus (nested mods included), reviewed mod by mod in
+// docs/COMPATIBILITY.md; with -PmodCorpusRefresh they change. Other versions' corpora are checked for a clean start,
+// world save and server start, without fixed counts, until their counts are reviewed the same way.
+val reviewedCorpus = minecraft == "26.2"
+fun corpusCounts(reviewed: String, otherwise: String = "[PolyLoader] Foreign mods: "): String =
+    if (reviewedCorpus) reviewed else otherwise
 val corpusScenarios = listOf(
     // Mojang's game test server: world creation, ticks and saving. Fabric API freezes registries only from
     // net.minecraft.server.Main, so the harness mod does the same on this start (see its source).
     scenarios.gameTest("corpusFabric", gameTestCorpus("fabric") + modJars(gameTestHarness)) {
         dependsOn(modCorpus)
         expectedOutput.addAll(
-            "[PolyLoader] Foreign mods: 97 loaded, 74 not loaded",
+            corpusCounts("[PolyLoader] Foreign mods: 97 loaded, 74 not loaded"),
             "[poly_gametest_harness] froze registries after mod initialisation",
             "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
@@ -462,8 +473,8 @@ val corpusScenarios = listOf(
         gameArgumentOverrides.set(listOf<String>())
         expectedOutput.set(
             listOf(
-                "[PolyLoader] Foreign mods: 99 loaded, 75 not loaded",
-                "[PolyLoader] Initialising 99 foreign mod(s)",
+                corpusCounts("[PolyLoader] Foreign mods: 99 loaded, 75 not loaded"),
+                corpusCounts("[PolyLoader] Initialising 99 foreign mod(s)", "[PolyLoader] Initialising "),
                 "You need to agree to the EULA",
             ),
         )
@@ -471,17 +482,17 @@ val corpusScenarios = listOf(
     scenarios.gameTest("corpusNeoForge", corpus("neoforge")) {
         dependsOn(modCorpus)
         expectedOutput.addAll(
-            "[PolyLoader] Foreign mods: 0 loaded, 50 not loaded",
-            "POLY-COMPAT-205 kotlinforforge-6.4.0-all.jar is a NeoForge/Forge library",
+            corpusCounts("[PolyLoader] Foreign mods: 0 loaded, 50 not loaded"),
+            corpusCounts("POLY-COMPAT-205 kotlinforforge-6.4.0-all.jar is a NeoForge/Forge library", "ThreadedAnvilChunkStorage: All dimensions are saved"),
         )
     },
     scenarios.gameTest("corpusForge", gameTestCorpus("forge")) {
         dependsOn(modCorpus)
-        expectedOutput.add("[PolyLoader] Foreign mods: 0 loaded, 38 not loaded")
+        expectedOutput.add(corpusCounts("[PolyLoader] Foreign mods: 0 loaded, 38 not loaded"))
     },
     scenarios.gameTest("corpusAll", gameTestCorpus("fabric", "neoforge", "forge") + modJars(native, fabric, gameTestHarness)) {
         dependsOn(modCorpus)
-        expectedOutput.addAll(nativeHello, fabricHello, "[PolyLoader] Foreign mods: 98 loaded, 160 not loaded", "[PolyLoader] Initialising 98 foreign mod(s)", "ThreadedAnvilChunkStorage: All dimensions are saved")
+        expectedOutput.addAll(nativeHello, fabricHello, corpusCounts("[PolyLoader] Foreign mods: 98 loaded, 160 not loaded"), corpusCounts("[PolyLoader] Initialising 98 foreign mod(s)", "[PolyLoader] Initialising "), "ThreadedAnvilChunkStorage: All dimensions are saved")
     },
 )
 
@@ -525,6 +536,36 @@ providers.gradleProperty("clientProbeDir").orNull?.let { folder ->
             "joined the game",
         )
     }
+}
+
+// The real-mod corpus on the client (opens a window, so it is not part of compatibilityCorpus; run it alone after the
+// headless checks, AGENTS.md): every Fabric mod of the corpus plus fabric-mixin, in the world worldCreateSaveTest
+// saved, up to joining it. Fabric's preLaunch, Mixin on client classes (Sodium, Iris, Lithium) and the client
+// initialisation point in the Minecraft constructor all run here.
+tasks.register<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("corpusFabricClient") {
+    group = "verification"
+    description = "Opens the saved world in the client with every Fabric mod of the real-mod corpus (opens a window)."
+    val reload = tasks.named<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
+    dependsOn("worldCreateSaveTest", "prepareMinecraftClient", modCorpus)
+    launchSpecFile.set(reload.flatMap { it.launchSpecFile })
+    classpath.from(reload.map { it.classpath })
+    devModJars.from(modJars(":test-mods:fabric-mixin"))
+    devModJars.from(corpus("fabric"))
+    javaLauncher.set(reload.flatMap { it.javaLauncher })
+    sourceWorld.set(reload.flatMap { it.sourceWorld })
+    worldName.set("poly_fabric_corpus")
+    runDirectory.set(layout.buildDirectory.dir("poly/corpus-fabric-client"))
+    timeoutSeconds.set(300)
+    transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
+    expectedOutput.addAll(
+        "[PolyLoader] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
+        corpusCounts("[PolyLoader] Foreign mods: 137 loaded, 38 not loaded"),
+        corpusCounts("[PolyLoader] Initialising 137 foreign mod(s)", "[PolyLoader] Initialising "),
+        "[fabric_mixin] client createTitle @Inject ran",
+        "[fabric_mixin] getGameInstance() is this client: true",
+        corpusCounts("(Iris) Shaders are disabled because no valid shaderpack is selected", "joined the game"),
+        "joined the game",
+    )
 }
 
 // The same corpus assessed for client and server without starting the game (ModCorpusAssessmentTest).

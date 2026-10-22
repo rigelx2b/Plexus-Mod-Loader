@@ -1,14 +1,16 @@
 package com.example.compat.loaderuser;
 
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.impl.launch.FabricLauncherBase;
 
-/** Asks for the game object, which PolyLoader's FabricLoader does not provide; the link check must block it. */
+/**
+ * Uses Fabric Loader's internal launcher class, which PolyLoader does not provide (only Fabric Loader's public API);
+ * the link check must block it. Real mods do this too (CustomSkinLoader's bootstrap).
+ */
 public final class LoaderUser implements ModInitializer {
 
     @Override
-    @SuppressWarnings("deprecation")
     public void onInitialize() {
-        System.out.println(FabricLoader.getInstance().getGameInstance());
+        System.out.println(FabricLauncherBase.getLauncher());
     }
 }

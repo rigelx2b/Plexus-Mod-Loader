@@ -172,7 +172,7 @@ class ClassTweakerFileTest {
     }
 
     @Test
-    void interfaceInjectionIsReadAndEnumExtensionIsNotApplied() {
+    void interfaceInjectionAndEnumExtensionAreRead() {
         ClassTweakerFile file = parse("""
                 classTweaker v2 official
                 transitive-inject-interface net/minecraft/A net/example/Extra
@@ -188,8 +188,8 @@ class ClassTweakerFileTest {
                         new ClassTweakerFile.InjectedInterface(3, "net/minecraft/B", "net/example/Extra")),
                 file.injectedInterfaces());
         assertEquals(
-                List.of(new ClassTweakerFile.UnsupportedDirective(4, "extend-enum", "net/minecraft/C", "NEW_CONSTANT")),
-                file.unsupported());
+                List.of(new ClassTweakerFile.EnumExtension(4, "net/minecraft/C", "NEW_CONSTANT")),
+                file.enumExtensions());
         assertEquals(1, file.entries().size());
         assertEquals(
                 List.of("2: Expected (inject-interface <className> <interfaceName>) got (inject-interface"

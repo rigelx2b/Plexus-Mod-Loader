@@ -42,8 +42,8 @@ import net.fabricmc.loader.impl.util.DefaultLanguageAdapter;
  * <p>Entrypoints of any key ({@code main}, {@code client}, {@code modmenu}, ...) are created on request through
  * the declared language adapter, once per mod and declaration; {@code main}/{@code client}/{@code server}
  * instances are the ones PolyLoader calls, as in Fabric. The mapping resolver is Fabric Loader's without mappings
- * ({@link #getMappingResolver()}). {@code getGameInstance} is not implemented; the link check blocks mods that use
- * it.
+ * ({@link #getMappingResolver()}). {@code getGameInstance} comes from the version adapter through the launch context
+ * ({@link #getGameInstance()}).
  *
  * <p>Thread: built on the launch thread before any entrypoint runs; reads are safe from any thread.
  */
@@ -56,6 +56,7 @@ public final class FabricLoaderRuntime {
     private final Path gameDirectory;
     private final List<String> launchArguments;
     private final ClassLoader gameClassLoader;
+    private final java.util.function.Supplier<Object> gameInstance;
     private final Map<String, FabricModContainer> byId = new LinkedHashMap<>();
     private final List<FabricModContainer> all = new ArrayList<>();
     /** Fabric mods in entrypoint order, with their declared entrypoints. */
@@ -76,6 +77,7 @@ public final class FabricLoaderRuntime {
         this.gameDirectory = context.gameDirectory().toAbsolutePath();
         this.launchArguments = context.launchArguments();
         this.gameClassLoader = context.gameClassLoader();
+        this.gameInstance = context.gameInstance();
     }
 
     /**
@@ -394,6 +396,15 @@ public final class FabricLoaderRuntime {
     /** {@code FabricLoader.getEnvironmentType}. */
     public EnvType getEnvironmentType() {
         return side == GameSide.CLIENT ? EnvType.CLIENT : EnvType.SERVER;
+    }
+
+    /**
+     * {@code FabricLoader.getGameInstance}: the client's {@code Minecraft} object, or the dedicated server once it
+     * runs; {@code null} before then, as in Fabric Loader (on a server it is still {@code null} during
+     * {@code onInitialize}).
+     */
+    public Object getGameInstance() {
+        return gameInstance.get();
     }
 
     /** {@code FabricLoader.getRawGameVersion}. */

@@ -3,6 +3,7 @@ package dev.polyloader.compat.fabric.loader;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -246,9 +247,22 @@ class FabricLoaderRuntimeTest {
 
     @Test
     @SuppressWarnings("deprecation")
-    void unsupportedMethodsSayWhy() {
-        assertThrows(
-                UnsupportedOperationException.class,
-                () -> FabricLoader.getInstance().getGameInstance());
+    void gameInstanceComesFromTheLaunch(@TempDir Path directory) {
+        Object[] game = {null};
+        FabricLoaderImpl.INSTANCE.attachPolyLoaderRuntime(FabricLoaderRuntime.create(
+                new BridgeLaunchContext(
+                        GameSide.CLIENT,
+                        "26.2",
+                        directory.resolve("game.jar"),
+                        directory,
+                        List.of(),
+                        getClass().getClassLoader(),
+                        List.of(),
+                        () -> game[0]),
+                "0.19.5"));
+
+        assertNull(FabricLoader.getInstance().getGameInstance(), "null before the game object exists, as in Fabric");
+        game[0] = "the Minecraft object";
+        assertEquals("the Minecraft object", FabricLoader.getInstance().getGameInstance());
     }
 }

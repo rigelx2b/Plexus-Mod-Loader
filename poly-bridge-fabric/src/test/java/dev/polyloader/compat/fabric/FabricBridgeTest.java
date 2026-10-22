@@ -289,9 +289,9 @@ class FabricBridgeTest {
         assertEquals(List.of(), assessment.accessWidenings());
     }
 
-    /** Interface injection is applied by the bridge (ADR-0020); enum extension still blocks (POLY-COMPAT-127). */
+    /** Interface injection and enum extension are applied by the bridge (ADR-0020); POLY-COMPAT-127 is retired. */
     @Test
-    void interfaceInjectionIsReportedAndEnumExtensionBlocks() {
+    void interfaceInjectionAndEnumExtensionAreReported() {
         BridgeAssessment injecting =
                 bridge.assess(CLASS_TWEAKER_MOD, GameSide.CLIENT, jarWith("tweaked.classtweaker", """
                         classTweaker v1 official
@@ -311,11 +311,14 @@ class FabricBridgeTest {
                         classTweaker v2 official
                         extend-enum net/minecraft/C NEW_CONSTANT
                         """));
-        assertEquals(CompatibilityStatus.BLOCKED, extending.status());
-        assertEquals(
-                "POLY-COMPAT-127 [blocking] class tweaker: 1 line(s) PolyLoader does not apply (enum extension adds"
-                        + " constants to game enums, which PolyLoader does not do): tweaked.classtweaker:2"
-                        + " extend-enum net/minecraft/C NEW_CONSTANT",
+        assertEquals(CompatibilityStatus.EXPERIMENTAL, extending.status());
+        assertTrue(
+                extending
+                        .findings()
+                        .getFirst()
+                        .toString()
+                        .endsWith(", and 1 enum constant(s) are added; their targets"
+                                + " are checked against this game before the mod loads"),
                 extending.findings().getFirst().toString());
         assertEquals(List.of(), extending.injectedInterfaces());
     }

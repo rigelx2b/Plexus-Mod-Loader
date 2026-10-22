@@ -100,11 +100,10 @@ public final class FabricLoaderImpl implements FabricLoader {
         return polyLoaderRuntime().getRawGameVersion();
     }
 
-    /** Not provided: PolyLoader does not hand mods the game object. */
     @Override
     @Deprecated
     public Object getGameInstance() {
-        throw new UnsupportedOperationException("PolyLoader does not provide FabricLoader.getGameInstance()");
+        return polyLoaderRuntime().getGameInstance();
     }
 
     @Override

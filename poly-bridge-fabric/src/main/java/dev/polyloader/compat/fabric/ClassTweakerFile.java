@@ -73,13 +73,22 @@ final class ClassTweakerFile {
             int line, boolean transitive, Access access, Kind kind, String owner, String name, String descriptor) {}
 
     /**
-     * A line PolyLoader reads but cannot apply.
+     * A two-word directive line as read, before it becomes an {@link InjectedInterface} or {@link EnumExtension}.
      *
      * @param directive the directive as written, such as {@code transitive-inject-interface}
      * @param target the class it changes
      * @param argument the interface or enum constant it adds
      */
-    record UnsupportedDirective(int line, String directive, String target, String argument) {}
+    record Directive(int line, String directive, String target, String argument) {}
+
+    /**
+     * An {@code extend-enum} line: the enum gets a stub constant as Fabric Loader adds it (ADR-0020, {@link
+     * EnumExtender}); a mod's mixin initialises it.
+     *
+     * @param target the enum, as a JVM internal name
+     * @param constant the constant's name
+     */
+    record EnumExtension(int line, String target, String constant) {}
 
     /**
      * An {@code inject-interface} line: the class gets the interface as Fabric Loader adds it (ADR-0020).
@@ -128,7 +137,7 @@ final class ClassTweakerFile {
     private final Header header;
     private final List<Entry> entries;
     private final List<InjectedInterface> injectedInterfaces;
-    private final List<UnsupportedDirective> unsupported;
+    private final List<EnumExtension> enumExtensions;
     private final List<Problem> problems;
 
     private ClassTweakerFile(
@@ -136,13 +145,13 @@ final class ClassTweakerFile {
             Header header,
             List<Entry> entries,
             List<InjectedInterface> injectedInterfaces,
-            List<UnsupportedDirective> unsupported,
+            List<EnumExtension> enumExtensions,
             List<Problem> problems) {
         this.fileName = fileName;
         this.header = header;
         this.entries = List.copyOf(entries);
         this.injectedInterfaces = List.copyOf(injectedInterfaces);
-        this.unsupported = List.copyOf(unsupported);
+        this.enumExtensions = List.copyOf(enumExtensions);
         this.problems = List.copyOf(problems);
     }
 
@@ -156,15 +165,15 @@ final class ClassTweakerFile {
         List<String> lines = text.lines().toList();
         List<Entry> entries = new ArrayList<>();
         List<InjectedInterface> injected = new ArrayList<>();
-        List<UnsupportedDirective> unsupported = new ArrayList<>();
+        List<EnumExtension> extensions = new ArrayList<>();
         List<Problem> problems = new ArrayList<>();
         if (lines.isEmpty()) {
             problems.add(new Problem(1, "the file is empty; expected the header 'classTweaker <version> <namespace>'"));
-            return new ClassTweakerFile(fileName, null, entries, injected, unsupported, problems);
+            return new ClassTweakerFile(fileName, null, entries, injected, extensions, problems);
         }
         Header header = header(lines.getFirst(), problems);
         if (header == null) {
-            return new ClassTweakerFile(fileName, null, entries, injected, unsupported, problems);
+            return new ClassTweakerFile(fileName, null, entries, injected, extensions, problems);
         }
         Pattern delimiter = header.version() < 2 ? V1_DELIMITER : V2_DELIMITER;
         for (int index = 1; index < lines.size(); index++) {
@@ -181,7 +190,7 @@ final class ClassTweakerFile {
             String directive = words.getFirst();
             if (header.version() >= 3
                     && (directive.equals("inject-interface") || directive.equals(TRANSITIVE + "inject-interface"))) {
-                List<UnsupportedDirective> read = new ArrayList<>();
+                List<Directive> read = new ArrayList<>();
                 directive(lineNumber, line, words, "inject-interface <className> <interfaceName>", read, problems);
                 read.forEach(
                         found -> injected.add(new InjectedInterface(found.line(), found.target(), found.argument())));
@@ -189,12 +198,15 @@ final class ClassTweakerFile {
             }
             if (header.version() >= 4
                     && (directive.equals("extend-enum") || directive.equals(TRANSITIVE + "extend-enum"))) {
-                directive(lineNumber, line, words, "extend-enum <className> <constantName>", unsupported, problems);
+                List<Directive> read = new ArrayList<>();
+                directive(lineNumber, line, words, "extend-enum <className> <constantName>", read, problems);
+                read.forEach(
+                        found -> extensions.add(new EnumExtension(found.line(), found.target(), found.argument())));
                 continue;
             }
             entry(lineNumber, line, words, header.version(), problems).ifPresent(entries::add);
         }
-        return new ClassTweakerFile(fileName, header, entries, injected, unsupported, problems);
+        return new ClassTweakerFile(fileName, header, entries, injected, extensions, problems);
     }
 
     /** The header, or {@code null} when it is not one (the problem is added). */
@@ -238,7 +250,7 @@ final class ClassTweakerFile {
             String line,
             List<String> words,
             String expected,
-            List<UnsupportedDirective> unsupported,
+            List<Directive> read,
             List<Problem> problems) {
         if (words.size() != 3) {
             problems.add(new Problem(lineNumber, "Expected (" + expected + ") got (" + line + ")"));
@@ -247,7 +259,7 @@ final class ClassTweakerFile {
         if (!validClassName(words.get(1), lineNumber, problems)) {
             return;
         }
-        unsupported.add(new UnsupportedDirective(lineNumber, words.get(0), words.get(1), words.get(2)));
+        read.add(new Directive(lineNumber, words.get(0), words.get(1), words.get(2)));
     }
 
     private static Optional<Entry> entry(
@@ -387,9 +399,9 @@ final class ClassTweakerFile {
         return injectedInterfaces;
     }
 
-    /** Lines PolyLoader reads but does not apply: {@code extend-enum}. */
-    List<UnsupportedDirective> unsupported() {
-        return unsupported;
+    /** The {@code extend-enum} lines, in file order. */
+    List<EnumExtension> enumExtensions() {
+        return enumExtensions;
     }
 
     /** Lines that are not valid, in file order. Fabric Loader would refuse the file for any of them. */

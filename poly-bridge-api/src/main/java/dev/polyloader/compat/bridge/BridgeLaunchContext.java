@@ -5,6 +5,7 @@ import dev.polyloader.api.stability.ApiStability;
 import dev.polyloader.api.stability.StabilityLevel;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * What a bridge learns about the launch once PolyLoader has decided which mods load and before any entrypoint
@@ -18,6 +19,9 @@ import java.util.List;
  * @param launchArguments the arguments the game is started with
  * @param gameClassLoader the class loader of game and mod classes
  * @param mods every loaded mod of every loader, in entrypoint order
+ * @param gameInstance the running game object, or {@code null} before there is one: the client's {@code Minecraft}
+ *     object from its constructor on, the dedicated server once it starts running (what Fabric Loader's {@code
+ *     getGameInstance} returns); safe to call from any thread
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public record BridgeLaunchContext(
@@ -27,11 +31,25 @@ public record BridgeLaunchContext(
         Path gameDirectory,
         List<String> launchArguments,
         ClassLoader gameClassLoader,
-        List<LoadedMod> mods) {
+        List<LoadedMod> mods,
+        Supplier<Object> gameInstance) {
 
     public BridgeLaunchContext {
         launchArguments = List.copyOf(launchArguments);
         mods = List.copyOf(mods);
+        java.util.Objects.requireNonNull(gameInstance, "gameInstance");
+    }
+
+    /** A launch whose game object is not known (tests, tools): {@link #gameInstance} always gives {@code null}. */
+    public BridgeLaunchContext(
+            GameSide side,
+            String gameVersion,
+            Path gameJar,
+            Path gameDirectory,
+            List<String> launchArguments,
+            ClassLoader gameClassLoader,
+            List<LoadedMod> mods) {
+        this(side, gameVersion, gameJar, gameDirectory, launchArguments, gameClassLoader, mods, () -> null);
     }
 
     /**

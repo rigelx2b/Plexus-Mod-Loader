@@ -96,7 +96,7 @@ class ModCorpusAssessmentTest {
 
             // Nested jars are extracted next to the corpus and assessed as mods of their own.
             NestedJarExtractor nested =
-                    new NestedJarExtractor(bridges, corpus.resolveSibling("mod-corpus-nested"), side);
+                    new NestedJarExtractor(bridges, corpus.resolveSibling(corpus.getFileName() + "-nested"), side);
             // Interfaces any corpus mod injects are known before any mod is checked, as in the runtime.
             List<ForeignModResolver.ForeignMod> everyMod =
                     nested.expand(foreign).mods();

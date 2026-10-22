@@ -29,6 +29,8 @@ import java.util.Set;
  */
 public final class Minecraft26_1Adapter implements GameVersionAdapter {
 
+    private volatile boolean client;
+
     static final String GAME_VERSION = "26.1";
     private static final String HOOKS = "dev/polyloader/game/version/v26_1/Minecraft26_1Hooks";
     private static final String GAME_HOOKS = "dev/polyloader/game/layer/v26_1/GameHooks";
@@ -94,7 +96,28 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
     @Override
     public boolean bindModInitialization(GameLaunchTarget target, Runnable initialization) {
         Minecraft26_1Hooks.bindModInitialization(initialization);
+        client = target == GameLaunchTarget.CLIENT;
         return true;
+    }
+
+    /**
+     * The client's {@code Minecraft} object (assigned at the start of its constructor, before mods initialise), or the
+     * server whose {@code runServer} started (dedicated or game test server); an integrated server is never returned.
+     */
+    @Override
+    public Optional<Object> gameInstance() {
+        if (!client) {
+            return Optional.ofNullable(Minecraft26_1Hooks.runningServer());
+        }
+        try {
+            Class<?> minecraft = Class.forName(
+                    "net.minecraft.client.Minecraft",
+                    false,
+                    Thread.currentThread().getContextClassLoader());
+            return Optional.ofNullable(minecraft.getMethod("getInstance").invoke(null));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Minecraft.getInstance() is not available in this game", e);
+        }
     }
 
     @Override
@@ -723,6 +746,16 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
                                 "tickServer",
                                 "(Ljava/util/function/BooleanSupplier;)V"),
                         new InjectStaticCallAtHead(HOOKS, "onServerTick"),
+                        TransformFailurePolicy.DISABLE_RULE),
+                // The running server, for Fabric Loader's getGameInstance (Fabric records it when the dedicated
+                // server is built). runServer starts on the server thread before initServer; verified with javap.
+                new TransformRuleDefinition(
+                        "poly:server_running",
+                        "poly",
+                        GAME_VERSION,
+                        EnumSet.allOf(GameSide.class),
+                        new MethodTarget("net/minecraft/server/MinecraftServer", "runServer", "()V"),
+                        new InjectStaticCallAtHead(HOOKS, "onServerRunning"),
                         TransformFailurePolicy.DISABLE_RULE),
                 new TransformRuleDefinition(
                         "poly:server_stopping_event",
