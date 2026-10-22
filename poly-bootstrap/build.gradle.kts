@@ -342,7 +342,7 @@ val matrix = listOf(
             "POLY-COMPAT-112 [blocking] link check: 1 Minecraft class(es) this game version does not have (the mod was built for another version): net.minecraft.world.level.block.RemovedBlock",
             "POLY-COMPAT-112 [blocking] link check: 1 Minecraft method(s) or field(s) this game version does not have (the mod was built for another version): net.minecraft.server.MinecraftServer#removedInThisVersion()I",
             "[PolyLoader] Fabric mod fabric_loader_user 1.0.0 (fabric-loader-user-$testModVersion.jar): BLOCKED - NOT loaded",
-            "class(es) of the loader's runtime that PolyLoader does not provide: net.fabricmc.loader.impl.launch.FabricLauncher",
+            "class(es) of the loader's runtime that PolyLoader does not provide: net.fabricmc.loader.impl.game.GameProvider",
             "[PolyLoader] Fabric mod fabric_malformed ? (fabric-malformed-$testModVersion.jar): BLOCKED - NOT loaded",
             "POLY-COMPAT-205 fml-library-$testModVersion.jar is a NeoForge/Forge library (FMLModType GAMELIBRARY)",
             "POLY-DISCOVERY-003 corrupt-download.jar cannot be read as a jar",
@@ -377,10 +377,11 @@ val matrix = listOf(
             ":test-mods:fabric-api-user",
             ":test-mods:fabric-adapter-provider",
             ":test-mods:fabric-adapter-user",
+            ":test-mods:fabric-launcher-user",
         ),
     ) {
         expectedOutput.addAll(
-            "[PolyLoader] Foreign mods: 4 loaded, 0 not loaded",
+            "[PolyLoader] Foreign mods: 5 loaded, 0 not loaded",
             "[fabric_api_user] environment SERVER, Minecraft $minecraft",
             "[fabric_api_user] Poly Mod native_lib 2.1.0 is loaded: true",
             "[fabric_api_user] custom value answer = 42",
@@ -389,6 +390,8 @@ val matrix = listOf(
             "[fabric_api_user] object share delivered fabric_api_user:answer = 42",
             "[fabric_api_user] config directory exists: true",
             "[fabric_adapter_user] created by the poly_test language adapter",
+            // Fabric Loader's internal launcher (FabricLauncherBase.getLauncher), as CustomSkinLoader uses it.
+            "[fabric_launcher_user] extra-lib says hello-from-extra-lib (loaded by poly-game), environment SERVER, development false",
         )
     },
     // Fabric class tweakers (ADR-0018): access lines become access widenings of the real game classes, which

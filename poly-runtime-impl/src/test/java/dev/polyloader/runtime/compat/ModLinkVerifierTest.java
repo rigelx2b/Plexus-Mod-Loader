@@ -172,6 +172,18 @@ class ModLinkVerifierTest {
         assertTrue(all.contains("net.minecraft.world.Gone"), all);
     }
 
+    /** LaunchWrapper was a library of the old launchers, not game classes; multi-version mods reference it. */
+    @Test
+    void launchWrapperIsALibraryNotAGameClass() throws IOException {
+        Path mod =
+                mod("multi_version", code -> code.ldc(ClassDesc.of("net.minecraft.launchwrapper.LaunchClassLoader")));
+
+        List<CompatibilityFinding> findings = verify(mod, GameSide.CLIENT, List.of(), List.of());
+
+        assertEquals(List.of(), blockingCodes(findings));
+        assertTrue(findings.toString().contains("POLY-COMPAT-113"), findings::toString);
+    }
+
     @Test
     void theLoadersOwnRuntimeBlocksUnlessProvided() throws IOException {
         Path mod = mod("loader_user", code -> code.ldc(ClassDesc.of("net.fabricmc.loader.api.FabricLoader")));

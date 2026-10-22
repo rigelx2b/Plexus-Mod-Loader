@@ -2,6 +2,7 @@ package dev.polyloader.runtime.classloading;
 
 import dev.polyloader.compat.bridge.BridgeClassTransformer;
 import dev.polyloader.compat.bridge.GameClassBytes;
+import dev.polyloader.compat.bridge.GameClassPath;
 import dev.polyloader.compat.bridge.GameModuleLayers;
 import dev.polyloader.internal.transform.engine.ClassTransformExecutor;
 import java.io.IOException;
@@ -50,7 +51,7 @@ import java.util.jar.Manifest;
  * #define}. Classes of those modules' packages are read from the module's content and go through the
  * same transformation; they land in their named module. Everything else stays in this loader's unnamed module.
  */
-public final class GameClassLoader extends URLClassLoader implements GameClassBytes, GameModuleLayers {
+public final class GameClassLoader extends URLClassLoader implements GameClassBytes, GameModuleLayers, GameClassPath {
 
     static {
         registerAsParallelCapable();
@@ -82,7 +83,7 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     private final Map<String, OwnedModule> modulesByPackage = new ConcurrentHashMap<>();
 
     /** A jar this loader reads class files from directly, so it can also close it (Windows file locks). */
-    private record OwnedJar(JarFile file, ProtectionDomain protectionDomain) {}
+    private record OwnedJar(Path path, JarFile file, ProtectionDomain protectionDomain) {}
 
     /**
      * A module this loader defines; its classes and resources are read through {@code reader}. Classes of a module that
@@ -141,13 +142,14 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         try {
             for (Path jar : jars) {
                 CodeSource codeSource = new CodeSource(jar.toUri().toURL(), (CodeSigner[]) null);
-                owned.add(new OwnedJar(new JarFile(jar.toFile()), new ProtectionDomain(codeSource, null, this, null)));
+                owned.add(new OwnedJar(
+                        jar, new JarFile(jar.toFile()), new ProtectionDomain(codeSource, null, this, null)));
             }
         } catch (IOException e) {
             owned.forEach(GameClassLoader::closeQuietly);
             throw new UncheckedIOException("Failed to open game or mod jar", e);
         }
-        this.jars = List.copyOf(owned);
+        this.jars = new java.util.concurrent.CopyOnWriteArrayList<>(owned);
     }
 
     /**
@@ -485,6 +487,25 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read " + path + " from PolyLoader's class path", e);
         }
+    }
+
+    @Override
+    public synchronized void addJar(Path jar) throws IOException {
+        Path normalized = jar.toAbsolutePath().normalize();
+        for (OwnedJar owned : jars) {
+            if (owned.path().toAbsolutePath().normalize().equals(normalized)) {
+                return;
+            }
+        }
+        CodeSource codeSource = new CodeSource(normalized.toUri().toURL(), (CodeSigner[]) null);
+        JarFile file = new JarFile(normalized.toFile());
+        jars.add(new OwnedJar(normalized, file, new ProtectionDomain(codeSource, null, this, null)));
+        addURL(normalized.toUri().toURL());
+    }
+
+    @Override
+    public List<Path> jars() {
+        return jars.stream().map(OwnedJar::path).toList();
     }
 
     @Override

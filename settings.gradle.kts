@@ -77,6 +77,7 @@ include(
     "test-mods:fabric-nested-mixin",
     // Fabric Loader API scenario (fabricLoaderApi).
     "test-mods:fabric-api-user",
+    "test-mods:fabric-launcher-user",
     "test-mods:fabric-adapter-provider",
     "test-mods:fabric-adapter-user",
     // Fabric class tweaker scenario (fabricClassTweaker).

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fabric: Fabric Loader's launcher, and LaunchWrapper references (2026-10-22)
+
+- Fabric Loader's internal `FabricLauncherBase.getLauncher()` and `FabricLauncher` are provided (signatures of Fabric Loader 0.19.5), answered by PolyLoader's game class loader: `addToClassPath` adds a jar the mod unpacked, and class bytes, resources, the environment and the development flag are available. `getMappingConfiguration` is not (no Fabric mappings on unobfuscated Minecraft), and `getEntrypoint` throws. CustomSkinLoader adds its common jar this way
+- New bridge SPI `GameClassPath`: the game class loader takes jars while the game starts
+- Link check: references to LaunchWrapper (`net.minecraft.launchwrapper`, a library of the 1.6-1.12 launchers, never game classes) are noted as a missing library (`POLY-COMPAT-113`) instead of blocking as missing game classes (`112`). Multi-version mods keep such code for old versions
+- Real-mod corpus on 26.2 (client verdict): `customskinloader-bootstrap` now loads; 128 foreign mods load together (was 127), 43 of the directly installed Fabric mods (was 42). Its run on the client has not been checked yet
+- New test mod `fabric-launcher-user` in `fabricLoaderApi`
+
 ## 0.1.0-alpha.10 — 2026-10-22
 
 ### Highlights

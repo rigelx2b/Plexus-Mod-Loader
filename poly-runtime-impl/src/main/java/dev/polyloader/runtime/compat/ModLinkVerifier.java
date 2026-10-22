@@ -66,6 +66,13 @@ import java.util.jar.JarFile;
 public final class ModLinkVerifier implements AutoCloseable {
 
     private static final List<String> GAME_PACKAGES = List.of("net/minecraft/", "com/mojang/");
+    /**
+     * Packages under {@link #GAME_PACKAGES} that never were game classes: LaunchWrapper ({@code net.minecraft:launchwrapper})
+     * was a separate library of the 1.6-1.12 launchers. Multi-version mods reference it from code for those versions;
+     * a missing class there is noted like any other missing library ({@code POLY-COMPAT-113}).
+     */
+    private static final List<String> LIBRARY_PACKAGES = List.of("net/minecraft/launchwrapper/");
+
     private static final List<String> CLIENT_PACKAGES = List.of(
             "net/minecraft/client/", "net/minecraft/realms/", "com/mojang/blaze3d/", "com/mojang/realmsclient/");
     private static final List<String> JDK_PACKAGES = List.of("java/", "javax/", "jdk/");
@@ -355,7 +362,8 @@ public final class ModLinkVerifier implements AutoCloseable {
                     .add(referenced.replace('/', '.'));
             return;
         }
-        boolean game = GAME_PACKAGES.stream().anyMatch(referenced::startsWith);
+        boolean game = GAME_PACKAGES.stream().anyMatch(referenced::startsWith)
+                && LIBRARY_PACKAGES.stream().noneMatch(referenced::startsWith);
         boolean client = CLIENT_PACKAGES.stream().anyMatch(referenced::startsWith);
         if (game && !(client && side == GameSide.DEDICATED_SERVER)) {
             problems.computeIfAbsent("POLY-COMPAT-112|class", key -> new TreeSet<>())

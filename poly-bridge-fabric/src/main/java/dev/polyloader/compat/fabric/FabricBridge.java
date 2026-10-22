@@ -19,6 +19,7 @@ import dev.polyloader.compat.bridge.GameClassBytes;
 import dev.polyloader.compat.bridge.ModJarContents;
 import dev.polyloader.compat.bridge.ModLoaderBridge;
 import dev.polyloader.compat.fabric.loader.FabricLoaderRuntime;
+import dev.polyloader.compat.fabric.loader.PolyFabricLauncher;
 import dev.polyloader.compat.fabric.mixin.FabricMixinBootstrap;
 import dev.polyloader.compat.fabric.mixin.MixinConfigEntry;
 import dev.polyloader.compat.fabric.mixin.MixinSupertypes;
@@ -103,7 +104,12 @@ public final class FabricBridge implements ModLoaderBridge {
 
     @Override
     public List<String> providedPackages() {
-        return List.of("net/fabricmc/api/", "net/fabricmc/loader/api/", "net/fabricmc/loader/language/LanguageAdapter");
+        // FabricLauncher and FabricLauncherBase: Fabric Loader's internal launcher, which some mods use to add jars.
+        return List.of(
+                "net/fabricmc/api/",
+                "net/fabricmc/loader/api/",
+                "net/fabricmc/loader/language/LanguageAdapter",
+                "net/fabricmc/loader/impl/launch/FabricLauncher");
     }
 
     /** Builds Fabric Loader's runtime API from the loaded mods and makes {@code FabricLoader.getInstance()} return it. */
@@ -111,6 +117,7 @@ public final class FabricBridge implements ModLoaderBridge {
     public void prepareLaunch(BridgeLaunchContext context) {
         FabricLoaderImpl.INSTANCE.attachPolyLoaderRuntime(FabricLoaderRuntime.create(
                 context, FABRIC_LOADER_VERSION, Map.of("mixinextras", MIXIN_EXTRAS_VERSION)));
+        PolyFabricLauncher.install(context.gameClassLoader(), context.side());
     }
 
     /**
