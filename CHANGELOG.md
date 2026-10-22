@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.1.0-alpha.5 — 2026-10-22
+
+### Highlights
+
+- The installer can set the game's memory: maximum (-Xmx) and starting (-Xms). It suggests a maximum that fits your PC.
+- When the install is done, a notification says whether it worked, and the installer closes by itself. Click the notification to open the mods folder.
+- The website is easier to read, with short lines and a gentle page transition.
+
+### 주요 변경
+
+- 설치 프로그램에서 게임 메모리를 정할 수 있습니다. 최대(-Xmx)와 시작(-Xms) 메모리이며, PC에 맞는 최대 메모리를 미리 골라 둡니다.
+- 설치가 끝나면 설치 여부를 알림으로 알려 주고, 설치 프로그램은 저절로 닫힙니다. 알림을 누르면 mods 폴더가 열립니다.
+- 웹사이트 문장을 짧은 줄로 나눠 읽기 쉽게 했고, 페이지를 옮길 때 부드러운 전환 효과를 넣었습니다.
+
+### Installer: memory, notification, closing when done (2026-10-22)
+
+- New memory settings in the installer window ("Maximum memory (-Xmx)", "Starting memory (-Xms)") and on the command line (`--max-memory`, `--min-memory`; also `--xmx`, `--xms`). Sizes such as `4G`, `4096M` or `4096` (MiB). They are written to the launcher profile's `javaArgs`, which the launcher uses instead of its default `-Xmx2G`. Other JVM arguments already in the profile are kept; "Launcher default" leaves `javaArgs` alone. The window suggests 4G on a PC with about 8 GB and 6G with 16 GB or more. A maximum below 1G or a starting size above the maximum is refused; a maximum above the PC's memory gives a warning (`JavaMemory`)
+- When an install or uninstall ends, a system notification says how it went (`DesktopNotification`, a short-lived tray icon). Clicking the notification after an install opens `mods/`. The installer then closes after 10 seconds, unless "Close the installer when done" is unticked or there is a warning to read. Without a notification area the installer shows its dialog as before
+- `launcherProfileTest` installs with `--max-memory 3G --min-memory 1G`, checks the profile's `javaArgs`, and starts the game with them as the launcher does
+
+### Website (2026-10-22)
+
+- Home page: the tagline names the goal, "Fabric, Forge, NeoForge and Quilt in one mod loader". The loader cards still say what runs today
+- Long descriptions are split into short lines (home, developers, introduction); the status table in the introduction breaks each row into lines
+- Page transition: the content of the new page fades in when you follow a link inside the site (`src/clientModules/pageTransition.js`); off when the system asks for reduced motion
+- The install guide explains the memory settings and the notification. The Fabric row now also gives the 26.1 client result (119 mods)
+- The Korean footer's "Project" column is translated
+
 ## 0.1.0-alpha.4 — 2026-10-22
 
 ### Highlights
