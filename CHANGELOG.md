@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.13 — 2026-10-23
+
+### Highlights
+
+- Real Forge mods now run on a Minecraft 26.2 server through PolyLoader: in our test set of 38 popular Forge mods, 30 load and the world is created and saved. The other 8 are client-only mods or need a different Minecraft version; PolyLoader leaves them out and logs the reason.
+- Fixed a Forge config save failure on Windows (`AccessDeniedException`) when a mod writes its config right after Forge creates it.
+- Forge on the client, and Forge mods next to Fabric mods, are still in progress.
+
+### 주요 변경
+
+- 이제 PolyLoader로 Minecraft 26.2 서버에서 실제 Forge 모드가 실행됩니다. 인기 Forge 모드 38개로 시험한 결과 30개가 로드되고 월드 생성과 저장까지 됩니다. 나머지 8개는 클라이언트 전용이거나 다른 Minecraft 버전용이라 PolyLoader가 빼고 이유를 로그에 남깁니다.
+- Windows에서 Forge가 설정 파일을 만든 직후 모드가 그 파일을 저장하면 실패하던 문제(`AccessDeniedException`)를 고쳤습니다.
+- 클라이언트의 Forge, 그리고 Forge 모드와 Fabric 모드를 함께 실행하는 것은 아직 진행 중입니다.
 
 ### Forge: real mods (2026-10-23, ADR-0021 G6)
 
