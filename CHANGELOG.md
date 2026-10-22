@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Forge on the client and on Minecraft 26.1 (2026-10-23, ADR-0021 G7)
+
+- MinecraftForge runs on the client too: the real Forge mods of the corpus, with a Fabric mod, enter a saved world, play and save (`corpusForgeClient`, 26.2)
+- When the host loader patched the target of one of PolyLoader's own rules (Forge pages creative tabs itself), that rule is off with a warning instead of stopping the launch
+- With Forge running, a jar built for several loaders is run by Forge also when Fabric mods are installed (JourneyMap's Forge jar carries a Fabric stub that stops Fabric Loader on purpose). In `corpusFabricForge` the Fabric side is now 90 mods
+- Forge mods' Mixin configurations from nested jars carry the mod ID of the jar that ships them, so Mixin's generated member names stay valid
+- MinecraftForge for Minecraft 26.1, 26.1.1 and 26.1.2 (Forge 62.0.9, 63.0.2, 64.1.5). A Forge patch applies to the class it names as its original, as Forge's installer does (some 26.1 patches name the patched class differently)
+
 ## 0.1.0-alpha.14 — 2026-10-23
 
 ### Highlights

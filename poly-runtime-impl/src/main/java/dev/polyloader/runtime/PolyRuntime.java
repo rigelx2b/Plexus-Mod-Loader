@@ -369,7 +369,23 @@ public final class PolyRuntime {
         for (AccessWideningProblem problem : plan.rejectedWidenings()) {
             LOGGER.warn("[PolyLoader] Rejected access widening: {}", problem);
         }
-        failIfAny(RuntimePhase.TRANSFORMATION_PLANNING, plan.abortingProblemMessages());
+        List<String> aborting = new ArrayList<>(plan.abortingProblemMessages());
+        if (host.isPresent()) {
+            // A host loader that patched the game (Forge) may have reshaped a method PolyLoader's own rules change;
+            // the host's patch provides that part of the game then (Forge pages creative tabs itself), so the rule is
+            // off instead of stopping the launch.
+            for (TransformProblem problem : plan.abortingProblems()) {
+                if (problem.rule().ownerModId().equals("poly")) {
+                    aborting.remove(problem.toString());
+                    LOGGER.warn(
+                            "[PolyLoader] {} patched the target of PolyLoader's rule {}; that rule is off: {}",
+                            host.get().name(),
+                            problem.rule().ruleId(),
+                            problem);
+                }
+            }
+        }
+        failIfAny(RuntimePhase.TRANSFORMATION_PLANNING, aborting);
         Optional<TransformCache> cache = configuration
                 .transformCacheDirectory()
                 .map(directory -> new DirectoryTransformCache(
@@ -717,16 +733,17 @@ public final class PolyRuntime {
 
     /**
      * The jars MinecraftForge's FML runs: those with only Forge's {@code META-INF/mods.toml} among the loaders' metadata
-     * (Fabric's and NeoForge's come first in a jar's kind), and, when there is one and no jar only Fabric runs, every jar
-     * built for several loaders that has Forge's metadata too. Such a jar follows the loader the instance runs, as Forge
-     * and Fabric Loader each read only their own metadata; with only Fabric mods besides it, Fabric runs it.
+     * (Fabric's and NeoForge's come first in a jar's kind), and, when there is one, every jar built for several loaders
+     * that has Forge's metadata too. When Forge runs, it runs such a jar (with Fabric mods in the same game too, ADR-0021
+     * G8): Forge and Fabric Loader each read only their own metadata, and a jar's Fabric side may be only a stub that
+     * stops Fabric Loader (JourneyMap's for Forge). With only Fabric mods besides it, Fabric runs it.
      */
     static List<Path> forgeJars(List<DiscoveredModFile> files) {
         List<Path> onlyForge = files.stream()
                 .filter(file -> file.kind() == ModFileKind.FORGE)
                 .map(DiscoveredModFile::path)
                 .toList();
-        if (onlyForge.isEmpty() || files.stream().anyMatch(PolyRuntime::onlyFabric)) {
+        if (onlyForge.isEmpty()) {
             return onlyForge;
         }
         List<Path> jars = new ArrayList<>();
@@ -735,8 +752,8 @@ public final class PolyRuntime {
                 jars.add(file.path());
             } else if (file.isFor(ModFileKind.FORGE) && file.kind() != ModFileKind.POLY_NATIVE) {
                 LOGGER.info(
-                        "[PolyLoader] {} is built for several loaders ({} and Forge); MinecraftForge runs it, as the"
-                                + " other installed mods are Forge mods",
+                        "[PolyLoader] {} is built for several loaders ({} and Forge); MinecraftForge runs it, as it"
+                                + " runs the installed Forge mods",
                         file.path().getFileName(),
                         file.kind());
                 jars.add(file.path());

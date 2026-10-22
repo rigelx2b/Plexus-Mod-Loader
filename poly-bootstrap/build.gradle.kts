@@ -313,6 +313,20 @@ if (minecraft == "26.2") {
     }
 }
 
+// MinecraftForge alone on every supported version (ADR-0021): Forge's own mod loading, a world, a game test, saving. The
+// Forge test mods above are built against the 26.2 release.
+scenarios.gameTest("forgeWorldTest", files()) {
+    classpath(forgeClassPath)
+    description = "Runs MinecraftForge alone through PolyLoader on the game test server of the selected Minecraft version."
+    systemProperty("poly.forge", "always")
+    expectedOutput.addAll(
+        "[PolyLoader] FML's game layer:",
+        "Forge mod loading, version ",
+        "All 1 required tests passed",
+        "ThreadedAnvilChunkStorage: All dimensions are saved",
+    )
+}
+
 val matrix = listOf(
     scenarios.gameTest("matrixNativeOnly", modJars(native)) { expectedOutput.add(nativeHello) },
     scenarios.gameTest("matrixFabricOnly", modJars(fabric)) { expectedOutput.add(fabricHello) },
@@ -580,7 +594,7 @@ val corpusScenarios = listOf(
                 "MinecraftForge 26.2-65.1.5: 30 of 38 Forge mod file(s) meet their requirements; 8 left out",
                 "MinecraftForge 26.2-65.1.5",
             ),
-            "Forge mod loading, version 65.1.5",
+            "Forge mod loading, version ",
             "All 1 required tests passed",
             "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
@@ -591,7 +605,7 @@ val corpusScenarios = listOf(
         dependsOn(modCorpus)
         classpath(forgeClassPath)
         expectedOutput.addAll(
-            corpusCounts("[PolyLoader] Foreign mods: 91 loaded, 80 not loaded"),
+            corpusCounts("[PolyLoader] Foreign mods: 90 loaded, 75 not loaded"),
             "share Fabric's Mixin",
             "Forge mod loading, version 65.1.5",
             "All 1 required tests passed",
@@ -645,6 +659,65 @@ providers.gradleProperty("clientProbeDir").orNull?.let { folder ->
             "joined the game",
         )
     }
+}
+
+// MinecraftForge on the client (ADR-0021 G7; opens a window, run it alone after the headless checks): Forge's client
+// launch handler with the Forge test mods, and fabric-client-session, a Fabric mod that plays 200 ticks in the world
+// worldCreateSaveTest saved and then saves and quits, so Forge and Fabric mods also run together on the client.
+tasks.register<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("forgeClient") {
+    group = "verification"
+    description = "Opens the saved world in a MinecraftForge client with Forge test mods and a Fabric mod (opens a window)."
+    val reload = tasks.named<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
+    dependsOn("worldCreateSaveTest", "prepareMinecraftClient")
+    launchSpecFile.set(reload.flatMap { it.launchSpecFile })
+    // Through a Callable: reload.map would open clientWorldReloadTest's window first.
+    classpath.from(Callable { reload.get().classpath })
+    classpath.from(forgeClassPath)
+    devModJars.from(modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", ":test-mods:fabric-client-session"))
+    javaLauncher.set(reload.flatMap { it.javaLauncher })
+    sourceWorld.set(reload.flatMap { it.sourceWorld })
+    worldName.set("poly_forge_client")
+    runDirectory.set(layout.buildDirectory.dir("poly/forge-client"))
+    timeoutSeconds.set(300)
+    transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
+    expectedOutput.addAll(
+        "[PolyLoader] MinecraftForge 26.2-65.1.5 loads 3 Forge mod(s) itself on PolyLoader's game class loader",
+        "Forge mod loading, version 65.1.5",
+        "[forge_hello] Common setup: item forge_hello:hello_item is registered",
+        "[forge_at] Mth.SIN has 65536 entries",
+        "joined the game",
+        "[forge_mixin] tickServer @Inject ran",
+        "[fabric_client_session] 200 client ticks in the world; save and quit",
+        "[fabric_client_session] left the saved world; stopping the client",
+    )
+}
+
+// The real Forge mods of the corpus on a MinecraftForge client (ADR-0021 G7; opens a window, run it alone after the
+// headless checks), with fabric-client-session to play 200 ticks in the saved world and quit.
+tasks.register<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("corpusForgeClient") {
+    group = "verification"
+    description = "Opens the saved world in a MinecraftForge client with every Forge mod of the real-mod corpus (opens a window)."
+    val reload = tasks.named<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
+    dependsOn("worldCreateSaveTest", "prepareMinecraftClient", modCorpus)
+    launchSpecFile.set(reload.flatMap { it.launchSpecFile })
+    classpath.from(Callable { reload.get().classpath })
+    classpath.from(forgeClassPath)
+    devModJars.from(modJars(":test-mods:fabric-client-session"))
+    // Crash Assistant starts its own crash-report program on the client, which outlives the game and keeps the run
+    // folder open.
+    devModJars.from(corpusRoot.map { it.dir("forge").asFileTree.matching { include("*.jar"); exclude("CrashAssistant-*.jar") } })
+    javaLauncher.set(reload.flatMap { it.javaLauncher })
+    sourceWorld.set(reload.flatMap { it.sourceWorld })
+    worldName.set("poly_forge_corpus")
+    runDirectory.set(layout.buildDirectory.dir("poly/corpus-forge-client"))
+    timeoutSeconds.set(400)
+    transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
+    expectedOutput.addAll(
+        "Forge mod loading, version 65.1.5",
+        "joined the game",
+        "[fabric_client_session] 200 client ticks in the world; save and quit",
+        "[fabric_client_session] left the saved world; stopping the client",
+    )
 }
 
 // The real-mod corpus on the client (opens a window, so it is not part of compatibilityCorpus; run it alone after the

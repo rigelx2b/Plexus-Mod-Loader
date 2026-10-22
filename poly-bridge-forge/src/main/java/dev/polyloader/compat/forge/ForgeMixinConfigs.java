@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
@@ -44,9 +45,9 @@ final class ForgeMixinConfigs {
                     }
                     try (InputStream input = file.getInputStream(entry);
                             JarInputStream nested = new JarInputStream(input)) {
-                        String nestedName =
-                                entry.getName().substring(entry.getName().lastIndexOf('/') + 1);
-                        add(configs, seen, modId + "/" + nestedName, nested.getManifest());
+                        // Mixin names generated members after the mod ID, so the configurations of nested jars carry
+                        // the ID of the mod that ships them.
+                        add(configs, seen, modId, nested.getManifest());
                     }
                 }
             }
@@ -70,7 +71,7 @@ final class ForgeMixinConfigs {
         }
     }
 
-    /** The jar's first mod ID in {@code mods.toml}, or its file name. */
+    /** The first mod ID in the jar's {@code mods.toml}, or its file name reduced to the characters of a mod ID. */
     private static String modId(Path jar) {
         try {
             ForgeModRequirements.ModsToml toml = ForgeModRequirements.ModsToml.read(jar);
@@ -80,6 +81,6 @@ final class ForgeMixinConfigs {
         } catch (IOException | RuntimeException e) {
             // The requirements check already reported an unreadable mods.toml; the file name still names the jar.
         }
-        return jar.getFileName().toString();
+        return jar.getFileName().toString().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
     }
 }

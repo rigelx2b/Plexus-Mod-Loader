@@ -43,7 +43,12 @@ final class ForgePatchSet {
                 continue;
             }
             ForgeBinaryPatch patch = ForgeBinaryPatch.read(zip.readAllBytes());
-            ForgeBinaryPatch previous = patches.put(patch.patchedInternalName() + ".class", patch);
+            // A patch of an existing class applies to that class's entry, found by its original name, as Forge's
+            // binarypatcher does; Forge 26.1's patches name some patched classes differently (Transformation$...).
+            String entryName = patch.exists()
+                    ? patch.originalName().replace('.', '/') + ".class"
+                    : patch.patchedInternalName() + ".class";
+            ForgeBinaryPatch previous = patches.put(entryName, patch);
             if (previous != null) {
                 throw new IOException("Two Forge patches produce " + patch.patchedName());
             }
