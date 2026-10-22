@@ -22,6 +22,9 @@ import java.util.function.Supplier;
  * @param gameInstance the running game object, or {@code null} before there is one: the client's {@code Minecraft}
  *     object from its constructor on, the dedicated server once it starts running (what Fabric Loader's {@code
  *     getGameInstance} returns); safe to call from any thread
+ * @param host the loader that patched the game and starts it, when mods of other loaders run with it ({@link
+ *     HostedLaunch#NONE} otherwise): its mods' Mixin configurations ({@link #sharedMixinConfigs()}) and the injection
+ *     points its patch moved
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public record BridgeLaunchContext(
@@ -32,12 +35,46 @@ public record BridgeLaunchContext(
         List<String> launchArguments,
         ClassLoader gameClassLoader,
         List<LoadedMod> mods,
-        Supplier<Object> gameInstance) {
+        Supplier<Object> gameInstance,
+        HostedLaunch host) {
 
     public BridgeLaunchContext {
         launchArguments = List.copyOf(launchArguments);
         mods = List.copyOf(mods);
         java.util.Objects.requireNonNull(gameInstance, "gameInstance");
+        java.util.Objects.requireNonNull(host, "host");
+    }
+
+    /**
+     * Mixin configurations of mods the host runs, for the bridge whose Mixin serves every loader in this launch ({@link
+     * SharedMixinConfig}); empty when each loader runs its own Mixin or none. The bridge that runs Mixin adds them once
+     * the host's mods are defined (their classes and configuration plugins live there), before {@link
+     * ModLoaderBridge#beforeGame}.
+     */
+    public List<SharedMixinConfig> sharedMixinConfigs() {
+        return host.sharedMixinConfigs();
+    }
+
+    /** A launch without a host loader ({@link HostedLaunch#NONE}). */
+    public BridgeLaunchContext(
+            GameSide side,
+            String gameVersion,
+            Path gameJar,
+            Path gameDirectory,
+            List<String> launchArguments,
+            ClassLoader gameClassLoader,
+            List<LoadedMod> mods,
+            Supplier<Object> gameInstance) {
+        this(
+                side,
+                gameVersion,
+                gameJar,
+                gameDirectory,
+                launchArguments,
+                gameClassLoader,
+                mods,
+                gameInstance,
+                HostedLaunch.NONE);
     }
 
     /** A launch whose game object is not known (tests, tools): {@link #gameInstance} always gives {@code null}. */

@@ -9,6 +9,7 @@ import dev.polyloader.compat.bridge.BridgeLaunchContext;
 import dev.polyloader.compat.bridge.BridgedEntrypoint;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.GameHost;
+import dev.polyloader.compat.bridge.HostedLaunch;
 import dev.polyloader.game.version.GameVersionAdapter;
 import dev.polyloader.game.version.layer.GameLayer;
 import dev.polyloader.game.version.layer.GameLayerContext;
@@ -67,6 +68,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.ServiceLoader;
+import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 import org.slf4j.Logger;
@@ -179,6 +181,9 @@ public final class PolyRuntime {
                         foreignMods, configuration.reportDirectory().resolve("nested-jars"), configuration.side())
                 .expand(assessedForeignMods);
         assessedForeignMods = new ArrayList<>(nestedJars.mods());
+        if (host.isPresent()) {
+            assessedForeignMods = withoutHostMods(host.get(), assessedForeignMods, blockedFiles);
+        }
         for (NestedJarExtractor.NestedFile file : nestedJars.otherFiles()) {
             blockedFiles.add(new StartupReport.BlockedFile(
                     file.container() + "!/" + file.entry(), file.kind().name(), "NotAMod", "POLY-DISCOVERY-002"));
@@ -419,21 +424,28 @@ public final class PolyRuntime {
         // Bridges that emulate their loader's runtime API (Fabric's FabricLoader) see every loaded mod first, and
         // bridges whose loader transforms classes (Fabric's Mixin) install that before any class is defined.
         List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
-        prepareBridges(
-                foreignMods,
-                new BridgeLaunchContext(
-                        configuration.side(),
-                        gameVersion,
-                        plannedGameJar,
-                        Path.of("").toAbsolutePath(),
-                        List.of(gameArguments),
-                        gameClassLoader,
-                        order.stream().map(mod -> loadedMod(mod, modJars)).toList(),
-                        () -> adapter.gameInstance().orElse(null)),
-                gameClassLoader);
+        BridgeLaunchContext bridgeContext = new BridgeLaunchContext(
+                configuration.side(),
+                gameVersion,
+                plannedGameJar,
+                Path.of("").toAbsolutePath(),
+                List.of(gameArguments),
+                gameClassLoader,
+                order.stream().map(mod -> loadedMod(mod, modJars)).toList(),
+                () -> adapter.gameInstance().orElse(null),
+                host.map(found -> new HostedLaunch(
+                                found.name(),
+                                found.sharedMixinConfigs(),
+                                found.injectionPointReplacements(),
+                                configuration.gameJar()))
+                        .orElse(HostedLaunch.NONE));
+        prepareBridges(foreignMods, bridgeContext, gameClassLoader);
+        // The host defines its loader's layers (Forge's mods) before code that runs before the game: a Mixin shared
+        // with the host's mods finds their configurations' classes there.
         if (host.isPresent()) {
             prepareHost(host.get(), gameClassLoader);
         }
+        runBeforeGame(foreignMods, bridgeContext);
 
         // SYSTEM_REGISTRATION
         SystemRegistry systems;
@@ -507,8 +519,12 @@ public final class PolyRuntime {
         Runnable modInitialization = () -> {
             if (!foreignInOrder.isEmpty()) {
                 LOGGER.info("[PolyLoader] Initialising {} foreign mod(s)", foreignInOrder.size());
-                foreignInOrder.forEach(mod -> invokeBridgedEntrypoints(mod, "common", gameClassLoader));
-                foreignInOrder.forEach(mod -> invokeBridgedEntrypoints(mod, sidePhase, gameClassLoader));
+                Runnable entrypoints = () -> {
+                    foreignInOrder.forEach(mod -> invokeBridgedEntrypoints(mod, "common", gameClassLoader));
+                    foreignInOrder.forEach(mod -> invokeBridgedEntrypoints(mod, sidePhase, gameClassLoader));
+                };
+                // A host loader (Forge) sets up what those mods expect from their own loader, such as open registries.
+                host.ifPresentOrElse(found -> found.runForeignModInitialization(entrypoints), entrypoints);
             }
             events.publish(LifecycleEvents.MODS_INITIALIZED, ModsInitializedListener::onModsInitialized);
         };
@@ -623,7 +639,13 @@ public final class PolyRuntime {
                         e);
             }
         }
-        // Every class stage is in place; mod code that must run before the game (Fabric's preLaunch) runs now.
+    }
+
+    /**
+     * Every class stage is in place and the host is prepared; mod code that must run before the game (Fabric's
+     * preLaunch) runs now. A failure stops the launch ({@code POLY-COMPAT-110}).
+     */
+    private static void runBeforeGame(ForeignModResolver foreignMods, BridgeLaunchContext context) {
         for (dev.polyloader.compat.bridge.ModLoaderBridge bridge : foreignMods.bridges()) {
             try {
                 bridge.beforeGame(context);
@@ -638,8 +660,8 @@ public final class PolyRuntime {
 
     /**
      * The host for a loader whose own code loads its mods, when such mods were found ({@code -Dpoly.forge=always}
-     * also asks without them, {@code off} never): MinecraftForge through FML (ADR-0021). Forge mods together with
-     * Fabric mods are not run yet ({@code POLY-COMPAT-207}); when Forge's files cannot be prepared the Forge mods are
+     * also asks without them, {@code off} never): MinecraftForge through FML (ADR-0021). With Fabric mods
+     * in the same launch, one Mixin (Fabric's) serves both (G8); when Forge's files cannot be prepared the Forge mods are
      * left out ({@code POLY-COMPAT-206}).
      */
     private static Optional<GameHost> gameHost(
@@ -655,12 +677,10 @@ public final class PolyRuntime {
         }
         long fabricMods = files.stream().filter(PolyRuntime::onlyFabric).count();
         if (fabricMods > 0) {
-            LOGGER.warn(
-                    "[PolyLoader] POLY-COMPAT-207 {} Forge mod(s) and {} Fabric mod(s) are installed; running both"
-                            + " loaders' mods together is not supported yet, so the Forge mods are NOT loaded.",
+            LOGGER.info(
+                    "[PolyLoader] {} Forge mod(s) and {} Fabric mod(s) run together; one Mixin serves both",
                     forgeJars.size(),
                     fabricMods);
-            return Optional.empty();
         }
         GameHost.Request request = new GameHost.Request(
                 configuration.side(),
@@ -670,7 +690,8 @@ public final class PolyRuntime {
                 Path.of("").toAbsolutePath(),
                 configuration.reportDirectory(),
                 List.of(gameArguments),
-                line -> LOGGER.info("[PolyLoader] {}", line));
+                line -> LOGGER.info("[PolyLoader] {}", line),
+                fabricMods > 0);
         for (dev.polyloader.compat.bridge.ModLoaderBridge bridge : foreignMods.bridges()) {
             if (!bridge.metadataPath().equals(ModFileKind.FORGE.metadataPath())) {
                 continue;
@@ -722,6 +743,39 @@ public final class PolyRuntime {
             }
         }
         return List.copyOf(jars);
+    }
+
+    /**
+     * {@code mods} without those the host also loads, by mod ID: the same mod built for both loaders (such as Forge
+     * Config API Port for Fabric and for Forge). One class loader cannot hold both builds, which share packages; the
+     * host's build runs, the other is left out ({@code POLY-COMPAT-139}), and mods that need that one are left out by
+     * the dependency check.
+     */
+    private static List<ForeignModResolver.ForeignMod> withoutHostMods(
+            GameHost host, List<ForeignModResolver.ForeignMod> mods, List<StartupReport.BlockedFile> blockedFiles) {
+        Set<String> hostIds = host.modIds();
+        List<ForeignModResolver.ForeignMod> kept = new ArrayList<>();
+        for (ForeignModResolver.ForeignMod mod : mods) {
+            String modId = mod.assessment().modId();
+            if (!hostIds.contains(modId)) {
+                kept.add(mod);
+                continue;
+            }
+            String file = mod.containerJar() == null
+                    ? mod.jar().getFileName().toString()
+                    : mod.containerJar().getFileName() + "!/" + mod.nestedEntry();
+            blockedFiles.add(
+                    new StartupReport.BlockedFile(file, mod.bridge().loaderName(), "Blocked", "POLY-COMPAT-139"));
+            LOGGER.warn(
+                    "[PolyLoader] POLY-COMPAT-139 {} mod {} ({}) is NOT loaded: {} loads its own build of {}, and the"
+                            + " two builds cannot run in one game",
+                    mod.bridge().loaderName(),
+                    modId,
+                    file,
+                    host.name(),
+                    modId);
+        }
+        return kept;
     }
 
     /** A Fabric mod no other loader could run instead. */

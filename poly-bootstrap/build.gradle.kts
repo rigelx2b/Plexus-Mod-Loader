@@ -277,6 +277,27 @@ if (minecraft == "26.2") {
         )
         expectedFiles.add("universe/gametestworld/level.dat")
     }
+    scenarios.gameTest("forgeFabricGameTest", modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native, fabric, ":test-mods:fabric-mixin", ":test-mods:fabric-api-user", ":test-mods:fabric-library", ":test-mods:native-library")) {
+        classpath(forgeClassPath)
+        description = "Runs Forge mods, Fabric mods and Poly mods together through PolyLoader on the game test server: one Mixin serves Forge and Fabric mods (ADR-0021 G8)."
+        expectedOutput.addAll(
+            "Forge mod(s) and 4 Fabric mod(s) run together; one Mixin serves both",
+            "[PolyLoader] Mixin: 1 configuration(s) from 1 MinecraftForge mod(s) share Fabric's Mixin",
+            "Forge mod loading, version 65.1.5",
+            "[forge_hello] Common setup: item forge_hello:hello_item is registered",
+            "[forge_at] Mth.SIN has 65536 entries, debug flag MC_DEBUG_ACCESS_TRANSFORMER, SIN final: false",
+            // Both loaders' Mixin configurations change the same method of MinecraftServer (Forge-patched).
+            "[forge_mixin] tickServer @Inject ran; getServerModName() = forge+fabric_mixin",
+            "[fabric_mixin] tickServer @Inject ran; getServerModName() = forge+fabric_mixin",
+            "[fabric_mixin] @ModifyArg on a mod class: sum = 32; MixinExtras @WrapOperation: product = 200",
+            "[fabric_mixin] extend-enum: Difficulty.POLY_MIXIN_TEST is an enum constant: true",
+            "[fabric_api_user] Poly Mod native_lib 2.1.0 is loaded: true",
+            nativeHello,
+            fabricHello,
+            "All 1 required tests passed",
+        )
+        expectedFiles.add("universe/gametestworld/level.dat")
+    }
     scenarios.gameTest("forgeServerBoot", files()) {
         classpath(forgeClassPath)
         description = "Starts MinecraftForge alone through PolyLoader: FML's boot, plugin and game layers, the server up to the EULA check."
@@ -559,6 +580,19 @@ val corpusScenarios = listOf(
                 "MinecraftForge 26.2-65.1.5: 30 of 38 Forge mod file(s) meet their requirements; 8 left out",
                 "MinecraftForge 26.2-65.1.5",
             ),
+            "Forge mod loading, version 65.1.5",
+            "All 1 required tests passed",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+        )
+    },
+    // Fabric and Forge mods of the corpus in one instance (ADR-0021 G8): Fabric runs the Fabric mods, MinecraftForge
+    // the Forge mods, and one Mixin serves both.
+    scenarios.gameTest("corpusFabricForge", gameTestCorpus("fabric", "forge") + modJars(gameTestHarness)) {
+        dependsOn(modCorpus)
+        classpath(forgeClassPath)
+        expectedOutput.addAll(
+            corpusCounts("[PolyLoader] Foreign mods: 91 loaded, 80 not loaded"),
+            "share Fabric's Mixin",
             "Forge mod loading, version 65.1.5",
             "All 1 required tests passed",
             "ThreadedAnvilChunkStorage: All dimensions are saved",

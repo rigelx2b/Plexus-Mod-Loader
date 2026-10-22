@@ -51,6 +51,9 @@ final class ForgeBootModules {
     private static final String FMLLOADER = "net.minecraftforge.fmlloader";
     private static final String IMPLEMENTATION_PREFIX = "cpw/mods/modlauncher/";
     private static final String MIXIN_BOOTSTRAP = "org/spongepowered/asm/launch/MixinBootstrap.class";
+    /** Forge's MixinExtras library ({@code mixinextras-forge}), found by its configuration plugin. */
+    private static final String MIXINEXTRAS_FORGE =
+            "com/llamalad7/mixinextras/platform/forge/MixinExtrasConfigPlugin.class";
     /** Service implementations the BOOT layer leaves out; see the class comment. */
     private static final Set<String> LEFT_OUT_PROVIDERS =
             Set.of("net.minecraftforge.fml.loading.moddiscovery.ModsFolderLocator");
@@ -61,21 +64,46 @@ final class ForgeBootModules {
      * @param modules jars that become BOOT layer modules
      * @param modLauncher ModLauncher's jar, whose API packages {@code cpw.mods.modlauncher} keeps
      * @param modFiles jars FML finds itself (Forge's {@code universal.jar}, {@code fmlcore}, language providers)
-     * @param onClassPath jars left out because PolyLoader's class path has those classes
+     * @param onClassPath jars left out because PolyLoader's class path has those classes (with a shared Mixin, Forge's
+     *     Mixin too)
      */
-    record Libraries(List<Path> modules, Path modLauncher, List<Path> modFiles, List<Path> onClassPath) {}
+    record Libraries(List<Path> modules, Path modLauncher, List<Path> modFiles, List<Path> onClassPath) {
+
+        /**
+         * These libraries with Forge's MixinExtras ({@code mixinextras-forge}) replaced by {@link MixinExtrasStub}'s copy
+         * in {@code directory}, for a shared Mixin.
+         */
+        Libraries withSharedMixinExtras(Path directory) throws IOException {
+            List<Path> files = new ArrayList<>();
+            for (Path file : modFiles) {
+                boolean mixinExtras;
+                try (JarFile jar = new JarFile(file.toFile())) {
+                    mixinExtras = contains(jar, MIXINEXTRAS_FORGE);
+                }
+                files.add(mixinExtras ? MixinExtrasStub.write(file, directory) : file);
+            }
+            return new Libraries(modules, modLauncher, List.copyOf(files), onClassPath);
+        }
+    }
 
     private ForgeBootModules() {}
 
-    /** Sorts {@code libraries}; {@code classPath} is PolyLoader's own class loader. */
-    static Libraries sort(List<Path> libraries, ClassLoader classPath) throws IOException {
+    /**
+     * Sorts {@code libraries}; {@code classPath} is PolyLoader's own class loader. With {@code ownMixin} false (Fabric
+     * mods run in the same launch, ADR-0021 G8), Forge's Mixin is left out: the Mixin on PolyLoader's class path serves
+     * Forge mods too, because the game class loader can hold only one (for MixinExtras see {@link
+     * Libraries#withSharedMixinExtras}).
+     */
+    static Libraries sort(List<Path> libraries, ClassLoader classPath, boolean ownMixin) throws IOException {
         List<Path> modules = new ArrayList<>();
         List<Path> modFiles = new ArrayList<>();
         List<Path> onClassPath = new ArrayList<>();
         Path modLauncher = null;
         for (Path library : libraries) {
             try (JarFile jar = new JarFile(library.toFile())) {
-                if (isModFile(jar)) {
+                if (!ownMixin && contains(jar, MIXIN_BOOTSTRAP)) {
+                    onClassPath.add(library);
+                } else if (isModFile(jar)) {
                     modFiles.add(library);
                 } else if (contains(jar, "net/minecraftforge/bootstrap/ForgeBootstrap.class")) {
                     // Forge's own entry point, which PolyLoader replaces.
@@ -138,12 +166,18 @@ final class ForgeBootModules {
         ModuleLayer.Controller controller = layers.define(configuration, List.of(ModuleLayer.boot()), false);
         Module classPathModule = classPath.getUnnamedModule();
         for (Module module : controller.layer().modules()) {
-            controller.addReads(module, classPathModule);
-            // A package exported only to modules that PolyLoader's class path stands in for is exported to the class
-            // path instead.
-            for (ModuleDescriptor.Exports exports : module.getDescriptor().exports()) {
-                if (exports.isQualified() && standsIn(exports.targets(), controller.layer())) {
-                    controller.addExports(module, exports.source(), classPathModule);
+            // With mods of another loader, the game class loader defines the class path's libraries itself (so that
+            // Mixin can change them); its own unnamed module stands in for the class path then.
+            List<Module> standIns =
+                    List.of(classPathModule, module.getClassLoader().getUnnamedModule());
+            for (Module standIn : standIns) {
+                controller.addReads(module, standIn);
+                // A package exported only to modules that PolyLoader's class path stands in for is exported to the
+                // class path instead.
+                for (ModuleDescriptor.Exports exports : module.getDescriptor().exports()) {
+                    if (exports.isQualified() && standsIn(exports.targets(), controller.layer())) {
+                        controller.addExports(module, exports.source(), standIn);
+                    }
                 }
             }
         }

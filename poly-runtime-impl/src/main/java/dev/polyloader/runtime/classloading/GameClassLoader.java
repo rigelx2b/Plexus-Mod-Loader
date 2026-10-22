@@ -74,6 +74,9 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
 
     private final ClassTransformExecutor transformer;
     private final List<OwnedJar> jars;
+    /** The resource jars, read for {@link #classBytes} only. */
+    private final List<OwnedJar> resourceJars;
+
     private final List<String> sharedLibraryPrefixes;
     private final List<BridgeClassTransformer> bridgeTransformers = new CopyOnWriteArrayList<>();
     private final java.util.function.Consumer<String> skippedRedirects;
@@ -139,17 +142,21 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         this.sharedLibraryPrefixes = List.copyOf(sharedLibraryPrefixes);
         this.skippedRedirects = skippedRedirects;
         List<OwnedJar> owned = new ArrayList<>();
+        List<OwnedJar> resources = new ArrayList<>();
         try {
             for (Path jar : jars) {
-                CodeSource codeSource = new CodeSource(jar.toUri().toURL(), (CodeSigner[]) null);
-                owned.add(new OwnedJar(
-                        jar, new JarFile(jar.toFile()), new ProtectionDomain(codeSource, null, this, null)));
+                owned.add(open(jar));
+            }
+            for (Path jar : resourceJars) {
+                resources.add(open(jar));
             }
         } catch (IOException e) {
             owned.forEach(GameClassLoader::closeQuietly);
+            resources.forEach(GameClassLoader::closeQuietly);
             throw new UncheckedIOException("Failed to open game or mod jar", e);
         }
         this.jars = new java.util.concurrent.CopyOnWriteArrayList<>(owned);
+        this.resourceJars = List.copyOf(resources);
     }
 
     /**
@@ -357,7 +364,19 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         if (already != null) {
             return already;
         }
-        byte[] original = readModule(module, classFilePath(name));
+        byte[] original;
+        try {
+            original = readModule(module, classFilePath(name));
+        } catch (ClassNotFoundException e) {
+            // A class a bridge's transformer generates into a package a module holds: MixinExtras' generated local
+            // reference classes, when Forge's MixinExtras module holds their package (ADR-0021 G8).
+            byte[] generated = generatedBytes(name);
+            if (generated == null) {
+                throw e;
+            }
+            defineModulePackageIfAbsent(name, module);
+            return defineClass(name, generated, 0, generated.length, module.protectionDomain());
+        }
         byte[] bytes = module.transformed() ? transformed(name, original) : original;
         already = findLoadedClass(name);
         if (already != null) {
@@ -448,14 +467,23 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
 
     /** A class a bridge transformer creates for a name no jar holds, defined here; {@code null} if none does. */
     private Class<?> generated(String name) {
+        byte[] bytes = generatedBytes(name);
+        if (bytes == null) {
+            return null;
+        }
+        definePackageIfAbsent(name);
+        return defineClass(name, bytes, 0, bytes.length);
+    }
+
+    /** The bytes a bridge's transformer generates for {@code name}, or {@code null}. */
+    private byte[] generatedBytes(String name) {
         if (bridgeTransformers.isEmpty() || isPlatformOrPolyLoader(name)) {
             return null;
         }
         for (BridgeClassTransformer bridgeTransformer : bridgeTransformers) {
             byte[] bytes = bridgeTransformer.generate(name);
             if (bytes != null) {
-                definePackageIfAbsent(name);
-                return defineClass(name, bytes, 0, bytes.length);
+                return bytes;
             }
         }
         return null;
@@ -492,6 +520,14 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
             }
         }
         OwnedJar jar = isParentOnly(name) ? null : owningJar(path);
+        if (jar == null && !isParentOnly(name)) {
+            // A class of a jar a loader defines as a module later (the host's patched game, its mods): its bytes are
+            // those the class will have, not those of a copy on PolyLoader's class path (the vanilla game).
+            jar = resourceJars.stream()
+                    .filter(resource -> resource.file().getEntry(path) != null)
+                    .findFirst()
+                    .orElse(null);
+        }
         if (jar != null) {
             try {
                 return Optional.of(transformer.inspect(name.replace('.', '/'), read(jar, path)));
@@ -533,8 +569,14 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     @Override
     public void close() throws IOException {
         jars.forEach(GameClassLoader::closeQuietly);
+        resourceJars.forEach(GameClassLoader::closeQuietly);
         modulesByName.values().forEach(GameClassLoader::closeQuietly);
         super.close();
+    }
+
+    private OwnedJar open(Path jar) throws IOException {
+        CodeSource codeSource = new CodeSource(jar.toUri().toURL(), (CodeSigner[]) null);
+        return new OwnedJar(jar, new JarFile(jar.toFile()), new ProtectionDomain(codeSource, null, this, null));
     }
 
     private static byte[] read(OwnedJar jar, String path) throws ClassNotFoundException {

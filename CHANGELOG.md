@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Forge and Fabric mods together (2026-10-23, ADR-0021 G8)
+
+- MinecraftForge mods and Fabric mods now run in one game. `POLY-COMPAT-207` (Forge mods left out next to Fabric mods) is retired
+- One Mixin serves both: Fabric's Mixin and MixinExtras on PolyLoader's class path also apply the Forge mods' `MixinConfigs`; Forge's own Mixin is left out of FML's boot layer, and Forge's MixinExtras library is given to FML without the MixinExtras copy it carries
+- Fabric mods' mixins are checked against the classes Forge patched before Mixin starts: an injection point Forge moved follows it (`Bootstrap.wrapStreams` to `GameData.vanillaSnapshot`, where Fabric API's registry sync starts), an injection point Forge removed is reported and does not run, and a mixin whose shadowed or accessed member Forge removed is left out. Fabric injectors become optional and local captures soft, so one such mixin no longer stops the game or the other mods' mixins on the same class. New `POLY-COMPAT-138` [limited]
+- Forge's registries are open for registration while the Fabric mods' initializers run, as during Forge's `RegisterEvent`
+- Forge's field-to-method transformer sees fields another loader's class tweaker widened as private, as in the game it patched (Fabric API's biome API widens `Biome.climateSettings`)
+- A Fabric mod that is also installed as a Forge mod with the same ID (the same mod built for both loaders) is left out; the Forge build runs. New `POLY-COMPAT-139`
+- A class a bridge generates into a package a module holds is defined there; the game class loader reads the host's patched game, not the vanilla copy on the class path, for classes not yet defined
+- Real-mod corpus on 26.2 (`corpusFabricForge`, game test server): 91 Fabric mods with the Forge mods; the world is created, a game test passes and the world is saved
+
 ## 0.1.0-alpha.13 — 2026-10-23
 
 ### Highlights

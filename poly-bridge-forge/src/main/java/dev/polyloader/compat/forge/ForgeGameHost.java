@@ -4,6 +4,8 @@ import dev.polyloader.compat.bridge.BridgeClassTransformer;
 import dev.polyloader.compat.bridge.GameClassBytes;
 import dev.polyloader.compat.bridge.GameHost;
 import dev.polyloader.compat.bridge.GameModuleLayers;
+import dev.polyloader.compat.bridge.InjectionPointReplacement;
+import dev.polyloader.compat.bridge.SharedMixinConfig;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
@@ -15,8 +17,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * MinecraftForge on PolyLoader (ADR-0021): prepares Forge's files ({@link ForgeInstallation}), defines FML's BOOT
@@ -36,6 +40,7 @@ final class ForgeGameHost implements GameHost {
     private final ForgeBootModules.Libraries libraries;
     private final List<Path> modJars;
     private final Path hostJar;
+    private final List<SharedMixinConfig> sharedMixinConfigs;
     private ForgeLaunch launch;
 
     private ForgeGameHost(
@@ -43,12 +48,14 @@ final class ForgeGameHost implements GameHost {
             ForgeInstallation.Prepared files,
             ForgeBootModules.Libraries libraries,
             List<Path> modJars,
-            Path hostJar) {
+            Path hostJar,
+            List<SharedMixinConfig> sharedMixinConfigs) {
         this.request = request;
         this.files = files;
         this.libraries = libraries;
         this.modJars = List.copyOf(modJars);
         this.hostJar = hostJar;
+        this.sharedMixinConfigs = List.copyOf(sharedMixinConfigs);
     }
 
     /**
@@ -76,9 +83,13 @@ final class ForgeGameHost implements GameHost {
                 ForgeInstallation.httpDownloader(),
                 request.log());
         ForgeBootModules.Libraries libraries =
-                ForgeBootModules.sort(files.libraries(), ForgeGameHost.class.getClassLoader());
+                ForgeBootModules.sort(files.libraries(), ForgeGameHost.class.getClassLoader(), !request.sharedMixin());
+        if (request.sharedMixin()) {
+            libraries = libraries.withSharedMixinExtras(files.directory());
+        }
         List<Path> runnable = runnableMods(request, files, modJars);
-        return new ForgeGameHost(request, files, libraries, runnable, extractHostJar(files.directory()));
+        List<SharedMixinConfig> mixinConfigs = request.sharedMixin() ? ForgeMixinConfigs.read(runnable) : List.of();
+        return new ForgeGameHost(request, files, libraries, runnable, extractHostJar(files.directory()), mixinConfigs);
     }
 
     /**
@@ -167,6 +178,57 @@ final class ForgeGameHost implements GameHost {
             }
             throw e;
         }
+    }
+
+    @Override
+    public void runForeignModInitialization(Runnable initialization) {
+        if (launch == null) {
+            throw new IllegalStateException("Forge was not prepared");
+        }
+        ClassLoader game = launch.gameLayer().modules().iterator().next().getClassLoader();
+        try {
+            ForgeRegistryOpening.run(game, initialization);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(
+                    "Forge's registries could not be opened for other loaders' mods (" + e + ")", e);
+        }
+    }
+
+    @Override
+    public Set<String> modIds() {
+        Set<String> ids = new LinkedHashSet<>();
+        for (Path jar : modJars) {
+            try {
+                ForgeModRequirements.ModsToml toml = ForgeModRequirements.ModsToml.read(jar);
+                if (toml != null) {
+                    ids.addAll(toml.versions().keySet());
+                    ids.addAll(toml.nested().keySet());
+                }
+            } catch (IOException | RuntimeException e) {
+                // The requirements check left out jars whose mods.toml cannot be read; nothing to add.
+            }
+        }
+        return Set.copyOf(ids);
+    }
+
+    @Override
+    public List<SharedMixinConfig> sharedMixinConfigs() {
+        return sharedMixinConfigs;
+    }
+
+    /**
+     * Where Forge 26.2-65.1.5's patch moved vanilla calls that Fabric mods inject at (checked with {@code javap} against
+     * the vanilla and the patched server classes): {@code Bootstrap.bootStrap} calls {@code GameData.vanillaSnapshot()}
+     * at the end where vanilla calls {@code wrapStreams()} (Forge wraps the streams elsewhere), the point at which
+     * Fabric API's registry synchronisation starts.
+     */
+    @Override
+    public List<InjectionPointReplacement> injectionPointReplacements() {
+        return List.of(new InjectionPointReplacement(
+                "net/minecraft/server/Bootstrap",
+                "bootStrap",
+                "Lnet/minecraft/server/Bootstrap;wrapStreams()V",
+                "Lnet/minecraftforge/registries/GameData;vanillaSnapshot()V"));
     }
 
     @Override

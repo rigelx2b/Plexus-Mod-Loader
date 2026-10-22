@@ -45,6 +45,9 @@ import org.objectweb.asm.tree.MethodNode;
  */
 final class ForgeClassTransformer implements BridgeClassTransformer {
 
+    private static final String FIELD_TO_METHOD_TRANSFORMER =
+            "net.minecraftforge.forge.transformers.FieldToMethodTransformer";
+
     private final Collection<ILaunchPluginService> plugins;
     private final GameClassBytes classes;
     private final Map<String, List<ITransformer<?>>> transformersByTarget = new HashMap<>();
@@ -219,7 +222,7 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
             List<ITransformer<T>> yes = votes.get(TransformerVoteResult.YES);
             if (yes != null) {
                 ITransformer<T> transformer = yes.get(0);
-                current = transformer.transform(current, context);
+                current = transformWithPrivateFields(transformer, current, context);
                 context.node = current;
                 transformers.remove(transformer);
                 continue;
@@ -230,6 +233,32 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
             }
         }
         return current;
+    }
+
+    /**
+     * Runs {@code transformer}; Forge's {@code FieldToMethodTransformer} sees the class's instance fields private, as in
+     * the game Forge patched. That transformer redirects reads of a private field to a getter (Forge's biome modifiers:
+     * {@code Biome.climateSettings}) and refuses a field that is not private, but another loader's mod may have widened
+     * it (Fabric API's biome class tweaker, ADR-0021 G8). The redirect applies as on the unwidened class, and the field
+     * keeps the access the widening gave it afterwards.
+     */
+    private static <T> T transformWithPrivateFields(ITransformer<T> transformer, T node, VotingContext context) {
+        if (!(node instanceof ClassNode classNode)
+                || !transformer.getClass().getName().equals(FIELD_TO_METHOD_TRANSFORMER)) {
+            return transformer.transform(node, context);
+        }
+        Map<FieldNode, Integer> widened = new HashMap<>();
+        for (FieldNode field : classNode.fields) {
+            if ((field.access & (Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC)) == 0) {
+                widened.put(field, field.access);
+                field.access = (field.access & ~(Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) | Opcodes.ACC_PRIVATE;
+            }
+        }
+        try {
+            return transformer.transform(node, context);
+        } finally {
+            widened.forEach((field, access) -> field.access = access);
+        }
     }
 
     private static String key(String internalName, ITransformer.TargetType type, String name, String descriptor) {

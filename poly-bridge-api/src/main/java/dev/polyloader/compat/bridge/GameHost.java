@@ -6,6 +6,7 @@ import dev.polyloader.api.stability.StabilityLevel;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -27,6 +28,8 @@ public interface GameHost {
      * @param launchTarget PolyLoader's launch target ID: {@code client}, {@code dedicated_server} or {@code
      *     game_test_server}
      * @param cacheDirectory where the host may keep files it downloads or builds
+     * @param sharedMixin whether another loader's mods run in this launch too, so one Mixin serves every loader: the
+     *     host leaves its own Mixin out and reports its mods' configurations in {@link #sharedMixinConfigs()}
      */
     record Request(
             GameSide side,
@@ -36,9 +39,32 @@ public interface GameHost {
             Path gameDirectory,
             Path cacheDirectory,
             List<String> gameArguments,
-            Consumer<String> log) {
+            Consumer<String> log,
+            boolean sharedMixin) {
         public Request {
             gameArguments = List.copyOf(gameArguments);
+        }
+
+        /** A launch where only this host's loader runs mods besides Poly mods. */
+        public Request(
+                GameSide side,
+                String launchTarget,
+                String gameVersion,
+                Path vanillaGameJar,
+                Path gameDirectory,
+                Path cacheDirectory,
+                List<String> gameArguments,
+                Consumer<String> log) {
+            this(
+                    side,
+                    launchTarget,
+                    gameVersion,
+                    vanillaGameJar,
+                    gameDirectory,
+                    cacheDirectory,
+                    gameArguments,
+                    log,
+                    false);
         }
     }
 
@@ -62,6 +88,43 @@ public interface GameHost {
      * @throws Exception whatever the loader's code throws; the runtime stops the launch and reports it
      */
     void prepare(GameModuleLayers layers, GameClassBytes classes) throws Exception;
+
+    /**
+     * With {@link Request#sharedMixin()}, the Mixin configurations of the host's mods, for the bridge whose Mixin serves
+     * every loader ({@link BridgeLaunchContext#sharedMixinConfigs()}); known before {@link #prepare}. Empty by default
+     * and when the host runs its own Mixin.
+     */
+    default List<SharedMixinConfig> sharedMixinConfigs() {
+        return List.of();
+    }
+
+    /**
+     * The IDs of the mods the host loads itself (for Forge, the mod IDs in its mods' {@code mods.toml}, nested jars
+     * included), known before {@link #prepare}. A mod of another loader with one of these IDs is the same mod built for
+     * that loader; the runtime does not load it a second time. Empty by default.
+     */
+    default Set<String> modIds() {
+        return Set.of();
+    }
+
+    /**
+     * Runs {@code initialization}, the entrypoints of other loaders' mods at Minecraft's mod initialization point, in
+     * the state those mods expect from their own loader. Forge opens its registries for them, as Fabric mods register
+     * into the game's registries there. The default runs it as it is.
+     *
+     * @throws RuntimeException whatever {@code initialization} throws, or the host's own failure to set up that state
+     */
+    default void runForeignModInitialization(Runnable initialization) {
+        initialization.run();
+    }
+
+    /**
+     * Injection points the host's patch moved (see {@link InjectionPointReplacement}), for the bridge whose Mixin applies
+     * other loaders' mixins to the host's patched game. Empty by default.
+     */
+    default List<InjectionPointReplacement> injectionPointReplacements() {
+        return List.of();
+    }
 
     /** The loader's transformation stage for game and mod classes, installed after {@link #prepare}. */
     Optional<BridgeClassTransformer> classTransformer();

@@ -131,7 +131,8 @@ public final class FabricBridge implements ModLoaderBridge {
      */
     @Override
     public Optional<BridgeClassTransformer> classTransformer(BridgeLaunchContext context, GameClassBytes classes) {
-        if (context.mods().stream().noneMatch(mod -> mod.loader().equals(loaderName()))) {
+        if (context.mods().stream().noneMatch(mod -> mod.loader().equals(loaderName()))
+                && context.sharedMixinConfigs().isEmpty()) {
             return Optional.empty();
         }
         EnvironmentStripper stripper = new EnvironmentStripper(context.side());
@@ -152,9 +153,11 @@ public final class FabricBridge implements ModLoaderBridge {
     /**
      * Runs the loaded Fabric mods' {@code preLaunch} entrypoints, after Mixin is ready and before the game, as Fabric
      * Loader does. Every failure is collected and thrown together, as {@code FabricLoader.invokeEntrypoints} does.
+     * First the Mixin configurations of other loaders' mods join this Mixin ({@link FabricMixinBootstrap#addShared}).
      */
     @Override
     public void beforeGame(BridgeLaunchContext context) {
+        FabricMixinBootstrap.addShared(context);
         FabricLoaderImpl.INSTANCE
                 .polyLoaderRuntime()
                 .invokeEntrypoints("preLaunch", PreLaunchEntrypoint.class, PreLaunchEntrypoint::onPreLaunch);
