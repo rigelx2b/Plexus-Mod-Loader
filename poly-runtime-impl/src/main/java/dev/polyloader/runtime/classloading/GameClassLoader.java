@@ -305,6 +305,23 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         return null;
     }
 
+    /**
+     * Child-first, as for classes: a resource this loader's jars or modules hold comes from them, not from a copy on the
+     * JVM class path. The Minecraft Launcher and the server install put the vanilla game jar on the class path, while
+     * this loader may hold another (Forge's patched game jar, which FML finds through {@code getResource} of a game
+     * class). PolyLoader's own and the shared libraries' resources still come from the parent.
+     */
+    @Override
+    public URL getResource(String name) {
+        if (!isParentOnly(name.replace('/', '.'))) {
+            URL own = findResource(name);
+            if (own != null) {
+                return own;
+            }
+        }
+        return super.getResource(name);
+    }
+
     @Override
     public Enumeration<URL> findResources(String name) throws IOException {
         if (modulesByName.isEmpty()) {

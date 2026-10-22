@@ -84,6 +84,8 @@ final class BenchmarkLaunch {
         List<String> classpath = new ArrayList<>();
         polyRuntime.forEach(file -> classpath.add(file.getAbsolutePath()));
         classpath.addAll(spec.libraries());
+        // The game jar too, last, as the Minecraft Launcher and the server install put it (see RunMinecraftTask).
+        classpath.add(spec.gameJar());
         command.add(String.join(File.pathSeparator, classpath));
         command.add(RunMinecraftTask.BOOTSTRAP_MAIN_CLASS);
         command.addAll(programArgs);

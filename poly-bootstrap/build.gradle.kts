@@ -575,7 +575,8 @@ providers.gradleProperty("clientProbeDir").orNull?.let { folder ->
         description = "Opens the saved world in the client with real Fabric mods from -PclientProbeDir (opens a window)."
         dependsOn("worldCreateSaveTest", "prepareMinecraftClient")
         launchSpecFile.set(reload.flatMap { it.launchSpecFile })
-        classpath.from(reload.map { it.classpath })
+        // Through a Callable, as in corpusFabricClient below.
+        classpath.from(Callable { reload.get().classpath })
         devModJars.from(modJars(":test-mods:fabric-mixin"))
         devModJars.from(fileTree(folder) { include("*.jar") })
         javaLauncher.set(reload.flatMap { it.javaLauncher })
@@ -604,9 +605,13 @@ tasks.register<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
     val reload = tasks.named<dev.polyloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
     dependsOn("worldCreateSaveTest", "prepareMinecraftClient", modCorpus)
     launchSpecFile.set(reload.flatMap { it.launchSpecFile })
-    classpath.from(reload.map { it.classpath })
+    // Through a Callable: reload.map would open clientWorldReloadTest's window first.
+    classpath.from(Callable { reload.get().classpath })
     devModJars.from(modJars(":test-mods:fabric-mixin"))
     devModJars.from(corpus("fabric"))
+    // CustomSkinLoader's one jar for every loader sits in the corpus's forge folder; players put it in a Fabric
+    // mods folder too, and it is the mod that needs Fabric Loader's launcher (FabricLauncherBase.addToClassPath).
+    devModJars.from(corpusRoot.map { it.dir("forge").asFileTree.matching { include("CustomSkinLoader_Universal-*.jar") } })
     javaLauncher.set(reload.flatMap { it.javaLauncher })
     sourceWorld.set(reload.flatMap { it.sourceWorld })
     worldName.set("poly_fabric_corpus")
@@ -668,7 +673,7 @@ tasks.register<dev.polyloader.devtools.gradle.minecraft.StartupBenchmarkTask>("s
     dependsOn(modCorpus)
     val base = tasks.named<dev.polyloader.devtools.gradle.minecraft.StartupBenchmarkTask>("startupBenchmark")
     launchSpecFile.set(base.flatMap { it.launchSpecFile })
-    // Through a Callable: base.map would make this task run the base benchmark first.
+    // Through a Callable: base.map would make this task run the base benchmark too.
     polyRuntime.from(Callable { base.get().polyRuntime })
     devModJars.from(fabricBenchmarkMods)
     javaLauncher.set(base.flatMap { it.javaLauncher })
@@ -682,7 +687,7 @@ tasks.register<dev.polyloader.devtools.gradle.minecraft.TickBenchmarkTask>("tick
     dependsOn(modCorpus)
     val base = tasks.named<dev.polyloader.devtools.gradle.minecraft.TickBenchmarkTask>("tickBenchmark")
     launchSpecFile.set(base.flatMap { it.launchSpecFile })
-    // Through a Callable: base.map would make this task run the base benchmark first.
+    // Through a Callable: base.map would make this task run the base benchmark too.
     polyRuntime.from(Callable { base.get().polyRuntime })
     devModJars.from(fabricBenchmarkMods)
     probeAgent.from(tickProbe)

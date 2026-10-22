@@ -90,7 +90,12 @@ public abstract class RunMinecraftTask extends JavaExec {
                     + " containing 'eula=true'. PolyLoader does not accept it for you.");
         }
 
-        setClasspath(getClasspath().plus(getObjects().fileCollection().from(spec.libraries())));
+        // The game jar goes on the class path last, as the Minecraft Launcher and the server install put it, so mods
+        // that read the game's files through the system class loader (CustomSkinLoader reads version.json) find
+        // them as in a real install; poly.gameJar still names it.
+        setClasspath(getClasspath()
+                .plus(getObjects().fileCollection().from(spec.libraries()))
+                .plus(getObjects().fileCollection().from(spec.gameJar())));
         setWorkingDir(runDirectory.toFile());
         jvmArgs(GameLaunchArguments.jvmArguments(
                 spec,
