@@ -238,6 +238,49 @@ val corruptJar = tasks.register("corruptTestJar") {
 }
 val neoforgeBlocked ="[PolyLoader] NeoForge mod blocked_example 1.0.0 (neoforge-blocked-$testModVersion.jar): BLOCKED - NOT loaded"
 
+// MinecraftForge through FML on PolyLoader (ADR-0021 G3d): Forge alone, no mods. Forge's installer, libraries and patched server jar are prepared once in the run folder's .poly/forge/
+// (network on the first run). Only Minecraft versions with a pinned Forge release (forge-releases.properties).
+val forgeClassPath = configurations.create("forgeClassPath") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    forgeClassPath(libs.forge.securemodules)
+    forgeClassPath(libs.forge.unsafe)
+    forgeClassPath(libs.forge.jarjar.filesystems)
+    forgeClassPath(libs.forge.roimfs)
+}
+if (minecraft == "26.2") {
+    // Forge alone on the game test server, which needs no EULA: FML loads Forge (ServerModLoader), a world is created,
+    // Mojang's always_pass test runs and the world is saved.
+    scenarios.gameTest("forgeGameTest", files()) {
+        classpath(forgeClassPath)
+        description = "Runs MinecraftForge alone through PolyLoader on the game test server: Forge's mod loading, a world, a GameTest, saving."
+        systemProperty("poly.forge", "always")
+        // -PpolyTransformDisable=<rule IDs or *> for diagnosing a rule that conflicts with Forge's patches.
+        providers.gradleProperty("polyTransformDisable").orNull?.let { systemProperty("poly.transform.disable", it) }
+        expectedOutput.addAll(
+            "[PolyLoader] MinecraftForge 26.2-65.1.5 loads 0 Forge mod(s) itself on PolyLoader's game class loader",
+            "[PolyLoader] Launching target 'polyloader_server_gametest'",
+            "Forge mod loading, version 65.1.5",
+        )
+        expectedFiles.add("universe/gametestworld/level.dat")
+    }
+    scenarios.gameTest("forgeServerBoot", files()) {
+        classpath(forgeClassPath)
+        description = "Starts MinecraftForge alone through PolyLoader: FML's boot, plugin and game layers, the server up to the EULA check."
+        launchTarget = "dedicated_server"
+        gameArgumentOverrides.set(listOf<String>())
+        systemProperty("poly.forge", "always")
+        expectedOutput.set(listOf(
+            "[PolyLoader] MinecraftForge 26.2-65.1.5 loads 0 Forge mod(s) itself on PolyLoader's game class loader",
+            "[PolyLoader] FML's game layer:",
+            "[PolyLoader] Phase GAME_LAUNCH: MinecraftForge 26.2-65.1.5 starts the game",
+            "You need to agree to the EULA in order to run the server",
+        ))
+    }
+}
+
 val matrix = listOf(
     scenarios.gameTest("matrixNativeOnly", modJars(native)) { expectedOutput.add(nativeHello) },
     scenarios.gameTest("matrixFabricOnly", modJars(fabric)) { expectedOutput.add(fabricHello) },

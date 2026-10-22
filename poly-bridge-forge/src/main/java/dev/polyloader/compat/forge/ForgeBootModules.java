@@ -1,0 +1,269 @@
+package dev.polyloader.compat.forge;
+
+import dev.polyloader.compat.bridge.GameModuleLayers;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.module.Configuration;
+import java.lang.module.ModuleDescriptor;
+import java.lang.module.ModuleFinder;
+import java.lang.module.ModuleReader;
+import java.lang.module.ModuleReference;
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.jar.Attributes;
+import java.util.jar.JarFile;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+
+/**
+ * FML's BOOT layer on PolyLoader (ADR-0021): Forge's loader libraries as modules of the game class loader, the way
+ * Forge's {@code ForgeBootstrap} makes them modules, with three differences:
+ *
+ * <ul>
+ *   <li>Libraries PolyLoader's class path already has (Minecraft's libraries, ASM, Mixin) are not duplicated; modules
+ *       that require them read PolyLoader's class path instead.
+ *   <li>{@code cpw.mods.modlauncher} keeps ModLauncher's API packages but takes {@code Launcher}, {@code Environment}
+ *       and the launch itself ({@code dev.polyloader.compat.forge.modlauncher}) from PolyLoader's {@code
+ *       forge-host.jar}; ModLauncher's own implementation classes are left out.
+ *   <li>Mod files (a {@code META-INF/mods.toml}, or an {@code FMLModType} in the manifest) are not modules here; FML
+ *       finds them as resources and puts them into the PLUGIN and GAME layers itself.
+ * </ul>
+ */
+final class ForgeBootModules {
+
+    static final String MODLAUNCHER = "cpw.mods.modlauncher";
+    static final String HOST_PACKAGE = "dev.polyloader.compat.forge.modlauncher";
+    private static final String FMLLOADER = "net.minecraftforge.fmlloader";
+    private static final String IMPLEMENTATION_PREFIX = "cpw/mods/modlauncher/";
+
+    /**
+     * Forge's libraries sorted by where they go.
+     *
+     * @param modules jars that become BOOT layer modules
+     * @param modLauncher ModLauncher's jar, whose API packages {@code cpw.mods.modlauncher} keeps
+     * @param modFiles jars FML finds itself (Forge's {@code universal.jar}, {@code fmlcore}, language providers)
+     * @param onClassPath jars left out because PolyLoader's class path has those classes
+     */
+    record Libraries(List<Path> modules, Path modLauncher, List<Path> modFiles, List<Path> onClassPath) {}
+
+    private ForgeBootModules() {}
+
+    /** Sorts {@code libraries}; {@code classPath} is PolyLoader's own class loader. */
+    static Libraries sort(List<Path> libraries, ClassLoader classPath) throws IOException {
+        List<Path> modules = new ArrayList<>();
+        List<Path> modFiles = new ArrayList<>();
+        List<Path> onClassPath = new ArrayList<>();
+        Path modLauncher = null;
+        for (Path library : libraries) {
+            try (JarFile jar = new JarFile(library.toFile())) {
+                if (isModFile(jar)) {
+                    modFiles.add(library);
+                } else if (contains(jar, "net/minecraftforge/bootstrap/ForgeBootstrap.class")) {
+                    // Forge's own entry point, which PolyLoader replaces.
+                    continue;
+                } else if (contains(jar, IMPLEMENTATION_PREFIX + "Launcher.class")) {
+                    modLauncher = library;
+                } else if (onClassPath(jar, classPath)) {
+                    onClassPath.add(library);
+                } else {
+                    modules.add(library);
+                }
+            }
+        }
+        if (modLauncher == null) {
+            throw new IOException("Forge's libraries have no ModLauncher jar");
+        }
+        return new Libraries(List.copyOf(modules), modLauncher, List.copyOf(modFiles), List.copyOf(onClassPath));
+    }
+
+    /**
+     * Defines the BOOT layer in the game class loader. Every module reads PolyLoader's class path ({@code classPath}'s
+     * unnamed module), where the libraries it shares with Minecraft are.
+     */
+    static ModuleLayer define(Libraries libraries, Path hostJar, GameModuleLayers layers, ClassLoader classPath) {
+        Map<String, ModuleReference> references = new HashMap<>();
+        for (ModuleReference reference :
+                ModuleFinder.of(libraries.modules().toArray(Path[]::new)).findAll()) {
+            references.put(reference.descriptor().name(), reference);
+        }
+        ModuleReference modLauncher = modLauncher(libraries.modLauncher(), hostJar);
+        references.put(MODLAUNCHER, modLauncher);
+        Set<String> available = new HashSet<>(references.keySet());
+        ModuleFinder.ofSystem()
+                .findAll()
+                .forEach(system -> available.add(system.descriptor().name()));
+        Map<String, ModuleReference> rewritten = new HashMap<>();
+        for (Map.Entry<String, ModuleReference> entry : references.entrySet()) {
+            rewritten.put(entry.getKey(), withRequires(entry.getValue(), available));
+        }
+        ModuleFinder finder = new ModuleFinder() {
+            @Override
+            public Optional<ModuleReference> find(String name) {
+                return Optional.ofNullable(rewritten.get(name));
+            }
+
+            @Override
+            public Set<ModuleReference> findAll() {
+                return Set.copyOf(rewritten.values());
+            }
+        };
+        Configuration configuration =
+                ModuleLayer.boot().configuration().resolveAndBind(finder, ModuleFinder.of(), rewritten.keySet());
+        ModuleLayer.Controller controller = layers.define(configuration, List.of(ModuleLayer.boot()), false);
+        Module classPathModule = classPath.getUnnamedModule();
+        for (Module module : controller.layer().modules()) {
+            controller.addReads(module, classPathModule);
+        }
+        return controller.layer();
+    }
+
+    /** A module of the BOOT layer without the requires PolyLoader's class path answers instead. */
+    private static ModuleReference withRequires(ModuleReference reference, Set<String> available) {
+        ModuleDescriptor descriptor = reference.descriptor();
+        if (descriptor.isAutomatic()) {
+            return reference;
+        }
+        ModuleDescriptor.Builder builder = ModuleDescriptor.newModule(descriptor.name(), descriptor.modifiers());
+        descriptor.version().ifPresent(builder::version);
+        for (ModuleDescriptor.Requires requires : descriptor.requires()) {
+            if (available.contains(requires.name())) {
+                builder.requires(requires);
+            }
+        }
+        descriptor.exports().forEach(builder::exports);
+        descriptor.opens().forEach(builder::opens);
+        descriptor.uses().forEach(builder::uses);
+        descriptor.provides().forEach(builder::provides);
+        builder.packages(descriptor.packages());
+        descriptor.mainClass().ifPresent(builder::mainClass);
+        return delegate(builder.build(), reference);
+    }
+
+    /**
+     * {@code cpw.mods.modlauncher}: ModLauncher's API from its jar, and from {@code hostJar} PolyLoader's {@code
+     * Launcher}, {@code Environment} and launch. ModLauncher's own implementation classes stay out, and so do the
+     * services it provides with them.
+     */
+    private static ModuleReference modLauncher(Path modLauncherJar, Path hostJar) {
+        ModuleReference real =
+                ModuleFinder.of(modLauncherJar).findAll().iterator().next();
+        ModuleReference host = ModuleFinder.of(hostJar).findAll().iterator().next();
+        ModuleDescriptor descriptor = real.descriptor();
+        ModuleDescriptor.Builder builder = ModuleDescriptor.newModule(MODLAUNCHER, descriptor.modifiers());
+        descriptor.version().ifPresent(builder::version);
+        descriptor.requires().forEach(builder::requires);
+        descriptor.exports().forEach(builder::exports);
+        builder.exports(HOST_PACKAGE);
+        descriptor.opens().forEach(builder::opens);
+        descriptor.uses().forEach(builder::uses);
+        // PolyLoader's game test launch handler extends FML's CommonLaunchHandler.
+        builder.requires(FMLLOADER);
+        builder.provides(
+                "cpw.mods.modlauncher.api.ILaunchHandlerService", List.of(HOST_PACKAGE + ".GameTestLaunchHandler"));
+        Set<String> packages = new HashSet<>(descriptor.packages());
+        packages.add(HOST_PACKAGE);
+        builder.packages(packages);
+        ModuleDescriptor overlay = builder.build();
+        return new ModuleReference(overlay, real.location().orElse(null)) {
+            @Override
+            public ModuleReader open() throws IOException {
+                return new OverlayReader(host.open(), real.open());
+            }
+        };
+    }
+
+    private static ModuleReference delegate(ModuleDescriptor descriptor, ModuleReference original) {
+        return new ModuleReference(descriptor, original.location().orElse(null)) {
+            @Override
+            public ModuleReader open() throws IOException {
+                return original.open();
+            }
+        };
+    }
+
+    /**
+     * PolyLoader's classes first, except {@code META-INF/} (ModLauncher's manifest carries its API packages' versions,
+     * which FML checks); ModLauncher's implementation classes ({@code cpw/mods/modlauncher/*.class}) never.
+     */
+    private static final class OverlayReader implements ModuleReader {
+
+        private final ModuleReader host;
+        private final ModuleReader real;
+
+        OverlayReader(ModuleReader host, ModuleReader real) {
+            this.host = host;
+            this.real = real;
+        }
+
+        @Override
+        public Optional<URI> find(String name) throws IOException {
+            if (name.startsWith("META-INF/")) {
+                return real.find(name);
+            }
+            Optional<URI> own = host.find(name);
+            return own.isPresent() || isImplementation(name) ? own : real.find(name);
+        }
+
+        @Override
+        public Optional<InputStream> open(String name) throws IOException {
+            if (name.startsWith("META-INF/")) {
+                return real.open(name);
+            }
+            Optional<InputStream> own = host.open(name);
+            return own.isPresent() || isImplementation(name) ? own : real.open(name);
+        }
+
+        @Override
+        public Stream<String> list() throws IOException {
+            return Stream.concat(host.list(), real.list().filter(name -> !isImplementation(name)))
+                    .distinct();
+        }
+
+        @Override
+        public void close() throws IOException {
+            try {
+                host.close();
+            } finally {
+                real.close();
+            }
+        }
+
+        private static boolean isImplementation(String name) {
+            return name.startsWith(IMPLEMENTATION_PREFIX)
+                    && name.indexOf('/', IMPLEMENTATION_PREFIX.length()) < 0
+                    && name.endsWith(".class");
+        }
+    }
+
+    private static boolean isModFile(JarFile jar) throws IOException {
+        if (jar.getEntry("META-INF/mods.toml") != null) {
+            return true;
+        }
+        var manifest = jar.getManifest();
+        return manifest != null && manifest.getMainAttributes().getValue(new Attributes.Name("FMLModType")) != null;
+    }
+
+    private static boolean contains(JarFile jar, String entry) {
+        return jar.getEntry(entry) != null;
+    }
+
+    /** Whether PolyLoader's class path already has this jar's classes (checked with its first class). */
+    private static boolean onClassPath(JarFile jar, ClassLoader classPath) {
+        Enumeration<? extends ZipEntry> entries = jar.entries();
+        while (entries.hasMoreElements()) {
+            String name = entries.nextElement().getName();
+            if (name.endsWith(".class") && !name.startsWith("META-INF/") && !name.equals("module-info.class")) {
+                return classPath.getResource(name) != null;
+            }
+        }
+        return false;
+    }
+}

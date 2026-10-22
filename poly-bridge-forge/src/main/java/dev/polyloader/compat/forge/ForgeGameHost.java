@@ -1,0 +1,171 @@
+package dev.polyloader.compat.forge;
+
+import dev.polyloader.compat.bridge.BridgeClassTransformer;
+import dev.polyloader.compat.bridge.GameClassBytes;
+import dev.polyloader.compat.bridge.GameHost;
+import dev.polyloader.compat.bridge.GameModuleLayers;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * MinecraftForge on PolyLoader (ADR-0021): prepares Forge's files ({@link ForgeInstallation}), defines FML's BOOT
+ * layer in the game class loader ({@link ForgeBootModules}), and hands over to PolyLoader's implementation of
+ * ModLauncher's launch ({@code PolyModLauncher}, inside that layer), which runs FML's own discovery and Forge's own
+ * launch handler.
+ *
+ * <p>Thread: created and used by the launching thread only.
+ */
+final class ForgeGameHost implements GameHost {
+
+    private static final String HOST_JAR = "/META-INF/polyloader/forge-host.jar";
+
+    private final GameHost.Request request;
+    private final ForgeInstallation.Prepared files;
+    private final ForgeBootModules.Libraries libraries;
+    private final Path hostJar;
+    private ForgeLaunch launch;
+
+    private ForgeGameHost(
+            GameHost.Request request,
+            ForgeInstallation.Prepared files,
+            ForgeBootModules.Libraries libraries,
+            Path hostJar) {
+        this.request = request;
+        this.files = files;
+        this.libraries = libraries;
+        this.hostJar = hostJar;
+    }
+
+    /**
+     * Prepares Forge's files for {@code request}'s Minecraft version.
+     *
+     * @throws IOException when PolyLoader has no Forge release for that version, or the files cannot be downloaded,
+     *     checked or patched
+     */
+    static ForgeGameHost create(GameHost.Request request) throws IOException {
+        if (java.nio.file.spi.FileSystemProvider.installedProviders().stream()
+                .noneMatch(provider -> provider.getScheme().equalsIgnoreCase("union"))) {
+            throw new IOException("PolyLoader's class path does not have Forge's file systems (net.minecraftforge:"
+                    + "securemodules, unsafe, JarJarFileSystems, roimfs); Java finds file systems on the class path"
+                    + " only, so FML cannot read mod files without them");
+        }
+        ForgeInstallation.Release release = ForgeInstallation.release(request.gameVersion())
+                .orElseThrow(() -> new IOException(
+                        "PolyLoader has no MinecraftForge release for Minecraft " + request.gameVersion()));
+        ForgeInstallation.Prepared files = ForgeInstallation.prepare(
+                release,
+                request.cacheDirectory().resolve("forge"),
+                request.side(),
+                request.vanillaGameJar(),
+                ForgeInstallation.httpDownloader(),
+                request.log());
+        ForgeBootModules.Libraries libraries =
+                ForgeBootModules.sort(files.libraries(), ForgeGameHost.class.getClassLoader());
+        return new ForgeGameHost(request, files, libraries, extractHostJar(files.directory()));
+    }
+
+    @Override
+    public String name() {
+        return "MinecraftForge " + files.release().forgeVersion();
+    }
+
+    @Override
+    public Path gameJar() {
+        return files.patchedGame();
+    }
+
+    @Override
+    public List<Path> resourceJars() {
+        List<Path> jars = new ArrayList<>(libraries.modFiles());
+        jars.add(files.patchedGame());
+        return jars;
+    }
+
+    @Override
+    public void prepare(GameModuleLayers layers, GameClassBytes classes) throws Exception {
+        ModuleLayer boot = ForgeBootModules.define(libraries, hostJar, layers, ForgeGameHost.class.getClassLoader());
+        request.log()
+                .accept(name() + ": " + boot.modules().size() + " boot module(s), "
+                        + libraries.modFiles().size()
+                        + " mod file(s) for FML, " + libraries.onClassPath().size()
+                        + " librar(y/ies) shared with the game");
+        Module modLauncher = boot.findModule(ForgeBootModules.MODLAUNCHER).orElseThrow();
+        Class<?> host = Class.forName(modLauncher, ForgeBootModules.HOST_PACKAGE + ".PolyModLauncher");
+        if (host == null) {
+            throw new IllegalStateException("forge-host.jar has no PolyModLauncher");
+        }
+        Method start = host.getMethod("start", ForgeLaunch.Request.class);
+        try {
+            launch = (ForgeLaunch) start.invoke(
+                    null,
+                    new ForgeLaunch.Request(
+                            launchTarget(request.launchTarget()),
+                            request.gameVersion(),
+                            request.gameDirectory(),
+                            request.gameArguments(),
+                            boot,
+                            layers,
+                            classes,
+                            request.log()));
+        } catch (InvocationTargetException e) {
+            if (e.getCause() instanceof Exception cause) {
+                throw cause;
+            }
+            throw e;
+        }
+    }
+
+    @Override
+    public Optional<BridgeClassTransformer> classTransformer() {
+        return Optional.ofNullable(launch).map(ForgeLaunch::classTransformer);
+    }
+
+    @Override
+    public void launch() throws Throwable {
+        if (launch == null) {
+            throw new IllegalStateException("Forge was not prepared");
+        }
+        launch.launch();
+    }
+
+    /**
+     * Forge's launch handler for PolyLoader's launch target: {@code ForgeProdLaunchHandler}'s for the client and the
+     * dedicated server, and PolyLoader's {@code GameTestLaunchHandler} for the game test server, which Forge runs only
+     * outside production.
+     */
+    static String launchTarget(String polyTarget) {
+        return switch (polyTarget) {
+            case "client" -> "forge_client";
+            case "game_test_server" -> "polyloader_server_gametest";
+            default -> "forge_server";
+        };
+    }
+
+    /** Copies PolyLoader's {@code forge-host.jar} next to Forge's files, replacing an older copy. */
+    private static Path extractHostJar(Path directory) throws IOException {
+        byte[] bytes;
+        try (InputStream in = ForgeGameHost.class.getResourceAsStream(HOST_JAR)) {
+            if (in == null) {
+                throw new IOException("PolyLoader's Forge bridge has no " + HOST_JAR);
+            }
+            bytes = in.readAllBytes();
+        }
+        Path target = directory.resolve("polyloader-forge-host.jar");
+        if (Files.isRegularFile(target) && Arrays.equals(Files.readAllBytes(target), bytes)) {
+            return target;
+        }
+        Path partial = directory.resolve("polyloader-forge-host.jar.partial");
+        Files.write(partial, bytes);
+        Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        return target;
+    }
+}

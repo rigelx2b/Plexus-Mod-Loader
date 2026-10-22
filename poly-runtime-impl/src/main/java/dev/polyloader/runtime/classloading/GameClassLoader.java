@@ -2,6 +2,7 @@ package dev.polyloader.runtime.classloading;
 
 import dev.polyloader.compat.bridge.BridgeClassTransformer;
 import dev.polyloader.compat.bridge.GameClassBytes;
+import dev.polyloader.compat.bridge.GameModuleLayers;
 import dev.polyloader.internal.transform.engine.ClassTransformExecutor;
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,7 +27,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.jar.Attributes;
 import java.util.jar.JarFile;
+import java.util.jar.Manifest;
 
 /**
  * Loads the game jar and mod jars, running every class through the {@link ClassTransformExecutor}
@@ -44,10 +47,10 @@ import java.util.jar.JarFile;
  * transformer on every class this loader defines, in installation order, and may create classes no jar holds.
  *
  * <p>Modules: a loader that needs JPMS modules (Forge, ADR-0021) has this loader define them with {@link
- * #defineModuleLayer}. Classes of those modules' packages are read from the module's content and go through the
+ * #define}. Classes of those modules' packages are read from the module's content and go through the
  * same transformation; they land in their named module. Everything else stays in this loader's unnamed module.
  */
-public final class GameClassLoader extends URLClassLoader implements GameClassBytes {
+public final class GameClassLoader extends URLClassLoader implements GameClassBytes, GameModuleLayers {
 
     static {
         registerAsParallelCapable();
@@ -73,7 +76,7 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     private final List<String> sharedLibraryPrefixes;
     private final List<BridgeClassTransformer> bridgeTransformers = new CopyOnWriteArrayList<>();
     private final java.util.function.Consumer<String> skippedRedirects;
-    /** Modules this loader defines ({@link #defineModuleLayer}), by module name and by package. */
+    /** Modules this loader defines ({@link #define}), by module name and by package. */
     private final Map<String, OwnedModule> modulesByName = new ConcurrentHashMap<>();
 
     private final Map<String, OwnedModule> modulesByPackage = new ConcurrentHashMap<>();
@@ -81,8 +84,12 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     /** A jar this loader reads class files from directly, so it can also close it (Windows file locks). */
     private record OwnedJar(JarFile file, ProtectionDomain protectionDomain) {}
 
-    /** A module this loader defines; its classes and resources are read through {@code reader}. */
-    private record OwnedModule(String name, ModuleReader reader, ProtectionDomain protectionDomain) {}
+    /**
+     * A module this loader defines; its classes and resources are read through {@code reader}. Classes of a module that
+     * is not {@code transformed} (a loader's own code) are defined as they are.
+     */
+    private record OwnedModule(
+            String name, ModuleReader reader, ProtectionDomain protectionDomain, boolean transformed) {}
 
     /**
      * @param jars game jar first, then mod jars; the first jar containing a class wins
@@ -107,7 +114,26 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
             ClassTransformExecutor transformer,
             List<String> sharedLibraryPrefixes,
             java.util.function.Consumer<String> skippedRedirects) {
-        super("poly-game", toUrls(jars), parent);
+        this(jars, List.of(), parent, transformer, sharedLibraryPrefixes, skippedRedirects);
+    }
+
+    /**
+     * @param jars game jar first, then mod jars; the first jar containing a class wins
+     * @param resourceJars jars whose resources this loader finds but whose classes it never defines from them, such as
+     *     the jars a loader scans before it defines them as modules (Forge's mod files, ADR-0021)
+     * @param parent loader that holds PolyLoader and the game libraries
+     * @param transformer validated transformation plan executor
+     * @param sharedLibraryPrefixes package prefixes always taken from {@code parent}
+     * @param skippedRedirects receives a warning for each call redirect a bridge transformer made impossible in a class
+     */
+    public GameClassLoader(
+            List<Path> jars,
+            List<Path> resourceJars,
+            ClassLoader parent,
+            ClassTransformExecutor transformer,
+            List<String> sharedLibraryPrefixes,
+            java.util.function.Consumer<String> skippedRedirects) {
+        super("poly-game", toUrls(concat(jars, resourceJars)), parent);
         this.transformer = transformer;
         this.sharedLibraryPrefixes = List.copyOf(sharedLibraryPrefixes);
         this.skippedRedirects = skippedRedirects;
@@ -142,11 +168,15 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
      * @param configuration the resolved modules; their packages must not be packages this loader already defined
      *     classes in
      * @param parents the parent layers, normally the boot layer
+     * @param transformed whether the modules' classes go through the transformers (game and mod classes) or are defined
+     *     as they are (a loader's own code)
+     * @return the layer's controller
      * @throws java.lang.LayerInstantiationException when the JDK refuses the layer (a package of a module already has
      *     classes in this loader, or a module name is taken)
      * @throws UncheckedIOException when a module's content cannot be opened
      */
-    public ModuleLayer defineModuleLayer(Configuration configuration, List<ModuleLayer> parents) {
+    @Override
+    public ModuleLayer.Controller define(Configuration configuration, List<ModuleLayer> parents, boolean transformed) {
         List<OwnedModule> opened = new ArrayList<>();
         try {
             for (ResolvedModule module : configuration.modules()) {
@@ -155,20 +185,21 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
                 opened.add(new OwnedModule(
                         module.name(),
                         reference.open(),
-                        new ProtectionDomain(new CodeSource(location, (CodeSigner[]) null), null, this, null)));
+                        new ProtectionDomain(new CodeSource(location, (CodeSigner[]) null), null, this, null),
+                        transformed));
             }
         } catch (IOException e) {
             opened.forEach(GameClassLoader::closeQuietly);
             throw new UncheckedIOException("Failed to open a module of the game layer", e);
         }
-        ModuleLayer layer;
+        ModuleLayer.Controller controller;
         try {
-            layer = ModuleLayer.defineModules(configuration, parents, name -> this)
-                    .layer();
+            controller = ModuleLayer.defineModules(configuration, parents, name -> this);
         } catch (RuntimeException e) {
             opened.forEach(GameClassLoader::closeQuietly);
             throw e;
         }
+        ModuleLayer layer = controller.layer();
         for (OwnedModule module : opened) {
             modulesByName.put(module.name(), module);
             for (String packageName : layer.findModule(module.name())
@@ -178,7 +209,7 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
                 modulesByPackage.put(packageName, module);
             }
         }
-        return layer;
+        return controller;
     }
 
     @Override
@@ -307,12 +338,71 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         if (already != null) {
             return already;
         }
-        byte[] bytes = transformed(name, readModule(module, classFilePath(name)));
+        byte[] original = readModule(module, classFilePath(name));
+        byte[] bytes = module.transformed() ? transformed(name, original) : original;
         already = findLoadedClass(name);
         if (already != null) {
             return already;
         }
+        defineModulePackageIfAbsent(name, module);
         return defineClass(name, bytes, 0, bytes.length, module.protectionDomain());
+    }
+
+    /**
+     * Gives a module package the specification and implementation attributes of its module's manifest, as the JDK's
+     * own loaders do for jars; loader code reads its version from them (FML's {@code LauncherVersion}). The {@link
+     * Package} names the package only; the class still lands in its named module.
+     */
+    private void defineModulePackageIfAbsent(String className, OwnedModule module) {
+        int lastDot = className.lastIndexOf('.');
+        if (lastDot < 0) {
+            return;
+        }
+        String packageName = className.substring(0, lastDot);
+        if (getDefinedPackage(packageName) != null) {
+            return;
+        }
+        Manifest manifest = manifest(module);
+        Attributes main = manifest == null ? null : manifest.getMainAttributes();
+        Attributes section = manifest == null ? null : manifest.getAttributes(packageName.replace('.', '/') + "/");
+        try {
+            definePackage(
+                    packageName,
+                    attribute(section, main, Attributes.Name.SPECIFICATION_TITLE),
+                    attribute(section, main, Attributes.Name.SPECIFICATION_VERSION),
+                    attribute(section, main, Attributes.Name.SPECIFICATION_VENDOR),
+                    attribute(section, main, Attributes.Name.IMPLEMENTATION_TITLE),
+                    attribute(section, main, Attributes.Name.IMPLEMENTATION_VERSION),
+                    attribute(section, main, Attributes.Name.IMPLEMENTATION_VENDOR),
+                    null);
+        } catch (IllegalArgumentException alreadyDefinedConcurrently) {
+            // Another thread defined it between the check and the call; that is fine.
+        }
+    }
+
+    private final Map<String, Optional<Manifest>> moduleManifests = new ConcurrentHashMap<>();
+
+    private Manifest manifest(OwnedModule module) {
+        return moduleManifests
+                .computeIfAbsent(module.name(), name -> {
+                    try {
+                        Optional<InputStream> input = module.reader().open(JarFile.MANIFEST_NAME);
+                        if (input.isEmpty()) {
+                            return Optional.empty();
+                        }
+                        try (InputStream stream = input.get()) {
+                            return Optional.of(new Manifest(stream));
+                        }
+                    } catch (IOException e) {
+                        return Optional.empty();
+                    }
+                })
+                .orElse(null);
+    }
+
+    private static String attribute(Attributes section, Attributes main, Attributes.Name name) {
+        String value = section == null ? null : section.getValue(name);
+        return value != null || main == null ? value : main.getValue(name);
     }
 
     private OwnedModule owningModule(String className) {
@@ -492,6 +582,12 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
 
     private static String classFilePath(String className) {
         return className.replace('.', '/') + ".class";
+    }
+
+    private static List<Path> concat(List<Path> first, List<Path> second) {
+        List<Path> all = new ArrayList<>(first);
+        all.addAll(second);
+        return all;
     }
 
     private static URL[] toUrls(List<Path> jars) {

@@ -6,6 +6,7 @@ import dev.polyloader.compat.bridge.BridgeAssessment;
 import dev.polyloader.compat.bridge.BridgeLaunchContext;
 import dev.polyloader.compat.bridge.BridgedEntrypoint;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
+import dev.polyloader.compat.bridge.GameHost;
 import dev.polyloader.game.version.GameVersionAdapter;
 import dev.polyloader.game.version.layer.GameLayer;
 import dev.polyloader.game.version.layer.GameLayerContext;
@@ -113,6 +114,8 @@ public final class PolyRuntime {
         List<DiscoveredModFile> nativeFiles = new ArrayList<>();
         List<StartupReport.BlockedFile> blockedFiles = new ArrayList<>();
         ForeignModResolver foreignMods = new ForeignModResolver(PolyRuntime.class.getClassLoader());
+        // A loader that loads its own mods and starts the game (MinecraftForge through FML, ADR-0021).
+        Optional<GameHost> host = gameHost(configuration, gameVersion, gameArguments, files, foreignMods);
         List<ForeignModResolver.ForeignMod> assessedForeignMods = new ArrayList<>();
         List<StartupReport.ForeignMod> foreignReport = new ArrayList<>();
         for (DiscoveredModFile file : files) {
@@ -128,6 +131,10 @@ public final class PolyRuntime {
                                 + "Download it again.",
                         file.path().getFileName(),
                         file.detail().orElse("?"));
+                continue;
+            }
+            if (host.isPresent() && (file.kind() == ModFileKind.FORGE || file.kind() == ModFileKind.FML_LIBRARY)) {
+                // FML finds these in mods/ itself and loads them.
                 continue;
             }
             if (file.kind() == ModFileKind.FML_LIBRARY) {
@@ -301,13 +308,28 @@ public final class PolyRuntime {
         // TRANSFORMATION_PLANNING
         List<TransformRuleDefinition> rules =
                 new ArrayList<>(AdapterTransformRules.forGameVersion(adapter, gameVersion));
+        // Diagnosis only: -Dpoly.transform.disable=<rule IDs, comma-separated, or *> leaves built-in rules out, to find
+        // one that conflicts with another loader's patches. Poly Mod features that rely on them stop working.
+        String disabled = System.getProperty("poly.transform.disable", "").strip();
+        if (!disabled.isEmpty()) {
+            List<String> ids = List.of(disabled.split("\s*,\s*"));
+            List<TransformRuleDefinition> left = rules.stream()
+                    .filter(rule -> ids.contains("*") || ids.contains(rule.ruleId()))
+                    .toList();
+            rules.removeAll(left);
+            LOGGER.warn(
+                    "[PolyLoader] {} built-in transformation rule(s) left out by poly.transform.disable: {}",
+                    left.size(),
+                    left.stream().map(TransformRuleDefinition::ruleId).toList());
+        }
         ModTransformRules.Result modRules = ModTransformRules.from(resolution.loadOrder());
         failIfAny(RuntimePhase.TRANSFORMATION_PLANNING, modRules.problems());
         rules.addAll(modRules.rules());
         TransformPlan plan;
         List<AccessWidening> widenings = new ArrayList<>(modRules.widenings());
         int foreignWidenings;
-        try (JarFile gameJar = new JarFile(configuration.gameJar().toFile())) {
+        Path plannedGameJar = host.map(GameHost::gameJar).orElse(configuration.gameJar());
+        try (JarFile gameJar = new JarFile(plannedGameJar.toFile())) {
             // Class tweakers of loadable Fabric mods, already checked against this game by the link check.
             List<AccessWidening> foreign = ForeignAccessWidenings.from(
                     bridgedMods, gameVersion, configuration.side(), internalName -> readClass(gameJar, internalName));
@@ -360,7 +382,9 @@ public final class PolyRuntime {
                 ClassTransformExecutor.fingerprint(runtimeVersion.toString()));
 
         List<Path> gameJars = new ArrayList<>();
-        gameJars.add(configuration.gameJar());
+        if (host.isEmpty()) {
+            gameJars.add(configuration.gameJar());
+        }
         Optional<Path> gameLayerJar = adapter.gameLayerClass().map(PolyRuntime::locateGameLayerJar);
         gameLayerJar.ifPresent(gameJars::add);
         resolution.loadOrder().forEach(mod -> gameJars.add(modJars.get(mod.id().value())));
@@ -380,6 +404,7 @@ public final class PolyRuntime {
                 .toList();
         GameClassLoader gameClassLoader = new GameClassLoader(
                 gameJars,
+                host.map(GameHost::resourceJars).orElse(List.of()),
                 PolyRuntime.class.getClassLoader(),
                 executor,
                 sharedLibraries,
@@ -396,13 +421,16 @@ public final class PolyRuntime {
                 new BridgeLaunchContext(
                         configuration.side(),
                         gameVersion,
-                        configuration.gameJar(),
+                        plannedGameJar,
                         Path.of("").toAbsolutePath(),
                         List.of(gameArguments),
                         gameClassLoader,
                         order.stream().map(mod -> loadedMod(mod, modJars)).toList(),
                         () -> adapter.gameInstance().orElse(null)),
                 gameClassLoader);
+        if (host.isPresent()) {
+            prepareHost(host.get(), gameClassLoader);
+        }
 
         // SYSTEM_REGISTRATION
         SystemRegistry systems;
@@ -505,6 +533,14 @@ public final class PolyRuntime {
         }
 
         // GAME_LAUNCH
+        if (host.isPresent()) {
+            LOGGER.info(
+                    "[PolyLoader] Phase {}: {} starts the game",
+                    RuntimePhase.GAME_LAUNCH,
+                    host.get().name());
+            host.get().launch();
+            return new LaunchedGame(gameVersion, gameClassLoader, shutdown, systems);
+        }
         String mainClassName = adapter.mainClass(configuration.target());
         LOGGER.info("[PolyLoader] Phase {}: {}", RuntimePhase.GAME_LAUNCH, mainClassName);
         Class<?> mainClass = Class.forName(mainClassName, false, gameClassLoader);
@@ -591,6 +627,84 @@ public final class PolyRuntime {
                         e);
             }
         }
+    }
+
+    /**
+     * The host for a loader whose own code loads its mods, when such mods were found ({@code -Dpoly.forge=always}
+     * also asks without them, {@code off} never): MinecraftForge through FML (ADR-0021). Forge mods together with
+     * Fabric mods are not run yet ({@code POLY-COMPAT-207}); when Forge's files cannot be prepared the Forge mods are
+     * left out ({@code POLY-COMPAT-206}).
+     */
+    private static Optional<GameHost> gameHost(
+            LaunchConfiguration configuration,
+            String gameVersion,
+            String[] gameArguments,
+            List<DiscoveredModFile> files,
+            ForeignModResolver foreignMods) {
+        String mode = System.getProperty("poly.forge", "auto");
+        List<Path> forgeJars = files.stream()
+                .filter(file -> file.kind() == ModFileKind.FORGE)
+                .map(DiscoveredModFile::path)
+                .toList();
+        if (mode.equals("off") || (forgeJars.isEmpty() && !mode.equals("always"))) {
+            return Optional.empty();
+        }
+        long fabricMods =
+                files.stream().filter(file -> file.kind() == ModFileKind.FABRIC).count();
+        if (fabricMods > 0) {
+            LOGGER.warn(
+                    "[PolyLoader] POLY-COMPAT-207 {} Forge mod(s) and {} Fabric mod(s) are installed; running both"
+                            + " loaders' mods together is not supported yet, so the Forge mods are NOT loaded.",
+                    forgeJars.size(),
+                    fabricMods);
+            return Optional.empty();
+        }
+        GameHost.Request request = new GameHost.Request(
+                configuration.side(),
+                configuration.target().id(),
+                gameVersion,
+                configuration.gameJar(),
+                Path.of("").toAbsolutePath(),
+                configuration.reportDirectory(),
+                List.of(gameArguments),
+                line -> LOGGER.info("[PolyLoader] {}", line));
+        for (dev.polyloader.compat.bridge.ModLoaderBridge bridge : foreignMods.bridges()) {
+            if (!bridge.metadataPath().equals(ModFileKind.FORGE.metadataPath())) {
+                continue;
+            }
+            try {
+                Optional<GameHost> host = bridge.gameHost(request, forgeJars);
+                host.ifPresent(found -> LOGGER.info(
+                        "[PolyLoader] {} loads {} Forge mod(s) itself on PolyLoader's game class loader",
+                        found.name(),
+                        forgeJars.size()));
+                return host;
+            } catch (java.io.IOException | RuntimeException e) {
+                LOGGER.warn(
+                        "[PolyLoader] POLY-COMPAT-206 MinecraftForge's files could not be prepared ({}); the {} Forge"
+                                + " mod(s) are NOT loaded.",
+                        e.toString(),
+                        forgeJars.size());
+                return Optional.empty();
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Runs the host's own setup before any game class is defined; a failure stops the launch ({@code 208}). */
+    private static void prepareHost(GameHost host, GameClassLoader gameClassLoader) {
+        try {
+            host.prepare(gameClassLoader, gameClassLoader);
+        } catch (Exception | LinkageError e) {
+            throw new PolyLaunchException(
+                    RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                    "POLY-COMPAT-208 " + host.name() + " could not start its loader: " + e,
+                    e);
+        }
+        host.classTransformer().ifPresent(transformer -> {
+            gameClassLoader.installBridgeTransformer(transformer);
+            LOGGER.info("[PolyLoader] {} transforms classes with {}", host.name(), transformer.name());
+        });
     }
 
     private static BridgeLaunchContext.LoadedMod loadedMod(

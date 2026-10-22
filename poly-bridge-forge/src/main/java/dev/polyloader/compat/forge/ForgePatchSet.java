@@ -12,6 +12,7 @@ import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -66,10 +67,12 @@ final class ForgePatchSet {
      * patched classes no longer match it, so the signature files are left out and the manifest keeps only its main
      * attributes, as in Forge's own patched jar.
      *
+     * @param marker an empty entry to add, as Forge's installer adds {@code .forge_patched_minecraft} to the client jar
+     *     so that FML finds it on any class path
      * @return the entries that were patched or added, in jar order and then patch order
      * @throws IOException when a patch targets a class the jar does not have, or a delta does not apply
      */
-    List<String> patch(Path gameJar, Path output) throws IOException {
+    List<String> patch(Path gameJar, Path output, Optional<String> marker) throws IOException {
         List<String> changed = new ArrayList<>();
         Path partial = output.resolveSibling(output.getFileName() + ".partial");
         Files.createDirectories(output.toAbsolutePath().getParent());
@@ -113,12 +116,21 @@ final class ForgePatchSet {
                 out.closeEntry();
                 changed.add(patch.getKey());
             }
+            if (marker.isPresent() && !seen.contains(marker.get())) {
+                out.putNextEntry(new ZipEntry(marker.get()));
+                out.closeEntry();
+            }
         } catch (IOException | RuntimeException e) {
             Files.deleteIfExists(partial);
             throw e;
         }
         Files.move(partial, output, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         return changed;
+    }
+
+    /** {@link #patch(Path, Path, Optional)} without a marker entry, as for the dedicated server. */
+    List<String> patch(Path gameJar, Path output) throws IOException {
+        return patch(gameJar, output, Optional.empty());
     }
 
     private static boolean isSignatureFile(String name) {

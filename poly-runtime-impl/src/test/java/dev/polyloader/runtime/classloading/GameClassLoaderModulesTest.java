@@ -92,7 +92,8 @@ class GameClassLoaderModulesTest {
                     .configuration()
                     .resolveAndBind(ModuleFinder.of(moduleA, moduleB), ModuleFinder.of(), Set.of("test.a", "test.b"));
 
-            ModuleLayer layer = loader.defineModuleLayer(configuration, List.of(ModuleLayer.boot()));
+            ModuleLayer layer = loader.define(configuration, List.of(ModuleLayer.boot()), true)
+                    .layer();
 
             Module b = layer.findModule("test.b").orElseThrow();
             Class<?> user = Class.forName(b, "b.User");

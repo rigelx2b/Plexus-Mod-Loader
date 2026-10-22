@@ -2,12 +2,38 @@ plugins {
     id("poly.java-conventions")
 }
 
-description = "NeoForge and MinecraftForge bridges: mod metadata analysis and compatibility diagnosis."
+description = "NeoForge and MinecraftForge bridges: mod metadata analysis and diagnosis; MinecraftForge through FML."
 
 dependencies {
     implementation(project(":poly-bridge-api"))
     implementation(libs.tomlj)
     implementation(libs.xz)
+    implementation(libs.gson)
+}
+
+// PolyLoader's implementation of ModLauncher's launch for FML (ADR-0021). These classes run inside the BOOT layer's
+// cpw.mods.modlauncher module, defined by the game class loader, so they are compiled separately against ModLauncher's
+// API and packed as META-INF/polyloader/forge-host.jar, never loaded from this jar's own class path.
+val forgeHost = sourceSets.create("forgeHost")
+dependencies {
+    "forgeHostCompileOnly"(sourceSets.main.get().output)
+    "forgeHostCompileOnly"(project(":poly-bridge-api"))
+    "forgeHostCompileOnly"(libs.forge.modlauncher) { isTransitive = false }
+    "forgeHostCompileOnly"(libs.forge.securemodules) { isTransitive = false }
+    "forgeHostCompileOnly"(libs.forge.fmlloader) { isTransitive = false }
+    "forgeHostCompileOnly"(libs.forge.forgespi) { isTransitive = false }
+    "forgeHostCompileOnly"(libs.jopt.simple)
+    "forgeHostCompileOnly"(libs.asm)
+    "forgeHostCompileOnly"(libs.asm.tree)
+}
+val forgeHostJar = tasks.register<Jar>("forgeHostJar") {
+    description = "Packs PolyLoader's ModLauncher implementation for FML."
+    archiveFileName = "forge-host.jar"
+    destinationDirectory = layout.buildDirectory.dir("forge-host")
+    from(forgeHost.output)
+}
+tasks.jar {
+    from(forgeHostJar) { into("META-INF/polyloader") }
 }
 
 // ForgePatchSetTest compares PolyLoader's patching with Forge's installer output when given the installer jar, the

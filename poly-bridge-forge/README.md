@@ -1,25 +1,37 @@
 # poly-bridge-forge
 
 ## 이 모듈이 하는 일
-`META-INF/neoforge.mods.toml`과 `META-INF/mods.toml`을 분석해 필요한 FML 기능을 진단합니다. jar에 든 모든 `[[mods]]` ID를 보고해, 그 ID가 필요한 다른 로더의 모드가 "설치됐지만 차단됨" 이유를 받게 합니다. 형식이 틀린 값은 예외 대신 `POLY-COMPAT-200`으로 보고합니다.
+- `META-INF/neoforge.mods.toml`과 `META-INF/mods.toml`을 분석해 필요한 FML 기능을 진단합니다. jar에 든 모든 `[[mods]]` ID를 보고해, 그 ID가 필요한 다른 로더의 모드가 "설치됐지만 차단됨" 이유를 받게 합니다. 형식이 틀린 값은 예외 대신 `POLY-COMPAT-200`으로 보고합니다.
+- MinecraftForge를 PolyLoader 게임 클래스로더 위에서 실행합니다([ADR-0021](../docs/adr/0021-forge-on-polyloader.md), 제안). Forge 모드가 있거나 `-Dpoly.forge=always`일 때 `MinecraftForgeBridge.gameHost`가 `ForgeGameHost`를 돌려줍니다.
+  1. `ForgeInstallation`: Forge 설치 프로그램(SHA-1 고정, `forge-releases.properties`)과 그 `version.json`의 라이브러리를 SHA-1로 확인해 `.poly/forge/<버전>/`에 받고, 바닐라 jar에 Forge 바이너리 패치를 적용합니다(`ForgePatchSet`, G2).
+  2. `ForgeBootModules`: Forge 라이브러리를 FML의 BOOT 레이어 모듈로 게임 클래스로더에 정의합니다. PolyLoader 클래스 경로에 이미 있는 라이브러리는 나누어 쓰고, `cpw.mods.modlauncher`는 ModLauncher의 API와 PolyLoader의 구현(`forge-host.jar`)으로 만듭니다.
+  3. `PolyModLauncher`(`src/forgeHost`, `forge-host.jar`로 묶임): ModLauncher의 서비스 계약을 구현합니다. FML의 서비스를 ModLauncher 순서대로 부르고, SERVICE·PLUGIN·GAME 레이어를 게임 클래스로더에 정의하고, 실행 플러그인을 변환 단계로 설치하고, Forge의 실행 핸들러로 게임을 시작합니다. 게임 테스트 서버는 `GameTestLaunchHandler`(`polyloader_server_gametest`)로 시작합니다.
 
 ## 무엇을 소유하는가
-- `dev.polyloader.compat.forge`(`NeoForgeBridge`, `MinecraftForgeBridge`)
-- Forge 바이너리 패치 적용(`ForgePatchSet`, `ForgeBinaryPatch`). Forge 설치 프로그램의 `data/<side>.lzma`를 바닐라 jar에 적용해 Forge가 만드는 것과 같은 jar를 만듭니다([ADR-0021](../docs/adr/0021-forge-on-polyloader.md) 제안, G2). 아직 런타임은 이것을 쓰지 않습니다.
+- `dev.polyloader.compat.forge`(`NeoForgeBridge`, `MinecraftForgeBridge`, `ForgeGameHost`, `ForgeInstallation`, `ForgeBootModules`, `ForgePatchSet`, `ForgeBinaryPatch`)
+- `dev.polyloader.compat.forge.modlauncher`와 ModLauncher의 `Launcher`·`Environment` 대체본(`src/forgeHost`). ModLauncher(LGPL-3.0)의 코드는 복사하지 않았고 공개 API의 계약을 따라 새로 썼습니다.
 
 ## 무엇을 하지 않는가
-FML 모드를 로드하지 않습니다(항상 `BLOCKED`).
+- NeoForge 모드와 Forge 언어 공급자 jar는 아직 진단만 합니다.
+- Forge 모드와 Fabric 모드를 함께 넣으면 Forge 쪽을 로드하지 않습니다(`POLY-COMPAT-207`).
+- Forge 파일과 FML 라이브러리를 배포하지 않습니다. 사용자 PC에서 Forge Maven으로부터 받습니다.
 
 ## 의존성
-`poly-bridge-api`, tomlj, XZ for Java(LZMA)
+`poly-bridge-api`, tomlj, XZ for Java(LZMA), gson. `forgeHost`는 ModLauncher·securemodules·fmlloader·forgespi의 API에 대해서만 컴파일합니다(배포하지 않음).
+
+실행할 때 JVM 클래스 경로에 Forge의 `securemodules`, `unsafe`, `JarJarFileSystems`, `roimfs`가 있어야 합니다. Java가 파일 시스템을 시스템 클래스로더에서만 찾기 때문입니다(Forge의 shim도 같음). 없으면 `POLY-COMPAT-206`으로 Forge 모드를 로드하지 않습니다.
 
 ## 빌드·테스트
 ```powershell
 .\gradlew.bat :poly-bridge-forge:check
+.\gradlew.bat :poly-bootstrap:forgeGameTest :poly-bootstrap:forgeServerBoot   # Forge만 넣고 실행 (네트워크, 26.2)
 ```
 
 ## 대표 흐름
-검색 단계에서 메타데이터 파일 종류로 브리지를 고릅니다. `assess` 결과가 `BLOCKED`면 기능별 진단을 출력하고, 로드할 수 있으면 게임 클래스로더에 추가한 뒤 엔트리포인트를 호출합니다.
+검색에서 Forge 모드를 찾으면 런타임이 `gameHost`를 묻습니다. 호스트가 Forge 파일을 준비하고, 런타임은 패치된 jar로 변환 계획을 세운 뒤 게임 클래스로더를 만듭니다. 호스트가 FML을 시작해 레이어를 정의하고, 런타임은 Poly 모드와 게임 계층을 준비한 다음 Forge의 실행 핸들러로 게임을 시작합니다.
 
 ## 알려진 제한
-[ADR-0009](../docs/adr/0009-loader-bridges.md)를 보세요.
+- Forge 모드 자체(G4 이후), access transformer·Forge Mixin(G5), 클라이언트(G7)는 아직 검증하지 않았습니다. 지금 검증한 것은 Forge만 넣은 서버 시작과 게임 테스트 서버(26.2)입니다.
+- 런처 프로필에는 위의 Forge 파일 시스템 jar가 아직 없어서, 설치한 PolyLoader에서는 Forge 모드가 `POLY-COMPAT-206`으로 로드되지 않습니다(G7).
+- 패치된 jar에서 PolyLoader 내장 규칙 `poly:server_brand`는 맞지 않아 거부됩니다(Forge가 서버 브랜드를 바꿈).
+- [ADR-0009](../docs/adr/0009-loader-bridges.md)도 보세요.

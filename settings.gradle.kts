@@ -10,6 +10,10 @@ dependencyResolutionManagement {
             forRepository { maven("https://maven.fabricmc.net/") { name = "FabricMC" } }
             filter { includeGroup("net.fabricmc") }
         }
+        exclusiveContent {
+            forRepository { maven("https://maven.minecraftforge.net/") { name = "MinecraftForge" } }
+            filter { includeGroup("net.minecraftforge") }
+        }
     }
 }
 

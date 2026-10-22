@@ -126,4 +126,20 @@ public interface ModLoaderBridge {
     default int compareVersions(String first, String second) {
         return first.compareTo(second);
     }
+
+    /**
+     * For a loader whose own code loads its mods and starts the game (MinecraftForge, ADR-0021): the host that does it
+     * on PolyLoader's game class loader. The runtime asks only when this loader's mods were found (or the player asked
+     * for the loader with {@code -Dpoly.forge=always}), and then does not load those mods through {@link #assess} and
+     * {@link #invokeEntrypoint}; the host's loader finds and loads them itself.
+     *
+     * @param modJars the jars of this loader's mods that discovery found
+     * @return the host, or empty when this bridge only diagnoses its loader's mods for this game
+     * @throws java.io.IOException when the loader's files cannot be prepared (downloaded, checked, patched); the runtime
+     *     then reports it and leaves this loader's mods out
+     */
+    default Optional<GameHost> gameHost(GameHost.Request request, List<java.nio.file.Path> modJars)
+            throws java.io.IOException {
+        return Optional.empty();
+    }
 }
