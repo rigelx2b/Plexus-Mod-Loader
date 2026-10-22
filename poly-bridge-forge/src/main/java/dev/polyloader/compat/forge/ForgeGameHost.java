@@ -107,7 +107,12 @@ final class ForgeGameHost implements GameHost {
         try (URLClassLoader maven =
                 new URLClassLoader(new URL[] {mavenArtifact.toUri().toURL()}, ForgeGameHost.class.getClassLoader())) {
             ForgeModRequirements.Result result = ForgeModRequirements.check(
-                    modJars, request.gameVersion(), forgeVersion, request.side(), ForgeModRequirements.maven(maven));
+                    modJars,
+                    request.gameVersion(),
+                    forgeVersion,
+                    request.side(),
+                    ForgeModRequirements.maven(maven),
+                    mixinLevels(request, files));
             for (ForgeModRequirements.Excluded excluded : result.excluded()) {
                 request.log()
                         .accept("POLY-COMPAT-209 Forge mod " + excluded.modId() + " ("
@@ -125,6 +130,31 @@ final class ForgeGameHost implements GameHost {
         } catch (ReflectiveOperationException e) {
             throw new IOException("Forge's maven-artifact cannot check version ranges: " + e, e);
         }
+    }
+
+    /**
+     * The compatibility levels of the Mixin that applies Forge mods' configurations: Forge's own, or with a shared
+     * Mixin the one on PolyLoader's class path. Empty when it cannot be read (not checked then).
+     */
+    private static Set<String> mixinLevels(GameHost.Request request, ForgeInstallation.Prepared files)
+            throws IOException {
+        String level = "org/spongepowered/asm/mixin/MixinEnvironment$CompatibilityLevel.class";
+        if (request.sharedMixin()) {
+            try (InputStream input = ForgeGameHost.class.getClassLoader().getResourceAsStream(level)) {
+                return input == null ? Set.of() : ForgeModRequirements.mixinLevels(input);
+            }
+        }
+        for (Path library : files.libraries()) {
+            try (java.util.jar.JarFile jar = new java.util.jar.JarFile(library.toFile())) {
+                java.util.zip.ZipEntry entry = jar.getEntry(level);
+                if (entry != null) {
+                    try (InputStream input = jar.getInputStream(entry)) {
+                        return ForgeModRequirements.mixinLevels(input);
+                    }
+                }
+            }
+        }
+        return Set.of();
     }
 
     @Override

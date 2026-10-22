@@ -188,6 +188,37 @@ class ForgeModRequirementsTest {
         assertEquals(List.of(skins, broken), client.kept());
     }
 
+    /** Balm 26.1's nested kuma-api names a Mixin configuration it does not have; Mixin would stop the launch. */
+    @Test
+    void aModWhoseNestedJarNamesAMissingMixinConfigurationIsLeftOutWithTheModsThatNeedIt() throws Exception {
+        ByteArrayOutputStream nested = new ByteArrayOutputStream();
+        java.util.jar.Manifest manifest = new java.util.jar.Manifest();
+        manifest.getMainAttributes().put(java.util.jar.Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().putValue("MixinConfigs", "kuma.mixins.json,kuma.api.mixins.json");
+        try (JarOutputStream out = new JarOutputStream(nested, manifest)) {
+            write(out, Map.of("kuma.mixins.json", "{}"));
+        }
+        Path balm = jar(
+                "balm.jar",
+                Map.of(
+                        "META-INF/mods.toml",
+                        modsToml("javafml", "[65,)", "balm", "1.0", ""),
+                        "META-INF/jarjar/kuma.jar",
+                        nested.toByteArray()));
+        Path user = jar("user.jar", modsToml("javafml", "[65,)", "user", "1.0", """
+                [[dependencies.user]]
+                modId="balm"
+                mandatory=true
+                versionRange="*"
+                """));
+
+        ForgeModRequirements.Result result =
+                ForgeModRequirements.check(List.of(balm, user), "26.2", "65.1.5", GameSide.DEDICATED_SERVER, ranges());
+
+        assertEquals(List.of(), result.kept());
+        assertTrue(result.excluded().getFirst().reasons().getFirst().contains("kuma.api.mixins.json"));
+    }
+
     private static byte[] clientOnlyModClass() {
         return ClassFile.of()
                 .build(
