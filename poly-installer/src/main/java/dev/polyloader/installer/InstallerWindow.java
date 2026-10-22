@@ -16,15 +16,18 @@ import java.util.Map;
 import java.util.OptionalLong;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
@@ -34,16 +37,19 @@ import javax.swing.UnsupportedLookAndFeelException;
 import javax.swing.WindowConstants;
 
 /**
- * The installer window: Minecraft version, launcher folder, profile and memory options, install and uninstall. When
- * done it shows a system notification and, unless the player unticked it or there are warnings to read, closes.
+ * The installer window: client (the Minecraft Launcher) or dedicated server, Minecraft version, folder, memory,
+ * install and uninstall. When done it shows a system notification and, unless the player unticked it or there are
+ * warnings to read, closes.
  */
 final class InstallerWindow {
 
     private final InstallerPayload payload;
     private final Map<String, String> text;
     private final JFrame frame;
+    private final JRadioButton client;
     private final JComboBox<String> version;
     private final JTextField directory;
+    private final JTextField serverDirectory;
     private final JCheckBox profile;
     private final JComboBox<String> maximumMemory;
     private final JComboBox<String> minimumMemory;
@@ -64,11 +70,20 @@ final class InstallerWindow {
         header.setFont(header.getFont().deriveFont(Font.BOLD, 20f));
         header.setIconTextGap(12);
 
+        client = new JRadioButton(text("client"), true);
+        JRadioButton server = new JRadioButton(text("server"));
+        ButtonGroup target = new ButtonGroup();
+        target.add(client);
+        target.add(server);
         version = new JComboBox<>(payload.minecraftVersions().toArray(String[]::new));
         version.setSelectedItem(payload.newestMinecraftVersion());
         directory = new JTextField(MinecraftDirectories.defaultDirectory().toString(), 34);
         JButton browse = new JButton(text("browse"));
-        browse.addActionListener(event -> chooseDirectory());
+        browse.addActionListener(event -> chooseDirectory(directory));
+        serverDirectory = new JTextField(
+                Path.of(System.getProperty("user.home"), "PolyLoader Server").toString(), 34);
+        JButton browseServer = new JButton(text("browse"));
+        browseServer.addActionListener(event -> chooseDirectory(serverDirectory));
         profile = new JCheckBox(text("profile"), true);
         OptionalLong physical = JavaMemory.physicalMegabytes();
         maximumMemory = new JComboBox<>(
@@ -102,9 +117,29 @@ final class InstallerWindow {
         // launcher folder, the profile option, starting memory, closing, uninstall, the log) is under "Advanced".
         JPanel form = new JPanel(new GridBagLayout());
         GridBagConstraints c = constraints();
-        c.gridwidth = 2;
+        c.gridwidth = 3;
         form.add(header, c);
         c.gridwidth = 1;
+        c.gridy++;
+        form.add(new JLabel(text("target")), c);
+        JPanel targets = new JPanel(new BorderLayout(12, 0));
+        targets.add(client, BorderLayout.WEST);
+        targets.add(server, BorderLayout.CENTER);
+        c.gridx = 1;
+        form.add(targets, c);
+        c.gridx = 0;
+        c.gridy++;
+        JLabel serverLabel = new JLabel(text("serverDirectory"));
+        form.add(serverLabel, c);
+        c.gridx = 1;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.weightx = 1;
+        form.add(serverDirectory, c);
+        c.gridx = 2;
+        c.fill = GridBagConstraints.NONE;
+        c.weightx = 0;
+        form.add(browseServer, c);
+        c.gridx = 0;
         c.gridy++;
         form.add(new JLabel(text("minecraft")), c);
         c.gridx = 1;
@@ -125,7 +160,8 @@ final class InstallerWindow {
 
         JPanel advanced = new JPanel(new GridBagLayout());
         GridBagConstraints a = constraints();
-        advanced.add(new JLabel(text("directory")), a);
+        JLabel directoryLabel = new JLabel(text("directory"));
+        advanced.add(directoryLabel, a);
         a.gridx = 1;
         a.fill = GridBagConstraints.HORIZONTAL;
         a.weightx = 1;
@@ -155,6 +191,22 @@ final class InstallerWindow {
         a.weighty = 1;
         advanced.add(new JScrollPane(log), a);
         advanced.setVisible(false);
+
+        // A server needs its folder, so that sits in the main view; the launcher folder, the profile and uninstall
+        // belong to the client.
+        List<JComponent> serverOnly = List.of(serverLabel, serverDirectory, browseServer);
+        List<JComponent> clientOnly = List.of(directoryLabel, directory, browse, profile, uninstall);
+        Runnable showTarget = () -> {
+            boolean isServer = server.isSelected();
+            serverOnly.forEach(component -> component.setVisible(isServer));
+            clientOnly.forEach(component -> component.setVisible(!isServer));
+            maximumMemory.setEnabled(isServer || profile.isSelected());
+            minimumMemory.setEnabled(isServer || profile.isSelected());
+            frame.pack();
+        };
+        client.addActionListener(event -> showTarget.run());
+        server.addActionListener(event -> showTarget.run());
+        serverOnly.forEach(component -> component.setVisible(false));
 
         JButton toggle = new JButton(text("advancedShow"));
         toggle.setBorderPainted(false);
@@ -201,27 +253,28 @@ final class InstallerWindow {
         return text.get(key);
     }
 
-    private void chooseDirectory() {
-        JFileChooser chooser = new JFileChooser(directory.getText());
+    private void chooseDirectory(JTextField field) {
+        JFileChooser chooser = new JFileChooser(field.getText());
         chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
         if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
-            directory.setText(chooser.getSelectedFile().getPath());
+            field.setText(chooser.getSelectedFile().getPath());
         }
     }
 
     private void run(boolean installing) {
-        Path folder = Path.of(directory.getText().strip());
+        boolean isServer = !client.isSelected();
+        Path folder = Path.of((isServer ? serverDirectory : directory).getText().strip());
         String minecraft = (String) version.getSelectedItem();
         JavaMemory memory;
         try {
-            memory = installing && profile.isSelected()
+            memory = installing && (isServer || profile.isSelected())
                     ? JavaMemory.parse(size(maximumMemory, "launcherDefault"), size(minimumMemory, "notSet"))
                     : JavaMemory.LAUNCHER_DEFAULT;
         } catch (IllegalArgumentException e) {
             JOptionPane.showMessageDialog(frame, e.getMessage(), text("badMemory"), JOptionPane.ERROR_MESSAGE);
             return;
         }
-        if (installing && MinecraftDirectories.runningLauncher().isPresent()) {
+        if (installing && !isServer && MinecraftDirectories.runningLauncher().isPresent()) {
             int answer = JOptionPane.showConfirmDialog(
                     frame,
                     text("launcherRunning"),
@@ -238,6 +291,10 @@ final class InstallerWindow {
         new SwingWorker<List<String>, String>() {
             @Override
             protected List<String> doInBackground() throws Exception {
+                if (isServer) {
+                    return new ServerInstaller(payload, ServerInstaller.httpDownloader())
+                            .install(folder, minecraft, memory, this::publish);
+                }
                 LauncherProfileInstaller installer = new LauncherProfileInstaller(payload, Clock.systemUTC());
                 if (installing) {
                     return installer.install(folder, minecraft, withProfile, memory, this::publish);
@@ -257,7 +314,7 @@ final class InstallerWindow {
                 try {
                     List<String> warnings = get();
                     warnings.forEach(warning -> log.append("! " + warning + "\n"));
-                    succeeded(installing, folder, minecraft, warnings);
+                    succeeded(installing, isServer, folder, minecraft, warnings);
                 } catch (ExecutionException e) {
                     Throwable cause = e.getCause();
                     String message = cause instanceof InstallerException ? cause.getMessage() : cause.toString();
@@ -287,22 +344,33 @@ final class InstallerWindow {
      * Notifies the player and closes the installer, unless they unticked "close" or there are warnings to read;
      * without a notification area the old dialog shows instead.
      */
-    private void succeeded(boolean installing, Path folder, String minecraft, List<String> warnings) {
+    private void succeeded(boolean installing, boolean isServer, Path folder, String minecraft, List<String> warnings) {
         boolean close = closeWhenDone.isSelected() && warnings.isEmpty();
-        String message = installing
-                ? text("notifyInstalled").formatted(minecraft, minecraft)
-                : text("notifyRemoved").formatted(minecraft);
+        String message;
+        Runnable onClick;
+        if (isServer) {
+            message = text("notifyServerInstalled").formatted(minecraft);
+            onClick = () -> openFolder(folder);
+        } else if (installing) {
+            message = text("notifyInstalled").formatted(minecraft, minecraft);
+            onClick = () -> openMods(folder);
+        } else {
+            message = text("notifyRemoved").formatted(minecraft);
+            onClick = () -> {};
+        }
         boolean notified = DesktopNotification.show(
                 "PolyLoader " + payload.polyVersion(),
                 message,
                 false,
-                installing ? () -> openMods(folder) : () -> {},
+                onClick,
                 close ? InstallerWindow::exit : () -> {});
         if (close) {
             frame.setVisible(false);
         }
         if (!notified || !warnings.isEmpty()) {
-            if (installing) {
+            if (isServer) {
+                finishedServer(folder, minecraft, warnings);
+            } else if (installing) {
                 finished(folder, minecraft, warnings);
             } else {
                 JOptionPane.showMessageDialog(frame, text("removed").formatted(minecraft));
@@ -318,13 +386,36 @@ final class InstallerWindow {
     }
 
     private void openMods(Path folder) {
-        Path mods = folder.resolve("mods");
-        if (Files.isDirectory(mods) && Desktop.isDesktopSupported()) {
+        openFolder(folder.resolve("mods"));
+    }
+
+    private void openFolder(Path folder) {
+        if (Files.isDirectory(folder) && Desktop.isDesktopSupported()) {
             try {
-                Desktop.getDesktop().open(mods.toFile());
+                Desktop.getDesktop().open(folder.toFile());
             } catch (IOException | UnsupportedOperationException e) {
-                log.append("Could not open " + mods + ": " + e.getMessage() + "\n");
+                log.append("Could not open " + folder + ": " + e.getMessage() + "\n");
             }
+        }
+    }
+
+    private void finishedServer(Path folder, String minecraft, List<String> warnings) {
+        String message = text("serverInstalled").formatted(payload.polyVersion(), minecraft, folder);
+        if (!warnings.isEmpty()) {
+            message += "\n\n" + String.join("\n", warnings);
+        }
+        Object[] options = {text("openFolder"), text("close")};
+        int choice = JOptionPane.showOptionDialog(
+                frame,
+                message,
+                "PolyLoader",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.INFORMATION_MESSAGE,
+                null,
+                options,
+                options[1]);
+        if (choice == 0) {
+            openFolder(folder);
         }
     }
 
@@ -355,6 +446,20 @@ final class InstallerWindow {
 
     private static final Map<String, String> ENGLISH = Map.ofEntries(
             Map.entry("title", "PolyLoader %s installer"),
+            Map.entry("target", "Install for"),
+            Map.entry("client", "Client"),
+            Map.entry("server", "Server"),
+            Map.entry("serverDirectory", "Server folder"),
+            Map.entry(
+                    "notifyServerInstalled",
+                    "Server for Minecraft %s installed. Start it with run.bat or run.sh. Click to open the folder."),
+            Map.entry(
+                    "serverInstalled",
+                    "PolyLoader %s server for Minecraft %s is installed in\n%s\n\nStart it with run.bat (Windows) or"
+                            + " run.sh, or java -jar polyloader-server.jar nogui. It needs Java 25 or newer.\nThe first"
+                            + " start stops at Minecraft's EULA: read it and set eula=true in eula.txt.\nPut mods into"
+                            + " the mods folder."),
+            Map.entry("openFolder", "Open folder"),
             Map.entry("minecraft", "Minecraft version"),
             Map.entry("directory", "Launcher folder"),
             Map.entry("browse", "Browse…"),
@@ -394,6 +499,18 @@ final class InstallerWindow {
 
     private static final Map<String, String> KOREAN = Map.ofEntries(
             Map.entry("title", "PolyLoader %s 설치"),
+            Map.entry("target", "설치 대상"),
+            Map.entry("client", "클라이언트"),
+            Map.entry("server", "서버"),
+            Map.entry("serverDirectory", "서버 폴더"),
+            Map.entry("notifyServerInstalled", "Minecraft %s 서버를 설치했습니다. run.bat 또는 run.sh로 시작하세요. 누르면 폴더가 열립니다."),
+            Map.entry(
+                    "serverInstalled",
+                    "Minecraft %2$s용 PolyLoader %1$s 서버를 설치했습니다.\n%3$s\n\nrun.bat(Windows)이나 run.sh, 또는"
+                            + " java -jar polyloader-server.jar nogui로 시작합니다. Java 25 이상이 필요합니다.\n처음 시작하면"
+                            + " Minecraft EULA 확인에서 멈춥니다. EULA를 읽고 eula.txt에 eula=true로 적으세요.\n모드는 mods"
+                            + " 폴더에 넣습니다."),
+            Map.entry("openFolder", "폴더 열기"),
             Map.entry("minecraft", "Minecraft 버전"),
             Map.entry("directory", "런처 폴더"),
             Map.entry("browse", "찾아보기…"),

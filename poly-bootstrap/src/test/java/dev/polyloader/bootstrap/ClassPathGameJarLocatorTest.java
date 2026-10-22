@@ -10,6 +10,9 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.jar.Attributes;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
@@ -30,6 +33,24 @@ class ClassPathGameJarLocatorTest {
                 ClassPathGameJarLocator.locate(classPath(library, classes, game, directory.resolve("missing.jar")));
 
         assertEquals(game, found);
+    }
+
+    /** {@code java -jar polyloader-server.jar}: the class path is the launch jar, whose manifest lists the rest. */
+    @Test
+    void followsTheManifestClassPathOfALaunchJar() throws IOException {
+        Files.createDirectories(directory.resolve("versions/26.2"));
+        Path game = jar("versions/26.2/server-26.2.jar", "version.json");
+        jar("library.jar", "com/example/Library.class");
+        Path launch = directory.resolve("polyloader-server.jar");
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().put(Attributes.Name.CLASS_PATH, "library.jar versions/26.2/server-26.2.jar");
+        try (OutputStream file = Files.newOutputStream(launch);
+                JarOutputStream out = new JarOutputStream(file, manifest)) {
+            out.putNextEntry(new ZipEntry("dev/polyloader/Empty.class"));
+        }
+
+        assertEquals(game, ClassPathGameJarLocator.locate(classPath(launch)));
     }
 
     @Test

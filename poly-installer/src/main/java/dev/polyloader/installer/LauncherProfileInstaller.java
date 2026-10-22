@@ -124,7 +124,7 @@ final class LauncherProfileInstaller {
         Path libraries =
                 minecraftDirectory.resolve("libraries").toAbsolutePath().normalize();
         for (InstallerPayload.Library library : payload.libraries()) {
-            if (installLibrary(libraries, library)) {
+            if (installLibrary(payload, libraries, library)) {
                 progress.accept("Installed library " + library.name());
             }
         }
@@ -205,8 +205,12 @@ final class LauncherProfileInstaller {
         return files;
     }
 
-    /** @return true when the jar was copied, false when an identical copy was already there */
-    private boolean installLibrary(Path libraries, InstallerPayload.Library library)
+    /**
+     * Copies one of {@code payload}'s jars below {@code libraries}, checked by SHA-1 and size.
+     *
+     * @return true when the jar was copied, false when an identical copy was already there
+     */
+    static boolean installLibrary(InstallerPayload payload, Path libraries, InstallerPayload.Library library)
             throws InstallerException, IOException {
         Path target = libraries.resolve(library.path()).normalize();
         if (!target.startsWith(libraries)) {
@@ -366,7 +370,7 @@ final class LauncherProfileInstaller {
         }
     }
 
-    private static void writeAtomically(Path file, byte[] content) throws IOException {
+    static void writeAtomically(Path file, byte[] content) throws IOException {
         Path partial = Files.createTempFile(file.getParent(), file.getFileName().toString(), ".partial");
         try {
             Files.write(partial, content);
@@ -376,7 +380,7 @@ final class LauncherProfileInstaller {
         }
     }
 
-    private static void move(Path source, Path target) throws IOException {
+    static void move(Path source, Path target) throws IOException {
         try {
             Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {

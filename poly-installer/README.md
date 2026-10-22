@@ -1,7 +1,7 @@
 # poly-installer
 
 ## 이 모듈이 하는 일
-플레이어용 설치 프로그램입니다. 공식 Minecraft Launcher의 폴더(`.minecraft`)에 PolyLoader를 설치하고 "PolyLoader <Minecraft 버전>" 프로필을 추가합니다(ADR-0017). 배포 파일은 둘입니다.
+플레이어용 설치 프로그램입니다. 공식 Minecraft Launcher의 폴더(`.minecraft`)에 PolyLoader를 설치하고 "PolyLoader <Minecraft 버전>" 프로필을 추가합니다(ADR-0017). 전용 서버도 폴더 하나에 설치합니다(`ServerInstaller`). 배포 파일은 둘입니다.
 
 | 파일 | 내용 |
 |---|---|
@@ -15,9 +15,9 @@
 
 ## 무엇을 하지 않는가
 - 게임을 실행하지 않습니다. 실행은 런처가 `dev.polyloader.bootstrap.PolyLauncherMain`으로 합니다.
-- 전용 서버는 설치하지 않습니다.
-- Minecraft 파일을 내려받지 않습니다. 바닐라 버전은 런처가 받습니다.
-- EULA에 동의하지 않습니다.
+- 클라이언트용으로는 Minecraft 파일을 내려받지 않습니다. 바닐라 버전은 런처가 받습니다. 서버용으로는 Mojang 서버 jar를 받습니다(아래).
+- EULA에 동의하지 않습니다. 서버의 `eula.txt`도 쓰지 않습니다.
+- 서버의 Java를 설치하지 않습니다. 서버는 Java 25 이상이 필요합니다.
 
 ## 의존성
 - `gson`: 설치 jar 안에 함께 들어갑니다.
@@ -26,12 +26,14 @@
 ## 주요 진입점
 - `InstallerMain`: 인수가 없으면 창을 열고, 있으면 명령줄로 동작합니다.
 - `LauncherProfileInstaller.install` / `uninstall`
+- `ServerInstaller.install`(창의 "서버", 명령줄 `install-server`)
 
 ## 빌드·테스트
 ```powershell
 .\gradlew.bat :poly-installer:check                     # 단위 테스트 포함
 .\gradlew.bat :poly-installer:installerDistributions    # build/distributions/PolyLoader-<버전>.jar (+ Windows에서 .exe, Rust 필요)
 .\gradlew.bat :poly-bootstrap:launcherProfileTest       # 새 런처 폴더에 설치한 뒤 런처처럼 실행 (창이 뜸)
+.\gradlew.bat :poly-installer:serverInstallTest         # 설치 jar로 서버를 설치하고 EULA 확인까지 실행 (네트워크, 헤드리스)
 ```
 `.exe`를 만들려면 Rust(`cargo`)가 있어야 합니다. `.exe`는 `build`에 포함되지 않습니다.
 
@@ -45,9 +47,17 @@
    5. `mods/`를 만듭니다.
 3. 파일은 임시 파일에 쓴 뒤 옮깁니다. 그래서 중간에 멈춰도 반쯤 쓴 JSON이 남지 않습니다.
 4. 메모리(`JavaMemory`): 창의 최대·시작 메모리, 또는 `--max-memory`·`--min-memory`를 프로필의 `javaArgs`에 `-Xms`·`-Xmx`로 씁니다. 런처는 이 값을 기본 `-Xmx2G` 대신 씁니다. 원래 있던 다른 JVM 인수는 남기고, "런처 기본값"이면 `javaArgs`를 건드리지 않습니다. 창은 PC 메모리에 맞춰 최대 메모리를 미리 고릅니다(8GB면 4G, 16GB 이상이면 6G).
-5. 끝나면(`DesktopNotification`) 알림 영역 아이콘으로 시스템 알림을 띄우고(누르면 `mods/`가 열림) 10초 뒤 종료합니다. "완료되면 닫기"를 껐거나 경고가 있으면 창을 남깁니다. 알림 영역이 없는 데스크톱에서는 전과 같이 대화상자를 띄웁니다.
+5. 서버(`ServerInstaller`):
+   1. Mojang 버전 목록에서 그 버전의 JSON과 서버 jar를 SHA-1로 확인해 받습니다.
+   2. 서버 jar는 번들러입니다. 안의 서버 jar와 라이브러리를 `versions/`·`libraries/`에 꺼내고, 번들러 목록의 SHA-256으로 확인합니다. 번들러 자신과 같은 배치입니다.
+   3. PolyLoader jar를 `libraries/`에 복사합니다.
+   4. `polyloader-server.jar`를 씁니다. 매니페스트만 든 jar이고, `Main-Class`는 `PolyServerMain`, `Class-Path`는 위 jar 전부입니다. 그래서 `java -jar polyloader-server.jar nogui`로 시작합니다. 게임 jar는 `ClassPathGameJarLocator`가 매니페스트 `Class-Path`에서 찾습니다.
+   5. 메모리를 넣은 `run.bat`·`run.sh`와 `mods/`를 만듭니다.
+6. 끝나면(`DesktopNotification`) 알림 영역 아이콘으로 시스템 알림을 띄우고(누르면 `mods/`가 열림) 10초 뒤 종료합니다. "완료되면 닫기"를 껐거나 경고가 있으면 창을 남깁니다. 알림 영역이 없는 데스크톱에서는 전과 같이 대화상자를 띄웁니다.
 
 ## 알려진 제한
 - 실행 검증(`launcherProfileTest`)은 런처의 동작을 재현한 것입니다. 실제 Minecraft Launcher로 실행한 기록은 아직 없습니다.
 - `.exe`에는 코드 서명과 아이콘이 없습니다. 그래서 Windows SmartScreen이 경고할 수 있습니다.
 - 런처가 켜진 채 설치하면, 런처가 꺼질 때 프로필 파일을 덮어쓸 수 있습니다. 설치 프로그램은 이 상황을 경고만 합니다.
+- 서버에 Forge 모드를 넣으면 아직 `POLY-COMPAT-206`으로 로드하지 않습니다. Forge의 파일 시스템 jar가 서버의 클래스 경로에 없기 때문입니다(ADR-0021 G7과 같은 일).
+- 서버 설치는 `serverInstallTest`로 EULA 확인까지만 검증했습니다. 월드를 만들고 접속하는 것까지는 확인하지 않았습니다.

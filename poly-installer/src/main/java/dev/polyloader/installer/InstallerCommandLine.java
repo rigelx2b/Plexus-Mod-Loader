@@ -7,7 +7,7 @@ import java.time.Clock;
 import java.util.List;
 
 /**
- * {@code java -jar PolyLoader-<version>.jar install|uninstall [--dir <folder>] [--minecraft <version>]
+ * {@code java -jar PolyLoader-<version>.jar install|install-server|uninstall [--dir <folder>] [--minecraft <version>]
  * [--no-profile] [--max-memory <size>] [--min-memory <size>]}. Exit codes: 0 done, 1 failed, 2 wrong arguments.
  */
 final class InstallerCommandLine {
@@ -28,15 +28,19 @@ final class InstallerCommandLine {
 
                 Usage:
                   java -jar PolyLoader-%1$s.jar                      open the installer window
-                  java -jar PolyLoader-%1$s.jar install [options]    install into the Minecraft Launcher
-                  java -jar PolyLoader-%1$s.jar uninstall [options]  remove the PolyLoader version and profile
+                  java -jar PolyLoader-%1$s.jar install [options]         install into the Minecraft Launcher
+                  java -jar PolyLoader-%1$s.jar install-server [options]  install a dedicated server: downloads
+                                                                       Mojang's server and writes run.bat, run.sh
+                                                                       and polyloader-server.jar
+                  java -jar PolyLoader-%1$s.jar uninstall [options]       remove the PolyLoader version and profile
 
                 Options:
-                  --dir <folder>          the launcher folder (default %2$s)
+                  --dir <folder>          the launcher folder (default %2$s);
+                                          for install-server the server folder (default: this folder)
                   --minecraft <version>   Minecraft version: %3$s (default %4$s)
                   --no-profile            install the version but do not add a launcher profile
                   --max-memory <size>     the game's maximum memory (-Xmx), such as 4G or 4096M;
-                                          default: the launcher's own setting
+                                          default: the launcher's own setting (for a server, Java's)
                   --min-memory <size>     the game's starting memory (-Xms), such as 1G
                   --help, --version
                 """.formatted(
@@ -56,7 +60,9 @@ final class InstallerCommandLine {
             return 0;
         }
         String command = args.get(0);
-        Path directory = MinecraftDirectories.defaultDirectory();
+        Path directory = command.equals("install-server")
+                ? Path.of("").toAbsolutePath()
+                : MinecraftDirectories.defaultDirectory();
         String minecraft = payload.newestMinecraftVersion();
         boolean profile = true;
         String maximumMemory = null;
@@ -104,6 +110,14 @@ final class InstallerCommandLine {
                     out.println("PolyLoader " + payload.polyVersion() + " for Minecraft " + minecraft
                             + " is installed. Choose the profile \"PolyLoader " + minecraft
                             + "\" in the Minecraft Launcher.");
+                }
+                case "install-server" -> {
+                    List<String> warnings = new ServerInstaller(payload, ServerInstaller.httpDownloader())
+                            .install(directory, minecraft, memory, out::println);
+                    warnings.forEach(warning -> err.println("Warning: " + warning));
+                    out.println("PolyLoader " + payload.polyVersion() + " server for Minecraft " + minecraft
+                            + " is installed in " + directory.toAbsolutePath() + ". Start it with run.bat, run.sh or"
+                            + " java -jar " + ServerInstaller.LAUNCH_JAR + " nogui.");
                 }
                 case "uninstall" -> {
                     installer.uninstall(directory, minecraft, out::println);

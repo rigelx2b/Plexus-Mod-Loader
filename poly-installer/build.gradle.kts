@@ -136,3 +136,43 @@ configurations.create("installerJarElements") {
     isCanBeResolved = false
     outgoing.artifact(installerJar)
 }
+
+// The dedicated server path end to end: the installer jar installs a server (Mojang's server jar, network needed)
+// into a fresh folder, then java -jar polyloader-server.jar nogui starts it through PolyLoader up to Minecraft's EULA
+// check, which nobody accepts here. Headless; the Minecraft version is the newest the installer lists.
+val serverJava = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+tasks.register("serverInstallTest") {
+    group = "verification"
+    description = "Installs a dedicated server with the installer jar and starts it up to the EULA check."
+    dependsOn(installerJar)
+    val jar = installerJar.flatMap { it.archiveFile }
+    val java = serverJava.map { it.executablePath.asFile.absolutePath }
+    val folder = layout.buildDirectory.dir("server install test/server")
+    val newest = supportedMinecraft.last()
+    val workDirectory = projectDir
+    doLast {
+        val server = folder.get().asFile
+        server.deleteRecursively()
+        fun run(directory: File, vararg command: String): String {
+            val process = ProcessBuilder(*command).directory(directory).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText()
+            if (process.waitFor() != 0) {
+                throw GradleException("${command.joinToString(" ")} failed:\n$output")
+            }
+            return output
+        }
+        run(workDirectory, java.get(), "-jar", jar.get().asFile.absolutePath, "install-server",
+            "--dir", server.absolutePath, "--minecraft", newest, "--max-memory", "2G")
+        val log = run(server, java.get(), "-Xmx2G", "-jar", "polyloader-server.jar", "nogui")
+        val expected = listOf(
+            "[PolyLoader] Phase BOOTSTRAP",
+            "[PolyLoader] Minecraft $newest (DEDICATED_SERVER)",
+            "You need to agree to the EULA in order to run the server",
+        )
+        val missing = expected.filter { it !in log }
+        if (missing.isNotEmpty() || !server.resolve("eula.txt").readText().contains("eula=false")) {
+            throw GradleException("serverInstallTest: missing $missing in the server log:\n$log")
+        }
+        println("serverInstallTest passed (${expected.size} log lines, eula.txt left at eula=false)")
+    }
+}
