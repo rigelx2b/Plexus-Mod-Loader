@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Website (2026-10-22)
+
+- Home page and introduction: "Before the game starts, PolyLoader checks your mods. Mods that cannot run are left out of the launch, with the reason in the log." (Korean: "게임을 시작하기 전 모드를 확인하고 / 실행이 불가한 모드는 로그와 함께 실행에서 제외합니다.") Website only, so no new build
+
 ## 0.1.0-alpha.6 — 2026-10-22
 
 ### Highlights
