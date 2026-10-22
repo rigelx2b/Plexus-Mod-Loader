@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.14 — 2026-10-23
+
+### Highlights
+
+- Forge mods and Fabric mods now run together in one game. In our test on a Minecraft 26.2 server, 91 popular Fabric mods (Fabric API among them) ran next to the Forge mods: the world was created and saved.
+- Where a Fabric mod changes a part of the game that Forge changed too, PolyLoader moves the change to Forge's version when it can, and otherwise logs which part of the mod does not run under Forge, instead of crashing.
+- When the same mod is installed for both Fabric and Forge, the Forge version runs.
+- Forge on the client is still in progress.
+
+### 주요 변경
+
+- 이제 Forge 모드와 Fabric 모드를 한 게임에서 함께 실행합니다. Minecraft 26.2 서버 시험에서 Fabric API를 포함한 인기 Fabric 모드 91개가 Forge 모드와 함께 실행되었고, 월드 생성과 저장까지 되었습니다.
+- Fabric 모드가 Forge도 바꾼 게임 부분을 바꾸면, PolyLoader가 가능한 경우 Forge 쪽 위치로 옮기고, 그렇지 않으면 그 모드의 어느 부분이 Forge에서 실행되지 않는지 로그에 남깁니다. 게임이 멈추지 않습니다.
+- 같은 모드를 Fabric용과 Forge용으로 둘 다 넣으면 Forge용이 실행됩니다.
+- 클라이언트의 Forge는 아직 진행 중입니다.
 
 ### Forge and Fabric mods together (2026-10-23, ADR-0021 G8)
 
