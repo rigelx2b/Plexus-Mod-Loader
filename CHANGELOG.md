@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.12 — 2026-10-23
+
+### Highlights
+
+- Forge mods can now use access transformers and Mixin, as they do under Forge. Forge support is still in progress: Forge mods do not run next to Fabric mods yet.
+
+### 주요 변경
+
+- 이제 Forge 모드가 Forge에서처럼 access transformer와 Mixin을 쓸 수 있습니다. Forge 지원은 아직 진행 중이고, Forge 모드와 Fabric 모드를 함께 실행하는 것은 아직 안 됩니다.
 
 ### Forge: access transformers and Mixin (2026-10-23, ADR-0021 G5)
 
