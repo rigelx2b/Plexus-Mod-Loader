@@ -44,7 +44,8 @@ class LauncherProfileInstallerTest {
                 """);
         List<String> progress = new ArrayList<>();
 
-        List<String> warnings = installer(payload()).install(minecraft, "26.2", true, progress::add);
+        List<String> warnings =
+                installer(payload()).install(minecraft, "26.2", true, JavaMemory.LAUNCHER_DEFAULT, progress::add);
 
         Path runtime =
                 minecraft.resolve("libraries/dev/polyloader/poly-runtime-impl/0.1.0/poly-runtime-impl-0.1.0.jar");
@@ -98,11 +99,11 @@ class LauncherProfileInstallerTest {
     @Test
     void installingAgainKeepsTheProfileAndSkipsUnchangedLibraries() throws Exception {
         Files.writeString(minecraft.resolve("launcher_profiles.json"), "{\"profiles\": {}}");
-        installer(payload()).install(minecraft, "26.2", true, line -> {});
+        installer(payload()).install(minecraft, "26.2", true, JavaMemory.LAUNCHER_DEFAULT, line -> {});
         JsonObject first = json(minecraft.resolve("launcher_profiles.json"));
         List<String> progress = new ArrayList<>();
 
-        installer(payload()).install(minecraft, "26.2", true, progress::add);
+        installer(payload()).install(minecraft, "26.2", true, JavaMemory.LAUNCHER_DEFAULT, progress::add);
 
         assertFalse(progress.stream().anyMatch(line -> line.startsWith("Installed library")), progress.toString());
         assertEquals(
@@ -117,7 +118,7 @@ class LauncherProfileInstallerTest {
         Files.writeString(minecraft.resolve("launcher_profiles.json"), "{\"profiles\": {}}");
         Files.writeString(minecraft.resolve("launcher_profiles_microsoft_store.json"), "{\"profiles\": {}}");
 
-        installer(payload()).install(minecraft, "26.2", true, line -> {});
+        installer(payload()).install(minecraft, "26.2", true, JavaMemory.LAUNCHER_DEFAULT, line -> {});
 
         assertTrue(json(minecraft.resolve("launcher_profiles_microsoft_store.json"))
                 .getAsJsonObject("profiles")
@@ -131,7 +132,7 @@ class LauncherProfileInstallerTest {
         Files.createDirectories(runtime.getParent());
         Files.writeString(runtime, "half a download");
 
-        installer(payload()).install(minecraft, "26.2", false, line -> {});
+        installer(payload()).install(minecraft, "26.2", false, JavaMemory.LAUNCHER_DEFAULT, line -> {});
 
         assertEquals(sha1(RUNTIME_JAR), LauncherProfileInstaller.sha1(runtime));
     }
@@ -150,7 +151,8 @@ class LauncherProfileInstallerTest {
                 path -> new ByteArrayInputStream(RUNTIME_JAR));
 
         InstallerException problem = assertThrows(
-                InstallerException.class, () -> installer(damaged).install(minecraft, "26.2", false, line -> {}));
+                InstallerException.class,
+                () -> installer(damaged).install(minecraft, "26.2", false, JavaMemory.LAUNCHER_DEFAULT, line -> {}));
 
         assertTrue(problem.getMessage().contains("is damaged"), problem.getMessage());
         assertFalse(Files.exists(
@@ -161,22 +163,26 @@ class LauncherProfileInstallerTest {
     void refusesAnUnsupportedVersionAMissingFolderAndBrokenProfiles() throws IOException {
         LauncherProfileInstaller installer = installer(payload());
 
-        InstallerException version =
-                assertThrows(InstallerException.class, () -> installer.install(minecraft, "1.21.11", true, line -> {}));
+        InstallerException version = assertThrows(
+                InstallerException.class,
+                () -> installer.install(minecraft, "1.21.11", true, JavaMemory.LAUNCHER_DEFAULT, line -> {}));
         assertTrue(version.getMessage().contains("does not support Minecraft 1.21.11"), version.getMessage());
 
         InstallerException folder = assertThrows(
                 InstallerException.class,
-                () -> installer.install(minecraft.resolve("missing"), "26.2", true, line -> {}));
+                () -> installer.install(
+                        minecraft.resolve("missing"), "26.2", true, JavaMemory.LAUNCHER_DEFAULT, line -> {}));
         assertTrue(folder.getMessage().contains("does not exist"), folder.getMessage());
 
-        InstallerException noProfiles =
-                assertThrows(InstallerException.class, () -> installer.install(minecraft, "26.2", true, line -> {}));
+        InstallerException noProfiles = assertThrows(
+                InstallerException.class,
+                () -> installer.install(minecraft, "26.2", true, JavaMemory.LAUNCHER_DEFAULT, line -> {}));
         assertTrue(noProfiles.getMessage().contains("Start the Minecraft Launcher once"), noProfiles.getMessage());
 
         Files.writeString(minecraft.resolve("launcher_profiles.json"), "{\"profiles\": {");
-        InstallerException broken =
-                assertThrows(InstallerException.class, () -> installer.install(minecraft, "26.2", true, line -> {}));
+        InstallerException broken = assertThrows(
+                InstallerException.class,
+                () -> installer.install(minecraft, "26.2", true, JavaMemory.LAUNCHER_DEFAULT, line -> {}));
         assertTrue(broken.getMessage().contains("is not valid JSON"), broken.getMessage());
         assertEquals("{\"profiles\": {", Files.readString(minecraft.resolve("launcher_profiles.json")));
     }
@@ -184,7 +190,7 @@ class LauncherProfileInstallerTest {
     @Test
     void uninstallRemovesVersionProfileAndPolyLoaderLibrariesOnly() throws Exception {
         Files.writeString(minecraft.resolve("launcher_profiles.json"), "{\"profiles\": {\"vanilla\": {}}}");
-        installer(payload()).install(minecraft, "26.2", true, line -> {});
+        installer(payload()).install(minecraft, "26.2", true, JavaMemory.LAUNCHER_DEFAULT, line -> {});
         Files.writeString(minecraft.resolve("mods/my-mod.jar"), "mine");
 
         installer(payload()).uninstall(minecraft, "26.2", line -> {});
@@ -213,6 +219,56 @@ class LauncherProfileInstallerTest {
         assertEquals(2, commandLine.run(List.of("install", "--dir")));
         assertEquals(1, commandLine.run(List.of("install", "--dir", minecraft.toString(), "--minecraft", "9.9")));
         assertEquals(0, commandLine.run(List.of("--version")));
+    }
+
+    @Test
+    void writesTheMemoryIntoTheProfileAndKeepsOtherJavaArguments() throws Exception {
+        Files.writeString(minecraft.resolve("launcher_profiles.json"), """
+                {"profiles": {"polyloader-26.2": {"name": "PolyLoader 26.2", "javaArgs": "-Xmx2G -XX:+UseZGC"}}}
+                """);
+
+        installer(payload()).install(minecraft, "26.2", true, JavaMemory.parse("4G", "1G"), line -> {});
+        JsonObject poly = json(minecraft.resolve("launcher_profiles.json"))
+                .getAsJsonObject("profiles")
+                .getAsJsonObject("polyloader-26.2");
+        assertEquals("-XX:+UseZGC -Xms1G -Xmx4G", poly.get("javaArgs").getAsString());
+
+        // The launcher default leaves the player's arguments alone.
+        installer(payload()).install(minecraft, "26.2", true, JavaMemory.LAUNCHER_DEFAULT, line -> {});
+        poly = json(minecraft.resolve("launcher_profiles.json"))
+                .getAsJsonObject("profiles")
+                .getAsJsonObject("polyloader-26.2");
+        assertEquals("-XX:+UseZGC -Xms1G -Xmx4G", poly.get("javaArgs").getAsString());
+
+        List<String> warnings =
+                installer(payload()).install(minecraft, "26.2", false, JavaMemory.parse("4G", ""), line -> {});
+        assertTrue(
+                warnings.stream().anyMatch(warning -> warning.contains("memory setting was not written")),
+                warnings.toString());
+    }
+
+    @Test
+    void commandLineTakesMemoryOptions() throws IOException {
+        Files.writeString(minecraft.resolve("launcher_profiles.json"), "{\"profiles\": {}}");
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        InstallerCommandLine commandLine = new InstallerCommandLine(
+                payload(),
+                new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8));
+
+        assertEquals(
+                0,
+                commandLine.run(
+                        List.of("install", "--dir", minecraft.toString(), "--max-memory", "3G", "--min-memory", "1G")));
+        assertEquals(
+                "-Xms1G -Xmx3G",
+                json(minecraft.resolve("launcher_profiles.json"))
+                        .getAsJsonObject("profiles")
+                        .getAsJsonObject("polyloader-26.2")
+                        .get("javaArgs")
+                        .getAsString());
+        assertEquals(2, commandLine.run(List.of("install", "--dir", minecraft.toString(), "--xmx", "lots")));
+        assertTrue(err.toString(StandardCharsets.UTF_8).contains("not a size"), err.toString(StandardCharsets.UTF_8));
     }
 
     @Test

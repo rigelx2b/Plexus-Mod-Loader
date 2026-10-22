@@ -77,13 +77,18 @@ final class LauncherProfileInstaller {
      *
      * @param minecraftDirectory the launcher folder, normally {@link MinecraftDirectories#defaultDirectory()}
      * @param createProfile whether to add the launcher profile
+     * @param memory the game's {@code -Xms}/{@code -Xmx}, written to the profile's {@code javaArgs}
      * @param progress receives one line per step, for the window or the console
      * @return warnings the user should see; empty when all went as expected
      * @throws InstallerException when the folder or version cannot be used
      * @throws IOException when a file cannot be written
      */
     List<String> install(
-            Path minecraftDirectory, String minecraftVersion, boolean createProfile, Consumer<String> progress)
+            Path minecraftDirectory,
+            String minecraftVersion,
+            boolean createProfile,
+            JavaMemory memory,
+            Consumer<String> progress)
             throws InstallerException, IOException {
         checkVersion(minecraftVersion);
         if (!Files.isDirectory(minecraftDirectory)) {
@@ -107,6 +112,14 @@ final class LauncherProfileInstaller {
             warnings.add("Minecraft " + minecraftVersion + " has not been played from this launcher yet. If the"
                     + " PolyLoader profile does not start, play vanilla " + minecraftVersion + " once and try again.");
         }
+        if (!memory.isLauncherDefault() && !createProfile) {
+            warnings.add("The memory setting was not written: it belongs to the launcher profile, which was not"
+                    + " created. Set it in the launcher's profile settings (JVM arguments) instead.");
+        }
+        String memoryWarning = memory.warning(JavaMemory.physicalMegabytes());
+        if (memoryWarning != null && createProfile) {
+            warnings.add(memoryWarning);
+        }
 
         Path libraries =
                 minecraftDirectory.resolve("libraries").toAbsolutePath().normalize();
@@ -127,8 +140,11 @@ final class LauncherProfileInstaller {
         progress.accept("Wrote version " + versionId);
 
         if (createProfile) {
+            if (!memory.isLauncherDefault()) {
+                progress.accept("Game memory: " + String.join(" ", memory.arguments()));
+            }
             for (Path file : profileFiles) {
-                addProfile(file, minecraftVersion, versionId);
+                addProfile(file, minecraftVersion, versionId, memory);
                 progress.accept("Added the profile \"PolyLoader " + minecraftVersion + "\" to " + file.getFileName());
             }
         }
@@ -258,7 +274,7 @@ final class LauncherProfileInstaller {
         return version;
     }
 
-    private void addProfile(Path file, String minecraftVersion, String versionId)
+    private void addProfile(Path file, String minecraftVersion, String versionId, JavaMemory memory)
             throws InstallerException, IOException {
         JsonObject root = readProfiles(file);
         JsonObject profiles = root.has("profiles") && root.get("profiles").isJsonObject()
@@ -278,6 +294,13 @@ final class LauncherProfileInstaller {
         profile.addProperty("lastVersionId", versionId);
         profile.addProperty("name", "PolyLoader " + minecraftVersion);
         profile.addProperty("type", "custom");
+        if (!memory.isLauncherDefault()) {
+            // The launcher passes javaArgs instead of its default "-Xmx2G ..." arguments.
+            String existing = profile.has("javaArgs") && profile.get("javaArgs").isJsonPrimitive()
+                    ? profile.get("javaArgs").getAsString()
+                    : null;
+            profile.addProperty("javaArgs", memory.mergeInto(existing));
+        }
         profiles.add(key, profile);
         Files.copy(
                 file,

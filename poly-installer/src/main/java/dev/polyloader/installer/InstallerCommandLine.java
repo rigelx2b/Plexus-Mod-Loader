@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * {@code java -jar PolyLoader-<version>.jar install|uninstall [--dir <folder>] [--minecraft <version>]
- * [--no-profile]}. Exit codes: 0 done, 1 failed, 2 wrong arguments.
+ * [--no-profile] [--max-memory <size>] [--min-memory <size>]}. Exit codes: 0 done, 1 failed, 2 wrong arguments.
  */
 final class InstallerCommandLine {
 
@@ -35,6 +35,9 @@ final class InstallerCommandLine {
                   --dir <folder>          the launcher folder (default %2$s)
                   --minecraft <version>   Minecraft version: %3$s (default %4$s)
                   --no-profile            install the version but do not add a launcher profile
+                  --max-memory <size>     the game's maximum memory (-Xmx), such as 4G or 4096M;
+                                          default: the launcher's own setting
+                  --min-memory <size>     the game's starting memory (-Xms), such as 1G
                   --help, --version
                 """.formatted(
                         payload.polyVersion(),
@@ -56,19 +59,22 @@ final class InstallerCommandLine {
         Path directory = MinecraftDirectories.defaultDirectory();
         String minecraft = payload.newestMinecraftVersion();
         boolean profile = true;
+        String maximumMemory = null;
+        String minimumMemory = null;
         for (int i = 1; i < args.size(); i++) {
             String option = args.get(i);
             switch (option) {
-                case "--dir", "--minecraft" -> {
+                case "--dir", "--minecraft", "--max-memory", "--min-memory", "--xmx", "--xms" -> {
                     if (i + 1 >= args.size()) {
                         err.println(option + " needs a value");
                         return 2;
                     }
                     String value = args.get(++i);
-                    if (option.equals("--dir")) {
-                        directory = Path.of(value);
-                    } else {
-                        minecraft = value;
+                    switch (option) {
+                        case "--dir" -> directory = Path.of(value);
+                        case "--minecraft" -> minecraft = value;
+                        case "--max-memory", "--xmx" -> maximumMemory = value;
+                        default -> minimumMemory = value;
                     }
                 }
                 case "--no-profile" -> profile = false;
@@ -79,6 +85,13 @@ final class InstallerCommandLine {
                 }
             }
         }
+        JavaMemory memory;
+        try {
+            memory = JavaMemory.parse(maximumMemory, minimumMemory);
+        } catch (IllegalArgumentException e) {
+            err.println(e.getMessage());
+            return 2;
+        }
         LauncherProfileInstaller installer = new LauncherProfileInstaller(payload, Clock.systemUTC());
         try {
             switch (command) {
@@ -86,7 +99,7 @@ final class InstallerCommandLine {
                     MinecraftDirectories.runningLauncher()
                             .ifPresent(launcher -> err.println("Warning: the Minecraft Launcher is running (" + launcher
                                     + "). Close it before installing, or it may drop the new profile when it exits."));
-                    List<String> warnings = installer.install(directory, minecraft, profile, out::println);
+                    List<String> warnings = installer.install(directory, minecraft, profile, memory, out::println);
                     warnings.forEach(warning -> err.println("Warning: " + warning));
                     out.println("PolyLoader " + payload.polyVersion() + " for Minecraft " + minecraft
                             + " is installed. Choose the profile \"PolyLoader " + minecraft

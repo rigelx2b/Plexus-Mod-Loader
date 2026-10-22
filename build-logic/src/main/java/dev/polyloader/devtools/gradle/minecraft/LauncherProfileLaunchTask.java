@@ -50,9 +50,10 @@ import org.gradle.jvm.toolchain.JavaLauncher;
  * <p>The launcher's work is reproduced from the files the installer wrote: the profile in
  * {@code launcher_profiles.json} names a version; that version is merged with the vanilla version it inherits
  * (libraries of both, then the vanilla game jar on the class path; JVM and game arguments of the vanilla
- * version followed by the profile's; the profile's main class); library rules and launcher variables are
- * resolved; the vanilla log configuration is passed; the process starts in the game folder. PolyLoader's
- * libraries must be where the version says, with the SHA-1 it says, and no library may appear twice.
+ * version followed by the profile's, then the profile's {@code javaArgs}; the profile's main class); library
+ * rules and launcher variables are resolved; the vanilla log configuration is passed; the process starts in the
+ * game folder. PolyLoader's libraries must be where the version says, with the SHA-1 it says, and no library may
+ * appear twice.
  *
  * <p>The vanilla files come from PolyLoader's verified download cache (the {@code prepareMinecraftClient}
  * launch spec) instead of a real launcher installation; nothing is written to the user's {@code .minecraft}.
@@ -61,6 +62,8 @@ import org.gradle.jvm.toolchain.JavaLauncher;
 public abstract class LauncherProfileLaunchTask extends DefaultTask {
 
     private static final String PLAYER = "PolyDev";
+    private static final String MAXIMUM_MEMORY = "3G";
+    private static final String MINIMUM_MEMORY = "1G";
 
     @InputFile
     @PathSensitive(PathSensitivity.NONE)
@@ -128,6 +131,11 @@ public abstract class LauncherProfileLaunchTask extends DefaultTask {
         if (profile == null) {
             throw new GradleException("The installer added no profile polyloader-" + gameVersion);
         }
+        String javaArgs = profile.has("javaArgs") ? profile.get("javaArgs").getAsString() : "";
+        if (!javaArgs.equals("-Xms" + MINIMUM_MEMORY + " -Xmx" + MAXIMUM_MEMORY)) {
+            throw new GradleException("The installer wrote the profile's javaArgs as '" + javaArgs + "', not the memory"
+                    + " it was given (-Xms" + MINIMUM_MEMORY + " -Xmx" + MAXIMUM_MEMORY + ")");
+        }
         String versionId = profile.get("lastVersionId").getAsString();
         JsonObject child = readJson(minecraft.resolve("versions").resolve(versionId).resolve(versionId + ".json"));
         String parentId = child.get("inheritsFrom").getAsString();
@@ -164,6 +172,8 @@ public abstract class LauncherProfileLaunchTask extends DefaultTask {
         command.add(getJavaLauncher().get().getExecutablePath().getAsFile().getAbsolutePath());
         command.addAll(LibraryRules.resolveArguments(arguments(parent, "jvm"), variables));
         command.addAll(LibraryRules.resolveArguments(arguments(child, "jvm"), variables));
+        // The profile's "JVM arguments", which replace the launcher's default -Xmx2G.
+        command.addAll(List.of(javaArgs.split(" ")));
         command.add(logConfigArgument(parent, cache));
         command.add(child.has("mainClass") ? child.get("mainClass").getAsString() : parent.get("mainClass").getAsString());
         command.addAll(LibraryRules.resolveArguments(arguments(parent, "game"), variables));
@@ -192,7 +202,11 @@ public abstract class LauncherProfileLaunchTask extends DefaultTask {
                 "--dir",
                 minecraft.toString(),
                 "--minecraft",
-                gameVersion);
+                gameVersion,
+                "--max-memory",
+                MAXIMUM_MEMORY,
+                "--min-memory",
+                MINIMUM_MEMORY);
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         getLogger().lifecycle(output.strip());
