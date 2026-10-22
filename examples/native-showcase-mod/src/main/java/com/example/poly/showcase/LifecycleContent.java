@@ -6,6 +6,7 @@ import dev.polyloader.api.devtools.gametest.GameTestRegistrar;
 import dev.polyloader.api.entity.PlayerView;
 import dev.polyloader.api.event.EventRegistry;
 import dev.polyloader.api.event.entity.EntityEvents;
+import dev.polyloader.api.event.lifecycle.LifecycleEvents;
 import dev.polyloader.api.event.player.PlayerEvents;
 import dev.polyloader.api.event.server.ServerEvents;
 import dev.polyloader.api.event.world.WorldEvents;
@@ -18,7 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Server, world, respawn, and entity lifecycle events. Logs the server and overworld lifecycle,
+ * Mod, server, world, respawn, and entity lifecycle events. Logs when every mod is initialised and the server and
+ * overworld lifecycle,
  * counts each player's respawns in entity data (copied by {@code PlayerEvents.COPY}), and records
  * entities joining a world for the tests.
  */
@@ -45,6 +47,11 @@ final class LifecycleContent {
 
     static void declare(ContentRegistrar content, EventRegistry events) {
         respawns = content.entityData("respawns", false);
+
+        // After every mod of every loader ran its initialisers (Fabric mods run theirs inside Minecraft's start).
+        events.register(
+                LifecycleEvents.MODS_INITIALIZED,
+                () -> NativeShowcaseMod.LOGGER.info("[{}] Every mod is initialised", NativeShowcaseMod.MOD_ID));
 
         events.register(
                 ServerEvents.STARTING,

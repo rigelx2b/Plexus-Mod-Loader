@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Native API: after every mod is initialised (2026-10-22, ADR-0022)
+
+- New event `LifecycleEvents.MODS_INITIALIZED` (`ModsInitializedListener`, PREVIEW): once, on the main thread, after Minecraft's bootstrap when every mod has run its initialisers, including Fabric mods, which initialise where Fabric Loader runs them. It comes at the same point when no Fabric mod is installed. A Poly Mod that uses a Fabric mod waits for it here; its entrypoints still run before the game starts
+- `dependencyCrossLoader`: `native_addon` sees the Fabric library "not ready" in its entrypoint and ready in this event. The `native-showcase-mod` example uses it
+
 ## 0.1.0-alpha.9 — 2026-10-22
 
 ### Highlights

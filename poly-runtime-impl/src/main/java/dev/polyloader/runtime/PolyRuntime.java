@@ -2,6 +2,8 @@ package dev.polyloader.runtime;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.polyloader.api.event.lifecycle.LifecycleEvents;
+import dev.polyloader.api.event.lifecycle.ModsInitializedListener;
 import dev.polyloader.compat.bridge.BridgeAssessment;
 import dev.polyloader.compat.bridge.BridgeLaunchContext;
 import dev.polyloader.compat.bridge.BridgedEntrypoint;
@@ -494,26 +496,30 @@ public final class PolyRuntime {
             }
         }
         // Foreign mods are initialised where their own loader does it, inside the game's start (Fabric: after
-        // Minecraft's bootstrap; ADR-0020), when the version adapter has that point; otherwise now.
+        // Minecraft's bootstrap; ADR-0020), when the version adapter has that point; otherwise now. MODS_INITIALIZED
+        // follows at the same point whether or not there are foreign mods (ADR-0022).
         List<ForeignModResolver.ForeignMod> foreignInOrder = order.stream()
                 .filter(mod -> mod.foreignMod() != null)
                 .map(CrossLoaderLoadOrder.LoadedMod::foreignMod)
                 .toList();
-        if (!foreignInOrder.isEmpty()) {
-            String sidePhase = configuration.side() == dev.polyloader.api.runtime.GameSide.CLIENT ? "client" : "server";
-            Runnable foreignInitialization = () -> {
+        String sidePhase = configuration.side() == dev.polyloader.api.runtime.GameSide.CLIENT ? "client" : "server";
+        Runnable modInitialization = () -> {
+            if (!foreignInOrder.isEmpty()) {
                 LOGGER.info("[PolyLoader] Initialising {} foreign mod(s)", foreignInOrder.size());
                 foreignInOrder.forEach(mod -> invokeBridgedEntrypoints(mod, "common", gameClassLoader));
                 foreignInOrder.forEach(mod -> invokeBridgedEntrypoints(mod, sidePhase, gameClassLoader));
-            };
-            if (adapter.bindModInitialization(configuration.target(), foreignInitialization)) {
+            }
+            events.publish(LifecycleEvents.MODS_INITIALIZED, ModsInitializedListener::onModsInitialized);
+        };
+        if (adapter.bindModInitialization(configuration.target(), modInitialization)) {
+            if (!foreignInOrder.isEmpty()) {
                 LOGGER.info(
                         "[PolyLoader] {} foreign mod(s) are initialised when Minecraft reaches its mod initialization"
                                 + " point, as under their loader",
                         foreignInOrder.size());
-            } else {
-                foreignInitialization.run();
             }
+        } else {
+            modInitialization.run();
         }
         LOGGER.info("[PolyLoader] Native declarations: {}", registrations.summary());
         if (adapter.gameLayerClass().isPresent()) {

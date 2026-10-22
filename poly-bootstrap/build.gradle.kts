@@ -308,6 +308,8 @@ val matrix = listOf(
             // Poly Mods initialise before the game starts, Fabric mods where Fabric Loader does (ADR-0020): the Poly
             // Mod sees the Fabric library's classes, not yet its initialisation.
             "[native_addon] fabric_lib says not ready",
+            // LifecycleEvents.MODS_INITIALIZED comes after the Fabric mods' initialisers (ADR-0022).
+            "[native_addon] after every mod initialised, fabric_lib says hello-from-fabric-lib",
             nativeHello,
         )
     },
@@ -459,6 +461,7 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
             "[PolyLoader] Added 1 feature(s) to",
             "[PolyLoader] Added 1 natural spawn(s) to",
             "[native_showcase] Loaded 2 showcase message(s)",
+            "[native_showcase] Every mod is initialised",
             "All 62 required tests passed",
             "[native_showcase] Server starting (dedicated=false)",
             "[native_showcase] Overworld loaded",
