@@ -6,7 +6,12 @@ import dev.polyloader.internal.transform.engine.ClassTransformExecutor;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.lang.module.Configuration;
+import java.lang.module.ModuleReader;
+import java.lang.module.ModuleReference;
+import java.lang.module.ResolvedModule;
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
@@ -14,8 +19,12 @@ import java.security.CodeSigner;
 import java.security.CodeSource;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.jar.JarFile;
 
@@ -33,6 +42,10 @@ import java.util.jar.JarFile;
  *
  * <p>Bridge transformers ({@link BridgeClassTransformer}, such as Fabric's Mixin, ADR-0020) run after PolyLoader's
  * transformer on every class this loader defines, in installation order, and may create classes no jar holds.
+ *
+ * <p>Modules: a loader that needs JPMS modules (Forge, ADR-0021) has this loader define them with {@link
+ * #defineModuleLayer}. Classes of those modules' packages are read from the module's content and go through the
+ * same transformation; they land in their named module. Everything else stays in this loader's unnamed module.
  */
 public final class GameClassLoader extends URLClassLoader implements GameClassBytes {
 
@@ -60,9 +73,16 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     private final List<String> sharedLibraryPrefixes;
     private final List<BridgeClassTransformer> bridgeTransformers = new CopyOnWriteArrayList<>();
     private final java.util.function.Consumer<String> skippedRedirects;
+    /** Modules this loader defines ({@link #defineModuleLayer}), by module name and by package. */
+    private final Map<String, OwnedModule> modulesByName = new ConcurrentHashMap<>();
+
+    private final Map<String, OwnedModule> modulesByPackage = new ConcurrentHashMap<>();
 
     /** A jar this loader reads class files from directly, so it can also close it (Windows file locks). */
     private record OwnedJar(JarFile file, ProtectionDomain protectionDomain) {}
+
+    /** A module this loader defines; its classes and resources are read through {@code reader}. */
+    private record OwnedModule(String name, ModuleReader reader, ProtectionDomain protectionDomain) {}
 
     /**
      * @param jars game jar first, then mod jars; the first jar containing a class wins
@@ -112,12 +132,64 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         bridgeTransformers.add(bridgeTransformer);
     }
 
+    /**
+     * Defines a module layer whose modules all belong to this loader (ADR-0021). Their classes are transformed like
+     * any other class this loader defines and land in their named module, so {@code Class.forName(module, name)},
+     * {@code ServiceLoader.load(layer, …)} and module resources work as on a JPMS layer of the JDK's own loaders.
+     *
+     * <p>Call it before any class of these modules' packages is loaded.
+     *
+     * @param configuration the resolved modules; their packages must not be packages this loader already defined
+     *     classes in
+     * @param parents the parent layers, normally the boot layer
+     * @throws java.lang.LayerInstantiationException when the JDK refuses the layer (a package of a module already has
+     *     classes in this loader, or a module name is taken)
+     * @throws UncheckedIOException when a module's content cannot be opened
+     */
+    public ModuleLayer defineModuleLayer(Configuration configuration, List<ModuleLayer> parents) {
+        List<OwnedModule> opened = new ArrayList<>();
+        try {
+            for (ResolvedModule module : configuration.modules()) {
+                ModuleReference reference = module.reference();
+                URL location = reference.location().map(GameClassLoader::toUrl).orElse(null);
+                opened.add(new OwnedModule(
+                        module.name(),
+                        reference.open(),
+                        new ProtectionDomain(new CodeSource(location, (CodeSigner[]) null), null, this, null)));
+            }
+        } catch (IOException e) {
+            opened.forEach(GameClassLoader::closeQuietly);
+            throw new UncheckedIOException("Failed to open a module of the game layer", e);
+        }
+        ModuleLayer layer;
+        try {
+            layer = ModuleLayer.defineModules(configuration, parents, name -> this)
+                    .layer();
+        } catch (RuntimeException e) {
+            opened.forEach(GameClassLoader::closeQuietly);
+            throw e;
+        }
+        for (OwnedModule module : opened) {
+            modulesByName.put(module.name(), module);
+            for (String packageName : layer.findModule(module.name())
+                    .orElseThrow()
+                    .getDescriptor()
+                    .packages()) {
+                modulesByPackage.put(packageName, module);
+            }
+        }
+        return layer;
+    }
+
     @Override
     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
         synchronized (getClassLoadingLock(name)) {
             Class<?> loaded = findLoadedClass(name);
             if (loaded == null) {
-                if (!isParentOnly(name) && owningJar(classFilePath(name)) != null) {
+                OwnedModule module = owningModule(name);
+                if (module != null) {
+                    loaded = defineModuleClass(name, module);
+                } else if (!isParentOnly(name) && owningJar(classFilePath(name)) != null) {
                     loaded = findClass(name);
                 } else {
                     loaded = generated(name);
@@ -135,23 +207,16 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
 
     @Override
     protected Class<?> findClass(String name) throws ClassNotFoundException {
+        OwnedModule module = owningModule(name);
+        if (module != null) {
+            return defineModuleClass(name, module);
+        }
         String path = classFilePath(name);
         OwnedJar jar = isParentOnly(name) ? null : owningJar(path);
         if (jar == null) {
             throw new ClassNotFoundException(name);
         }
-        String internalName = name.replace('.', '/');
-        byte[] bytes;
-        if (bridgeTransformers.isEmpty()) {
-            bytes = transformer.transform(internalName, read(jar, path));
-        } else {
-            // PolyLoader's call redirects come after the bridge's stage, so that its injections at those calls find
-            // them (ADR-0020).
-            bytes = transformer.transformLate(
-                    internalName,
-                    bridgeTransform(name, transformer.transformEarly(internalName, read(jar, path))),
-                    skippedRedirects);
-        }
+        byte[] bytes = transformed(name, read(jar, path));
         // A bridge transformer may have loaded this very class while reading it (Mixin initialisation).
         Class<?> already = findLoadedClass(name);
         if (already != null) {
@@ -159,6 +224,117 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         }
         definePackageIfAbsent(name);
         return defineClass(name, bytes, 0, bytes.length, jar.protectionDomain());
+    }
+
+    /** {@code Class.forName(module, name)} for a module of this loader's layer; other modules are not found here. */
+    @Override
+    protected Class<?> findClass(String moduleName, String name) {
+        if (moduleName == null) {
+            return super.findClass(null, name);
+        }
+        if (!modulesByName.containsKey(moduleName)) {
+            return null;
+        }
+        try {
+            Class<?> loaded = loadClass(name, false);
+            return moduleName.equals(loaded.getModule().getName()) ? loaded : null;
+        } catch (ClassNotFoundException e) {
+            return null;
+        }
+    }
+
+    @Override
+    protected URL findResource(String moduleName, String name) throws IOException {
+        OwnedModule module = moduleName == null ? null : modulesByName.get(moduleName);
+        if (module == null) {
+            return super.findResource(moduleName, name);
+        }
+        Optional<URI> found = module.reader().find(name);
+        return found.isPresent() ? toUrl(found.get()) : null;
+    }
+
+    @Override
+    public URL findResource(String name) {
+        URL found = super.findResource(name);
+        if (found != null || modulesByName.isEmpty()) {
+            return found;
+        }
+        for (OwnedModule module : modulesByName.values()) {
+            try {
+                Optional<URI> uri = module.reader().find(name);
+                if (uri.isPresent()) {
+                    return toUrl(uri.get());
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to read " + name + " from module " + module.name(), e);
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public Enumeration<URL> findResources(String name) throws IOException {
+        if (modulesByName.isEmpty()) {
+            return super.findResources(name);
+        }
+        List<URL> found = Collections.list(super.findResources(name));
+        for (OwnedModule module : modulesByName.values()) {
+            Optional<URI> uri = module.reader().find(name);
+            if (uri.isPresent()) {
+                found.add(toUrl(uri.get()));
+            }
+        }
+        return Collections.enumeration(found);
+    }
+
+    /** The class file after PolyLoader's transformer and the bridges' stages. */
+    private byte[] transformed(String name, byte[] original) {
+        String internalName = name.replace('.', '/');
+        if (bridgeTransformers.isEmpty()) {
+            return transformer.transform(internalName, original);
+        }
+        // PolyLoader's call redirects come after the bridge's stage, so that its injections at those calls find
+        // them (ADR-0020).
+        return transformer.transformLate(
+                internalName,
+                bridgeTransform(name, transformer.transformEarly(internalName, original)),
+                skippedRedirects);
+    }
+
+    /** Defines a class of one of this loader's modules; the JDK puts it into that named module. */
+    private Class<?> defineModuleClass(String name, OwnedModule module) throws ClassNotFoundException {
+        Class<?> already = findLoadedClass(name);
+        if (already != null) {
+            return already;
+        }
+        byte[] bytes = transformed(name, readModule(module, classFilePath(name)));
+        already = findLoadedClass(name);
+        if (already != null) {
+            return already;
+        }
+        return defineClass(name, bytes, 0, bytes.length, module.protectionDomain());
+    }
+
+    private OwnedModule owningModule(String className) {
+        if (modulesByPackage.isEmpty()) {
+            return null;
+        }
+        int lastDot = className.lastIndexOf('.');
+        return lastDot < 0 ? null : modulesByPackage.get(className.substring(0, lastDot));
+    }
+
+    private static byte[] readModule(OwnedModule module, String path) throws ClassNotFoundException {
+        try {
+            Optional<InputStream> input = module.reader().open(path);
+            if (input.isEmpty()) {
+                throw new ClassNotFoundException(path + " is not in module " + module.name());
+            }
+            try (InputStream stream = input.get()) {
+                return stream.readAllBytes();
+            }
+        } catch (IOException e) {
+            throw new ClassNotFoundException("Failed to read " + path + " from module " + module.name(), e);
+        }
     }
 
     /** A class a bridge transformer creates for a name no jar holds, defined here; {@code null} if none does. */
@@ -198,6 +374,14 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     public Optional<byte[]> classBytes(String className) {
         String name = className.replace('/', '.');
         String path = classFilePath(name);
+        OwnedModule module = owningModule(name);
+        if (module != null) {
+            try {
+                return Optional.of(transformer.inspect(name.replace('.', '/'), readModule(module, path)));
+            } catch (ClassNotFoundException e) {
+                return Optional.empty();
+            }
+        }
         OwnedJar jar = isParentOnly(name) ? null : owningJar(path);
         if (jar != null) {
             try {
@@ -221,6 +405,7 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     @Override
     public void close() throws IOException {
         jars.forEach(GameClassLoader::closeQuietly);
+        modulesByName.values().forEach(GameClassLoader::closeQuietly);
         super.close();
     }
 
@@ -262,6 +447,22 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
             jar.file().close();
         } catch (IOException ignored) {
             // Closing is best effort; the loader is being discarded either way.
+        }
+    }
+
+    private static void closeQuietly(OwnedModule module) {
+        try {
+            module.reader().close();
+        } catch (IOException ignored) {
+            // Closing is best effort; the loader is being discarded either way.
+        }
+    }
+
+    private static URL toUrl(URI uri) {
+        try {
+            return uri.toURL();
+        } catch (MalformedURLException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
