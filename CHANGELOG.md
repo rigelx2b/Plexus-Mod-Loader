@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.10 — 2026-10-22
+
+### Highlights
+
+- The installer window is tidier: names and fields line up, and the window keeps its size when you switch between client and server or open "Advanced".
+- Poly Mods can now wait until Fabric mods are initialised (`LifecycleEvents.MODS_INITIALIZED`).
+
+### 주요 변경
+
+- 설치 프로그램 창을 정리했습니다. 이름과 입력 칸이 줄 맞춰 있고, 클라이언트·서버를 바꾸거나 "고급 설정"을 열어도 창 크기가 그대로입니다.
+- Poly 모드가 Fabric 모드의 초기화가 끝날 때를 기다릴 수 있습니다(`LifecycleEvents.MODS_INITIALIZED`).
 
 ### Installer window (2026-10-22)
 
