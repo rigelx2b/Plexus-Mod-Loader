@@ -9,6 +9,8 @@ dependencies {
     implementation(libs.tomlj)
     implementation(libs.xz)
     implementation(libs.gson)
+    // At run time ForgeModRequirements uses the copy in Forge's own libraries.
+    testImplementation(libs.maven.artifact)
 }
 
 // PolyLoader's implementation of ModLauncher's launch for FML (ADR-0021). These classes run inside the BOOT layer's

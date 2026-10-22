@@ -54,6 +54,8 @@ public final class PolyModLauncher implements ForgeLaunch, IModuleLayerManager {
 
     /** The ModLauncher version whose API this implements; FML logs it and reads it as the launcher version. */
     private static final String MODLAUNCHER_VERSION = "10.2.6";
+    /** {@link GameTestLaunchHandler}'s name. */
+    private static final String GAME_TEST_TARGET = "polyloader_server_gametest";
 
     private final Request request;
     private final Map<Layer, ModuleLayer> layers = new EnumMap<>(Layer.class);
@@ -88,6 +90,13 @@ public final class PolyModLauncher implements ForgeLaunch, IModuleLayerManager {
     }
 
     private void run() throws Exception {
+        if (request.launchTarget().equals(GAME_TEST_TARGET)) {
+            // The game test launch is not production, so that Forge runs game tests (ForgeGameTestHooks reads
+            // FMLLoader.isProduction()). Forge's own "production" property makes everything else production, as on a
+            // player's server (FMLEnvironment.production): RuntimeDistCleaner then checks Minecraft's classes only, not
+            // the mods'.
+            System.getProperties().putIfAbsent("production", "true");
+        }
         Launcher.install(environment);
         environment.computePropertyIfAbsent(IEnvironment.Keys.MLSPEC_VERSION.get(), k -> MODLAUNCHER_VERSION);
         environment.computePropertyIfAbsent(IEnvironment.Keys.MLIMPL_VERSION.get(), k -> MODLAUNCHER_VERSION);

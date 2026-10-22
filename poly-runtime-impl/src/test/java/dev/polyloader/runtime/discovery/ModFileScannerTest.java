@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -29,6 +30,18 @@ class ModFileScannerTest {
             if (entry != null) {
                 jar.putNextEntry(new JarEntry(entry));
                 jar.write(text.getBytes(StandardCharsets.UTF_8));
+                jar.closeEntry();
+            }
+        }
+        return path;
+    }
+
+    private Path jar(String name, String... entries) throws IOException {
+        Path path = mods.resolve(name);
+        try (OutputStream file = Files.newOutputStream(path);
+                JarOutputStream jar = new JarOutputStream(file)) {
+            for (String entry : entries) {
+                jar.putNextEntry(new JarEntry(entry));
                 jar.closeEntry();
             }
         }
@@ -67,6 +80,33 @@ class ModFileScannerTest {
         DiscoveredModFile file = scan().getFirst();
         assertEquals(ModFileKind.FML_LIBRARY, file.kind());
         assertEquals("LANGPROVIDER", file.detail().orElseThrow());
+    }
+
+    /** One jar for every loader: its kind is the first in ModFileKind's order, and it remembers the others. */
+    @Test
+    void aJarForSeveralLoadersRemembersEachLoader() throws IOException {
+        jar("all.jar", "fabric.mod.json", "META-INF/neoforge.mods.toml", "META-INF/mods.toml");
+        jar("forge-and-neoforge.jar", "META-INF/neoforge.mods.toml", "META-INF/mods.toml");
+        jar("fabric.jar", "fabric.mod.json");
+
+        List<DiscoveredModFile> files = scan();
+        assertEquals(ModFileKind.FABRIC, files.get(0).kind());
+        assertEquals(
+                Set.of(ModFileKind.NEOFORGE, ModFileKind.FORGE), files.get(0).alsoFor());
+        assertEquals(ModFileKind.FABRIC, files.get(1).kind());
+        assertEquals(Set.of(), files.get(1).alsoFor());
+        assertEquals(ModFileKind.NEOFORGE, files.get(2).kind());
+        assertTrue(files.get(2).isFor(ModFileKind.FORGE));
+    }
+
+    /** CustomSkinLoader's jar: fabric.mod.json and a ModLauncher transformation service, which Forge runs. */
+    @Test
+    void aModLauncherTransformationServiceIsForForgeToo() throws IOException {
+        jar("skins.jar", "fabric.mod.json", "META-INF/services/cpw.mods.modlauncher.api.ITransformationService");
+
+        DiscoveredModFile file = scan().getFirst();
+        assertEquals(ModFileKind.FABRIC, file.kind());
+        assertTrue(file.isFor(ModFileKind.FORGE));
     }
 
     /** A damaged download used to throw out of discovery and stop the launch without naming other mods. */

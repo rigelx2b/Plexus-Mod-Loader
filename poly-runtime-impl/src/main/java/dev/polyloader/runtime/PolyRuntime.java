@@ -117,7 +117,8 @@ public final class PolyRuntime {
         List<StartupReport.BlockedFile> blockedFiles = new ArrayList<>();
         ForeignModResolver foreignMods = new ForeignModResolver(PolyRuntime.class.getClassLoader());
         // A loader that loads its own mods and starts the game (MinecraftForge through FML, ADR-0021).
-        Optional<GameHost> host = gameHost(configuration, gameVersion, gameArguments, files, foreignMods);
+        List<Path> forgeJars = forgeJars(files);
+        Optional<GameHost> host = gameHost(configuration, gameVersion, gameArguments, files, forgeJars, foreignMods);
         List<ForeignModResolver.ForeignMod> assessedForeignMods = new ArrayList<>();
         List<StartupReport.ForeignMod> foreignReport = new ArrayList<>();
         for (DiscoveredModFile file : files) {
@@ -135,7 +136,7 @@ public final class PolyRuntime {
                         file.detail().orElse("?"));
                 continue;
             }
-            if (host.isPresent() && (file.kind() == ModFileKind.FORGE || file.kind() == ModFileKind.FML_LIBRARY)) {
+            if (host.isPresent() && (forgeJars.contains(file.path()) || file.kind() == ModFileKind.FML_LIBRARY)) {
                 // FML finds these in mods/ itself and loads them.
                 continue;
             }
@@ -646,17 +647,13 @@ public final class PolyRuntime {
             String gameVersion,
             String[] gameArguments,
             List<DiscoveredModFile> files,
+            List<Path> forgeJars,
             ForeignModResolver foreignMods) {
         String mode = System.getProperty("poly.forge", "auto");
-        List<Path> forgeJars = files.stream()
-                .filter(file -> file.kind() == ModFileKind.FORGE)
-                .map(DiscoveredModFile::path)
-                .toList();
         if (mode.equals("off") || (forgeJars.isEmpty() && !mode.equals("always"))) {
             return Optional.empty();
         }
-        long fabricMods =
-                files.stream().filter(file -> file.kind() == ModFileKind.FABRIC).count();
+        long fabricMods = files.stream().filter(PolyRuntime::onlyFabric).count();
         if (fabricMods > 0) {
             LOGGER.warn(
                     "[PolyLoader] POLY-COMPAT-207 {} Forge mod(s) and {} Fabric mod(s) are installed; running both"
@@ -695,6 +692,41 @@ public final class PolyRuntime {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * The jars MinecraftForge's FML runs: those with only Forge's {@code META-INF/mods.toml} among the loaders' metadata
+     * (Fabric's and NeoForge's come first in a jar's kind), and, when there is one and no jar only Fabric runs, every jar
+     * built for several loaders that has Forge's metadata too. Such a jar follows the loader the instance runs, as Forge
+     * and Fabric Loader each read only their own metadata; with only Fabric mods besides it, Fabric runs it.
+     */
+    static List<Path> forgeJars(List<DiscoveredModFile> files) {
+        List<Path> onlyForge = files.stream()
+                .filter(file -> file.kind() == ModFileKind.FORGE)
+                .map(DiscoveredModFile::path)
+                .toList();
+        if (onlyForge.isEmpty() || files.stream().anyMatch(PolyRuntime::onlyFabric)) {
+            return onlyForge;
+        }
+        List<Path> jars = new ArrayList<>();
+        for (DiscoveredModFile file : files) {
+            if (file.kind() == ModFileKind.FORGE) {
+                jars.add(file.path());
+            } else if (file.isFor(ModFileKind.FORGE) && file.kind() != ModFileKind.POLY_NATIVE) {
+                LOGGER.info(
+                        "[PolyLoader] {} is built for several loaders ({} and Forge); MinecraftForge runs it, as the"
+                                + " other installed mods are Forge mods",
+                        file.path().getFileName(),
+                        file.kind());
+                jars.add(file.path());
+            }
+        }
+        return List.copyOf(jars);
+    }
+
+    /** A Fabric mod no other loader could run instead. */
+    private static boolean onlyFabric(DiscoveredModFile file) {
+        return file.kind() == ModFileKind.FABRIC && !file.isFor(ModFileKind.FORGE);
     }
 
     /** Runs the host's own setup before any game class is defined; a failure stops the launch ({@code 208}). */

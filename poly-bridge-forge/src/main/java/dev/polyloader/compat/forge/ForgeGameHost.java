@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -75,7 +77,43 @@ final class ForgeGameHost implements GameHost {
                 request.log());
         ForgeBootModules.Libraries libraries =
                 ForgeBootModules.sort(files.libraries(), ForgeGameHost.class.getClassLoader());
-        return new ForgeGameHost(request, files, libraries, modJars, extractHostJar(files.directory()));
+        List<Path> runnable = runnableMods(request, files, modJars);
+        return new ForgeGameHost(request, files, libraries, runnable, extractHostJar(files.directory()));
+    }
+
+    /**
+     * The mods FML will accept: those failing their {@code mods.toml} requirements are left out first ({@code
+     * POLY-COMPAT-209}), checked with the Maven version ranges of Forge's own {@code maven-artifact}.
+     */
+    private static List<Path> runnableMods(
+            GameHost.Request request, ForgeInstallation.Prepared files, List<Path> modJars) throws IOException {
+        Path mavenArtifact = files.libraries().stream()
+                .filter(jar -> jar.getFileName().toString().startsWith("maven-artifact-"))
+                .findFirst()
+                .orElseThrow(() -> new IOException("Forge's libraries have no maven-artifact jar"));
+        String forgeVersion = files.release().forgeVersion();
+        forgeVersion = forgeVersion.substring(forgeVersion.indexOf('-') + 1);
+        try (URLClassLoader maven =
+                new URLClassLoader(new URL[] {mavenArtifact.toUri().toURL()}, ForgeGameHost.class.getClassLoader())) {
+            ForgeModRequirements.Result result = ForgeModRequirements.check(
+                    modJars, request.gameVersion(), forgeVersion, request.side(), ForgeModRequirements.maven(maven));
+            for (ForgeModRequirements.Excluded excluded : result.excluded()) {
+                request.log()
+                        .accept("POLY-COMPAT-209 Forge mod " + excluded.modId() + " ("
+                                + excluded.jar().getFileName() + ") is NOT loaded: "
+                                + String.join("; ", excluded.reasons()));
+            }
+            if (!result.excluded().isEmpty()) {
+                request.log()
+                        .accept("MinecraftForge " + files.release().forgeVersion() + ": "
+                                + result.kept().size()
+                                + " of " + modJars.size() + " Forge mod file(s) meet their requirements; "
+                                + result.excluded().size() + " left out (POLY-COMPAT-209)");
+            }
+            return result.kept();
+        } catch (ReflectiveOperationException e) {
+            throw new IOException("Forge's maven-artifact cannot check version ranges: " + e, e);
+        }
     }
 
     @Override

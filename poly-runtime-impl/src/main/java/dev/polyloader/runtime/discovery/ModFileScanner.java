@@ -7,8 +7,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
 import java.util.stream.Stream;
@@ -19,6 +21,9 @@ import java.util.zip.ZipEntry;
  * loaded during discovery.
  */
 public final class ModFileScanner {
+
+    private static final String MODLAUNCHER_SERVICE =
+            "META-INF/services/cpw.mods.modlauncher.api.ITransformationService";
 
     /**
      * Scans {@code modsDirectory} (non-recursive, {@code *.jar} only, sorted by file name for a
@@ -46,6 +51,9 @@ public final class ModFileScanner {
      */
     static DiscoveredModFile classify(Path jar) {
         try (JarFile jarFile = new JarFile(jar.toFile())) {
+            ModFileKind found = null;
+            Optional<String> nativeMetadata = Optional.empty();
+            Set<ModFileKind> alsoFor = EnumSet.noneOf(ModFileKind.class);
             for (ModFileKind kind : ModFileKind.values()) {
                 if (kind.metadataPath().isEmpty()) {
                     continue;
@@ -54,13 +62,24 @@ public final class ModFileScanner {
                 if (entry == null) {
                     continue;
                 }
-                Optional<String> nativeMetadata = Optional.empty();
+                if (found != null) {
+                    alsoFor.add(kind);
+                    continue;
+                }
+                found = kind;
                 if (kind == ModFileKind.POLY_NATIVE) {
                     try (InputStream input = jarFile.getInputStream(entry)) {
                         nativeMetadata = Optional.of(new String(input.readAllBytes(), StandardCharsets.UTF_8));
                     }
                 }
-                return new DiscoveredModFile(jar, kind, nativeMetadata);
+            }
+            // A ModLauncher transformation service is Forge's too: Forge finds it in mods/ (CustomSkinLoader's jar for
+            // every loader has fabric.mod.json and such a service, but no mods.toml).
+            if (found != null && found != ModFileKind.FORGE && jarFile.getEntry(MODLAUNCHER_SERVICE) != null) {
+                alsoFor.add(ModFileKind.FORGE);
+            }
+            if (found != null) {
+                return new DiscoveredModFile(jar, found, nativeMetadata, Optional.empty(), alsoFor);
             }
             Manifest manifest = jarFile.getManifest();
             String fmlType =

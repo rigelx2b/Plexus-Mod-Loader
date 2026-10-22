@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Forge: real mods (2026-10-23, ADR-0021 G6, in progress)
+
+- A jar built for several loaders (`fabric.mod.json`, `neoforge.mods.toml` and `mods.toml` together, or a ModLauncher transformation service as in CustomSkinLoader) follows the loader the instance runs: MinecraftForge runs it when a mod only Forge runs is installed and no mod only Fabric runs; otherwise Fabric does, as before. Such jars used to count as Fabric mods and stopped every Forge mod (`POLY-COMPAT-207`)
+- New `POLY-COMPAT-209`: a Forge mod FML would refuse is left out before FML starts, with the reason, and so are the mods that need it, so the other mods still run (FML stops the whole launch). Checked as FML does, with Forge's own Maven version ranges: the language loader's version, required mods, the version ranges of installed dependencies (`minecraft` and `forge` included, mods nested in jars counted), and, on a server, client-only mods (`@OnlyIn(Dist.CLIENT)` `@Mod` class, or `minecraft` needed on the client side only)
+- PolyLoader's game test launch of Forge sets Forge's `production` property: Forge behaves as on a player's server (it checks only Minecraft's classes for their side) and still runs game tests
+- Real-mod corpus on 26.2: FML constructs 31 of the 38 Forge mods; 7 are left out with `209`. Starting the world still fails on Windows when Forge Config API Port saves Open Parties and Claims' config
+
 ## 0.1.0-alpha.12 — 2026-10-23
 
 ### Highlights

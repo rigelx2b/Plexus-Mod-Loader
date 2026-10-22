@@ -547,9 +547,22 @@ val corpusScenarios = listOf(
             corpusCounts("POLY-COMPAT-205 kotlinforforge-6.4.0-all.jar is a NeoForge/Forge library", "ThreadedAnvilChunkStorage: All dimensions are saved"),
         )
     },
+    // MinecraftForge runs the Forge mods and the jars built for several loaders (ADR-0021 G6) on the game test server:
+    // FML constructs them, a world is created, ticks and is saved. (A dedicated server checks the EULA before Forge
+    // loads mods, and PolyLoader never accepts it.)
     scenarios.gameTest("corpusForge", gameTestCorpus("forge")) {
         dependsOn(modCorpus)
-        expectedOutput.add(corpusCounts("[PolyLoader] Foreign mods: 0 loaded, 38 not loaded"))
+        classpath(forgeClassPath)
+        // G6 so far: the requirements check and FML constructing the mods. Starting the world still fails on Windows:
+        // Forge Config API Port saves Open Parties and Claims' server config while Forge is loading it, and replacing
+        // the file is refused (AccessDeniedException); see docs/plans/FORGE_SUPPORT.md.
+        expectedOutput.addAll(
+            corpusCounts(
+                "MinecraftForge 26.2-65.1.5: 31 of 38 Forge mod file(s) meet their requirements; 7 left out",
+                "MinecraftForge 26.2-65.1.5",
+            ),
+            "Forge mod loading, version 65.1.5",
+        )
     },
     scenarios.gameTest("corpusAll", gameTestCorpus("fabric", "neoforge", "forge") + modJars(native, fabric, gameTestHarness)) {
         dependsOn(modCorpus)
