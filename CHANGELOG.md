@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Installer window (2026-10-22)
+
+- One grid for every row, so names and fields line up whether "Advanced" is open or not; the window keeps its width when rows appear. Client or server is a two-part switch as wide as the fields; a folder field and its "Browse…" button are one control; the memory hint sits under the memory field; "Advanced" and Install sit on either side of a line at the bottom
+
 ### Native API: after every mod is initialised (2026-10-22, ADR-0022)
 
 - New event `LifecycleEvents.MODS_INITIALIZED` (`ModsInitializedListener`, PREVIEW): once, on the main thread, after Minecraft's bootstrap when every mod has run its initialisers, including Fabric mods, which initialise where Fabric Loader runs them. It comes at the same point when no Fabric mod is installed. A Poly Mod that uses a Fabric mod waits for it here; its entrypoints still run before the game starts

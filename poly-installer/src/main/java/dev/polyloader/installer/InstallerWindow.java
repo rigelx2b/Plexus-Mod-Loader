@@ -2,14 +2,17 @@ package dev.polyloader.installer;
 
 import java.awt.BorderLayout;
 import java.awt.Desktop;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.Insets;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,10 +30,10 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
 import javax.swing.SwingWorker;
 import javax.swing.UIManager;
 import javax.swing.UnsupportedLookAndFeelException;
@@ -46,7 +49,9 @@ final class InstallerWindow {
     private final InstallerPayload payload;
     private final Map<String, String> text;
     private final JFrame frame;
-    private final JRadioButton client;
+    private static final int FIELD_COLUMNS = 26;
+
+    private final JToggleButton client;
     private final JComboBox<String> version;
     private final JTextField directory;
     private final JTextField serverDirectory;
@@ -66,24 +71,25 @@ final class InstallerWindow {
         frame.setIconImage(ProfileIcon.image(64));
 
         JLabel header =
-                new JLabel("PolyLoader " + payload.polyVersion(), new ImageIcon(ProfileIcon.image(48)), JLabel.LEADING);
-        header.setFont(header.getFont().deriveFont(Font.BOLD, 20f));
-        header.setIconTextGap(12);
+                new JLabel("PolyLoader " + payload.polyVersion(), new ImageIcon(ProfileIcon.image(40)), JLabel.LEADING);
+        header.setFont(header.getFont().deriveFont(Font.BOLD, 18f));
+        header.setIconTextGap(10);
 
-        client = new JRadioButton(text("client"), true);
-        JRadioButton server = new JRadioButton(text("server"));
+        // Client or server: two halves of one control, the same width as the fields below.
+        client = new JToggleButton(text("client"), true);
+        JToggleButton server = new JToggleButton(text("server"));
         ButtonGroup target = new ButtonGroup();
         target.add(client);
         target.add(server);
+        JPanel targets = new JPanel(new GridLayout(1, 2, 0, 0));
+        targets.add(client);
+        targets.add(server);
+
         version = new JComboBox<>(payload.minecraftVersions().toArray(String[]::new));
         version.setSelectedItem(payload.newestMinecraftVersion());
-        directory = new JTextField(MinecraftDirectories.defaultDirectory().toString(), 34);
-        JButton browse = new JButton(text("browse"));
-        browse.addActionListener(event -> chooseDirectory(directory));
+        directory = new JTextField(MinecraftDirectories.defaultDirectory().toString(), FIELD_COLUMNS);
         serverDirectory = new JTextField(
-                Path.of(System.getProperty("user.home"), "PolyLoader Server").toString(), 34);
-        JButton browseServer = new JButton(text("browse"));
-        browseServer.addActionListener(event -> chooseDirectory(serverDirectory));
+                Path.of(System.getProperty("user.home"), "PolyLoader Server").toString(), FIELD_COLUMNS);
         profile = new JCheckBox(text("profile"), true);
         OptionalLong physical = JavaMemory.physicalMegabytes();
         maximumMemory = new JComboBox<>(
@@ -99,6 +105,8 @@ final class InstallerWindow {
                 physical.isPresent()
                         ? text("pcMemory").formatted(Math.round(physical.getAsLong() / 1024.0))
                         : text("memoryHint"));
+        memoryHint.setFont(memoryHint.getFont().deriveFont(memoryHint.getFont().getSize2D() - 1f));
+        memoryHint.setForeground(UIManager.getColor("Label.disabledForeground"));
         profile.addActionListener(event -> {
             maximumMemory.setEnabled(profile.isSelected());
             minimumMemory.setEnabled(profile.isSelected());
@@ -108,136 +116,159 @@ final class InstallerWindow {
         install.addActionListener(event -> run(true));
         uninstall = new JButton(text("uninstall"));
         uninstall.addActionListener(event -> run(false));
-        log = new JTextArea(8, 50);
+        log = new JTextArea(6, FIELD_COLUMNS);
         log.setEditable(false);
         log.setLineWrap(true);
         log.setWrapStyleWord(true);
 
-        // The main view holds only what most players change: the version, the memory, Install. Everything else (the
-        // launcher folder, the profile option, starting memory, closing, uninstall, the log) is under "Advanced".
-        JPanel form = new JPanel(new GridBagLayout());
-        GridBagConstraints c = constraints();
-        c.gridwidth = 3;
-        form.add(header, c);
-        c.gridwidth = 1;
-        c.gridy++;
-        form.add(new JLabel(text("target")), c);
-        JPanel targets = new JPanel(new BorderLayout(12, 0));
-        targets.add(client, BorderLayout.WEST);
-        targets.add(server, BorderLayout.CENTER);
-        c.gridx = 1;
-        form.add(targets, c);
-        c.gridx = 0;
-        c.gridy++;
+        // One grid for everything, so the names and the fields line up whether "Advanced" is open or not. The main
+        // view holds what most players change; the rest is in rows that "Advanced" shows.
+        JLabel targetLabel = new JLabel(text("target"));
         JLabel serverLabel = new JLabel(text("serverDirectory"));
-        form.add(serverLabel, c);
-        c.gridx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.weightx = 1;
-        form.add(serverDirectory, c);
-        c.gridx = 2;
-        c.fill = GridBagConstraints.NONE;
-        c.weightx = 0;
-        form.add(browseServer, c);
-        c.gridx = 0;
-        c.gridy++;
-        form.add(new JLabel(text("minecraft")), c);
-        c.gridx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.weightx = 1;
-        form.add(version, c);
-        c.gridx = 0;
-        c.gridy++;
-        c.fill = GridBagConstraints.NONE;
-        c.weightx = 0;
-        form.add(new JLabel(text("maxMemory")), c);
-        c.gridx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        form.add(maximumMemory, c);
-        c.gridy++;
-        c.fill = GridBagConstraints.NONE;
-        form.add(memoryHint, c);
-
-        JPanel advanced = new JPanel(new GridBagLayout());
-        GridBagConstraints a = constraints();
+        JLabel versionLabel = new JLabel(text("minecraft"));
+        JLabel memoryLabel = new JLabel(text("maxMemory"));
         JLabel directoryLabel = new JLabel(text("directory"));
-        advanced.add(directoryLabel, a);
-        a.gridx = 1;
-        a.fill = GridBagConstraints.HORIZONTAL;
-        a.weightx = 1;
-        advanced.add(directory, a);
-        a.gridx = 2;
-        a.fill = GridBagConstraints.NONE;
-        a.weightx = 0;
-        advanced.add(browse, a);
-        a.gridx = 0;
-        a.gridy++;
-        advanced.add(new JLabel(text("minMemory")), a);
-        a.gridx = 1;
-        a.fill = GridBagConstraints.HORIZONTAL;
-        advanced.add(minimumMemory, a);
-        a.fill = GridBagConstraints.NONE;
-        a.gridy++;
-        a.gridwidth = 2;
-        advanced.add(profile, a);
-        a.gridy++;
-        advanced.add(closeWhenDone, a);
-        a.gridy++;
-        advanced.add(uninstall, a);
-        a.gridx = 0;
-        a.gridy++;
-        a.gridwidth = 3;
-        a.fill = GridBagConstraints.BOTH;
-        a.weighty = 1;
-        advanced.add(new JScrollPane(log), a);
-        advanced.setVisible(false);
+        JLabel minimumLabel = new JLabel(text("minMemory"));
+        List<JLabel> labels =
+                List.of(targetLabel, serverLabel, versionLabel, memoryLabel, directoryLabel, minimumLabel);
+        int labelWidth = labels.stream()
+                .mapToInt(label -> label.getPreferredSize().width)
+                .max()
+                .orElse(0);
+        for (JLabel label : labels) {
+            label.setPreferredSize(new Dimension(labelWidth, label.getPreferredSize().height));
+        }
+        JPanel serverFolder = folderField(serverDirectory);
+        JPanel launcherFolder = folderField(directory);
+        // Every control is as wide as a folder field, so the window keeps its width when rows appear or disappear.
+        int controlWidth = Math.max(serverFolder.getPreferredSize().width, launcherFolder.getPreferredSize().width);
+        for (JComponent control : List.of(targets, version, maximumMemory, minimumMemory)) {
+            control.setPreferredSize(new Dimension(controlWidth, control.getPreferredSize().height));
+        }
 
-        // A server needs its folder, so that sits in the main view; the launcher folder, the profile and uninstall
+        JPanel form = new JPanel(new GridBagLayout());
+        Rows rows = new Rows(form);
+        rows.wide(header, new Insets(0, 0, 14, 0));
+        rows.add(targetLabel, targets);
+        rows.add(serverLabel, serverFolder);
+        rows.add(versionLabel, version);
+        rows.add(memoryLabel, maximumMemory);
+        rows.add(null, memoryHint, new Insets(0, 0, 4, 0));
+        List<JComponent> advancedRows = List.of(
+                rows.add(directoryLabel, launcherFolder),
+                rows.add(minimumLabel, minimumMemory),
+                rows.add(null, profile),
+                rows.add(null, closeWhenDone),
+                rows.add(null, uninstall));
+        JScrollPane logPane = new JScrollPane(log);
+        rows.wide(logPane, new Insets(8, 0, 0, 0));
+
+        // A server needs its folder, so that row is in the main view; the launcher folder, the profile and uninstall
         // belong to the client.
-        List<JComponent> serverOnly = List.of(serverLabel, serverDirectory, browseServer);
-        List<JComponent> clientOnly = List.of(directoryLabel, directory, browse, profile, uninstall);
-        Runnable showTarget = () -> {
+        List<JComponent> serverOnly = List.of(serverLabel, serverFolder);
+        List<JComponent> clientOnly = List.of(directoryLabel, launcherFolder, profile, uninstall);
+        List<JComponent> advancedOnly = new ArrayList<>(advancedRows);
+        advancedOnly.addAll(List.of(directoryLabel, minimumLabel, logPane));
+        boolean[] advancedOpen = {false};
+        Runnable refresh = () -> {
             boolean isServer = server.isSelected();
+            advancedOnly.forEach(component -> component.setVisible(advancedOpen[0]));
             serverOnly.forEach(component -> component.setVisible(isServer));
-            clientOnly.forEach(component -> component.setVisible(!isServer));
+            clientOnly.forEach(component -> component.setVisible(!isServer && advancedOpen[0]));
             maximumMemory.setEnabled(isServer || profile.isSelected());
             minimumMemory.setEnabled(isServer || profile.isSelected());
             frame.pack();
         };
-        client.addActionListener(event -> showTarget.run());
-        server.addActionListener(event -> showTarget.run());
-        serverOnly.forEach(component -> component.setVisible(false));
+        client.addActionListener(event -> refresh.run());
+        server.addActionListener(event -> refresh.run());
 
         JButton toggle = new JButton(text("advancedShow"));
         toggle.setBorderPainted(false);
         toggle.setContentAreaFilled(false);
+        toggle.setFocusPainted(false);
+        toggle.setMargin(new Insets(0, 0, 0, 0));
         toggle.addActionListener(event -> {
-            advanced.setVisible(!advanced.isVisible());
-            toggle.setText(text(advanced.isVisible() ? "advancedHide" : "advancedShow"));
-            frame.pack();
+            advancedOpen[0] = !advancedOpen[0];
+            toggle.setText(text(advancedOpen[0] ? "advancedHide" : "advancedShow"));
+            refresh.run();
         });
+        install.setPreferredSize(
+                new Dimension(Math.max(install.getPreferredSize().width, 110), install.getPreferredSize().height + 6));
         JPanel buttons = new JPanel(new BorderLayout());
+        buttons.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, UIManager.getColor("Separator.foreground")),
+                BorderFactory.createEmptyBorder(12, 0, 0, 0)));
         buttons.add(toggle, BorderLayout.WEST);
         buttons.add(install, BorderLayout.EAST);
 
-        JPanel content = new JPanel(new BorderLayout(8, 8));
-        content.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
-        content.add(form, BorderLayout.NORTH);
-        content.add(advanced, BorderLayout.CENTER);
+        JPanel content = new JPanel(new BorderLayout(0, 14));
+        content.setBorder(BorderFactory.createEmptyBorder(18, 20, 16, 20));
+        content.add(form, BorderLayout.CENTER);
         content.add(buttons, BorderLayout.SOUTH);
         frame.setContentPane(content);
         frame.getRootPane().setDefaultButton(install);
-        frame.pack();
+        refresh.run();
+        frame.setResizable(false);
         frame.setLocationRelativeTo(null);
     }
 
-    private static GridBagConstraints constraints() {
-        GridBagConstraints c = new GridBagConstraints();
-        c.insets = new Insets(4, 4, 4, 4);
-        c.anchor = GridBagConstraints.WEST;
-        c.gridx = 0;
-        c.gridy = 0;
-        return c;
+    /** A folder field with its "Browse…" button, as one control. */
+    private JPanel folderField(JTextField field) {
+        JButton browse = new JButton(text("browse"));
+        browse.addActionListener(event -> chooseDirectory(field));
+        JPanel panel = new JPanel(new BorderLayout(6, 0));
+        panel.add(field, BorderLayout.CENTER);
+        panel.add(browse, BorderLayout.EAST);
+        return panel;
+    }
+
+    /** Rows of a two-column grid: a name on the left, a control filling the right. */
+    private static final class Rows {
+
+        private final JPanel panel;
+        private int row;
+
+        Rows(JPanel panel) {
+            this.panel = panel;
+        }
+
+        /** Adds a row and returns its control; {@code label} may be {@code null} for a control under the fields. */
+        JComponent add(JLabel label, JComponent control) {
+            return add(label, control, new Insets(4, 0, 4, 0));
+        }
+
+        JComponent add(JLabel label, JComponent control, Insets insets) {
+            GridBagConstraints c = new GridBagConstraints();
+            c.gridy = row++;
+            c.insets = insets;
+            c.anchor = GridBagConstraints.WEST;
+            if (label != null) {
+                c.gridx = 0;
+                c.insets = new Insets(insets.top, 0, insets.bottom, 12);
+                panel.add(label, c);
+                c.insets = insets;
+            }
+            c.gridx = 1;
+            c.weightx = 1;
+            c.fill = control instanceof JLabel || control instanceof JCheckBox || control instanceof JButton
+                    ? GridBagConstraints.NONE
+                    : GridBagConstraints.HORIZONTAL;
+            panel.add(control, c);
+            return control;
+        }
+
+        /** A component across both columns. */
+        void wide(JComponent component, Insets insets) {
+            GridBagConstraints c = new GridBagConstraints();
+            c.gridx = 0;
+            c.gridy = row++;
+            c.gridwidth = 2;
+            c.insets = insets;
+            c.anchor = GridBagConstraints.WEST;
+            c.fill = component instanceof JLabel ? GridBagConstraints.NONE : GridBagConstraints.BOTH;
+            c.weightx = 1;
+            panel.add(component, c);
+        }
     }
 
     static void open(InstallerPayload payload) {
