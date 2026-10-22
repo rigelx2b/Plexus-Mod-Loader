@@ -22,7 +22,7 @@ public final class ForgeAccessTransformerUser {
         } catch (NoSuchFieldException e) {
             throw new IllegalStateException("Mth.SIN is missing", e);
         }
-        System.out.println("[forge_at] Mth.SIN has " + table.length + " entries, debug flag " + flag + ", SIN final: "
-                + isFinal);
+        System.out.println(
+                "[forge_at] Mth.SIN has " + table.length + " entries, debug flag " + flag + ", SIN final: " + isFinal);
     }
 }
