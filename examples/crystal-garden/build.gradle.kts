@@ -1,5 +1,5 @@
 plugins {
-    id("dev.polyloader.mod") version "0.1.0-alpha.8"
+    id("dev.polyloader.mod") version "0.1.0-alpha.9"
 }
 
 group = "com.example"

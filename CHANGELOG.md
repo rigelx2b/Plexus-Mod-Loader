@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.0-alpha.9 — 2026-10-22
+
+### Highlights
+
+- The installer can now set up a dedicated server. Choose "Server" and a folder; it downloads Mojang's server and writes `run.bat`, `run.sh` and `polyloader-server.jar`. You still accept Minecraft's EULA yourself.
+- The download page has a way to support PolyLoader on GitHub Sponsors.
+
+### 주요 변경
+
+- 설치 프로그램으로 전용 서버도 설치할 수 있습니다. "서버"와 폴더를 고르면 Mojang 서버를 받고 `run.bat`, `run.sh`, `polyloader-server.jar`를 만듭니다. Minecraft EULA 동의는 직접 합니다.
+- 다운로드 페이지에서 GitHub Sponsors로 PolyLoader를 후원할 수 있습니다.
+
+### Server install (2026-10-22)
+
+- `ServerInstaller` (window: "Server"; command line: `install-server [--dir] [--minecraft] [--max-memory] [--min-memory]`): finds the version in Mojang's version manifest, downloads the version JSON and the server bundler checked by SHA-1, extracts the bundled server jar and libraries to `versions/` and `libraries/` checked by the bundler's SHA-256 (the bundler's own layout), and copies the PolyLoader jars to `libraries/`
+- `polyloader-server.jar` holds only a manifest: `Main-Class` is the new `PolyServerMain` (`PolyLauncherMain` with the launch target defaulting to `dedicated_server`), and `Class-Path` lists every jar, so `java -jar polyloader-server.jar nogui` works on any host. `ClassPathGameJarLocator` now follows manifest `Class-Path` entries, as the JVM does, to find the game jar
+- `run.bat` and `run.sh` carry the memory setting; `mods/` is created. The installer never writes `eula.txt`: the first start stops at Minecraft's EULA check. Installing again keeps worlds, settings, mods and `eula.txt`
+- New check `:poly-installer:serverInstallTest`: installs a server with the installer jar (network) and starts it through PolyLoader up to the EULA check. Forge mods on an installed server are still left out (`POLY-COMPAT-206`), as on the client
+
+### Website (2026-10-22)
+
+- Download page: a "Support PolyLoader" box linking to GitHub Sponsors, and a footer link. The URL is `POLY_SPONSOR_URL` (default `https://github.com/sponsors/xyrz47-spec`)
+- Install guide: the dedicated server section describes the server install
+
 ## 0.1.0-alpha.8 — 2026-10-22
 
 ### Highlights
