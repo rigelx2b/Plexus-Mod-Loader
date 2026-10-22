@@ -36,16 +36,20 @@ import net.fabricmc.loader.impl.util.DefaultLanguageAdapter;
 /**
  * PolyLoader's implementation of Fabric Loader's runtime API ({@code FabricLoader.getInstance()}), built from
  * the mods PolyLoader decided to load (ADR-0016). Fabric mods see every loaded mod, of every loader, as a
- * {@link ModContainer}, plus the built-in {@code minecraft}, {@code java} and {@code fabricloader}.
+ * {@link ModContainer}, plus the built-in {@code minecraft}, {@code java}, {@code fabricloader} and
+ * {@code mixinextras}.
  *
  * <p>Entrypoints of any key ({@code main}, {@code client}, {@code modmenu}, ...) are created on request through
  * the declared language adapter, once per mod and declaration; {@code main}/{@code client}/{@code server}
- * instances are the ones PolyLoader calls, as in Fabric. {@code getGameInstance} and {@code getMappingResolver}
- * are not implemented; the link check blocks mods that use them.
+ * instances are the ones PolyLoader calls, as in Fabric. The mapping resolver is Fabric Loader's without mappings
+ * ({@link #getMappingResolver()}). {@code getGameInstance} is not implemented; the link check blocks mods that use
+ * it.
  *
  * <p>Thread: built on the launch thread before any entrypoint runs; reads are safe from any thread.
  */
 public final class FabricLoaderRuntime {
+
+    private static final OfficialMappingResolver MAPPING_RESOLVER = new OfficialMappingResolver();
 
     private final GameSide side;
     private final String gameVersion;
@@ -80,7 +84,23 @@ public final class FabricLoaderRuntime {
      * @param fabricLoaderVersion the version the built-in {@code fabricloader} mod reports
      */
     public static FabricLoaderRuntime create(BridgeLaunchContext context, String fabricLoaderVersion) {
+        return create(context, fabricLoaderVersion, Map.of());
+    }
+
+    /**
+     * Builds the runtime for {@code context}, with further built-in mods such as {@code mixinextras}, which the
+     * bridge provides on PolyLoader's class path as Fabric Loader bundles it.
+     *
+     * @param fabricLoaderVersion the version the built-in {@code fabricloader} mod reports
+     * @param builtInLibraries ID of each further built-in mod to its version
+     */
+    public static FabricLoaderRuntime create(
+            BridgeLaunchContext context, String fabricLoaderVersion, Map<String, String> builtInLibraries) {
         FabricLoaderRuntime runtime = new FabricLoaderRuntime(context);
+        builtInLibraries.forEach((id, version) -> runtime.add(new FabricModContainer(
+                FabricModMetadata.other("builtin", id, version, id, List.of()),
+                null,
+                FabricModContainer.Origin.unknown())));
         runtime.add(new FabricModContainer(
                 FabricModMetadata.other("builtin", "minecraft", context.gameVersion(), "Minecraft", List.of()),
                 context.gameJar(),
@@ -156,7 +176,12 @@ public final class FabricLoaderRuntime {
         container.getMetadata().getProvides().forEach(id -> byId.putIfAbsent(id, container));
     }
 
-    private static JsonObject readFabricModJson(Path jar) {
+    /**
+     * Reads {@code fabric.mod.json} from a mod jar the bridge has already assessed.
+     *
+     * @return its root object, or {@code null} when the jar has none or it cannot be read again
+     */
+    public static JsonObject readFabricModJson(Path jar) {
         try (JarFile file = new JarFile(jar.toFile())) {
             ZipEntry entry = file.getEntry("fabric.mod.json");
             if (entry == null) {
@@ -334,6 +359,11 @@ public final class FabricLoaderRuntime {
         public String getDefinition() {
             return declaration.value();
         }
+    }
+
+    /** Fabric Loader's resolver without mappings: the {@code official} namespace, names map to themselves. */
+    public net.fabricmc.loader.api.MappingResolver getMappingResolver() {
+        return MAPPING_RESOLVER;
     }
 
     /** {@code FabricLoader.getObjectShare}. */

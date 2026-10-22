@@ -210,6 +210,14 @@ public final class PolyRuntime {
         CrossLoaderModResolver.Result foreignResolution;
         try (ModLinkVerifier linkVerifier = new ModLinkVerifier(
                 List.of(configuration.gameJar()), PolyRuntime.class.getClassLoader(), configuration.side())) {
+            linkVerifier.absentOnThisSide(assessedForeignMods.stream()
+                    .filter(mod -> mod.assessment().findings().stream()
+                            .anyMatch(finding -> finding.code().equals("POLY-COMPAT-108")))
+                    .map(ForeignModResolver.ForeignMod::jar)
+                    .toList());
+            linkVerifier.injectInterfaces(assessedForeignMods.stream()
+                    .flatMap(mod -> mod.assessment().injectedInterfaces().stream())
+                    .toList());
             foreignResolution = new CrossLoaderModResolver()
                     .resolve(
                             assessedForeignMods,
@@ -224,7 +232,8 @@ public final class PolyRuntime {
                                     mod.assessment().entrypoints().stream()
                                             .map(BridgedEntrypoint::className)
                                             .toList(),
-                                    mod.assessment().accessWidenings()));
+                                    mod.assessment().accessWidenings(),
+                                    mod.assessment().injectedInterfaces()));
         }
         List<ForeignModResolver.ForeignMod> bridgedMods = foreignResolution.loadable();
         for (ForeignModResolver.ForeignMod mod : foreignResolution.mods()) {
@@ -356,7 +365,40 @@ public final class PolyRuntime {
         gameLayerJar.ifPresent(gameJars::add);
         resolution.loadOrder().forEach(mod -> gameJars.add(modJars.get(mod.id().value())));
         bridgedMods.forEach(mod -> gameJars.add(mod.jar()));
-        GameClassLoader gameClassLoader = new GameClassLoader(gameJars, PolyRuntime.class.getClassLoader(), executor);
+        if (!bridgedMods.isEmpty()) {
+            // Mods of other loaders may change library classes (Mixin); the game class loader owns the game's libraries
+            // then, as Fabric Loader's Knot does (ADR-0020).
+            List<Path> libraries = dev.polyloader.runtime.classloading.GameLibraries.fromClassPath(
+                    System.getProperty("java.class.path", ""), configuration.gameJar());
+            gameJars.addAll(libraries);
+            LOGGER.info(
+                    "[PolyLoader] {} game library jar(s) load in the game class loader, so foreign mods can change them",
+                    libraries.size());
+        }
+        List<String> sharedLibraries = foreignMods.bridges().stream()
+                .flatMap(bridge -> bridge.sharedLibraryPackages().stream())
+                .toList();
+        GameClassLoader gameClassLoader = new GameClassLoader(
+                gameJars,
+                PolyRuntime.class.getClassLoader(),
+                executor,
+                sharedLibraries,
+                warning -> LOGGER.warn("[PolyLoader] {}", warning));
+
+        // Bridges that emulate their loader's runtime API (Fabric's FabricLoader) see every loaded mod first, and
+        // bridges whose loader transforms classes (Fabric's Mixin) install that before any class is defined.
+        List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
+        prepareBridges(
+                foreignMods,
+                new BridgeLaunchContext(
+                        configuration.side(),
+                        gameVersion,
+                        configuration.gameJar(),
+                        Path.of("").toAbsolutePath(),
+                        List.of(gameArguments),
+                        gameClassLoader,
+                        order.stream().map(mod -> loadedMod(mod, modJars)).toList()),
+                gameClassLoader);
 
         // SYSTEM_REGISTRATION
         SystemRegistry systems;
@@ -407,61 +449,39 @@ public final class PolyRuntime {
         NativeRegistrations registrations = new NativeRegistrations(configuration.side());
         EntrypointInvoker invoker =
                 new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems, events, registrations);
-        List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
-        // Bridges that emulate their loader's runtime API (Fabric's FabricLoader) see every loaded mod first.
-        BridgeLaunchContext bridgeContext = new BridgeLaunchContext(
-                configuration.side(),
-                gameVersion,
-                configuration.gameJar(),
-                Path.of("").toAbsolutePath(),
-                List.of(gameArguments),
-                gameClassLoader,
-                order.stream()
-                        .map(mod -> mod.nativeMod() != null
-                                ? new BridgeLaunchContext.LoadedMod(
-                                        "PolyLoader",
-                                        mod.nativeMod().id().value(),
-                                        mod.nativeMod().version().toString(),
-                                        mod.nativeMod().name(),
-                                        List.of(),
-                                        modJars.get(mod.nativeMod().id().value()),
-                                        null,
-                                        null)
-                                : new BridgeLaunchContext.LoadedMod(
-                                        mod.foreignMod().assessment().loader(),
-                                        mod.foreignMod().assessment().modId(),
-                                        mod.foreignMod().assessment().version(),
-                                        mod.foreignMod().assessment().modId(),
-                                        mod.foreignMod().assessment().providedIds(),
-                                        mod.foreignMod().jar(),
-                                        mod.foreignMod().containerJar(),
-                                        mod.foreignMod().nestedEntry()))
-                        .toList());
-        for (dev.polyloader.compat.bridge.ModLoaderBridge bridge : foreignMods.bridges()) {
-            try {
-                bridge.prepareLaunch(bridgeContext);
-            } catch (RuntimeException | LinkageError e) {
-                throw new PolyLaunchException(
-                        RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
-                        "POLY-COMPAT-003 the " + bridge.loaderName() + " bridge failed to prepare the launch: " + e,
-                        e);
-            }
-        }
         // Common entrypoints of every mod, then side-specific ones; within each, required mods first,
         // whatever their loader.
+        // Poly Mods declare their content before the game starts; their entrypoints run now.
         for (CrossLoaderLoadOrder.LoadedMod mod : order) {
             if (mod.nativeMod() != null) {
                 invoker.invokeCommon(mod.nativeMod());
-            } else {
-                invokeBridgedEntrypoints(mod.foreignMod(), "common", gameClassLoader);
             }
         }
-        String sidePhase = configuration.side() == dev.polyloader.api.runtime.GameSide.CLIENT ? "client" : "server";
         for (CrossLoaderLoadOrder.LoadedMod mod : order) {
             if (mod.nativeMod() != null) {
                 invoker.invokeSide(mod.nativeMod());
+            }
+        }
+        // Foreign mods are initialised where their own loader does it, inside the game's start (Fabric: after
+        // Minecraft's bootstrap; ADR-0020), when the version adapter has that point; otherwise now.
+        List<ForeignModResolver.ForeignMod> foreignInOrder = order.stream()
+                .filter(mod -> mod.foreignMod() != null)
+                .map(CrossLoaderLoadOrder.LoadedMod::foreignMod)
+                .toList();
+        if (!foreignInOrder.isEmpty()) {
+            String sidePhase = configuration.side() == dev.polyloader.api.runtime.GameSide.CLIENT ? "client" : "server";
+            Runnable foreignInitialization = () -> {
+                LOGGER.info("[PolyLoader] Initialising {} foreign mod(s)", foreignInOrder.size());
+                foreignInOrder.forEach(mod -> invokeBridgedEntrypoints(mod, "common", gameClassLoader));
+                foreignInOrder.forEach(mod -> invokeBridgedEntrypoints(mod, sidePhase, gameClassLoader));
+            };
+            if (adapter.bindModInitialization(configuration.target(), foreignInitialization)) {
+                LOGGER.info(
+                        "[PolyLoader] {} foreign mod(s) are initialised when Minecraft reaches its mod initialization"
+                                + " point, as under their loader",
+                        foreignInOrder.size());
             } else {
-                invokeBridgedEntrypoints(mod.foreignMod(), sidePhase, gameClassLoader);
+                foreignInitialization.run();
             }
         }
         LOGGER.info("[PolyLoader] Native declarations: {}", registrations.summary());
@@ -532,6 +552,67 @@ public final class PolyRuntime {
                                 rule.action().describe()))
                         .toList(),
                 plan.rejected().stream().map(TransformProblem::toString).toList());
+    }
+
+    /**
+     * Lets every bridge set up its loader's runtime API ({@code prepareLaunch}) and install its own class
+     * transformer, before any game or mod class is defined. A failure stops the launch ({@code POLY-COMPAT-003}).
+     */
+    private static void prepareBridges(
+            ForeignModResolver foreignMods, BridgeLaunchContext context, GameClassLoader gameClassLoader) {
+        for (dev.polyloader.compat.bridge.ModLoaderBridge bridge : foreignMods.bridges()) {
+            try {
+                bridge.prepareLaunch(context);
+                bridge.classTransformer(context, gameClassLoader).ifPresent(bridgeTransformer -> {
+                    gameClassLoader.installBridgeTransformer(bridgeTransformer);
+                    LOGGER.info(
+                            "[PolyLoader] {} bridge transforms classes with {}",
+                            bridge.loaderName(),
+                            bridgeTransformer.name());
+                });
+            } catch (RuntimeException | LinkageError e) {
+                throw new PolyLaunchException(
+                        RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                        "POLY-COMPAT-003 the " + bridge.loaderName() + " bridge failed to prepare the launch: " + e,
+                        e);
+            }
+        }
+        // Every class stage is in place; mod code that must run before the game (Fabric's preLaunch) runs now.
+        for (dev.polyloader.compat.bridge.ModLoaderBridge bridge : foreignMods.bridges()) {
+            try {
+                bridge.beforeGame(context);
+            } catch (Exception | LinkageError e) {
+                throw new PolyLaunchException(
+                        RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                        "POLY-COMPAT-110 " + bridge.loaderName() + " code that runs before the game threw " + e,
+                        e);
+            }
+        }
+    }
+
+    private static BridgeLaunchContext.LoadedMod loadedMod(
+            CrossLoaderLoadOrder.LoadedMod mod, Map<String, Path> modJars) {
+        if (mod.nativeMod() != null) {
+            return new BridgeLaunchContext.LoadedMod(
+                    "PolyLoader",
+                    mod.nativeMod().id().value(),
+                    mod.nativeMod().version().toString(),
+                    mod.nativeMod().name(),
+                    List.of(),
+                    modJars.get(mod.nativeMod().id().value()),
+                    null,
+                    null);
+        }
+        BridgeAssessment assessment = mod.foreignMod().assessment();
+        return new BridgeLaunchContext.LoadedMod(
+                assessment.loader(),
+                assessment.modId(),
+                assessment.version(),
+                assessment.modId(),
+                assessment.providedIds(),
+                mod.foreignMod().jar(),
+                mod.foreignMod().containerJar(),
+                mod.foreignMod().nestedEntry());
     }
 
     /** The entrypoints of one bridged mod for {@code phase}, in declaration order. */

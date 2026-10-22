@@ -2,6 +2,7 @@ package dev.polyloader.runtime.compat;
 
 import dev.polyloader.api.runtime.GameSide;
 import dev.polyloader.compat.bridge.BridgedAccessWidening;
+import dev.polyloader.compat.bridge.BridgedInterfaceInjection;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.ModLoaderBridge;
 import java.io.IOException;
@@ -45,20 +46,28 @@ import java.util.jar.JarFile;
  *       mods keep in client-only code
  *   <li>{@code POLY-COMPAT-118} (blocking): class files newer than this Java runtime reads
  *   <li>{@code POLY-COMPAT-119} (blocking): a declared entrypoint class that is not in any installed jar
- *   <li>{@code POLY-COMPAT-128} (blocking): an access widening (Fabric class tweaker line) whose class or exact
- *       member this game version does not have, or whose class is not a game class
- *   <li>{@code POLY-COMPAT-130} (not blocking): access widenings of client classes on a dedicated server,
- *       which has none; they are not applied there, as under Fabric Loader
+ *   <li>{@code POLY-COMPAT-128} (blocking): an access widening (Fabric class tweaker line) whose class is on
+ *       PolyLoader's class path but not in the game jar; PolyLoader widens only game classes
+ *   <li>{@code POLY-COMPAT-137} (not blocking): an access widening or interface injection whose class or exact member
+ *       this game version does not have; it is not applied, as Fabric Loader applies such a line to nothing
+ *   <li>{@code POLY-COMPAT-113} also covers JDK incubator classes ({@code jdk.incubator.*}), which exist only when
+ *       their module is enabled; mods use them behind a check
+ *   <li>{@code POLY-COMPAT-130} (not blocking): access widenings and interface injections of client classes on a
+ *       dedicated server, which has none; they are not applied there, as under Fabric Loader
+ *   <li>{@code POLY-COMPAT-135} (blocking): an interface injection (Fabric class tweaker {@code inject-interface})
+ *       whose interface no installed jar has; the game class would fail to load
  * </ul>
  *
  * <p>Only references in the constant pool are checked; which code paths actually run is not analysed. Members
- * are checked for Minecraft classes, walking superclasses and interfaces as the JVM resolves them.
+ * are checked for Minecraft classes, walking superclasses and interfaces as the JVM resolves them; interfaces that
+ * installed mods inject into a game class ({@link #injectInterfaces}) count as its interfaces, as they will at run
+ * time.
  */
 public final class ModLinkVerifier implements AutoCloseable {
 
     private static final List<String> GAME_PACKAGES = List.of("net/minecraft/", "com/mojang/");
-    private static final List<String> CLIENT_PACKAGES =
-            List.of("net/minecraft/client/", "com/mojang/blaze3d/", "com/mojang/realmsclient/");
+    private static final List<String> CLIENT_PACKAGES = List.of(
+            "net/minecraft/client/", "net/minecraft/realms/", "com/mojang/blaze3d/", "com/mojang/realmsclient/");
     private static final List<String> JDK_PACKAGES = List.of("java/", "javax/", "jdk/");
     private static final int EXAMPLES = 5;
 
@@ -68,6 +77,12 @@ public final class ModLinkVerifier implements AutoCloseable {
     private final GameSide side;
     private final Map<String, Optional<ClassShape>> shapes = new HashMap<>();
     private final Map<Path, Set<String>> jarClasses = new HashMap<>();
+    /** The jar each mod class seen so far comes from, for reading injected interfaces. */
+    private final Map<String, Path> modClassJars = new HashMap<>();
+    /** Classes of installed mods that do not run on this side ({@code environment}), such as client modules. */
+    private final Set<String> absentOnThisSide = new HashSet<>();
+    /** Interfaces installed mods inject, by game class. */
+    private final Map<String, Set<String>> injectedInterfaces = new HashMap<>();
 
     /**
      * @param gameJarPaths the Minecraft jar (and any jar with game classes) of this launch
@@ -140,7 +155,10 @@ public final class ModLinkVerifier implements AutoCloseable {
                     .add(String.valueOf(e));
         }
         for (String entrypoint : entrypointClasses) {
-            if (!modClasses.contains(entrypoint.replace('.', '/'))) {
+            // A Fabric entrypoint may name a member of the class: a.Main::init.
+            String className =
+                    entrypoint.contains("::") ? entrypoint.substring(0, entrypoint.indexOf("::")) : entrypoint;
+            if (!modClasses.contains(className.replace('.', '/'))) {
                 problems.computeIfAbsent("POLY-COMPAT-119|entrypoint", key -> new TreeSet<>())
                         .add(entrypoint);
             }
@@ -149,6 +167,70 @@ public final class ModLinkVerifier implements AutoCloseable {
             checkAccessWidening(widening, problems);
         }
         return findings(problems);
+    }
+
+    /**
+     * Records the jars of installed mods that do not run on this side because of their declared environment (Fabric
+     * {@code environment}, POLY-COMPAT-108), such as Fabric API's client modules on a dedicated server. Under Fabric
+     * Loader their classes are absent there too, and other mods reach them only from code for the other side, so a
+     * reference to them is noted ({@code POLY-COMPAT-113}) instead of blocking.
+     */
+    public void absentOnThisSide(Collection<Path> jars) {
+        jars.forEach(jar -> absentOnThisSide.addAll(classesIn(jar)));
+    }
+
+    /**
+     * Records interfaces that installed mods inject into game classes, so that member references resolved through
+     * them are found. Call before {@link #verify} with the injections of every mod that may load.
+     */
+    public void injectInterfaces(Collection<BridgedInterfaceInjection> injections) {
+        for (BridgedInterfaceInjection injection : injections) {
+            injectedInterfaces
+                    .computeIfAbsent(injection.target(), target -> new java.util.LinkedHashSet<>())
+                    .add(injection.interfaceName());
+        }
+        shapes.clear();
+    }
+
+    /**
+     * Checks one mod jar, the access widenings it asks for and the interfaces it injects.
+     *
+     * @param injections the mod's interface injections ({@link
+     *     dev.polyloader.compat.bridge.BridgeAssessment#injectedInterfaces()}); each class must be a game class and
+     *     each interface must be in the mod, another installed mod, or on PolyLoader's class path
+     */
+    public List<CompatibilityFinding> verify(
+            Path modJar,
+            Collection<Path> otherModJars,
+            ModLoaderBridge bridge,
+            Collection<String> entrypointClasses,
+            List<BridgedAccessWidening> accessWidenings,
+            List<BridgedInterfaceInjection> injections) {
+        List<CompatibilityFinding> findings =
+                new ArrayList<>(verify(modJar, otherModJars, bridge, entrypointClasses, accessWidenings));
+        Set<String> modClasses = new HashSet<>(classesIn(modJar));
+        otherModJars.forEach(other -> modClasses.addAll(classesIn(other)));
+        Map<String, Set<String>> problems = new LinkedHashMap<>();
+        for (BridgedInterfaceInjection injection : injections) {
+            if (!injection.appliedByBridge()) {
+                continue;
+            }
+            String where = injection.describe() + " (" + injection.source() + ")";
+            if (!gameClasses.containsKey(injection.target())) {
+                boolean clientOnServer = side == GameSide.DEDICATED_SERVER && isClientClass(injection.target());
+                problems.computeIfAbsent(
+                                clientOnServer
+                                        ? "POLY-COMPAT-130|client-injection"
+                                        : "POLY-COMPAT-137|injection-target",
+                                key -> new TreeSet<>())
+                        .add(where);
+            } else if (!modClasses.contains(injection.interfaceName()) && !platformHas(injection.interfaceName())) {
+                problems.computeIfAbsent("POLY-COMPAT-135|injection-interface", key -> new TreeSet<>())
+                        .add(where);
+            }
+        }
+        findings.addAll(findings(problems));
+        return findings;
     }
 
     /** Whether {@code className} (internal form) is in a package only the client jar has. */
@@ -167,7 +249,7 @@ public final class ModLinkVerifier implements AutoCloseable {
                 problems.computeIfAbsent("POLY-COMPAT-128|not-game", key -> new TreeSet<>())
                         .add(where);
             } else {
-                problems.computeIfAbsent("POLY-COMPAT-128|widening", key -> new TreeSet<>())
+                problems.computeIfAbsent("POLY-COMPAT-137|widening", key -> new TreeSet<>())
                         .add(where);
             }
             return;
@@ -181,7 +263,7 @@ public final class ModLinkVerifier implements AutoCloseable {
                 && (field ? shape.get().fields() : shape.get().methods())
                         .contains(widening.name() + widening.descriptor());
         if (!declared) {
-            problems.computeIfAbsent("POLY-COMPAT-128|widening", key -> new TreeSet<>())
+            problems.computeIfAbsent("POLY-COMPAT-137|widening", key -> new TreeSet<>())
                     .add(where);
         }
     }
@@ -223,7 +305,15 @@ public final class ModLinkVerifier implements AutoCloseable {
                         String name = member.name().stringValue();
                         String descriptor = member.type().stringValue();
                         if (!hasMember(owner, name, descriptor, field)) {
-                            problems.computeIfAbsent("POLY-COMPAT-112|member", key -> new TreeSet<>())
+                            // A member whose type names a class nothing installed has belongs to an optional
+                            // integration (another loader's code path in a multi-loader jar): it fails only if run.
+                            boolean optional = descriptorClasses(descriptor).stream()
+                                    .anyMatch(type -> !modClasses.contains(type)
+                                            && !gameClasses.containsKey(type)
+                                            && !platformHas(type));
+                            problems.computeIfAbsent(
+                                            optional ? "POLY-COMPAT-113|optional-member" : "POLY-COMPAT-112|member",
+                                            key -> new TreeSet<>())
                                     .add(owner.replace('/', '.') + (field ? "." : "#") + name + descriptor);
                         }
                     }
@@ -244,11 +334,20 @@ public final class ModLinkVerifier implements AutoCloseable {
         boolean provided = bridge.providedPackages().stream().anyMatch(referenced::startsWith);
         // A loader runtime class must be both provided and actually present; otherwise it fails when used.
         if (runtimePackage && !(provided && platformHas(referenced))) {
-            problems.computeIfAbsent("POLY-COMPAT-111|runtime", key -> new TreeSet<>())
+            problems.computeIfAbsent(
+                            absentOnThisSide.contains(referenced)
+                                    ? "POLY-COMPAT-113|other-side"
+                                    : "POLY-COMPAT-111|runtime",
+                            key -> new TreeSet<>())
                     .add(referenced.replace('/', '.'));
             return;
         }
         if (gameClasses.containsKey(referenced) || platformHas(referenced)) {
+            return;
+        }
+        if (referenced.startsWith("jdk/incubator/")) {
+            problems.computeIfAbsent("POLY-COMPAT-113|incubator", key -> new TreeSet<>())
+                    .add(referenced.replace('/', '.'));
             return;
         }
         if (JDK_PACKAGES.stream().anyMatch(referenced::startsWith)) {
@@ -290,6 +389,12 @@ public final class ModLinkVerifier implements AutoCloseable {
                 case "member" ->
                     items.size() + " Minecraft method(s) or field(s) this game version does not"
                             + " have (the mod was built for another version): " + examples;
+                case "optional-member" ->
+                    items.size() + " Minecraft method(s) or field(s) whose types no installed jar has, usually another"
+                            + " loader's code path; fine if it never runs: " + examples;
+                case "other-side" ->
+                    items.size() + " class(es) of mods that do not run on this side, as under Fabric Loader; fine if"
+                            + " only code for the other side uses them: " + examples;
                 case "client" ->
                     items.size() + " client class(es) referenced, absent on a dedicated server;"
                             + " fine if only client code uses them: " + examples;
@@ -300,24 +405,45 @@ public final class ModLinkVerifier implements AutoCloseable {
                 case "jdk" -> items.size() + " JDK class(es) this Java runtime does not have: " + examples;
                 case "entrypoint" -> "entrypoint class(es) not found in any installed jar: " + examples;
                 case "widening" ->
-                    items.size() + " access widening target(s) this game version does not have (the class"
-                            + " tweaker was written for another version): " + examples;
+                    items.size() + " access widening target(s) this game version does not have; not applied, as"
+                            + " Fabric Loader applies such lines to nothing: " + examples;
+                case "incubator" ->
+                    items.size() + " JDK incubator class(es), present only when their module is enabled; fine if"
+                            + " the mod checks first: " + examples;
                 case "not-game" ->
                     items.size() + " access widening target(s) outside the game jar; PolyLoader widens only"
                             + " game classes: " + examples;
                 case "client-widening" ->
                     items.size() + " access widening(s) of client classes, absent on a dedicated server and"
                             + " not applied: " + examples;
+                case "client-injection" ->
+                    items.size() + " interface injection(s) into client classes, absent on a dedicated server and"
+                            + " not applied: " + examples;
+                case "injection-target" ->
+                    items.size() + " interface injection target(s) this game version does not have; not applied,"
+                            + " as Fabric Loader applies such lines to nothing: " + examples;
+                case "injection-interface" ->
+                    items.size() + " injected interface(s) that no installed jar has; the game class would fail to"
+                            + " load: " + examples;
                 default -> examples;
             };
-            boolean blocking = !code.equals("POLY-COMPAT-113") && !code.equals("POLY-COMPAT-130");
+            boolean blocking = !code.equals("POLY-COMPAT-113")
+                    && !code.equals("POLY-COMPAT-130")
+                    && !code.equals("POLY-COMPAT-137");
             findings.add(new CompatibilityFinding(code, blocking, "link check", detail));
         }
         return findings;
     }
 
-    /** Resolves a field or method as the JVM does: the class, its superclasses, then all superinterfaces. */
+    /**
+     * Resolves a field or method as the JVM does: the class, its superclasses, then all superinterfaces; a constructor
+     * only in the class itself. Interfaces mods add to a class count, when they can be read.
+     */
     private boolean hasMember(String owner, String name, String descriptor, boolean field) {
+        if (!field && name.equals("<init>")) {
+            Optional<ClassShape> shape = shape(owner);
+            return shape.isEmpty() || shape.get().methods().contains(name + descriptor);
+        }
         Set<String> visited = new HashSet<>();
         List<String> queue = new ArrayList<>();
         queue.add(owner);
@@ -337,6 +463,11 @@ public final class ModLinkVerifier implements AutoCloseable {
             }
             shape.get().superclass().ifPresent(queue::add);
             queue.addAll(shape.get().interfaces());
+            // An added interface that cannot be read (from a mod that is not installed or not loaded) is skipped, so
+            // that it cannot hide a missing member.
+            injectedInterfaces.getOrDefault(current, Set.of()).stream()
+                    .filter(added -> shape(added).isPresent())
+                    .forEach(queue::add);
             if (shape.get().isInterface() && !field) {
                 queue.add("java/lang/Object");
             }
@@ -344,18 +475,28 @@ public final class ModLinkVerifier implements AutoCloseable {
         return false;
     }
 
+    /**
+     * The shape of a class of the game, the platform or a mod jar seen so far. A class that cannot be found yet is not
+     * remembered as missing, because its mod jar may be seen by a later check.
+     */
     private Optional<ClassShape> shape(String className) {
-        return shapes.computeIfAbsent(className, name -> {
-            byte[] bytes = classBytes(name);
-            if (bytes == null) {
-                return Optional.empty();
-            }
-            try {
-                return Optional.of(ClassShape.of(ClassFile.of().parse(bytes)));
-            } catch (IllegalArgumentException e) {
-                return Optional.empty();
-            }
-        });
+        Optional<ClassShape> known = shapes.get(className);
+        if (known != null) {
+            return known;
+        }
+        byte[] bytes = classBytes(className);
+        Optional<ClassShape> shape;
+        try {
+            shape = bytes == null
+                    ? Optional.empty()
+                    : Optional.of(ClassShape.of(ClassFile.of().parse(bytes)));
+        } catch (IllegalArgumentException e) {
+            shape = Optional.empty();
+        }
+        if (shape.isPresent() || gameClasses.containsKey(className)) {
+            shapes.put(className, shape);
+        }
+        return shape;
     }
 
     private byte[] classBytes(String className) {
@@ -367,7 +508,22 @@ public final class ModLinkVerifier implements AutoCloseable {
                 }
             }
             try (InputStream input = platform.getResourceAsStream(className + ".class")) {
-                return input == null ? null : input.readAllBytes();
+                if (input != null) {
+                    return input.readAllBytes();
+                }
+            }
+            Path modJar = modClassJars.get(className);
+            if (modJar == null) {
+                return null;
+            }
+            try (JarFile modFile = new JarFile(modJar.toFile())) {
+                JarEntry entry = modFile.getJarEntry(className + ".class");
+                if (entry == null) {
+                    return null;
+                }
+                try (InputStream input = modFile.getInputStream(entry)) {
+                    return input.readAllBytes();
+                }
             }
         } catch (IOException e) {
             return null;
@@ -385,7 +541,13 @@ public final class ModLinkVerifier implements AutoCloseable {
                 jar.stream()
                         .map(JarEntry::getName)
                         .filter(name -> name.endsWith(".class"))
-                        .forEach(name -> names.add(stripVersionPrefix(name.substring(0, name.length() - 6))));
+                        .forEach(name -> {
+                            String className = stripVersionPrefix(name.substring(0, name.length() - 6));
+                            names.add(className);
+                            if (!name.startsWith("META-INF/")) {
+                                modClassJars.putIfAbsent(className, path);
+                            }
+                        });
             } catch (IOException e) {
                 // An unreadable jar provides nothing; its own assessment reports it.
             }
@@ -400,6 +562,21 @@ public final class ModLinkVerifier implements AutoCloseable {
             return slash < 0 ? name : name.substring(slash + 1);
         }
         return name;
+    }
+
+    /** The classes a field or method descriptor names, in internal form. */
+    private static List<String> descriptorClasses(String descriptor) {
+        List<String> classes = new ArrayList<>();
+        int index = 0;
+        while ((index = descriptor.indexOf('L', index)) >= 0) {
+            int end = descriptor.indexOf(';', index);
+            if (end < 0) {
+                break;
+            }
+            classes.add(descriptor.substring(index + 1, end));
+            index = end + 1;
+        }
+        return classes;
     }
 
     /** The class an array descriptor holds, or {@code null} for arrays of primitives. */

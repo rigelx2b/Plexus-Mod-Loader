@@ -15,7 +15,12 @@ public enum TransformProblemCode {
     DUPLICATE_RULE_ID("POLY-TRANSFORM-007"),
     CACHE_ENTRY_DAMAGED("POLY-TRANSFORM-008"),
     CACHE_WRITE_FAILED("POLY-TRANSFORM-009"),
-    ACCESS_TARGET_NOT_FOUND("POLY-TRANSFORM-010");
+    ACCESS_TARGET_NOT_FOUND("POLY-TRANSFORM-010"),
+    /**
+     * A call redirect left out of one class because another loader's transformer (a bridge's Mixin) already replaced
+     * or moved the call (ADR-0020); a warning, the class still loads.
+     */
+    REDIRECT_TAKEN_BY_OTHER_TRANSFORMER("POLY-TRANSFORM-011");
 
     private final String code;
 

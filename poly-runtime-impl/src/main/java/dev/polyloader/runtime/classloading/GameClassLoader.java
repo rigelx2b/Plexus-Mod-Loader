@@ -1,5 +1,7 @@
 package dev.polyloader.runtime.classloading;
 
+import dev.polyloader.compat.bridge.BridgeClassTransformer;
+import dev.polyloader.compat.bridge.GameClassBytes;
 import dev.polyloader.internal.transform.engine.ClassTransformExecutor;
 import java.io.IOException;
 import java.io.InputStream;
@@ -13,6 +15,8 @@ import java.security.CodeSource;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.jar.JarFile;
 
 /**
@@ -24,9 +28,13 @@ import java.util.jar.JarFile;
  * and PolyLoader share one copy of the PolyLoader API. Libraries (LWJGL, log4j, gson, …) are not in this loader's
  * jars and therefore also come from the parent; they are never transformed. The one exception to
  * the parent-only PolyLoader packages is the version game layer ({@value #GAME_LAYER_PREFIX}): its jar is
- * one of this loader's jars so it can link against game classes (ADR-0010).
+ * one of this loader's jars so it can link against game classes (ADR-0010). Libraries a bridge shares with its
+ * mods (Mixin, MixinExtras) also always come from the parent, even when a mod jar carries a copy.
+ *
+ * <p>Bridge transformers ({@link BridgeClassTransformer}, such as Fabric's Mixin, ADR-0020) run after PolyLoader's
+ * transformer on every class this loader defines, in installation order, and may create classes no jar holds.
  */
-public final class GameClassLoader extends URLClassLoader {
+public final class GameClassLoader extends URLClassLoader implements GameClassBytes {
 
     static {
         registerAsParallelCapable();
@@ -49,6 +57,9 @@ public final class GameClassLoader extends URLClassLoader {
 
     private final ClassTransformExecutor transformer;
     private final List<OwnedJar> jars;
+    private final List<String> sharedLibraryPrefixes;
+    private final List<BridgeClassTransformer> bridgeTransformers = new CopyOnWriteArrayList<>();
+    private final java.util.function.Consumer<String> skippedRedirects;
 
     /** A jar this loader reads class files from directly, so it can also close it (Windows file locks). */
     private record OwnedJar(JarFile file, ProtectionDomain protectionDomain) {}
@@ -59,8 +70,27 @@ public final class GameClassLoader extends URLClassLoader {
      * @param transformer validated transformation plan executor
      */
     public GameClassLoader(List<Path> jars, ClassLoader parent, ClassTransformExecutor transformer) {
+        this(jars, parent, transformer, List.of(), message -> {});
+    }
+
+    /**
+     * @param jars game jar first, then mod jars; the first jar containing a class wins
+     * @param parent loader that holds PolyLoader and the game libraries
+     * @param transformer validated transformation plan executor
+     * @param sharedLibraryPrefixes package prefixes ({@code com.llamalad7.mixinextras.}) always taken from {@code
+     *     parent}, from {@link dev.polyloader.compat.bridge.ModLoaderBridge#sharedLibraryPackages()}
+     * @param skippedRedirects receives a warning for each call redirect a bridge transformer made impossible in a class
+     */
+    public GameClassLoader(
+            List<Path> jars,
+            ClassLoader parent,
+            ClassTransformExecutor transformer,
+            List<String> sharedLibraryPrefixes,
+            java.util.function.Consumer<String> skippedRedirects) {
         super("poly-game", toUrls(jars), parent);
         this.transformer = transformer;
+        this.sharedLibraryPrefixes = List.copyOf(sharedLibraryPrefixes);
+        this.skippedRedirects = skippedRedirects;
         List<OwnedJar> owned = new ArrayList<>();
         try {
             for (Path jar : jars) {
@@ -74,6 +104,14 @@ public final class GameClassLoader extends URLClassLoader {
         this.jars = List.copyOf(owned);
     }
 
+    /**
+     * Adds a bridge's transformation stage. It applies to classes defined from now on, so bridges install theirs
+     * before any game or mod class is loaded.
+     */
+    public void installBridgeTransformer(BridgeClassTransformer bridgeTransformer) {
+        bridgeTransformers.add(bridgeTransformer);
+    }
+
     @Override
     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
         synchronized (getClassLoadingLock(name)) {
@@ -82,7 +120,10 @@ public final class GameClassLoader extends URLClassLoader {
                 if (!isParentOnly(name) && owningJar(classFilePath(name)) != null) {
                     loaded = findClass(name);
                 } else {
-                    loaded = getParent().loadClass(name);
+                    loaded = generated(name);
+                    if (loaded == null) {
+                        loaded = getParent().loadClass(name);
+                    }
                 }
             }
             if (resolve) {
@@ -99,22 +140,97 @@ public final class GameClassLoader extends URLClassLoader {
         if (jar == null) {
             throw new ClassNotFoundException(name);
         }
-        byte[] original;
-        try (InputStream input = jar.file().getInputStream(jar.file().getEntry(path))) {
-            original = input.readAllBytes();
-        } catch (IOException e) {
-            throw new ClassNotFoundException(
-                    "Failed to read " + path + " from " + jar.file().getName(), e);
+        String internalName = name.replace('.', '/');
+        byte[] bytes;
+        if (bridgeTransformers.isEmpty()) {
+            bytes = transformer.transform(internalName, read(jar, path));
+        } else {
+            // PolyLoader's call redirects come after the bridge's stage, so that its injections at those calls find
+            // them (ADR-0020).
+            bytes = transformer.transformLate(
+                    internalName,
+                    bridgeTransform(name, transformer.transformEarly(internalName, read(jar, path))),
+                    skippedRedirects);
         }
-        byte[] bytes = transformer.transform(name.replace('.', '/'), original);
+        // A bridge transformer may have loaded this very class while reading it (Mixin initialisation).
+        Class<?> already = findLoadedClass(name);
+        if (already != null) {
+            return already;
+        }
         definePackageIfAbsent(name);
         return defineClass(name, bytes, 0, bytes.length, jar.protectionDomain());
+    }
+
+    /** A class a bridge transformer creates for a name no jar holds, defined here; {@code null} if none does. */
+    private Class<?> generated(String name) {
+        if (bridgeTransformers.isEmpty() || isPlatformOrPolyLoader(name)) {
+            return null;
+        }
+        for (BridgeClassTransformer bridgeTransformer : bridgeTransformers) {
+            byte[] bytes = bridgeTransformer.generate(name);
+            if (bytes != null) {
+                definePackageIfAbsent(name);
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        }
+        return null;
+    }
+
+    private byte[] bridgeTransform(String name, byte[] bytes) {
+        byte[] result = bytes;
+        for (BridgeClassTransformer bridgeTransformer : bridgeTransformers) {
+            try {
+                result = bridgeTransformer.transform(name, result);
+            } catch (VirtualMachineError e) {
+                throw e;
+            } catch (RuntimeException | Error e) {
+                // Mixin reports failures as Error (MixinTransformerError); Fabric's Knot wraps every one the same way.
+                throw new BridgeTransformException(
+                        "POLY-COMPAT-133 " + bridgeTransformer.name() + " could not transform " + name + ": "
+                                + e.getMessage(),
+                        e);
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public Optional<byte[]> classBytes(String className) {
+        String name = className.replace('/', '.');
+        String path = classFilePath(name);
+        OwnedJar jar = isParentOnly(name) ? null : owningJar(path);
+        if (jar != null) {
+            try {
+                return Optional.of(transformer.inspect(name.replace('.', '/'), read(jar, path)));
+            } catch (ClassNotFoundException e) {
+                throw new UncheckedIOException(new IOException(e.getMessage(), e.getCause()));
+            }
+        }
+        try (InputStream input = getParent().getResourceAsStream(path)) {
+            return input == null ? Optional.empty() : Optional.of(input.readAllBytes());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read " + path + " from PolyLoader's class path", e);
+        }
+    }
+
+    @Override
+    public boolean isDefined(String className) {
+        return findLoadedClass(className.replace('/', '.')) != null;
     }
 
     @Override
     public void close() throws IOException {
         jars.forEach(GameClassLoader::closeQuietly);
         super.close();
+    }
+
+    private static byte[] read(OwnedJar jar, String path) throws ClassNotFoundException {
+        try (InputStream input = jar.file().getInputStream(jar.file().getEntry(path))) {
+            return input.readAllBytes();
+        } catch (IOException e) {
+            throw new ClassNotFoundException(
+                    "Failed to read " + path + " from " + jar.file().getName(), e);
+        }
     }
 
     private OwnedJar owningJar(String path) {
@@ -149,7 +265,19 @@ public final class GameClassLoader extends URLClassLoader {
         }
     }
 
-    private static boolean isParentOnly(String className) {
+    private boolean isParentOnly(String className) {
+        if (isPlatformOrPolyLoader(className)) {
+            return true;
+        }
+        for (String prefix : sharedLibraryPrefixes) {
+            if (className.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isPlatformOrPolyLoader(String className) {
         if (className.startsWith(GAME_LAYER_PREFIX)) {
             return false;
         }
@@ -175,5 +303,17 @@ public final class GameClassLoader extends URLClassLoader {
                     }
                 })
                 .toArray(URL[]::new);
+    }
+
+    /**
+     * A bridge transformer failed on a class ({@code POLY-COMPAT-133}). The message names the transformer and the
+     * class; the cause is the transformer's own error, which for Mixin names the mixin and its mod.
+     */
+    public static final class BridgeTransformException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        BridgeTransformException(String message, Throwable cause) {
+            super(message, cause);
+        }
     }
 }

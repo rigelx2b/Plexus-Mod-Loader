@@ -10,6 +10,7 @@ import dev.polyloader.compat.bridge.BridgeAssessment;
 import dev.polyloader.compat.bridge.BridgedAccessWidening;
 import dev.polyloader.compat.bridge.BridgedDependency;
 import dev.polyloader.compat.bridge.BridgedEntrypoint;
+import dev.polyloader.compat.bridge.BridgedInterfaceInjection;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.CompatibilityStatus;
 import dev.polyloader.compat.bridge.ModJarContents;
@@ -61,8 +62,10 @@ class FabricBridgeTest {
 
         assertEquals(CompatibilityStatus.BLOCKED, assessment.status());
         assertEquals(
-                // The class tweaker cannot be read from metadata alone (POLY-COMPAT-102 is retired).
-                List.of("POLY-COMPAT-101", "POLY-COMPAT-105", "POLY-COMPAT-107", "POLY-COMPAT-125"),
+                // The class tweaker cannot be read from metadata alone and blocks (125). Mixin configurations that
+                // cannot be read are skipped by Mixin, as under Fabric (136); preLaunch runs (POLY-COMPAT-101, 102 and
+                // 105 are retired).
+                List.of("POLY-COMPAT-107", "POLY-COMPAT-125", "POLY-COMPAT-131", "POLY-COMPAT-136"),
                 assessment.findings().stream()
                         .map(CompatibilityFinding::code)
                         .sorted()
@@ -286,22 +289,35 @@ class FabricBridgeTest {
         assertEquals(List.of(), assessment.accessWidenings());
     }
 
+    /** Interface injection is applied by the bridge (ADR-0020); enum extension still blocks (POLY-COMPAT-127). */
     @Test
-    void interfaceInjectionBlocksWithTheLinesThatNeedIt() {
-        BridgeAssessment assessment =
+    void interfaceInjectionIsReportedAndEnumExtensionBlocks() {
+        BridgeAssessment injecting =
                 bridge.assess(CLASS_TWEAKER_MOD, GameSide.CLIENT, jarWith("tweaked.classtweaker", """
                         classTweaker v1 official
                         accessible class net/minecraft/A
-                        transitive-inject-interface net/minecraft/A net/example/Extra
+                        transitive-inject-interface net/minecraft/A net/example/Extra<Lnet/minecraft/B;>
                         """));
 
-        assertEquals(CompatibilityStatus.BLOCKED, assessment.status());
+        assertEquals(CompatibilityStatus.EXPERIMENTAL, injecting.status());
         assertEquals(
-                "POLY-COMPAT-127 [blocking] class tweaker: 1 line(s) PolyLoader does not apply (interface injection"
-                        + " and enum extension change classes in ways PolyLoader does not): tweaked.classtweaker:3"
-                        + " transitive-inject-interface net/minecraft/A net/example/Extra",
-                assessment.findings().getFirst().toString());
-        assertEquals(List.of(), assessment.accessWidenings());
+                List.of(new BridgedInterfaceInjection(
+                        "tweaked.classtweaker:3", "net/minecraft/A", "net/example/Extra")),
+                injecting.injectedInterfaces());
+        assertTrue(injecting.findings().getFirst().toString().contains("and 1 interface injection(s)"));
+
+        BridgeAssessment extending =
+                bridge.assess(CLASS_TWEAKER_MOD, GameSide.CLIENT, jarWith("tweaked.classtweaker", """
+                        classTweaker v2 official
+                        extend-enum net/minecraft/C NEW_CONSTANT
+                        """));
+        assertEquals(CompatibilityStatus.BLOCKED, extending.status());
+        assertEquals(
+                "POLY-COMPAT-127 [blocking] class tweaker: 1 line(s) PolyLoader does not apply (enum extension adds"
+                        + " constants to game enums, which PolyLoader does not do): tweaked.classtweaker:2"
+                        + " extend-enum net/minecraft/C NEW_CONSTANT",
+                extending.findings().getFirst().toString());
+        assertEquals(List.of(), extending.injectedInterfaces());
     }
 
     @Test
@@ -309,5 +325,113 @@ class FabricBridgeTest {
         assertTrue(
                 FabricBridge.FABRIC_LOADER_VERSION.matches("\\d+\\.\\d+\\.\\d+"), FabricBridge.FABRIC_LOADER_VERSION);
         assertEquals(FabricBridge.FABRIC_LOADER_VERSION, bridge.builtInMods().get("fabricloader"));
+    }
+
+    private static final String MIXIN_MOD = """
+            {"schemaVersion": 1, "id": "mixer", "version": "1.0.0",
+             "mixins": ["mixer.mixins.json", {"config": "mixer.client.mixins.json", "environment": "client"}]}
+            """;
+
+    private static ModJarContents jarWithFiles(Map<String, String> files) {
+        return path -> Optional.ofNullable(files.get(path)).map(text -> text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Mixin configurations no longer block (POLY-COMPAT-101 is retired): Mixin applies them (ADR-0020). */
+    @Test
+    void mixinConfigurationsAreAppliedByMixinPerSide() {
+        ModJarContents jar = jarWithFiles(Map.of(
+                "mixer.mixins.json", "{\"package\": \"a.mixin\", \"minVersion\": \"0.8\", \"mixins\": [\"A\"]}",
+                "mixer.client.mixins.json", "{\"package\": \"a.mixin.client\", \"client\": [\"B\"]}"));
+
+        BridgeAssessment client = bridge.assess(MIXIN_MOD, GameSide.CLIENT, jar);
+        BridgeAssessment server = bridge.assess(MIXIN_MOD, GameSide.DEDICATED_SERVER, jar);
+
+        assertEquals(CompatibilityStatus.EXPERIMENTAL, client.status());
+        assertEquals(CompatibilityStatus.EXPERIMENTAL, server.status());
+        CompatibilityFinding clientNote = client.findings().getFirst();
+        assertEquals("POLY-COMPAT-131", clientNote.code());
+        assertFalse(clientNote.blocking());
+        assertTrue(
+                clientNote
+                        .toString()
+                        .contains("2 Mixin configuration(s), 2 for CLIENT (mixer.mixins.json; "
+                                + "mixer.client.mixins.json)"),
+                clientNote.toString());
+        assertTrue(
+                server.findings()
+                        .getFirst()
+                        .toString()
+                        .contains("2 Mixin configuration(s), 1 for DEDICATED_SERVER (mixer.mixins.json)"),
+                server.findings().getFirst().toString());
+    }
+
+    /** Mixin stops the game only for a required configuration that needs a newer Mixin; it skips other bad ones. */
+    @Test
+    void onlyConfigurationsMixinWouldStopTheGameForBlockTheMod() {
+        ModJarContents skipped = jarWithFiles(Map.of(
+                "mixer.mixins.json", "{\"package\": \"a.mixin\", \"minVersion\": \"0.9.1\"}",
+                "mixer.client.mixins.json", "[\"not\", \"an\", \"object\"]"));
+        ModJarContents fatal = jarWithFiles(Map.of(
+                "mixer.mixins.json", "{\"required\": true, \"package\": \"a.mixin\", \"minVersion\": \"0.9.1\"}",
+                "mixer.client.mixins.json", "{\"package\": \"a.mixin.client\"}"));
+
+        BridgeAssessment loads = bridge.assess(MIXIN_MOD, GameSide.CLIENT, skipped);
+        BridgeAssessment blocked = bridge.assess(MIXIN_MOD, GameSide.CLIENT, fatal);
+
+        assertEquals(CompatibilityStatus.EXPERIMENTAL, loads.status());
+        CompatibilityFinding skip = loads.findings().stream()
+                .filter(finding -> finding.code().equals("POLY-COMPAT-136"))
+                .findFirst()
+                .orElseThrow();
+        assertFalse(skip.blocking());
+        assertTrue(
+                skip.toString().contains("mixer.mixins.json needs Mixin 0.9.1; PolyLoader has 0.8.7"), skip.toString());
+        assertTrue(skip.toString().contains("mixer.client.mixins.json is not a JSON object"), skip.toString());
+        assertEquals(CompatibilityStatus.BLOCKED, blocked.status());
+        assertEquals(
+                "POLY-COMPAT-132 [blocking] mixins: 1 required Mixin configuration(s) Mixin would stop the game for:"
+                        + " mixer.mixins.json needs Mixin 0.9.1; PolyLoader has 0.8.7",
+                blocked.findings().getFirst().toString());
+        assertTrue(bridge.assess(MIXIN_MOD, GameSide.CLIENT, ModJarContents.NONE).findings().stream()
+                .anyMatch(finding -> finding.toString()
+                        .contains("mixer.mixins.json is named in fabric.mod.json but" + " not in the jar")));
+    }
+
+    /** Fabric runs preLaunch after Mixin is ready; the bridge declares it so the link check sees its class. */
+    @Test
+    void preLaunchAndMemberEntrypointsAreAccepted() {
+        BridgeAssessment assessment = bridge.assess("""
+                {"schemaVersion": 1, "id": "early", "version": "1.0.0",
+                 "entrypoints": {"preLaunch": ["a.Early"], "main": ["a.Main::init"]}}
+                """, GameSide.DEDICATED_SERVER);
+
+        assertEquals(CompatibilityStatus.EXPERIMENTAL, assessment.status());
+        assertEquals(
+                List.of(new BridgedEntrypoint("preLaunch", "a.Early"), new BridgedEntrypoint("common", "a.Main::init")),
+                assessment.entrypoints());
+    }
+
+    @Test
+    void unreadableMixinEntriesAreMetadataErrors() {
+        BridgeAssessment assessment = bridge.assess("""
+                {"schemaVersion": 1, "id": "odd", "version": "1.0.0",
+                 "mixins": [42, {"config": "a.json", "environment": "both"}]}
+                """, GameSide.CLIENT, ModJarContents.NONE);
+
+        assertEquals(CompatibilityStatus.BLOCKED, assessment.status());
+        assertEquals(
+                2,
+                assessment.findings().stream()
+                        .filter(finding -> finding.code().equals("POLY-COMPAT-100"))
+                        .count());
+    }
+
+    /** Fabric Loader bundles MixinExtras; PolyLoader provides it, so mods may require it. */
+    @Test
+    void mixinExtrasIsBuiltInAndShared() {
+        assertTrue(bridge.builtInMods().containsKey("mixinextras"));
+        assertTrue(bridge.unavailableBuiltInMods().isEmpty());
+        assertTrue(bridge.sharedLibraryPackages().contains("com.llamalad7.mixinextras."));
+        assertTrue(bridge.sharedLibraryPackages().contains("org.spongepowered."));
     }
 }

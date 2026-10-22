@@ -2,6 +2,7 @@ package dev.polyloader.internal.transform.engine;
 
 import dev.polyloader.internal.transform.AccessWidening;
 import dev.polyloader.internal.transform.MethodTransformAction;
+import dev.polyloader.internal.transform.RedirectCall;
 import dev.polyloader.internal.transform.TransformProblem;
 import dev.polyloader.internal.transform.TransformProblemCode;
 import dev.polyloader.internal.transform.TransformRuleDefinition;
@@ -80,7 +81,8 @@ public final class ClassTransformExecutor {
                 .orElse("unknown");
         // engine=2: rules on one method are combined in declared order; access widening.
         // engine=3: extendable constructors; interface fields stay final when made mutable.
-        return "poly=" + polyVersion + ";engine=3;asm-api=" + Opcodes.ASM9 + ";asm=" + asmVersion;
+        // engine=4: call-site observers (InvokeHookAtCall).
+        return "poly=" + polyVersion + ";engine=4;asm-api=" + Opcodes.ASM9 + ";asm=" + asmVersion;
     }
 
     /** Whether the plan has rules or access widenings for {@code internalName}. */
@@ -111,6 +113,102 @@ public final class ClassTransformExecutor {
         byte[] transformed = transformUncached(internalName, original, rules, widenings);
         cache.ifPresent(store -> store.put(key, transformed));
         record(internalName, rules, widenings, original, transformed, false);
+        return transformed;
+    }
+
+    /**
+     * The first of two passes for a class that another transformer (a loader bridge's Mixin) changes in between: every
+     * rule and access widening except call redirects ({@link RedirectCall}), which {@link #transformLate} applies
+     * afterwards (ADR-0020). The other transformer then sees each call PolyLoader redirects as the game has it, so its
+     * own injections at that call still find it.
+     */
+    public byte[] transformEarly(String internalName, byte[] original) {
+        List<TransformRuleDefinition> rules = earlyRules(internalName);
+        List<AccessWidening> widenings = plan.wideningsByClass().getOrDefault(internalName, List.of());
+        if (rules.isEmpty() && widenings.isEmpty()) {
+            return original;
+        }
+        TransformCacheKey key = TransformCacheKey.of(internalName, original, rules, widenings, engineFingerprint);
+        Optional<byte[]> cached = cache.flatMap(store -> store.get(key));
+        if (cached.isPresent()) {
+            record(internalName, rules, widenings, original, cached.get(), true);
+            return cached.get().clone();
+        }
+        byte[] transformed = transformUncached(internalName, original, rules, widenings);
+        cache.ifPresent(store -> store.put(key, transformed));
+        record(internalName, rules, widenings, original, transformed, false);
+        return transformed;
+    }
+
+    /**
+     * The second pass: call redirects, on the class as the other transformer left it. A redirect whose call is no
+     * longer there (the other transformer replaced or moved it, as Mixin's {@code @Redirect} and
+     * {@code @WrapOperation} do) is left out and reported to {@code skipped}; the class still loads, and only that rule
+     * does not apply to it.
+     *
+     * @param skipped receives one message per rule left out
+     * @throws dev.polyloader.internal.transform.TransformException when the result fails verification
+     */
+    public byte[] transformLate(String internalName, byte[] bytes, Consumer<String> skipped) {
+        List<TransformRuleDefinition> rules = lateRules(internalName);
+        if (rules.isEmpty()) {
+            return bytes;
+        }
+        ClassNode classNode = new ClassNode();
+        new ClassReader(bytes).accept(classNode, 0);
+        List<TransformRuleDefinition> applicable = new ArrayList<>();
+        for (TransformRuleDefinition rule : rules) {
+            Optional<MethodNode> method = ClassTransformPlanner.findMethod(classNode, rule.target());
+            Optional<String> problem = method.isEmpty()
+                    ? Optional.of("the method is gone")
+                    : MethodActionApplier.checkPrecondition(rule.action(), method.get());
+            if (problem.isPresent()) {
+                skipped.accept(TransformProblemCode.REDIRECT_TAKEN_BY_OTHER_TRANSFORMER.code() + " rule "
+                        + rule.ruleId() + " (" + rule.ownerModId() + ") does not apply"
+                        + " to " + internalName + " after another loader's transformer changed it: "
+                        + problem.get());
+            } else {
+                applicable.add(rule);
+            }
+        }
+        if (applicable.isEmpty()) {
+            return bytes;
+        }
+        byte[] transformed = transformUncached(internalName, bytes, applicable, List.of());
+        record(internalName, applicable, List.of(), bytes, transformed, false);
+        return transformed;
+    }
+
+    private List<TransformRuleDefinition> earlyRules(String internalName) {
+        return plan.rulesByClass().getOrDefault(internalName, List.of()).stream()
+                .filter(rule -> !(rule.action() instanceof RedirectCall))
+                .toList();
+    }
+
+    private List<TransformRuleDefinition> lateRules(String internalName) {
+        return plan.rulesByClass().getOrDefault(internalName, List.of()).stream()
+                .filter(rule -> rule.action() instanceof RedirectCall)
+                .toList();
+    }
+
+    /**
+     * Returns what {@link #transformEarly} would return, for a class that is only being read, not defined (a loader's
+     * own transformer inspecting targets and supertypes). Nothing is reported, logged or dumped; the cache is
+     * used as by {@link #transformEarly}.
+     */
+    public byte[] inspect(String internalName, byte[] original) {
+        List<TransformRuleDefinition> rules = earlyRules(internalName);
+        List<AccessWidening> widenings = plan.wideningsByClass().getOrDefault(internalName, List.of());
+        if (rules.isEmpty() && widenings.isEmpty()) {
+            return original;
+        }
+        TransformCacheKey key = TransformCacheKey.of(internalName, original, rules, widenings, engineFingerprint);
+        Optional<byte[]> cached = cache.flatMap(store -> store.get(key));
+        if (cached.isPresent()) {
+            return cached.get().clone();
+        }
+        byte[] transformed = transformUncached(internalName, original, rules, widenings);
+        cache.ifPresent(store -> store.put(key, transformed));
         return transformed;
     }
 

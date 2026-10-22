@@ -22,6 +22,7 @@ import java.util.jar.JarOutputStream;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.EntrypointException;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.MappingResolver;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.fabricmc.loader.api.metadata.ModOrigin;
@@ -232,10 +233,22 @@ class FabricLoaderRuntimeTest {
         assertEquals(4, loader.getLaunchArguments(false).length);
     }
 
+    /** 26.x is not obfuscated: Fabric Loader's resolver without mappings, every name maps to itself. */
     @Test
+    void theMappingResolverIsTheOfficialNamespace() {
+        MappingResolver resolver = FabricLoader.getInstance().getMappingResolver();
+
+        assertEquals("official", resolver.getCurrentRuntimeNamespace());
+        assertEquals("net.minecraft.world.Pos", resolver.mapClassName("intermediary", "net.minecraft.world.Pos"));
+        assertEquals("tick", resolver.mapMethodName("official", "net.minecraft.world.Pos", "tick", "()V"));
+        assertThrows(IllegalArgumentException.class, () -> resolver.mapClassName("official", "net/minecraft/A"));
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
     void unsupportedMethodsSayWhy() {
         assertThrows(
                 UnsupportedOperationException.class,
-                () -> FabricLoader.getInstance().getMappingResolver());
+                () -> FabricLoader.getInstance().getGameInstance());
     }
 }

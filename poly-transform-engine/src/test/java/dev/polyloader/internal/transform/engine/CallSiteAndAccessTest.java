@@ -11,6 +11,7 @@ import dev.polyloader.internal.transform.AccessWidening.Access;
 import dev.polyloader.internal.transform.AccessWidening.Kind;
 import dev.polyloader.internal.transform.AccessWideningProblem;
 import dev.polyloader.internal.transform.HeadHookResult;
+import dev.polyloader.internal.transform.InvokeHookAtCall;
 import dev.polyloader.internal.transform.InvokeHookAtHead;
 import dev.polyloader.internal.transform.InvokeHookBeforeReturn;
 import dev.polyloader.internal.transform.MethodTarget;
@@ -27,6 +28,7 @@ import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +53,9 @@ class CallSiteAndAccessTest {
     private static final String VISIT = "(Ljava/lang/String;)Ljava/lang/String;";
     private static final MethodTarget ABS = new MethodTarget("java/lang/Math", "abs", "(I)I");
     private static final MethodTarget TRIM = new MethodTarget("java/lang/String", "trim", "()Ljava/lang/String;");
+    private static final MethodTarget APPEND =
+            new MethodTarget("java/lang/StringBuilder", "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;");
+    private static final MethodTarget CLEAR = new MethodTarget("java/util/List", "clear", "()V");
     private static final MethodTarget UPPER =
             new MethodTarget("java/lang/String", "toUpperCase", "()Ljava/lang/String;");
 
@@ -305,6 +310,125 @@ class CallSiteAndAccessTest {
                 TransformCacheKey.of(TARGET, original, List.of(), List.of(second, first), "f"));
         assertFalse(TransformCacheKey.of(TARGET, original, List.of(), List.of(first), "f")
                 .equals(TransformCacheKey.of(TARGET, original, List.of(), List.of(first, second), "f")));
+    }
+
+    /** Call observers keep the call (ADR-0020): the method's result is the original one, the hook sees the values. */
+    @Test
+    void observersRunBeforeOrAfterACallAndKeepIt() throws Exception {
+        TransformPlan plan = plan(
+                rule(
+                        "test:see_abs",
+                        "twice",
+                        "(I)I",
+                        new InvokeHookAtCall(
+                                ABS, InvokeHookAtCall.ALL, InvokeHookAtCall.Timing.BEFORE, HOOKS, "seeAbs")),
+                rule(
+                        "test:see_append",
+                        "greet",
+                        VISIT,
+                        new InvokeHookAtCall(
+                                APPEND, InvokeHookAtCall.ALL, InvokeHookAtCall.Timing.BEFORE, HOOKS, "seeAppend")),
+                rule(
+                        "test:after_clear",
+                        "tidy",
+                        "()V",
+                        new InvokeHookAtCall(CLEAR, 0, InvokeHookAtCall.Timing.AFTER, HOOKS, "afterClear")));
+        assertEquals(List.of(), plan.rejected());
+        Class<?> type = load(plan);
+        @SuppressWarnings("unchecked")
+        List<String> seen = (List<String>) type.getClassLoader()
+                .loadClass(HOOKS.replace('/', '.'))
+                .getField("SEEN")
+                .get(null);
+        Object target = type.getConstructor().newInstance();
+
+        assertEquals(33, type.getMethod("twice", int.class).invoke(null, -3));
+        assertEquals("hi  x", type.getMethod("greet", String.class).invoke(target, " x "));
+        type.getMethod("tidy").invoke(target);
+
+        assertEquals(
+                List.of("abs -3", "abs -30", "append 'hi ' to ''", "append ' x ' to 'hi '", "cleared, size 0"), seen);
+        assertEquals(List.of("c"), type.getField("log").get(target));
+        ClassNode transformed =
+                parse(new ClassTransformExecutor(plan, Optional.empty(), entry -> {}).transform(TARGET, bytes(TARGET)));
+        long absCalls = transformed.methods.stream()
+                .filter(method -> method.name.equals("twice"))
+                .flatMap(method -> java.util.stream.StreamSupport.stream(method.instructions.spliterator(), false))
+                .filter(instruction -> instruction instanceof org.objectweb.asm.tree.MethodInsnNode call
+                        && call.owner.equals("java/lang/Math")
+                        && call.name.equals("abs"))
+                .count();
+        assertEquals(2, absCalls, "the observed calls stay in place");
+    }
+
+    /**
+     * With another transformer in between (a bridge's Mixin), redirects come in a late pass; one whose call the other
+     * transformer already took is left out with a warning instead of failing the class (ADR-0020).
+     */
+    @Test
+    void redirectsComeLateAndYieldToAnotherTransformer() throws Exception {
+        TransformPlan plan = plan(
+                rule("test:abs_all", "twice", "(I)I", new RedirectCall(ABS, RedirectCall.ALL, HOOKS, "abs")),
+                rule(
+                        "test:see_append",
+                        "greet",
+                        VISIT,
+                        new InvokeHookAtCall(APPEND, 0, InvokeHookAtCall.Timing.BEFORE, HOOKS, "seeAppend")));
+        ClassTransformExecutor executor = new ClassTransformExecutor(plan, Optional.empty(), entry -> {});
+        byte[] original = bytes(TARGET);
+        List<String> skipped = new ArrayList<>();
+
+        byte[] early = executor.transformEarly(TARGET, original);
+        byte[] late = executor.transformLate(TARGET, early, skipped::add);
+
+        assertEquals(List.of(), skipped);
+        assertEquals(
+                calls(executor.transform(TARGET, original)), calls(late), "two passes make the calls one pass makes");
+        // Another transformer that already replaced Math.abs leaves the redirect nothing to do.
+        byte[] taken = executor.transformLate(TARGET, executor.transform(TARGET, original), skipped::add);
+        assertEquals(1, skipped.size());
+        assertTrue(skipped.getFirst().startsWith("POLY-TRANSFORM-011 rule test:abs_all"), skipped.getFirst());
+        assertTrue(skipped.getFirst().contains("never calls java/lang/Math.abs(I)I"), skipped.getFirst());
+        assertEquals(calls(executor.transform(TARGET, original)), calls(taken));
+    }
+
+    @Test
+    void observersThatCannotApplyAreRejected() {
+        TransformPlan plan = plan(
+                rule(
+                        "test:after_abs",
+                        "twice",
+                        "(I)I",
+                        new InvokeHookAtCall(ABS, 0, InvokeHookAtCall.Timing.AFTER, HOOKS, "seeAbs")),
+                rule("test:redirect_trim", "greet", VISIT, new RedirectCall(TRIM, RedirectCall.ALL, HOOKS, "trim")),
+                rule(
+                        "test:see_trim",
+                        "greet",
+                        VISIT,
+                        new InvokeHookAtCall(
+                                TRIM, InvokeHookAtCall.ALL, InvokeHookAtCall.Timing.BEFORE, HOOKS, "seeAppend"),
+                        "test:redirect_trim"));
+
+        List<String> messages =
+                plan.rejected().stream().map(TransformProblem::message).toList();
+        assertTrue(messages.stream().anyMatch(message -> message.contains("needs a void call")), messages.toString());
+        assertTrue(
+                messages.stream()
+                        .anyMatch(message -> message.contains("redirects the calls to java/lang/String.trim()")),
+                messages.toString());
+    }
+
+    /** Every call instruction of every method, as {@code method: owner.name}, in order. */
+    private static List<String> calls(byte[] classFile) {
+        List<String> calls = new ArrayList<>();
+        for (org.objectweb.asm.tree.MethodNode method : parse(classFile).methods) {
+            for (org.objectweb.asm.tree.AbstractInsnNode instruction : method.instructions) {
+                if (instruction instanceof org.objectweb.asm.tree.MethodInsnNode call) {
+                    calls.add(method.name + ": " + call.owner + "." + call.name);
+                }
+            }
+        }
+        return calls;
     }
 
     private static InvokeHookAtHead head(String hook) {

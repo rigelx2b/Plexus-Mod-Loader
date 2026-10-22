@@ -1,6 +1,7 @@
 package dev.polyloader.compat.fabric;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -171,7 +172,7 @@ class ClassTweakerFileTest {
     }
 
     @Test
-    void interfaceInjectionAndEnumExtensionAreReadButNotApplied() {
+    void interfaceInjectionIsReadAndEnumExtensionIsNotApplied() {
         ClassTweakerFile file = parse("""
                 classTweaker v2 official
                 transitive-inject-interface net/minecraft/A net/example/Extra
@@ -183,11 +184,11 @@ class ClassTweakerFileTest {
         assertEquals(List.of(), file.problems());
         assertEquals(
                 List.of(
-                        new ClassTweakerFile.UnsupportedDirective(
-                                2, "transitive-inject-interface", "net/minecraft/A", "net/example/Extra"),
-                        new ClassTweakerFile.UnsupportedDirective(
-                                3, "inject-interface", "net/minecraft/B", "net/example/Extra"),
-                        new ClassTweakerFile.UnsupportedDirective(4, "extend-enum", "net/minecraft/C", "NEW_CONSTANT")),
+                        new ClassTweakerFile.InjectedInterface(2, "net/minecraft/A", "net/example/Extra"),
+                        new ClassTweakerFile.InjectedInterface(3, "net/minecraft/B", "net/example/Extra")),
+                file.injectedInterfaces());
+        assertEquals(
+                List.of(new ClassTweakerFile.UnsupportedDirective(4, "extend-enum", "net/minecraft/C", "NEW_CONSTANT")),
                 file.unsupported());
         assertEquals(1, file.entries().size());
         assertEquals(
@@ -258,5 +259,20 @@ class ClassTweakerFileTest {
                                 "J",
                                 Set.of(Access.MUTABLE))),
                 widenings);
+    }
+
+    /** Fabric Loader's InjectedInterfaceImpl: raw name without generics, signature {@code L<argument>;}. */
+    @Test
+    void injectedInterfacesKeepTheirGenericSignature() {
+        ClassTweakerFile.InjectedInterface plain = new ClassTweakerFile.InjectedInterface(2, "a/B", "c/Api");
+        ClassTweakerFile.InjectedInterface generic =
+                new ClassTweakerFile.InjectedInterface(3, "a/B", "c/Holder<Lc/Thing;Ljava/util/List<Lc/Item;>;>");
+
+        assertEquals("c/Api", plain.interfaceName());
+        assertEquals("Lc/Api;", plain.signature());
+        assertFalse(plain.hasGenerics());
+        assertEquals("c/Holder", generic.interfaceName());
+        assertEquals("Lc/Holder<Lc/Thing;Ljava/util/List<Lc/Item;>;>;", generic.signature());
+        assertTrue(generic.hasGenerics());
     }
 }

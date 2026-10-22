@@ -64,10 +64,10 @@ public final class FabricLoaderImpl implements FabricLoader {
         return polyLoaderRuntime().getObjectShare();
     }
 
-    /** Not provided: Minecraft 26.x is not obfuscated, and PolyLoader does not guess Fabric's namespaces. */
+    /** Minecraft 26.x is not obfuscated: the {@code official} namespace, every name maps to itself. */
     @Override
     public MappingResolver getMappingResolver() {
-        throw new UnsupportedOperationException("PolyLoader does not provide FabricLoader.getMappingResolver()");
+        return polyLoaderRuntime().getMappingResolver();
     }
 
     @Override

@@ -34,6 +34,15 @@ public class CallSiteTarget {
         return text.toString().trim();
     }
 
+    /** Two {@code List.clear()} calls (interface, receiver only, void) around additions. */
+    public void tidy() {
+        log.add("a");
+        log.clear();
+        log.add("b");
+        log.clear();
+        log.add("c");
+    }
+
     /** Several rules change this method together. */
     public String visit(String who) {
         for (int i = 0; i < 1; i++) {

@@ -1,0 +1,3 @@
+classTweaker v1 official
+inject-interface net/minecraft/server/MinecraftServer com/example/compat/mixin/Injected$Greeting
+inject-interface net/minecraft/server/MinecraftServer com/example/compat/mixin/Injected$Tagged<Ljava/lang/String;>

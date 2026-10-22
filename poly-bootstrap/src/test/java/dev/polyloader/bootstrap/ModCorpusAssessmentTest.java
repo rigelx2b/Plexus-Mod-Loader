@@ -79,7 +79,8 @@ class ModCorpusAssessmentTest {
                     mod.assessment().entrypoints().stream()
                             .map(BridgedEntrypoint::className)
                             .toList(),
-                    mod.assessment().accessWidenings());
+                    mod.assessment().accessWidenings(),
+                    mod.assessment().injectedInterfaces());
             Map<Path, String> otherKinds = new LinkedHashMap<>();
             List<ForeignModResolver.ForeignMod> foreign = new ArrayList<>();
             for (DiscoveredModFile file : new ModFileScanner().scan(corpus.resolve("none"), jars)) {
@@ -96,6 +97,17 @@ class ModCorpusAssessmentTest {
             // Nested jars are extracted next to the corpus and assessed as mods of their own.
             NestedJarExtractor nested =
                     new NestedJarExtractor(bridges, corpus.resolveSibling("mod-corpus-nested"), side);
+            // Interfaces any corpus mod injects are known before any mod is checked, as in the runtime.
+            List<ForeignModResolver.ForeignMod> everyMod =
+                    nested.expand(foreign).mods();
+            verifier.absentOnThisSide(everyMod.stream()
+                    .filter(mod -> mod.assessment().findings().stream()
+                            .anyMatch(finding -> finding.code().equals("POLY-COMPAT-108")))
+                    .map(ForeignModResolver.ForeignMod::jar)
+                    .toList());
+            verifier.injectInterfaces(everyMod.stream()
+                    .flatMap(mod -> mod.assessment().injectedInterfaces().stream())
+                    .toList());
             Map<String, BridgeAssessment> alone = new LinkedHashMap<>();
             for (ForeignModResolver.ForeignMod mod : foreign) {
                 CrossLoaderModResolver.Result result = new CrossLoaderModResolver()

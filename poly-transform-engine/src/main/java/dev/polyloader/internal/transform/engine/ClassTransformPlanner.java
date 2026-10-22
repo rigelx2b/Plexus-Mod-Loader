@@ -3,6 +3,7 @@ package dev.polyloader.internal.transform.engine;
 import dev.polyloader.api.runtime.GameSide;
 import dev.polyloader.internal.transform.AccessWidening;
 import dev.polyloader.internal.transform.AccessWideningProblem;
+import dev.polyloader.internal.transform.InvokeHookAtCall;
 import dev.polyloader.internal.transform.MethodTarget;
 import dev.polyloader.internal.transform.RedirectCall;
 import dev.polyloader.internal.transform.TransformProblem;
@@ -184,6 +185,13 @@ public final class ClassTransformPlanner {
                     return Optional.of(earlier + " and " + rule.ruleId() + " both redirect calls to "
                             + redirect.invoked() + "; remove one of them");
                 }
+            }
+        }
+        // A redirect replaces the call instruction an observer of the same call looks for.
+        for (TransformRuleDefinition rule : sameMethod) {
+            if (rule.action() instanceof InvokeHookAtCall hook && redirected.containsKey(hook.invoked())) {
+                return Optional.of(redirected.get(hook.invoked()) + " redirects the calls to " + hook.invoked()
+                        + " that " + rule.ruleId() + " observes; remove one of them");
             }
         }
         if (declaredOrder(sameMethod).isEmpty()) {

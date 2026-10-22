@@ -49,6 +49,21 @@ public interface GameVersionAdapter {
     default void bindEvents(EventPublisher events) {}
 
     /**
+     * Binds what runs at the point where Fabric Loader initialises mods, inside the game's own start (ADR-0020): after
+     * Minecraft's bootstrap on a server (and the game test server), in Minecraft's constructor on a client. The
+     * adapter's built-in rules call it once.
+     *
+     * <p>Called on the launch thread before the game's {@code main}; {@code initialization} then runs on the thread that
+     * starts the game.
+     *
+     * @return {@code true} when this adapter has such a point for {@code target}; otherwise the runtime runs
+     *     {@code initialization} itself, before the game's {@code main}
+     */
+    default boolean bindModInitialization(GameLaunchTarget target, Runnable initialization) {
+        return false;
+    }
+
+    /**
      * Fully qualified name of this version's {@link dev.polyloader.game.version.layer.GameLayer}
      * entry class, or empty when the adapter has no game layer. The class must be in a jar on PolyLoader's
      * class path under {@code dev.polyloader.game.layer.}; PolyLoader adds that jar to the game class

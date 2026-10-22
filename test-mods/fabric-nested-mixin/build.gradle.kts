@@ -2,7 +2,7 @@ plugins {
     id("poly.java-conventions")
 }
 
-description = "Fabric mod with a Mixin configuration, nested inside fabric-bundle; it must be blocked alone."
+description = "Fabric mod nested inside fabric-bundle whose Mixin configuration needs Mixin 9.0; it must be blocked alone."
 
 dependencies {
 

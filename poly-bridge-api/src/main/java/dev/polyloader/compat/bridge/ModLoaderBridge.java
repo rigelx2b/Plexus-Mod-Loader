@@ -5,6 +5,7 @@ import dev.polyloader.api.stability.ApiStability;
 import dev.polyloader.api.stability.StabilityLevel;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Lets PolyLoader recognise and, where possible, run mods built for another loader. Bridges are found
@@ -86,6 +87,37 @@ public interface ModLoaderBridge {
      * any entrypoint runs. A bridge that provides its loader's runtime API sets it up here.
      */
     default void prepareLaunch(BridgeLaunchContext context) {}
+
+    /**
+     * Called once, right after {@link #prepareLaunch}, still before any game or mod class is defined. A bridge
+     * whose loader transforms classes itself (Fabric's Mixin) sets that up here and returns it; the game class
+     * loader then runs it on every class it defines, after PolyLoader's own transformer.
+     *
+     * @param classes read access to the classes the game class loader can see, for the whole launch
+     * @return the transformation stage, or empty when this bridge has none for this launch
+     * @throws RuntimeException when the stage cannot be set up; PolyLoader stops the launch and reports it
+     */
+    default Optional<BridgeClassTransformer> classTransformer(BridgeLaunchContext context, GameClassBytes classes) {
+        return Optional.empty();
+    }
+
+    /**
+     * Called once, after every bridge's {@link #classTransformer} is installed and before PolyLoader defines any
+     * game or mod class itself (systems, entrypoints, the game). Fabric runs its {@code preLaunch} entrypoints here,
+     * as Fabric Loader runs them after Mixin is ready and before the game starts.
+     *
+     * @throws Exception whatever a mod's code throws; PolyLoader stops the launch and reports it with the loader
+     */
+    default void beforeGame(BridgeLaunchContext context) throws Exception {}
+
+    /**
+     * Package prefixes (binary form, {@code com.llamalad7.mixinextras.}) of libraries this bridge puts on
+     * PolyLoader's class path for its mods. The game class loader always takes these from PolyLoader's class
+     * path, even when a mod jar carries its own copy, so that there is one copy of their static state.
+     */
+    default List<String> sharedLibraryPackages() {
+        return List.of();
+    }
 
     /**
      * Orders two version texts of this loader's mods, for choosing one of several copies of the same nested

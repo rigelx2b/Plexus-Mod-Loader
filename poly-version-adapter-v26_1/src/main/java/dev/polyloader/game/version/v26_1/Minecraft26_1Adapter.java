@@ -7,6 +7,7 @@ import dev.polyloader.game.version.GameLaunchTarget;
 import dev.polyloader.game.version.GameVersionAdapter;
 import dev.polyloader.internal.transform.HeadHookResult;
 import dev.polyloader.internal.transform.InjectStaticCallAtHead;
+import dev.polyloader.internal.transform.InvokeHookAtCall;
 import dev.polyloader.internal.transform.InvokeHookAtHead;
 import dev.polyloader.internal.transform.InvokeHookBeforeReturn;
 import dev.polyloader.internal.transform.MethodTarget;
@@ -89,6 +90,13 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
         Minecraft26_1Hooks.bindEvents(events);
     }
 
+    /** Every launch target has a mod initialization point (see {@link #modInitializationRules()}). */
+    @Override
+    public boolean bindModInitialization(GameLaunchTarget target, Runnable initialization) {
+        Minecraft26_1Hooks.bindModInitialization(initialization);
+        return true;
+    }
+
     @Override
     public Optional<String> gameLayerClass() {
         return Optional.of("dev.polyloader.game.layer.v26_1.GameLayer26_1");
@@ -98,6 +106,7 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
     public List<TransformRuleDefinition> builtInTransformRules() {
         List<TransformRuleDefinition> rules = new ArrayList<>(brandAndServerRules());
         rules.addAll(nativeApiRules());
+        rules.addAll(modInitializationRules());
         return List.copyOf(rules);
     }
 
@@ -403,9 +412,12 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
                         "net/minecraft/server/MinecraftServer",
                         "stopServer",
                         "()V",
-                        new RedirectCall(
+                        // Observed, not redirected: the call stays, so Fabric mods' Mixin injections at it still
+                        // find it (fabric-lifecycle-events-v1 injects before it, ADR-0020).
+                        new InvokeHookAtCall(
                                 new MethodTarget("net/minecraft/server/level/ServerLevel", "close", "()V"),
-                                RedirectCall.ALL,
+                                InvokeHookAtCall.ALL,
+                                InvokeHookAtCall.Timing.BEFORE,
                                 LIFECYCLE_HOOKS,
                                 "onCloseLevel"),
                         "poly:server_stopping_event"),
@@ -427,19 +439,20 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
                                 + "Lnet/minecraft/server/level/ServerPlayer;",
                         new InvokeHookBeforeReturn(LIFECYCLE_HOOKS, "onPlayerRespawned")),
                 // EntityCallbacks is package-private, so its first call (ServerChunkCache.addEntity) is
-                // redirected instead of hooking the method itself.
+                // observed instead of hooking the method itself.
                 rule(
                         "poly:entity_joined_world",
                         ALL_SIDES,
                         "net/minecraft/server/level/ServerLevel$EntityCallbacks",
                         "onTrackingStart",
                         "(Lnet/minecraft/world/entity/Entity;)V",
-                        new RedirectCall(
+                        new InvokeHookAtCall(
                                 new MethodTarget(
                                         "net/minecraft/server/level/ServerChunkCache",
                                         "addEntity",
                                         "(Lnet/minecraft/world/entity/Entity;)V"),
                                 0,
+                                InvokeHookAtCall.Timing.AFTER,
                                 LIFECYCLE_HOOKS,
                                 "onEntityTracked")),
                 rule(
@@ -633,6 +646,47 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
                 action,
                 TransformFailurePolicy.ABORT_STARTUP,
                 List.of(after));
+    }
+
+    /**
+     * Where foreign mods are initialised: the places Fabric Loader 0.19.5's {@code EntrypointPatch} chooses (ADR-0020).
+     * On a dedicated server, in {@code Main.main} right before the static call that precedes reading
+     * {@code server.properties}, which is {@code Util.startTimerHackThread()} after {@code Bootstrap.bootStrap()}; the
+     * game test server has the same sequence in {@code GameTestMainUtil.runGameTestServer}. On a client, in
+     * {@code Minecraft}'s constructor right before its one {@code Thread.currentThread()} call. Checked with
+     * {@code javap -c}; each method makes that call once. The calls stay ({@code InvokeHookAtCall}).
+     */
+    private static List<TransformRuleDefinition> modInitializationRules() {
+        MethodTarget timerHack = new MethodTarget("net/minecraft/util/Util", "startTimerHackThread", "()V");
+        return List.of(
+                rule(
+                        "poly:mod_initialization_server",
+                        ALL_SIDES,
+                        "net/minecraft/server/Main",
+                        "main",
+                        "([Ljava/lang/String;)V",
+                        new InvokeHookAtCall(
+                                timerHack, 0, InvokeHookAtCall.Timing.BEFORE, HOOKS, "onModInitialization")),
+                rule(
+                        "poly:mod_initialization_game_test",
+                        ALL_SIDES,
+                        "net/minecraft/gametest/framework/GameTestMainUtil",
+                        "runGameTestServer",
+                        "([Ljava/lang/String;Ljava/util/function/Consumer;)V",
+                        new InvokeHookAtCall(
+                                timerHack, 0, InvokeHookAtCall.Timing.BEFORE, HOOKS, "onModInitialization")),
+                rule(
+                        "poly:mod_initialization_client",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Minecraft",
+                        "<init>",
+                        "(Lnet/minecraft/client/main/GameConfig;)V",
+                        new InvokeHookAtCall(
+                                new MethodTarget("java/lang/Thread", "currentThread", "()Ljava/lang/Thread;"),
+                                0,
+                                InvokeHookAtCall.Timing.BEFORE,
+                                HOOKS,
+                                "onModInitialization")));
     }
 
     private static List<TransformRuleDefinition> brandAndServerRules() {

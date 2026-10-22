@@ -81,12 +81,53 @@ final class ClassTweakerFile {
      */
     record UnsupportedDirective(int line, String directive, String target, String argument) {}
 
+    /**
+     * An {@code inject-interface} line: the class gets the interface as Fabric Loader adds it (ADR-0020).
+     *
+     * @param target the class, as a JVM internal name
+     * @param argument the interface as written: an internal name, possibly with generic arguments ({@code
+     *     a/Api<Lb/Thing;>})
+     */
+    record InjectedInterface(int line, String target, String argument) {
+
+        /** The interface's internal name without generic arguments; a nested type keeps its {@code $} name. */
+        String interfaceName() {
+            if (!argument.contains("<")) {
+                return argument;
+            }
+            StringBuilder raw = new StringBuilder();
+            int depth = 0;
+            for (int i = 0; i < argument.length(); i++) {
+                char ch = argument.charAt(i);
+                if (ch == '<') {
+                    depth++;
+                } else if (ch == '>') {
+                    depth--;
+                } else if (depth == 0) {
+                    raw.append(ch == '.' ? '$' : ch);
+                }
+            }
+            return raw.toString();
+        }
+
+        /** Its entry in a class signature, as Fabric Loader writes it: {@code L<argument>;}. */
+        String signature() {
+            return "L" + argument + ";";
+        }
+
+        /** Whether it has generic arguments, which Fabric Loader then adds to the class signature. */
+        boolean hasGenerics() {
+            return argument.contains("<");
+        }
+    }
+
     /** A line PolyLoader cannot accept, with Fabric Loader's wording where it has one. */
     record Problem(int line, String message) {}
 
     private final String fileName;
     private final Header header;
     private final List<Entry> entries;
+    private final List<InjectedInterface> injectedInterfaces;
     private final List<UnsupportedDirective> unsupported;
     private final List<Problem> problems;
 
@@ -94,11 +135,13 @@ final class ClassTweakerFile {
             String fileName,
             Header header,
             List<Entry> entries,
+            List<InjectedInterface> injectedInterfaces,
             List<UnsupportedDirective> unsupported,
             List<Problem> problems) {
         this.fileName = fileName;
         this.header = header;
         this.entries = List.copyOf(entries);
+        this.injectedInterfaces = List.copyOf(injectedInterfaces);
         this.unsupported = List.copyOf(unsupported);
         this.problems = List.copyOf(problems);
     }
@@ -112,15 +155,16 @@ final class ClassTweakerFile {
     static ClassTweakerFile parse(String fileName, String text) {
         List<String> lines = text.lines().toList();
         List<Entry> entries = new ArrayList<>();
+        List<InjectedInterface> injected = new ArrayList<>();
         List<UnsupportedDirective> unsupported = new ArrayList<>();
         List<Problem> problems = new ArrayList<>();
         if (lines.isEmpty()) {
             problems.add(new Problem(1, "the file is empty; expected the header 'classTweaker <version> <namespace>'"));
-            return new ClassTweakerFile(fileName, null, entries, unsupported, problems);
+            return new ClassTweakerFile(fileName, null, entries, injected, unsupported, problems);
         }
         Header header = header(lines.getFirst(), problems);
         if (header == null) {
-            return new ClassTweakerFile(fileName, null, entries, unsupported, problems);
+            return new ClassTweakerFile(fileName, null, entries, injected, unsupported, problems);
         }
         Pattern delimiter = header.version() < 2 ? V1_DELIMITER : V2_DELIMITER;
         for (int index = 1; index < lines.size(); index++) {
@@ -137,8 +181,10 @@ final class ClassTweakerFile {
             String directive = words.getFirst();
             if (header.version() >= 3
                     && (directive.equals("inject-interface") || directive.equals(TRANSITIVE + "inject-interface"))) {
-                directive(
-                        lineNumber, line, words, "inject-interface <className> <interfaceName>", unsupported, problems);
+                List<UnsupportedDirective> read = new ArrayList<>();
+                directive(lineNumber, line, words, "inject-interface <className> <interfaceName>", read, problems);
+                read.forEach(
+                        found -> injected.add(new InjectedInterface(found.line(), found.target(), found.argument())));
                 continue;
             }
             if (header.version() >= 4
@@ -148,7 +194,7 @@ final class ClassTweakerFile {
             }
             entry(lineNumber, line, words, header.version(), problems).ifPresent(entries::add);
         }
-        return new ClassTweakerFile(fileName, header, entries, unsupported, problems);
+        return new ClassTweakerFile(fileName, header, entries, injected, unsupported, problems);
     }
 
     /** The header, or {@code null} when it is not one (the problem is added). */
@@ -336,7 +382,12 @@ final class ClassTweakerFile {
         return entries;
     }
 
-    /** Lines PolyLoader reads but cannot apply, such as interface injection. */
+    /** The {@code inject-interface} lines, in file order. */
+    List<InjectedInterface> injectedInterfaces() {
+        return injectedInterfaces;
+    }
+
+    /** Lines PolyLoader reads but does not apply: {@code extend-enum}. */
     List<UnsupportedDirective> unsupported() {
         return unsupported;
     }

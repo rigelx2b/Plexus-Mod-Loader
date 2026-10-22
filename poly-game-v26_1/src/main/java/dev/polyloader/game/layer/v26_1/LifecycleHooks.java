@@ -10,7 +10,6 @@ import dev.polyloader.api.event.world.WorldEvents;
 import dev.polyloader.api.event.world.WorldListener;
 import dev.polyloader.api.world.WorldView;
 import dev.polyloader.game.version.layer.GameLayerContext;
-import java.io.IOException;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
@@ -58,15 +57,14 @@ public final class LifecycleHooks {
     }
 
     /**
-     * Replaces each {@code ServerLevel.close()} call in {@code MinecraftServer.stopServer()}: fires
-     * {@code UNLOADED}, then closes the world as the game does.
+     * Runs right before each {@code ServerLevel.close()} call in {@code MinecraftServer.stopServer()}, which stays
+     * in place: fires {@code UNLOADED}, then the game closes the world.
      */
-    public static void onCloseLevel(ServerLevel level) throws IOException {
+    public static void onCloseLevel(ServerLevel level) {
         GameLayerContext context = listening(WorldEvents.UNLOADED);
         if (context != null) {
             publishWorld(context, WorldEvents.UNLOADED, level);
         }
-        level.close();
     }
 
     /** Before the return of {@code MinecraftServer.stopServer()}. */
@@ -106,12 +104,11 @@ public final class LifecycleHooks {
     }
 
     /**
-     * Replaces the {@code ServerChunkCache.addEntity} call at the start of {@code
-     * ServerLevel.EntityCallbacks.onTrackingStart}: the world starts tracking the entity, then {@code
-     * JOINED_WORLD} fires.
+     * Runs right after the {@code ServerChunkCache.addEntity} call at the start of {@code
+     * ServerLevel.EntityCallbacks.onTrackingStart}, which stays in place: the world has started tracking the entity,
+     * then {@code JOINED_WORLD} fires.
      */
     public static void onEntityTracked(ServerChunkCache chunks, Entity entity) {
-        chunks.addEntity(entity);
         GameLayerContext context = listening(EntityEvents.JOINED_WORLD);
         if (context != null) {
             dev.polyloader.api.entity.EntityView view = Views.entity(entity);

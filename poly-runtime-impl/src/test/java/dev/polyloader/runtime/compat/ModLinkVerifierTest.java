@@ -13,6 +13,7 @@ import dev.polyloader.compat.bridge.BridgedAccessWidening;
 import dev.polyloader.compat.bridge.BridgedAccessWidening.Access;
 import dev.polyloader.compat.bridge.BridgedAccessWidening.Kind;
 import dev.polyloader.compat.bridge.BridgedEntrypoint;
+import dev.polyloader.compat.bridge.BridgedInterfaceInjection;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.ModLoaderBridge;
 import java.io.IOException;
@@ -251,9 +252,13 @@ class ModLinkVerifierTest {
                                 widening("net/minecraft/world/Base", Kind.METHOD, "tick", "()V", 4))));
     }
 
-    /** The planner widens only members a class declares itself, so an inherited one does not count. */
+    /**
+     * The planner widens only members a class declares itself, so an inherited one does not count. Targets the game
+     * lacks are only noted (POLY-COMPAT-137), as Fabric Loader applies such lines to nothing; a class outside the game
+     * jar still blocks (POLY-COMPAT-128).
+     */
     @Test
-    void accessWideningTargetsThisGameLacksBlockWithTheirLines() throws IOException {
+    void accessWideningTargetsThisGameLacksAreNotedWithTheirLines() throws IOException {
         List<CompatibilityFinding> findings = verifyWidenings(
                 GameSide.CLIENT,
                 List.of(
@@ -262,7 +267,9 @@ class ModLinkVerifierTest {
                         widening("net/minecraft/world/Child", Kind.METHOD, "tick", "()V", 4),
                         widening("java/lang/String", Kind.FIELD, "value", "[B", 5)));
 
-        assertEquals(List.of("POLY-COMPAT-128", "POLY-COMPAT-128"), blockingCodes(findings));
+        assertEquals(List.of("POLY-COMPAT-128"), blockingCodes(findings));
+        assertTrue(
+                findings.stream().anyMatch(finding -> finding.code().equals("POLY-COMPAT-137") && !finding.blocking()));
         String all = findings.toString();
         assertTrue(all.contains("class net/minecraft/world/Gone (mod.accesswidener:2)"), all);
         assertTrue(all.contains("field net/minecraft/world/Base.count:J (mod.accesswidener:3)"), all);
@@ -280,6 +287,63 @@ class ModLinkVerifierTest {
 
         assertEquals(List.of(), blockingCodes(server));
         assertEquals("POLY-COMPAT-130", server.getFirst().code());
-        assertEquals(List.of("POLY-COMPAT-128"), blockingCodes(verifyWidenings(GameSide.CLIENT, widenings)));
+        List<CompatibilityFinding> client = verifyWidenings(GameSide.CLIENT, widenings);
+        assertEquals(List.of(), blockingCodes(client));
+        assertEquals("POLY-COMPAT-137", client.getFirst().code());
+    }
+
+    /**
+     * A mod calls a default method that an injected interface adds to a game class, through the game class, as
+     * Loom-compiled code does (ADR-0020): it resolves. An injection whose interface no jar has blocks
+     * (POLY-COMPAT-135); one into a class the game lacks is only noted (POLY-COMPAT-137).
+     */
+    @Test
+    void injectedInterfacesCountAsSupertypes() throws IOException {
+        ClassDesc api = ClassDesc.of("com.example.injector.Api");
+        byte[] apiClass = ClassFile.of().build(api, cb -> {
+            cb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT);
+            cb.withMethodBody("greet", MethodTypeDesc.of(CD_String), ClassFile.ACC_PUBLIC, code -> {
+                code.ldc("hi");
+                code.areturn();
+            });
+        });
+        Path injector = jar("injector.jar", Map.of("com/example/injector/Api", apiClass));
+        Path caller = mod("caller", code -> {
+            code.aconst_null();
+            code.invokevirtual(CHILD, "greet", MethodTypeDesc.of(CD_String));
+            code.pop();
+        });
+        BridgedInterfaceInjection injection =
+                new BridgedInterfaceInjection("injector.ct:2", "net/minecraft/world/Base", "com/example/injector/Api");
+
+        try (ModLinkVerifier verifier =
+                new ModLinkVerifier(List.of(gameJar), getClass().getClassLoader(), GameSide.CLIENT)) {
+            assertEquals(
+                    List.of("POLY-COMPAT-112"),
+                    blockingCodes(verifier.verify(caller, List.of(injector), FABRIC_LIKE, List.of())),
+                    "without the injection the call does not resolve");
+        }
+        try (ModLinkVerifier verifier =
+                new ModLinkVerifier(List.of(gameJar), getClass().getClassLoader(), GameSide.CLIENT)) {
+            verifier.injectInterfaces(List.of(injection));
+            assertEquals(List.of(), blockingCodes(verifier.verify(caller, List.of(injector), FABRIC_LIKE, List.of())));
+            assertEquals(
+                    List.of(),
+                    verifier.verify(injector, List.of(caller), FABRIC_LIKE, List.of(), List.of(), List.of(injection)));
+            List<CompatibilityFinding> broken = verifier.verify(
+                    injector,
+                    List.of(),
+                    FABRIC_LIKE,
+                    List.of(),
+                    List.of(),
+                    List.of(
+                            new BridgedInterfaceInjection(
+                                    "injector.ct:3", "net/minecraft/world/Base", "com/example/Missing"),
+                            new BridgedInterfaceInjection(
+                                    "injector.ct:4", "net/minecraft/world/Gone", "com/example/injector/Api")));
+            assertEquals(List.of("POLY-COMPAT-135"), blockingCodes(broken));
+            assertTrue(
+                    broken.stream().anyMatch(finding -> finding.code().equals("POLY-COMPAT-137")), broken.toString());
+        }
     }
 }

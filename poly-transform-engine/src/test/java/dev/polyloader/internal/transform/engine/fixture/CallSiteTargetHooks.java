@@ -1,9 +1,30 @@
 package dev.polyloader.internal.transform.engine.fixture;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Hooks for {@link CallSiteTarget}; defined by the same class loader as the transformed target. */
 public final class CallSiteTargetHooks {
 
+    /** What the call observers saw, in order. */
+    public static final List<String> SEEN = new ArrayList<>();
+
     private CallSiteTargetHooks() {}
+
+    /** Observes {@code Math.abs(int)} before it runs; the call stays. */
+    public static void seeAbs(int n) {
+        SEEN.add("abs " + n);
+    }
+
+    /** Observes {@code StringBuilder.append(String)} before it runs: two stack slots. */
+    public static void seeAppend(StringBuilder builder, String text) {
+        SEEN.add("append '" + text + "' to '" + builder + "'");
+    }
+
+    /** Observes the first {@code List.clear()} after it ran. */
+    public static void afterClear(List<String> log) {
+        SEEN.add("cleared, size " + log.size());
+    }
 
     /** Replaces {@code Math.abs(int)}: static, so no receiver. */
     public static int abs(int n) {

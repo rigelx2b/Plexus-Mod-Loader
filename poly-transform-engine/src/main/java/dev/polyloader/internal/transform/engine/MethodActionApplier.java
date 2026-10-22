@@ -2,8 +2,10 @@ package dev.polyloader.internal.transform.engine;
 
 import dev.polyloader.internal.transform.HeadHookResult;
 import dev.polyloader.internal.transform.InjectStaticCallAtHead;
+import dev.polyloader.internal.transform.InvokeHookAtCall;
 import dev.polyloader.internal.transform.InvokeHookAtHead;
 import dev.polyloader.internal.transform.InvokeHookBeforeReturn;
+import dev.polyloader.internal.transform.MethodTarget;
 import dev.polyloader.internal.transform.MethodTransformAction;
 import dev.polyloader.internal.transform.RedirectCall;
 import dev.polyloader.internal.transform.ReplaceConstantReturnWithStaticCall;
@@ -49,6 +51,7 @@ final class MethodActionApplier {
             case InvokeHookAtHead hook -> checkHeadHook(hook.result(), method);
             case InvokeHookBeforeReturn hook -> checkReturnHook(method);
             case RedirectCall redirect -> checkRedirect(redirect, method);
+            case InvokeHookAtCall hook -> checkCallHook(hook, method);
         };
     }
 
@@ -70,6 +73,18 @@ final class MethodActionApplier {
     static void applyInOrder(List<MethodTransformAction> actions, String ownerInternalName, MethodNode method) {
         for (MethodTransformAction action : actions) {
             if (action instanceof RedirectCall || isExclusive(action)) {
+                apply(action, ownerInternalName, method);
+            }
+        }
+        // Observers before a call run in declared order; those after a call are inserted right behind it, so they
+        // are applied in reverse to run in declared order too.
+        for (MethodTransformAction action : actions) {
+            if (action instanceof InvokeHookAtCall hook && hook.timing() == InvokeHookAtCall.Timing.BEFORE) {
+                apply(action, ownerInternalName, method);
+            }
+        }
+        for (MethodTransformAction action : actions.reversed()) {
+            if (action instanceof InvokeHookAtCall hook && hook.timing() == InvokeHookAtCall.Timing.AFTER) {
                 apply(action, ownerInternalName, method);
             }
         }
@@ -115,7 +130,91 @@ final class MethodActionApplier {
             case InvokeHookAtHead hook -> applyHeadHook(hook, ownerInternalName, method);
             case InvokeHookBeforeReturn hook -> applyReturnHook(hook, ownerInternalName, method);
             case RedirectCall redirect -> applyRedirect(redirect, method);
+            case InvokeHookAtCall hook -> applyCallHook(hook, method);
         }
+    }
+
+    /** The descriptor an {@link InvokeHookAtCall} hook must have: the receiver (unless static) and the arguments. */
+    static String callHookDescriptor(InvokeHookAtCall hook, boolean staticCall) {
+        Type invoked = Type.getMethodType(hook.invoked().descriptor());
+        List<Type> parameters = new ArrayList<>();
+        if (!staticCall) {
+            parameters.add(Type.getObjectType(hook.invoked().ownerInternalName()));
+        }
+        parameters.addAll(List.of(invoked.getArgumentTypes()));
+        return Type.getMethodDescriptor(Type.VOID_TYPE, parameters.toArray(Type[]::new));
+    }
+
+    /** Operand stack slots the call takes: the receiver (unless static) and the arguments. */
+    private static int callSlots(MethodInsnNode call) {
+        int slots = call.getOpcode() == Opcodes.INVOKESTATIC ? 0 : 1;
+        for (Type argument : Type.getArgumentTypes(call.desc)) {
+            slots += argument.getSize();
+        }
+        return slots;
+    }
+
+    /**
+     * Duplicates the call's values and calls the hook with the copies, before the call or after it. The call stays;
+     * the stack is the same around it, and nothing branches, so frames stay valid.
+     */
+    private static void applyCallHook(InvokeHookAtCall hook, MethodNode method) {
+        List<MethodInsnNode> calls = matchingCalls(hook.invoked(), method);
+        List<MethodInsnNode> chosen =
+                hook.ordinal() == InvokeHookAtCall.ALL ? calls : List.of(calls.get(hook.ordinal()));
+        for (MethodInsnNode call : chosen) {
+            int slots = callSlots(call);
+            MethodInsnNode hookCall = new MethodInsnNode(
+                    Opcodes.INVOKESTATIC,
+                    hook.hookOwnerInternalName(),
+                    hook.hookMethodName(),
+                    callHookDescriptor(hook, call.getOpcode() == Opcodes.INVOKESTATIC),
+                    false);
+            InsnList before = new InsnList();
+            if (slots == 1) {
+                before.add(new InsnNode(Opcodes.DUP));
+            } else if (slots == 2) {
+                before.add(new InsnNode(Opcodes.DUP2));
+            }
+            if (hook.timing() == InvokeHookAtCall.Timing.BEFORE) {
+                before.add(hookCall);
+                method.instructions.insertBefore(call, before);
+            } else {
+                method.instructions.insertBefore(call, before);
+                method.instructions.insert(call, hookCall);
+            }
+            method.maxStack += slots;
+        }
+    }
+
+    private static Optional<String> checkCallHook(InvokeHookAtCall hook, MethodNode method) {
+        Optional<String> body = checkHasBody(method);
+        if (body.isPresent()) {
+            return body;
+        }
+        List<MethodInsnNode> calls = matchingCalls(hook.invoked(), method);
+        if (calls.isEmpty()) {
+            return Optional.of("the method never calls " + hook.invoked());
+        }
+        for (MethodInsnNode call : calls) {
+            if (call.getOpcode() == Opcodes.INVOKESPECIAL) {
+                return Optional.of("the call to " + hook.invoked()
+                        + " is invokespecial (a super or private call), which cannot be observed");
+            }
+            if (callSlots(call) > 2) {
+                return Optional.of("the call to " + hook.invoked() + " takes " + callSlots(call)
+                        + " operand stack slots; an observer can copy at most two");
+            }
+        }
+        if (hook.timing() == InvokeHookAtCall.Timing.AFTER
+                && !Type.getReturnType(hook.invoked().descriptor()).equals(Type.VOID_TYPE)) {
+            return Optional.of("an observer after a call needs a void call; " + hook.invoked() + " returns a value");
+        }
+        if (hook.ordinal() != InvokeHookAtCall.ALL && hook.ordinal() >= calls.size()) {
+            return Optional.of("call #" + hook.ordinal() + " to " + hook.invoked()
+                    + " was asked for, but the method makes only " + calls.size() + " such call(s)");
+        }
+        return Optional.empty();
     }
 
     /** The descriptor a {@link RedirectCall} hook must have: the receiver (unless static) and the arguments. */
@@ -131,7 +230,7 @@ final class MethodActionApplier {
 
     /** Replaces the chosen matching calls in place; the stack shape is unchanged, so no frame changes. */
     private static void applyRedirect(RedirectCall redirect, MethodNode method) {
-        List<MethodInsnNode> calls = matchingCalls(redirect, method);
+        List<MethodInsnNode> calls = matchingCalls(redirect.invoked(), method);
         List<MethodInsnNode> chosen =
                 redirect.ordinal() == RedirectCall.ALL ? calls : List.of(calls.get(redirect.ordinal()));
         for (MethodInsnNode call : chosen) {
@@ -147,14 +246,14 @@ final class MethodActionApplier {
         }
     }
 
-    /** Calls in {@code method} whose instruction names exactly the redirected method, in order. */
-    private static List<MethodInsnNode> matchingCalls(RedirectCall redirect, MethodNode method) {
+    /** Calls in {@code method} whose instruction names exactly {@code invoked}, in order. */
+    private static List<MethodInsnNode> matchingCalls(MethodTarget invoked, MethodNode method) {
         List<MethodInsnNode> calls = new ArrayList<>();
         for (AbstractInsnNode instruction : method.instructions) {
             if (instruction instanceof MethodInsnNode call
-                    && call.owner.equals(redirect.invoked().ownerInternalName())
-                    && call.name.equals(redirect.invoked().name())
-                    && call.desc.equals(redirect.invoked().descriptor())) {
+                    && call.owner.equals(invoked.ownerInternalName())
+                    && call.name.equals(invoked.name())
+                    && call.desc.equals(invoked.descriptor())) {
                 calls.add(call);
             }
         }
@@ -166,7 +265,7 @@ final class MethodActionApplier {
         if (body.isPresent()) {
             return body;
         }
-        List<MethodInsnNode> calls = matchingCalls(redirect, method);
+        List<MethodInsnNode> calls = matchingCalls(redirect.invoked(), method);
         if (calls.isEmpty()) {
             return Optional.of("the method never calls " + redirect.invoked());
         }

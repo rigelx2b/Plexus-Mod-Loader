@@ -3,10 +3,13 @@ package net.fabricmc.loader.impl.util;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandleProxies;
 import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.fabricmc.loader.api.LanguageAdapter;
 import net.fabricmc.loader.api.LanguageAdapterException;
@@ -16,9 +19,10 @@ import net.fabricmc.loader.impl.FabricLoaderImpl;
 /**
  * PolyLoader's stand-in for Fabric Loader's default language adapter, which {@code LanguageAdapter.getDefault()}
  * returns. A value is a class name ({@code a.Main}, created with its no-argument constructor), a static field
- * ({@code a.Main::INSTANCE}), or a static method turned into the requested functional interface
- * ({@code a.Main::init}); classes are loaded with the game class loader, as Fabric loads them with its target
- * class loader. Instance methods are not supported.
+ * ({@code a.Main::INSTANCE}), or a method or constructor ({@code a.Main::<init>}) turned into the requested
+ * functional interface ({@code a.Main::init}); an instance method is bound to a new instance made with the class's
+ * no-argument constructor, as Fabric Loader 0.19.5 does. Classes are loaded with the game class loader, as Fabric loads
+ * them with its target class loader.
  */
 public final class DefaultLanguageAdapter implements LanguageAdapter {
 
@@ -54,11 +58,14 @@ public final class DefaultLanguageAdapter implements LanguageAdapter {
             }
         }
         String member = parts[1];
-        List<Method> methods = new ArrayList<>();
+        List<Executable> methods = new ArrayList<>();
         for (Method method : owner.getDeclaredMethods()) {
             if (method.getName().equals(member)) {
                 methods.add(method);
             }
+        }
+        if (member.equals("<init>")) {
+            methods.addAll(Arrays.asList(owner.getDeclaredConstructors()));
         }
         try {
             Field field = owner.getDeclaredField(member);
@@ -89,13 +96,23 @@ public final class DefaultLanguageAdapter implements LanguageAdapter {
                             ? "Could not find " + value + "!"
                             : "Found multiple method entries of name " + value + "!");
         }
-        Method method = methods.getFirst();
-        if (!Modifier.isStatic(method.getModifiers())) {
-            throw new LanguageAdapterException("PolyLoader supports static methods only: " + value);
+        Executable executable = methods.getFirst();
+        Object receiver = null;
+        if (executable instanceof Method method && !Modifier.isStatic(method.getModifiers())) {
+            try {
+                receiver = owner.getDeclaredConstructor().newInstance();
+            } catch (ReflectiveOperationException | LinkageError e) {
+                throw new LanguageAdapterException(e);
+            }
         }
         try {
-            method.setAccessible(true);
-            MethodHandle handle = MethodHandles.lookup().unreflect(method);
+            executable.setAccessible(true);
+            MethodHandle handle = executable instanceof Method method
+                    ? MethodHandles.lookup().unreflect(method)
+                    : MethodHandles.lookup().unreflectConstructor((Constructor<?>) executable);
+            if (receiver != null) {
+                handle = handle.bindTo(receiver);
+            }
             return MethodHandleProxies.asInterfaceInstance(type, handle);
         } catch (IllegalAccessException | IllegalArgumentException e) {
             throw new LanguageAdapterException(e);

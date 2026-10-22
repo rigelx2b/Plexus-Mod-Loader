@@ -43,7 +43,7 @@ class ForeignAccessWideningsTest {
                                 "<init>", MethodTypeDesc.of(CD_void, CD_int, CD_long), 0, CodeBuilder::return_);
                     }),
             PLAIN,
-            ClassFile.of().build(ClassDesc.of("net.minecraft.world.Plain"), cb -> {}));
+            ClassFile.of().build(ClassDesc.of("net.minecraft.world.Plain"), cb -> cb.withField("f", CD_int, 0)));
 
     private static ForeignModResolver.ForeignMod mod(BridgedAccessWidening... widenings) {
         BridgeAssessment assessment = BridgeAssessment.of(
@@ -101,12 +101,23 @@ class ForeignAccessWideningsTest {
                 widenings.stream().map(AccessWidening::describeTarget).toList());
     }
 
+    /**
+     * A target the game does not have is left out, as Fabric Loader applies such a line to nothing (the link check
+     * reported it, POLY-COMPAT-137); so is a client class on a dedicated server (POLY-COMPAT-130).
+     */
     @Test
-    void clientClassesAreLeftOutOnADedicatedServerOnly() {
+    void targetsTheGameLacksAreLeftOut() {
         BridgedAccessWidening client = classWidening("net/minecraft/client/Minecraft");
+        BridgedAccessWidening missingField = new BridgedAccessWidening(
+                "t.aw:4",
+                PLAIN,
+                BridgedAccessWidening.Kind.FIELD,
+                "gone",
+                "I",
+                Set.of(BridgedAccessWidening.Access.ACCESSIBLE));
 
         assertEquals(List.of(), from(GameSide.DEDICATED_SERVER, client));
-        // On a client the class must exist; the planner rejects it otherwise (the link check already has).
-        assertEquals(1, from(GameSide.CLIENT, client).size());
+        assertEquals(List.of(), from(GameSide.CLIENT, client));
+        assertEquals(List.of(), from(GameSide.CLIENT, missingField));
     }
 }

@@ -27,11 +27,11 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>A widening applies to the running side and this game version; the class tweaker names no version, and
  *       the link check has just verified the target in this game's jar.
- *   <li>Its failure policy is to stop the launch: a target the planner cannot find after the link check
- *       passed would mean the two disagree, and the mod's code would fail later with {@link
- *       IllegalAccessError}.
- *   <li>Client classes on a dedicated server are left out; the server has none and the link check reported
- *       them ({@code POLY-COMPAT-130}).
+ *   <li>A target this game does not have (class or exact member) is left out, as Fabric Loader applies such a
+ *       line to nothing; the link check reported it ({@code POLY-COMPAT-137}). Client classes on a dedicated server
+ *       are left out the same way ({@code POLY-COMPAT-130}).
+ *   <li>Its failure policy is to stop the launch: a target the planner cannot find after this filtering would
+ *       mean the two disagree, and the mod's code would fail later with {@link IllegalAccessError}.
  *   <li>Making a record class accessible also makes its canonical constructor accessible, as Fabric Loader's
  *       access widener does.
  * </ul>
@@ -58,9 +58,7 @@ public final class ForeignAccessWidenings {
             String modId = mod.assessment().modId();
             for (BridgedAccessWidening widening : mod.assessment().accessWidenings()) {
                 Optional<byte[]> classFile = gameClass.apply(widening.owner());
-                if (classFile.isEmpty()
-                        && side == GameSide.DEDICATED_SERVER
-                        && ModLinkVerifier.isClientClass(widening.owner())) {
+                if (classFile.isEmpty() || !declares(classFile.get(), widening)) {
                     continue;
                 }
                 widenings.add(engineWidening(modId, gameVersion, side, widening));
@@ -100,6 +98,28 @@ public final class ForeignAccessWidenings {
                 widening.descriptor(),
                 access,
                 TransformFailurePolicy.ABORT_STARTUP);
+    }
+
+    /** Whether the class declares the widened member; always for a class widening. */
+    private static boolean declares(byte[] classFile, BridgedAccessWidening widening) {
+        if (widening.kind() == BridgedAccessWidening.Kind.CLASS) {
+            return true;
+        }
+        ClassModel model;
+        try {
+            model = ClassFile.of().parse(classFile);
+        } catch (IllegalArgumentException e) {
+            // The planner reads the same bytes and reports a class it cannot parse.
+            return true;
+        }
+        if (widening.kind() == BridgedAccessWidening.Kind.FIELD) {
+            return model.fields().stream()
+                    .anyMatch(field -> field.fieldName().equalsString(widening.name())
+                            && field.fieldType().equalsString(widening.descriptor()));
+        }
+        return model.methods().stream()
+                .anyMatch(method -> method.methodName().equalsString(widening.name())
+                        && method.methodType().equalsString(widening.descriptor()));
     }
 
     /** The descriptor of a record's canonical constructor, when the class is a record that declares one. */

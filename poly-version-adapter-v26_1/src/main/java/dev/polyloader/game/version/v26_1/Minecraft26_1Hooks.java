@@ -6,6 +6,7 @@ import dev.polyloader.api.system.SystemLookup;
 import dev.polyloader.api.system.brand.GameBrandSystem;
 import dev.polyloader.game.version.EventPublisher;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,6 +20,7 @@ public final class Minecraft26_1Hooks {
     private static final Logger LOGGER = LoggerFactory.getLogger("PolyLoader");
     private static final AtomicBoolean CLIENT_BRAND_REPORTED = new AtomicBoolean();
     private static final AtomicBoolean SERVER_BRAND_REPORTED = new AtomicBoolean();
+    private static final AtomicReference<Runnable> MOD_INITIALIZATION = new AtomicReference<>();
 
     private static volatile SystemLookup systems;
     private static volatile EventPublisher events;
@@ -35,6 +37,22 @@ public final class Minecraft26_1Hooks {
 
     static void bindEvents(EventPublisher publisher) {
         events = publisher;
+    }
+
+    static void bindModInitialization(Runnable initialization) {
+        MOD_INITIALIZATION.set(initialization);
+    }
+
+    /**
+     * Injected where Fabric Loader initialises mods: before {@code Util.startTimerHackThread()} in the server and game
+     * test starts, before {@code Thread.currentThread()} in {@code Minecraft}'s constructor. Runs the bound
+     * initialization once.
+     */
+    public static void onModInitialization() {
+        Runnable initialization = MOD_INITIALIZATION.getAndSet(null);
+        if (initialization != null) {
+            initialization.run();
+        }
     }
 
     /** Injected at the start of {@code MinecraftServer.tickServer(BooleanSupplier)}. */

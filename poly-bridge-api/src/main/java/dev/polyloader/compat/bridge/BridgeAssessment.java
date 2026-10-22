@@ -20,6 +20,8 @@ import java.util.List;
  *     {@code jars}); the runtime extracts and assesses them
  * @param accessWidenings access widenings the mod asks for (Fabric class tweakers), applied when it loads
  *     after the runtime has checked their targets
+ * @param injectedInterfaces interfaces the mod adds to game classes (Fabric class tweakers), which its bridge
+ *     applies; the runtime checks that the class and the interface exist
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public record BridgeAssessment(
@@ -32,7 +34,8 @@ public record BridgeAssessment(
         List<String> providedIds,
         List<BridgedDependency> dependencies,
         List<String> nestedJars,
-        List<BridgedAccessWidening> accessWidenings) {
+        List<BridgedAccessWidening> accessWidenings,
+        List<BridgedInterfaceInjection> injectedInterfaces) {
 
     public BridgeAssessment {
         findings = List.copyOf(findings);
@@ -41,6 +44,7 @@ public record BridgeAssessment(
         dependencies = List.copyOf(dependencies);
         nestedJars = List.copyOf(nestedJars);
         accessWidenings = List.copyOf(accessWidenings);
+        injectedInterfaces = List.copyOf(injectedInterfaces);
     }
 
     /** Builds an assessment without declared relationships; the status follows from the findings. */
@@ -98,6 +102,7 @@ public record BridgeAssessment(
                 providedIds,
                 dependencies,
                 nestedJars,
+                List.of(),
                 List.of());
     }
 
@@ -113,7 +118,24 @@ public record BridgeAssessment(
                 providedIds,
                 dependencies,
                 nestedJars,
-                widenings);
+                widenings,
+                injectedInterfaces);
+    }
+
+    /** This assessment with {@code injections} as its interface injections (replacing any it had). */
+    public BridgeAssessment withInjectedInterfaces(List<BridgedInterfaceInjection> injections) {
+        return new BridgeAssessment(
+                loader,
+                modId,
+                version,
+                status,
+                findings,
+                entrypoints,
+                providedIds,
+                dependencies,
+                nestedJars,
+                accessWidenings,
+                injections);
     }
 
     /** This assessment with {@code added} findings; a blocking one makes it {@link CompatibilityStatus#BLOCKED}. */
@@ -134,7 +156,8 @@ public record BridgeAssessment(
                 providedIds,
                 dependencies,
                 nestedJars,
-                accessWidenings);
+                accessWidenings,
+                injectedInterfaces);
     }
 
     /** The mod ID and every provided ID. */

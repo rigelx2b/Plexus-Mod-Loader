@@ -77,6 +77,11 @@ include(
     // Fabric class tweaker scenario (fabricClassTweaker).
     "test-mods:fabric-class-tweaker",
     "test-mods:fabric-class-tweaker-stale",
+    // Mixin scenario (fabricMixin, ADR-0020).
+    "test-mods:fabric-mixin",
+    "test-mods:fabric-mixin-broken",
+    // Harness glue for headless corpus runs on Mojang's game test server (compatibilityCorpus).
+    "test-mods:fabric-gametest-harness",
     "tools:api-reference",
     "tools:tick-probe",
 )

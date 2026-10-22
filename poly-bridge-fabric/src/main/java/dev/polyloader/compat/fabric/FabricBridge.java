@@ -7,15 +7,21 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import dev.polyloader.api.runtime.GameSide;
 import dev.polyloader.compat.bridge.BridgeAssessment;
+import dev.polyloader.compat.bridge.BridgeClassTransformer;
 import dev.polyloader.compat.bridge.BridgeLaunchContext;
 import dev.polyloader.compat.bridge.BridgedAccessWidening;
 import dev.polyloader.compat.bridge.BridgedDependency;
 import dev.polyloader.compat.bridge.BridgedEntrypoint;
+import dev.polyloader.compat.bridge.BridgedInterfaceInjection;
 import dev.polyloader.compat.bridge.CompatibilityFinding;
 import dev.polyloader.compat.bridge.CompatibilityStatus;
+import dev.polyloader.compat.bridge.GameClassBytes;
 import dev.polyloader.compat.bridge.ModJarContents;
 import dev.polyloader.compat.bridge.ModLoaderBridge;
 import dev.polyloader.compat.fabric.loader.FabricLoaderRuntime;
+import dev.polyloader.compat.fabric.mixin.FabricMixinBootstrap;
+import dev.polyloader.compat.fabric.mixin.MixinConfigEntry;
+import dev.polyloader.compat.fabric.mixin.MixinSupertypes;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -33,17 +39,21 @@ import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.Version;
 import net.fabricmc.loader.api.VersionParsingException;
+import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
 import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
+import org.spongepowered.asm.launch.MixinBootstrap;
+import org.spongepowered.asm.util.VersionNumber;
 
 /**
  * Fabric bridge: runs Fabric mods' {@code main}, {@code client}, and {@code server} entrypoints and gives them
  * Fabric Loader's runtime API ({@code FabricLoader.getInstance()}, see {@link FabricLoaderRuntime}). Language
  * adapters other than the default come from the loaded mod that declares them; a mod that uses one requires
  * {@code fabric-language-adapter:<name>}. A class tweaker ({@code accessWidener}) is read with Fabric Loader's
- * grammar and its access lines become access widenings the runtime checks and applies (ADR-0018). What PolyLoader
- * cannot provide (Mixin, interface injection and enum extension in class tweakers, {@code preLaunch}) is reported
- * per feature and blocks loading. Nested jars ({@code jars}) are reported for the runtime, which extracts them
+ * grammar and its access lines become access widenings the runtime checks and applies (ADR-0018). Mixin configurations
+ * are applied by Mixin itself, at the versions Fabric Loader 0.19.5 ships, through PolyLoader's Mixin service (ADR-0020).
+ * What PolyLoader cannot provide (enum extension in class tweakers) is
+ * reported per feature and blocks loading. Nested jars ({@code jars}) are reported for the runtime, which extracts them
  * and assesses each one as a mod of its own, as Fabric Loader does.
  *
  * <p>Relationships with other mods ({@code depends}, {@code recommends}, {@code suggests}, {@code breaks},
@@ -53,13 +63,17 @@ import net.fabricmc.loader.impl.FabricLoaderImpl;
  */
 public final class FabricBridge implements ModLoaderBridge {
 
-    private static final Map<String, String> PHASES = Map.of("main", "common", "client", "client", "server", "server");
+    private static final Map<String, String> PHASES =
+            Map.of("main", "common", "client", "client", "server", "server", "preLaunch", "preLaunch");
 
     /** Prefix of the ID a mod provides for each language adapter it declares ({@code languageAdapters}). */
     static final String LANGUAGE_ADAPTER_PREFIX = "fabric-language-adapter:";
 
     /** Version of the Fabric Loader API jar on PolyLoader's class path, from {@code fabric-bridge.properties}. */
-    static final String FABRIC_LOADER_VERSION = bundledFabricLoaderVersion();
+    static final String FABRIC_LOADER_VERSION = bundledVersion("fabricLoaderVersion");
+
+    /** Version of MixinExtras on PolyLoader's class path, reported as the built-in mod {@code mixinextras}. */
+    static final String MIXIN_EXTRAS_VERSION = bundledVersion("mixinExtrasVersion");
 
     @Override
     public String loaderName() {
@@ -73,14 +87,13 @@ public final class FabricBridge implements ModLoaderBridge {
 
     @Override
     public Map<String, String> builtInMods() {
-        return Map.of("fabricloader", FABRIC_LOADER_VERSION);
+        return Map.of("fabricloader", FABRIC_LOADER_VERSION, "mixinextras", MIXIN_EXTRAS_VERSION);
     }
 
+    /** Mixin and MixinExtras keep global state; a mod's own copy must never be defined beside PolyLoader's. */
     @Override
-    public Map<String, String> unavailableBuiltInMods() {
-        return Map.of(
-                "mixinextras",
-                "MixinExtras is part of Fabric Loader's Mixin support, which PolyLoader does not provide");
+    public List<String> sharedLibraryPackages() {
+        return List.of("org.spongepowered.", "com.llamalad7.mixinextras.");
     }
 
     @Override
@@ -96,15 +109,44 @@ public final class FabricBridge implements ModLoaderBridge {
     /** {@link FabricLoaderRuntime} does not implement these; mods that use them are blocked by the link check. */
     @Override
     public List<String> unsupportedMembers() {
-        return List.of(
-                "net/fabricmc/loader/api/FabricLoader.getGameInstance",
-                "net/fabricmc/loader/api/FabricLoader.getMappingResolver");
+        return List.of("net/fabricmc/loader/api/FabricLoader.getGameInstance");
     }
 
     /** Builds Fabric Loader's runtime API from the loaded mods and makes {@code FabricLoader.getInstance()} return it. */
     @Override
     public void prepareLaunch(BridgeLaunchContext context) {
-        FabricLoaderImpl.INSTANCE.attachPolyLoaderRuntime(FabricLoaderRuntime.create(context, FABRIC_LOADER_VERSION));
+        FabricLoaderImpl.INSTANCE.attachPolyLoaderRuntime(FabricLoaderRuntime.create(
+                context, FABRIC_LOADER_VERSION, Map.of("mixinextras", MIXIN_EXTRAS_VERSION)));
+    }
+
+    /**
+     * The Fabric class stage (ADR-0020), installed when a Fabric mod loads: environment stripping and the loaded mods'
+     * interface injections, as Fabric Loader's own transformer does, then Mixin when a loaded mod has a Mixin
+     * configuration for this side.
+     */
+    @Override
+    public Optional<BridgeClassTransformer> classTransformer(BridgeLaunchContext context, GameClassBytes classes) {
+        if (context.mods().stream().noneMatch(mod -> mod.loader().equals(loaderName()))) {
+            return Optional.empty();
+        }
+        EnvironmentStripper stripper = new EnvironmentStripper(context.side());
+        InterfaceInjector injector = InterfaceInjector.fromMods(context);
+        Optional<BridgeClassTransformer> mixin = FabricMixinBootstrap.start(
+                context,
+                FabricClassTransformer.preMixinView(classes, stripper, injector),
+                FABRIC_LOADER_VERSION,
+                MIXIN_EXTRAS_VERSION);
+        return Optional.of(new FabricClassTransformer(stripper, injector, mixin));
+    }
+    /**
+     * Runs the loaded Fabric mods' {@code preLaunch} entrypoints, after Mixin is ready and before the game, as Fabric
+     * Loader does. Every failure is collected and thrown together, as {@code FabricLoader.invokeEntrypoints} does.
+     */
+    @Override
+    public void beforeGame(BridgeLaunchContext context) {
+        FabricLoaderImpl.INSTANCE
+                .polyLoaderRuntime()
+                .invokeEntrypoints("preLaunch", PreLaunchEntrypoint.class, PreLaunchEntrypoint::onPreLaunch);
     }
 
     /** Assesses metadata on its own: a declared class tweaker cannot be read and blocks the mod. */
@@ -136,16 +178,13 @@ public final class FabricBridge implements ModLoaderBridge {
             findings.add(new CompatibilityFinding(
                     "POLY-COMPAT-100", true, "metadata", "schemaVersion " + schema + " is not 1"));
         }
+        List<BridgedInterfaceInjection> mixinSupertypes = List.of();
         if (nonEmpty(root, "mixins")) {
-            findings.add(new CompatibilityFinding(
-                    "POLY-COMPAT-101",
-                    true,
-                    "mixins",
-                    count(root, "mixins") + " Mixin configuration(s); PolyLoader has no Mixin service yet"));
+            mixinSupertypes = mixins(root.get("mixins"), side, jar, findings);
         }
-        List<BridgedAccessWidening> accessWidenings = List.of();
+        ClassTweaks tweaks = ClassTweaks.NONE;
         if (root.has("accessWidener") && !root.get("accessWidener").isJsonNull()) {
-            accessWidenings = classTweaker(root.get("accessWidener"), jar, findings);
+            tweaks = classTweaker(root.get("accessWidener"), jar, findings);
         }
         List<String> nestedJars = nestedJars(root, findings);
         List<BridgedDependency> dependencies = new ArrayList<>();
@@ -188,26 +227,35 @@ public final class FabricBridge implements ModLoaderBridge {
                         dependencies,
                         nestedJars,
                         CompatibilityStatus.EXPERIMENTAL)
-                .withAccessWidenings(accessWidenings);
+                .withAccessWidenings(tweaks.widenings())
+                .withInjectedInterfaces(
+                        java.util.stream.Stream.concat(tweaks.injections().stream(), mixinSupertypes.stream())
+                                .toList());
+    }
+
+    /** What a class tweaker asks for: access widenings and interface injections. */
+    private record ClassTweaks(List<BridgedAccessWidening> widenings, List<BridgedInterfaceInjection> injections) {
+        static final ClassTweaks NONE = new ClassTweaks(List.of(), List.of());
     }
 
     /**
-     * Reads the class tweaker the metadata names and returns its access widenings, or nothing when the file
-     * blocks the mod:
+     * Reads the class tweaker the metadata names and returns its access widenings and interface injections, or
+     * nothing when the file blocks the mod:
      *
      * <ul>
      *   <li>{@code POLY-COMPAT-125}: the file is missing, unreadable, or has lines Fabric Loader refuses
      *   <li>{@code POLY-COMPAT-126}: its namespace is not {@code official}; 26.2 has no other names
-     *   <li>{@code POLY-COMPAT-127}: it injects interfaces or extends enums, which PolyLoader does not do
-     *   <li>{@code POLY-COMPAT-129} (not blocking): what will be widened
+     *   <li>{@code POLY-COMPAT-127}: it extends enums, which PolyLoader does not do
+     *   <li>{@code POLY-COMPAT-129} (not blocking): what will be widened and which interfaces are added (the bridge
+     *       adds them when the classes load, before Mixin, as Fabric Loader does; ADR-0020)
      * </ul>
      */
-    private static List<BridgedAccessWidening> classTweaker(
+    private static ClassTweaks classTweaker(
             JsonElement declared, ModJarContents jar, List<CompatibilityFinding> findings) {
         if (!isString(declared)) {
             findings.add(new CompatibilityFinding(
                     "POLY-COMPAT-100", true, "metadata", "\"accessWidener\" is not a path text: " + declared));
-            return List.of();
+            return ClassTweaks.NONE;
         }
         String path = declared.getAsString();
         Optional<byte[]> bytes;
@@ -216,7 +264,7 @@ public final class FabricBridge implements ModLoaderBridge {
         } catch (UncheckedIOException e) {
             findings.add(new CompatibilityFinding(
                     "POLY-COMPAT-125", true, "class tweaker", path + " cannot be read: " + e.getCause()));
-            return List.of();
+            return ClassTweaks.NONE;
         }
         if (bytes.isEmpty()) {
             findings.add(new CompatibilityFinding(
@@ -224,7 +272,7 @@ public final class FabricBridge implements ModLoaderBridge {
                     true,
                     "class tweaker",
                     path + " is named in fabric.mod.json but not in the jar"));
-            return List.of();
+            return ClassTweaks.NONE;
         }
         ClassTweakerFile file = ClassTweakerFile.parse(path, new String(bytes.get(), StandardCharsets.UTF_8));
         boolean blocked = false;
@@ -255,8 +303,8 @@ public final class FabricBridge implements ModLoaderBridge {
                     "POLY-COMPAT-127",
                     true,
                     "class tweaker",
-                    file.unsupported().size() + " line(s) PolyLoader does not apply (interface injection and"
-                            + " enum extension change classes in ways PolyLoader does not): "
+                    file.unsupported().size() + " line(s) PolyLoader does not apply (enum extension adds"
+                            + " constants to game enums, which PolyLoader does not do): "
                             + examples(file.unsupported().stream()
                                     .map(line -> file.where(line.line()) + " " + line.directive() + " " + line.target()
                                             + " " + line.argument())
@@ -264,9 +312,13 @@ public final class FabricBridge implements ModLoaderBridge {
             blocked = true;
         }
         if (blocked || header == null) {
-            return List.of();
+            return ClassTweaks.NONE;
         }
         List<BridgedAccessWidening> widenings = file.accessWidenings();
+        List<BridgedInterfaceInjection> injections = file.injectedInterfaces().stream()
+                .map(line ->
+                        new BridgedInterfaceInjection(file.where(line.line()), line.target(), line.interfaceName()))
+                .toList();
         long transitive = file.entries().stream()
                 .filter(ClassTweakerFile.Entry::transitive)
                 .count();
@@ -277,9 +329,110 @@ public final class FabricBridge implements ModLoaderBridge {
                 path + " (" + header.format() + ", " + header.namespace() + "): "
                         + file.entries().size()
                         + " line(s), " + transitive + " of them transitive, become " + widenings.size()
-                        + " access widening(s); their targets are checked against this game before the mod"
-                        + " loads"));
-        return widenings;
+                        + " access widening(s)"
+                        + (injections.isEmpty() ? "" : " and " + injections.size() + " interface injection(s)")
+                        + "; their targets are checked against this game before the mod loads"));
+        return new ClassTweaks(widenings, injections);
+    }
+
+    /**
+     * Checks the Mixin configurations the mod names ({@code mixins}). Mixin itself reads and applies them when the
+     * game starts (ADR-0020); what can be known from the jar is checked here, with Mixin 0.8.7's own outcome:
+     *
+     * <ul>
+     *   <li>{@code POLY-COMPAT-100}: the {@code mixins} list cannot be read; Fabric Loader refuses the mod
+     *   <li>{@code POLY-COMPAT-132}: a configuration marked {@code required} needs a newer Mixin ({@code minVersion});
+     *       Mixin would stop the game, so the mod is left out instead
+     *   <li>{@code POLY-COMPAT-136} (not blocking): a configuration that is missing, is not a JSON object, or is not
+     *       required and needs a newer Mixin; Mixin logs it and applies the mod's other configurations, as under
+     *       Fabric Loader
+     *   <li>{@code POLY-COMPAT-131} (not blocking): which configurations apply on this side
+     * </ul>
+     *
+     * @return the interfaces the mixins for this side add to their targets, for the link check ({@link
+     *     MixinSupertypes})
+     */
+    private static List<BridgedInterfaceInjection> mixins(
+            JsonElement declared, GameSide side, ModJarContents jar, List<CompatibilityFinding> findings) {
+        MixinConfigEntry.Parsed parsed = MixinConfigEntry.parse(declared);
+        parsed.problems()
+                .forEach(problem ->
+                        findings.add(new CompatibilityFinding("POLY-COMPAT-100", true, "metadata", problem)));
+        List<String> fatal = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
+        for (MixinConfigEntry entry : parsed.entries()) {
+            mixinConfigProblem(entry.config(), jar)
+                    .ifPresent(problem -> (problem.fatal() ? fatal : skipped).add(problem.text()));
+        }
+        if (!fatal.isEmpty()) {
+            findings.add(new CompatibilityFinding(
+                    "POLY-COMPAT-132",
+                    true,
+                    "mixins",
+                    fatal.size() + " required Mixin configuration(s) Mixin would stop the game for: "
+                            + examples(fatal)));
+        }
+        if (!skipped.isEmpty()) {
+            findings.add(new CompatibilityFinding(
+                    "POLY-COMPAT-136",
+                    false,
+                    "mixins",
+                    skipped.size() + " Mixin configuration(s) Mixin will skip with an error, as under Fabric Loader: "
+                            + examples(skipped)));
+        }
+        List<String> forThisSide = parsed.entries().stream()
+                .filter(entry -> entry.appliesTo(side))
+                .map(MixinConfigEntry::config)
+                .toList();
+        findings.add(new CompatibilityFinding(
+                "POLY-COMPAT-131",
+                false,
+                "mixins",
+                parsed.entries().size() + " Mixin configuration(s), " + forThisSide.size() + " for " + side
+                        + (forThisSide.isEmpty() ? "" : " (" + examples(forThisSide) + ")")
+                        + "; Mixin " + MixinBootstrap.VERSION + " applies them as classes load"));
+        List<BridgedInterfaceInjection> supertypes = new ArrayList<>();
+        parsed.entries().stream()
+                .filter(entry -> entry.appliesTo(side))
+                .forEach(entry -> supertypes.addAll(MixinSupertypes.of(entry.config(), jar, side)));
+        return supertypes;
+    }
+
+    /** Why Mixin would not apply a configuration, and whether it would stop the game for it. */
+    private record MixinConfigProblem(String text, boolean fatal) {}
+
+    /** What Mixin would do with the configuration at {@code path}, if it would not simply apply it. */
+    private static Optional<MixinConfigProblem> mixinConfigProblem(String path, ModJarContents jar) {
+        Optional<byte[]> bytes;
+        try {
+            bytes = jar.read(path);
+        } catch (UncheckedIOException e) {
+            return Optional.of(new MixinConfigProblem(path + " cannot be read: " + e.getCause(), false));
+        }
+        if (bytes.isEmpty()) {
+            return Optional.of(new MixinConfigProblem(path + " is named in fabric.mod.json but not in the jar", false));
+        }
+        JsonElement config;
+        try {
+            config = JsonParser.parseString(new String(bytes.get(), StandardCharsets.UTF_8));
+        } catch (JsonParseException e) {
+            return Optional.of(new MixinConfigProblem(path + " is not valid JSON: " + e.getMessage(), false));
+        }
+        if (!(config instanceof JsonObject object)) {
+            return Optional.of(new MixinConfigProblem(path + " is not a JSON object", false));
+        }
+        if (isString(object.get("minVersion"))) {
+            String minVersion = object.get("minVersion").getAsString();
+            if (VersionNumber.parse(minVersion).compareTo(VersionNumber.parse(MixinBootstrap.VERSION)) > 0) {
+                boolean required = object.get("required") instanceof JsonElement value
+                        && value.isJsonPrimitive()
+                        && value.getAsJsonPrimitive().isBoolean()
+                        && value.getAsBoolean();
+                return Optional.of(new MixinConfigProblem(
+                        path + " needs Mixin " + minVersion + "; PolyLoader has " + MixinBootstrap.VERSION, required));
+            }
+        }
+        return Optional.empty();
     }
 
     private static String examples(List<String> items) {
@@ -345,11 +498,6 @@ public final class FabricBridge implements ModLoaderBridge {
             return entrypoints;
         }
         for (String type : declared.keySet()) {
-            if (type.equals("preLaunch")) {
-                findings.add(new CompatibilityFinding(
-                        "POLY-COMPAT-105", true, "preLaunch", "preLaunch entrypoints need Fabric Loader's launcher"));
-                continue;
-            }
             String phase = PHASES.get(type);
             if (phase == null) {
                 findings.add(new CompatibilityFinding(
@@ -381,16 +529,12 @@ public final class FabricBridge implements ModLoaderBridge {
                     continue;
                 }
                 String className = element.getAsString();
-                if (adapter.equals("default") && className.contains("::")) {
-                    findings.add(new CompatibilityFinding(
-                            "POLY-COMPAT-106", true, "method entrypoint", className + " uses a member reference"));
-                    continue;
-                }
                 if (!adapter.equals("default")) {
                     // Provided by the mod that declares the adapter in languageAdapters; checked as a dependency.
                     adapters.add(adapter);
                 }
                 boolean applies = phase.equals("common")
+                        || phase.equals("preLaunch")
                         || (phase.equals("client") && side == GameSide.CLIENT)
                         || (phase.equals("server") && side == GameSide.DEDICATED_SERVER);
                 if (applies) {
@@ -485,7 +629,7 @@ public final class FabricBridge implements ModLoaderBridge {
         }
     }
 
-    private static String bundledFabricLoaderVersion() {
+    private static String bundledVersion(String key) {
         Properties properties = new Properties();
         try (InputStream input = FabricBridge.class.getResourceAsStream("fabric-bridge.properties")) {
             if (input == null) {
@@ -495,7 +639,7 @@ public final class FabricBridge implements ModLoaderBridge {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return properties.getProperty("fabricLoaderVersion");
+        return properties.getProperty(key);
     }
 
     private static boolean nonEmpty(JsonObject root, String field) {
@@ -503,10 +647,6 @@ public final class FabricBridge implements ModLoaderBridge {
                 && !root.get(field).isJsonNull()
                 && (!root.get(field).isJsonArray()
                         || !root.getAsJsonArray(field).isEmpty());
-    }
-
-    private static int count(JsonObject root, String field) {
-        return root.get(field).isJsonArray() ? root.getAsJsonArray(field).size() : 1;
     }
 
     private static boolean isString(JsonElement element) {

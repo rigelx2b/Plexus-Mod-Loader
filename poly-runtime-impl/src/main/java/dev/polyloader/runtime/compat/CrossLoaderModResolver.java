@@ -224,6 +224,18 @@ public final class CrossLoaderModResolver {
                             index, "the Poly Mod '" + id + "' " + nativeVersions.get(id) + " is used instead"));
                     continue;
                 }
+                // A library the bridge itself provides on PolyLoader's class path (Fabric's MixinExtras): the
+                // game class loader never defines a mod's copy of its classes, so the copy cannot be used.
+                for (int index : nested) {
+                    Map<String, String> builtIn = mods.get(index).bridge().builtInMods();
+                    if (builtIn.containsKey(id)) {
+                        replaced.putIfAbsent(
+                                index, "PolyLoader's built-in '" + id + "' " + builtIn.get(id) + " is used instead");
+                    }
+                }
+                if (nested.stream().allMatch(replaced::containsKey)) {
+                    continue;
+                }
                 Integer direct = entry.getValue().stream()
                         .filter(index -> !mods.get(index).nested())
                         .findFirst()

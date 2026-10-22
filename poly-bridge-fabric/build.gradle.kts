@@ -14,8 +14,19 @@ val fabricLoaderJar = configurations.create("fabricLoaderJar") {
 dependencies {
     implementation(project(":poly-bridge-api"))
     implementation(libs.gson)
+    implementation(libs.slf4j.api)
     compileOnly(libs.fabric.loader) { isTransitive = false }
     fabricLoaderJar(libs.fabric.loader)
+    // Mixin (FabricMC fork, MIT) and MixinExtras (MIT) at the versions Fabric Loader 0.19.5 ships, on PolyLoader's
+    // class path for every Fabric mod (ADR-0020). Mixin asks for ASM 9.8; PolyLoader's ASM is newer and API
+    // compatible, and every ASM module is held at that one version.
+    implementation(libs.sponge.mixin) { isTransitive = false }
+    implementation(libs.mixinextras.common) { isTransitive = false }
+    implementation(libs.asm)
+    implementation(libs.asm.tree)
+    implementation(libs.asm.commons)
+    implementation(libs.asm.analysis)
+    implementation(libs.asm.util)
 }
 // The closure of the public API's references (checked with javap), minus the two classes the bridge provides
 // itself.
@@ -50,8 +61,10 @@ dependencies {
 // The Fabric Loader API version on the class path; mods that require "fabricloader" are checked against it.
 tasks.processResources {
     val fabricLoaderVersion = libs.versions.fabricLoader.get()
+    val mixinExtrasVersion = libs.versions.mixinExtras.get()
     inputs.property("fabricLoaderVersion", fabricLoaderVersion)
+    inputs.property("mixinExtrasVersion", mixinExtrasVersion)
     filesMatching("dev/polyloader/compat/fabric/fabric-bridge.properties") {
-        expand("fabricLoaderVersion" to fabricLoaderVersion)
+        expand("fabricLoaderVersion" to fabricLoaderVersion, "mixinExtrasVersion" to mixinExtrasVersion)
     }
 }
