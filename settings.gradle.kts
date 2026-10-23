@@ -75,6 +75,7 @@ include(
     "test-mods:fml-library",
     "test-mods:forge-hello",
     "test-mods:neoforge-hello",
+    "test-mods:neoforge-gametest-harness",
     "test-mods:forge-at",
     "test-mods:forge-mixin",
     // Jar-in-jar scenario (nestedJars).

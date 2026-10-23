@@ -315,8 +315,7 @@ if (minecraft == "26.2") {
     }
     // NeoForge and a NeoForge mod on the dedicated server (ADR-0026, N3): FML 11's own startup with Poly Mod Loader's game
     // class loader defining its game layer; the mod's constructor and setup listener run and its item is registered,
-    // then the server stops at the EULA check. Poly Mod Loader does not accept the EULA. (NeoForge's own game test server
-    // never starts Mojang's always_pass test in production, under NeoForge's own launcher too; NEOFORGE_FULL_SUPPORT.md.)
+    // then the server stops at the EULA check. Poly Mod Loader does not accept the EULA.
     scenarios.gameTest("neoForgeServerBoot", modJars(":test-mods:neoforge-hello", native)) {
         description = "Starts NeoForge and a NeoForge mod through Poly Mod Loader on the dedicated server: FML's mod loading, the mod's events and item, up to the EULA check."
         launchTarget = "dedicated_server"
@@ -336,7 +335,35 @@ if (minecraft == "26.2") {
             "You need to agree to the EULA in order to run the server",
         ))
     }
-    scenarios.gameTest("forgeFabricGameTest", modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native, fabric, ":test-mods:fabric-mixin", ":test-mods:fabric-api-user", ":test-mods:fabric-library", ":test-mods:native-library")) {
+    // NeoForge, a NeoForge mod and Poly Mods on Mojang's game test server (ADR-0026, N3/N6): FML constructs the mod and
+    // registers its item, a world is created, Mojang's always_pass test runs and the world is saved. In production
+    // NeoForge ticks game tests only in development (GameTestHooks.isGametestEnabled), under NeoForge's own launcher
+    // too; the test harness mod ticks them (NEOFORGE_FULL_SUPPORT.md "N6").
+    scenarios.gameTest(
+        "neoForgeGameTest",
+        modJars(":test-mods:neoforge-hello", ":test-mods:neoforge-gametest-harness", native, nativeLib),
+    ) {
+        description = "Runs NeoForge and a NeoForge mod through Poly Mod Loader on the game test server: FML's mod loading, the mod's events and item, a world, a GameTest, saving."
+        systemProperty("poly.neoforge", "on")
+        val agentJar = tasks.jar.flatMap { it.archiveFile }
+        inputs.file(agentJar).withPropertyName("agentJar").withPathSensitivity(PathSensitivity.NONE)
+        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${agentJar.get().asFile.absolutePath}") })
+        providers.gradleProperty("polyTransformDisable").orNull?.let { systemProperty("poly.transform.disable", it) }
+        expectedOutput.addAll(
+            "[Poly Mod Loader] NeoForge 26.2.0.93 loads 2 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+            "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.93 starts the game",
+            "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
+            "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
+            "[neoforge_hello] ModList.isLoaded(\"neoforge\") = true",
+            "[neoforge_gametest_harness] NeoForge runs in production and does not tick game tests; the harness ticks them",
+            // A Poly Mod sees the mods FML runs (GameHost.mods(), ADR-0025).
+            "[native_lib] sees neoforge_hello: neoforge 1.0.0",
+            nativeHello,
+            "All 1 required tests passed",
+        )
+        expectedFiles.add("universe/gametestworld/level.dat")
+    }
+    scenarios.gameTest("forgeFabricGameTest",modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native, fabric, ":test-mods:fabric-mixin", ":test-mods:fabric-api-user", ":test-mods:fabric-library", ":test-mods:native-library")) {
         classpath(forgeClassPath)
         description = "Runs Forge mods, Fabric mods and Poly mods together through Poly Mod Loader on the game test server: one Mixin serves Forge and Fabric mods (ADR-0021 G8)."
         expectedOutput.addAll(
