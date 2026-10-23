@@ -3,6 +3,8 @@ package dev.polymodloader.compat.fabric.loader;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.polymodloader.compat.quilt.QuiltFabricModDependency;
+import dev.polymodloader.compat.quilt.QuiltModDescription;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -20,11 +22,12 @@ import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.fabricmc.loader.api.metadata.Person;
 import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 import net.fabricmc.loader.impl.util.version.StringVersion;
+import org.quiltmc.loader.api.ModLicense;
 
 /**
- * {@link ModMetadata} of a loaded mod: read from {@code fabric.mod.json} for Fabric mods, built from what
- * Poly Mod Loader knows for Poly Mods ({@code getType()} is {@code poly}) and for the built-in {@code minecraft},
- * {@code java} and {@code fabricloader} ({@code builtin}).
+ * {@link ModMetadata} of a loaded mod: read from {@code fabric.mod.json} for Fabric mods, from {@code quilt.mod.json}
+ * for Quilt mods ({@code quilt}, {@link #quilt}), built from what Poly Mod Loader knows for Poly Mods ({@code getType()}
+ * is {@code poly}) and for the built-in {@code minecraft}, {@code java} and {@code fabricloader} ({@code builtin}).
  */
 final class FabricModMetadata implements ModMetadata {
 
@@ -95,6 +98,59 @@ final class FabricModMetadata implements ModMetadata {
                 FabricPeople.contact(root.get("contact")),
                 texts(root.get("license")),
                 root.get("icon"),
+                custom);
+    }
+
+    /**
+     * Metadata of a Quilt mod as Fabric mods see it, by Quilt Loader's rules ({@code GeneralExt2FabricMetadata}): type
+     * {@code quilt}; contributors with the {@code Owner} role are the authors, the others contributors; licences by
+     * their IDs; only single {@code depends} and {@code breaks} entries ({@code ModDependency.Only}) become
+     * dependencies; the custom values are the top-level entries of the whole {@code quilt.mod.json}.
+     */
+    static FabricModMetadata quilt(QuiltModDescription quilt) {
+        List<Person> authors = new ArrayList<>();
+        List<Person> contributors = new ArrayList<>();
+        quilt.contributors().forEach((name, roles) -> {
+            if (roles.contains("Owner")) {
+                authors.add(FabricPeople.person(name));
+            } else {
+                contributors.add(FabricPeople.person(name));
+            }
+        });
+        List<ModDependency> dependencies = new ArrayList<>();
+        quilt.depends().forEach(read -> {
+            if (read.quilt() instanceof org.quiltmc.loader.api.ModDependency.Only only) {
+                dependencies.add(new QuiltFabricModDependency(true, only));
+            }
+        });
+        quilt.breaks().forEach(read -> {
+            if (read.quilt() instanceof org.quiltmc.loader.api.ModDependency.Only only) {
+                dependencies.add(new QuiltFabricModDependency(false, only));
+            }
+        });
+        Map<String, CustomValue> custom = new LinkedHashMap<>();
+        quilt.root().entrySet().forEach(entry -> custom.put(entry.getKey(), JsonCustomValue.of(entry.getValue())));
+        return new FabricModMetadata(
+                "quilt",
+                quilt.id(),
+                quilt.version(),
+                quilt.name().isEmpty() ? quilt.id() : quilt.name(),
+                quilt.description(),
+                quilt.provides().stream()
+                        .map(QuiltModDescription.Provided::id)
+                        .distinct()
+                        .toList(),
+                switch (quilt.environment()) {
+                    case "client" -> ModEnvironment.CLIENT;
+                    case "dedicated_server" -> ModEnvironment.SERVER;
+                    default -> ModEnvironment.UNIVERSAL;
+                },
+                dependencies,
+                List.copyOf(authors),
+                List.copyOf(contributors),
+                FabricPeople.contact(quilt.contact()),
+                quilt.licenses().stream().map(ModLicense::id).toList(),
+                quilt.icon(),
                 custom);
     }
 

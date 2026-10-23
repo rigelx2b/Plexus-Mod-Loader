@@ -41,7 +41,11 @@ import net.fabricmc.loader.impl.util.DefaultLanguageAdapter;
  * Poly Mod Loader's implementation of Fabric Loader's runtime API ({@code FabricLoader.getInstance()}), built from
  * the mods Poly Mod Loader decided to load (ADR-0016). Fabric mods see every loaded mod, of every loader, as a
  * {@link ModContainer}, plus the built-in {@code minecraft}, {@code java}, {@code fabricloader} and
- * {@code mixinextras}.
+ * {@code mixinextras}. A Quilt mod's metadata follows Quilt Loader's rules for Fabric's view ({@code getType()} is
+ * {@code quilt}, ADR-0027).
+ *
+ * <p>Fabric and Quilt mods share one entrypoint store, as under Quilt Loader: {@code FabricLoader.getEntrypoints} and
+ * {@code QuiltLoader.getEntrypoints} give the same instances ({@link #declarations}, {@link #instance}).
  *
  * <p>Entrypoints of any key ({@code main}, {@code client}, {@code modmenu}, ...) are created on request through
  * the declared language adapter, once per mod and declaration; {@code main}/{@code client}/{@code server}
@@ -63,17 +67,30 @@ public final class FabricLoaderRuntime {
     private final java.util.function.Supplier<Object> gameInstance;
     private final Map<String, FabricModContainer> byId = new LinkedHashMap<>();
     private final List<FabricModContainer> all = new ArrayList<>();
-    /** Fabric mods in entrypoint order, with their declared entrypoints. */
-    private final List<Declarations> fabricMods = new ArrayList<>();
+    /** The containers of the launch's mods, in its order ({@link BridgeLaunchContext#mods()}). */
+    private final List<FabricModContainer> loaded = new ArrayList<>();
+    /** Fabric and Quilt mods in entrypoint order, with their declared entrypoints: one store for both (ADR-0027). */
+    private final List<Declarations> familyMods = new ArrayList<>();
 
     private final Map<String, String> adapterClasses = new HashMap<>();
     private final Map<String, LanguageAdapter> adapters = new ConcurrentHashMap<>();
     private final Map<String, Object> instances = new ConcurrentHashMap<>();
     private final FabricObjectShare objectShare = new FabricObjectShare();
 
-    private record Declaration(String value, String adapter) {}
+    private record Declarations(
+            FabricModContainer mod, String loader, Map<String, List<FabricFamilyMod.Entrypoint>> entrypoints) {}
 
-    private record Declarations(FabricModContainer mod, Map<String, List<Declaration>> entrypoints) {}
+    /**
+     * One entrypoint declaration in the store that Fabric and Quilt mods share, for the Quilt Loader API ({@code
+     * QuiltLoader.getEntrypointContainers}): its instance is the one {@code FabricLoader.getEntrypoints} returns.
+     *
+     * @param key the entrypoint key ({@code main}, {@code pre_launch}, {@code modmenu}, ...)
+     * @param modId the declaring mod
+     * @param loader {@code Fabric} or {@code Quilt}
+     * @param value the declared value
+     * @param adapter its language adapter
+     */
+    public record DeclaredEntrypoint(String key, String modId, String loader, String value, String adapter) {}
 
     private FabricLoaderRuntime(BridgeLaunchContext context) {
         this.side = context.side();
@@ -122,23 +139,25 @@ public final class FabricLoaderRuntime {
                 FabricModContainer.Origin.unknown()));
         // Metadata first: a nested mod usually comes before the mod it is nested in (it runs first), and its
         // origin names that mod.
-        List<JsonObject> fabricJsons = new ArrayList<>();
+        List<Optional<FabricFamilyMod>> family = new ArrayList<>();
         List<FabricModMetadata> metadata = new ArrayList<>();
         Map<Path, String> idByJar = new HashMap<>();
         for (BridgeLaunchContext.LoadedMod mod : context.mods()) {
-            JsonObject fabricJson = mod.loader().equals("Fabric") ? readFabricModJson(mod.jar()) : null;
-            fabricJsons.add(fabricJson);
-            metadata.add(
-                    fabricJson != null
-                            ? FabricModMetadata.fabric(fabricJson)
-                            : FabricModMetadata.other(
-                                    mod.loader().equals("Poly Mod Loader")
-                                            ? "poly"
-                                            : mod.loader().toLowerCase(Locale.ROOT),
-                                    mod.modId(),
-                                    mod.version(),
-                                    mod.name(),
-                                    mod.providedIds()));
+            Optional<FabricFamilyMod> familyMod = FabricFamilyMod.read(mod);
+            family.add(familyMod);
+            metadata.add(familyMod
+                    .map(read -> read.quiltModJson()
+                            .map(FabricModMetadata::quilt)
+                            .orElseGet(() -> FabricModMetadata.fabric(
+                                    read.fabricModJson().orElseThrow())))
+                    .orElseGet(() -> FabricModMetadata.other(
+                            mod.loader().equals("Poly Mod Loader")
+                                    ? "poly"
+                                    : mod.loader().toLowerCase(Locale.ROOT),
+                            mod.modId(),
+                            mod.version(),
+                            mod.name(),
+                            mod.providedIds())));
             idByJar.putIfAbsent(mod.jar(), mod.modId());
         }
         Map<Path, FabricModContainer> byJar = new HashMap<>();
@@ -154,20 +173,13 @@ public final class FabricLoaderRuntime {
                             ? FabricModContainer.Origin.path(mod.jar())
                             : FabricModContainer.Origin.nested(idByJar.get(mod.containerJar()), mod.nestedEntry()));
             runtime.add(container);
+            runtime.loaded.add(container);
             containers.add(container);
             byJar.putIfAbsent(mod.jar(), container);
-            JsonObject fabricJson = fabricJsons.get(i);
-            if (fabricJson != null) {
-                runtime.fabricMods.add(new Declarations(container, entrypoints(fabricJson)));
-                if (fabricJson.get("languageAdapters") instanceof JsonObject declared) {
-                    declared.entrySet().forEach(entry -> {
-                        if (entry.getValue().isJsonPrimitive()) {
-                            runtime.adapterClasses.putIfAbsent(
-                                    entry.getKey(), entry.getValue().getAsString());
-                        }
-                    });
-                }
-            }
+            family.get(i).ifPresent(familyMod -> {
+                runtime.familyMods.add(new Declarations(container, mod.loader(), familyMod.entrypoints()));
+                familyMod.languageAdapters().forEach(runtime.adapterClasses::putIfAbsent);
+            });
         }
         for (int i = 0; i < containers.size(); i++) {
             Path containerJar = context.mods().get(i).containerJar();
@@ -205,31 +217,12 @@ public final class FabricLoaderRuntime {
         }
     }
 
-    private static Map<String, List<Declaration>> entrypoints(JsonObject root) {
-        Map<String, List<Declaration>> declared = new LinkedHashMap<>();
-        if (!(root.get("entrypoints") instanceof JsonObject entrypoints)) {
-            return declared;
-        }
-        for (Map.Entry<String, JsonElement> key : entrypoints.entrySet()) {
-            List<JsonElement> elements = new ArrayList<>();
-            if (key.getValue().isJsonArray()) {
-                key.getValue().getAsJsonArray().forEach(elements::add);
-            } else {
-                elements.add(key.getValue());
-            }
-            List<Declaration> list = new ArrayList<>();
-            for (JsonElement element : elements) {
-                if (element instanceof JsonObject object && object.get("value") != null) {
-                    String adapter =
-                            object.has("adapter") ? object.get("adapter").getAsString() : "default";
-                    list.add(new Declaration(object.get("value").getAsString(), adapter));
-                } else if (element.isJsonPrimitive()) {
-                    list.add(new Declaration(element.getAsString(), "default"));
-                }
-            }
-            declared.put(key.getKey(), List.copyOf(list));
-        }
-        return declared;
+    /**
+     * The containers of the launch's mods, in the launch's order ({@link BridgeLaunchContext#mods()}), without the
+     * built-in ones. The Quilt Loader API builds its view of each mod from these.
+     */
+    public List<ModContainer> loadedModContainers() {
+        return List.copyOf(loaded);
     }
 
     /** The class loader of game and mod classes, which entrypoint classes are loaded with. */
@@ -265,27 +258,70 @@ public final class FabricLoaderRuntime {
      * The instance Poly Mod Loader calls for one of the mod entrypoints it runs ({@code main}, {@code client},
      * {@code server}): the same instance {@link #getEntrypoints} returns for that key.
      *
-     * @throws EntrypointException if no loaded Fabric mod declares it or it cannot be created
+     * @throws EntrypointException if no loaded Fabric or Quilt mod declares it or it cannot be created
      */
     // EntrypointException(key, modId, cause) is Fabric Loader's internal constructor; this class is that
     // internal part, and the constructor is the only one that records the key.
     @SuppressWarnings("deprecation")
     public <T> T entrypointInstance(String key, String value, String adapter, Class<T> type) {
-        for (Declarations mod : fabricMods) {
-            for (Declaration declaration : mod.entrypoints().getOrDefault(key, List.of())) {
+        for (Declarations mod : familyMods) {
+            for (FabricFamilyMod.Entrypoint declaration : mod.entrypoints().getOrDefault(key, List.of())) {
                 if (declaration.value().equals(value) && declaration.adapter().equals(adapter)) {
                     return create(key, mod.mod(), declaration, type);
                 }
             }
         }
         throw new EntrypointException(
-                "no loaded Fabric mod declares the " + key + " entrypoint " + value, (Throwable) null);
+                "no loaded Fabric or Quilt mod declares the " + key + " entrypoint " + value, (Throwable) null);
+    }
+
+    /** The declarations of {@code key} of every loaded Fabric and Quilt mod, in mod order. */
+    public List<DeclaredEntrypoint> declarations(String key) {
+        List<DeclaredEntrypoint> result = new ArrayList<>();
+        for (Declarations mod : familyMods) {
+            for (FabricFamilyMod.Entrypoint declaration : mod.entrypoints().getOrDefault(key, List.of())) {
+                result.add(new DeclaredEntrypoint(
+                        key,
+                        mod.mod().getMetadata().getId(),
+                        mod.loader(),
+                        declaration.value(),
+                        declaration.adapter()));
+            }
+        }
+        return result;
+    }
+
+    /** Whether a loaded Fabric or Quilt mod declares {@code key}. */
+    public boolean hasEntrypoints(String key) {
+        return familyMods.stream().anyMatch(mod -> mod.entrypoints().containsKey(key));
+    }
+
+    /**
+     * The instance of {@code declared}: created through its language adapter the first time it is asked for, then the
+     * same instance for both loaders' APIs.
+     *
+     * @throws EntrypointException if it cannot be created or is not a {@code type}
+     */
+    // EntrypointException(key, modId, cause) is Fabric Loader's internal constructor; this class is that
+    // internal part, and the constructor is the only one that records the key.
+    @SuppressWarnings("deprecation")
+    public <T> T instance(DeclaredEntrypoint declared, Class<T> type) {
+        for (Declarations mod : familyMods) {
+            if (mod.mod().getMetadata().getId().equals(declared.modId())) {
+                return create(
+                        declared.key(),
+                        mod.mod(),
+                        new FabricFamilyMod.Entrypoint(declared.value(), declared.adapter()),
+                        type);
+            }
+        }
+        throw new EntrypointException(declared.key(), declared.modId(), new IllegalStateException("not loaded"));
     }
 
     // EntrypointException(key, modId, cause) is Fabric Loader's internal constructor; this class is that
     // internal part, and the constructor is the only one that records the key.
     @SuppressWarnings("deprecation")
-    private <T> T create(String key, FabricModContainer mod, Declaration declaration, Class<T> type) {
+    private <T> T create(String key, FabricModContainer mod, FabricFamilyMod.Entrypoint declaration, Class<T> type) {
         String cacheKey = mod.getMetadata().getId() + "|" + declaration.adapter() + "|" + declaration.value();
         Object existing = instances.get(cacheKey);
         if (existing != null) {
@@ -330,7 +366,10 @@ public final class FabricLoaderRuntime {
         }
     }
 
-    /** {@code FabricLoader.getEntrypoints}: the instances of {@code key} of every loaded Fabric mod, in mod order. */
+    /**
+     * {@code FabricLoader.getEntrypoints}: the instances of {@code key} of every loaded Fabric and Quilt mod, in mod
+     * order (Quilt Loader keeps one store for both, ADR-0027).
+     */
     public <T> List<T> getEntrypoints(String key, Class<T> type) {
         List<T> result = new ArrayList<>();
         for (EntrypointContainer<T> container : getEntrypointContainers(key, type)) {
@@ -342,8 +381,8 @@ public final class FabricLoaderRuntime {
     /** {@code FabricLoader.getEntrypointContainers}: instances are created when first asked for. */
     public <T> List<EntrypointContainer<T>> getEntrypointContainers(String key, Class<T> type) {
         List<EntrypointContainer<T>> result = new ArrayList<>();
-        for (Declarations mod : fabricMods) {
-            for (Declaration declaration : mod.entrypoints().getOrDefault(key, List.of())) {
+        for (Declarations mod : familyMods) {
+            for (FabricFamilyMod.Entrypoint declaration : mod.entrypoints().getOrDefault(key, List.of())) {
                 result.add(new LazyEntrypoint<>(this, key, mod.mod(), declaration, type));
             }
         }
@@ -374,7 +413,11 @@ public final class FabricLoaderRuntime {
     }
 
     private record LazyEntrypoint<T>(
-            FabricLoaderRuntime runtime, String key, FabricModContainer mod, Declaration declaration, Class<T> type)
+            FabricLoaderRuntime runtime,
+            String key,
+            FabricModContainer mod,
+            FabricFamilyMod.Entrypoint declaration,
+            Class<T> type)
             implements EntrypointContainer<T> {
 
         @Override

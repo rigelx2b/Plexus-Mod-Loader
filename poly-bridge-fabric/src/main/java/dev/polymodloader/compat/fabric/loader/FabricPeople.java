@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,18 @@ final class FabricPeople {
             });
         }
         return values.isEmpty() ? ContactInformation.EMPTY : new Contact(Map.copyOf(values));
+    }
+
+    /** Contact details from a map of kind to address; an empty map gives none. */
+    static ContactInformation contact(Map<String, String> values) {
+        return values.isEmpty()
+                ? ContactInformation.EMPTY
+                : new Contact(Collections.unmodifiableMap(new LinkedHashMap<>(values)));
+    }
+
+    /** A person known by name only. */
+    static Person person(String name) {
+        return new NamedPerson(name, ContactInformation.EMPTY);
     }
 
     /** A list of people, each a name or {@code {"name": ..., "contact": {...}}}. */
