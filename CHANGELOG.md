@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.16 — 2026-10-23
+
+### Highlights
+
+- Forge mods now work in the Poly Mod Loader you install. Put Forge mods in `mods/` and the launcher profile or a server from the installer runs them. In our test the client entered a world with Forge test mods next to a Fabric mod, and the installed server ran a Forge mod.
+- The first start with Forge mods downloads Forge's files (about 50 MB) from Forge's servers; without Forge mods nothing changes.
+- Profiles and servers installed with an older installer cannot run Forge mods: install again with this version.
+- Forge support is still experimental.
+
+### 주요 변경
+
+- 이제 설치한 Poly 모드 로더에서 Forge 모드가 실행됩니다. `mods/`에 Forge 모드를 넣으면 설치 프로그램이 만든 런처 프로필과 서버가 실행합니다. 시험에서는 클라이언트가 Forge 테스트 모드와 Fabric 모드를 함께 넣고 월드에 들어갔고, 설치한 서버가 Forge 모드를 실행했습니다.
+- Forge 모드를 넣고 처음 시작하면 Forge 파일(약 50MB)을 Forge 서버에서 받습니다. Forge 모드가 없으면 달라지는 것이 없습니다.
+- 이전 설치 프로그램으로 설치한 프로필과 서버는 Forge 모드를 실행하지 못합니다. 이 버전으로 다시 설치하세요.
+- Forge 지원은 아직 실험 단계입니다.
 
 ### Forge mods in the installed Poly Mod Loader (2026-10-23, ADR-0024, ADR-0021 G9)
 
