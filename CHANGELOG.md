@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.15 — 2026-10-23
+
+### Highlights
+
+- PolyLoader is now **Poly Mod Loader**. The installer is `PolyModLoader-<version>.exe` / `.jar`, the launcher profile is **Poly Mod Loader <Minecraft version>**, and the releases live at github.com/xyrz47-spec/Poly-Mod-Loader.
+- A profile from an older installer stays in the launcher next to the new one; remove it there if you no longer need it.
+- Mods made with the old `dev.polyloader` SDK need to be rebuilt with the new SDK.
+- Forge mods now run on the client and on Minecraft 26.1 in our test setup. The installed Poly Mod Loader does not run Forge mods yet; that is the next step.
+
+### 주요 변경
+
+- PolyLoader의 이름이 **Poly 모드 로더**(Poly Mod Loader)로 바뀌었습니다. 설치 파일은 `PolyModLoader-<버전>.exe`/`.jar`, 런처 프로필은 **Poly Mod Loader <Minecraft 버전>**이고, 릴리스는 github.com/xyrz47-spec/Poly-Mod-Loader에 있습니다.
+- 이전 설치 프로그램이 만든 프로필은 새 프로필 옆에 그대로 남습니다. 필요 없으면 런처에서 지우세요.
+- 이전 `dev.polyloader` SDK로 만든 모드는 새 SDK로 다시 빌드해야 합니다.
+- 시험 환경에서 Forge 모드가 클라이언트와 Minecraft 26.1에서도 실행됩니다. 설치한 Poly 모드 로더에서 Forge 모드를 실행하는 것은 다음 단계입니다.
 
 ### Renamed: Poly, and Poly Mod Loader (2026-10-23, ADR-0023)
 
