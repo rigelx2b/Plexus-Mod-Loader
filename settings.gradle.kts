@@ -18,6 +18,10 @@ dependencyResolutionManagement {
             forRepository { maven("https://maven.neoforged.net/releases/") { name = "NeoForged" } }
             filter { includeGroupAndSubgroups("net.neoforged") }
         }
+        exclusiveContent {
+            forRepository { maven("https://maven.quiltmc.org/repository/release/") { name = "QuiltMC" } }
+            filter { includeGroup("org.quiltmc") }
+        }
     }
 }
 
