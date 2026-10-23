@@ -49,6 +49,12 @@ final class ForgeBootModules {
     static final String MODLAUNCHER = "cpw.mods.modlauncher";
     static final String HOST_PACKAGE = "dev.polymodloader.compat.forge.modlauncher";
     private static final String FMLLOADER = "net.minecraftforge.fmlloader";
+    /**
+     * Further BOOT modules Poly Mod Loader's part of {@code cpw.mods.modlauncher} reads when they are modules (a library
+     * on Poly Mod Loader's class path is read through it anyway): forgespi and maven-artifact (ADR-0025).
+     */
+    private static final List<String> HOST_READS = List.of("net.minecraftforge.forgespi", "maven.artifact");
+
     private static final String IMPLEMENTATION_PREFIX = "cpw/mods/modlauncher/";
     private static final String MIXIN_BOOTSTRAP = "org/spongepowered/asm/launch/MixinBootstrap.class";
     /** Forge's MixinExtras library ({@code mixinextras-forge}), found by its configuration plugin. */
@@ -141,7 +147,7 @@ final class ForgeBootModules {
         }
         references.computeIfPresent(
                 NightConfigEmptyFilePatch.MODULE, (name, reference) -> NightConfigEmptyFilePatch.patching(reference));
-        ModuleReference modLauncher = modLauncher(libraries.modLauncher(), hostJar);
+        ModuleReference modLauncher = modLauncher(libraries.modLauncher(), hostJar, references.keySet());
         references.put(MODLAUNCHER, modLauncher);
         Set<String> available = new HashSet<>(references.keySet());
         ModuleFinder.ofSystem()
@@ -243,7 +249,7 @@ final class ForgeBootModules {
      * Launcher}, {@code Environment} and launch. ModLauncher's own implementation classes stay out, and so do the
      * services it provides with them.
      */
-    private static ModuleReference modLauncher(Path modLauncherJar, Path hostJar) {
+    private static ModuleReference modLauncher(Path modLauncherJar, Path hostJar, Set<String> available) {
         ModuleReference real =
                 ModuleFinder.of(modLauncherJar).findAll().iterator().next();
         ModuleReference host = ModuleFinder.of(hostJar).findAll().iterator().next();
@@ -257,6 +263,13 @@ final class ForgeBootModules {
         descriptor.uses().forEach(builder::uses);
         // Poly Mod Loader's game test launch handler extends FML's CommonLaunchHandler.
         builder.requires(FMLLOADER);
+        // ForeignModList shows other mods as forgespi mod files, with Maven versions (ADR-0025).
+        for (String module : HOST_READS) {
+            if (available.contains(module)
+                    && descriptor.requires().stream().noneMatch(r -> r.name().equals(module))) {
+                builder.requires(module);
+            }
+        }
         builder.provides(
                 "cpw.mods.modlauncher.api.ILaunchHandlerService", List.of(HOST_PACKAGE + ".GameTestLaunchHandler"));
         Set<String> packages = new HashSet<>(descriptor.packages());

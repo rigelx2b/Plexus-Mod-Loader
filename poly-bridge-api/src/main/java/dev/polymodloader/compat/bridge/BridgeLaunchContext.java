@@ -18,7 +18,8 @@ import java.util.function.Supplier;
  * @param gameDirectory the game directory (worlds, {@code config/}, {@code mods/})
  * @param launchArguments the arguments the game is started with
  * @param gameClassLoader the class loader of game and mod classes
- * @param mods every loaded mod of every loader, in entrypoint order
+ * @param mods every loaded mod of every loader: first the mods a host loader runs ({@link LoadedMod#runByHost()},
+ *     ADR-0025), then those Poly Mod Loader runs, in entrypoint order
  * @param gameInstance the running game object, or {@code null} before there is one: the client's {@code Minecraft}
  *     object from its constructor on, the dedicated server once it starts running (what Fabric Loader's {@code
  *     getGameInstance} returns); safe to call from any thread
@@ -97,9 +98,11 @@ public record BridgeLaunchContext(
      * @param version its version text
      * @param name its display name
      * @param providedIds further IDs it answers to
-     * @param jar its jar (for a nested mod, the extracted copy)
+     * @param jar its jar (for a nested mod, the extracted copy; for a nested mod the host runs, the jar it is nested in)
      * @param containerJar the jar it was nested in, {@code null} if installed directly
      * @param nestedEntry its path inside {@code containerJar}, {@code null} if installed directly
+     * @param runByHost whether the host loader runs it ({@link GameHost#mods()}, ADR-0025): its code, resources and
+     *     lifecycle are the host's, and other loaders show it in their mod lists for presence queries only
      */
     public record LoadedMod(
             String loader,
@@ -109,10 +112,24 @@ public record BridgeLaunchContext(
             List<String> providedIds,
             Path jar,
             Path containerJar,
-            String nestedEntry) {
+            String nestedEntry,
+            boolean runByHost) {
 
         public LoadedMod {
             providedIds = List.copyOf(providedIds);
+        }
+
+        /** A mod Poly Mod Loader runs (a Poly Mod or one of a bridge's mods), not the host. */
+        public LoadedMod(
+                String loader,
+                String modId,
+                String version,
+                String name,
+                List<String> providedIds,
+                Path jar,
+                Path containerJar,
+                String nestedEntry) {
+            this(loader, modId, version, name, providedIds, jar, containerJar, nestedEntry, false);
         }
     }
 }

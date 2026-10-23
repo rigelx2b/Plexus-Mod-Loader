@@ -17,17 +17,21 @@ import dev.polymodloader.compat.bridge.BridgeClassTransformer;
 import dev.polymodloader.compat.forge.ForgeLaunch;
 import java.lang.module.Configuration;
 import java.lang.module.ModuleFinder;
+import java.lang.module.ModuleReference;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
+import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.UnaryOperator;
 import joptsimple.OptionParser;
 import joptsimple.OptionSet;
 import joptsimple.OptionSpec;
@@ -91,6 +95,8 @@ public final class PolyModLauncher implements ForgeLaunch, IModuleLayerManager {
     }
 
     private void run() throws Exception {
+        // Before FML's ModList exists: its lookups ask ForeignModList when FML has no answer (ADR-0025).
+        ForeignModList.install(request.otherMods());
         if (request.launchTarget().equals(GAME_TEST_TARGET)) {
             // The game test launch is not production, so that Forge runs game tests (ForgeGameTestHooks reads
             // FMLLoader.isProduction()). Forge's own "production" property makes everything else production, as on a
@@ -243,7 +249,7 @@ public final class PolyModLauncher implements ForgeLaunch, IModuleLayerManager {
             parentConfigurations.add(parentLayer.configuration());
         }
         Configuration configuration = Configuration.resolveAndBind(
-                SecureModuleFinder.of(jars),
+                new PatchingFinder(SecureModuleFinder.of(jars), request.layerModules()),
                 parentConfigurations,
                 ModuleFinder.of(),
                 jars.stream().map(SecureJar::name).toList());
@@ -311,6 +317,38 @@ public final class PolyModLauncher implements ForgeLaunch, IModuleLayerManager {
             }
         }
         return found;
+    }
+
+    /**
+     * A layer's modules as {@code finder} finds them, each passed once through Poly Mod Loader's {@code layerModules}
+     * (checked patches of FML's own classes, ADR-0025); the same reference for a name every time.
+     */
+    private static final class PatchingFinder implements ModuleFinder {
+
+        private final ModuleFinder finder;
+        private final UnaryOperator<ModuleReference> patch;
+        private final Map<String, ModuleReference> patched = new HashMap<>();
+
+        PatchingFinder(ModuleFinder finder, UnaryOperator<ModuleReference> patch) {
+            this.finder = finder;
+            this.patch = patch;
+        }
+
+        @Override
+        public Optional<ModuleReference> find(String name) {
+            return finder.find(name).map(this::patched);
+        }
+
+        @Override
+        public Set<ModuleReference> findAll() {
+            Set<ModuleReference> all = new LinkedHashSet<>();
+            finder.findAll().forEach(reference -> all.add(patched(reference)));
+            return all;
+        }
+
+        private synchronized ModuleReference patched(ModuleReference reference) {
+            return patched.computeIfAbsent(reference.descriptor().name(), name -> patch.apply(reference));
+        }
     }
 
     private static String fileOf(Object service) {

@@ -378,7 +378,12 @@ final class ForgeModRequirements {
             Map<String, String> versions,
             List<Dependency> dependencies,
             Map<String, String> nested,
-            List<String> clientOnlyModClasses) {
+            List<String> clientOnlyModClasses,
+            Map<String, String> displayNames,
+            List<NestedMod> nestedMods) {
+
+        /** A mod of a jar nested in this one ({@code META-INF/jarjar/<entry>}), which FML installs with it. */
+        record NestedMod(String modId, String version, String displayName, String entry) {}
 
         /** The jar's {@code mods.toml}, or {@code null} when it has none. */
         static ModsToml read(Path jar) throws IOException {
@@ -396,12 +401,21 @@ final class ForgeModRequirements {
                         manifest == null ? null : manifest.getMainAttributes().getValue("Implementation-Version");
                 ModsToml toml = parse(text, jarVersion);
                 Map<String, String> nested = new LinkedHashMap<>();
+                List<NestedMod> nestedMods = new ArrayList<>();
                 for (var entries = file.entries(); entries.hasMoreElements(); ) {
                     ZipEntry inner = entries.nextElement();
                     if (inner.getName().startsWith("META-INF/jarjar/")
                             && inner.getName().endsWith(".jar")) {
                         try (JarInputStream nestedJar = new JarInputStream(file.getInputStream(inner))) {
-                            nested.putAll(nestedMods(nestedJar));
+                            ModsToml nestedToml = nestedMods(nestedJar);
+                            nested.putAll(nestedToml.versions());
+                            nestedToml
+                                    .versions()
+                                    .forEach((id, version) -> nestedMods.add(new NestedMod(
+                                            id,
+                                            version,
+                                            nestedToml.displayNames().getOrDefault(id, id),
+                                            inner.getName())));
                         }
                     }
                 }
@@ -420,7 +434,9 @@ final class ForgeModRequirements {
                         toml.versions(),
                         toml.dependencies(),
                         nested,
-                        List.copyOf(clientOnly));
+                        List.copyOf(clientOnly),
+                        toml.displayNames(),
+                        List.copyOf(nestedMods));
             }
         }
 
@@ -454,17 +470,16 @@ final class ForgeModRequirements {
         }
 
         /** The mods a nested jar declares, or none when it has no {@code mods.toml} (a plain library). */
-        private static Map<String, String> nestedMods(JarInputStream jar) throws IOException {
+        private static ModsToml nestedMods(JarInputStream jar) throws IOException {
             Manifest manifest = jar.getManifest();
             String jarVersion =
                     manifest == null ? null : manifest.getMainAttributes().getValue("Implementation-Version");
             for (ZipEntry entry = jar.getNextEntry(); entry != null; entry = jar.getNextEntry()) {
                 if (entry.getName().equals("META-INF/mods.toml")) {
-                    return parse(new String(jar.readAllBytes(), StandardCharsets.UTF_8), jarVersion)
-                            .versions();
+                    return parse(new String(jar.readAllBytes(), StandardCharsets.UTF_8), jarVersion);
                 }
             }
-            return Map.of();
+            return new ModsToml("", "", Map.of(), List.of(), Map.of(), List.of(), Map.of(), List.of());
         }
 
         /** Parses {@code text}; {@code ${file.jarVersion}} becomes {@code jarVersion}, as FML does. */
@@ -474,6 +489,7 @@ final class ForgeModRequirements {
                 throw new IllegalArgumentException(toml.errors().getFirst().toString());
             }
             Map<String, String> versions = new LinkedHashMap<>();
+            Map<String, String> displayNames = new LinkedHashMap<>();
             if (toml.get("mods") instanceof TomlArray mods) {
                 for (int i = 0; i < mods.size(); i++) {
                     if (mods.get(i) instanceof TomlTable mod && mod.get("modId") instanceof String id) {
@@ -482,6 +498,8 @@ final class ForgeModRequirements {
                             version = jarVersion == null ? "0.0NONE" : jarVersion;
                         }
                         versions.put(id, version);
+                        // FML's ModInfo: displayName, defaulting to the mod ID.
+                        displayNames.put(id, mod.get("displayName") instanceof String name ? name : id);
                     }
                 }
             }
@@ -511,6 +529,8 @@ final class ForgeModRequirements {
                     versions,
                     dependencies,
                     Map.of(),
+                    List.of(),
+                    displayNames,
                     List.of());
         }
     }

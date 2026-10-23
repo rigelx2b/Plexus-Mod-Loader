@@ -1,6 +1,7 @@
 package dev.polymodloader.compat.forge;
 
 import dev.polymodloader.compat.bridge.BridgeClassTransformer;
+import dev.polymodloader.compat.bridge.BridgeLaunchContext;
 import dev.polymodloader.compat.bridge.GameClassBytes;
 import dev.polymodloader.compat.bridge.GameHost;
 import dev.polymodloader.compat.bridge.GameModuleLayers;
@@ -9,6 +10,7 @@ import dev.polymodloader.compat.bridge.SharedMixinConfig;
 import dev.polymodloader.internal.transform.TransformRuleDefinition;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.module.ModuleReference;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * MinecraftForge on Poly Mod Loader (ADR-0021): prepares Forge's files ({@link ForgeInstallation}), defines FML's BOOT
@@ -36,6 +39,8 @@ import java.util.function.Supplier;
 final class ForgeGameHost implements GameHost {
 
     private static final String HOST_JAR = "/META-INF/polymodloader/forge-host.jar";
+    /** The loader name of the mods FML runs, as {@link MinecraftForgeBridge#loaderName()}. */
+    private static final String LOADER = "MinecraftForge";
 
     private final GameHost.Request request;
     private final ForgeInstallation.Prepared files;
@@ -43,6 +48,8 @@ final class ForgeGameHost implements GameHost {
     private final List<Path> modJars;
     private final Path hostJar;
     private final List<SharedMixinConfig> sharedMixinConfigs;
+    private final List<BridgeLaunchContext.LoadedMod> hostMods;
+    private ForeignModIndex otherMods = ForeignModIndex.EMPTY;
     private ForgeLaunch launch;
 
     private ForgeGameHost(
@@ -51,13 +58,15 @@ final class ForgeGameHost implements GameHost {
             ForgeBootModules.Libraries libraries,
             List<Path> modJars,
             Path hostJar,
-            List<SharedMixinConfig> sharedMixinConfigs) {
+            List<SharedMixinConfig> sharedMixinConfigs,
+            List<BridgeLaunchContext.LoadedMod> hostMods) {
         this.request = request;
         this.files = files;
         this.libraries = libraries;
         this.modJars = List.copyOf(modJars);
         this.hostJar = hostJar;
         this.sharedMixinConfigs = List.copyOf(sharedMixinConfigs);
+        this.hostMods = List.copyOf(hostMods);
     }
 
     /**
@@ -90,7 +99,14 @@ final class ForgeGameHost implements GameHost {
         }
         List<Path> runnable = runnableMods(request, files, modJars);
         List<SharedMixinConfig> mixinConfigs = request.sharedMixin() ? ForgeMixinConfigs.read(runnable) : List.of();
-        return new ForgeGameHost(request, files, libraries, runnable, extractHostJar(files.directory()), mixinConfigs);
+        return new ForgeGameHost(
+                request,
+                files,
+                libraries,
+                runnable,
+                extractHostJar(files.directory()),
+                mixinConfigs,
+                hostMods(runnable));
     }
 
     /**
@@ -199,9 +215,11 @@ final class ForgeGameHost implements GameHost {
                             request.gameDirectory(),
                             request.gameArguments(),
                             modJars,
+                            otherMods,
                             boot,
                             layers,
                             classes,
+                            layerModules(),
                             request.log()));
         } catch (InvocationTargetException e) {
             if (e.getCause() instanceof Exception cause) {
@@ -228,18 +246,72 @@ final class ForgeGameHost implements GameHost {
     @Override
     public Set<String> modIds() {
         Set<String> ids = new LinkedHashSet<>();
+        hostMods.forEach(mod -> ids.add(mod.modId()));
+        return Set.copyOf(ids);
+    }
+
+    @Override
+    public List<BridgeLaunchContext.LoadedMod> mods() {
+        return hostMods;
+    }
+
+    /** FML's mod list answers for {@code mods} too, through {@link ForgeModListPatch} (ADR-0025). */
+    @Override
+    public void otherMods(List<BridgeLaunchContext.LoadedMod> mods) {
+        otherMods = ForeignModIndex.of(mods, modIds());
+    }
+
+    /**
+     * The mods FML runs from {@code modJars}, as other loaders see them: each jar's {@code mods.toml} entries, then the
+     * mods of the jars nested in it ({@code META-INF/jarjar/}), which FML installs with it. A nested mod's jar is the
+     * outer one, where FML reads it from.
+     */
+    static List<BridgeLaunchContext.LoadedMod> hostMods(List<Path> modJars) {
+        List<BridgeLaunchContext.LoadedMod> own = new ArrayList<>();
+        List<BridgeLaunchContext.LoadedMod> nested = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
         for (Path jar : modJars) {
+            ForgeModRequirements.ModsToml toml;
             try {
-                ForgeModRequirements.ModsToml toml = ForgeModRequirements.ModsToml.read(jar);
-                if (toml != null) {
-                    ids.addAll(toml.versions().keySet());
-                    ids.addAll(toml.nested().keySet());
-                }
+                toml = ForgeModRequirements.ModsToml.read(jar);
             } catch (IOException | RuntimeException e) {
                 // The requirements check left out jars whose mods.toml cannot be read; nothing to add.
+                continue;
+            }
+            if (toml == null) {
+                continue; // a ModLauncher service jar without mods.toml
+            }
+            toml.versions().forEach((id, version) -> {
+                if (seen.add(id)) {
+                    own.add(new BridgeLaunchContext.LoadedMod(
+                            LOADER,
+                            id,
+                            version,
+                            toml.displayNames().getOrDefault(id, id),
+                            List.of(),
+                            jar,
+                            null,
+                            null,
+                            true));
+                }
+            });
+            for (ForgeModRequirements.ModsToml.NestedMod mod : toml.nestedMods()) {
+                if (seen.add(mod.modId())) {
+                    nested.add(new BridgeLaunchContext.LoadedMod(
+                            LOADER,
+                            mod.modId(),
+                            mod.version(),
+                            mod.displayName(),
+                            List.of(),
+                            jar,
+                            jar,
+                            mod.entry(),
+                            true));
+                }
             }
         }
-        return Set.copyOf(ids);
+        own.addAll(nested);
+        return List.copyOf(own);
     }
 
     @Override
@@ -279,6 +351,32 @@ final class ForgeGameHost implements GameHost {
     @Override
     public Optional<BridgeClassTransformer> classTransformer() {
         return Optional.ofNullable(launch).map(ForgeLaunch::classTransformer);
+    }
+
+    /**
+     * With other mods in this launch, FML's {@code ModList} is read through {@link ForgeModListPatch} (ADR-0025). Its
+     * module ({@code fmlcore}) is an FML {@code LIBRARY}, which FML puts in the PLUGIN layer, whose classes are defined
+     * as they are (as in ModLauncher), so the class transformation never sees it.
+     */
+    private UnaryOperator<ModuleReference> layerModules() {
+        if (otherMods.isEmpty()) {
+            return UnaryOperator.identity();
+        }
+        int count = otherMods.mods().size();
+        return reference -> ForgeModListPatch.patching(reference, ForgeModListPatch.FOREIGN_MOD_LIST, result -> {
+            if (!result.changed().isEmpty()) {
+                request.log()
+                        .accept("FML's ModList " + result.changed() + " also answers for " + count
+                                + " Poly Mod(s) and other loaders' mod(s) (ADR-0025)");
+            }
+            if (!result.unchanged().isEmpty()) {
+                request.log()
+                        .accept("POLY-COMPAT-211 FML's ModList " + result.unchanged()
+                                + " is not the code Poly Mod Loader"
+                                + " checked (MinecraftForge " + files.release().forgeVersion() + "); through it, Forge"
+                                + " mods do not see the " + count + " Poly Mod(s) and other loaders' mod(s)");
+            }
+        });
     }
 
     @Override

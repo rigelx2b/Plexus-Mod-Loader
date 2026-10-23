@@ -26,6 +26,14 @@
 - The check now reads the configurations as Mixin does: only `MixinConfigs` names ending in `.json` (Mixin ignores the others, so a missing one no longer leaves a mod out, and one Mixin serving Forge and Fabric mods no longer tries to read it), the level trimmed and upper-case (`java_21` is known), and the levels in nested jars as well as the mod's own
 - `corpusForge`: 26.1 20 of 38 Forge mod files meet their requirements, 26.2 30 of 38, as before
 
+### Forge and Fabric mods see each other (2026-10-23, ADR-0025)
+
+- Player report: with Physics Mod (Forge) and Sodium (Fabric) installed together, block debris and ragdolls were drawn wrongly or not at all. Physics Mod asks Forge's mod list whether Sodium is installed (`ModList.getModFileById("sodium") != null`); Forge's list did not know Fabric mods, so Physics Mod took its vanilla render path while Sodium had replaced it. The other way round, Fabric mods' `FabricLoader.isModLoaded` did not see Forge mods either
+- Forge's `ModList.getModFileById` and `ModList.isLoaded` now also answer for the Fabric mods and Poly Mods in the same game (their own and `provides` IDs), with a mod file that has the mod's ID, name, version and jar. Forge's own answer comes first, so a Forge mod keeps its ID. `getModContainerById` stays empty for them: they are not in Forge's mod lifecycle
+- Fabric mods now see the Forge mods in the same game (`isModLoaded`, `getModContainer`, type `minecraftforge`), without resource roots, since Forge already loads their resources
+- The change to Forge's `ModList` is made only when its code is exactly what Poly Mod Loader checked (Forge 26.2-65.1.5 and 26.1-62.0.9); otherwise the launch goes on without it and says so (`POLY-COMPAT-211`)
+- A mod that switches on an optional integration because it now sees another loader's mod may meet new problems in that integration; report them with the log
+
 ## 0.1.0-alpha.17 — 2026-10-23
 
 ### Highlights

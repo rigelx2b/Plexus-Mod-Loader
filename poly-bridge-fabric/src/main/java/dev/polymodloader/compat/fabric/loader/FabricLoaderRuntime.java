@@ -143,7 +143,9 @@ public final class FabricLoaderRuntime {
             BridgeLaunchContext.LoadedMod mod = context.mods().get(i);
             FabricModContainer container = new FabricModContainer(
                     metadata.get(i),
-                    mod.jar(),
+                    // A mod the host loader runs (Forge, ADR-0025) has no root paths here: the host serves its
+                    // resources, and Fabric API's resource loader would make a second pack of every root path.
+                    mod.runByHost() ? null : mod.jar(),
                     mod.containerJar() == null
                             ? FabricModContainer.Origin.path(mod.jar())
                             : FabricModContainer.Origin.nested(idByJar.get(mod.containerJar()), mod.nestedEntry()));

@@ -5,9 +5,12 @@ import dev.polymodloader.api.stability.StabilityLevel;
 import dev.polymodloader.compat.bridge.BridgeClassTransformer;
 import dev.polymodloader.compat.bridge.GameClassBytes;
 import dev.polymodloader.compat.bridge.GameModuleLayers;
+import java.lang.module.ModuleReference;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 /**
  * FML set up by Poly Mod Loader's implementation of ModLauncher's contracts (ADR-0021), ready to start the game. The
@@ -26,9 +29,13 @@ public interface ForgeLaunch {
      * @param minecraftVersion the game version, ModLauncher's {@code --version}
      * @param modJars the Forge mods Poly Mod Loader found and FML will accept; those that provide a ModLauncher or FML
      *     service go to the SERVICE layer, in place of FML's own scan of the mods folder
+     * @param otherMods the Poly Mods and other loaders' mods in this launch, which FML's mod list answers for
+     *     (ADR-0025)
      * @param bootLayer the layer with FML's loader libraries and the {@code cpw.mods.modlauncher} module
      * @param layers defines the SERVICE, PLUGIN and GAME layers in the game class loader
      * @param classes the game class loader's classes, for launch plugins that read other classes
+     * @param layerModules applied to each module of the SERVICE, PLUGIN and GAME layers before the layer is defined;
+     *     Poly Mod Loader's checked patches of FML's own classes ({@link ForgeModListPatch}, ADR-0025)
      */
     record Request(
             String launchTarget,
@@ -36,13 +43,17 @@ public interface ForgeLaunch {
             Path gameDirectory,
             List<String> gameArguments,
             List<Path> modJars,
+            ForeignModIndex otherMods,
             ModuleLayer bootLayer,
             GameModuleLayers layers,
             GameClassBytes classes,
+            UnaryOperator<ModuleReference> layerModules,
             Consumer<String> log) {
         public Request {
             gameArguments = List.copyOf(gameArguments);
             modJars = List.copyOf(modJars);
+            Objects.requireNonNull(otherMods, "otherMods");
+            Objects.requireNonNull(layerModules, "layerModules");
         }
     }
 

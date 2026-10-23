@@ -471,6 +471,13 @@ public final class PolyRuntime {
         // Bridges that emulate their loader's runtime API (Fabric's FabricLoader) see every loaded mod first, and
         // bridges whose loader transforms classes (Fabric's Mixin) install that before any class is defined.
         List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
+        List<BridgeLaunchContext.LoadedMod> polyRunMods =
+                order.stream().map(mod -> loadedMod(mod, modJars)).toList();
+        // Each loader's mod list shows the other loaders' mods too (ADR-0025): the host's mods come first, so that on
+        // the other loaders' side a host mod's ID is not taken by another mod's provided ID.
+        List<BridgeLaunchContext.LoadedMod> everyMod = new ArrayList<>();
+        host.ifPresent(found -> everyMod.addAll(found.mods()));
+        everyMod.addAll(polyRunMods);
         BridgeLaunchContext bridgeContext = new BridgeLaunchContext(
                 configuration.side(),
                 gameVersion,
@@ -478,7 +485,7 @@ public final class PolyRuntime {
                 Path.of("").toAbsolutePath(),
                 List.of(gameArguments),
                 gameClassLoader,
-                order.stream().map(mod -> loadedMod(mod, modJars)).toList(),
+                everyMod,
                 () -> adapter.gameInstance().orElse(null),
                 host.map(found -> new HostedLaunch(
                                 found.name(),
@@ -490,7 +497,7 @@ public final class PolyRuntime {
         // The host defines its loader's layers (Forge's mods) before code that runs before the game: a Mixin shared
         // with the host's mods finds their configurations' classes there.
         if (host.isPresent()) {
-            prepareHost(host.get(), gameClassLoader);
+            prepareHost(host.get(), polyRunMods, gameClassLoader);
         }
         runBeforeGame(foreignMods, bridgeContext);
 
@@ -835,9 +842,14 @@ public final class PolyRuntime {
         return file.kind() == ModFileKind.FABRIC && !file.isFor(ModFileKind.FORGE);
     }
 
-    /** Runs the host's own setup before any game class is defined; a failure stops the launch ({@code 208}). */
-    private static void prepareHost(GameHost host, GameClassLoader gameClassLoader) {
+    /**
+     * Tells the host the mods Poly Mod Loader runs ({@code otherMods}, so that its mod list answers for them, ADR-0025),
+     * then runs the host's own setup before any game class is defined; a failure stops the launch ({@code 208}).
+     */
+    private static void prepareHost(
+            GameHost host, List<BridgeLaunchContext.LoadedMod> otherMods, GameClassLoader gameClassLoader) {
         try {
+            host.otherMods(otherMods);
             host.prepare(gameClassLoader, gameClassLoader);
         } catch (Exception | LinkageError e) {
             throw new PolyLaunchException(

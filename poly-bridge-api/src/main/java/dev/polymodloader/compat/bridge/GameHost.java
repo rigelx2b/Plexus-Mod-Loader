@@ -139,6 +139,26 @@ public interface GameHost {
     }
 
     /**
+     * The mods the host runs itself (for Forge, its mods' {@code mods.toml} entries, nested jars included), known
+     * before {@link #prepare}, each with {@link BridgeLaunchContext.LoadedMod#runByHost()}. Other loaders' runtime APIs
+     * show them in their mod lists, so their mods' presence queries see them (Fabric Loader's {@code isModLoaded},
+     * ADR-0025). Empty by default.
+     */
+    default List<BridgeLaunchContext.LoadedMod> mods() {
+        return List.of();
+    }
+
+    /**
+     * Tells the host every mod Poly Mod Loader runs besides it in this launch (Poly Mods and other loaders' mods),
+     * once, before {@link #prepare}. The host may answer its mods' presence queries for them (Forge's {@code
+     * ModList.getModFileById}, ADR-0025), but must not run them, construct them or send them its lifecycle events.
+     * Ignored by default.
+     *
+     * @param mods the mods in entrypoint order; none of them runs by the host
+     */
+    default void otherMods(List<BridgeLaunchContext.LoadedMod> mods) {}
+
+    /**
      * Runs {@code initialization}, the entrypoints of other loaders' mods at Minecraft's mod initialization point, in
      * the state those mods expect from their own loader. Forge opens its registries for them, as Fabric mods register
      * into the game's registries there. The default runs it as it is.
