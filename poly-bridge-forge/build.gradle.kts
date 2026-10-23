@@ -12,6 +12,11 @@ dependencies {
     // At run time ForgeModRequirements uses the copy in Forge's own libraries.
     testImplementation(libs.maven.artifact)
     testImplementation(libs.night.config.core)
+    // ForgeTitleBrandingTest plans its rule against Forge's patched client classes.
+    testImplementation(project(":poly-transform-engine"))
+    testImplementation(libs.asm)
+    testImplementation(libs.asm.tree)
+    testImplementation(libs.asm.util)
 }
 
 // Poly Mod Loader's implementation of ModLauncher's launch for FML (ADR-0021). These classes run inside the BOOT layer's
@@ -41,8 +46,13 @@ tasks.jar {
 
 // ForgePatchSetTest compares Poly Mod Loader's patching with Forge's installer output when given the installer jar, the
 // vanilla server classes (server-<mc>-unpacked.jar) and Forge's patched server jar (forge-<version>-server.jar).
+// ForgeTitleBrandingTest checks its rule against Forge's patched client (forge-<version>-client.jar from a Forge client
+// run's .poly/forge/, or forgeClientInstaller + forgeVanillaClient to patch it) and Forge's universal jar.
 tasks.test {
-    for (name in listOf("forgeInstaller", "forgeVanillaServer", "forgePatchedServer")) {
+    for (name in listOf(
+        "forgeInstaller", "forgeVanillaServer", "forgePatchedServer",
+        "forgePatchedClient", "forgeClientInstaller", "forgeVanillaClient", "forgeUniversal",
+    )) {
         providers.gradleProperty(name).orNull?.let { systemProperty("poly.$name", it) }
     }
 }
