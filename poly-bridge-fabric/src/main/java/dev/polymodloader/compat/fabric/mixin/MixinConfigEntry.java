@@ -68,6 +68,67 @@ public record MixinConfigEntry(String config, String environment) {
         return new Parsed(entries, problems);
     }
 
+    /**
+     * Reads a Quilt mod's top-level {@code mixin} value as Quilt Loader does ({@code V1ModMetadataReader.readMixins}): a
+     * configuration path, a {@code {config, environment}} object ({@code environment} {@code client}, {@code
+     * dedicated_server} or {@code *}), or an array of either (ADR-0027). {@code dedicated_server} becomes {@code server}.
+     * {@code null} means the mod has none. Quilt Loader refuses a mod with any problem listed.
+     */
+    public static Parsed parseQuilt(JsonElement mixin) {
+        List<MixinConfigEntry> entries = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
+        if (mixin == null) {
+            return new Parsed(entries, problems);
+        }
+        if (mixin instanceof JsonArray array) {
+            for (JsonElement element : array) {
+                if (isString(element) || element instanceof JsonObject) {
+                    readQuilt(element, entries, problems);
+                } else {
+                    problems.add("Entry inside mixin must be a string or object: " + element);
+                }
+            }
+        } else if (isString(mixin) || mixin instanceof JsonObject) {
+            readQuilt(mixin, entries, problems);
+        } else {
+            problems.add("mixin value must be a string, a mixin entry, or a mixed array of either: " + mixin);
+        }
+        return new Parsed(entries, problems);
+    }
+
+    private static void readQuilt(JsonElement element, List<MixinConfigEntry> entries, List<String> problems) {
+        if (isString(element)) {
+            entries.add(new MixinConfigEntry(element.getAsString(), "*"));
+            return;
+        }
+        JsonObject object = (JsonObject) element;
+        JsonElement config = object.get("config");
+        if (config == null) {
+            problems.add("Mixin entry inside must have a config value: " + object);
+            return;
+        }
+        if (!isString(config)) {
+            problems.add("Mixin entry config must be a string: " + object);
+            return;
+        }
+        JsonElement environment = object.get("environment");
+        if (environment == null) {
+            entries.add(new MixinConfigEntry(config.getAsString(), "*"));
+            return;
+        }
+        if (!isString(environment)) {
+            problems.add("Mixin entry environment must be a string: " + object);
+            return;
+        }
+        switch (environment.getAsString()) {
+            case "client" -> entries.add(new MixinConfigEntry(config.getAsString(), "client"));
+            case "dedicated_server" -> entries.add(new MixinConfigEntry(config.getAsString(), "server"));
+            case "*" -> entries.add(new MixinConfigEntry(config.getAsString(), "*"));
+            default ->
+                problems.add("Mixin entry environment must be one of 'client', 'dedicated_server', or '*': " + object);
+        }
+    }
+
     private static boolean isString(JsonElement element) {
         return element != null
                 && element.isJsonPrimitive()
