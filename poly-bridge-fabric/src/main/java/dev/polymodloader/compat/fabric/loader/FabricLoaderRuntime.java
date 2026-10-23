@@ -6,6 +6,7 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import dev.polymodloader.api.runtime.GameSide;
 import dev.polymodloader.compat.bridge.BridgeLaunchContext;
+import dev.polymodloader.compat.bridge.BridgedEntrypoint;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -24,7 +25,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.api.EnvType;
+import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.EntrypointException;
 import net.fabricmc.loader.api.LanguageAdapter;
 import net.fabricmc.loader.api.LanguageAdapterException;
@@ -231,6 +235,30 @@ public final class FabricLoaderRuntime {
     /** The class loader of game and mod classes, which entrypoint classes are loaded with. */
     public ClassLoader gameClassLoader() {
         return gameClassLoader;
+    }
+
+    /**
+     * Creates a mod's {@code main}, {@code client} or {@code server} entrypoint ({@code common}, {@code client},
+     * {@code server} phase) with its language adapter and calls it through Fabric's initializer interface. Both
+     * Fabric-family bridges call this, so Fabric and Quilt mods share one entrypoint store (ADR-0027).
+     */
+    public void invokeModEntrypoint(BridgedEntrypoint entrypoint) {
+        switch (entrypoint.phase()) {
+            case "common" ->
+                entrypointInstance("main", entrypoint.className(), entrypoint.adapter(), ModInitializer.class)
+                        .onInitialize();
+            case "client" ->
+                entrypointInstance("client", entrypoint.className(), entrypoint.adapter(), ClientModInitializer.class)
+                        .onInitializeClient();
+            case "server" ->
+                entrypointInstance(
+                                "server",
+                                entrypoint.className(),
+                                entrypoint.adapter(),
+                                DedicatedServerModInitializer.class)
+                        .onInitializeServer();
+            default -> throw new IllegalArgumentException("Unknown entrypoint phase " + entrypoint.phase());
+        }
     }
 
     /**
