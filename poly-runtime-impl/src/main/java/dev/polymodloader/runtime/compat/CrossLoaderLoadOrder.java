@@ -34,6 +34,22 @@ public final class CrossLoaderLoadOrder {
 
     private CrossLoaderLoadOrder() {}
 
+    /**
+     * Adds the IDs a relationship makes run first: a required or if-present one (only loaded mods are ordered, so an
+     * if-present target that is not loaded adds nothing), and every member of such a group (ADR-0027).
+     */
+    private static void addRequiredIds(BridgedDependency dependency, List<String> ids) {
+        if (dependency.kind() != BridgedDependency.Kind.REQUIRED
+                && dependency.kind() != BridgedDependency.Kind.IF_PRESENT) {
+            return;
+        }
+        if (dependency.isGroup()) {
+            dependency.members().forEach(member -> addRequiredIds(member, ids));
+        } else {
+            ids.add(dependency.modId());
+        }
+    }
+
     /** Orders {@code natives} (already in valid native order) and {@code foreign} together. */
     public static List<LoadedMod> of(List<ModMetadata> natives, List<ForeignMod> foreign) {
         Map<String, LoadedMod> byKey = new TreeMap<>();
@@ -59,9 +75,7 @@ public final class CrossLoaderLoadOrder {
             } else {
                 for (BridgedDependency dependency :
                         mod.foreignMod().assessment().dependencies()) {
-                    if (dependency.kind() == BridgedDependency.Kind.REQUIRED) {
-                        ids.add(dependency.modId());
-                    }
+                    addRequiredIds(dependency, ids);
                 }
             }
             List<String> keys = new ArrayList<>();

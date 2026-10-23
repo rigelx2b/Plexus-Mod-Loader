@@ -123,4 +123,20 @@ class ModFileScannerTest {
                 files.getFirst().detail().orElseThrow().contains("ZipException"),
                 files.getFirst().detail().toString());
     }
+
+    @Test
+    void aQuiltModIsQuiltAndAJarWithBothFabricAndQuiltMetadataIsAFabricModAlsoForQuilt() throws IOException {
+        jar("quilt.jar", "quilt.mod.json");
+        jar("dual.jar", "quilt.mod.json", "fabric.mod.json");
+        jar("json5.jar", "quilt.mod.json5");
+
+        List<DiscoveredModFile> files = scan();
+
+        assertEquals(ModFileKind.FABRIC, files.get(0).kind());
+        assertEquals(Set.of(ModFileKind.QUILT), files.get(0).alsoFor());
+        assertTrue(files.get(0).isFor(ModFileKind.QUILT));
+        assertEquals(ModFileKind.UNKNOWN, files.get(1).kind());
+        assertEquals(ModFileKind.QUILT, files.get(2).kind());
+        assertEquals(Set.of(), files.get(2).alsoFor());
+    }
 }

@@ -169,7 +169,8 @@ public final class PolyRuntime {
                         file.path().getFileName().toString(), file.kind().name(), "NotAMod", "POLY-DISCOVERY-002"));
                 LOGGER.warn(
                         "[Poly Mod Loader] POLY-DISCOVERY-002 {} has no known mod metadata ({}, fabric.mod.json, "
-                                + "META-INF/neoforge.mods.toml, META-INF/mods.toml); it is NOT loaded.",
+                                + "quilt.mod.json, META-INF/neoforge.mods.toml, META-INF/mods.toml); it is NOT"
+                                + " loaded.",
                         file.path().getFileName(),
                         ModMetadata.FILE_NAME);
                 continue;
@@ -916,9 +917,13 @@ public final class PolyRuntime {
         return kept;
     }
 
-    /** A Fabric mod no other loader could run instead. */
-    private static boolean onlyFabric(DiscoveredModFile file) {
-        return file.kind() == ModFileKind.FABRIC && !file.isFor(ModFileKind.FORGE);
+    /**
+     * A Fabric-family mod (Fabric or Quilt, which share Fabric's Mixin and entrypoint machinery, ADR-0027) no other
+     * loader could run instead.
+     */
+    static boolean onlyFabric(DiscoveredModFile file) {
+        return (file.kind() == ModFileKind.FABRIC || file.kind() == ModFileKind.QUILT)
+                && !file.isFor(ModFileKind.FORGE);
     }
 
     /**

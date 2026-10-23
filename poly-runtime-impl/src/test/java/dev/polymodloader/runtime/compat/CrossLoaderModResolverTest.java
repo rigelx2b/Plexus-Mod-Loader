@@ -364,4 +364,301 @@ class CrossLoaderModResolverTest {
         assertEquals(1, result.loadable().size());
         assertEquals(List.of("optional"), details(find(result, "fine"), "POLY-COMPAT-113"));
     }
+
+    // ---- Quilt relationships (ADR-0027 decision 7) ----
+
+    /** A bridge with Quilt's built-in IDs, nested metadata and a numeric version order (1.10.0 after 1.9.0). */
+    private static final ModLoaderBridge QUILT_BRIDGE = new ModLoaderBridge() {
+        @Override
+        public String loaderName() {
+            return "Quilt";
+        }
+
+        @Override
+        public String metadataPath() {
+            return "quilt.mod.json";
+        }
+
+        @Override
+        public List<String> nestedMetadataPaths() {
+            return List.of("quilt.mod.json", "fabric.mod.json");
+        }
+
+        @Override
+        public BridgeAssessment assess(String metadata, GameSide side) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void invokeEntrypoint(BridgedEntrypoint entrypoint, ClassLoader gameClassLoader) {}
+
+        @Override
+        public Map<String, String> builtInMods() {
+            return Map.of("quilt_loader", "0.31.0-beta.4");
+        }
+
+        @Override
+        public int compareVersions(String first, String second) {
+            String[] a = first.split("\\.");
+            String[] b = second.split("\\.");
+            for (int i = 0; i < Math.min(a.length, b.length); i++) {
+                int order = Integer.compare(Integer.parseInt(a[i]), Integer.parseInt(b[i]));
+                if (order != 0) {
+                    return order;
+                }
+            }
+            return Integer.compare(a.length, b.length);
+        }
+    };
+
+    private static ForeignMod quilt(String id, String version, BridgedDependency... dependencies) {
+        return new ForeignMod(
+                Path.of(id + ".jar"),
+                QUILT_BRIDGE,
+                BridgeAssessment.of(
+                        "Quilt",
+                        id,
+                        version,
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(dependencies),
+                        CompatibilityStatus.EXPERIMENTAL));
+    }
+
+    private static ForeignMod nestedIn(ForeignMod container, ForeignMod mod) {
+        return new ForeignMod(
+                Path.of(container.assessment().modId() + "-" + mod.assessment().modId() + ".jar"),
+                mod.bridge(),
+                mod.assessment(),
+                container.jar());
+    }
+
+    private static BridgedDependency ifPresent(String id, String exactOrStar) {
+        BridgedDependency required = requires(id, exactOrStar);
+        return new BridgedDependency(
+                id, BridgedDependency.Kind.IF_PRESENT, "optional " + exactOrStar, required.accepts());
+    }
+
+    private static BridgedDependency breaks(String id) {
+        return of(BridgedDependency.Kind.BREAKS, id);
+    }
+
+    @Test
+    void anIfPresentDependencyIsCheckedOnlyWhenTheModIsInstalled() {
+        CrossLoaderModResolver.Result result = resolve(
+                List.of(
+                        quilt("absent_ok", "1.0.0", ifPresent("nobody", "1.0.0")),
+                        quilt("right", "1.0.0", ifPresent("lib", "2.0.0")),
+                        quilt("wrong", "1.0.0", ifPresent("lib", "1.0.0")),
+                        mod("lib", "2.0.0", List.of())),
+                Map.of());
+
+        assertEquals(
+                List.of(
+                        "absent_ok@1.0.0=EXPERIMENTAL[]",
+                        "right@1.0.0=EXPERIMENTAL[]",
+                        "wrong@1.0.0=BLOCKED[POLY-COMPAT-114]",
+                        "lib@2.0.0=EXPERIMENTAL[]"),
+                statuses(result));
+        assertTrue(details(find(result, "wrong"), "POLY-COMPAT-114").getFirst().contains("2.0.0 is installed"));
+    }
+
+    @Test
+    void anIfPresentDependencyOnAMatchingModThatIsNotLoadedBlocks() {
+        CrossLoaderModResolver.Result result =
+                resolve(List.of(quilt("user", "1.0.0", ifPresent("lib", "*")), blocked("lib")), Map.of());
+
+        assertEquals(List.of("POLY-COMPAT-114"), find(result, "user").blockingCodes());
+    }
+
+    @Test
+    void aRequiredGroupIsMetByAnyMemberAndABreaksGroupBreaksOnlyWhenAllMatch() {
+        BridgedDependency anyMet = BridgedDependency.group(
+                BridgedDependency.Kind.REQUIRED,
+                "any of [absent_a, lib]",
+                List.of(requires("absent_a", "*"), requires("lib", "*")));
+        BridgedDependency anyUnmet = BridgedDependency.group(
+                BridgedDependency.Kind.REQUIRED,
+                "any of [absent_a, absent_b]",
+                List.of(requires("absent_a", "*"), requires("absent_b", "*")));
+        BridgedDependency allPresent = BridgedDependency.group(
+                BridgedDependency.Kind.BREAKS, "all of [lib, other]", List.of(breaks("lib"), breaks("other")));
+        BridgedDependency onePresent = BridgedDependency.group(
+                BridgedDependency.Kind.BREAKS, "all of [lib, absent_c]", List.of(breaks("lib"), breaks("absent_c")));
+        BridgedDependency nested = BridgedDependency.group(
+                BridgedDependency.Kind.REQUIRED,
+                "any of [[absent_a], [lib]]",
+                List.of(
+                        BridgedDependency.group(
+                                BridgedDependency.Kind.REQUIRED,
+                                "any of [absent_a]",
+                                List.of(requires("absent_a", "*"))),
+                        BridgedDependency.group(
+                                BridgedDependency.Kind.REQUIRED, "any of [lib]", List.of(requires("lib", "*")))));
+        CrossLoaderModResolver.Result result = resolve(
+                List.of(
+                        quilt("any_met", "1.0.0", anyMet),
+                        quilt("any_unmet", "1.0.0", anyUnmet),
+                        quilt("all_present", "1.0.0", allPresent),
+                        quilt("one_present", "1.0.0", onePresent),
+                        quilt("nested_any", "1.0.0", nested),
+                        mod("lib", "1.0.0", List.of()),
+                        mod("other", "1.0.0", List.of())),
+                Map.of());
+
+        assertEquals(
+                List.of(
+                        "any_met@1.0.0=EXPERIMENTAL[]",
+                        "any_unmet@1.0.0=BLOCKED[POLY-COMPAT-114]",
+                        "all_present@1.0.0=BLOCKED[POLY-COMPAT-115]",
+                        "one_present@1.0.0=EXPERIMENTAL[]",
+                        "nested_any@1.0.0=EXPERIMENTAL[]",
+                        "lib@1.0.0=EXPERIMENTAL[]",
+                        "other@1.0.0=EXPERIMENTAL[]"),
+                statuses(result));
+        String why = details(find(result, "any_unmet"), "POLY-COMPAT-114").getFirst();
+        assertTrue(why.contains("any of [absent_a, absent_b]"), why);
+        assertTrue(why.contains("'absent_b'"), why);
+    }
+
+    @Test
+    void aRelationshipDoesNotApplyWhenAnUnlessConditionIsMet() {
+        BridgedDependency needsAbsentUnlessLib = requires("absent", "*").withUnless(List.of(requires("lib", "*")));
+        BridgedDependency needsAbsentUnlessGone = requires("absent", "*").withUnless(List.of(requires("gone", "*")));
+        BridgedDependency breaksLibUnlessLib = breaks("lib").withUnless(List.of(requires("lib", "*")));
+        CrossLoaderModResolver.Result result = resolve(
+                List.of(
+                        quilt("unless_met", "1.0.0", needsAbsentUnlessLib),
+                        quilt("unless_unmet", "1.0.0", needsAbsentUnlessGone),
+                        quilt("breaks_unless", "1.0.0", breaksLibUnlessLib),
+                        mod("lib", "1.0.0", List.of())),
+                Map.of());
+
+        assertEquals(
+                List.of(
+                        "unless_met@1.0.0=EXPERIMENTAL[]",
+                        "unless_unmet@1.0.0=BLOCKED[POLY-COMPAT-114]",
+                        "breaks_unless@1.0.0=EXPERIMENTAL[]",
+                        "lib@1.0.0=EXPERIMENTAL[]"),
+                statuses(result));
+    }
+
+    @Test
+    void aDependencyOnAModLeftOutOnlyForTheOtherSideIsSkippedWhenTheBridgeSaysSo() {
+        ForeignMod clientOnly = mod(
+                "client_lib",
+                "1.0.0",
+                List.of(),
+                List.of(new CompatibilityFinding("POLY-COMPAT-305", true, "environment", "client only")));
+        ForeignMod brokenOtherwise = mod(
+                "broken_lib",
+                "1.0.0",
+                List.of(),
+                List.of(
+                        new CompatibilityFinding("POLY-COMPAT-305", true, "environment", "client only"),
+                        new CompatibilityFinding("POLY-COMPAT-300", true, "metadata", "bad")));
+        CrossLoaderModResolver.Result result = resolve(
+                List.of(
+                        clientOnly,
+                        brokenOtherwise,
+                        quilt("skips", "1.0.0", requires("client_lib", "*").withSkipWhenOtherSideOnly()),
+                        quilt("fabric_rules", "1.0.0", requires("client_lib", "*")),
+                        quilt(
+                                "still_needs",
+                                "1.0.0",
+                                requires("broken_lib", "*").withSkipWhenOtherSideOnly()),
+                        quilt("missing", "1.0.0", requires("nowhere", "*").withSkipWhenOtherSideOnly())),
+                Map.of());
+
+        assertEquals(List.of(), find(result, "skips").blockingCodes());
+        assertEquals(List.of("POLY-COMPAT-114"), find(result, "fabric_rules").blockingCodes());
+        assertEquals(List.of("POLY-COMPAT-114"), find(result, "still_needs").blockingCodes());
+        assertEquals(List.of("POLY-COMPAT-114"), find(result, "missing").blockingCodes());
+    }
+
+    @Test
+    void aProvidedIdWithItsOwnVersionIsCheckedAndReportedWithThatVersion() {
+        ForeignMod provider = new ForeignMod(
+                Path.of("provider.jar"),
+                QUILT_BRIDGE,
+                BridgeAssessment.of(
+                                "Quilt",
+                                "provider",
+                                "1.0.0",
+                                List.of(),
+                                List.of(),
+                                List.of("api", "plain"),
+                                List.of(),
+                                CompatibilityStatus.EXPERIMENTAL)
+                        .withProvidedVersions(Map.of("api", "3.0.0")));
+        CrossLoaderModResolver.Result result = resolve(
+                List.of(
+                        provider,
+                        quilt("api_user", "1.0.0", requires("api", "3.0.0")),
+                        quilt("plain_user", "1.0.0", requires("plain", "1.0.0"))),
+                Map.of());
+
+        assertEquals(List.of(), find(result, "api_user").blockingCodes());
+        assertEquals(List.of(), find(result, "plain_user").blockingCodes());
+        assertEquals("3.0.0", result.loadableVersions().get("api"));
+        assertEquals("1.0.0", result.loadableVersions().get("plain"));
+    }
+
+    private static ForeignMod ifRequired(ForeignMod mod) {
+        return new ForeignMod(
+                mod.jar(),
+                mod.bridge(),
+                mod.assessment().withLoadOnlyIfRequired(true),
+                mod.containerJar(),
+                mod.nestedEntry());
+    }
+
+    @Test
+    void aNestedModLoadedOnlyIfRequiredLoadsOnlyWhileALoadedModNeedsIt() {
+        ForeignMod outer = quilt("outer", "1.0.0", requires("needed", "*"), ifPresent("optional_hit", "1.0.0"));
+        ForeignMod needed = ifRequired(nestedIn(outer, quilt("needed", "1.0.0", requires("transitive", "*"))));
+        ForeignMod transitive = ifRequired(nestedIn(outer, quilt("transitive", "1.0.0")));
+        ForeignMod optionalHit = ifRequired(nestedIn(outer, quilt("optional_hit", "1.0.0")));
+        ForeignMod unused = ifRequired(nestedIn(outer, quilt("unused", "1.0.0", requires("absent", "*"))));
+        ForeignMod pairA = ifRequired(nestedIn(outer, quilt("pair_a", "1.0.0", requires("pair_b", "*"))));
+        ForeignMod pairB = ifRequired(nestedIn(outer, quilt("pair_b", "1.0.0", requires("pair_a", "*"))));
+        ForeignMod always = nestedIn(outer, quilt("always", "1.0.0"));
+        ForeignMod direct = ifRequired(quilt("direct", "1.0.0"));
+        ForeignMod breaker = quilt("breaker", "1.0.0", breaks("unused"));
+
+        CrossLoaderModResolver.Result result = resolve(
+                List.of(outer, needed, transitive, optionalHit, unused, pairA, pairB, always, direct, breaker),
+                Map.of());
+
+        assertEquals(
+                List.of(
+                        "outer@1.0.0=EXPERIMENTAL[]",
+                        "needed@1.0.0=EXPERIMENTAL[]",
+                        "transitive@1.0.0=EXPERIMENTAL[]",
+                        "optional_hit@1.0.0=EXPERIMENTAL[]",
+                        "unused@1.0.0=BLOCKED[POLY-COMPAT-307]",
+                        "pair_a@1.0.0=BLOCKED[POLY-COMPAT-307]",
+                        "pair_b@1.0.0=BLOCKED[POLY-COMPAT-307]",
+                        "always@1.0.0=EXPERIMENTAL[]",
+                        "direct@1.0.0=EXPERIMENTAL[]",
+                        "breaker@1.0.0=EXPERIMENTAL[]"),
+                statuses(result));
+        assertEquals(List.of(), details(find(result, "outer"), "POLY-COMPAT-124"), "307 is not missing work");
+    }
+
+    @Test
+    void copiesFromDifferentBridgesAreComparedByTheBridgeThatReadsBothMetadataFiles() {
+        ForeignMod first = quilt("first", "1.0.0");
+        ForeignMod second = quilt("second", "1.0.0");
+        ForeignMod fabricCopy = nestedIn(first, mod("lib", "1.9.0", List.of()));
+        ForeignMod quiltCopy = nestedIn(second, quilt("lib", "1.10.0"));
+
+        CrossLoaderModResolver.Result result = resolve(List.of(first, second, fabricCopy, quiltCopy), Map.of());
+
+        assertEquals(
+                List.of("POLY-COMPAT-122"), result.mods().get(2).assessment().blockingCodes());
+        assertEquals(List.of(), result.mods().get(3).assessment().blockingCodes());
+        assertEquals("1.10.0", result.loadableVersions().get("lib"));
+    }
 }

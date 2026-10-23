@@ -21,6 +21,16 @@ public interface ModLoaderBridge {
     /** Path of the metadata file that identifies this loader's mods inside a jar. */
     String metadataPath();
 
+    /**
+     * Metadata files that make a jar nested in one of this loader's mods ({@link BridgeAssessment#nestedJars()}) a mod
+     * of its own, as this loader decides it. The runtime asks while it extracts nested jars, before the launch; each
+     * nested mod is then assessed by the bridge of the metadata file it has. The default is {@link #metadataPath()}
+     * alone; Quilt Loader also reads {@code fabric.mod.json} in nested jars. Must not throw.
+     */
+    default List<String> nestedMetadataPaths() {
+        return List.of(metadataPath());
+    }
+
     /** Analyses a mod from its metadata file contents. Never throws for malformed metadata; reports it. */
     BridgeAssessment assess(String metadata, GameSide side);
 

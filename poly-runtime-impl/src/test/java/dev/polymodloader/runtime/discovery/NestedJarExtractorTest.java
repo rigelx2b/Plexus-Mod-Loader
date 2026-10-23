@@ -37,7 +37,8 @@ class NestedJarExtractorTest {
     void installBridge() throws IOException {
         Path services = directory.resolve("bridge/META-INF/services/dev.polymodloader.compat.bridge.ModLoaderBridge");
         Files.createDirectories(services.getParent());
-        Files.writeString(services, TestJarInJarBridge.class.getName());
+        Files.writeString(
+                services, TestJarInJarBridge.class.getName() + "\n" + TestQuiltJarInJarBridge.class.getName());
         bridgeLoader = new URLClassLoader(
                 new URL[] {directory.resolve("bridge").toUri().toURL()},
                 getClass().getClassLoader());
@@ -74,6 +75,25 @@ class NestedJarExtractorTest {
                 "fabric.mod.json",
                 ("{\"schemaVersion\": 1, \"id\": \"" + id + "\", \"version\": \"" + version + "\", \"jars\": [" + jars
                                 + "]}")
+                        .getBytes(StandardCharsets.UTF_8));
+        entries.putAll(nested);
+        return jar(entries);
+    }
+
+    private static byte[] quiltMod(String id, String version, Map<String, byte[]> nested, String... extraJars)
+            throws IOException {
+        StringBuilder jars = new StringBuilder();
+        for (String path : nested.keySet()) {
+            jars.append(jars.isEmpty() ? "" : ",").append('"').append(path).append('"');
+        }
+        for (String path : extraJars) {
+            jars.append(jars.isEmpty() ? "" : ",").append('"').append(path).append('"');
+        }
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put(
+                "quilt.mod.json",
+                ("{\"schema_version\": 1, \"quilt_loader\": {\"id\": \"" + id + "\", \"version\": \"" + version
+                                + "\", \"jars\": [" + jars + "]}}")
                         .getBytes(StandardCharsets.UTF_8));
         entries.putAll(nested);
         return jar(entries);
@@ -161,5 +181,66 @@ class NestedJarExtractorTest {
         assertEquals(mods.get(1).jar(), mods.get(3).jar(), "same content, same cache file");
         assertEquals(first.jar(), mods.get(1).containerJar());
         assertEquals(second.jar(), mods.get(3).containerJar());
+    }
+
+    @Test
+    void aQuiltModNestsQuiltAndFabricModsAndTheirOwnBridgesAssessThem() throws IOException {
+        Map<String, byte[]> nested = new LinkedHashMap<>();
+        nested.put("META-INF/jars/quilt-lib.jar", quiltMod("quilt_lib", "1.0.0", Map.of()));
+        nested.put("META-INF/jars/fabric-lib.jar", fabricMod("fabric_lib", "2.0.0", Map.of()));
+        ForeignMod outer = topLevel("outer.jar", quiltMod("outer", "1.0.0", nested));
+
+        NestedJarExtractor.Result result = extractor().expand(List.of(outer));
+
+        assertEquals(
+                List.of("outer=Quilt", "quilt_lib=Quilt", "fabric_lib=Fabric"),
+                result.mods().stream()
+                        .map(mod ->
+                                mod.assessment().modId() + "=" + mod.bridge().loaderName())
+                        .toList());
+        assertEquals(List.of(), result.otherFiles());
+    }
+
+    @Test
+    void aFabricModDoesNotTreatANestedQuiltOnlyJarAsAMod() throws IOException {
+        ForeignMod outer = topLevel(
+                "outer.jar",
+                fabricMod(
+                        "outer",
+                        "1.0.0",
+                        Map.of("META-INF/jars/quilt-lib.jar", quiltMod("quilt_lib", "1.0.0", Map.of()))));
+
+        NestedJarExtractor.Result result = extractor().expand(List.of(outer));
+
+        assertEquals(1, result.mods().size());
+        assertEquals(ModFileKind.QUILT, result.otherFiles().getFirst().kind());
+    }
+
+    @Test
+    void aMissingEntryOfAQuiltModBlocksIt() throws IOException {
+        ForeignMod outer = topLevel("outer.jar", quiltMod("outer", "1.0.0", Map.of(), "META-INF/jars/gone.jar"));
+
+        List<ForeignMod> mods = extractor().expand(List.of(outer)).mods();
+
+        assertEquals(1, mods.size());
+        assertEquals(List.of("POLY-COMPAT-123"), codes(mods.getFirst()));
+        assertTrue(mods.getFirst().assessment().findings().getFirst().detail().contains("gone.jar"));
+    }
+
+    @Test
+    void aJarWithFabricAndQuiltMetadataIsAssessedAsFabricWithANote() throws IOException {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put("fabric.mod.json", "{\"id\": \"dual\", \"version\": \"1.0.0\"}".getBytes(StandardCharsets.UTF_8));
+        entries.put(
+                "quilt.mod.json",
+                "{\"schema_version\": 1, \"quilt_loader\": {\"id\": \"dual\", \"version\": \"2.0.0\"}}"
+                        .getBytes(StandardCharsets.UTF_8));
+
+        ForeignMod dual = topLevel("dual.jar", jar(entries));
+
+        assertEquals("Fabric", dual.bridge().loaderName());
+        assertEquals("1.0.0", dual.assessment().version());
+        assertEquals(List.of("POLY-COMPAT-310"), codes(dual));
+        assertTrue(dual.assessment().status().loadable(), "a note does not block");
     }
 }

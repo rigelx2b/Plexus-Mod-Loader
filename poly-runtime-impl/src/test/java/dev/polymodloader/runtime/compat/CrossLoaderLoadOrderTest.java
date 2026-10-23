@@ -90,4 +90,45 @@ class CrossLoaderLoadOrderTest {
 
         assertEquals(List.of("base", "x", "y"), ids);
     }
+
+    private static ForeignMod quiltMod(String id, BridgedDependency... dependencies) {
+        return new ForeignMod(
+                Path.of(id + ".jar"),
+                null,
+                BridgeAssessment.of(
+                        "Quilt",
+                        id,
+                        "1.0.0",
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(dependencies),
+                        CompatibilityStatus.EXPERIMENTAL));
+    }
+
+    @Test
+    void loadedIfPresentTargetsAndGroupMembersComeFirst() {
+        BridgedDependency optional =
+                new BridgedDependency("z_optional", BridgedDependency.Kind.IF_PRESENT, "*", v -> true);
+        BridgedDependency group = BridgedDependency.group(
+                BridgedDependency.Kind.REQUIRED,
+                "any of [absent, y_member]",
+                List.of(
+                        new BridgedDependency("absent", BridgedDependency.Kind.REQUIRED, "*", v -> true),
+                        new BridgedDependency("y_member", BridgedDependency.Kind.REQUIRED, "*", v -> true)));
+        BridgedDependency breaks = BridgedDependency.group(
+                BridgedDependency.Kind.BREAKS,
+                "all of [x_broken]",
+                List.of(new BridgedDependency("x_broken", BridgedDependency.Kind.BREAKS, "*", v -> true)));
+
+        List<String> ids = ids(CrossLoaderLoadOrder.of(
+                List.of(),
+                List.of(
+                        quiltMod("a_user", optional, group, breaks),
+                        quiltMod("x_broken"),
+                        quiltMod("y_member"),
+                        quiltMod("z_optional"))));
+
+        assertEquals(List.of("x_broken", "y_member", "z_optional", "a_user"), ids);
+    }
 }

@@ -6,15 +6,19 @@ import dev.polymodloader.compat.bridge.CompatibilityFinding;
 import dev.polymodloader.compat.bridge.ModLoaderBridge;
 import dev.polymodloader.runtime.discovery.ForeignModResolver.ForeignMod;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Decides which mods of other loaders load, given every installed mod of every loader (design doc §13).
@@ -28,17 +32,28 @@ import java.util.TreeMap;
  * came from loads, and when several copies of a mod exist the one installed directly is used, otherwise the
  * newest nested copy ({@link ModLoaderBridge#compareVersions}). The other copies are not loaded.
  *
+ * <p>Relationships follow {@link BridgedDependency}: {@link BridgedDependency.Kind#IF_PRESENT} is checked only when a
+ * mod with the ID is installed, a group is met by any member (a {@code BREAKS} group breaks only when every member
+ * matches), a relationship whose {@code unless} condition is met does not apply, and one marked {@code
+ * skipWhenOtherSideOnly} does not apply when every installed mod with the ID is left out only for the other side. A
+ * provided ID has the version the mod declares for it ({@link BridgeAssessment#versionOf}). A nested mod that loads
+ * only if required ({@link BridgeAssessment#loadOnlyIfRequired()}, Quilt {@code load_type} {@code if_required}) loads
+ * only while a loaded mod reaches it through required or matching if-present relationships (ADR-0027).
+ *
  * <p>Findings added here:
  *
  * <ul>
  *   <li>{@code POLY-COMPAT-114} (blocking): a required dependency is missing, not loaded, or the wrong version
- *       (also {@code minecraft} and {@code java})
+ *       (also {@code minecraft} and {@code java}), or an if-present one is installed in a version that does not match
+ *       or is not loaded
  *   <li>{@code POLY-COMPAT-115} (blocking): a mod it declares to break is installed in a matching version
  *   <li>{@code POLY-COMPAT-116} (warning): a mod it declares a conflict with is installed
  *   <li>{@code POLY-COMPAT-117} (blocking): another directly installed mod uses the same ID
  *   <li>{@code POLY-COMPAT-121} (blocking): the jar a nested mod came from is not loaded
  *   <li>{@code POLY-COMPAT-122} (blocking): another copy of the same nested mod is used instead
  *   <li>{@code POLY-COMPAT-124} (warning): a loaded mod some of whose nested mods are not loaded
+ *   <li>{@code POLY-COMPAT-307} (blocking, not an error): a nested mod that loads only if required, which no loaded mod
+ *       requires; it does not count for {@code 124}
  * </ul>
  *
  * <p>Poly Mods (native mods) are not decided here; {@link dev.polymodloader.runtime.dependency.ModDependencyResolver} checks
@@ -89,6 +104,12 @@ public final class CrossLoaderModResolver {
                 changed = false;
                 resolution.refresh();
                 for (int i = 0; i < resolution.mods.size(); i++) {
+                    if (resolution.notRequired.contains(i)) {
+                        resolution.mods.set(
+                                i, resolution.mods.get(i).withFindings(List.of(notRequired(i, resolution))));
+                        changed = true;
+                        continue;
+                    }
                     if (!resolution.active(i)) {
                         continue;
                     }
@@ -147,10 +168,22 @@ public final class CrossLoaderModResolver {
         Map<String, String> versions = new TreeMap<>();
         for (ForeignMod mod : loadable) {
             for (String id : mod.assessment().allIds()) {
-                versions.put(id, mod.assessment().version());
+                versions.put(id, mod.assessment().versionOf(id));
             }
         }
         return new Result(List.copyOf(resolution.mods), loadable, versions, unavailable(resolution.mods));
+    }
+
+    /** The {@code POLY-COMPAT-307} finding of the nested mod at {@code index}, which no loaded mod requires. */
+    private static CompatibilityFinding notRequired(int index, Resolution resolution) {
+        ForeignMod mod = resolution.mods.get(index);
+        return new CompatibilityFinding(
+                "POLY-COMPAT-307",
+                true,
+                "load type",
+                "it is nested in " + mod.containerJar().getFileName() + " and loads only when a loaded mod requires it"
+                        + " (Quilt load_type if_required, the default); no loaded mod does, so it is not loaded, as"
+                        + " under Quilt Loader");
     }
 
     /** The mods being decided and what is derived from them in the current round. */
@@ -162,6 +195,8 @@ public final class CrossLoaderModResolver {
         final String javaVersion;
         /** Index of each loadable copy that another copy of the same mod replaces, to the reason. */
         Map<Integer, String> superseded = new HashMap<>();
+        /** Index of each loadable nested mod that loads only if required and that no loaded mod requires. */
+        Set<Integer> notRequired = Set.of();
 
         Map<String, ForeignMod> providers = new HashMap<>();
         Map<String, String> unavailable = new TreeMap<>();
@@ -175,12 +210,15 @@ public final class CrossLoaderModResolver {
         }
 
         boolean active(int index) {
-            return mods.get(index).assessment().status().loadable() && !superseded.containsKey(index);
+            return mods.get(index).assessment().status().loadable()
+                    && !superseded.containsKey(index)
+                    && !notRequired.contains(index);
         }
 
         /** Recomputes which copies are used and what the active mods provide. */
         void refresh() {
             superseded = chooseCopies();
+            notRequired = notRequired();
             providers = new HashMap<>();
             activeJars = new HashSet<>();
             for (int i = 0; i < mods.size(); i++) {
@@ -192,6 +230,66 @@ public final class CrossLoaderModResolver {
                 }
             }
             unavailable = unavailable(mods);
+        }
+
+        /** Whether the mod at {@code index} is nested and loads only while a loaded mod requires it. */
+        private boolean onlyIfRequired(int index) {
+            return mods.get(index).nested() && mods.get(index).assessment().loadOnlyIfRequired();
+        }
+
+        /**
+         * The loadable, unreplaced nested mods that load only if required and that no other such mod reaches: starting
+         * from every other loadable mod, a required relationship (or a group member) reaches the mods with its ID, an
+         * if-present one only those in a matching version, as Quilt Loader's resolver pulls them in.
+         */
+        private Set<Integer> notRequired() {
+            Set<Integer> candidates = new TreeSet<>();
+            Set<Integer> reached = new HashSet<>();
+            Deque<Integer> queue = new ArrayDeque<>();
+            for (int i = 0; i < mods.size(); i++) {
+                if (!mods.get(i).assessment().status().loadable() || superseded.containsKey(i)) {
+                    continue;
+                }
+                if (onlyIfRequired(i)) {
+                    candidates.add(i);
+                } else {
+                    reached.add(i);
+                    queue.add(i);
+                }
+            }
+            if (candidates.isEmpty()) {
+                return Set.of();
+            }
+            while (!queue.isEmpty()) {
+                for (BridgedDependency dependency :
+                        mods.get(queue.poll()).assessment().dependencies()) {
+                    reach(dependency, candidates, reached, queue);
+                }
+            }
+            candidates.removeAll(reached);
+            return Set.copyOf(candidates);
+        }
+
+        private void reach(
+                BridgedDependency dependency, Set<Integer> candidates, Set<Integer> reached, Deque<Integer> queue) {
+            if (dependency.kind() != BridgedDependency.Kind.REQUIRED
+                    && dependency.kind() != BridgedDependency.Kind.IF_PRESENT) {
+                return;
+            }
+            if (dependency.isGroup()) {
+                dependency.members().forEach(member -> reach(member, candidates, reached, queue));
+                return;
+            }
+            for (int candidate : candidates) {
+                BridgeAssessment assessment = mods.get(candidate).assessment();
+                if (!reached.contains(candidate)
+                        && assessment.allIds().contains(dependency.modId())
+                        && (dependency.kind() == BridgedDependency.Kind.REQUIRED
+                                || dependency.accepts().test(assessment.versionOf(dependency.modId())))) {
+                    reached.add(candidate);
+                    queue.add(candidate);
+                }
+            }
         }
 
         /**
@@ -241,7 +339,7 @@ public final class CrossLoaderModResolver {
                         .filter(index -> !mods.get(index).nested())
                         .findFirst()
                         .orElse(null);
-                int winner = direct != null ? direct : newest(nested);
+                int winner = direct != null ? direct : newest(id, nested);
                 ForeignMod chosen = mods.get(winner);
                 for (int index : nested) {
                     if (index != winner) {
@@ -256,20 +354,39 @@ public final class CrossLoaderModResolver {
             return replaced;
         }
 
-        private int newest(List<Integer> indexes) {
+        private int newest(String id, List<Integer> indexes) {
+            ModLoaderBridge order = versionOrder(indexes);
             int best = indexes.getFirst();
             for (int index : indexes) {
-                ForeignMod candidate = mods.get(index);
-                if (candidate
-                                .bridge()
-                                .compareVersions(
-                                        candidate.assessment().version(),
-                                        mods.get(best).assessment().version())
+                if (order.compareVersions(
+                                mods.get(index).assessment().versionOf(id),
+                                mods.get(best).assessment().versionOf(id))
                         > 0) {
                     best = index;
                 }
             }
             return best;
+        }
+
+        /**
+         * The bridge that orders copies of one mod: theirs when they all come from one bridge, otherwise one whose
+         * loader reads every copy's metadata in nested jars (Quilt, which also orders Fabric versions with its own
+         * rules), otherwise the first copy's.
+         */
+        private ModLoaderBridge versionOrder(List<Integer> indexes) {
+            Set<String> metadataPaths = new HashSet<>();
+            indexes.forEach(index -> metadataPaths.add(mods.get(index).bridge().metadataPath()));
+            ModLoaderBridge first = mods.get(indexes.getFirst()).bridge();
+            if (metadataPaths.size() == 1) {
+                return first;
+            }
+            for (int index : indexes) {
+                ModLoaderBridge bridge = mods.get(index).bridge();
+                if (bridge.nestedMetadataPaths().containsAll(metadataPaths)) {
+                    return bridge;
+                }
+            }
+            return first;
         }
 
         /** Gives every still-loadable replaced copy its {@code POLY-COMPAT-122} finding. */
@@ -353,45 +470,131 @@ public final class CrossLoaderModResolver {
         private List<CompatibilityFinding> dependencyProblems(ForeignMod mod) {
             List<CompatibilityFinding> problems = new ArrayList<>();
             for (BridgedDependency dependency : mod.assessment().dependencies()) {
-                if (dependency.kind() != BridgedDependency.Kind.REQUIRED
-                        && dependency.kind() != BridgedDependency.Kind.BREAKS) {
-                    continue;
-                }
-                Provider provider = provider(dependency.modId(), mod);
-                String name = displayName(dependency.modId());
-                if (dependency.kind() == BridgedDependency.Kind.BREAKS) {
-                    if (provider.version() != null && dependency.accepts().test(provider.version())) {
-                        problems.add(new CompatibilityFinding(
-                                "POLY-COMPAT-115",
-                                true,
-                                "breaks",
-                                "declares that it breaks " + name + " " + dependency.requirement() + ", and version "
-                                        + provider.version() + " is installed; remove one of them"));
-                    }
-                    continue;
-                }
-                if (provider.version() == null) {
-                    problems.add(new CompatibilityFinding(
-                            "POLY-COMPAT-114",
-                            true,
-                            "dependencies",
-                            "requires " + name + " " + dependency.requirement() + ", "
-                                    + (provider.unavailableReason() == null
-                                            ? "which is not installed"
-                                            : "which is installed but not loaded: " + provider.unavailableReason())));
-                } else if (!dependency.accepts().test(provider.version())) {
-                    problems.add(new CompatibilityFinding(
-                            "POLY-COMPAT-114",
-                            true,
-                            "dependencies",
-                            "requires " + name + " " + dependency.requirement() + ", but " + provider.version()
-                                    + " is "
-                                    + (dependency.modId().equals("minecraft")
-                                            ? "running (the mod was built for another Minecraft version)"
-                                            : dependency.modId().equals("java") ? "running" : "installed")));
+                switch (dependency.kind()) {
+                    case REQUIRED, IF_PRESENT ->
+                        unmet(dependency, mod)
+                                .ifPresent(reason -> problems.add(
+                                        new CompatibilityFinding("POLY-COMPAT-114", true, "dependencies", reason)));
+                    case BREAKS ->
+                        broken(dependency, mod)
+                                .ifPresent(reason -> problems.add(
+                                        new CompatibilityFinding("POLY-COMPAT-115", true, "breaks", reason)));
+                    default -> {}
                 }
             }
             return problems;
+        }
+
+        /** Why a required or if-present relationship is not met, or empty when it is met or does not apply. */
+        private Optional<String> unmet(BridgedDependency dependency, ForeignMod mod) {
+            if (unlessMet(dependency, mod)) {
+                return Optional.empty();
+            }
+            if (dependency.isGroup()) {
+                List<String> reasons = new ArrayList<>();
+                for (BridgedDependency member : dependency.members()) {
+                    Optional<String> reason = unmet(member, mod);
+                    if (reason.isEmpty()) {
+                        return Optional.empty();
+                    }
+                    reasons.add(reason.get());
+                }
+                return Optional.of("requires " + dependency.requirement() + ", but none of them is met: "
+                        + String.join("; ", reasons));
+            }
+            if (dependency.skipWhenOtherSideOnly() && otherSideOnly(dependency.modId())) {
+                return Optional.empty();
+            }
+            Provider provider = provider(dependency.modId(), mod);
+            String name = displayName(dependency.modId());
+            if (provider.version() == null) {
+                if (dependency.kind() == BridgedDependency.Kind.IF_PRESENT) {
+                    if (!matchingButNotLoaded(dependency)) {
+                        return Optional.empty();
+                    }
+                    return Optional.of("requires " + name + " " + dependency.requirement()
+                            + " when it is installed, and a matching version is installed but not loaded: "
+                            + provider.unavailableReason());
+                }
+                return Optional.of("requires " + name + " " + dependency.requirement() + ", "
+                        + (provider.unavailableReason() == null
+                                ? "which is not installed"
+                                : "which is installed but not loaded: " + provider.unavailableReason()));
+            }
+            if (!dependency.accepts().test(provider.version())) {
+                return Optional.of("requires " + name + " " + dependency.requirement() + ", but " + provider.version()
+                        + " is "
+                        + (dependency.modId().equals("minecraft")
+                                ? "running (the mod was built for another Minecraft version)"
+                                : dependency.modId().equals("java") ? "running" : "installed"));
+            }
+            return Optional.empty();
+        }
+
+        /** Why a breaks relationship blocks the mod, or empty when nothing it breaks is present or it does not apply. */
+        private Optional<String> broken(BridgedDependency dependency, ForeignMod mod) {
+            if (unlessMet(dependency, mod)) {
+                return Optional.empty();
+            }
+            if (dependency.isGroup()) {
+                for (BridgedDependency member : dependency.members()) {
+                    if (broken(member, mod).isEmpty()) {
+                        return Optional.empty();
+                    }
+                }
+                return Optional.of("declares that it breaks " + dependency.requirement()
+                        + " together, and all of them are installed; remove one of them");
+            }
+            Provider provider = provider(dependency.modId(), mod);
+            if (provider.version() != null && dependency.accepts().test(provider.version())) {
+                return Optional.of("declares that it breaks " + displayName(dependency.modId()) + " "
+                        + dependency.requirement() + ", and version " + provider.version()
+                        + " is installed; remove one of them");
+            }
+            return Optional.empty();
+        }
+
+        /** Whether any {@code unless} condition of {@code dependency} is met as a requirement. */
+        private boolean unlessMet(BridgedDependency dependency, ForeignMod mod) {
+            return dependency.unless().stream().anyMatch(condition -> metAsRequirement(condition, mod));
+        }
+
+        private boolean metAsRequirement(BridgedDependency condition, ForeignMod mod) {
+            if (condition.isGroup()) {
+                return condition.members().stream().anyMatch(member -> metAsRequirement(member, mod));
+            }
+            String version = provider(condition.modId(), mod).version();
+            return version != null && condition.accepts().test(version);
+        }
+
+        /**
+         * Whether every installed mod with {@code id} is left out only because it is for the other side (each blocking
+         * finding is about the environment), and there is at least one.
+         */
+        private boolean otherSideOnly(String id) {
+            if (nativeVersions.containsKey(id)) {
+                return false;
+            }
+            List<ForeignMod> installed = mods.stream()
+                    .filter(candidate -> candidate.assessment().allIds().contains(id))
+                    .toList();
+            return !installed.isEmpty()
+                    && installed.stream()
+                            .allMatch(candidate ->
+                                    !candidate.assessment().status().loadable()
+                                            && candidate.assessment().findings().stream()
+                                                    .filter(CompatibilityFinding::blocking)
+                                                    .allMatch(finding ->
+                                                            finding.feature().equals("environment")));
+        }
+
+        /** Whether a mod with the relationship's ID is installed in a matching version but does not load. */
+        private boolean matchingButNotLoaded(BridgedDependency dependency) {
+            return mods.stream()
+                    .filter(candidate -> !candidate.assessment().status().loadable())
+                    .filter(candidate -> candidate.assessment().allIds().contains(dependency.modId()))
+                    .anyMatch(candidate ->
+                            dependency.accepts().test(candidate.assessment().versionOf(dependency.modId())));
         }
 
         private Provider provider(String id, ForeignMod mod) {
@@ -413,16 +616,19 @@ public final class CrossLoaderModResolver {
             }
             ForeignMod other = providers.get(id);
             if (other != null && other != mod) {
-                return new Provider(other.assessment().version(), null);
+                return new Provider(other.assessment().versionOf(id), null);
             }
             return new Provider(null, unavailable.get(id));
         }
     }
 
+    /** Codes of nested mods that are left out on purpose: another copy is used, or no loaded mod requires it. */
+    private static final Set<String> NOT_MISSING = Set.of("POLY-COMPAT-122", "POLY-COMPAT-307");
+
     /**
      * A loaded mod whose own nested mods are not all loaded works only in part (Fabric API with most of its
      * modules blocked, for example): it gets a {@code POLY-COMPAT-124} note naming them. Copies replaced by
-     * another copy of the same mod do not count; that mod is loaded.
+     * another copy of the same mod, and nested mods no loaded mod requires ({@code 307}), do not count.
      */
     private static void noteMissingNestedMods(List<ForeignMod> mods) {
         for (int i = 0; i < mods.size(); i++) {
@@ -438,7 +644,7 @@ public final class CrossLoaderModResolver {
                 }
                 total++;
                 List<String> codes = child.assessment().blockingCodes();
-                if (!child.assessment().status().loadable() && !codes.equals(List.of("POLY-COMPAT-122"))) {
+                if (!child.assessment().status().loadable() && !NOT_MISSING.containsAll(codes)) {
                     missing.add(child.assessment().modId() + " " + codes);
                 }
             }
@@ -479,7 +685,7 @@ public final class CrossLoaderModResolver {
                 String version = nativeVersions.get(dependency.modId());
                 ForeignMod other = providers.get(dependency.modId());
                 if (version == null && other != null && other != mod) {
-                    version = other.assessment().version();
+                    version = other.assessment().versionOf(dependency.modId());
                 }
                 if (version != null && dependency.accepts().test(version)) {
                     warnings.add(new CompatibilityFinding(

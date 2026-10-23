@@ -109,6 +109,15 @@ public final class ForeignModResolver {
                             List.of(),
                             CompatibilityStatus.BLOCKED);
                 }
+                if (file.kind() == ModFileKind.FABRIC && file.isFor(ModFileKind.QUILT)) {
+                    assessment = assessment.withFindings(List.of(new CompatibilityFinding(
+                            "POLY-COMPAT-310",
+                            false,
+                            "metadata",
+                            "the jar has both fabric.mod.json and quilt.mod.json; it runs as a Fabric mod from"
+                                    + " fabric.mod.json, as it does under Fabric Loader (Quilt Loader would read"
+                                    + " quilt.mod.json instead)")));
+                }
                 return Optional.of(new ForeignMod(file.path(), bridge, assessment));
             }
         }

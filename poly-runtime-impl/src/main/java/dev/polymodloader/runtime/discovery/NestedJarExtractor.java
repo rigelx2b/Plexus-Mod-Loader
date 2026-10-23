@@ -20,9 +20,10 @@ import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
 /**
- * Takes the jars nested inside foreign mods (Fabric {@code jars}) out of their container and assesses each one
- * with the container's bridge, recursively, the way Fabric Loader treats jar-in-jar: every nested jar is a mod
- * of its own. Whether one may load is decided later with the other mods ({@code CrossLoaderModResolver}): a
+ * Takes the jars nested inside foreign mods (Fabric and Quilt {@code jars}) out of their container and assesses each
+ * one, recursively, the way Fabric Loader and Quilt Loader treat jar-in-jar: every nested jar with metadata the
+ * container's loader reads ({@link dev.polymodloader.compat.bridge.ModLoaderBridge#nestedMetadataPaths()}) is a mod of
+ * its own, assessed by the bridge of that metadata. Whether one may load is decided later with the other mods ({@code CrossLoaderModResolver}): a
  * nested mod loads only while the mod it came from loads, and of several copies of one mod the newest is used.
  *
  * <p>Extracted jars are stored by content hash in the cache directory, so a launch reuses them and two
@@ -38,7 +39,7 @@ public final class NestedJarExtractor {
     static final int MAX_DEPTH = 8;
 
     /**
-     * A nested jar that is not a mod of its container's loader (no {@code fabric.mod.json}, or unreadable).
+     * A nested jar that is not a mod of its container's loader (no metadata that loader reads, or unreadable).
      *
      * @param jar the extracted copy
      * @param container file name of the jar it came from
@@ -111,10 +112,14 @@ public final class NestedJarExtractor {
                     }
                     Path extracted = store(hash, fileName(entryName), bytes);
                     DiscoveredModFile file = ModFileScanner.classify(extracted);
-                    Optional<ForeignMod> nested =
-                            file.kind().metadataPath().equals(mod.bridge().metadataPath())
-                                    ? bridges.assess(file, side)
-                                    : Optional.empty();
+                    // Which nested jars are mods follows the container's loader (Quilt Loader also reads nested
+                    // Fabric mods); each is then assessed by the bridge of its own metadata (ADR-0027).
+                    Optional<ForeignMod> nested = !file.kind().metadataPath().isEmpty()
+                                    && mod.bridge()
+                                            .nestedMetadataPaths()
+                                            .contains(file.kind().metadataPath())
+                            ? bridges.assess(file, side)
+                            : Optional.empty();
                     if (nested.isEmpty()) {
                         others.add(new NestedFile(extracted, containerName, entryName, file.kind()));
                         continue;

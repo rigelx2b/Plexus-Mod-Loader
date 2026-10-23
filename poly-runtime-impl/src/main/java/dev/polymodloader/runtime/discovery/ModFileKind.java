@@ -9,6 +9,11 @@ public enum ModFileKind {
     POLY_NATIVE("poly.mod.json"),
     /** Contains {@code fabric.mod.json}. */
     FABRIC("fabric.mod.json"),
+    /**
+     * Contains {@code quilt.mod.json}. After {@link #FABRIC}: a jar with both files is a Fabric mod and is {@code
+     * alsoFor} Quilt (ADR-0027).
+     */
+    QUILT("quilt.mod.json"),
     /** Contains {@code META-INF/neoforge.mods.toml}. */
     NEOFORGE("META-INF/neoforge.mods.toml"),
     /** Contains {@code META-INF/mods.toml} (MinecraftForge). */

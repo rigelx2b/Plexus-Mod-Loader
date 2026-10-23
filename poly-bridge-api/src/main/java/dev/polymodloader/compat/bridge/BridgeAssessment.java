@@ -4,6 +4,7 @@ import dev.polymodloader.api.stability.ApiStability;
 import dev.polymodloader.api.stability.StabilityLevel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Result of analysing one foreign mod jar.
@@ -22,6 +23,10 @@ import java.util.List;
  *     after the runtime has checked their targets
  * @param injectedInterfaces interfaces the mod adds to game classes (Fabric class tweakers), which its bridge
  *     applies; the runtime checks that the class and the interface exist
+ * @param providedVersions the version of each provided ID that does not have the mod's own version (Quilt {@code
+ *     provides} objects with a {@code version}); every other provided ID has {@code version}
+ * @param loadOnlyIfRequired whether the mod, when it is nested in another mod's jar, loads only while a loaded mod
+ *     needs it (Quilt {@code load_type} {@code if_required}); a directly installed mod is always a candidate
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public record BridgeAssessment(
@@ -35,7 +40,9 @@ public record BridgeAssessment(
         List<BridgedDependency> dependencies,
         List<String> nestedJars,
         List<BridgedAccessWidening> accessWidenings,
-        List<BridgedInterfaceInjection> injectedInterfaces) {
+        List<BridgedInterfaceInjection> injectedInterfaces,
+        Map<String, String> providedVersions,
+        boolean loadOnlyIfRequired) {
 
     public BridgeAssessment {
         findings = List.copyOf(findings);
@@ -45,6 +52,36 @@ public record BridgeAssessment(
         nestedJars = List.copyOf(nestedJars);
         accessWidenings = List.copyOf(accessWidenings);
         injectedInterfaces = List.copyOf(injectedInterfaces);
+        providedVersions = Map.copyOf(providedVersions);
+    }
+
+    /** An assessment whose provided IDs all have the mod's version and that loads whenever it can. */
+    public BridgeAssessment(
+            String loader,
+            String modId,
+            String version,
+            CompatibilityStatus status,
+            List<CompatibilityFinding> findings,
+            List<BridgedEntrypoint> entrypoints,
+            List<String> providedIds,
+            List<BridgedDependency> dependencies,
+            List<String> nestedJars,
+            List<BridgedAccessWidening> accessWidenings,
+            List<BridgedInterfaceInjection> injectedInterfaces) {
+        this(
+                loader,
+                modId,
+                version,
+                status,
+                findings,
+                entrypoints,
+                providedIds,
+                dependencies,
+                nestedJars,
+                accessWidenings,
+                injectedInterfaces,
+                Map.of(),
+                false);
     }
 
     /** Builds an assessment without declared relationships; the status follows from the findings. */
@@ -119,7 +156,9 @@ public record BridgeAssessment(
                 dependencies,
                 nestedJars,
                 widenings,
-                injectedInterfaces);
+                injectedInterfaces,
+                providedVersions,
+                loadOnlyIfRequired);
     }
 
     /** This assessment with {@code injections} as its interface injections (replacing any it had). */
@@ -135,7 +174,9 @@ public record BridgeAssessment(
                 dependencies,
                 nestedJars,
                 accessWidenings,
-                injections);
+                injections,
+                providedVersions,
+                loadOnlyIfRequired);
     }
 
     /** This assessment with {@code added} findings; a blocking one makes it {@link CompatibilityStatus#BLOCKED}. */
@@ -157,7 +198,53 @@ public record BridgeAssessment(
                 dependencies,
                 nestedJars,
                 accessWidenings,
-                injectedInterfaces);
+                injectedInterfaces,
+                providedVersions,
+                loadOnlyIfRequired);
+    }
+
+    /**
+     * This assessment with {@code versions} as the versions of provided IDs that differ from the mod's (replacing any it
+     * had).
+     */
+    public BridgeAssessment withProvidedVersions(Map<String, String> versions) {
+        return new BridgeAssessment(
+                loader,
+                modId,
+                version,
+                status,
+                findings,
+                entrypoints,
+                providedIds,
+                dependencies,
+                nestedJars,
+                accessWidenings,
+                injectedInterfaces,
+                versions,
+                loadOnlyIfRequired);
+    }
+
+    /** This assessment, loading when nested only while a loaded mod needs it ({@code onlyIfRequired}). */
+    public BridgeAssessment withLoadOnlyIfRequired(boolean onlyIfRequired) {
+        return new BridgeAssessment(
+                loader,
+                modId,
+                version,
+                status,
+                findings,
+                entrypoints,
+                providedIds,
+                dependencies,
+                nestedJars,
+                accessWidenings,
+                injectedInterfaces,
+                providedVersions,
+                onlyIfRequired);
+    }
+
+    /** The version of {@code id}: a provided version if the mod declares one for it, otherwise the mod's version. */
+    public String versionOf(String id) {
+        return providedVersions.getOrDefault(id, version);
     }
 
     /** The mod ID and every provided ID. */
