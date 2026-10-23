@@ -25,4 +25,19 @@ public interface GameModuleLayers {
      * @throws java.lang.LayerInstantiationException when the JDK refuses the layer
      */
     ModuleLayer.Controller define(Configuration configuration, List<ModuleLayer> parents, boolean transformed);
+
+    /**
+     * Adds a class loader the game class loader asks last, after its own jars and modules and its parent, for classes
+     * and resources it does not have, as NeoForge's FML has its own class loader ask the loader of FML's plugin
+     * libraries (ADR-0026). Classes found there are that loader's, defined as it defines them (not transformed). A
+     * lookup that {@code fallback} hands back to the game class loader (its parent) is answered without the fallbacks,
+     * so the two do not loop.
+     *
+     * <p>Call it before the game layer's classes need it, from the launching thread.
+     *
+     * @throws UnsupportedOperationException when this game class loader has no fallbacks
+     */
+    default void addFallback(ClassLoader fallback) {
+        throw new UnsupportedOperationException("This game class loader has no fallback class loaders");
+    }
 }
