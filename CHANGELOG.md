@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.18 — 2026-10-23
 
 ### Highlights
 
@@ -8,6 +8,7 @@
 - With Fabric API and Forge together, crafting works again (it failed on every crafting remainder), Fabric data behind resource conditions no longer stops the data pack from loading, and Fabric's block breaking events fire.
 - The title screen shows how many mods each loader loaded, in the bottom-left corner above the game version: "Poly mods: 2", "Fabric mods: 14", "Forge mods: 3", in the game's language (English and Korean so far). With Forge mods, the lines go above Forge's own branding lines.
 - With Forge, more of Fabric API works: its networking and recipe APIs' server connection access, tag files that remove entries with `fabric:remove` (next to Forge's own `remove`), and the data generation advancement builder. Fabric API's default attribute changes (`FabricDefaultAttributeRegistry.MODIFY`) still do not work with Forge, and now say why instead of crashing with a `ClassCastException`.
+- Forge and Fabric mods together now also run on Minecraft 26.1 in our tests, and the 26.1 Forge client and a server installed for 26.1.2 run too.
 
 ### 주요 변경
 
@@ -15,6 +16,7 @@
 - Fabric API와 Forge를 함께 넣으면 조합이 다시 됩니다(남는 아이템마다 실패했음). 리소스 조건 뒤의 Fabric 데이터가 더는 데이터 팩 로딩을 멈추지 않고, Fabric의 블록 부수기 이벤트가 실행됩니다.
 - 타이틀 화면 왼쪽 아래, 게임 버전 위에 로더별로 로드한 모드 수가 나옵니다("Poly 모드: 2개", "Fabric 모드: 14개", "Forge 모드: 3개"). 게임 언어를 따르며 지금은 영어와 한국어가 있습니다. Forge 모드가 있으면 Forge의 브랜딩 줄 위에 나옵니다.
 - Forge와 함께 쓸 때 Fabric API가 더 많이 동작합니다. 네트워킹·레시피 API의 서버 연결 접근, `fabric:remove`로 항목을 빼는 태그 파일(Forge의 `remove`와 함께), 데이터 생성의 발전 과제 빌더가 됩니다. Fabric API의 기본 속성 변경(`FabricDefaultAttributeRegistry.MODIFY`)은 Forge와 함께 여전히 동작하지 않지만, 이제 `ClassCastException`으로 멈추지 않고 이유를 알려 줍니다.
+- 시험에서 Minecraft 26.1에서도 Forge와 Fabric 모드가 함께 실행되고, 26.1 Forge 클라이언트와 26.1.2용으로 설치한 서버도 실행됩니다.
 
 ### Forge and Fabric on 26.1, the 26.1 Forge client and installed server (2026-10-23, Forge full support B2, B6)
 
