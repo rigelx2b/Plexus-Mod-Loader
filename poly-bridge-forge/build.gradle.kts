@@ -51,12 +51,15 @@ tasks.jar {
 
 // ForgePatchSetTest compares Poly Mod Loader's patching with Forge's installer output when given the installer jar, the
 // vanilla server classes (server-<mc>-unpacked.jar) and Forge's patched server jar (forge-<version>-server.jar).
+// NeoForgePatchBundleTest does the same with NeoForge's installer, the vanilla client jar or server classes and the jar
+// its installer made (minecraft-client-patched-<version>.jar, minecraft-server-patched-<version>.jar; neoForgeSide).
 // ForgeTitleBrandingTest checks its rule against Forge's patched client (forge-<version>-client.jar from a Forge client
 // run's .poly/forge/, or forgeClientInstaller + forgeVanillaClient to patch it) and Forge's universal jar.
 tasks.test {
     for (name in listOf(
         "forgeInstaller", "forgeVanillaServer", "forgePatchedServer",
         "forgePatchedClient", "forgeClientInstaller", "forgeVanillaClient", "forgeUniversal",
+        "neoForgeInstaller", "neoForgeVanillaJar", "neoForgePatchedJar", "neoForgeSide",
     )) {
         providers.gradleProperty(name).orNull?.let { systemProperty("poly.$name", it) }
     }
