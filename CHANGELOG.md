@@ -6,7 +6,8 @@
 
 - The product is now **Poly** and the mod loader **Poly Mod Loader** (Korean: Poly 모드 로더). PolyLoader is the old name
 - Identifiers that held `polyloader` now hold `polymodloader`: Java packages `dev.polymodloader.*`, the Maven group and the mod plugin ID `dev.polymodloader.mod`, the installer `PolyModLoader-<version>.jar`/`.exe`, the server jar `polymodloader-server.jar`, and the launcher version `polymodloader-<version>-<minecraft>` with the profile "Poly Mod Loader <minecraft>"
-- Unchanged: the `poly` prefix (modules, `poly.mod.json`, `POLY-` error codes, mod ID `poly`, `.poly/`), the website address, the GitHub repository and the license name
+- The public GitHub repository is now `xyrz47-spec/Poly-Mod-Loader`
+- Unchanged: the `poly` prefix (modules, `poly.mod.json`, `POLY-` error codes, mod ID `poly`, `.poly/`), the website address and the license name
 - Mods built against the `dev.polyloader` SDK need to be rebuilt with the new SDK. A profile installed by an older installer stays next to the new one until removed
 
 ### Forge on the client and on Minecraft 26.1 (2026-10-23, ADR-0021 G7)

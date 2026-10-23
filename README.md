@@ -31,7 +31,7 @@ A **Poly Mod** is a mod made with the Native API that runs on Poly Mod Loader, t
 ## Install (players)
 
 1. Run the vanilla version you want (26.1, 26.1.1, 26.1.2 or 26.2) once in the Minecraft Launcher, quit the game, and close the launcher.
-2. Download from the [download page](https://polyloader.dothome.co.kr/download/) (the files are the [GitHub releases](https://github.com/xyrz47-spec/PolyLoader/releases/latest)).
+2. Download from the [download page](https://polyloader.dothome.co.kr/download/) (the files are the [GitHub releases](https://github.com/xyrz47-spec/Poly-Mod-Loader/releases/latest)).
    - Windows: `PolyModLoader-<version>.exe`. No separate Java install is needed; it uses the Java the launcher downloaded.
    - macOS and Linux: `PolyModLoader-<version>.jar`. Run it with Java 17 or newer (`java -jar PolyModLoader-<version>.jar`).
 3. Click **Install**.
@@ -128,7 +128,7 @@ Poly 모드 로더는 Minecraft의 실행 기반은 그대로 두고, 그 위의
 ### 설치 (플레이어)
 
 1. Minecraft Launcher에서 쓰려는 바닐라 버전(26.1, 26.1.1, 26.1.2, 26.2)을 한 번 실행한 뒤 런처를 닫습니다.
-2. [릴리스 페이지](https://github.com/xyrz47-spec/PolyLoader/releases/latest)에서 설치 파일을 다운로드합니다.
+2. [릴리스 페이지](https://github.com/xyrz47-spec/Poly-Mod-Loader/releases/latest)에서 설치 파일을 다운로드합니다.
    - Windows: `PolyModLoader-<버전>.exe`. Java를 따로 설치하지 않아도 됩니다. 런처에 들어 있는 Java를 사용합니다.
    - macOS·Linux: `PolyModLoader-<버전>.jar`. Java 17 이상에서 실행합니다(`java -jar PolyModLoader-<버전>.jar`).
 3. **설치**를 누릅니다.
