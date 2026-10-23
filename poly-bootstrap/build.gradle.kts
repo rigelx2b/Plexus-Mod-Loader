@@ -263,6 +263,8 @@ val quiltUnexpected = listOf(
     "[quilt_nested_unused] initialised",
     // The nested mod left out with 307 does not make its container "work only in part".
     "POLY-COMPAT-124",
+    // quilt_hello's own nested library is not a QSL module (308 once said so).
+    "the QSL module 'quilt_nested_lib'",
     "POLY-COMPAT-002",
     "Exception in thread",
     "Caused by: ",
@@ -656,6 +658,8 @@ val matrix = listOf(
             "[Poly Mod Loader] Loaded mods per loader: 1 Poly, 2 Fabric, 2 Quilt, 0 Forge",
         )
         unexpectedOutput.addAll(quiltUnexpected)
+        // No mod here needs a QSL module.
+        unexpectedOutput.add("POLY-COMPAT-308")
         expectedFiles.add("universe/gametestworld/level.dat")
     },
     // Quilt, Fabric and Poly mods see each other: Quilt Loader's API answers for Fabric and Poly mods, Fabric Loader's
@@ -681,6 +685,7 @@ val matrix = listOf(
             "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 5 Fabric, 2 Quilt, 0 Forge",
         )
         unexpectedOutput.addAll(quiltUnexpected)
+        unexpectedOutput.add("POLY-COMPAT-308")
         expectedFiles.add("universe/gametestworld/level.dat")
     },
     // Quilt mods that cannot run are reported with their reason and left out, and the game starts with the rest.

@@ -161,4 +161,41 @@ class QuiltDependencyReaderTest {
         assertEquals(List.of(), breaks("\"quilt_base\"").findings());
         assertFalse(depends("\"quilt_resource_loader\"").findings().getFirst().blocking());
     }
+
+    @Test
+    void aQuiltPrefixAloneIsNotAQslModule() throws QuiltMetadataException {
+        // Regression: quilt_hello's own nested library quilt_nested_lib got "Quilt Loader cannot meet this dependency
+        // either" although it is installed and loads (ADR-0027 Q3 note).
+        assertEquals(
+                List.of(),
+                depends("{\"id\": \"quilt_nested_lib\", \"versions\": \">=1.0.0\"}")
+                        .findings());
+        assertEquals(List.of(), depends("\"quilt_hello\"").findings());
+        assertEquals(
+                List.of("POLY-COMPAT-308", "POLY-COMPAT-308", "POLY-COMPAT-308"),
+                depends("[\"quilt_base\", {\"id\": \"quilt_resource_loader\"}, \"quilted_fabric_api_base\"]")
+                        .findings()
+                        .stream()
+                        .map(CompatibilityFinding::code)
+                        .toList());
+    }
+
+    @Test
+    void theQslModuleIdsComeFromQslSources() {
+        // Modules of old QSL branches and the ID quilt_registry_entry_attachment provides count too.
+        for (String id : List.of(
+                "quilt_base",
+                "quilt_resource_loader",
+                "quilt_lifecycle_events",
+                "quilt_entity_networking",
+                "quilt_registry_entry_attachments",
+                "qsl",
+                "quilted_fabric_api",
+                "quilted_fabric_item_group_api_v1")) {
+            assertTrue(QslModules.isQslModule(id), id);
+        }
+        for (String id : List.of("quilt_loader", "quilt_nested_lib", "quilt_hello", "quilted", "fabric-api-base")) {
+            assertFalse(QslModules.isQslModule(id), id);
+        }
+    }
 }

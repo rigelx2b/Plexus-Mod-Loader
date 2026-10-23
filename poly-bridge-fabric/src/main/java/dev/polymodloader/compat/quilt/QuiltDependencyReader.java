@@ -28,8 +28,8 @@ import org.quiltmc.loader.impl.metadata.qmj.ModDependencyIdentifierImpl;
  *
  * <p>The Maven group of {@code "group:id"} stays in the Quilt form only; the runtime decides by ID. Every relationship
  * with one mod is marked {@link BridgedDependency#skipWhenOtherSideOnly()}, as Quilt Loader ignores dependencies whose
- * candidates are all for the other side. A required dependency on a QSL module gets {@code POLY-COMPAT-308} (not
- * blocking): QSL has no release for Minecraft 26.x. Stateless; used while assessing a mod.
+ * candidates are all for the other side. A required dependency on a QSL module ({@link QslModules}) gets {@code
+ * POLY-COMPAT-308} (not blocking): QSL has no release for Minecraft 26.x. Stateless; used while assessing a mod.
  */
 public final class QuiltDependencyReader {
 
@@ -177,15 +177,8 @@ public final class QuiltDependencyReader {
         return new Node(quilt, List.of(quilt), bridged, id.id() + " " + versionsText);
     }
 
-    /** Whether {@code id} names a module of the Quilt Standard Libraries (or Quilted Fabric API). */
-    static boolean isQsl(String id) {
-        return id.equals("qsl")
-                || id.equals("quilted_fabric_api")
-                || (id.startsWith("quilt_") && !id.equals("quilt_loader"));
-    }
-
     private static void noteQsl(String id, List<CompatibilityFinding> findings) {
-        if (isQsl(id)) {
+        if (QslModules.isQslModule(id)) {
             findings.add(new CompatibilityFinding(
                     "POLY-COMPAT-308",
                     false,
