@@ -12,7 +12,7 @@ Fabric 모드를 Fabric Loader에서와 같은 방식으로 실행합니다([ADR
 
 ## 무엇을 소유하는가
 - `dev.polymodloader.compat.fabric`: `FabricBridge`, `ClassTweakerFile`, `InterfaceInjector`, `EnvironmentStripper`, `FabricClassTransformer`
-- `dev.polymodloader.compat.fabric.mixin`: `FabricMixinBootstrap`, `PolyMixinService`, `MixinConfigEntry`, `MixinSupertypes`, `MixinCompatibility`
+- `dev.polymodloader.compat.fabric.mixin`: `FabricMixinBootstrap`, `PolyMixinService`, `MixinConfigEntry`, `MixinSupertypes`, `MixinCompatibility`, 호스트 로더(Forge)가 패치한 게임에 맞추는 `HostPatchAdjustments`(`HostAddedMembers`, `HostRenamedLocals`)
 - `dev.polymodloader.compat.fabric.loader`: `FabricLoaderRuntime`, `OfficialMappingResolver`
 - Fabric Loader 내부 클래스 대체본 `net.fabricmc.loader.impl.FabricLoaderImpl`, `net.fabricmc.loader.impl.util.DefaultLanguageAdapter`
 

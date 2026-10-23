@@ -111,12 +111,24 @@ public final class FabricMixinBootstrap {
         }
         HostPatchAdjustments adjustments = hostPatchAdjustments(context, configToMod, modJars, classes);
         for (HostPatchAdjustments.Finding finding : adjustments.findings()) {
-            LOGGER.warn(
-                    "[Poly Mod Loader] POLY-COMPAT-138 [limited] Fabric mod {} ({}, {}): {}",
-                    finding.modId(),
-                    finding.config(),
-                    finding.mixin().substring(finding.mixin().lastIndexOf('/') + 1),
-                    finding.reason());
+            String mixin = finding.mixin().substring(finding.mixin().lastIndexOf('/') + 1);
+            if (finding.limited()) {
+                LOGGER.warn(
+                        "[Poly Mod Loader] {} [limited] Fabric mod {} ({}, {}): {}",
+                        finding.code(),
+                        finding.modId(),
+                        finding.config(),
+                        mixin,
+                        finding.reason());
+            } else {
+                LOGGER.info(
+                        "[Poly Mod Loader] {} Fabric mod {} ({}, {}): {}",
+                        finding.code(),
+                        finding.modId(),
+                        finding.config(),
+                        mixin,
+                        finding.reason());
+            }
         }
         GameClassBytes mixinClasses = adjustments == HostPatchAdjustments.NONE
                 ? classes
@@ -175,7 +187,7 @@ public final class FabricMixinBootstrap {
                 configToMod.size(),
                 configToMod.values().stream().distinct().count(),
                 context.side());
-        return Optional.of(new MixinClassTransformer(launch.transformer, name));
+        return Optional.of(new MixinClassTransformer(launch.transformer, name, adjustments::runtime));
     }
 
     /**

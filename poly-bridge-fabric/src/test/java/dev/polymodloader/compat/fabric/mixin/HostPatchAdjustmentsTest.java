@@ -163,6 +163,575 @@ class HostPatchAdjustmentsTest {
         assertFalse(annotationsOf(method(applied, "onExtract", handlerType)).contains("Inject"));
     }
 
+    /**
+     * The host's patch added a public method that an {@code @Accessor} or {@code @Invoker} of a Fabric mixin also
+     * generates, with the code the accessor would have (Forge adds {@code ServerCommonPacketListenerImpl.getConnection()},
+     * which returns the field {@code connection}; Fabric's networking API has an accessor of that name). Mixin would
+     * fail the whole mixin; without that one method the rest applies and the host's method implements the interface.
+     */
+    @Test
+    void anAccessorOrInvokerThePatchAddedWithTheSameCodeIsLeftToThePatchedMethod() throws Exception {
+        byte[] vanilla = memberTarget(false, CD_String);
+        byte[] patched = memberTarget(true, CD_String);
+        Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", accessorInterface()));
+
+        HostPatchAdjustments adjustments = plan(jar, vanilla, patched);
+
+        assertEquals(2, adjustments.findings().size(), adjustments.findings().toString());
+        assertTrue(
+                adjustments.findings().stream()
+                        .allMatch(finding ->
+                                !finding.leftOut() && finding.code().equals("POLY-COMPAT-212") && !finding.limited()),
+                adjustments.findings().toString());
+        assertTrue(adjustments
+                .config(MEMBER_CONFIG, MEMBER_CONFIG_TEXT.getBytes(StandardCharsets.UTF_8))
+                .isEmpty());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.MemberAccessor", accessorInterface()));
+        assertEquals(
+                List.of("getServer"),
+                applied.methods().stream()
+                        .map(m -> m.methodName().stringValue())
+                        .toList());
+    }
+
+    /**
+     * The same name and descriptor, but the host's method is not that accessor. With {@code @Overwrite} required by
+     * the configuration, Mixin would fail the mixin: it is left out.
+     */
+    @Test
+    void anAccessorThePatchAddedWithOtherCodeLeavesTheMixinOutWhenOverwritesNeedAnnotations() throws Exception {
+        byte[] vanilla = memberTarget(false, CD_String);
+        byte[] patched = memberTarget(true, CD_String, false);
+        String configText =
+                "{\"package\":\"m\",\"mixins\":[\"MemberAccessor\"],\"overwrites\":{\"requireAnnotations\":true}}";
+        Path jar = jar(Map.of(MEMBER_CONFIG, configText, "m/MemberAccessor.class", accessorInterface()));
+
+        HostPatchAdjustments adjustments = plan(jar, vanilla, patched);
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertTrue(
+                adjustments.findings().getFirst().leftOut(),
+                adjustments.findings().toString());
+        String config = new String(
+                adjustments
+                        .config(MEMBER_CONFIG, configText.getBytes(StandardCharsets.UTF_8))
+                        .orElseThrow(),
+                StandardCharsets.UTF_8);
+        assertFalse(config.contains("MemberAccessor"), config);
+    }
+
+    /**
+     * Without that requirement Mixin replaces the host's method with the accessor, as it did before (architectury's
+     * {@code LiquidBlockAccessor.getFluid()} over Forge's {@code LiquidBlock.getFluid()}); that is only reported.
+     */
+    @Test
+    void anAccessorThePatchAddedWithOtherCodeIsReportedWhenMixinMayOverwrite() throws Exception {
+        byte[] vanilla = memberTarget(false, CD_String);
+        byte[] patched = memberTarget(true, CD_String, false);
+        Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", accessorInterface()));
+
+        HostPatchAdjustments adjustments = plan(jar, vanilla, patched);
+
+        HostPatchAdjustments.Finding getConnection = adjustments.findings().stream()
+                .filter(finding -> finding.reason().contains("getConnection"))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(adjustments.findings().toString()));
+        assertEquals("POLY-COMPAT-213", getConnection.code());
+        assertTrue(getConnection.limited() && !getConnection.leftOut(), getConnection.toString());
+        assertTrue(adjustments
+                .config(MEMBER_CONFIG, MEMBER_CONFIG_TEXT.getBytes(StandardCharsets.UTF_8))
+                .isEmpty());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.MemberAccessor", accessorInterface()));
+        assertTrue(applied.methods().stream().anyMatch(m -> m.methodName().equalsString("getConnection")));
+    }
+
+    /**
+     * The host's patch changed the type of the field an {@code @Accessor} reads (Forge turns {@code
+     * AttributeSupplier$Builder.builder} from an {@code ImmutableMap.Builder} into a {@code Map}). No accessor of the
+     * old type exists; the rest of the mixin applies, so the target still implements the interface, and a call to that
+     * accessor throws an error that names the change instead of a {@code ClassCastException} at the mod's cast.
+     */
+    @Test
+    void anAccessorWhoseFieldTypeThePatchChangedThrowsADiagnosticWhenCalled() throws Exception {
+        byte[] vanilla = memberTarget(false, CD_List);
+        byte[] patched = memberTarget(false, CD_Map);
+        byte[] accessor = fieldAccessorInterface();
+        Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", accessor));
+
+        HostPatchAdjustments adjustments = plan(jar, vanilla, patched);
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertFalse(finding.leftOut());
+        assertTrue(finding.limited() && finding.code().equals("POLY-COMPAT-138"), finding.toString());
+        assertTrue(
+                finding.reason().contains("Ljava/util/Map;") && finding.reason().contains("POLY-COMPAT-214"),
+                finding.reason());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.MemberAccessor", accessor));
+        assertEquals(
+                List.of("getServer"),
+                applied.methods().stream()
+                        .map(m -> m.methodName().stringValue())
+                        .toList());
+
+        // As the game loads it, the interface answers that accessor with the diagnostic.
+        byte[] runtime = adjustments.runtime("m.MemberAccessor", accessor);
+        Class<?> type = new ByteClassLoader(Map.of("m.MemberAccessor", runtime, "m.Implementation", implementation()))
+                .loadClass("m.Implementation");
+        Object instance = type.getConstructor().newInstance();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(
+                java.lang.reflect.InvocationTargetException.class,
+                () -> type.getInterfaces()[0].getMethod("getBuilder").invoke(instance));
+        assertTrue(
+                error.getCause() instanceof UnsupportedOperationException,
+                error.getCause().toString());
+        assertTrue(
+                error.getCause().getMessage().contains("POLY-COMPAT-214"),
+                error.getCause().getMessage());
+        assertTrue(
+                error.getCause().getMessage().contains("example"),
+                error.getCause().getMessage());
+        assertEquals(accessor, adjustments.runtime("m.Other", accessor));
+    }
+
+    /**
+     * A method a Fabric mixin adds that the host's patch added too, with the same code (Fabric's data generation API
+     * and Forge both add {@code Advancement$Builder.save(Consumer, Identifier)}): the patched class keeps its own and the
+     * rest of the mixin applies.
+     */
+    @Test
+    void aMethodThePatchAddedWithTheSameCodeIsLeftToThePatchedMethod() throws Exception {
+        byte[] vanilla = memberTarget(false, CD_String);
+        byte[] patched = memberTarget(true, CD_String);
+        byte[] mixin = addingMixin(true);
+        Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", mixin));
+
+        HostPatchAdjustments adjustments = plan(jar, vanilla, patched);
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertEquals("POLY-COMPAT-212", adjustments.findings().getFirst().code());
+        assertFalse(adjustments.findings().getFirst().limited());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.MemberAccessor", mixin));
+        assertTrue(
+                applied.methods().stream().noneMatch(m -> m.methodName().equalsString("describe")),
+                applied.methods().toString());
+        assertTrue(applied.methods().stream().anyMatch(m -> m.methodName().equalsString("helper")));
+    }
+
+    /**
+     * A method a Fabric mixin adds that the host's patch added with other code (Fabric's tag API and Forge both add
+     * {@code TagFile.remove()}, each for its own list): the mixin's method gets its own name, and the calls in the mod's
+     * mixins follow it, so both the host's and the mod's method keep working.
+     */
+    @Test
+    void aMethodThePatchAddedWithOtherCodeIsRenamedAndTheModsCallsFollowIt() throws Exception {
+        byte[] vanilla = memberTarget(false, CD_String);
+        byte[] patched = memberTarget(true, CD_String);
+        byte[] mixin = addingMixin(false);
+        byte[] caller = callerMixin();
+        Path jar = jar(Map.of(
+                MEMBER_CONFIG,
+                "{\"package\":\"m\",\"mixins\":[\"MemberAccessor\",\"Caller\"]}",
+                "m/MemberAccessor.class",
+                mixin,
+                "m/Caller.class",
+                caller));
+
+        HostPatchAdjustments adjustments = plan(jar, vanilla, patched);
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertEquals("POLY-COMPAT-213", finding.code());
+        assertTrue(finding.limited() && !finding.leftOut(), finding.toString());
+        String renamed = "poly$MemberAccessor$describe";
+        assertTrue(finding.reason().contains(renamed), finding.reason());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.MemberAccessor", mixin));
+        assertTrue(applied.methods().stream().anyMatch(m -> m.methodName().equalsString(renamed)));
+        assertTrue(applied.methods().stream().noneMatch(m -> m.methodName().equalsString("describe")));
+        // The mixin's own call and the other mixin's call (on the target class and through a method reference).
+        assertEquals(List.of(renamed), calls(applied, "helper"));
+        ClassModel appliedCaller = ClassFile.of().parse(adjustments.apply("m.Caller", caller));
+        assertEquals(List.of(renamed, renamed), calls(appliedCaller, "call"));
+    }
+
+    /**
+     * The host's patch renamed a local variable an injection captures by name with MixinExtras' {@code @Local}, and
+     * gave it a subtype (Forge turns {@code SequencedSet values} of {@code TagLoader.tryBuildTag} into {@code
+     * LinkedHashSet builder}, where Fabric's tag API removes entries). Mixin finds a local by name only when its type
+     * is the parameter's, so the injection would silently not run; the {@code @Local} takes the patched name and the
+     * parameter the patched type.
+     */
+    @Test
+    void aLocalThePatchRenamedIsCapturedUnderItsPatchedNameAndType() throws Exception {
+        byte[] vanilla = localTarget("values", CD_Collection);
+        byte[] patched = localTarget("builder", CD_ArrayList);
+        byte[] mixin = localMixin();
+        Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", mixin));
+
+        HostPatchAdjustments adjustments = plan(jar, vanilla, patched);
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertEquals("POLY-COMPAT-212", finding.code(), finding.toString());
+        assertFalse(finding.limited() || finding.leftOut(), finding.toString());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.MemberAccessor", mixin));
+        MethodModel handler = applied.methods().stream()
+                .filter(method -> method.methodName().equalsString("onRun"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                MethodTypeDesc.of(CD_void, CALLBACK_INFO, CD_ArrayList).descriptorString(),
+                handler.methodType().stringValue());
+        String parameters = handler.findAttribute(java.lang.classfile.Attributes.runtimeInvisibleParameterAnnotations())
+                .orElseThrow()
+                .parameterAnnotations()
+                .toString();
+        assertTrue(parameters.contains("constant=builder") && !parameters.contains("constant=values"), parameters);
+    }
+
+    /** No local of a usable type where the vanilla one was: the injection cannot run, which is now reported. */
+    @Test
+    void aLocalThePatchRemovedIsReported() throws Exception {
+        byte[] vanilla = localTarget("values", CD_Collection);
+        byte[] patched = localTarget("builder", CD_String);
+        byte[] mixin = localMixin();
+        Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", mixin));
+
+        HostPatchAdjustments adjustments = plan(jar, vanilla, patched);
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertEquals("POLY-COMPAT-138", finding.code());
+        assertTrue(finding.limited() && !finding.leftOut() && finding.reason().contains("values"), finding.toString());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.MemberAccessor", mixin));
+        assertTrue(applied.methods().stream()
+                .anyMatch(method -> method.methodType()
+                        .equalsString(MethodTypeDesc.of(CD_void, CALLBACK_INFO, CD_Collection)
+                                .descriptorString())));
+    }
+
+    /** The same, when the injection is already reported as not running for its point: reported once. */
+    @Test
+    void aLocalOfAnInjectionThatDoesNotRunIsNotReportedAgain() throws Exception {
+        byte[] vanilla = localTarget("values", CD_Collection, true);
+        byte[] patched = localTarget("builder", CD_String, false);
+        byte[] mixin = localMixin("Lt/Target;old()V");
+        Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", mixin));
+
+        HostPatchAdjustments adjustments = plan(jar, vanilla, patched);
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertTrue(
+                adjustments.findings().getFirst().reason().contains("removed that invoke"),
+                adjustments.findings().toString());
+    }
+
+    private static final ClassDesc CD_Collection = ClassDesc.of("java.util.Collection");
+    private static final ClassDesc CD_ArrayList = ClassDesc.of("java.util.ArrayList");
+
+    private static byte[] localTarget(String name, ClassDesc type) {
+        return localTarget(name, type, false);
+    }
+
+    /**
+     * {@code void run()} with one local at slot 1, {@code name} of {@code type}, in its local variable table; with
+     * {@code call}, it calls {@code old()}.
+     */
+    private static byte[] localTarget(String name, ClassDesc type, boolean call) {
+        return ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "run", MethodTypeDesc.of(CD_void), ClassFile.ACC_PUBLIC, code -> {
+                                    var start = code.newLabel();
+                                    var end = code.newLabel();
+                                    code.aconst_null().astore(1).labelBinding(start);
+                                    if (call) {
+                                        code.invokestatic(TARGET, "old", MethodTypeDesc.of(CD_void));
+                                    } else {
+                                        code.nop();
+                                    }
+                                    code.labelBinding(end).return_();
+                                    code.localVariable(1, name, type, start, end);
+                                }));
+    }
+
+    private static byte[] localMixin() {
+        return localMixin(null);
+    }
+
+    /**
+     * {@code @Inject(method = "run", at = @At("HEAD")) onRun(CallbackInfo, @Local(name = "values") Collection)}, or at
+     * {@code INVOKE} {@code invoke}.
+     */
+    private static byte[] localMixin(String invoke) {
+        Annotation at = invoke == null
+                ? Annotation.of(
+                        ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                        AnnotationElement.ofString("value", "HEAD"))
+                : Annotation.of(
+                        ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                        AnnotationElement.ofString("value", "INVOKE"),
+                        AnnotationElement.ofString("target", invoke));
+        Annotation inject = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("run"))),
+                AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
+        Annotation local = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/sugar/Local;"),
+                AnnotationElement.of("name", AnnotationValue.ofArray(AnnotationValue.ofString("values"))));
+        return ClassFile.of().build(ClassDesc.of("m.MemberAccessor"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod(
+                    "onRun",
+                    MethodTypeDesc.of(CD_void, CALLBACK_INFO, CD_Collection),
+                    ClassFile.ACC_PRIVATE,
+                    method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                        method.with(java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute.of(
+                                List.of(List.of(), List.of(local))));
+                        method.withCode(code -> code.aload(2)
+                                .invokeinterface(
+                                        CD_Collection,
+                                        "isEmpty",
+                                        MethodTypeDesc.of(java.lang.constant.ConstantDescs.CD_boolean))
+                                .pop()
+                                .return_());
+                    });
+        });
+    }
+
+    private static final String MEMBER_CONFIG = "member.mixins.json";
+    private static final String MEMBER_CONFIG_TEXT = "{\"package\":\"m\",\"mixins\":[\"MemberAccessor\"]}";
+    private static final ClassDesc CD_List = ClassDesc.of("java.util.List");
+    private static final ClassDesc CD_Map = ClassDesc.of("java.util.Map");
+    private static final MethodTypeDesc DESCRIBE = MethodTypeDesc.of(CD_String, CD_String);
+
+    private HostPatchAdjustments plan(Path jar, byte[] vanilla, byte[] patched) {
+        return HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.DEDICATED_SERVER,
+                Map.of(MEMBER_CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+    }
+
+    /**
+     * Fields {@code connection} ({@code type}) and {@code server}, a method {@code flush(int)}; with {@code added}, the
+     * host's methods {@code getConnection()} (returns {@code connection}), {@code callFlush(int)} (calls {@code
+     * flush}) and {@code describe(String)} (calls {@code flush(1)}, returns its argument).
+     */
+    private static byte[] memberTarget(boolean added, ClassDesc type) {
+        return memberTarget(added, type, true);
+    }
+
+    /** As above; without {@code accessorCode}, the host's {@code getConnection()} returns a constant instead. */
+    private static byte[] memberTarget(boolean added, ClassDesc type, boolean accessorCode) {
+        return ClassFile.of().build(TARGET, builder -> {
+            builder.withField("connection", type, ClassFile.ACC_PRIVATE);
+            builder.withField("server", CD_int, ClassFile.ACC_PRIVATE);
+            builder.withField("builder", type, ClassFile.ACC_PRIVATE);
+            builder.withMethodBody(
+                    "flush", MethodTypeDesc.of(CD_void, CD_int), ClassFile.ACC_PRIVATE, code -> code.return_());
+            if (added) {
+                builder.withMethodBody("getConnection", MethodTypeDesc.of(type), ClassFile.ACC_PUBLIC, code -> {
+                    if (accessorCode) {
+                        code.aload(0).getfield(TARGET, "connection", type);
+                    } else {
+                        code.aconst_null();
+                    }
+                    code.areturn();
+                });
+                builder.withMethodBody(
+                        "callFlush",
+                        MethodTypeDesc.of(CD_void, CD_int),
+                        ClassFile.ACC_PUBLIC,
+                        code -> code.aload(0)
+                                .iload(1)
+                                .invokevirtual(TARGET, "flush", MethodTypeDesc.of(CD_void, CD_int))
+                                .return_());
+                builder.withMethodBody(
+                        "describe",
+                        DESCRIBE,
+                        ClassFile.ACC_PUBLIC,
+                        code -> code.aload(0)
+                                .iconst_1()
+                                .invokevirtual(TARGET, "flush", MethodTypeDesc.of(CD_void, CD_int))
+                                .aload(1)
+                                .areturn());
+            }
+        });
+    }
+
+    private static Annotation generator(String type) {
+        return Annotation.of(ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/gen/" + type + ";"));
+    }
+
+    /** An accessor mixin: {@code @Accessor getConnection()}, {@code @Accessor getServer()}, {@code @Invoker callFlush}. */
+    private static byte[] accessorInterface() {
+        return ClassFile.of().build(ClassDesc.of("m.MemberAccessor"), builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT);
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            int flags = ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT;
+            builder.withMethod(
+                    "getConnection",
+                    MethodTypeDesc.of(CD_String),
+                    flags,
+                    method -> method.with(RuntimeVisibleAnnotationsAttribute.of(generator("Accessor"))));
+            builder.withMethod(
+                    "getServer",
+                    MethodTypeDesc.of(CD_int),
+                    flags,
+                    method -> method.with(RuntimeVisibleAnnotationsAttribute.of(generator("Accessor"))));
+            builder.withMethod(
+                    "callFlush",
+                    MethodTypeDesc.of(CD_void, CD_int),
+                    flags,
+                    method -> method.with(RuntimeVisibleAnnotationsAttribute.of(generator("Invoker"))));
+        });
+    }
+
+    /** An accessor mixin: {@code @Accessor List getBuilder()} and {@code @Accessor getServer()}. */
+    private static byte[] fieldAccessorInterface() {
+        return ClassFile.of().build(ClassDesc.of("m.MemberAccessor"), builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT);
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            int flags = ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT;
+            builder.withMethod(
+                    "getBuilder",
+                    MethodTypeDesc.of(CD_List),
+                    flags,
+                    method -> method.with(RuntimeVisibleAnnotationsAttribute.of(generator("Accessor"))));
+            builder.withMethod(
+                    "getServer",
+                    MethodTypeDesc.of(CD_int),
+                    flags,
+                    method -> method.with(RuntimeVisibleAnnotationsAttribute.of(generator("Accessor"))));
+        });
+    }
+
+    /** A class implementing {@code m.MemberAccessor} with {@code getServer} only, as the target is after Mixin. */
+    private static byte[] implementation() {
+        return ClassFile.of().build(ClassDesc.of("m.Implementation"), builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC);
+            builder.withInterfaceSymbols(ClassDesc.of("m.MemberAccessor"));
+            builder.withMethodBody(
+                    "<init>",
+                    MethodTypeDesc.of(CD_void),
+                    ClassFile.ACC_PUBLIC,
+                    code -> code.aload(0)
+                            .invokespecial(ClassDesc.of("java.lang.Object"), "<init>", MethodTypeDesc.of(CD_void))
+                            .return_());
+            builder.withMethodBody(
+                    "getServer",
+                    MethodTypeDesc.of(CD_int),
+                    ClassFile.ACC_PUBLIC,
+                    code -> code.iconst_0().ireturn());
+        });
+    }
+
+    /**
+     * A mixin that adds {@code describe(String)}: with {@code sameCode} the host's code (through the mixin's own class,
+     * as javac writes calls to shadowed methods), else returning the argument without the call; and {@code helper},
+     * which calls {@code describe}.
+     */
+    private static byte[] addingMixin(boolean sameCode) {
+        ClassDesc self = ClassDesc.of("m.MemberAccessor");
+        return ClassFile.of().build(self, builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod(
+                    "flush",
+                    MethodTypeDesc.of(CD_void, CD_int),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_ABSTRACT,
+                    method -> method.with(RuntimeVisibleAnnotationsAttribute.of(
+                            Annotation.of(ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/Shadow;")))));
+            builder.withMethodBody("describe", DESCRIBE, ClassFile.ACC_PUBLIC, code -> {
+                if (sameCode) {
+                    code.aload(0).iconst_1().invokevirtual(self, "flush", MethodTypeDesc.of(CD_void, CD_int));
+                }
+                code.aload(1).areturn();
+            });
+            builder.withMethodBody(
+                    "helper",
+                    MethodTypeDesc.of(CD_String),
+                    ClassFile.ACC_PUBLIC,
+                    code -> code.aload(0)
+                            .ldc("x")
+                            .invokevirtual(self, "describe", DESCRIBE)
+                            .areturn());
+        });
+    }
+
+    /** Another mixin of the mod: calls {@code t.Target.describe} directly and through a method reference. */
+    private static byte[] callerMixin() {
+        return ClassFile.of().build(ClassDesc.of("m.Caller"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                    ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/Mixin;"),
+                    AnnotationElement.of(
+                            "value", AnnotationValue.ofArray(AnnotationValue.ofClass(ClassDesc.of("t.Other")))))));
+            builder.withMethodBody(
+                    "call",
+                    MethodTypeDesc.of(CD_String, TARGET),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                    code -> code.aload(0)
+                            .ldc("x")
+                            .invokevirtual(TARGET, "describe", DESCRIBE)
+                            .pop()
+                            .ldc(java.lang.constant.MethodHandleDesc.ofMethod(
+                                    java.lang.constant.DirectMethodHandleDesc.Kind.VIRTUAL,
+                                    TARGET,
+                                    "describe",
+                                    DESCRIBE))
+                            .pop()
+                            .ldc("done")
+                            .areturn());
+        });
+    }
+
+    /**
+     * The names of the target's or mixin's methods {@code method} calls, or refers to through a method handle
+     * constant.
+     */
+    private static List<String> calls(ClassModel model, String method) {
+        return model.methods().stream()
+                .filter(candidate -> candidate.methodName().equalsString(method))
+                .flatMap(candidate -> candidate.code().orElseThrow().elementList().stream())
+                .flatMap(element -> {
+                    if (element instanceof InvokeInstruction call
+                            && List.of("t/Target", "m/MemberAccessor")
+                                    .contains(call.owner().asInternalName())) {
+                        return java.util.stream.Stream.of(call.name().stringValue());
+                    }
+                    if (element instanceof java.lang.classfile.instruction.ConstantInstruction constant
+                            && constant.constantValue() instanceof java.lang.constant.DirectMethodHandleDesc handle) {
+                        return java.util.stream.Stream.of(handle.methodName());
+                    }
+                    return java.util.stream.Stream.empty();
+                })
+                .toList();
+    }
+
+    /** Defines the given classes from bytes, everything else from the test's own loader. */
+    private static final class ByteClassLoader extends ClassLoader {
+
+        private final Map<String, byte[]> classes;
+
+        ByteClassLoader(Map<String, byte[]> classes) {
+            super(HostPatchAdjustmentsTest.class.getClassLoader());
+            this.classes = classes;
+        }
+
+        @Override
+        protected Class<?> findClass(String name) throws ClassNotFoundException {
+            byte[] bytes = classes.get(name);
+            if (bytes == null) {
+                throw new ClassNotFoundException(name);
+            }
+            return defineClass(name, bytes, 0, bytes.length);
+        }
+    }
+
     @Test
     void withoutAHostNothingChanges() {
         HostPatchAdjustments adjustments = HostPatchAdjustments.plan(

@@ -65,6 +65,11 @@ import java.util.zip.ZipEntry;
  *       added parameters, the handler stays as a plain method and a bridge with the patched parameters carries the
  *       injection and passes the original ones on ({@link Bridge}); otherwise that injection is taken out. Both are
  *       reported.
+ *   <li>A member a mixin adds or accesses that the patch added or changed too (an accessor Forge's own method
+ *       implements, a method both add, an accessor of a field whose type changed) is handled member by member, so the
+ *       rest of the mixin applies ({@link HostAddedMembers}).
+ *   <li>A local an injection captures by name ({@code @Local}) that the patch renamed is captured under its patched
+ *       name and type ({@link HostRenamedLocals}).
  * </ul>
  *
  * <p>Every injector of those mixins becomes optional ({@code require = 0}) and local variable capture becomes soft
@@ -76,14 +81,14 @@ import java.util.zip.ZipEntry;
 final class HostPatchAdjustments {
 
     private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
-    private static final String SHADOW = "Lorg/spongepowered/asm/mixin/Shadow;";
-    private static final String OVERWRITE = "Lorg/spongepowered/asm/mixin/Overwrite;";
-    private static final String ACCESSOR = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
-    private static final String INVOKER = "Lorg/spongepowered/asm/mixin/gen/Invoker;";
+    static final String SHADOW = "Lorg/spongepowered/asm/mixin/Shadow;";
+    static final String OVERWRITE = "Lorg/spongepowered/asm/mixin/Overwrite;";
+    static final String ACCESSOR = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
+    static final String INVOKER = "Lorg/spongepowered/asm/mixin/gen/Invoker;";
     private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
     private static final String AT = "Lorg/spongepowered/asm/mixin/injection/At;";
     private static final String LOCAL_CAPTURE = "Lorg/spongepowered/asm/mixin/injection/callback/LocalCapture;";
-    private static final Set<String> INJECTORS = Set.of(
+    static final Set<String> INJECTORS = Set.of(
             INJECT,
             "Lorg/spongepowered/asm/mixin/injection/Redirect;",
             "Lorg/spongepowered/asm/mixin/injection/ModifyArg;",
@@ -99,8 +104,18 @@ final class HostPatchAdjustments {
             "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;");
     private static final Set<String> CHECKED_POINTS = Set.of("INVOKE", "INVOKE_ASSIGN", "FIELD", "NEW");
 
-    /** A reported change, for the log. */
-    record Finding(String modId, String config, String mixin, String reason, boolean leftOut) {}
+    /**
+     * A reported change, for the log: {@code code} is its error code, {@code limited} whether part of the mod does not
+     * work as under Fabric Loader.
+     */
+    record Finding(
+            String modId, String config, String mixin, String reason, boolean leftOut, String code, boolean limited) {
+
+        /** A {@code POLY-COMPAT-138} finding: part of the mod does not run. */
+        Finding(String modId, String config, String mixin, String reason, boolean leftOut) {
+            this(modId, config, mixin, reason, leftOut, "POLY-COMPAT-138", true);
+        }
+    }
 
     /** An {@code @At} target in one handler's injector that moves to the host's replacement. */
     private record Retarget(String handler, String descriptor, String replaced, String replacement) {}
@@ -121,8 +136,8 @@ final class HostPatchAdjustments {
             "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;",
             "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;");
 
-    static final HostPatchAdjustments NONE =
-            new HostPatchAdjustments(Set.of(), Map.of(), Map.of(), Map.of(), Map.of(), List.of());
+    static final HostPatchAdjustments NONE = new HostPatchAdjustments(
+            Set.of(), Map.of(), Map.of(), Map.of(), Map.of(), List.of(), HostAddedMembers.NONE, HostRenamedLocals.NONE);
 
     /** Every mixin class of the checked configurations (internal names). */
     private final Set<String> mixins;
@@ -135,19 +150,29 @@ final class HostPatchAdjustments {
 
     private final List<Finding> findings;
 
+    /** Mixin members that meet a member the patch added or changed ({@link HostAddedMembers}). */
+    private final HostAddedMembers members;
+
+    /** {@code @Local} captures of locals the patch renamed ({@link HostRenamedLocals}). */
+    private final HostRenamedLocals locals;
+
     private HostPatchAdjustments(
             Set<String> mixins,
             Map<String, List<Retarget>> retargets,
             Map<String, List<Bridge>> bridges,
             Map<String, List<TakenOut>> takenOut,
             Map<String, Set<String>> leftOut,
-            List<Finding> findings) {
+            List<Finding> findings,
+            HostAddedMembers members,
+            HostRenamedLocals locals) {
         this.mixins = mixins;
         this.retargets = retargets;
         this.bridges = bridges;
         this.takenOut = takenOut;
         this.leftOut = leftOut;
         this.findings = findings;
+        this.members = members;
+        this.locals = locals;
     }
 
     List<Finding> findings() {
@@ -175,6 +200,8 @@ final class HostPatchAdjustments {
         Map<String, List<TakenOut>> takenOut = new HashMap<>();
         Map<String, Set<String>> leftOut = new HashMap<>();
         List<Finding> findings = new ArrayList<>();
+        HostAddedMembers.Planner members = new HostAddedMembers.Planner(host, classes);
+        HostRenamedLocals.Planner locals = new HostRenamedLocals.Planner(host, classes);
         for (Map.Entry<String, String> entry : configToMod.entrySet()) {
             String config = entry.getKey();
             String modId = entry.getValue();
@@ -197,7 +224,29 @@ final class HostPatchAdjustments {
                         findings.add(new Finding(modId, config, mixin.getValue(), missing.get(), true));
                         continue;
                     }
-                    for (Injection injection : injections(model, host, classes)) {
+                    List<Finding> memberFindings =
+                            members.check(modId, config, model, overwriteNeedsAnnotation(file, config));
+                    if (memberFindings.stream().anyMatch(Finding::leftOut)) {
+                        leftOut.computeIfAbsent(config, name -> new HashSet<>()).add(mixin.getKey());
+                        findings.addAll(memberFindings);
+                        continue;
+                    }
+                    findings.addAll(memberFindings);
+                    List<Finding> localFindings = locals.check(modId, config, model);
+                    List<Injection> injections = injections(model, host, classes);
+                    // An injection already reported as not running is not reported again for its @Local.
+                    for (Finding local : localFindings) {
+                        String where =
+                                local.reason().substring(0, local.reason().indexOf(": "));
+                        if (!local.limited()
+                                || injections.stream()
+                                        .noneMatch(
+                                                injection -> injection.reason().startsWith(where + " ")
+                                                        || injection.reason().startsWith(where + ":"))) {
+                            findings.add(local);
+                        }
+                    }
+                    for (Injection injection : injections) {
                         if (injection.retarget() != null) {
                             retargets
                                     .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
@@ -224,7 +273,9 @@ final class HostPatchAdjustments {
                 Map.copyOf(bridges),
                 Map.copyOf(takenOut),
                 Map.copyOf(leftOut),
-                List.copyOf(findings));
+                List.copyOf(findings),
+                members.build(),
+                locals.build());
     }
 
     /** {@code bytes} of class {@code className} as Mixin reads it: a checked mixin with its changes, others as they are. */
@@ -233,6 +284,7 @@ final class HostPatchAdjustments {
         if (!mixins.contains(internalName)) {
             return bytes;
         }
+        bytes = members.apply(internalName, bytes);
         List<Retarget> own = retargets.getOrDefault(internalName, List.of());
         List<Bridge> ownBridges = bridges.getOrDefault(internalName, List.of());
         List<TakenOut> ownTakenOut = takenOut.getOrDefault(internalName, List.of());
@@ -271,7 +323,7 @@ final class HostPatchAdjustments {
                 builder.with(element);
             }
         };
-        return classFile.transformClass(model, transform);
+        return locals.apply(internalName, classFile.transformClass(model, transform));
     }
 
     /**
@@ -318,6 +370,14 @@ final class HostPatchAdjustments {
                 code.return_();
             });
         });
+    }
+
+    /**
+     * {@code bytes} of class {@code className} as the game loads it, after Mixin: a mixin interface whose accessor
+     * cannot work on the patched game answers it with a diagnostic ({@link HostAddedMembers#runtime}).
+     */
+    byte[] runtime(String className, byte[] bytes) {
+        return members.runtime(className, bytes);
     }
 
     /** The configuration resource {@code name} without the mixins left out, or empty when it is unchanged. */
@@ -423,6 +483,23 @@ final class HostPatchAdjustments {
             }
         }
         return classes;
+    }
+
+    /** Whether configuration {@code config} sets {@code overwrites.requireAnnotations} (Mixin's default is false). */
+    private static boolean overwriteNeedsAnnotation(JarFile file, String config) throws IOException {
+        byte[] bytes = read(file, config);
+        if (bytes == null) {
+            return false;
+        }
+        try {
+            return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)) instanceof JsonObject root
+                    && root.get("overwrites") instanceof JsonObject overwrites
+                    && overwrites.get("requireAnnotations") instanceof JsonElement value
+                    && value.isJsonPrimitive()
+                    && value.getAsBoolean();
+        } catch (JsonParseException e) {
+            return false;
+        }
     }
 
     private static byte[] read(JarFile file, String path) throws IOException {
@@ -656,7 +733,7 @@ final class HostPatchAdjustments {
                 null));
     }
 
-    private static List<MethodModel> methods(ClassModel target, String name, String descriptor) {
+    static List<MethodModel> methods(ClassModel target, String name, String descriptor) {
         return target.methods().stream()
                 .filter(method -> method.methodName().equalsString(name)
                         && (descriptor == null || method.methodType().equalsString(descriptor)))
@@ -672,7 +749,7 @@ final class HostPatchAdjustments {
     }
 
     /** The field an {@code @Accessor} without a value names: {@code getFoo}, {@code isFoo}, {@code setFoo} give {@code foo}. */
-    private static String accessorName(String method) {
+    static String accessorName(String method) {
         for (String prefix : List.of("get", "is", "set")) {
             if (method.startsWith(prefix) && method.length() > prefix.length()) {
                 return decapitalize(method.substring(prefix.length()));
@@ -682,7 +759,7 @@ final class HostPatchAdjustments {
     }
 
     /** The method an {@code @Invoker} without a value names: {@code callFoo}, {@code invokeFoo} give {@code foo}. */
-    private static String invokerName(String method) {
+    static String invokerName(String method) {
         for (String prefix : List.of("call", "invoke")) {
             if (method.startsWith(prefix) && method.length() > prefix.length()) {
                 return decapitalize(method.substring(prefix.length()));
@@ -695,7 +772,7 @@ final class HostPatchAdjustments {
         return Character.toLowerCase(name.charAt(0)) + name.substring(1);
     }
 
-    private static List<String> mixinTargets(ClassModel mixin) {
+    static List<String> mixinTargets(ClassModel mixin) {
         List<String> targets = new ArrayList<>();
         annotation(mixin.attributes(), MIXIN).ifPresent(annotation -> {
             for (AnnotationElement element : annotation.elements()) {
@@ -726,18 +803,18 @@ final class HostPatchAdjustments {
         return result;
     }
 
-    private static Optional<Annotation> annotation(List<? extends Attribute<?>> attributes, String type) {
+    static Optional<Annotation> annotation(List<? extends Attribute<?>> attributes, String type) {
         return annotations(attributes).stream()
                 .filter(annotation -> annotation.className().equalsString(type))
                 .findFirst();
     }
 
-    private static boolean has(List<? extends Attribute<?>> attributes, String type) {
+    static boolean has(List<? extends Attribute<?>> attributes, String type) {
         return annotation(attributes, type).isPresent();
     }
 
     /** The annotation's {@code value} text, when it has a non-empty one. */
-    private static Optional<String> value(Annotation annotation) {
+    static Optional<String> value(Annotation annotation) {
         for (AnnotationElement element : annotation.elements()) {
             if (element.name().equalsString("value")
                     && element.value() instanceof AnnotationValue.OfString text
@@ -824,7 +901,7 @@ final class HostPatchAdjustments {
     }
 
     /** The vanilla and the patched game's classes, parsed once each. */
-    private static final class Classes {
+    static final class Classes {
 
         private final Function<String, Optional<byte[]>> vanillaBytes;
         private final GameClassBytes patchedBytes;
