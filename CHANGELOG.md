@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fabric mods whose injections Forge's patches changed (2026-10-23, ADR-0021 G8)
+
+- Sodium with a Forge mod (Physics Mod) crashed on the first frame with a `ClassCastException` (`LevelExtractor` cannot be cast to Fabric API's `LevelRendererExtensions`). Forge patches `LevelExtractor.extractVisibleBlockEntities` to take one more parameter (`Frustum`); Sodium injects there with the vanilla parameters, Mixin rejected that handler ("Invalid descriptor"), and the failure took the other mods' mixins on the same class, Fabric API's among them, with it
+- Before Mixin starts, an `@Inject` whose target method Forge's patch gave more parameters now runs through a bridge with the patched parameters that passes the handler the ones it was written for (`POLY-COMPAT-138` says so). When the patch changed parameters instead, only that injection is taken out and reported; the other mixins of the class still apply
+- `forgeSodiumClient` (opens a window): Sodium and Physics Mod from the corpus enter a saved world on the client, play 200 ticks, save and quit
+
 ## 0.1.0-alpha.16 — 2026-10-23
 
 ### Highlights

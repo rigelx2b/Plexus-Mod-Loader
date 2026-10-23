@@ -22,11 +22,16 @@ import java.lang.classfile.ClassModel;
 import java.lang.classfile.ClassTransform;
 import java.lang.classfile.FieldModel;
 import java.lang.classfile.MethodModel;
+import java.lang.classfile.TypeKind;
 import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
 import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.NewObjectInstruction;
+import java.lang.constant.ClassDesc;
+import java.lang.constant.ConstantDescs;
+import java.lang.constant.MethodTypeDesc;
+import java.lang.reflect.AccessFlag;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -55,6 +60,11 @@ import java.util.zip.ZipEntry;
  *       POLY-COMPAT-138}); Mixin would fail on it.
  *   <li>An injection at a call, field access or object creation that the patch removed moves to where the host says
  *       its patch put the same point ({@link InjectionPointReplacement}), or is reported as not running.
+ *   <li>An {@code @Inject} handler written for a method whose parameters the patch changed would fail Mixin's
+ *       descriptor check ("Invalid descriptor"), and with it every other mod's mixin on that class. When the patch only
+ *       added parameters, the handler stays as a plain method and a bridge with the patched parameters carries the
+ *       injection and passes the original ones on ({@link Bridge}); otherwise that injection is taken out. Both are
+ *       reported.
  * </ul>
  *
  * <p>Every injector of those mixins becomes optional ({@code require = 0}) and local variable capture becomes soft
@@ -95,12 +105,31 @@ final class HostPatchAdjustments {
     /** An {@code @At} target in one handler's injector that moves to the host's replacement. */
     private record Retarget(String handler, String descriptor, String replaced, String replacement) {}
 
-    static final HostPatchAdjustments NONE = new HostPatchAdjustments(Set.of(), Map.of(), Map.of(), List.of());
+    /**
+     * An {@code @Inject} handler ({@code handler} {@code descriptor}) whose target method the patch gave more
+     * parameters: the bridge {@code bridgeDescriptor} takes the patched method's parameters followed by the handler's
+     * own {@code CallbackInfo} and captured locals, and passes on the ones the handler was written for. {@code
+     * positions} holds, for each target parameter of the handler, its index among the patched method's parameters.
+     */
+    private record Bridge(String handler, String descriptor, String bridgeDescriptor, List<Integer> positions) {}
+
+    /** An injection whose handler cannot match the patched method; its injector annotation is removed. */
+    private record TakenOut(String handler, String descriptor) {}
+
+    private static final String BRIDGE_PREFIX = "poly$hostParameters$";
+    private static final Set<String> CALLBACK_INFOS = Set.of(
+            "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;",
+            "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;");
+
+    static final HostPatchAdjustments NONE =
+            new HostPatchAdjustments(Set.of(), Map.of(), Map.of(), Map.of(), Map.of(), List.of());
 
     /** Every mixin class of the checked configurations (internal names). */
     private final Set<String> mixins;
 
     private final Map<String, List<Retarget>> retargets;
+    private final Map<String, List<Bridge>> bridges;
+    private final Map<String, List<TakenOut>> takenOut;
     /** Per configuration, the entries ({@code mixins}, {@code server}, {@code client} values) left out. */
     private final Map<String, Set<String>> leftOut;
 
@@ -109,10 +138,14 @@ final class HostPatchAdjustments {
     private HostPatchAdjustments(
             Set<String> mixins,
             Map<String, List<Retarget>> retargets,
+            Map<String, List<Bridge>> bridges,
+            Map<String, List<TakenOut>> takenOut,
             Map<String, Set<String>> leftOut,
             List<Finding> findings) {
         this.mixins = mixins;
         this.retargets = retargets;
+        this.bridges = bridges;
+        this.takenOut = takenOut;
         this.leftOut = leftOut;
         this.findings = findings;
     }
@@ -138,6 +171,8 @@ final class HostPatchAdjustments {
         Classes classes = new Classes(vanilla, patched);
         Set<String> mixins = new HashSet<>();
         Map<String, List<Retarget>> retargets = new HashMap<>();
+        Map<String, List<Bridge>> bridges = new HashMap<>();
+        Map<String, List<TakenOut>> takenOut = new HashMap<>();
         Map<String, Set<String>> leftOut = new HashMap<>();
         List<Finding> findings = new ArrayList<>();
         for (Map.Entry<String, String> entry : configToMod.entrySet()) {
@@ -168,6 +203,14 @@ final class HostPatchAdjustments {
                                     .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.retarget());
                         }
+                        if (injection.bridge() != null) {
+                            bridges.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.bridge());
+                        }
+                        if (injection.takenOut() != null) {
+                            takenOut.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.takenOut());
+                        }
                         findings.add(new Finding(modId, config, mixin.getValue(), injection.reason(), false));
                     }
                 }
@@ -176,7 +219,12 @@ final class HostPatchAdjustments {
             }
         }
         return new HostPatchAdjustments(
-                Set.copyOf(mixins), Map.copyOf(retargets), Map.copyOf(leftOut), List.copyOf(findings));
+                Set.copyOf(mixins),
+                Map.copyOf(retargets),
+                Map.copyOf(bridges),
+                Map.copyOf(takenOut),
+                Map.copyOf(leftOut),
+                List.copyOf(findings));
     }
 
     /** {@code bytes} of class {@code className} as Mixin reads it: a checked mixin with its changes, others as they are. */
@@ -186,27 +234,90 @@ final class HostPatchAdjustments {
             return bytes;
         }
         List<Retarget> own = retargets.getOrDefault(internalName, List.of());
+        List<Bridge> ownBridges = bridges.getOrDefault(internalName, List.of());
+        List<TakenOut> ownTakenOut = takenOut.getOrDefault(internalName, List.of());
         ClassFile classFile = ClassFile.of();
+        ClassModel model = classFile.parse(bytes);
         ClassTransform transform = (builder, element) -> {
             if (element instanceof MethodModel method) {
                 List<Retarget> handlers = own.stream()
                         .filter(retarget -> method.methodName().equalsString(retarget.handler())
                                 && method.methodType().equalsString(retarget.descriptor()))
                         .toList();
+                Optional<Bridge> bridge = ownBridges.stream()
+                        .filter(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()))
+                        .findFirst();
+                boolean withoutInject = bridge.isPresent()
+                        || ownTakenOut.stream()
+                                .anyMatch(candidate -> method.methodName().equalsString(candidate.handler())
+                                        && method.methodType().equalsString(candidate.descriptor()));
                 builder.transformMethod(method, (methodBuilder, methodElement) -> {
                     if (methodElement instanceof RuntimeVisibleAnnotationsAttribute attribute) {
                         methodBuilder.with(RuntimeVisibleAnnotationsAttribute.of(attribute.annotations().stream()
+                                .filter(annotation -> !withoutInject
+                                        || !annotation.className().equalsString(INJECT))
                                 .map(annotation -> adjust(annotation, handlers))
                                 .toList()));
                     } else {
                         methodBuilder.with(methodElement);
                     }
                 });
+                bridge.ifPresent(present -> {
+                    Annotation inject = annotation(method.attributes(), INJECT).orElseThrow();
+                    bridgeMethod(builder, model, method, present, adjust(inject, handlers));
+                });
             } else {
                 builder.with(element);
             }
         };
-        return classFile.transformClass(classFile.parse(bytes), transform);
+        return classFile.transformClass(model, transform);
+    }
+
+    /**
+     * Adds {@code bridge}'s method: the patched method's parameters, then the handler's {@code CallbackInfo} and
+     * captured locals; it calls {@code handler} with the parameters it was written for, and carries {@code inject}.
+     */
+    private static void bridgeMethod(
+            java.lang.classfile.ClassBuilder builder,
+            ClassModel mixin,
+            MethodModel handler,
+            Bridge bridge,
+            Annotation inject) {
+        MethodTypeDesc handlerType = MethodTypeDesc.ofDescriptor(bridge.descriptor());
+        MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(bridge.bridgeDescriptor());
+        int flags = handler.flags().flagsMask();
+        boolean isStatic = (flags & ClassFile.ACC_STATIC) != 0;
+        boolean isInterface = mixin.flags().has(AccessFlag.INTERFACE);
+        ClassDesc owner = mixin.thisClass().asSymbol();
+        int patchedCount = bridgeType.parameterCount()
+                - (handlerType.parameterCount() - bridge.positions().size());
+        builder.withMethod(BRIDGE_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+            method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+            method.withCode(code -> {
+                int[] slots = new int[bridgeType.parameterCount()];
+                int slot = isStatic ? 0 : 1;
+                for (int index = 0; index < slots.length; index++) {
+                    slots[index] = slot;
+                    slot += TypeKind.from(bridgeType.parameterType(index)).slotSize();
+                }
+                if (!isStatic) {
+                    code.aload(0);
+                }
+                for (int index = 0; index < handlerType.parameterCount(); index++) {
+                    int from = index < bridge.positions().size()
+                            ? bridge.positions().get(index)
+                            : patchedCount + index - bridge.positions().size();
+                    code.loadLocal(TypeKind.from(bridgeType.parameterType(from)), slots[from]);
+                }
+                if (isStatic) {
+                    code.invokestatic(owner, handler.methodName().stringValue(), handlerType, isInterface);
+                } else {
+                    code.invokespecial(owner, handler.methodName().stringValue(), handlerType, isInterface);
+                }
+                code.return_();
+            });
+        });
     }
 
     /** The configuration resource {@code name} without the mixins left out, or empty when it is unchanged. */
@@ -377,8 +488,13 @@ final class HostPatchAdjustments {
                 + " patches it, so this mixin is left out";
     }
 
-    /** An injection the patch changed: the reason, and where it moves, if anywhere. */
-    private record Injection(String reason, Retarget retarget) {}
+    /** An injection the patch changed: the reason, and where it moves or how it is changed, if at all. */
+    private record Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut) {
+
+        Injection(String reason, Retarget retarget) {
+            this(reason, retarget, null, null);
+        }
+    }
 
     private static List<Injection> injections(ClassModel mixin, HostedLaunch host, Classes classes) {
         List<Injection> found = new ArrayList<>();
@@ -438,6 +554,13 @@ final class HostPatchAdjustments {
                                 + " patches it; this injection does not run",
                         null));
             }
+            if (type.equals(INJECT) && descriptor == null && before.size() == 1 && after.size() == 1) {
+                Optional<Injection> changed =
+                        changedParameters(handler, where, before.getFirst(), after.getFirst(), host);
+                if (changed.isPresent()) {
+                    return changed;
+                }
+            }
             for (String[] point : points) {
                 if (point[1] == null || !CHECKED_POINTS.contains(point[0])) {
                     continue;
@@ -472,6 +595,65 @@ final class HostPatchAdjustments {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * An {@code @Inject} handler written for {@code vanilla}'s parameters, on a target the patch gave other parameters
+     * ({@code patched}): a bridge when the patch only added parameters, else the injection is taken out. Empty when the
+     * handler takes no target parameters (Mixin accepts it as it is) or was not written for the vanilla ones.
+     */
+    private static Optional<Injection> changedParameters(
+            MethodModel handler, String where, MethodModel vanilla, MethodModel patched, HostedLaunch host) {
+        MethodTypeDesc vanillaType = vanilla.methodTypeSymbol();
+        MethodTypeDesc patchedType = patched.methodTypeSymbol();
+        MethodTypeDesc handlerType = handler.methodTypeSymbol();
+        int count = vanillaType.parameterCount();
+        if (vanillaType.equals(patchedType)
+                || !handlerType.returnType().equals(ConstantDescs.CD_void)
+                || handlerType.parameterCount() <= count
+                || !CALLBACK_INFOS.contains(handlerType.parameterType(count).descriptorString())
+                || count == 0) {
+            return Optional.empty();
+        }
+        for (int index = 0; index < count; index++) {
+            if (!handlerType.parameterType(index).equals(vanillaType.parameterType(index))) {
+                return Optional.empty();
+            }
+        }
+        String handlerName = handler.methodName().stringValue();
+        String handlerDescriptor = handlerType.descriptorString();
+        String change = host.hostName() + " patches that method from " + vanillaType.descriptorString() + " to "
+                + patchedType.descriptorString();
+        List<Integer> positions = new ArrayList<>();
+        int next = 0;
+        for (int index = 0; index < count && next <= patchedType.parameterCount(); index++) {
+            while (next < patchedType.parameterCount()
+                    && !patchedType.parameterType(next).equals(vanillaType.parameterType(index))) {
+                next++;
+            }
+            if (next < patchedType.parameterCount()) {
+                positions.add(next++);
+            } else {
+                next++;
+            }
+        }
+        if (positions.size() < count || !vanillaType.returnType().equals(patchedType.returnType())) {
+            return Optional.of(new Injection(
+                    where + ": " + change
+                            + ", which the handler's parameters do not match; this injection does not run",
+                    null,
+                    null,
+                    new TakenOut(handlerName, handlerDescriptor)));
+        }
+        List<ClassDesc> bridgeParameters = new ArrayList<>(patchedType.parameterList());
+        bridgeParameters.addAll(handlerType.parameterList().subList(count, handlerType.parameterCount()));
+        MethodTypeDesc bridgeType = MethodTypeDesc.of(ConstantDescs.CD_void, bridgeParameters);
+        return Optional.of(new Injection(
+                where + ": " + change + "; the injection runs with the patched parameters and passes the handler the"
+                        + " ones it was written for",
+                null,
+                new Bridge(handlerName, handlerDescriptor, bridgeType.descriptorString(), List.copyOf(positions)),
+                null));
     }
 
     private static List<MethodModel> methods(ClassModel target, String name, String descriptor) {

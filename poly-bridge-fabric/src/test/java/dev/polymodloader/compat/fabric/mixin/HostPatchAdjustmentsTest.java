@@ -1,5 +1,7 @@
 package dev.polymodloader.compat.fabric.mixin;
 
+import static java.lang.constant.ConstantDescs.CD_String;
+import static java.lang.constant.ConstantDescs.CD_float;
 import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_void;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,8 +19,10 @@ import java.lang.classfile.AnnotationElement;
 import java.lang.classfile.AnnotationValue;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
+import java.lang.classfile.MethodModel;
 import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
 import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
+import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
 import java.nio.charset.StandardCharsets;
@@ -88,6 +92,77 @@ class HostPatchAdjustmentsTest {
         assertFalse(annotations.contains("Lt/Target;moved()V"), annotations);
     }
 
+    /**
+     * The host's patch adds a parameter to the method an {@code @Inject} handler was written for (Forge adds a {@code
+     * Frustum} to {@code LevelExtractor.extractVisibleBlockEntities}; Sodium injects there). Mixin would reject the
+     * handler's descriptor and, with it, every other mixin on that class. The handler stays as a plain method and a
+     * bridge with the patched parameters carries the injection, so it still runs.
+     */
+    @Test
+    void anInjectionIntoAMethodThePatchGaveMoreParametersGetsABridge() throws Exception {
+        byte[] vanilla = extractTarget(MethodTypeDesc.of(CD_void, CD_String, CD_float));
+        byte[] patched = extractTarget(MethodTypeDesc.of(CD_void, CD_String, CD_float, CD_int));
+        MethodTypeDesc handlerType = MethodTypeDesc.of(CD_void, CD_String, CD_float, CALLBACK_INFO);
+        Path jar = jar(Map.of(EXTRACT_CONFIG, EXTRACT_CONFIG_TEXT, "m/ExtractMixin.class", extractMixin(handlerType)));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.CLIENT,
+                Map.of(EXTRACT_CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertFalse(adjustments.findings().getFirst().leftOut());
+        assertTrue(
+                adjustments.findings().getFirst().reason().contains("runs with the patched parameters"),
+                adjustments.findings().toString());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.ExtractMixin", extractMixin(handlerType)));
+        MethodTypeDesc bridgeType = MethodTypeDesc.of(CD_void, CD_String, CD_float, CD_int, CALLBACK_INFO);
+        MethodModel original = method(applied, "onExtract", handlerType);
+        MethodModel bridge = applied.methods().stream()
+                .filter(method -> method.methodType().equalsString(bridgeType.descriptorString()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no bridge with " + bridgeType.descriptorString()));
+        assertFalse(annotationsOf(original).contains("Inject"), annotationsOf(original));
+        assertTrue(
+                annotationsOf(bridge).contains("Inject")
+                        && annotationsOf(bridge).contains("require"),
+                annotationsOf(bridge));
+        String calls = bridge.code().orElseThrow().elementList().stream()
+                .filter(element -> element instanceof InvokeInstruction)
+                .map(Object::toString)
+                .toList()
+                .toString();
+        assertTrue(calls.contains("onExtract") && calls.contains(handlerType.descriptorString()), calls);
+    }
+
+    /** A parameter the patch changed rather than added: the injection cannot run, so only it is taken out. */
+    @Test
+    void anInjectionWhoseParametersThePatchChangedIsTakenOut() throws Exception {
+        byte[] vanilla = extractTarget(MethodTypeDesc.of(CD_void, CD_String, CD_float));
+        byte[] patched = extractTarget(MethodTypeDesc.of(CD_void, CD_String, CD_int));
+        MethodTypeDesc handlerType = MethodTypeDesc.of(CD_void, CD_String, CD_float, CALLBACK_INFO);
+        Path jar = jar(Map.of(EXTRACT_CONFIG, EXTRACT_CONFIG_TEXT, "m/ExtractMixin.class", extractMixin(handlerType)));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.CLIENT,
+                Map.of(EXTRACT_CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertTrue(
+                adjustments.findings().getFirst().reason().contains("does not run"),
+                adjustments.findings().toString());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.ExtractMixin", extractMixin(handlerType)));
+        assertEquals(1, applied.methods().size());
+        assertFalse(annotationsOf(method(applied, "onExtract", handlerType)).contains("Inject"));
+    }
+
     @Test
     void withoutAHostNothingChanges() {
         HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
@@ -101,6 +176,58 @@ class HostPatchAdjustmentsTest {
         byte[] mixin = injectMixin();
         assertEquals(HostPatchAdjustments.NONE, adjustments);
         assertEquals(mixin, adjustments.apply("m.InjectMixin", mixin));
+    }
+
+    private static final String EXTRACT_CONFIG = "extract.mixins.json";
+    private static final String EXTRACT_CONFIG_TEXT = "{\"package\":\"m\",\"client\":[\"ExtractMixin\"]}";
+    private static final ClassDesc CALLBACK_INFO =
+            ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;");
+
+    private static byte[] extractTarget(MethodTypeDesc type) {
+        return ClassFile.of()
+                .build(
+                        TARGET,
+                        builder ->
+                                builder.withMethodBody("extract", type, ClassFile.ACC_PUBLIC, code -> code.return_()));
+    }
+
+    /** {@code @Inject(method = "extract", at = @At("HEAD"))} on an instance handler that reads its parameters. */
+    private static byte[] extractMixin(MethodTypeDesc handlerType) {
+        Annotation inject = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("extract"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "HEAD"))))));
+        return ClassFile.of().build(ClassDesc.of("m.ExtractMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod("onExtract", handlerType, ClassFile.ACC_PRIVATE, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                method.withCode(code -> {
+                    code.aload(1);
+                    code.pop();
+                    code.fload(2);
+                    code.pop();
+                    code.return_();
+                });
+            });
+        });
+    }
+
+    private static MethodModel method(ClassModel model, String name, MethodTypeDesc type) {
+        return model.methods().stream()
+                .filter(method -> method.methodName().equalsString(name)
+                        && method.methodType().equalsString(type.descriptorString()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no method " + name + type.descriptorString()));
+    }
+
+    private static String annotationsOf(MethodModel method) {
+        return method.findAttribute(java.lang.classfile.Attributes.runtimeVisibleAnnotations())
+                .map(attribute -> attribute.annotations().toString())
+                .orElse("[]");
     }
 
     private static byte[] target(boolean vanilla) {
