@@ -13,9 +13,11 @@ import dev.polymodloader.compat.bridge.HostedLaunch;
 import dev.polymodloader.game.version.GameVersionAdapter;
 import dev.polymodloader.game.version.layer.GameLayer;
 import dev.polymodloader.game.version.layer.GameLayerContext;
+import dev.polymodloader.game.version.layer.LoadedModCounts;
 import dev.polymodloader.game.version.layer.ModResourcePack;
 import dev.polymodloader.internal.transform.AccessWidening;
 import dev.polymodloader.internal.transform.AccessWideningProblem;
+import dev.polymodloader.internal.transform.TransformFailurePolicy;
 import dev.polymodloader.internal.transform.TransformProblem;
 import dev.polymodloader.internal.transform.TransformRuleDefinition;
 import dev.polymodloader.internal.transform.engine.ClassTransformExecutor;
@@ -70,6 +72,7 @@ import java.util.Properties;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.jar.JarFile;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -301,6 +304,18 @@ public final class PolyRuntime {
                     mod.name(),
                     modJars.get(mod.id().value()).getFileName());
         }
+        LoadedModCounts modCounts = LoadedModCounter.count(
+                resolution.loadOrder().stream().map(mod -> mod.id().value()).toList(),
+                bridgedMods.stream()
+                        .collect(Collectors.groupingBy(
+                                mod -> mod.bridge().loaderName(),
+                                Collectors.mapping(mod -> mod.assessment().modId(), Collectors.toList()))),
+                host.map(GameHost::modIds).orElse(Set.of()));
+        LOGGER.info(
+                "[Poly Mod Loader] Loaded mods per loader: {} Poly, {} Fabric, {} Forge",
+                modCounts.polyMods(),
+                modCounts.fabricMods(),
+                modCounts.forgeMods());
 
         // CONFLICT_RESOLUTION (system replacements are decided from metadata, before mod code runs)
         List<SystemDefinition<?>> systemDefinitions = BuiltInSystems.definitions();
@@ -316,6 +331,8 @@ public final class PolyRuntime {
         // TRANSFORMATION_PLANNING
         List<TransformRuleDefinition> rules =
                 new ArrayList<>(AdapterTransformRules.forGameVersion(adapter, gameVersion));
+        // Poly Mod Loader's rules for a host's patched game, where the patch replaced what an adapter rule changes.
+        host.ifPresent(found -> rules.addAll(found.transformRules()));
         // Diagnosis only: -Dpoly.transform.disable=<rule IDs, comma-separated, or *> leaves built-in rules out, to find
         // one that conflicts with another loader's patches. Poly Mod features that rely on them stop working.
         String disabled = System.getProperty("poly.transform.disable", "").strip();
@@ -364,7 +381,20 @@ public final class PolyRuntime {
                     foreignWidenings);
         }
         for (TransformProblem problem : plan.rejected()) {
-            LOGGER.warn("[Poly Mod Loader] Rejected transformation: {}", problem);
+            if (host.isPresent()
+                    && problem.rule().ownerModId().equals("poly")
+                    && problem.rule().failurePolicy() == TransformFailurePolicy.DISABLE_RULE) {
+                // The host's patch replaced the code an optional rule of Poly Mod Loader changes (Forge sets the server
+                // brand and draws the title screen's branding itself); the host's own code runs there instead.
+                LOGGER.info(
+                        "[Poly Mod Loader] {} patched the target of Poly Mod Loader's optional rule {}; that rule is off"
+                                + " ({})",
+                        host.get().name(),
+                        problem.rule().ruleId(),
+                        problem);
+            } else {
+                LOGGER.warn("[Poly Mod Loader] Rejected transformation: {}", problem);
+            }
         }
         for (AccessWideningProblem problem : plan.rejectedWidenings()) {
             LOGGER.warn("[Poly Mod Loader] Rejected access widening: {}", problem);
@@ -564,10 +594,13 @@ public final class PolyRuntime {
                             mod.version().toString(),
                             modJars.get(mod.id().value())))
                     .toList();
-            startGameLayer(
+            GameLayer layer = startGameLayer(
                     adapter.gameLayerClass().get(),
                     gameClassLoader,
-                    new GameLayerContext(configuration.side(), configuration.target(), events, packs, registrations));
+                    new GameLayerContext(
+                            configuration.side(), configuration.target(), events, packs, registrations, modCounts));
+            // A host that draws the title screen's branding itself shows the game layer's lines there too.
+            host.ifPresent(found -> found.addBrandingLines(layer::brandingLines));
         } else {
             registrations.close();
         }
@@ -890,12 +923,13 @@ public final class PolyRuntime {
                 List.of("POLY-BOOTSTRAP-004 game layer " + className + " must be packaged in a jar, found " + url));
     }
 
-    private static void startGameLayer(String className, ClassLoader gameClassLoader, GameLayerContext context) {
+    private static GameLayer startGameLayer(String className, ClassLoader gameClassLoader, GameLayerContext context) {
         try {
             Class<?> type = Class.forName(className, true, gameClassLoader);
             GameLayer layer = (GameLayer) type.getConstructor().newInstance();
             layer.start(context);
             LOGGER.info("[Poly Mod Loader] Game layer {} started", className);
+            return layer;
         } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
             throw new PolyLaunchException(
                     RuntimePhase.LIFECYCLE_INITIALIZATION.name(),

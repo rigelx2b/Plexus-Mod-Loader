@@ -6,6 +6,7 @@ import dev.polymodloader.api.stability.StabilityLevel;
 import dev.polymodloader.game.version.EventPublisher;
 import dev.polymodloader.game.version.GameLaunchTarget;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * What the runtime hands to the {@link GameLayer}.
@@ -15,6 +16,7 @@ import java.util.List;
  * @param events fires events to mod listeners
  * @param resourcePacks loaded mods whose jars Poly Mod Loader exposes as resource and data packs, in load order
  * @param declarations everything mods declared through the Native API
+ * @param modCounts how many mods each loader loaded, for the title screen ({@link ModCountLines})
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public record GameLayerContext(
@@ -22,9 +24,11 @@ public record GameLayerContext(
         GameLaunchTarget target,
         EventPublisher events,
         List<ModResourcePack> resourcePacks,
-        NativeDeclarations declarations) {
+        NativeDeclarations declarations,
+        LoadedModCounts modCounts) {
 
     public GameLayerContext {
         resourcePacks = List.copyOf(resourcePacks);
+        Objects.requireNonNull(modCounts, "modCounts");
     }
 }
