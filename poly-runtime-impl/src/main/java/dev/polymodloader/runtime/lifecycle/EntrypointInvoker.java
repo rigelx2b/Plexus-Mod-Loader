@@ -8,6 +8,7 @@ import dev.polymodloader.api.event.EventRegistry;
 import dev.polymodloader.api.lifecycle.ClientModInitializer;
 import dev.polymodloader.api.lifecycle.CommonModInitializer;
 import dev.polymodloader.api.lifecycle.DedicatedServerModInitializer;
+import dev.polymodloader.api.lifecycle.LoadedMods;
 import dev.polymodloader.api.lifecycle.ModContext;
 import dev.polymodloader.api.network.NetworkRegistrar;
 import dev.polymodloader.api.runtime.GameSide;
@@ -34,6 +35,7 @@ public final class EntrypointInvoker {
     private final SystemLookup systems;
     private final EventBus events;
     private final NativeRegistrations registrations;
+    private final LoadedMods loadedMods;
 
     public EntrypointInvoker(
             ClassLoader gameClassLoader,
@@ -41,8 +43,10 @@ public final class EntrypointInvoker {
             ShutdownCoordinator shutdown,
             SystemLookup systems,
             EventBus events,
-            NativeRegistrations registrations) {
+            NativeRegistrations registrations,
+            LoadedMods loadedMods) {
         this.events = events;
+        this.loadedMods = loadedMods;
         this.registrations = registrations;
         this.gameClassLoader = gameClassLoader;
         this.side = side;
@@ -89,6 +93,7 @@ public final class EntrypointInvoker {
                 mod.id().value(),
                 mod.version().toString(),
                 side,
+                loadedMods,
                 shutdown,
                 systems,
                 events.registryFor(mod.id().value()),
@@ -146,6 +151,7 @@ public final class EntrypointInvoker {
             String modId,
             String modVersion,
             GameSide side,
+            LoadedMods mods,
             ShutdownCoordinator shutdown,
             SystemLookup systems,
             EventRegistry events,

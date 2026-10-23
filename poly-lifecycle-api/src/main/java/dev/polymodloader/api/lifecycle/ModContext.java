@@ -27,6 +27,9 @@ public interface ModContext {
     /** Whether this process is a client or a dedicated server. */
     GameSide side();
 
+    /** The mods loaded in this game, of every loader (Poly Mods, Fabric mods, Forge mods). */
+    LoadedMods mods();
+
     /** The active implementation of each Poly Mod Loader system, after replacements were applied. */
     SystemLookup systems();
 

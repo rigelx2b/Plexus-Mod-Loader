@@ -4,10 +4,12 @@
 
 ### Highlights
 
+- Forge, Fabric and Poly mods see each other: Forge mods find Fabric and Poly mods through FML's `ModList`, Fabric mods find Forge mods through `FabricLoader`, and Poly Mods find every loader's mods through the new `ModContext.mods()`. Physics Mod (Forge) with Sodium (Fabric) now draws block debris and ragdolls.
 - The title screen shows how many mods each loader loaded, in the bottom-left corner above the game version: "Poly mods: 2", "Fabric mods: 14", "Forge mods: 3", in the game's language (English and Korean so far). With Forge mods, the lines go above Forge's own branding lines.
 
 ### 주요 변경
 
+- Forge·Fabric·Poly 모드가 서로를 봅니다. Forge 모드는 FML `ModList`로 Fabric·Poly 모드를, Fabric 모드는 `FabricLoader`로 Forge 모드를, Poly 모드는 새 `ModContext.mods()`로 모든 로더의 모드를 확인합니다. 그래서 Physics Mod(Forge)와 Sodium(Fabric)을 함께 넣어도 블록 파편과 래그돌이 제대로 나옵니다.
 - 타이틀 화면 왼쪽 아래, 게임 버전 위에 로더별로 로드한 모드 수가 나옵니다("Poly 모드: 2개", "Fabric 모드: 14개", "Forge 모드: 3개"). 게임 언어를 따르며 지금은 영어와 한국어가 있습니다. Forge 모드가 있으면 Forge의 브랜딩 줄 위에 나옵니다.
 
 ### Mod counts per loader on the title screen (2026-10-23)
@@ -31,6 +33,8 @@
 - Player report: with Physics Mod (Forge) and Sodium (Fabric) installed together, block debris and ragdolls were drawn wrongly or not at all. Physics Mod asks Forge's mod list whether Sodium is installed (`ModList.getModFileById("sodium") != null`); Forge's list did not know Fabric mods, so Physics Mod took its vanilla render path while Sodium had replaced it. The other way round, Fabric mods' `FabricLoader.isModLoaded` did not see Forge mods either
 - Forge's `ModList.getModFileById` and `ModList.isLoaded` now also answer for the Fabric mods and Poly Mods in the same game (their own and `provides` IDs), with a mod file that has the mod's ID, name, version and jar. Forge's own answer comes first, so a Forge mod keeps its ID. `getModContainerById` stays empty for them: they are not in Forge's mod lifecycle
 - Fabric mods now see the Forge mods in the same game (`isModLoaded`, `getModContainer`, type `minecraftforge`), without resource roots, since Forge already loads their resources
+- Poly Mods can now see the mods of every loader too: the new `ModContext.mods()` (`LoadedMods`, PREVIEW) answers `isLoaded`, `find` (ID, version, name, loader `poly`/`fabric`/`minecraftforge`, provided IDs) and `all()`. Before, a Poly Mod could only declare dependencies on other loaders' mods, not ask whether an optional one is there. The site's Operations page shows how
+- Checked with screenshots (`physicsProbeSodiumClient`, 26.2): with Sodium, Physics Mod now breaks the block into debris and the killed zombie falls as a ragdoll, as with Physics Mod alone
 - The change to Forge's `ModList` is made only when its code is exactly what Poly Mod Loader checked (Forge 26.2-65.1.5 and 26.1-62.0.9); otherwise the launch goes on without it and says so (`POLY-COMPAT-211`)
 - A mod that switches on an optional integration because it now sees another loader's mod may meet new problems in that integration; report them with the log
 

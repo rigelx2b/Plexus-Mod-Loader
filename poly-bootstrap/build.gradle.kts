@@ -370,6 +370,9 @@ if (minecraft == "26.2") {
             "[forge_hello] ModList.getModFileById(\"fabric_lib_alias\") = mod fabric_lib",
             "[forge_hello] Poly mod minimal_native_mod: isLoaded = true; getModContainerById(\"fabric_lib\") present = false",
             "[fabric_api_user] Forge mod forge_hello is loaded: true (minecraftforge 1.0.0, 0 root path(s))",
+            // And a Poly Mod's ModContext.mods() for both.
+            "[native_lib] sees fabric_lib: fabric 1.2.0",
+            "[native_lib] sees forge_hello: minecraftforge 1.0.0",
             nativeHello,
             fabricHello,
             "All 1 required tests passed",
@@ -431,6 +434,9 @@ val matrix = listOf(
             // LifecycleEvents.MODS_INITIALIZED comes after the Fabric mods' initialisers (ADR-0022).
             "[native_addon] after every mod initialised, fabric_lib says hello-from-fabric-lib",
             "[Poly Mod Loader] Loaded mods per loader: 3 Poly, 2 Fabric, 0 Forge",
+            // A Poly Mod sees the Fabric mods in the same game (ModContext.mods()).
+            "[native_lib] sees fabric_lib: fabric 1.2.0",
+            "[native_lib] sees forge_hello: not loaded",
             nativeHello,
         )
     },

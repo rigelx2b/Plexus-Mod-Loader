@@ -42,6 +42,7 @@ import dev.polymodloader.runtime.discovery.ModFileScanner;
 import dev.polymodloader.runtime.discovery.NestedJarExtractor;
 import dev.polymodloader.runtime.event.EventBus;
 import dev.polymodloader.runtime.lifecycle.EntrypointInvoker;
+import dev.polymodloader.runtime.lifecycle.RuntimeLoadedMods;
 import dev.polymodloader.runtime.lifecycle.RuntimePhase;
 import dev.polymodloader.runtime.lifecycle.ShutdownCoordinator;
 import dev.polymodloader.runtime.metadata.MetadataProblem;
@@ -547,8 +548,14 @@ public final class PolyRuntime {
                 () -> new TransformationReport(gameVersion, executor.report())
                         .writeTo(configuration.reportDirectory()));
         NativeRegistrations registrations = new NativeRegistrations(configuration.side());
-        EntrypointInvoker invoker =
-                new EntrypointInvoker(gameClassLoader, configuration.side(), shutdown, systems, events, registrations);
+        EntrypointInvoker invoker = new EntrypointInvoker(
+                gameClassLoader,
+                configuration.side(),
+                shutdown,
+                systems,
+                events,
+                registrations,
+                RuntimeLoadedMods.of(bridgeContext.mods()));
         // Common entrypoints of every mod, then side-specific ones; within each, required mods first,
         // whatever their loader.
         // Poly Mods declare their content before the game starts; their entrypoints run now.
