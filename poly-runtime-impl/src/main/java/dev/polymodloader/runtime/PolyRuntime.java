@@ -807,7 +807,7 @@ public final class PolyRuntime {
                                 .anyMatch(file -> file.path().equals(jar) && file.kind() == ModFileKind.NEOFORGE))) {
             return Optional.empty();
         }
-        long fabricMods = files.stream().filter(PolyRuntime::onlyFabric).count();
+        long fabricMods = fabricModsBesides(files, neoForgeJars);
         GameHost.Request request = new GameHost.Request(
                 configuration.side(),
                 configuration.target().id(),
@@ -844,12 +844,27 @@ public final class PolyRuntime {
         return Optional.empty();
     }
 
-    /** The jars NeoForge's FML runs: those whose loader is NeoForge, and FML libraries ({@code FMLModType}). */
+    /**
+     * The jars NeoForge's FML runs: those whose loader is NeoForge, FML libraries ({@code FMLModType}), and, when there
+     * is a NeoForge mod, every jar built for several loaders that has NeoForge's metadata too (such as Collective, Iris
+     * and Zoomify with {@code fabric.mod.json} besides it): NeoForge reads only its own metadata, as it does without Poly
+     * Mod Loader. Without NeoForge running, Fabric runs such a jar.
+     */
     static List<Path> neoForgeJars(List<DiscoveredModFile> files) {
+        boolean neoForgeMods = files.stream().anyMatch(file -> file.kind() == ModFileKind.NEOFORGE);
         return files.stream()
-                .filter(file -> file.kind() == ModFileKind.NEOFORGE || file.kind() == ModFileKind.FML_LIBRARY)
+                .filter(file -> file.kind() == ModFileKind.NEOFORGE
+                        || file.kind() == ModFileKind.FML_LIBRARY
+                        || (neoForgeMods && file.isFor(ModFileKind.NEOFORGE) && file.kind() != ModFileKind.POLY_NATIVE))
                 .map(DiscoveredModFile::path)
                 .toList();
+    }
+
+    /** How many of {@code files} are Fabric mods no other loader could run instead, leaving out {@code hostJars}. */
+    static long fabricModsBesides(List<DiscoveredModFile> files, List<Path> hostJars) {
+        return files.stream()
+                .filter(file -> onlyFabric(file) && !hostJars.contains(file.path()))
+                .count();
     }
 
     /**

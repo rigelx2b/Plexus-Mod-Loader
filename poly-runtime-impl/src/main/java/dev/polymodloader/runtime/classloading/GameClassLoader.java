@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -84,6 +85,12 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     private final Map<String, OwnedModule> modulesByName = new ConcurrentHashMap<>();
 
     private final Map<String, OwnedModule> modulesByPackage = new ConcurrentHashMap<>();
+
+    /** Asked last for classes and resources ({@link #addFallback}). */
+    private final List<ClassLoader> fallbacks = new CopyOnWriteArrayList<>();
+
+    /** Set while a fallback runs a lookup on this thread; its delegation back to this loader finds nothing. */
+    private final ThreadLocal<Boolean> inFallback = ThreadLocal.withInitial(() -> false);
 
     /** A jar this loader reads class files from directly, so it can also close it (Windows file locks). */
     private record OwnedJar(Path path, JarFile file, ProtectionDomain protectionDomain) {}
@@ -234,7 +241,7 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
                 } else {
                     loaded = generated(name);
                     if (loaded == null) {
-                        loaded = getParent().loadClass(name);
+                        loaded = parentOrFallback(name);
                     }
                 }
             }
@@ -326,7 +333,73 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
                 return own;
             }
         }
-        return super.getResource(name);
+        URL found = super.getResource(name);
+        return found != null || inFallback.get() ? found : fallbackResource(name);
+    }
+
+    @Override
+    public void addFallback(ClassLoader fallback) {
+        fallbacks.add(Objects.requireNonNull(fallback, "fallback"));
+    }
+
+    /** The parent's class, or else the first fallback's that has it ({@link #addFallback}). */
+    private Class<?> parentOrFallback(String name) throws ClassNotFoundException {
+        try {
+            return getParent().loadClass(name);
+        } catch (ClassNotFoundException e) {
+            if (inFallback.get()) {
+                throw e;
+            }
+            for (ClassLoader fallback : fallbacks) {
+                inFallback.set(true);
+                try {
+                    return fallback.loadClass(name);
+                } catch (ClassNotFoundException notThere) {
+                    e.addSuppressed(notThere);
+                } finally {
+                    inFallback.set(false);
+                }
+            }
+            throw e;
+        }
+    }
+
+    private URL fallbackResource(String name) {
+        for (ClassLoader fallback : fallbacks) {
+            inFallback.set(true);
+            try {
+                URL found = fallback.getResource(name);
+                if (found != null) {
+                    return found;
+                }
+            } finally {
+                inFallback.set(false);
+            }
+        }
+        return null;
+    }
+
+    /** This loader's and its parent's resources, then the fallbacks' ({@link #addFallback}). */
+    @Override
+    public Enumeration<URL> getResources(String name) throws IOException {
+        Enumeration<URL> own = super.getResources(name);
+        if (fallbacks.isEmpty() || inFallback.get()) {
+            return own;
+        }
+        List<URL> found = Collections.list(own);
+        for (ClassLoader fallback : fallbacks) {
+            inFallback.set(true);
+            try {
+                for (URL url : Collections.list(fallback.getResources(name))) {
+                    if (!found.contains(url)) {
+                        found.add(url);
+                    }
+                }
+            } finally {
+                inFallback.set(false);
+            }
+        }
+        return Collections.enumeration(found);
     }
 
     @Override
