@@ -490,6 +490,20 @@ scenarios.gameTest("forgeWorldTest", files()) {
     )
 }
 
+// NeoForge on every supported version (ADR-0026, N10): NeoForge's own mod loading with only the game test harness (built
+// against 26.2's NeoForge, but asking for NeoForge 26.1 or newer), a world, a game test, saving.
+scenarios.gameTest("neoForgeWorldTest", modJars(":test-mods:neoforge-gametest-harness")) {
+    description = "Runs NeoForge with the game test harness through Poly Mod Loader on the game test server of the selected Minecraft version."
+    runsNeoForge()
+    expectedOutput.addAll(
+        "NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+        "[Poly Mod Loader] FML ",
+        "[neoforge_gametest_harness] NeoForge runs in production and does not tick game tests; the harness ticks them",
+        "All 1 required tests passed",
+        "ThreadedAnvilChunkStorage: All dimensions are saved",
+    )
+}
+
 val matrix = listOf(
     scenarios.gameTest("matrixNativeOnly", modJars(native)) { expectedOutput.add(nativeHello) },
     scenarios.gameTest("matrixFabricOnly", modJars(fabric)) { expectedOutput.add(fabricHello) },
@@ -826,6 +840,17 @@ val notOnNeoForgeServer = listOf(
 // NeoForge mods that construct client classes on a server: real NeoForge's server stops at mod construction (after the
 // dedicated server's EULA check). Zoomify's bootstrap needs KeyMapping$Category (NoClassDefFoundError).
 val neoForgeClientClassesOnServer = listOf("zoomify-*.jar")
+// NeoForge mod builds that the pinned NeoForge release cannot run, although their neoforge.mods.toml accepts it
+// (checked against NeoForge's own installed server, 2026-10-24): the 26.1 corpus has builds for later 26.1.x NeoForge
+// releases. On NeoForge 26.1.0.19-beta, Architectury 20.0.4 and Veinminer 2.10.4 need NeoForge's BreakBlockEvent,
+// which that release does not have (NoClassDefFoundError at mod construction), and Jade 26.1.12's Mixin shadows
+// ReloadableServerResources.registryAccess, which Minecraft 26.1 does not have (InvalidMixinException). Real NeoForge
+// stops mod loading for each; mods that require them are then left out with POLY-COMPAT-217.
+val brokenUnderNeoForge = listOf(
+    "architectury-neoforge-20.0.4.jar",
+    "veinminer-neoforge-2.10.4.jar",
+    "Jade-mc26.1-NeoForge-26.1.12.jar",
+).filter { minecraft == "26.1" }
 fun gameTestCorpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader ->
         corpusRoot.map {
@@ -869,7 +894,9 @@ val corpusScenarios = listOf(
     scenarios.gameTest(
         "corpusNeoForge",
         files(corpusRoot.map {
-            it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer) }
+            it.dir("neoforge").asFileTree.matching {
+                include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
+            }
         }) + modJars(":test-mods:neoforge-gametest-harness"),
     ) {
         dependsOn(modCorpus)
@@ -893,7 +920,9 @@ val corpusScenarios = listOf(
     // accepts it), so mod construction is checked on the game test server (corpusNeoForge).
     scenarios.gameTest(
         "corpusNeoForgeServer",
-        files(corpusRoot.map { it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer) } }),
+        files(corpusRoot.map {
+            it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(brokenUnderNeoForge) }
+        }),
     ) {
         dependsOn(modCorpus)
         runsNeoForge()
