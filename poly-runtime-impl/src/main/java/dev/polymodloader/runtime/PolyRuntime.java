@@ -314,19 +314,29 @@ public final class PolyRuntime {
                     mod.name(),
                     modJars.get(mod.id().value()).getFileName());
         }
+        // The host's mods count by their loader: NeoForge's FML runs NeoForge mods, MinecraftForge's Forge mods.
+        Set<String> hostNeoForgeModIds = host.map(found -> found.mods().stream()
+                        .filter(mod -> mod.loader().equals(LoadedModCounter.NEOFORGE))
+                        .map(BridgeLaunchContext.LoadedMod::modId)
+                        .collect(Collectors.toSet()))
+                .orElse(Set.of());
         LoadedModCounts modCounts = LoadedModCounter.count(
                 resolution.loadOrder().stream().map(mod -> mod.id().value()).toList(),
                 bridgedMods.stream()
                         .collect(Collectors.groupingBy(
                                 mod -> mod.bridge().loaderName(),
                                 Collectors.mapping(mod -> mod.assessment().modId(), Collectors.toList()))),
-                host.map(GameHost::modIds).orElse(Set.of()));
+                host.map(GameHost::modIds).orElse(Set.of()).stream()
+                        .filter(id -> !hostNeoForgeModIds.contains(id))
+                        .toList(),
+                hostNeoForgeModIds);
         LOGGER.info(
-                "[Poly Mod Loader] Loaded mods per loader: {} Poly, {} Fabric, {} Quilt, {} Forge",
+                "[Poly Mod Loader] Loaded mods per loader: {} Poly, {} Fabric, {} Quilt, {} Forge, {} NeoForge",
                 modCounts.polyMods(),
                 modCounts.fabricMods(),
                 modCounts.quiltMods(),
-                modCounts.forgeMods());
+                modCounts.forgeMods(),
+                modCounts.neoForgeMods());
 
         // CONFLICT_RESOLUTION (system replacements are decided from metadata, before mod code runs)
         List<SystemDefinition<?>> systemDefinitions = BuiltInSystems.definitions();

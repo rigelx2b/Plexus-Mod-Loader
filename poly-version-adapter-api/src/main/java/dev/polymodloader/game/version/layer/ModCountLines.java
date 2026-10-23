@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
 
 /**
  * The lines the title screen shows above the game's version text: how many mods each loader loaded ({@link
- * LoadedModCounts}). One line per loader that loaded at least one mod, top to bottom Poly, Fabric, Quilt, Forge;
+ * LoadedModCounts}). One line per loader that loaded at least one mod, top to bottom Poly, Fabric, Quilt, Forge,
+ * NeoForge;
  * nothing when no mod is loaded.
  *
  * <p>Each line is a translation key of Poly Mod Loader's own language files ({@code assets/poly/lang/<language>.json}
@@ -35,6 +36,8 @@ public final class ModCountLines {
     public static final String QUILT_KEY = "poly.title.mod_count.quilt";
     /** Key of the Forge mods line, {@code "Forge mods: %s"} in English. */
     public static final String FORGE_KEY = "poly.title.mod_count.forge";
+    /** Key of the NeoForge mods line, {@code "NeoForge mods: %s"} in English. */
+    public static final String NEOFORGE_KEY = "poly.title.mod_count.neoforge";
     /** The language whose file every other language falls back to, as Minecraft's own. */
     public static final String DEFAULT_LANGUAGE = "en_us";
 
@@ -48,11 +51,12 @@ public final class ModCountLines {
      * @param translations the text of a key in the language to show, or {@code null} when that language has none
      */
     public static List<String> lines(LoadedModCounts counts, Function<String, String> translations) {
-        List<String> lines = new ArrayList<>(4);
+        List<String> lines = new ArrayList<>(5);
         add(lines, POLY_KEY, "Poly mods: %s", counts.polyMods(), translations);
         add(lines, FABRIC_KEY, "Fabric mods: %s", counts.fabricMods(), translations);
         add(lines, QUILT_KEY, "Quilt mods: %s", counts.quiltMods(), translations);
         add(lines, FORGE_KEY, "Forge mods: %s", counts.forgeMods(), translations);
+        add(lines, NEOFORGE_KEY, "NeoForge mods: %s", counts.neoForgeMods(), translations);
         return List.copyOf(lines);
     }
 
