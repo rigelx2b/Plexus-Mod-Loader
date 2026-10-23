@@ -667,6 +667,26 @@ val corpusScenarios = listOf(
             "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
     },
+    // The real dedicated server start with every Forge mod of the corpus (Forge full support B4): Poly Mod Loader's
+    // requirements check, Forge's files, FML's layers and transformation services, Mixin, and Forge's server launch
+    // handler starting the game, up to the EULA check. A dedicated server checks the EULA before Forge constructs mods
+    // (Poly Mod Loader never accepts it), so mod construction is checked on the game test server (corpusForge).
+    scenarios.gameTest(
+        "corpusForgeServer",
+        files(corpusRoot.map { it.dir("forge").asFileTree.matching { include("*.jar"); exclude(brokenUnderForge) } }),
+    ) {
+        dependsOn(modCorpus)
+        classpath(forgeClassPath)
+        launchTarget.set("dedicated_server")
+        gameArgumentOverrides.set(listOf<String>())
+        expectedOutput.set(
+            listOf(
+                "MinecraftForge $minecraft-",
+                "[Poly Mod Loader] Phase GAME_LAUNCH: MinecraftForge $minecraft-",
+                "You need to agree to the EULA",
+            ),
+        )
+    },
     // Fabric and Forge mods of the corpus in one instance (ADR-0021 G8): Fabric runs the Fabric mods, MinecraftForge
     // the Forge mods, and one Mixin serves both.
     scenarios.gameTest("corpusFabricForge", gameTestCorpus("fabric", "forge") + modJars(gameTestHarness)) {
