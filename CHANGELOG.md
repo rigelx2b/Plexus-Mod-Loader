@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Forge mods in the installed Poly Mod Loader (2026-10-23, ADR-0024, ADR-0021 G9)
+
+- Forge mods now load in the Poly Mod Loader that the installer sets up: the Minecraft Launcher profile and the dedicated server from `install-server`. Before, they were left out with `POLY-COMPAT-206` because Forge's file systems were not on the JVM class path
+- Poly Mod Loader has a small Java agent (`SystemClassPathAgent`) that only keeps the JVM's `Instrumentation`. The launcher profile starts it with `-javaagent:${library_directory}/…`, and `polymodloader-server.jar` names it as `Launcher-Agent-Class`, so `java -jar polymodloader-server.jar` needs no extra flag
+- Only when Forge mods are present, Forge's `securemodules`, `unsafe`, `JarJarFileSystems` and `roimfs` (downloaded from Forge's Maven with SHA-1 checks, as before) are added to the JVM class path. Without Forge mods nothing is downloaded and the class path is unchanged
+- `POLY-COMPAT-206` now says why: started without the agent (install the profile or server again with this installer), or Java listed its file systems before Forge's were added
+- Profiles and servers installed by an older installer have no agent; install again to use Forge mods
+
 ## 0.1.0-alpha.15 — 2026-10-23
 
 ### Highlights
