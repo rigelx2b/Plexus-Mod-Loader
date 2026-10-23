@@ -79,6 +79,14 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
     @Input
     public abstract Property<Integer> getTimeoutSeconds();
 
+    /**
+     * Java agents for the client ({@code -javaagent:<jar>}), such as Poly Mod Loader's own agent, which NeoForge needs
+     * (ADR-0026) and the launcher profile starts.
+     */
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    public abstract ConfigurableFileCollection getJavaAgents();
+
     /** Extra Java system properties for the client, as {@code key=value}. */
     @Input
     public abstract ListProperty<String> getSystemProperties();
@@ -106,6 +114,7 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
                 getDevModJars().getFiles(),
                 GameLaunchArguments.developmentLogConfig(runDirectory),
                 getTransformCacheDirectory().get().getAsFile()));
+        command.addAll(BenchmarkLaunch.javaAgents(getJavaAgents().getFiles()));
         getSystemProperties().getOrElse(List.of()).forEach(property -> command.add("-D" + property));
         command.add("-cp");
         List<String> classpath = new ArrayList<>();
