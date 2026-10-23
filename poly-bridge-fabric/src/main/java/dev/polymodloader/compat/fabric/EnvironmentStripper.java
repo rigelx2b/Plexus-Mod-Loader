@@ -7,11 +7,17 @@
 package dev.polymodloader.compat.fabric;
 
 import dev.polymodloader.api.runtime.GameSide;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -27,6 +33,9 @@ import org.objectweb.asm.Type;
  * client; {@code @EnvironmentInterface} removes an interface the same way. A class annotated for the other side cannot
  * be loaded at all. Writes to removed fields in constructors and static initialisers are removed with them. Mods rely
  * on this to keep client-only methods in common classes.
+ *
+ * <p>Classes of the mods a host loader runs (Forge's, ADR-0021) are left alone: their loader ignores Fabric's
+ * annotations, which a mod built from code shared with its Fabric build still carries.
  *
  * <p>Thread: immutable; safe from any thread.
  */
@@ -46,9 +55,29 @@ final class EnvironmentStripper {
             "com.mojang.realmsclient.");
 
     private final String envType;
+    private final Set<String> hostClasses;
 
-    EnvironmentStripper(GameSide side) {
+    /** @param hostClasses binary names of the classes in the jars of the mods a host loader runs */
+    EnvironmentStripper(GameSide side, Set<String> hostClasses) {
         this.envType = side == GameSide.CLIENT ? "CLIENT" : "SERVER";
+        this.hostClasses = Set.copyOf(hostClasses);
+    }
+
+    /** Binary names of the classes in {@code jars}. */
+    static Set<String> classesIn(Collection<Path> jars) {
+        Set<String> classes = new HashSet<>();
+        for (Path jar : jars) {
+            try (JarFile file = new JarFile(jar.toFile())) {
+                file.stream()
+                        .map(JarEntry::getName)
+                        .filter(name -> name.endsWith(".class") && !name.startsWith("META-INF/"))
+                        .forEach(name -> classes.add(name.substring(0, name.length() - ".class".length())
+                                .replace('/', '.')));
+            } catch (IOException e) {
+                throw new UncheckedIOException("Cannot list the classes of " + jar.getFileName(), e);
+            }
+        }
+        return classes;
     }
 
     /** Whether Fabric Loader strips {@code className} (binary name): every class but Minecraft's own. */
@@ -64,7 +93,7 @@ final class EnvironmentStripper {
      * @throws IllegalStateException when the whole class is for the other side, with Fabric Loader's message
      */
     byte[] apply(String className, byte[] bytes) {
-        if (!applies(className) || !contains(bytes, MARKER)) {
+        if (!applies(className) || !contains(bytes, MARKER) || hostClasses.contains(className.replace('/', '.'))) {
             return bytes;
         }
         ClassReader reader = new ClassReader(bytes);

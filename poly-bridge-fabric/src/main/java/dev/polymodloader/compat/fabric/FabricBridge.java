@@ -135,7 +135,13 @@ public final class FabricBridge implements ModLoaderBridge {
                 && context.sharedMixinConfigs().isEmpty()) {
             return Optional.empty();
         }
-        EnvironmentStripper stripper = new EnvironmentStripper(context.side());
+        EnvironmentStripper stripper = new EnvironmentStripper(
+                context.side(),
+                EnvironmentStripper.classesIn(context.mods().stream()
+                        .filter(BridgeLaunchContext.LoadedMod::runByHost)
+                        .map(BridgeLaunchContext.LoadedMod::jar)
+                        .distinct()
+                        .toList()));
         List<ClassTweakerFile> tweakers = InterfaceInjector.classTweakers(context);
         InterfaceInjector injector = InterfaceInjector.of(tweakers.stream()
                 .flatMap(file -> file.injectedInterfaces().stream())

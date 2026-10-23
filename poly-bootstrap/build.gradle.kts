@@ -732,7 +732,7 @@ val corpusScenarios = listOf(
             // The corpus mods, the harness and the probe below.
             corpusCounts("[Poly Mod Loader] Foreign mods: 91 loaded, 75 not loaded"),
             "share Fabric's Mixin",
-            "Forge mod loading, version 65.1.5",
+            "Forge mod loading, version ",
             // Fabric API features whose mixins meet members Forge's patch added or changed (test-mods/fabric-host-patch-probe).
             // Forge's own getConnection() serves Fabric's accessor; the rest of that accessor mixin applies.
             "[poly_host_patch_probe] fabric-networking-api-v1: ServerCommonPacketListenerImpl implements ServerCommonPacketListenerImplAccessor: true; getConnection() is the listener's connection: true; getServer() is the listener's server: true",

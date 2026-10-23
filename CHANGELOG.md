@@ -16,6 +16,13 @@
 - 타이틀 화면 왼쪽 아래, 게임 버전 위에 로더별로 로드한 모드 수가 나옵니다("Poly 모드: 2개", "Fabric 모드: 14개", "Forge 모드: 3개"). 게임 언어를 따르며 지금은 영어와 한국어가 있습니다. Forge 모드가 있으면 Forge의 브랜딩 줄 위에 나옵니다.
 - Forge와 함께 쓸 때 Fabric API가 더 많이 동작합니다. 네트워킹·레시피 API의 서버 연결 접근, `fabric:remove`로 항목을 빼는 태그 파일(Forge의 `remove`와 함께), 데이터 생성의 발전 과제 빌더가 됩니다. Fabric API의 기본 속성 변경(`FabricDefaultAttributeRegistry.MODIFY`)은 Forge와 함께 여전히 동작하지 않지만, 이제 `ClassCastException`으로 멈추지 않고 이유를 알려 줍니다.
 
+### Forge and Fabric on 26.1, the 26.1 Forge client and installed server (2026-10-23, Forge full support B2, B6)
+
+- Fixed: with Fabric mods, a Forge mod whose classes carry Fabric's `@Environment(CLIENT)` (a mod built from code shared with its Fabric build, such as No Chat Reports for Forge) stopped the server with "Cannot load class ... in environment type SERVER". Fabric's environment stripping now leaves the classes of the mods Forge runs alone, as Forge ignores those annotations. `corpusFabricForge` now passes on 26.1 too
+- Known side effect of ADR-0025: Balm for Forge now sees the Fabric mod `fabric-permissions-api-v0` and tries its Fabric integration class, which its Forge build does not have; Balm logs the error and goes on
+- `corpusForgeClient` passes on 26.1 (Forge 62.0.9): the saved world opens, 200 ticks, save and quit. Cherished Worlds 16.0.1+26.1.2 is left out of the corpus runs: Forge's own EventBus refuses its single-listener class, so real Forge fails the same way
+- `serverInstallTest -PserverInstallMinecraft=<version>` installs and starts any supported version; on 26.1.2 Forge 64.1.5 runs on the game test server and the dedicated server. Its first phase no longer mistakes the mod counts line ("0 Forge") for Forge running
+
 ### Fabric mixins that meet members Forge's patch added or changed (2026-10-23, ADR-0021 G8)
 
 - Four Fabric API mixins were dropped whole with Forge (`POLY-COMPAT-138` "does not apply to the game"), because Forge's patch adds or changes a member the mixin also adds or uses. The target class then did not implement the mixin's interface, so Fabric code casting to it would have thrown `ClassCastException`. Mixin also skips every other mixin of a class once one fails, so fabric-recipe-api-v1's accessor on the same class went with it, without a message. Each case was checked with `javap` on Forge 26.2-65.1.5's patched classes and Fabric API 0.161.0
