@@ -2,6 +2,7 @@ package dev.polymodloader.game.version.layer;
 
 import dev.polymodloader.api.stability.ApiStability;
 import dev.polymodloader.api.stability.StabilityLevel;
+import java.util.List;
 
 /**
  * Version-specific code that is compiled against one Minecraft version and loaded by the game class
@@ -19,4 +20,16 @@ public interface GameLayer {
      * through its transformation hooks.
      */
     void start(GameLayerContext context);
+
+    /**
+     * The lines Poly Mod Loader adds to the game's branding text at the bottom left of the title screen ({@link
+     * ModCountLines}), in the game's current language, top to bottom. For a loader that draws that text itself
+     * (Forge's branding, through the runtime and the loader's host). Called on the render thread, every frame the
+     * title screen is drawn, after {@link #start}.
+     *
+     * @return the lines, empty by default and outside the client
+     */
+    default List<String> brandingLines() {
+        return List.of();
+    }
 }

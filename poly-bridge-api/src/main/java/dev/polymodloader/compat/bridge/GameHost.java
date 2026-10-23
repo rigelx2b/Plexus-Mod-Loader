@@ -3,12 +3,14 @@ package dev.polymodloader.compat.bridge;
 import dev.polymodloader.api.runtime.GameSide;
 import dev.polymodloader.api.stability.ApiStability;
 import dev.polymodloader.api.stability.StabilityLevel;
+import dev.polymodloader.internal.transform.TransformRuleDefinition;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * A foreign loader that runs its own loading code and starts the game itself, on Poly Mod Loader's game class loader
@@ -154,6 +156,24 @@ public interface GameHost {
     default List<InjectionPointReplacement> injectionPointReplacements() {
         return List.of();
     }
+
+    /**
+     * Poly Mod Loader's own rules for the host's patched game, where the patch replaced code a built-in rule of the
+     * version adapter changes (Forge draws the title screen's branding itself). The runtime plans them with the
+     * version adapter's rules against {@link #gameJar()}; their owner is {@code poly}. Known before {@link #prepare}.
+     * Empty by default.
+     */
+    default List<TransformRuleDefinition> transformRules() {
+        return List.of();
+    }
+
+    /**
+     * Hands the host the lines Poly Mod Loader adds to the game's branding text at the bottom left of the title screen
+     * (how many mods each loader loaded, in the game's language, top to bottom), for hooks of {@link
+     * #transformRules()} that draw that text where the host draws its own. Called once, after {@link #prepare} and
+     * before {@link #launch()}; {@code lines} is called on the render thread. The default ignores them.
+     */
+    default void addBrandingLines(Supplier<List<String>> lines) {}
 
     /** The loader's transformation stage for game and mod classes, installed after {@link #prepare}. */
     Optional<BridgeClassTransformer> classTransformer();

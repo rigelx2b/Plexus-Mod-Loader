@@ -25,6 +25,8 @@ Minecraft 26.1 전용 지식을 담습니다. 클라이언트/서버 진입점�
 ## 대표 흐름
 `poly:client_brand`(CLIENT)와 `poly:server_brand`(양쪽)가 `"vanilla"`를 `"poly"`로 바꿉니다. 실패 정책은 DISABLE_RULE입니다.
 
+`poly:client_title_mod_counts`(CLIENT, DISABLE_RULE)는 타이틀 화면 `TitleScreen.extractRenderState`가 버전 글자를 그리는 유일한 `GuiGraphicsExtractor.text(Font, String, int, int, int)` 호출을 게임 계층의 `client.TitleScreenModCounts.onVersionText`로 바꿉니다(`RedirectCall`, ADR-0013). 훅은 그 줄을 그리고 그 위에 로더별 모드 수를 그립니다. MinecraftForge의 패치에는 이 호출이 없어서 Forge에서는 이 규칙이 꺼지고, `poly-bridge-forge`의 `poly:client_title_mod_counts_forge`가 대신 Forge 브랜딩 위에 그립니다.
+
 ## 26.2와 다른 점
 `poly-version-adapter-v26_2`를 복사했습니다. 규칙 67개 중 두 개의 대상이 다릅니다(26.1 jar를 `javap`로 확인). Native API 확장에서 더한 규칙 21개(`poly:block_break`, `poly:use_block`, `poly:use_item`, `poly:use_entity`, `poly:attack_entity`, `poly:block_place`, `poly:block_placed`, `poly:player_death`, `poly:world_loaded`, `poly:world_saving`, `poly:world_unloaded`, `poly:server_stopped`, `poly:player_respawned`, `poly:entity_joined_world`, `poly:creative_tab_pages`, `poly:client_creative_tabs_clicked`/`_released`/`_hovered`/`_drawn`, `poly:client_item_tooltip`, `poly:client_creative_page_buttons`)는 대상·디스크립터·사전조건이 26.2와 같습니다(`poly-game-v26_1` README).
 - `poly:client_hud`: `net/minecraft/client/gui/Hud` 대신 `net/minecraft/client/gui/Gui.extractRenderState`(디스크립터 같음).

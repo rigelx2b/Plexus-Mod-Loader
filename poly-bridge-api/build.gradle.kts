@@ -6,4 +6,6 @@ description = "Service interface for loader compatibility bridges and the shared
 
 dependencies {
     api(project(":poly-runtime-api"))
+    // A host loader declares Poly Mod Loader's rules for its patched game (GameHost.transformRules).
+    api(project(":poly-transform-api"))
 }

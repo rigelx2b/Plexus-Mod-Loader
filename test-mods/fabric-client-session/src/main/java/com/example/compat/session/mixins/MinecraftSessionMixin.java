@@ -3,6 +3,7 @@ package com.example.compat.session.mixins;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,12 +13,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Plays {@value #TICKS} client ticks in the world, then leaves it with "Save and Quit to Title" and stops the client,
- * so a run with many mods shows the world ticking, saving and closing, not just opening.
+ * Plays {@value #TICKS} client ticks in the world, then leaves it with "Save and Quit to Title", stays on the title
+ * screen for {@value #TITLE_TICKS} ticks (so runs also draw the title screen, where Poly Mod Loader shows the mod counts
+ * per loader) and stops the client, so a run with many mods shows the world ticking, saving and closing, not just
+ * opening.
  *
  * <p>With {@code -Dfabric_client_session.physicsProbe=true} it also breaks a block and kills a zombie in front of the
  * player and saves screenshots before and after ({@code screenshots/physics-*.png}), so a person can see whether a mod
- * that draws block debris or entity pieces (Physics Mod) draws them.
+ * that draws block debris or entity pieces (Physics Mod) draws them. With {@code
+ * -Dfabric_client_session.titleScreenshot=true} it saves {@code screenshots/title.png} on the title screen.
  */
 @Mixin(Minecraft.class)
 public abstract class MinecraftSessionMixin {
@@ -26,13 +30,22 @@ public abstract class MinecraftSessionMixin {
     private static final int TICKS = 200;
 
     @Unique
+    private static final int TITLE_TICKS = 40;
+
+    @Unique
     private static final boolean PHYSICS_PROBE = Boolean.getBoolean("fabric_client_session.physicsProbe");
+
+    @Unique
+    private static final boolean TITLE_SCREENSHOT = Boolean.getBoolean("fabric_client_session.titleScreenshot");
 
     @Unique
     private int session$ticks;
 
     @Unique
     private boolean session$leaving;
+
+    @Unique
+    private int session$titleTicks;
 
     @Unique
     private boolean session$stopped;
@@ -53,14 +66,21 @@ public abstract class MinecraftSessionMixin {
                     session$leaving = true;
                     System.out.println(
                             "[fabric_client_session] " + TICKS + " client ticks in the world; save and quit");
-                    // As the pause menu's "Save and Quit to Title": returns once the integrated server has saved.
-                    minecraft.disconnectWithSavingScreen();
+                    // The pause menu's "Save and Quit to Title": saves the integrated server, then opens the title
+                    // screen.
+                    minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
                 }
             }
         } else if (!session$stopped && minecraft.level == null) {
-            session$stopped = true;
-            System.out.println("[fabric_client_session] left the saved world; stopping the client");
-            minecraft.stop();
+            ++session$titleTicks;
+            if (TITLE_SCREENSHOT && session$titleTicks == TITLE_TICKS / 2) {
+                session$screenshot(minecraft, "title.png");
+            }
+            if (session$titleTicks == TITLE_TICKS) {
+                session$stopped = true;
+                System.out.println("[fabric_client_session] left the saved world; stopping the client");
+                minecraft.stop();
+            }
         }
     }
 
@@ -132,6 +152,6 @@ public abstract class MinecraftSessionMixin {
     @Unique
     private static void session$screenshot(Minecraft minecraft, String name) {
         Screenshot.grab(minecraft.gameDirectory, name, session$renderTarget(minecraft), 1, message -> {});
-        System.out.println("[fabric_client_session] physics probe: screenshot " + name);
+        System.out.println("[fabric_client_session] screenshot " + name);
     }
 }

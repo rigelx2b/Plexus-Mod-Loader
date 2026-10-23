@@ -25,5 +25,9 @@ JVM 진입점과 시스템 속성 해석(그것은 `poly-bootstrap`), 버전별 
 ## 대표 흐름
 `docs/ARCHITECTURE.md`의 "실행 흐름"을 참고하세요. 단계마다 `[Poly 모드 로더] Phase …` 로그를 남깁니다.
 
+의존성 해석 뒤 `LoadedModCounter`가 로더별로 로드한 모드 수를 셉니다(`Loaded mods per loader: N Poly, N Fabric, N Forge` 로그). 규칙: 실제로 로드하는 모드만, 모드 ID마다 한 번 셉니다. 플레이어가 설치한 모드와 그 모드가 묶어 온 모드(중첩 jar)를 모두 세고, Poly 모드 로더 자신과 `minecraft`·`java`·`fabricloader`·`forge`는 세지 않습니다. Forge 모드는 호스트(`GameHost.modIds()`)가 FML로 로드하는 모드입니다. 이 값은 `GameLayerContext.modCounts()`로 게임 계층에 가고, 타이틀 화면에 나옵니다.
+
+호스트 로더가 있으면 `GameHost.transformRules()`의 규칙도 어댑터 규칙과 함께 계획하고, 게임 계층의 `brandingLines()`를 `GameHost.addBrandingLines`로 넘깁니다. 호스트가 대상을 패치해서 맞지 않는 Poly 모드 로더의 선택 규칙(`DISABLE_RULE`)은 경고 대신 INFO로 "patched the target of Poly Mod Loader's optional rule …; that rule is off"를 남깁니다.
+
 ## 알려진 제한
 시스템 등록·교체와 런타임 모니터링은 아직 없습니다. 종료 단계는 JVM 종료 훅으로만 연결됩니다. 다른 로더의 모드는 엔트리포인트만 쓰는 Fabric 모드만 로드합니다. 링크 검사는 상수 풀의 참조만 보며, 리플렉션으로 찾는 클래스와 실제 실행 경로는 분석하지 않습니다.

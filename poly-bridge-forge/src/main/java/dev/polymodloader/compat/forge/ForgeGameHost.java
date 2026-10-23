@@ -6,6 +6,7 @@ import dev.polymodloader.compat.bridge.GameHost;
 import dev.polymodloader.compat.bridge.GameModuleLayers;
 import dev.polymodloader.compat.bridge.InjectionPointReplacement;
 import dev.polymodloader.compat.bridge.SharedMixinConfig;
+import dev.polymodloader.internal.transform.TransformRuleDefinition;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
@@ -21,6 +22,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * MinecraftForge on Poly Mod Loader (ADR-0021): prepares Forge's files ({@link ForgeInstallation}), defines FML's BOOT
@@ -258,6 +260,20 @@ final class ForgeGameHost implements GameHost {
                 "bootStrap",
                 "Lnet/minecraft/server/Bootstrap;wrapStreams()V",
                 "Lnet/minecraftforge/registries/GameData;vanillaSnapshot()V"));
+    }
+
+    /**
+     * The title screen's mod counts above Forge's branding ({@link ForgeTitleBranding}), where Forge's patch replaced
+     * the vanilla version text.
+     */
+    @Override
+    public List<TransformRuleDefinition> transformRules() {
+        return List.of(ForgeTitleBranding.rule(request.gameVersion()));
+    }
+
+    @Override
+    public void addBrandingLines(Supplier<List<String>> lines) {
+        ForgeTitleBranding.install(lines, request.log());
     }
 
     @Override
