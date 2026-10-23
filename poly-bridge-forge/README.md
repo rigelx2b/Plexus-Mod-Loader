@@ -9,7 +9,8 @@
   4. `PolyModLauncher`(`src/forgeHost`, `forge-host.jar`로 묶임): ModLauncher의 서비스 계약을 구현합니다. FML의 서비스를 ModLauncher 순서대로 부르고, SERVICE·PLUGIN·GAME 레이어를 게임 클래스로더에 정의하고, 실행 플러그인을 변환 단계로 설치하고, Forge의 실행 핸들러로 게임을 시작합니다. 게임 테스트 서버는 `GameTestLaunchHandler`(`polymodloader_server_gametest`)로 시작합니다.
 
 ## 무엇을 소유하는가
-- `dev.polymodloader.compat.forge`(`NeoForgeBridge`, `MinecraftForgeBridge`, `ForgeGameHost`, `ForgeInstallation`, `ForgeBootModules`, `ForgePatchSet`, `ForgeBinaryPatch`)
+- `dev.polymodloader.compat.forge`(`NeoForgeBridge`, `MinecraftForgeBridge`, `ForgeGameHost`, `ForgeInstallation`, `ForgeBootModules`, `ForgePatchSet`, `ForgeBinaryPatch`, `ForgeTitleBranding`)
+- `ForgeTitleBranding`: Forge가 패치한 타이틀 화면은 바닐라 버전 글자 대신 `BrandingControl.forEachLine(boolean, boolean, ObjIntConsumer)`로 자기 브랜딩 줄을 아래에서부터 그립니다. 규칙 `poly:client_title_mod_counts_forge`(CLIENT, DISABLE_RULE, `RedirectCall`)가 그 호출을 `ForgeTitleBranding.forEachLine`으로 바꾸고, 훅은 Forge의 줄을 그린 뒤 같은 소비자에 다음 번호로 로더별 모드 수 줄을 넘겨 Forge의 줄 바로 위에 같은 모양으로 그립니다. 대상은 `forge-releases.properties`의 네 릴리스(26.1-62.0.9, 26.1.1-63.0.2, 26.1.2-64.1.5, 26.2-65.1.5)에서 `javap`와 `ForgeTitleBrandingTest`(`-PforgePatchedClient` 또는 `-PforgeClientInstaller`+`-PforgeVanillaClient`, `-PforgeUniversal`)로 확인했습니다.
 - `dev.polymodloader.compat.forge.modlauncher`와 ModLauncher의 `Launcher`·`Environment` 대체본(`src/forgeHost`). ModLauncher(LGPL-3.0)의 코드는 복사하지 않았고 공개 API의 계약을 따라 새로 썼습니다.
 
 ## 무엇을 하지 않는가
@@ -36,5 +37,5 @@
 - 검증 범위는 [`docs/plans/FORGE_SUPPORT.md`](../docs/plans/FORGE_SUPPORT.md)의 단계 표(G3~G9)에 있습니다.
 - 이 버전 이전의 설치 프로그램으로 만든 런처 프로필·서버에는 Java agent가 없어서, Forge 모드를 넣으면 `206`이 다시 설치하라고 알립니다.
 - 설치한 런처 프로필의 Forge는 런처를 재현한 `launcherProfileForgeTest`로만 확인합니다. 실제 Minecraft Launcher로 실행한 기록은 없습니다(ADR-0017과 같음).
-- 패치된 jar에서 Poly 모드 로더 내장 규칙 `poly:server_brand`는 맞지 않아 거부됩니다(Forge가 서버 브랜드를 바꿈).
+- 패치된 jar에서 Poly 모드 로더 내장 규칙 `poly:server_brand`와 `poly:client_title_mod_counts`는 맞지 않아 꺼집니다(Forge가 서버 브랜드와 타이틀 화면 브랜딩을 직접 그림). 경고가 아니라 INFO로 남습니다.
 - [ADR-0009](../docs/adr/0009-loader-bridges.md)도 보세요.

@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Highlights
+
+- The title screen shows how many mods each loader loaded, in the bottom-left corner above the game version: "Poly mods: 2", "Fabric mods: 14", "Forge mods: 3", in the game's language (English and Korean so far). With Forge mods, the lines go above Forge's own branding lines.
+
+### 주요 변경
+
+- 타이틀 화면 왼쪽 아래, 게임 버전 위에 로더별로 로드한 모드 수가 나옵니다("Poly 모드: 2개", "Fabric 모드: 14개", "Forge 모드: 3개"). 게임 언어를 따르며 지금은 영어와 한국어가 있습니다. Forge 모드가 있으면 Forge의 브랜딩 줄 위에 나옵니다.
+
+### Mod counts per loader on the title screen (2026-10-23)
+
+- Counting rule: every mod a loader actually loads counts once by mod ID, whether the player installed it or an installed mod bundled it (nested jars); blocked mods and mods left out do not count, nor do Poly Mod Loader itself, `minecraft`, `java`, `fabricloader` and `forge`. Forge mods are the mods FML loads when Forge runs the game. A loader with no mods has no line. The log says `Loaded mods per loader: N Poly, N Fabric, N Forge` at startup
+- Without Forge, the new optional rule `poly:client_title_mod_counts` redirects the title screen's one call that draws the version text (`RedirectCall`); the hook draws that line and the counts above it, with the same font, position and fade. Checked with `javap` on 26.1, 26.1.1, 26.1.2 and 26.2
+- With Forge, whose patch draws its branding instead of the version text, the Forge bridge's rule `poly:client_title_mod_counts_forge` redirects Forge's `BrandingControl.forEachLine` call and adds the lines above Forge's (checked on the patched clients of all four pinned Forge releases). Host loaders can now declare Poly Mod Loader rules for their patched game (`GameHost.transformRules`, ADR-0021)
+- The texts are translation keys (`poly.title.mod_count.poly`, `.fabric`, `.forge`) in Poly Mod Loader's own `assets/poly/lang/en_us.json` and `ko_kr.json`; a resource pack can replace them, and a language without a file shows English
+- When Forge's patch replaced the target of one of Poly Mod Loader's optional rules (`poly:server_brand`, `poly:client_title_mod_counts`), the log now says so at INFO instead of a "Rejected transformation" warning
+- `fabric-client-session` (a test mod) now leaves the world with "Save and Quit to Title" and stays on the title screen for 2 seconds before it stops the client, so `forgeClient` and the corpus client runs also draw the title screen
+- New error code `POLY-COMPAT-210`: Forge's `BrandingControl.forEachLine` cannot be reached from the title screen (a damaged Forge installation)
+
 ## 0.1.0-alpha.17 — 2026-10-23
 
 ### Highlights
