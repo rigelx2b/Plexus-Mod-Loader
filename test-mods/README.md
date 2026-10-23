@@ -39,6 +39,12 @@
 | `fabric-mixin-broken` | Fabric | jar에 없는 Mixin 설정과 더 새 Mixin이 필요한 `required` 설정 | 차단 (`132`), 없는 설정은 `136` 경고 |
 | `fabric-api-events` | Fabric | 실제 Fabric API(모드 묶음의 `fabric-api` jar)를 Fabric 모드처럼 씀: 서버가 시작되면 가짜 플레이어가 블록을 부숨(생존, 블록 엔티티, 리스너가 취소, 창작) — `PlayerBlockBreakEvents` BEFORE·AFTER·CANCELED, 데이터 팩 레시피 두 개가 Fabric 리소스 조건 뒤에 있음, 게임의 조합 코드로 용암 양동이의 남는 아이템을 읽음(컴파일용 스텁 `src/stubs`, jar에는 없음) | 로드, 모두 동작. `fabricApiGameTest`(바닐라)와 `forgeFabricApiGameTest`(MinecraftForge, ADR-0021 G8)에서 같은 줄 |
 | `fabric-host-patch-probe` | Fabric | Forge 패치가 더하거나 바꾼 멤버와 Fabric API mixin이 겹치는 곳을 Fabric API처럼 씀: 서버 패킷 리스너를 네트워킹 접근자로 캐스트해 `getConnection()`·`getServer()` 호출, Forge의 `remove`와 Fabric의 `fabric:remove`가 함께 있는 아이템 태그, 속성 빌더 접근자 호출, 발전 과제 빌더의 인터페이스. 게임과 Fabric API는 리플렉션으로 씀. `corpusFabricForge`에서 | 접근자 동작, 태그에 `minecraft:stone`만 남음, 속성 빌더 접근자는 `214`, 발전 과제 빌더는 인터페이스 구현 |
+| `quilt-hello` | Quilt | `quilt.mod.json`만 든 Quilt 모드(ADR-0027 Q3): Quilt Loader API(`QuiltLoader`, `MinecraftQuiltLoader`, 모드 조회·소스 종류·그룹, 자기 메타데이터와 사용자 값, `getModContainer(Class)`, 사용자 진입점 `quilt_hello:custom`), 진입점 `pre_launch`·`preLaunch`·`main`·`client`·QSL `init`, `provides`(버전 있는 것 포함), Quilt 뜻의 `depends`(`optional`, `unless`, ANY 배열, `versions` 객체, 연산자 없는 `1.0.0` = `^1.0.0`)와 `breaks`(ALL 배열), 중첩 jar 셋(`fabric-nested-lib`, `quilt-nested-lib`, `quilt-nested-unused`), `mixin`(`MinecraftServer`에 `@Inject`), `access_widener` 배열(파일 둘), `@ClientOnly`·`@DedicatedServerOnly`·`@Requires` 제거 | 로드, 모두 동작. `pre_launch` → `preLaunch` → `main` 순서, `init`은 실행하지 않음(`303`), 사용자 키 `304` (`quiltOnly`, `quiltFabricPoly`, `quiltBlocked`) |
+| `quilt-nested-lib` | Quilt | `quilt-hello` 안의 Quilt 라이브러리, `load_type` 기본값(`if_required`). `quilt_hello`가 필요로 함 | 로드, 소스 경로가 `[[바깥 jar, 안의 경로]]` |
+| `quilt-nested-unused` | Quilt | `quilt-hello` 안의 Quilt 모드, `load_type` 기본값, 아무도 필요로 하지 않음 | 로드하지 않음 (`307`), 바깥 모드의 `124`에 세지 않음 |
+| `fabric-quilt-dual` | Fabric, Quilt | `fabric.mod.json`과 `quilt.mod.json`을 다 든 jar(같은 ID, 다른 진입점). Fabric 진입점이 `FabricLoader`로 `quilt_hello`를 봄 | Fabric 모드로 로드(`310`), Fabric 쪽 진입점만 실행 (`quiltFabricPoly`) |
+| `quilt-qsl-resource` | Quilt | 클래스 없이 리소스만 있고 QSL의 `quilt_resource_loader`가 필요한 모드(26.x Quilt 전용 판 대부분과 같음) | 차단 (`114` + `308`), 나머지는 실행 (`quiltBlocked`) |
+| `quilt-blocked` | Quilt | jar 넷을 만드는 한 프로젝트: `quilt-plugin`(`experimental_quilt_loader_plugin`), `quilt-malformed`(`intermediate_mappings` 없음), `quilt-client-only`(`minecraft.environment: client`), `quilt-init-only`(QSL `init`만 있음) | 차단 `301`, `300`, 서버에서 `305`. `quilt_init_only`는 로드되고 `303` (`quiltBlocked`) |
 | `fabric-gametest-harness` | Fabric | 실제 모드 묶음을 Mojang 게임 테스트 서버에서 돌릴 때만 쓰는 하네스. Fabric API가 `net.minecraft.server.Main`에서 하는 레지스트리 동결을 게임 테스트 시작에서도 함 | 로드. Poly 모드 로더 기능이 아님 |
 
 깨진 jar(`POLY-DISCOVERY-003`)는 `poly-bootstrap`의 `corruptTestJar` 작업이 만듭니다.
@@ -47,7 +53,7 @@
 실제 배포 모드의 호환성을 대신하지 않습니다. 실제 모드는 `:poly-bootstrap:compatibilityCorpus`가 Modrinth에서 받아 검증합니다.
 
 ## 의존성
-`poly-lifecycle-api`(Native), `net.fabricmc:fabric-loader`(Fabric, `compileOnly`, 비전이), slf4j-api
+`poly-lifecycle-api`(Native), `net.fabricmc:fabric-loader`(Fabric, `compileOnly`, 비전이), `org.quiltmc:quilt-loader`(Quilt, `compileOnly`, 비전이; Fabric Loader보다 뒤에 둠 — Quilt Loader jar에 Fabric Loader 클래스의 사본이 있음), slf4j-api
 
 ## 빌드·테스트
 ```powershell

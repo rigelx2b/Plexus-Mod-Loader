@@ -21,7 +21,7 @@ public final class NativeLib implements CommonModInitializer {
         value = 42;
         LOGGER.info("[native_lib] initialised");
         // Mods of other loaders in the same game, as a Poly Mod sees them (ModContext.mods()).
-        for (String id : new String[] {"fabric_lib", "forge_hello", "neoforge_hello"}) {
+        for (String id : new String[] {"fabric_lib", "forge_hello", "neoforge_hello", "quilt_hello"}) {
             LOGGER.info(
                     "[native_lib] sees {}: {}",
                     id,

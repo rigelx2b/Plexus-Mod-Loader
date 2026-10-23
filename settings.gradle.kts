@@ -100,6 +100,13 @@ include(
     "test-mods:fabric-mixin",
     "test-mods:fabric-mixin-broken",
     "test-mods:fabric-client-session",
+    // Quilt mods (ADR-0027 Q3: quiltOnly, quiltFabricPoly, quiltBlocked).
+    "test-mods:quilt-hello",
+    "test-mods:quilt-nested-lib",
+    "test-mods:quilt-nested-unused",
+    "test-mods:fabric-quilt-dual",
+    "test-mods:quilt-qsl-resource",
+    "test-mods:quilt-blocked",
     // Harness glue for headless corpus runs on Mojang's game test server (compatibilityCorpus).
     "test-mods:fabric-gametest-harness",
     // Fabric API features whose mixins meet members MinecraftForge's patch added or changed (corpusFabricForge).
