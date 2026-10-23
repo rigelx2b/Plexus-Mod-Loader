@@ -94,6 +94,14 @@ class ModCorpusTaskTest {
         assertNull(ModCorpusTask.dependencyBuild(new JsonArray()));
     }
 
+    @Test
+    void fileNamesWindowsRefusesAreMadeSafe() {
+        // A real 26.1 Quilt build: "abandoned Quilt 26.*.jar".
+        assertEquals("abandoned Quilt 26._.jar", ModCorpusTask.localFileName("abandoned Quilt 26.*.jar"));
+        assertEquals("a_b_c_d_e_f_g_h.jar", ModCorpusTask.localFileName("a<b>c:d\"e|f?g\\h.jar"));
+        assertEquals("PinChat 3.1.0 Quilt 26.2.jar", ModCorpusTask.localFileName("PinChat 3.1.0 Quilt 26.2.jar"));
+    }
+
     private static JsonArray versions(String... versions) {
         return JsonParser.parseString("[" + String.join(",", versions) + "]").getAsJsonArray();
     }

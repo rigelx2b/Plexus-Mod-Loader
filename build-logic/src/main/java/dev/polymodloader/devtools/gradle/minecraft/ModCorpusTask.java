@@ -171,6 +171,14 @@ public abstract class ModCorpusTask extends DefaultTask {
     }
 
     /**
+     * The name a downloaded jar gets locally: Modrinth's file name with the characters Windows refuses in file names
+     * replaced by {@code _} (a 26.1 Quilt build is called {@code abandoned Quilt 26.*.jar}).
+     */
+    static String localFileName(String fileName) {
+        return fileName.replaceAll("[<>:\"/\\\\|?*]", "_");
+    }
+
+    /**
      * The newest of {@code versions} (Modrinth lists them newest first) made for Quilt and not for Fabric, or {@code
      * null}: a build that names Fabric is the Fabric jar, which the Fabric corpus runs.
      */
@@ -271,7 +279,7 @@ public abstract class ModCorpusTask extends DefaultTask {
                 }
                 entry.addProperty("version", version.get("version_number").getAsString());
                 entry.addProperty("versionId", version.get("id").getAsString());
-                entry.addProperty("file", file.get("filename").getAsString());
+                entry.addProperty("file", localFileName(file.get("filename").getAsString()));
                 entry.addProperty("url", file.get("url").getAsString());
                 entry.addProperty("sha512", file.getAsJsonObject("hashes").get("sha512").getAsString());
                 mods.add(entry);
