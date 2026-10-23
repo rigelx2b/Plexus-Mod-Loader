@@ -139,6 +139,40 @@ class CrossLoaderModResolverTest {
     }
 
     @Test
+    void nestedModsForTheOtherSideOnlyDoNotMakeTheContainerPartial() {
+        // Simple Voice Chat's Quilt build on a dedicated server: Fabric API's client modules are left out with 108
+        // (305 for a Quilt module), as Fabric Loader and Quilt Loader leave them out there; the mod works in full.
+        ForeignMod bundle = mod("bundle", "1.0.0", List.of());
+        ForeignMod clientModule = new ForeignMod(
+                Path.of("bundle-client.jar"),
+                bundle.bridge(),
+                mod(
+                                "client_module",
+                                "1.0.0",
+                                List.of(),
+                                List.of(new CompatibilityFinding(
+                                        "POLY-COMPAT-108",
+                                        true,
+                                        "environment",
+                                        "mod is client-only, process is DEDICATED_SERVER")))
+                        .assessment(),
+                bundle.jar());
+        CrossLoaderModResolver.Result alone =
+                resolve(List.of(bundle, nested(bundle, "lib", "1.0.0"), clientModule), Map.of());
+
+        assertEquals(List.of(), details(find(alone, "bundle"), "POLY-COMPAT-124"));
+
+        ForeignMod blockedChild = new ForeignMod(
+                Path.of("bundle-mixins.jar"), bundle.bridge(), blocked("mixins").assessment(), bundle.jar());
+        CrossLoaderModResolver.Result withBlocked =
+                resolve(List.of(bundle, nested(bundle, "lib", "1.0.0"), clientModule, blockedChild), Map.of());
+
+        assertEquals(
+                List.of("1 of its 3 nested mods are not loaded, so it works only in part: mixins [POLY-COMPAT-101]"),
+                details(find(withBlocked, "bundle"), "POLY-COMPAT-124"));
+    }
+
+    @Test
     void aDirectlyInstalledCopyWinsOverNestedOnes() {
         ForeignMod bundle = mod("bundle", "1.0.0", List.of());
         CrossLoaderModResolver.Result result =
