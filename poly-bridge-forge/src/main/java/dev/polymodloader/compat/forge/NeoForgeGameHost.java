@@ -2,6 +2,7 @@ package dev.polymodloader.compat.forge;
 
 import dev.polymodloader.api.runtime.GameSide;
 import dev.polymodloader.compat.bridge.BridgeClassTransformer;
+import dev.polymodloader.compat.bridge.BridgeLaunchContext;
 import dev.polymodloader.compat.bridge.GameClassBytes;
 import dev.polymodloader.compat.bridge.GameHost;
 import dev.polymodloader.compat.bridge.GameModuleLayers;
@@ -24,6 +25,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,7 +40,8 @@ import java.util.jar.JarFile;
  * PolyFml.start}). The game class loader defines the game layer FML computes; FML sees exactly the NeoForge mods Poly
  * Mod Loader found.
  *
- * <p>Not yet: NeoForge mods together with Fabric mods (one Mixin; ADR-0026 5), other loaders' mods in FML's mod list.
+ * <p>Not yet: NeoForge mods together with Fabric mods (one Mixin; ADR-0026 5), other loaders' mods and Poly Mods in
+ * FML's mod list.
  *
  * <p>Thread: created and used by the launching thread only.
  */
@@ -54,6 +57,7 @@ final class NeoForgeGameHost implements GameHost {
     private final List<Path> onClassPath;
     private final Path hostJar;
     private final List<Path> modJars;
+    private final List<BridgeLaunchContext.LoadedMod> hostMods;
     private NeoForgeLaunch launch;
 
     private NeoForgeGameHost(
@@ -62,13 +66,15 @@ final class NeoForgeGameHost implements GameHost {
             List<Path> modules,
             List<Path> onClassPath,
             Path hostJar,
-            List<Path> modJars) {
+            List<Path> modJars,
+            List<BridgeLaunchContext.LoadedMod> hostMods) {
         this.request = request;
         this.files = files;
         this.modules = List.copyOf(modules);
         this.onClassPath = List.copyOf(onClassPath);
         this.hostJar = hostJar;
         this.modJars = List.copyOf(modJars);
+        this.hostMods = List.copyOf(hostMods);
     }
 
     /**
@@ -112,7 +118,88 @@ final class NeoForgeGameHost implements GameHost {
                 }
             }
         }
-        return new NeoForgeGameHost(request, files, modules, onClassPath, extractHostJar(files.directory()), modJars);
+        List<Path> runnable = runnableMods(request, files, modJars);
+        return new NeoForgeGameHost(
+                request,
+                files,
+                modules,
+                onClassPath,
+                extractHostJar(files.directory()),
+                runnable,
+                NeoForgeModRequirements.hostMods(runnable));
+    }
+
+    /**
+     * The mods FML will accept: those failing their {@code neoforge.mods.toml} requirements are left out first ({@code
+     * POLY-COMPAT-217}), checked with the Maven version ranges of NeoForge's own {@code maven-artifact} and the version
+     * FML's Java language loader has ({@link #javaLanguageVersion}).
+     */
+    private static List<Path> runnableMods(
+            GameHost.Request request, NeoForgeInstallation.Prepared files, List<Path> modJars) throws IOException {
+        Path mavenArtifact = library(files, "maven-artifact-");
+        String javaLanguage = javaLanguageVersion(files.libraries().stream()
+                .filter(jar -> jar.getFileName().toString().startsWith("loader-")
+                        && jar.getParent().getParent().getFileName().toString().equals("loader")
+                        && jar.getParent()
+                                .getParent()
+                                .getParent()
+                                .getFileName()
+                                .toString()
+                                .equals("fancymodloader"))
+                .findFirst()
+                .orElseThrow(() -> new IOException("NeoForge's libraries have no FancyModLoader loader jar")));
+        String neoForgeVersion = files.release().neoForgeVersion();
+        try (URLClassLoader maven = new URLClassLoader(
+                new URL[] {mavenArtifact.toUri().toURL()}, NeoForgeGameHost.class.getClassLoader())) {
+            ForgeModRequirements.Result result = NeoForgeModRequirements.check(
+                    modJars,
+                    request.gameVersion(),
+                    neoForgeVersion,
+                    javaLanguage,
+                    request.side(),
+                    ForgeModRequirements.maven(maven));
+            for (ForgeModRequirements.Excluded excluded : result.excluded()) {
+                request.log()
+                        .accept("POLY-COMPAT-217 NeoForge mod " + excluded.modId() + " ("
+                                + excluded.jar().getFileName() + ") is NOT loaded: "
+                                + String.join("; ", excluded.reasons()));
+            }
+            if (!result.excluded().isEmpty()) {
+                request.log()
+                        .accept("NeoForge " + neoForgeVersion + ": "
+                                + result.kept().size() + " of " + modJars.size()
+                                + " NeoForge mod file(s) meet their requirements; "
+                                + result.excluded().size()
+                                + " left out (POLY-COMPAT-217)");
+            }
+            return result.kept();
+        } catch (ReflectiveOperationException e) {
+            throw new IOException("NeoForge's maven-artifact cannot check version ranges: " + e, e);
+        }
+    }
+
+    private static Path library(NeoForgeInstallation.Prepared files, String fileNamePrefix) throws IOException {
+        return files.libraries().stream()
+                .filter(jar -> jar.getFileName().toString().startsWith(fileNamePrefix))
+                .findFirst()
+                .orElseThrow(() -> new IOException("NeoForge's libraries have no " + fileNamePrefix + "* jar"));
+    }
+
+    /**
+     * The version of FML's Java language loader {@code javafml} as NeoForge runs it from the class path: the {@code
+     * Implementation-Version} of FML's {@code loader} jar (FML's {@code JarVersionLookupHandler}; {@code 11.0} for
+     * 11.0.16).
+     */
+    static String javaLanguageVersion(Path fmlLoaderJar) throws IOException {
+        try (JarFile jar = new JarFile(fmlLoaderJar.toFile())) {
+            String version = jar.getManifest() == null
+                    ? null
+                    : jar.getManifest().getMainAttributes().getValue("Implementation-Version");
+            if (version == null || version.isBlank()) {
+                throw new IOException(fmlLoaderJar.getFileName() + " names no Implementation-Version");
+            }
+            return version;
+        }
     }
 
     @Override
@@ -306,6 +393,19 @@ final class NeoForgeGameHost implements GameHost {
     /** Opens {@code java.base}'s {@code java.lang.invoke} to {@code modules}, as NeoForge's launcher profile does. */
     private void openJdk(Set<Module> modules) {
         request.jdkModuleAccess().orElseThrow().open(Object.class.getModule(), "java.lang.invoke", modules);
+    }
+
+    @Override
+    public Set<String> modIds() {
+        Set<String> ids = new LinkedHashSet<>();
+        hostMods.forEach(mod -> ids.add(mod.modId()));
+        return Set.copyOf(ids);
+    }
+
+    /** The mods FML runs, nested JarJar mods included, for Poly Mods' and other loaders' mod lists (ADR-0025). */
+    @Override
+    public List<BridgeLaunchContext.LoadedMod> mods() {
+        return hostMods;
     }
 
     @Override
