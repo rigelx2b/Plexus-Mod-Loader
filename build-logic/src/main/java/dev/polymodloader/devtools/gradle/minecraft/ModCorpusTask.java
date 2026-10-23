@@ -86,12 +86,14 @@ public abstract class ModCorpusTask extends DefaultTask {
         Path output = getOutputDirectory().get().getAsFile().toPath();
         int downloaded = 0;
         int present = 0;
+        Set<Path> listed = new HashSet<>();
         for (JsonElement element : corpus.getAsJsonArray("mods")) {
             JsonObject mod = element.getAsJsonObject();
             if (!mod.has("file")) {
                 continue;
             }
             Path target = output.resolve(mod.get("loader").getAsString()).resolve(mod.get("file").getAsString());
+            listed.add(target);
             String sha512 = mod.get("sha512").getAsString();
             if (Files.exists(target) && sha512(Files.readAllBytes(target)).equals(sha512)) {
                 present++;
@@ -105,7 +107,40 @@ public abstract class ModCorpusTask extends DefaultTask {
             Files.write(target, data);
             downloaded++;
         }
-        getLogger().lifecycle("Mod corpus in {}: {} downloaded, {} already present", output, downloaded, present);
+        int removed = removeUnlisted(output, listed);
+        getLogger()
+                .lifecycle(
+                        "Mod corpus in {}: {} downloaded, {} already present, {} no longer listed removed",
+                        output,
+                        downloaded,
+                        present,
+                        removed);
+    }
+
+    /**
+     * Deletes the jars in the loader folders of {@code output} that are not in {@code listed}: the runs take every
+     * jar of a loader folder, so a jar the lock file replaced (another version of the same mod) would otherwise run
+     * alongside its replacement.
+     */
+    static int removeUnlisted(Path output, Set<Path> listed) throws IOException {
+        int removed = 0;
+        for (String loader : LOADERS) {
+            Path folder = output.resolve(loader);
+            if (!Files.isDirectory(folder)) {
+                continue;
+            }
+            List<Path> jars;
+            try (var files = Files.list(folder)) {
+                jars = files.filter(file -> file.getFileName().toString().endsWith(".jar"))
+                        .filter(file -> !listed.contains(file))
+                        .toList();
+            }
+            for (Path jar : jars) {
+                Files.delete(jar);
+                removed++;
+            }
+        }
+        return removed;
     }
 
     private JsonObject refresh() throws IOException, InterruptedException {
