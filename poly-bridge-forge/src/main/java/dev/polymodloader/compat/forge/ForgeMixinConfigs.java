@@ -55,17 +55,32 @@ final class ForgeMixinConfigs {
         return List.copyOf(configs);
     }
 
-    private static void add(List<SharedMixinConfig> configs, Set<String> seen, String modId, Manifest manifest) {
+    /**
+     * The configurations Mixin 0.8.7 registers from {@code manifest}'s {@code MixinConfigs}: each comma-separated name,
+     * trimmed, that ends in {@code .json} ({@code MixinPlatformAgentDefault.prepare}, {@code
+     * MixinPlatformManager.addConfig}). Mixin ignores the other names, an empty one included.
+     */
+    static List<String> registered(Manifest manifest) {
         if (manifest == null) {
-            return;
+            return List.of();
         }
         String value = manifest.getMainAttributes().getValue(MIXIN_CONFIGS);
         if (value == null) {
-            return;
+            return List.of();
         }
+        List<String> names = new ArrayList<>();
         for (String config : value.split(",")) {
-            String name = config.strip();
-            if (!name.isEmpty() && seen.add(name)) {
+            String name = config.trim();
+            if (name.endsWith(".json")) {
+                names.add(name);
+            }
+        }
+        return List.copyOf(names);
+    }
+
+    private static void add(List<SharedMixinConfig> configs, Set<String> seen, String modId, Manifest manifest) {
+        for (String name : registered(manifest)) {
+            if (seen.add(name)) {
                 configs.add(new SharedMixinConfig("MinecraftForge", modId, name));
             }
         }
