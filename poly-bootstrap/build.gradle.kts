@@ -633,7 +633,15 @@ val notOnGameTestServer = listOf("xaero*.jar", "journeymap-forge-*.jar")
 //   cast TheEndBiomeSource to its Mixin interface. Their later builds (GlitchCore 26.1.1.0.7, TerraBlender
 //   26.1.2.0.3) name both configurations there. No other Forge jar of the 26.1 and 26.2 corpora has an undeclared
 //   Forge Mixin configuration.
-val brokenUnderForge = listOf("GlitchCore-forge-26.1-26.1.0.4.jar", "TerraBlender-forge-26.1-26.1.0.2.jar")
+// - Cherished Worlds 16.0.1+26.1.2 (the 26.1 corpus) registers a listener class with a single @SubscribeEvent method
+//   (ScreenEventsListener) in its client setup; Forge's EventBus (7.0.1 in Forge 62.0.9, 7.0.5 in 65.1.5) refuses
+//   that with IllegalArgumentException "Only a single listener found", unconditionally (javap), so FML stops mod
+//   loading on the client.
+val brokenUnderForge = listOf(
+    "GlitchCore-forge-26.1-26.1.0.4.jar",
+    "TerraBlender-forge-26.1-26.1.0.2.jar",
+    "cherishedworlds-forge-16.0.1+26.1.2.jar",
+)
 fun gameTestCorpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader ->
         corpusRoot.map {
@@ -910,7 +918,9 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     timeoutSeconds.set(400)
     transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
     expectedOutput.addAll(
-        "Forge mod loading, version 65.1.5",
+        // The pinned Forge release of this Minecraft version (forge-releases.properties).
+        "MinecraftForge $minecraft-",
+        "Forge mod loading, version ",
         "joined the game",
         "[fabric_client_session] 200 client ticks in the world; save and quit",
         "[fabric_client_session] left the saved world; stopping the client",
