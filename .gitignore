@@ -33,3 +33,10 @@ Thumbs.db
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Claude Code session logs (local only, may hold personal paths); only the README is tracked
+/.claude/session-logs/*
+!/.claude/session-logs/README.md
+
+# Playwright MCP console logs and page snapshots (local only)
+/.playwright-mcp/

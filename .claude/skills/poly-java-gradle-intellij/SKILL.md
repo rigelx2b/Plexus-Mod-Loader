@@ -1,58 +1,52 @@
 ---
 name: poly-java-gradle-intellij
-description: Poly 모드 로더 저장소에서 Gradle 빌드 스크립트·Gradle Wrapper·JDK/toolchain·버전 카탈로그·멀티모듈 구성·IntelliJ IDEA import/실행 구성/디버깅을 만들거나 고치거나 검증할 때, 또는 빌드·테스트 명령을 실행해야 할 때 사용한다.
+description: Poly 모드 로더 저장소에서 Gradle 빌드 스크립트·build-logic convention plugin·Gradle Wrapper·JDK toolchain·버전 카탈로그·지원 Minecraft 버전 목록·멀티모듈 구성·IntelliJ IDEA import/실행 구성/디버깅을 만들거나 고치거나 검증할 때, 또는 gradlew 빌드·테스트 명령을 실행하거나 그 실패("JAVA_HOME is not set", PKIX, Spotless, -Werror 경고, 의존성 해석 오류)를 고칠 때 사용한다. 새 Minecraft 버전 추가, 의존성 버전 올리기, build-logic의 Gradle 작업 클래스(ModCorpusTask, 벤치마크·게임 실행 작업 등)를 고친 뒤 확인하기, 바꾼 범위에 맞는 검증 작업을 고르기("뭘 돌려서 확인해야 돼?")에도 쓴다.
 ---
 
 # Poly 모드 로더 Java · Gradle · IntelliJ 개발 루프
 
-**REQUIRED BACKGROUND:** `poly-architecture-and-code-style`의 공통 규칙.
+**공통 기준:** `poly-architecture-and-code-style`. 검증 명령 목록은 `AGENTS.md`에 있고, 여기서는 고르는 법과 함정을 다룬다.
 
-## 개요
+## 현재 구성
 
-IntelliJ에서 저장소 루트를 열고 Gradle 동기화만으로 컴파일·테스트·실행·디버깅이 되어야 한다. 동시에 IDE 없이 CLI에서도 같은 결과가 나와야 한다(설계서 §6).
+- Gradle Wrapper 9.8.1, Kotlin DSL. 의존성 버전은 `gradle/libs.versions.toml`, 지원 Minecraft 버전과 버전별 Java는 `gradle/minecraft-versions.properties` 한 곳에서만 관리한다(ADR-0002, ADR-0011).
+- 공통 설정은 `build-logic/`의 convention plugin: `poly.java-conventions`(toolchain 25, `-Xlint:all -Werror`, JUnit 6, Spotless + palantir-java-format), `poly.minecraft-dev`·`poly.minecraft-compile`·`poly.minecraft-versions`(게임 jar 준비·실행·게임 테스트), `poly.sdk-repository`, `poly.mod-template`, 모드 개발자용 `dev.polymodloader.mod`.
+- 개발 환경 설명: `docs/contributing/dev-environment.md`, `docs/contributing/build-and-test.md`, `docs/DEVELOPMENT_IN_INTELLIJ.md`.
 
-## 먼저 조사할 것
+## 실행 전 함정 (이 개발 PC)
 
-```powershell
-Get-ChildItem -Force                     # gradlew.bat, settings.gradle.kts, gradle/ 존재 여부
-Get-Content gradle\wrapper\gradle-wrapper.properties   # Wrapper Gradle 버전
-Get-Content gradle\libs.versions.toml    # 버전 카탈로그
-java -version                            # 설치된 JDK (Gradle JVM과 toolchain은 별개)
-.\gradlew.bat --version
-.\gradlew.bat projects                   # 실제 모듈 목록
-.\gradlew.bat tasks --all                # 실제 작업 이름 확인 (추측 금지)
-```
-
-없는 파일은 "없음"으로 보고한다. 저장소에 Gradle 프로젝트가 아직 없다면 설계서 §21 첫 스프린트의 1–3번(저장소·Wrapper·대상 버전 선정)이 선행 과제임을 알린다.
+- **`JAVA_HOME is not set`**: 에이전트 셸에는 `JAVA_HOME`도 PATH의 `java`도 없다. 명령마다 JDK 25를 지정한다: `$env:JAVA_HOME="C:\Program Files\Java\jdk-25.0.3"; .\gradlew.bat check`. `javap`·`jfr`·`jcmd`도 그 JDK의 `bin`에 있다.
+- **`PKIX path building failed`**: 이 PC의 HTTPS는 Windows 인증서 저장소에만 있는 루트로 재서명된다. 네트워크를 쓰는 build-logic 작업은 `SystemTrustedTls`(JDK + `Windows-ROOT`)를 쓴다. 새 다운로드 코드도 같은 방식을 따른다.
+- 시스템 `gradle` 대신 `.\gradlew.bat`을 쓴다. 오래 걸리는 작업(벤치마크, 호환성 묶음)은 백그라운드로 돌리고 끝날 때 결과를 읽는다.
+- 창이 열리는 작업(`runClient`, `clientWorldReloadTest`, `frameBenchmark`, `launcherProfileTest`)은 헤드리스 검증을 마친 뒤 하나씩만 실행한다(GPU 드라이버 오류로 재부팅된 적 있음).
 
 ## 규칙
 
-- **버전을 임의로 올리거나 확정하지 않는다.** JDK, Gradle, 플러그인, Minecraft 버전은 현재 값을 유지한다. Minecraft 대상 버전과 그에 맞는 Java 버전은 공식 자료로 검증한 뒤에만 결정하고, 근거를 ADR에 남긴다. 확인 못 한 숫자는 `TBD`.
-- 시스템 Gradle(`gradle`) 대신 `.\gradlew.bat`(Linux/macOS: `./gradlew`)을 쓴다.
-- 빌드 스크립트는 Kotlin DSL(`*.gradle.kts`). 의존성 버전은 `gradle/libs.versions.toml` 한 곳에서 관리한다. 이미 다른 방식이 있으면 그것을 따른다.
-- 공통 설정은 반복하지 말고 convention plugin(예: `build-logic/`) 등 한 곳에 둔다 — 기존 방식이 있으면 우선.
-- Minecraft 실행용 Java와 Gradle 실행용 JVM을 구분해 검증한다(toolchain vs Gradle JVM, 설계서 §6.4).
-- 멀티모듈은 실제 책임 경계가 생길 때 추가한다. 모듈 이름 `poly-<책임>`과 디렉터리 경로를 일치시킨다.
-- 공유 실행 구성은 `.run/`에 둘 수 있지만 CLI 실행 경로도 반드시 있어야 한다. 개인 IDE 설정(`.idea/workspace.xml` 등)은 빌드 필수 조건이 되지 않는다.
-- 새 모듈·플러그인·라이브러리를 추가하면 선택 이유, 유지보수 위험, 라이선스, 호환성을 ADR 또는 모듈 README에 기록한다.
+- **버전을 임의로 올리지 않는다.** JDK, Gradle, 플러그인, 라이브러리 버전 변경은 이유와 호환성 근거를 남긴다(필요하면 ADR). Minecraft 버전 추가는 `.\gradlew.bat newMinecraftVersion -Pfrom=26.2 -Pto=<버전>`으로 모듈을 복사한 뒤 컴파일·테스트가 실패하는 곳을 고친다(`docs/contributing/new-minecraft-version.md`). 핫픽스는 모듈 없이 `hotfixes.<버전>`에 적는다.
+- 공통 설정은 각 `build.gradle.kts`에 반복하지 말고 `build-logic`에 둔다. Gradle 작업 로직은 build-logic의 Java 클래스로 쓰고 단위 테스트를 붙인다.
+- `-Werror`이므로 경고를 억누르지 말고 원인을 고친다. `@SuppressWarnings`는 범위를 좁히고 이유를 적는다.
+- 포맷 오류는 `.\gradlew.bat spotlessApply`로 고친다. 포매터 변경과 기능 변경은 커밋을 나눈다.
+- 새 모듈은 `settings.gradle.kts`의 `include`에 추가하고 이름 `poly-<책임>`을 디렉터리와 일치시킨다. 새 라이브러리는 라이선스를 확인하고, 배포물에 들어가면 `THIRD_PARTY_NOTICES.md`에 더한다.
+- 저장소는 `FAIL_ON_PROJECT_REPOS`다. 저장소는 `settings.gradle.kts`에서만 추가하고, 그룹을 `exclusiveContent`로 묶는다.
+- 공유 실행 구성은 `.run/`에 두되 같은 일을 하는 CLI 작업이 반드시 있어야 한다. 개인 IDE 설정은 빌드 조건이 되지 않는다.
 
-## 검증 (완료 조건)
+## 어떤 검증을 돌릴까
 
-프로젝트가 정의한 검증을 **모두** 실행한다. 최소 범위로 줄이지 않는다.
+| 바꾼 것 | 최소 검증 |
+|---|---|
+| 일반 Java 코드 | `check` |
+| `build-logic/` | `-p build-logic check` + 그 작업을 실제로 실행 |
+| 부트스트랩·클래스로더·게임 계층 | `check`, `worldCreateSaveTest`, `serverBootSmokeTest` |
+| 브리지·호환성 판정 | `check`, `compatibilityMatrix` (필요하면 `compatibilityCorpus`) |
+| 설치 프로그램 | `serverInstallTest`, 그다음 `launcherProfileTest`(창) |
+| 모드 SDK·템플릿 | `publishSdk`, `newPolyMod`로 만든 프로젝트 빌드 |
 
-```powershell
-.\gradlew.bat build        # 존재하는 경우
-.\gradlew.bat check        # 테스트 + 정적 검사 + 포맷 검사가 연결돼 있어야 함 (설계서 §7.4)
-```
+프로젝트가 정한 검증을 줄이지 않는다. 결과 보고에는 실행한 명령, 성공/실패, 테스트 수(성공/실패/스킵)를 적는다. Gradle 작업 이름이 확실하지 않으면 `.\gradlew.bat :poly-bootstrap:tasks --all`로 확인한다.
 
-통합 테스트나 게임 실행 작업(`runClient`/`runServer` 등)은 `tasks --all`에서 실제 이름을 확인한 후에만 실행·문서화한다. 결과 보고에는 실행한 명령, 성공/실패, 테스트 수(성공/실패/스킵)를 적는다.
+## IntelliJ (설계서 §6.3)
 
-## IntelliJ 지원 체크리스트 (설계서 §6.3)
-
-- [ ] 루트를 열면 Gradle 프로젝트로 인식
-- [ ] 모든 모듈·의존성이 올바르게 표시
+- [ ] 루트를 열면 Gradle 프로젝트로 인식되고 모든 모듈·의존성이 보인다
 - [ ] 테스트가 IntelliJ와 CLI에서 같은 결과
-- [ ] 샘플 모드 실행 구성이 재현 가능, 런타임·샘플 모드에 브레이크포인트 가능
-- [ ] 포매터·검사 설정이 저장소에 버전 관리됨
+- [ ] `.run/`의 실행 구성으로 클라이언트·서버를 띄우고 런타임·샘플 모드에 브레이크포인트를 걸 수 있다
 
-IntelliJ 안에서 직접 확인할 수 없는 항목은 "사용자 확인 필요"로 보고한다.
+IntelliJ 안에서만 확인할 수 있는 항목은 "사용자 확인 필요"로 보고한다.
