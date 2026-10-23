@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.17 — 2026-10-23
+
+### Highlights
+
+- Fixed a crash on the first frame when Sodium (Fabric) and a Forge mod such as Physics Mod are installed together.
+- When Forge changes a game method that a Fabric mod hooks into, Poly Mod Loader now adapts the hook if Forge only added parameters, instead of losing other mods' changes to the same class.
+- Forge mods now also run together on Minecraft 26.1 in our test (a world is created, tested and saved).
+
+### 주요 변경
+
+- Sodium(Fabric)과 Physics Mod 같은 Forge 모드를 함께 넣으면 첫 화면에서 튕기던 문제를 고쳤습니다.
+- Fabric 모드가 연결하는 게임 메서드를 Forge가 바꿨을 때, Forge가 매개변수만 더한 경우에는 그 연결을 맞춰 줍니다. 더 이상 같은 클래스에 붙는 다른 모드의 변경까지 사라지지 않습니다.
+- 시험에서 Minecraft 26.1에서도 Forge 모드 묶음이 함께 실행됩니다(월드 생성, 게임 테스트, 저장).
 
 ### Fabric mods whose injections Forge's patches changed (2026-10-23, ADR-0021 G8)
 
