@@ -1,6 +1,7 @@
 package com.example.neoforgesession;
 
 import java.lang.reflect.Field;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.BackupConfirmScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -8,6 +9,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.gui.LoadingErrorScreen;
 import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,7 +21,8 @@ import org.slf4j.LoggerFactory;
  * the mod counts per loader) and stops the client. Written with NeoForge's own events only.
  *
  * <p>If opening the world asks for a backup first (a world with mod data packs on Minecraft 26.1), it answers as a
- * player who joins without one.
+ * player who joins without one. If NeoForge shows its mod loading screen with warnings only (no errors), it logs them and
+ * proceeds, as a player clicks "Proceed"; with errors it leaves the screen, as NeoForge offers no way on.
  */
 @Mod(value = NeoForgeClientSession.MOD_ID, dist = Dist.CLIENT)
 public final class NeoForgeClientSession {
@@ -34,6 +37,7 @@ public final class NeoForgeClientSession {
     private int titleTicks;
     private boolean stopped;
     private boolean answeredBackup;
+    private boolean answeredWarnings;
 
     public NeoForgeClientSession() {
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> tick());
@@ -58,6 +62,11 @@ public final class NeoForgeClientSession {
     }
 
     private void screenOpened(ScreenEvent.Init.Post event) {
+        if (!answeredWarnings && event.getScreen() instanceof LoadingErrorScreen loading) {
+            answeredWarnings = true;
+            proceedPastWarnings(loading);
+            return;
+        }
         if (answeredBackup || !(event.getScreen() instanceof BackupConfirmScreen screen)) {
             return;
         }
@@ -69,6 +78,40 @@ public final class NeoForgeClientSession {
         BackupConfirmScreen.Listener proceed = proceedListener(screen);
         // After this screen is set: proceeding opens the next one.
         Minecraft.getInstance().execute(() -> proceed.proceed(false, false));
+    }
+
+    /**
+     * NeoForge's loading screen with only warnings has a "Proceed" button that runs the next screen task; this does the
+     * same. NeoForge's module is automatic, so its private fields are open to reflection.
+     */
+    private static void proceedPastWarnings(LoadingErrorScreen screen) {
+        try {
+            List<?> errors =
+                    (List<?>) field(LoadingErrorScreen.class, "modLoadErrors").get(screen);
+            List<?> warnings =
+                    (List<?>) field(LoadingErrorScreen.class, "modLoadWarnings").get(screen);
+            LOGGER.info(
+                    "[{}] NeoForge's loading screen: {} error(s), {} warning(s): {}",
+                    MOD_ID,
+                    errors.size(),
+                    warnings.size(),
+                    warnings);
+            if (!errors.isEmpty()) {
+                return;
+            }
+            Runnable next =
+                    (Runnable) field(LoadingErrorScreen.class, "nextScreenTask").get(screen);
+            LOGGER.info("[{}] proceeding past the warnings, as a player does", MOD_ID);
+            Minecraft.getInstance().execute(next);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("NeoForge's LoadingErrorScreen cannot be read", e);
+        }
+    }
+
+    private static Field field(Class<?> owner, String name) throws NoSuchFieldException {
+        Field field = owner.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
     }
 
     /** The screen's protected {@code onProceed}; the game's module is automatic, so it is open to reflection. */

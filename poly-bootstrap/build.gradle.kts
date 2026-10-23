@@ -506,10 +506,23 @@ scenarios.gameTest("neoForgeWorldTest", modJars(":test-mods:neoforge-gametest-ha
 val matrix = listOf(
     scenarios.gameTest("matrixNativeOnly", modJars(native)) { expectedOutput.add(nativeHello) },
     scenarios.gameTest("matrixFabricOnly", modJars(fabric)) { expectedOutput.add(fabricHello) },
-    scenarios.gameTest("matrixNeoForgeOnly", modJars(neoforge)) { expectedOutput.add(neoforgeBlocked) },
+    // NeoForge runs by default (ADR-0026), but needs Poly Mod Loader's Java agent, which these scenarios start without:
+    // the NeoForge mod is left out (216) and diagnosed as before.
+    scenarios.gameTest("matrixNeoForgeOnly", modJars(neoforge)) {
+        expectedOutput.addAll(
+            "POLY-COMPAT-216 NeoForge cannot run here (java.io.IOException: NeoForge's FML needs java.lang.invoke opened to it",
+            neoforgeBlocked,
+        )
+    },
     scenarios.gameTest("matrixNativeFabric", modJars(native, fabric)) { expectedOutput.addAll(nativeHello, fabricHello) },
+    // NeoForge mods do not run together with Fabric mods (ADR-0026 22): left out with the reason, the rest runs.
     scenarios.gameTest("matrixNativeFabricNeoForge", modJars(native, fabric, neoforge)) {
-        expectedOutput.addAll(nativeHello, fabricHello, neoforgeBlocked)
+        expectedOutput.addAll(
+            nativeHello,
+            fabricHello,
+            "POLY-COMPAT-216 NeoForge cannot run here (java.io.IOException: NeoForge mods do not run together with Fabric or Quilt mods",
+            neoforgeBlocked,
+        )
     },
     // Mods of different loaders that need each other: all load, and each runs after what it needs.
     scenarios.gameTest(

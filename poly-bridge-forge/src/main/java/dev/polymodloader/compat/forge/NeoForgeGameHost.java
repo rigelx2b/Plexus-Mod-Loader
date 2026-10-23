@@ -44,7 +44,7 @@ import java.util.jar.JarFile;
  * Mod Loader found.
  *
  * <p>FML's {@code ModList} answers for the Poly Mods and other loaders' mods in the same game too ({@link
- * ForgeModListPatch}, ADR-0025). Not yet: NeoForge mods together with Fabric mods (one Mixin; ADR-0026 5).
+ * ForgeModListPatch}, ADR-0025). NeoForge mods do not run together with Fabric or Quilt mods (ADR-0026 22).
  *
  * <p>Thread: created and used by the launching thread only.
  */
@@ -90,8 +90,9 @@ final class NeoForgeGameHost implements GameHost {
      */
     static NeoForgeGameHost create(GameHost.Request request, List<Path> modJars) throws IOException {
         if (request.sharedMixin()) {
-            throw new IOException("NeoForge mods do not run together with Fabric mods yet (ADR-0026), and Fabric mods"
-                    + " are in this launch");
+            throw new IOException(
+                    "NeoForge mods do not run together with Fabric or Quilt mods (ADR-0026), and such mods"
+                            + " are in this launch");
         }
         if (request.jdkModuleAccess().isEmpty()) {
             throw new IOException("NeoForge's FML needs java.lang.invoke opened to it, as NeoForge's launcher profile"
