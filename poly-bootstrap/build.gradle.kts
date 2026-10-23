@@ -308,6 +308,18 @@ val quiltHelloLines = listOf(
     "[quilt_hello] Quilt mod's Mixin: tickServer @Inject ran",
 )
 
+// NeoForge through FML 11 on Poly Mod Loader (ADR-0026). FML reflects into java.lang.invoke; Poly Mod Loader's Java agent
+// opens it to FML's modules, as the launcher profile and the server's launch jar start it. Without the agent NeoForge
+// mods are left out (POLY-COMPAT-216).
+val polyAgentJar = tasks.jar.flatMap { it.archiveFile }
+fun dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask.runsNeoForge() {
+    systemProperty("poly.neoforge", "on")
+    inputs.file(polyAgentJar).withPropertyName("agentJar").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${polyAgentJar.get().asFile.absolutePath}") })
+    // -PpolyTransformDisable=<rule IDs or *> for diagnosing a rule that conflicts with NeoForge's patches.
+    providers.gradleProperty("polyTransformDisable").orNull?.let { systemProperty("poly.transform.disable", it) }
+}
+
 // MinecraftForge through FML on Poly Mod Loader (ADR-0021 G3d, G4): Forge with the forge-hello test mod, and Forge alone. Forge's installer, libraries and patched server jar are prepared once in the run folder's .poly/forge/
 // (network on the first run). Only Minecraft versions with a pinned Forge release (forge-releases.properties).
 val forgeClassPath = configurations.create("forgeClassPath") {
@@ -374,13 +386,7 @@ if (minecraft == "26.2") {
         description = "Starts NeoForge and a NeoForge mod through Poly Mod Loader on the dedicated server: FML's mod loading, the mod's events and item, up to the EULA check."
         launchTarget = "dedicated_server"
         gameArgumentOverrides.set(listOf<String>())
-        systemProperty("poly.neoforge", "on")
-        // FML reflects into java.lang.invoke; Poly Mod Loader's Java agent opens it to FML's modules (ADR-0026), as the
-        // launcher profile and the server's launch jar start it.
-        val agentJar = tasks.jar.flatMap { it.archiveFile }
-        inputs.file(agentJar).withPropertyName("agentJar").withPathSensitivity(PathSensitivity.NONE)
-        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${agentJar.get().asFile.absolutePath}") })
-        providers.gradleProperty("polyTransformDisable").orNull?.let { systemProperty("poly.transform.disable", it) }
+        runsNeoForge()
         expectedOutput.set(listOf(
             "[Poly Mod Loader] NeoForge 26.2.0.93 loads 1 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
             "FML's FMLLoader: [create: buildTransformingLoader -> PolyFml.buildTransformingLoader, runDiscovery: new ModsFolderLocator() -> PolyFml.modsLocator()] (ADR-0026)",
@@ -398,11 +404,7 @@ if (minecraft == "26.2") {
         modJars(":test-mods:neoforge-hello", ":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-unmet", native, nativeLib),
     ) {
         description = "Runs NeoForge and a NeoForge mod through Poly Mod Loader on the game test server: FML's mod loading, the mod's events and item, a world, a GameTest, saving."
-        systemProperty("poly.neoforge", "on")
-        val agentJar = tasks.jar.flatMap { it.archiveFile }
-        inputs.file(agentJar).withPropertyName("agentJar").withPathSensitivity(PathSensitivity.NONE)
-        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${agentJar.get().asFile.absolutePath}") })
-        providers.gradleProperty("polyTransformDisable").orNull?.let { systemProperty("poly.transform.disable", it) }
+        runsNeoForge()
         expectedOutput.addAll(
             "[Poly Mod Loader] NeoForge 26.2.0.93 loads 3 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
             // A mod FML 11 would refuse is left out before FML starts, so the others still run.
@@ -806,6 +808,24 @@ val brokenUnderForge = listOf(
     "rhino-2101.2.7-build.81.jar",
     "rhino-2101.2.7-build.85.jar",
 )
+// NeoForge mods that stop a real NeoForge server too (checked against NeoForge's own installed server, 2026-10-24),
+// left out of the NeoForge server runs of the corpus; they run on the client:
+// - Sodium's FML early service (SodiumWorkarounds) checks LWJGL, which a server does not have: FMLLoader.create stops in
+//   ImmediateWindowHandler.load with NoClassDefFoundError org/lwjgl/Version before any mod loads. Sodium Extra, Reese's
+//   Sodium Options and Iris (which do not declare Sodium as required) then stop the server when their Mixin plugins
+//   reach Sodium's classes (NoClassDefFoundError .../sodium/client/services/PlatformRuntimeInformation).
+// - ImmediatelyFast's Mixin plugin reads its configuration with LWJGL's MathUtil when Mixin selects its configurations
+//   (NoClassDefFoundError org/lwjgl/system/MathUtil), before the game starts.
+val notOnNeoForgeServer = listOf(
+    "sodium-neoforge-*.jar",
+    "sodium-extra-neoforge-*.jar",
+    "reeses-sodium-options-neoforge-*.jar",
+    "iris-neoforge-*.jar",
+    "ImmediatelyFast-NeoForge-*.jar",
+)
+// NeoForge mods that construct client classes on a server: real NeoForge's server stops at mod construction (after the
+// dedicated server's EULA check). Zoomify's bootstrap needs KeyMapping$Category (NoClassDefFoundError).
+val neoForgeClientClassesOnServer = listOf("zoomify-*.jar")
 fun gameTestCorpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader ->
         corpusRoot.map {
@@ -843,11 +863,52 @@ val corpusScenarios = listOf(
             ),
         )
     },
-    scenarios.gameTest("corpusNeoForge", corpus("neoforge")) {
+    // NeoForge itself runs the corpus's NeoForge mods on the game test server (ADR-0026, N6), with the harness that ticks
+    // game tests, which NeoForge ticks only in development (neoForgeGameTest): FML constructs the mods, a world is
+    // created, tested and saved. The same jars pass on NeoForge's own installed game test server with the same harness.
+    scenarios.gameTest(
+        "corpusNeoForge",
+        files(corpusRoot.map {
+            it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer) }
+        }) + modJars(":test-mods:neoforge-gametest-harness"),
+    ) {
         dependsOn(modCorpus)
+        runsNeoForge()
         expectedOutput.addAll(
-            corpusCounts("[Poly Mod Loader] Foreign mods: 0 loaded, 50 not loaded"),
-            corpusCounts("POLY-COMPAT-205 kotlinforforge-6.4.0-all.jar is a NeoForge/Forge library", "ThreadedAnvilChunkStorage: All dimensions are saved"),
+            corpusCounts(
+                "[Poly Mod Loader] NeoForge 26.2.0.93 loads 37 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+                "[Poly Mod Loader] NeoForge ",
+            ),
+            // The same 56 modules NeoForge's own installation builds its game content class loader from.
+            corpusCounts("FML 11.0 loaded 49 mod(s); game layer of 56 module(s)", "[Poly Mod Loader] FML "),
+            "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+            "All 1 required tests passed",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+        )
+        expectedFiles.add("universe/gametestworld/level.dat")
+    },
+    // The real dedicated server start with the corpus's NeoForge mods (N8): Poly Mod Loader's requirements check,
+    // NeoForge's files, FML's discovery, early services, plugins, Mixin and game layer, and the game's start, up to the
+    // EULA check. NeoForge checks the EULA before it constructs mods (as real NeoForge does; Poly Mod Loader never
+    // accepts it), so mod construction is checked on the game test server (corpusNeoForge).
+    scenarios.gameTest(
+        "corpusNeoForgeServer",
+        files(corpusRoot.map { it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer) } }),
+    ) {
+        dependsOn(modCorpus)
+        runsNeoForge()
+        launchTarget.set("dedicated_server")
+        gameArgumentOverrides.set(listOf<String>())
+        expectedOutput.set(
+            listOf(
+                corpusCounts(
+                    "[Poly Mod Loader] NeoForge 26.2.0.93 loads 37 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+                    "[Poly Mod Loader] NeoForge ",
+                ),
+                "[Poly Mod Loader] FML ",
+                "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+                "You need to agree to the EULA",
+            ),
         )
     },
     // MinecraftForge runs the Forge mods and the jars built for several loaders (ADR-0021 G6) on the game test server:
@@ -915,22 +976,11 @@ val corpusScenarios = listOf(
     },
 )
 
-// NeoForge itself runs 20 server-side NeoForge mods of the corpus (ADR-0026, experimental: -Dpoly.neoforge=on; N5 smoke
-// run, not part of compatibilityCorpus yet) on the game test server, with the harness that ticks game tests NeoForge
-// ticks only in development (neoForgeGameTest). The same 20 jars pass on NeoForge's own installed game test server with
-// the same harness (2026-10-24). The corpus's client-only mods are left out: on a server real NeoForge stops already in
-// FML's early services with Sodium (its GraphicsBootstrapper needs LWJGL), before any mod loads.
-val neoForgeServerMods = listOf(
-    "appleskin-*", "architectury-*", "balm-*", "cloth-config-*", "collective-*", "CreativeCore_*", "ferritecore-*",
-    "ForgeConfigAPIPort-*", "geckolib-*", "Jade-*", "jei-*", "kotlinforforge-*", "KotlinLangForge-*", "lithium-*",
-    "mezz_config-*", "NoChatReports-*", "puzzleslib-*", "voicechat-*", "veinminer-neoforge-*", "yet_another_config_lib*",
-).map { "$it.jar" }
+// Diagnosis aid, not part of any check: NeoForge on the game test server with every jar of -PneoForgeProbeDir=<folder>
+// and the harness that ticks game tests (-PmodProbeTarget=dedicated_server: the dedicated server up to the EULA check).
 providers.gradleProperty("neoForgeProbeDir").orNull?.let { folder ->
     scenarios.gameTest("neoForgeProbe", files(fileTree(folder) { include("*.jar") }) + modJars(":test-mods:neoforge-gametest-harness")) {
-        systemProperty("poly.neoforge", "on")
-        val agentJar = tasks.jar.flatMap { it.archiveFile }
-        inputs.file(agentJar).withPropertyName("agentJar").withPathSensitivity(PathSensitivity.NONE)
-        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${agentJar.get().asFile.absolutePath}") })
+        runsNeoForge()
         if (providers.gradleProperty("modProbeTarget").orNull == "dedicated_server") {
             launchTarget.set("dedicated_server")
             gameArgumentOverrides.set(listOf<String>())
@@ -938,25 +988,6 @@ providers.gradleProperty("neoForgeProbeDir").orNull?.let { folder ->
         } else {
             expectedOutput.addAll("All 1 required tests passed")
         }
-    }
-}
-if (minecraft == "26.2") {
-    val mods = files(corpusRoot.map { it.dir("neoforge").asFileTree.matching { include(neoForgeServerMods) } })
-    scenarios.gameTest("corpusNeoForgeRun", mods + modJars(":test-mods:neoforge-gametest-harness")) {
-        dependsOn(modCorpus)
-        description = "Runs the corpus's NeoForge mods with NeoForge itself through Poly Mod Loader on the game test server (experimental)."
-        systemProperty("poly.neoforge", "on")
-        val agentJar = tasks.jar.flatMap { it.archiveFile }
-        inputs.file(agentJar).withPropertyName("agentJar").withPathSensitivity(PathSensitivity.NONE)
-        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${agentJar.get().asFile.absolutePath}") })
-        expectedOutput.addAll(
-            "[Poly Mod Loader] NeoForge 26.2.0.93 loads 21 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
-            // The same 24 mods as NeoForge's own installation lists (nested JarJar mods, minecraft and neoforge included).
-            "[Poly Mod Loader] FML 11.0 loaded 24 mod(s)",
-            "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.93 starts the game",
-            "All 1 required tests passed",
-        )
-        expectedFiles.add("universe/gametestworld/level.dat")
     }
 }
 
