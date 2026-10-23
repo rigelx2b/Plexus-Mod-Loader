@@ -19,12 +19,12 @@
 | `fabric-stale` | Fabric | 26.2에 없는 메서드·클래스를 부르는 코드(컴파일용 스텁 `src/stubs`, jar에는 없음) | 차단 (`112`) |
 | `fabric-launcher-user` | Fabric | Fabric Loader 내부 `FabricLauncherBase.getLauncher().addToClassPath`로 모드 안의 jar를 꺼내 넣고 그 클래스를 씀(CustomSkinLoader 방식), `FabricLoaderImpl.getGameProvider()`로 게임 버전을 읽음(veinminer 방식) | 로드, 게임 클래스로더가 그 클래스를 정의, 버전을 읽음 |
 | `fabric-loader-user` | Fabric | Poly 모드 로더가 제공하지 않는 Fabric Loader 내부 클래스(`Knot`) 사용 | 차단 (`111`) |
-| `fabric-api-user` | Fabric | `FabricLoader.getInstance()`로 모드 조회·메타데이터·사용자 진입점·공유 객체·설정 폴더 사용 | 로드, 모두 동작 |
+| `fabric-api-user` | Fabric | `FabricLoader.getInstance()`로 모드 조회·메타데이터·사용자 진입점·공유 객체·설정 폴더 사용. 같은 게임의 Forge 모드 `forge_hello`도 조회 | 로드, 모두 동작. `forgeFabricGameTest`에서 `forge_hello`가 보임(ADR-0025) |
 | `fabric-adapter-provider` | Fabric | `languageAdapters`로 어댑터 `poly_test` 제공 | 로드 |
 | `fabric-adapter-user` | Fabric | 진입점을 `poly_test` 어댑터로 생성 | 로드, 어댑터가 진입점을 만듦 |
 | `fabric-malformed` | Fabric | 값의 JSON 형식이 틀린 `fabric.mod.json` | 차단 (`100`), 예외 없음 |
 | `fml-library` | NeoForge | 매니페스트 `FMLModType`만 있는 라이브러리 jar | 차단 (`205`) |
-| `forge-hello` | MinecraftForge | Forge 모드를 Forge에서처럼 씀: `@Mod`, 모드 이벤트 버스, `FMLCommonSetupEvent`, `DeferredRegister`로 아이템 하나. 실제 26.2 게임 클래스와 Forge API로 컴파일(`gradle.properties`의 `polyCompileMinecraft`) | FML이 로드, 모두 동작 (`forgeGameTest`) |
+| `forge-hello` | MinecraftForge | Forge 모드를 Forge에서처럼 씀: `@Mod`, 모드 이벤트 버스, `FMLCommonSetupEvent`, `DeferredRegister`로 아이템 하나. 공통 설정에서 `ModList.isLoaded`·`getModFileById`·`getModContainerById`로 Fabric 모드 `fabric_lib`(별칭 포함)와 Poly 모드 조회. 실제 26.2 게임 클래스와 Forge API로 컴파일(`gradle.properties`의 `polyCompileMinecraft`) | FML이 로드, 모두 동작 (`forgeGameTest`). 다른 로더의 모드가 FML 모드 목록에 보임(ADR-0025, `forgeFabricGameTest`) |
 | `fabric-bundle` | Fabric | 라이브러리를 중첩 jar로 담은 모드 | 로드, `124` 경고(안쪽 하나가 막힘) |
 | `fabric-nested-lib` | Fabric | `fabric-bundle` 안의 라이브러리. 자신도 `fabric-nested-deep`을 담음 | 로드, 바깥 모드보다 먼저 실행 |
 | `fabric-nested-deep` | Fabric | 두 겹 안쪽 중첩 jar | 로드 |

@@ -3,9 +3,11 @@ package com.example.forgehello;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.forgespi.language.IModFileInfo;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
@@ -34,5 +36,24 @@ public final class ForgeHello {
     private void commonSetup(FMLCommonSetupEvent event) {
         LOGGER.info(
                 "[forge_hello] Common setup: item {} is registered", BuiltInRegistries.ITEM.getKey(HELLO_ITEM.get()));
+        // How Forge mods ask whether another mod is installed (Physics Mod: getModFileById(id) != null). With mods of
+        // other loaders in the same game, FML's mod list answers for them too (ADR-0025).
+        LOGGER.info("[forge_hello] ModList.isLoaded(\"fabric_lib\") = {}", ModList.isLoaded("fabric_lib"));
+        IModFileInfo file = ModList.getModFileById("fabric_lib");
+        LOGGER.info(
+                "[forge_hello] ModList.getModFileById(\"fabric_lib\") = {}",
+                file == null
+                        ? "null"
+                        : file.getMods().getFirst().getDisplayName() + " " + file.versionString() + " (mod "
+                                + file.getMods().getFirst().getModId() + ")");
+        IModFileInfo alias = ModList.getModFileById("fabric_lib_alias");
+        LOGGER.info(
+                "[forge_hello] ModList.getModFileById(\"fabric_lib_alias\") = {}",
+                alias == null ? "null" : "mod " + alias.getMods().getFirst().getModId());
+        LOGGER.info(
+                "[forge_hello] Poly mod minimal_native_mod: isLoaded = {}; getModContainerById(\"fabric_lib\") present"
+                        + " = {}",
+                ModList.isLoaded("minimal_native_mod"),
+                ModList.getModContainerById("fabric_lib").isPresent());
     }
 }

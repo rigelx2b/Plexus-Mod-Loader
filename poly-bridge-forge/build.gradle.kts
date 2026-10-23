@@ -28,6 +28,11 @@ dependencies {
     "forgeHostCompileOnly"(libs.jopt.simple)
     "forgeHostCompileOnly"(libs.asm)
     "forgeHostCompileOnly"(libs.asm.tree)
+    "forgeHostCompileOnly"(libs.maven.artifact)
+    // ForeignModFileInfoTest checks the forgespi views of other loaders' mods (ADR-0025) against forgespi itself.
+    testImplementation(forgeHost.output)
+    testImplementation(libs.forge.forgespi) { isTransitive = false }
+    testImplementation(libs.forge.securemodules) { isTransitive = false }
 }
 val forgeHostJar = tasks.register<Jar>("forgeHostJar") {
     description = "Packs Poly Mod Loader's ModLauncher implementation for FML."

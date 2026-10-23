@@ -265,4 +265,63 @@ class FabricLoaderRuntimeTest {
         game[0] = "the Minecraft object";
         assertEquals("the Minecraft object", FabricLoader.getInstance().getGameInstance());
     }
+
+    /** ADR-0025: a Forge mod in the same game, run by the host loader, as Fabric mods see it. */
+    @Test
+    void modsTheHostRunsAreVisibleWithoutRootPaths(@TempDir Path directory) throws IOException {
+        Path forgeJar = directory.resolve("forge-mod.jar");
+        try (OutputStream file = Files.newOutputStream(forgeJar);
+                JarOutputStream jar = new JarOutputStream(file)) {
+            jar.putNextEntry(new JarEntry("assets/forge_mod/lang/en_us.json"));
+            jar.write("{}".getBytes(StandardCharsets.UTF_8));
+            jar.closeEntry();
+        }
+        FabricLoaderImpl.INSTANCE.attachPolyModLoaderRuntime(FabricLoaderRuntime.create(
+                new BridgeLaunchContext(
+                        GameSide.DEDICATED_SERVER,
+                        "26.2",
+                        directory.resolve("game.jar"),
+                        directory,
+                        List.of(),
+                        getClass().getClassLoader(),
+                        List.of(
+                                new BridgeLaunchContext.LoadedMod(
+                                        "MinecraftForge",
+                                        "forge_mod",
+                                        "2.0.0",
+                                        "Forge Mod",
+                                        List.of(),
+                                        forgeJar,
+                                        null,
+                                        null,
+                                        true),
+                                new BridgeLaunchContext.LoadedMod(
+                                        "MinecraftForge",
+                                        "forge_inner",
+                                        "1.1.0",
+                                        "Forge Inner",
+                                        List.of(),
+                                        forgeJar,
+                                        forgeJar,
+                                        "META-INF/jarjar/inner.jar",
+                                        true))),
+                "0.19.5"));
+        FabricLoader loader = FabricLoader.getInstance();
+
+        assertTrue(loader.isModLoaded("forge_mod"));
+        ModContainer forgeMod = loader.getModContainer("forge_mod").orElseThrow();
+        assertEquals("minecraftforge", forgeMod.getMetadata().getType());
+        assertEquals("2.0.0", forgeMod.getMetadata().getVersion().getFriendlyString());
+        assertEquals("Forge Mod", forgeMod.getMetadata().getName());
+        assertEquals(
+                List.of(),
+                forgeMod.getRootPaths(),
+                "Forge serves its resources; Fabric API must not make a second pack");
+        assertEquals(ModOrigin.Kind.PATH, forgeMod.getOrigin().getKind());
+        assertEquals(List.of(forgeJar), forgeMod.getOrigin().getPaths());
+        ModContainer inner = loader.getModContainer("forge_inner").orElseThrow();
+        assertEquals(ModOrigin.Kind.NESTED, inner.getOrigin().getKind());
+        assertEquals("forge_mod", inner.getOrigin().getParentModId());
+        assertSame(forgeMod, inner.getContainingMod().orElseThrow());
+    }
 }

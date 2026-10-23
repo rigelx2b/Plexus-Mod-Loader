@@ -330,6 +330,10 @@ if (minecraft == "26.2") {
             // Forge's Mixin applies the configuration the mod's manifest names (MixinConfigs).
             "[forge_mixin] tickServer @Inject ran; getServerModName() = ",
             "+forge_mixin",
+            // FML's ModList answers for the Poly mod too (ADR-0025); there is no Fabric mod here.
+            "[forge_hello] ModList.isLoaded(\"fabric_lib\") = false",
+            "[forge_hello] ModList.getModFileById(\"fabric_lib\") = null",
+            "[forge_hello] Poly mod minimal_native_mod: isLoaded = true; getModContainerById(\"fabric_lib\") present = false",
             nativeHello,
         )
         expectedFiles.add("universe/gametestworld/level.dat")
@@ -349,6 +353,14 @@ if (minecraft == "26.2") {
             "[fabric_mixin] @ModifyArg on a mod class: sum = 32; MixinExtras @WrapOperation: product = 200",
             "[fabric_mixin] extend-enum: Difficulty.POLY_MIXIN_TEST is an enum constant: true",
             "[fabric_api_user] Poly Mod native_lib 2.1.0 is loaded: true",
+            // Each loader's mod list answers for the other loaders' mods (ADR-0025): FML's ModList for Fabric and
+            // Poly mods (a provided ID too, but no ModContainer), Fabric Loader for Forge mods (no resource roots: Forge
+            // serves their resources).
+            "[forge_hello] ModList.isLoaded(\"fabric_lib\") = true",
+            "[forge_hello] ModList.getModFileById(\"fabric_lib\") = Fabric Library 1.2.0 (mod fabric_lib)",
+            "[forge_hello] ModList.getModFileById(\"fabric_lib_alias\") = mod fabric_lib",
+            "[forge_hello] Poly mod minimal_native_mod: isLoaded = true; getModContainerById(\"fabric_lib\") present = false",
+            "[fabric_api_user] Forge mod forge_hello is loaded: true (minecraftforge 1.0.0, 0 root path(s))",
             nativeHello,
             fabricHello,
             "All 1 required tests passed",

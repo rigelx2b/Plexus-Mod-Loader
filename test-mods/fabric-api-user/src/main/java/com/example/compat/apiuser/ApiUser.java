@@ -30,6 +30,15 @@ public final class ApiUser implements ModInitializer {
                 "[fabric_api_user] Poly Mod native_lib {} is loaded: {}",
                 nativeLib.getMetadata().getVersion().getFriendlyString(),
                 loader.isModLoaded("native_lib"));
+        // A Forge mod in the same game (when Forge runs, ADR-0025): visible to Fabric mods as Fabric Loader's mod.
+        LOGGER.info(
+                "[fabric_api_user] Forge mod forge_hello is loaded: {} ({})",
+                loader.isModLoaded("forge_hello"),
+                loader.getModContainer("forge_hello")
+                        .map(container -> container.getMetadata().getType() + " "
+                                + container.getMetadata().getVersion().getFriendlyString() + ", "
+                                + container.getRootPaths().size() + " root path(s)")
+                        .orElse("no container"));
         int answer = loader.getModContainer("fabric_api_user")
                 .orElseThrow()
                 .getMetadata()

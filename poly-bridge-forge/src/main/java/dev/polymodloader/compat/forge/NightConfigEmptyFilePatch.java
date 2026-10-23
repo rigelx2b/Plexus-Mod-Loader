@@ -3,9 +3,6 @@ package dev.polymodloader.compat.forge;
 import static java.lang.constant.ConstantDescs.CD_Throwable;
 import static java.lang.constant.ConstantDescs.CD_void;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.ClassTransform;
@@ -21,12 +18,8 @@ import java.lang.classfile.instruction.LoadInstruction;
 import java.lang.classfile.instruction.ReturnInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
-import java.lang.module.ModuleReader;
 import java.lang.module.ModuleReference;
-import java.net.URI;
 import java.util.List;
-import java.util.Optional;
-import java.util.stream.Stream;
 
 /**
  * Closes the file night-config opens to start an empty config file, which Forge's own night-config (3.7.4, the one
@@ -90,12 +83,7 @@ final class NightConfigEmptyFilePatch {
 
     /** {@code reference} (night-config's core module) reading {@code ConfigFormat} with {@link #apply}. */
     static ModuleReference patching(ModuleReference reference) {
-        return new ModuleReference(reference.descriptor(), reference.location().orElse(null)) {
-            @Override
-            public ModuleReader open() throws IOException {
-                return new PatchingReader(reference.open());
-            }
-        };
+        return PatchedClassReference.of(reference, CLASS_FILE, NightConfigEmptyFilePatch::apply);
     }
 
     private static boolean isTarget(MethodModel method) {
@@ -149,41 +137,5 @@ final class NightConfigEmptyFilePatch {
                 }));
         code.aload(writer).ifThen(Opcode.IFNONNULL, close -> close.aload(writer).invokevirtual(WRITER, "close", CLOSE));
         code.return_();
-    }
-
-    /** night-config's core module as it is, except {@code ConfigFormat}. */
-    private static final class PatchingReader implements ModuleReader {
-
-        private final ModuleReader reader;
-
-        PatchingReader(ModuleReader reader) {
-            this.reader = reader;
-        }
-
-        @Override
-        public Optional<URI> find(String name) throws IOException {
-            return reader.find(name);
-        }
-
-        @Override
-        public Optional<InputStream> open(String name) throws IOException {
-            Optional<InputStream> input = reader.open(name);
-            if (!name.equals(CLASS_FILE) || input.isEmpty()) {
-                return input;
-            }
-            try (InputStream stream = input.get()) {
-                return Optional.of(new ByteArrayInputStream(apply(stream.readAllBytes())));
-            }
-        }
-
-        @Override
-        public Stream<String> list() throws IOException {
-            return reader.list();
-        }
-
-        @Override
-        public void close() throws IOException {
-            reader.close();
-        }
     }
 }
