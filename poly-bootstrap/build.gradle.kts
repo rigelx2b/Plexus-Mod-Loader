@@ -225,39 +225,6 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.LauncherProfileLaunch
     absentPaths.add(".poly/forge")
 }
 
-// The same installation with Forge mods (ADR-0024; opens a window, run it alone after the headless checks): the
-// profile's -javaagent puts Forge's file systems on the class path, and Forge's client runs the Forge test mods with
-// fabric-client-session, which plays 200 ticks in the saved world and then saves and quits (as forgeClient does in
-// development). The Forge test mods are built against 26.2.
-if (minecraft == "26.2") {
-    tasks.register<dev.polymodloader.devtools.gradle.minecraft.LauncherProfileLaunchTask>("launcherProfileForgeTest") {
-        group = "verification"
-        description = "Installs Poly Mod Loader with the installer jar and starts the profile like the Minecraft Launcher with Forge mods (opens a window)."
-        val worldCreateSave = tasks.named<dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("worldCreateSaveTest")
-        dependsOn(worldCreateSave)
-        installerJar.set(layout.file(installerJarFiles.elements.map { it.single().asFile }))
-        launchSpecFile.set(tasks.named<dev.polymodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
-            .flatMap { it.launchSpecFile })
-        modJars.from(modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", ":test-mods:fabric-client-session"))
-        javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
-        sourceWorld.set(worldCreateSave.flatMap { it.runDirectory.dir("universe/gametestworld") })
-        worldName.set("poly_profile_forge")
-        runDirectory.set(layout.buildDirectory.dir("poly/launcher-profile-forge/minecraft"))
-        timeoutSeconds.set(300)
-        expectedOutput.addAll(
-            "[Poly Mod Loader] Added Forge's file systems to the JVM class path",
-            "[Poly Mod Loader] MinecraftForge 26.2-65.1.5 loads 3 Forge mod(s) itself on Poly Mod Loader's game class loader",
-            "Forge mod loading, version 65.1.5",
-            "[forge_hello] Common setup: item forge_hello:hello_item is registered",
-            "[forge_at] Mth.SIN has 65536 entries",
-            "joined the game",
-            "[forge_mixin] tickServer @Inject ran",
-            "[fabric_client_session] 200 client ticks in the world; save and quit",
-            "[fabric_client_session] left the saved world; stopping the client",
-        )
-    }
-}
-
 // Mixed-loader matrix (design doc §15.4) and regression scenarios, each on a fresh game test server.
 fun modJars(vararg projects: String): FileCollection =
     configurations.detachedConfiguration(*projects.map { dependencies.project(mapOf("path" to it)) }.toTypedArray())
@@ -637,10 +604,25 @@ val notOnGameTestServer = listOf("xaero*.jar", "journeymap-forge-*.jar")
 //   (ScreenEventsListener) in its client setup; Forge's EventBus (7.0.1 in Forge 62.0.9, 7.0.5 in 65.1.5) refuses
 //   that with IllegalArgumentException "Only a single listener found", unconditionally (javap), so FML stops mod
 //   loading on the client.
+// - Better Advancements 0.6.0.76 (the 26.1.2 corpus) calls the package-private enum AdvancementTabType from its own
+//   package and opens it only with a Fabric access widener (betteradvancements.accesswidener). Forge 64.1.5 reads no
+//   access wideners (none of its libraries mention one), and neither its access transformer nor its binary patch makes
+//   the class public (javap of the patched client jar), so its config load fails with IllegalAccessError on the client.
+//   Vanilla 26.2 made the class public, so the 26.2 build runs.
+// - Rhino 2101.2.7 (build 81 in the 26.1 corpus, build 85 in the 26.1.2 corpus) is a Minecraft 1.21 build that Modrinth
+//   also lists for 26.1.x, with no pack.mcmeta. Forge's ResourcePackLoader.findPacks reads every mod file's root as a
+//   pack and adds the warning fml.modloading.brokenresources when vanilla finds no metadata ("Missing metadata in pack
+//   mod:rhino"), and ClientModLoader.completeModLoading shuts BusGroup.DEFAULT down on any loading warning before it
+//   shows LoadingErrorScreen, whose buttons do not start it again (javap, Forge 64.1.5 and 65.1.5). Every game event,
+//   ServerStartingEvent among them, then reaches no mod: Xaero's Minimap and World Map never create their server data
+//   and disconnect the player on joining a world.
 val brokenUnderForge = listOf(
     "GlitchCore-forge-26.1-26.1.0.4.jar",
     "TerraBlender-forge-26.1-26.1.0.2.jar",
     "cherishedworlds-forge-16.0.1+26.1.2.jar",
+    "BetterAdvancements-Forge-26.1.2-0.6.0.76.jar",
+    "rhino-2101.2.7-build.81.jar",
+    "rhino-2101.2.7-build.85.jar",
 )
 fun gameTestCorpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader ->
@@ -695,7 +677,7 @@ val corpusScenarios = listOf(
         // The requirements check (POLY-COMPAT-209), FML constructing the mods, and the world created, ticked and saved.
         expectedOutput.addAll(
             corpusCounts(
-                "MinecraftForge 26.2-65.1.5: 30 of 38 Forge mod file(s) meet their requirements; 8 left out",
+                "MinecraftForge 26.2-65.1.5: 32 of 38 Forge mod file(s) meet their requirements; 6 left out",
                 "MinecraftForge $minecraft-",
             ),
             "Forge mod loading, version ",
@@ -974,6 +956,56 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
         "MinecraftForge $minecraft-",
         "Forge mod loading, version ",
         "joined the game",
+        "[fabric_client_session] 200 client ticks in the world; save and quit",
+        "[fabric_client_session] left the saved world; stopping the client",
+    )
+}
+
+// The same installation with Forge mods (ADR-0024; opens a window, run it alone after the headless checks): the
+// profile's -javaagent puts Forge's file systems on the class path, and Forge's client runs Forge mods with
+// fabric-client-session, which plays 200 ticks in the saved world and then saves and quits (as forgeClient does in
+// development). On 26.2 the Forge mods are the Forge test mods, which are built against 26.2's Forge; on another
+// version they are the real Forge mods of that version's corpus, as corpusForgeClient runs them (Forge full support B6).
+tasks.register<dev.polymodloader.devtools.gradle.minecraft.LauncherProfileLaunchTask>("launcherProfileForgeTest") {
+    group = "verification"
+    description = "Installs Poly Mod Loader with the installer jar and starts the profile like the Minecraft Launcher with Forge mods (opens a window)."
+    val worldCreateSave = tasks.named<dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("worldCreateSaveTest")
+    dependsOn(worldCreateSave)
+    installerJar.set(layout.file(installerJarFiles.elements.map { it.single().asFile }))
+    launchSpecFile.set(tasks.named<dev.polymodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
+        .flatMap { it.launchSpecFile })
+    modJars.from(modJars(":test-mods:fabric-client-session"))
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    sourceWorld.set(worldCreateSave.flatMap { it.runDirectory.dir("universe/gametestworld") })
+    worldName.set("poly_profile_forge")
+    runDirectory.set(layout.buildDirectory.dir("poly/launcher-profile-forge/minecraft"))
+    expectedOutput.add("[Poly Mod Loader] Added Forge's file systems to the JVM class path")
+    if (minecraft == "26.2") {
+        modJars.from(modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin"))
+        timeoutSeconds.set(300)
+        expectedOutput.addAll(
+            "[Poly Mod Loader] MinecraftForge 26.2-65.1.5 loads 3 Forge mod(s) itself on Poly Mod Loader's game class loader",
+            "Forge mod loading, version 65.1.5",
+            "[forge_hello] Common setup: item forge_hello:hello_item is registered",
+            "[forge_at] Mth.SIN has 65536 entries",
+            "joined the game",
+            "[forge_mixin] tickServer @Inject ran",
+        )
+    } else {
+        dependsOn(modCorpus)
+        // The jars corpusForgeClient runs (Crash Assistant's own program outlives the game and keeps the folder open).
+        modJars.from(corpusRoot.map {
+            it.dir("forge").asFileTree.matching { include("*.jar"); exclude("CrashAssistant-*.jar"); exclude(brokenUnderForge) }
+        })
+        timeoutSeconds.set(400)
+        expectedOutput.addAll(
+            // The pinned Forge release of this Minecraft version (forge-releases.properties).
+            "MinecraftForge $minecraft-",
+            "Forge mod loading, version ",
+            "joined the game",
+        )
+    }
+    expectedOutput.addAll(
         "[fabric_client_session] 200 client ticks in the world; save and quit",
         "[fabric_client_session] left the saved world; stopping the client",
     )
