@@ -228,7 +228,7 @@ final class ForgeInstallation {
 
     /** Writes one file's content to the path it is given. */
     @FunctionalInterface
-    private interface Fetch {
+    interface Fetch {
         void into(Path file) throws IOException;
     }
 
@@ -236,7 +236,7 @@ final class ForgeInstallation {
      * Keeps {@code target} when it has {@code sha1}; otherwise fetches it to a partial file, checks the hash and only
      * then moves it to {@code target}, so a damaged download never stays there.
      */
-    private static void ensure(Path target, String sha1, Fetch fetch, Consumer<String> log) throws IOException {
+    static void ensure(Path target, String sha1, Fetch fetch, Consumer<String> log) throws IOException {
         if (Files.isRegularFile(target) && sha1(target).equalsIgnoreCase(sha1)) {
             return;
         }
@@ -257,13 +257,13 @@ final class ForgeInstallation {
         }
     }
 
-    private static void copy(JarFile jar, ZipEntry entry, Path target) throws IOException {
+    static void copy(JarFile jar, ZipEntry entry, Path target) throws IOException {
         try (InputStream in = jar.getInputStream(entry)) {
             Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
-    private static JsonObject json(JarFile jar, String name) throws IOException {
+    static JsonObject json(JarFile jar, String name) throws IOException {
         ZipEntry entry = jar.getEntry(name);
         if (entry == null) {
             throw new IOException("Forge's installer has no " + name);

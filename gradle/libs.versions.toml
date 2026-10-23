@@ -34,6 +34,13 @@ forgeSpi = "8.0.0"
 forgeEventbus = "7.0.5"
 forgeJarJar = "0.4.2"
 forgeRoimfs = "1.0.0"
+# NeoForge's FancyModLoader and its distribution markers, compiled against (never shipped): Poly Mod Loader's host
+# for FML 11 (ADR-0026). The versions NeoForge 26.2.0.93 uses; the jars come from NeoForge's Maven on the player's PC.
+neoforgeFml = "11.0.16"
+neoforgeMergetool = "2.0.7"
+# The NeoForge release and its event bus the NeoForge test mods compile against (ADR-0026).
+neoforge = "26.2.0.93"
+neoforgeBus = "8.0.5"
 # The Maven version ranges FML checks mods.toml with (a Forge library; Poly Mod Loader's tests use the same).
 mavenArtifact = "3.8.8"
 # The config library of Forge 26.2-65.1.5, for the test of Poly Mod Loader's fix to it (NightConfigEmptyFilePatch).
@@ -68,6 +75,10 @@ forge-universal = { module = "net.minecraftforge:forge", version.ref = "forgeFml
 forge-fmlcore = { module = "net.minecraftforge:fmlcore", version.ref = "forgeFml" }
 forge-javafmllanguage = { module = "net.minecraftforge:javafmllanguage", version.ref = "forgeFml" }
 forge-eventbus = { module = "net.minecraftforge:eventbus", version.ref = "forgeEventbus" }
+neoforge-fml-loader = { module = "net.neoforged.fancymodloader:loader", version.ref = "neoforgeFml" }
+neoforge-mergetool-api = { module = "net.neoforged:mergetool", version.ref = "neoforgeMergetool" }
+neoforge-universal = { module = "net.neoforged:neoforge", version.ref = "neoforge" }
+neoforge-bus = { module = "net.neoforged:bus", version.ref = "neoforgeBus" }
 jopt-simple = { module = "net.sf.jopt-simple:jopt-simple", version.ref = "joptSimple" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }

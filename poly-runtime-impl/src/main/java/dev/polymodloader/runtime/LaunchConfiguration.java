@@ -1,6 +1,7 @@
 package dev.polymodloader.runtime;
 
 import dev.polymodloader.api.runtime.GameSide;
+import dev.polymodloader.compat.bridge.JdkModuleAccess;
 import dev.polymodloader.compat.bridge.SystemClassPath;
 import dev.polymodloader.game.version.GameLaunchTarget;
 import java.nio.file.Path;
@@ -22,6 +23,8 @@ import java.util.Optional;
  *     entries are removed beyond it
  * @param systemClassPath appends to the JVM's class path, when the launcher was started with Poly Mod Loader's Java
  *     agent (ADR-0024); only a loader that needs it (Forge's file systems) uses it
+ * @param jdkModuleAccess opens JDK packages to modules Poly Mod Loader defines, when the launcher was started with
+ *     Poly Mod Loader's Java agent; only a loader that needs it (NeoForge's FML, ADR-0026) uses it
  */
 public record LaunchConfiguration(
         GameLaunchTarget target,
@@ -32,7 +35,8 @@ public record LaunchConfiguration(
         Path reportDirectory,
         Optional<Path> transformCacheDirectory,
         long transformCacheMaxBytes,
-        Optional<SystemClassPath> systemClassPath) {
+        Optional<SystemClassPath> systemClassPath,
+        Optional<JdkModuleAccess> jdkModuleAccess) {
 
     /** The default transform cache size limit, 256 MiB. */
     public static final long DEFAULT_TRANSFORM_CACHE_MAX_BYTES =
@@ -45,6 +49,31 @@ public record LaunchConfiguration(
                     "the transform cache size limit must be positive, got " + transformCacheMaxBytes);
         }
         Objects.requireNonNull(systemClassPath, "systemClassPath");
+        Objects.requireNonNull(jdkModuleAccess, "jdkModuleAccess");
+    }
+
+    /** A configuration whose JDK modules cannot be opened to modules Poly Mod Loader defines. */
+    public LaunchConfiguration(
+            GameLaunchTarget target,
+            Path gameJar,
+            Path modsDirectory,
+            List<Path> devModJars,
+            Optional<Path> transformDumpDirectory,
+            Path reportDirectory,
+            Optional<Path> transformCacheDirectory,
+            long transformCacheMaxBytes,
+            Optional<SystemClassPath> systemClassPath) {
+        this(
+                target,
+                gameJar,
+                modsDirectory,
+                devModJars,
+                transformDumpDirectory,
+                reportDirectory,
+                transformCacheDirectory,
+                transformCacheMaxBytes,
+                systemClassPath,
+                Optional.empty());
     }
 
     /** A configuration whose JVM class path cannot be appended to. */

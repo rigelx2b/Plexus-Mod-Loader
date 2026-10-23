@@ -313,6 +313,29 @@ if (minecraft == "26.2") {
         )
         expectedFiles.add("universe/gametestworld/level.dat")
     }
+    // NeoForge and a NeoForge mod on the dedicated server (ADR-0026, N3): FML 11's own startup with Poly Mod Loader's game
+    // class loader defining its game layer; the mod's constructor and setup listener run and its item is registered,
+    // then the server stops at the EULA check. Poly Mod Loader does not accept the EULA. (NeoForge's own game test server
+    // never starts Mojang's always_pass test in production, under NeoForge's own launcher too; NEOFORGE_FULL_SUPPORT.md.)
+    scenarios.gameTest("neoForgeServerBoot", modJars(":test-mods:neoforge-hello", native)) {
+        description = "Starts NeoForge and a NeoForge mod through Poly Mod Loader on the dedicated server: FML's mod loading, the mod's events and item, up to the EULA check."
+        launchTarget = "dedicated_server"
+        gameArgumentOverrides.set(listOf<String>())
+        systemProperty("poly.neoforge", "on")
+        // FML reflects into java.lang.invoke; Poly Mod Loader's Java agent opens it to FML's modules (ADR-0026), as the
+        // launcher profile and the server's launch jar start it.
+        val agentJar = tasks.jar.flatMap { it.archiveFile }
+        inputs.file(agentJar).withPropertyName("agentJar").withPathSensitivity(PathSensitivity.NONE)
+        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${agentJar.get().asFile.absolutePath}") })
+        providers.gradleProperty("polyTransformDisable").orNull?.let { systemProperty("poly.transform.disable", it) }
+        expectedOutput.set(listOf(
+            "[Poly Mod Loader] NeoForge 26.2.0.93 loads 1 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+            "FML's FMLLoader: [create: buildTransformingLoader -> PolyFml.buildTransformingLoader, runDiscovery: new ModsFolderLocator() -> PolyFml.modsLocator()] (ADR-0026)",
+            "module(s) defined by Poly Mod Loader's game class loader",
+            "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.93 starts the game",
+            "You need to agree to the EULA in order to run the server",
+        ))
+    }
     scenarios.gameTest("forgeFabricGameTest", modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native, fabric, ":test-mods:fabric-mixin", ":test-mods:fabric-api-user", ":test-mods:fabric-library", ":test-mods:native-library")) {
         classpath(forgeClassPath)
         description = "Runs Forge mods, Fabric mods and Poly mods together through Poly Mod Loader on the game test server: one Mixin serves Forge and Fabric mods (ADR-0021 G8)."

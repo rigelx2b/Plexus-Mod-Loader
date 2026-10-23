@@ -14,6 +14,10 @@ dependencyResolutionManagement {
             forRepository { maven("https://maven.minecraftforge.net/") { name = "MinecraftForge" } }
             filter { includeGroup("net.minecraftforge") }
         }
+        exclusiveContent {
+            forRepository { maven("https://maven.neoforged.net/releases/") { name = "NeoForged" } }
+            filter { includeGroupAndSubgroups("net.neoforged") }
+        }
     }
 }
 
@@ -70,6 +74,7 @@ include(
     "test-mods:fabric-malformed",
     "test-mods:fml-library",
     "test-mods:forge-hello",
+    "test-mods:neoforge-hello",
     "test-mods:forge-at",
     "test-mods:forge-mixin",
     // Jar-in-jar scenario (nestedJars).

@@ -122,9 +122,17 @@ public final class PolyRuntime {
         List<DiscoveredModFile> nativeFiles = new ArrayList<>();
         List<StartupReport.BlockedFile> blockedFiles = new ArrayList<>();
         ForeignModResolver foreignMods = new ForeignModResolver(PolyRuntime.class.getClassLoader());
-        // A loader that loads its own mods and starts the game (MinecraftForge through FML, ADR-0021).
+        // A loader that loads its own mods and starts the game: MinecraftForge through FML (ADR-0021), or, without
+        // Forge
+        // mods, NeoForge through FML 11 (ADR-0026).
         List<Path> forgeJars = forgeJars(files);
-        Optional<GameHost> host = gameHost(configuration, gameVersion, gameArguments, files, forgeJars, foreignMods);
+        boolean forge =
+                !forgeJars.isEmpty() || System.getProperty("poly.forge", "auto").equals("always");
+        List<Path> neoForgeJars = forge ? List.of() : neoForgeJars(files);
+        List<Path> hostJars = forge ? forgeJars : neoForgeJars;
+        Optional<GameHost> host = forge
+                ? gameHost(configuration, gameVersion, gameArguments, files, forgeJars, foreignMods)
+                : neoForgeHost(configuration, gameVersion, gameArguments, files, neoForgeJars, foreignMods);
         List<ForeignModResolver.ForeignMod> assessedForeignMods = new ArrayList<>();
         List<StartupReport.ForeignMod> foreignReport = new ArrayList<>();
         for (DiscoveredModFile file : files) {
@@ -142,7 +150,7 @@ public final class PolyRuntime {
                         file.detail().orElse("?"));
                 continue;
             }
-            if (host.isPresent() && (forgeJars.contains(file.path()) || file.kind() == ModFileKind.FML_LIBRARY)) {
+            if (host.isPresent() && (hostJars.contains(file.path()) || file.kind() == ModFileKind.FML_LIBRARY)) {
                 // FML finds these in mods/ itself and loads them.
                 continue;
             }
@@ -778,6 +786,70 @@ public final class PolyRuntime {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * The host for NeoForge mods when there are no Forge mods: NeoForge through FML 11 (ADR-0026). Until NeoForge's
+     * support is verified it runs only with {@code -Dpoly.neoforge=on}; otherwise NeoForge mods are diagnosed and left
+     * out as before ({@code POLY-COMPAT-200..205}). When NeoForge's files cannot be prepared, or Fabric mods are in the
+     * same launch (not supported yet), the NeoForge mods are left out too ({@code POLY-COMPAT-216}).
+     */
+    private static Optional<GameHost> neoForgeHost(
+            LaunchConfiguration configuration,
+            String gameVersion,
+            String[] gameArguments,
+            List<DiscoveredModFile> files,
+            List<Path> neoForgeJars,
+            ForeignModResolver foreignMods) {
+        if (!System.getProperty("poly.neoforge", "off").equals("on")
+                || neoForgeJars.stream()
+                        .noneMatch(jar -> files.stream()
+                                .anyMatch(file -> file.path().equals(jar) && file.kind() == ModFileKind.NEOFORGE))) {
+            return Optional.empty();
+        }
+        long fabricMods = files.stream().filter(PolyRuntime::onlyFabric).count();
+        GameHost.Request request = new GameHost.Request(
+                configuration.side(),
+                configuration.target().id(),
+                gameVersion,
+                configuration.gameJar(),
+                Path.of("").toAbsolutePath(),
+                configuration.reportDirectory(),
+                List.of(gameArguments),
+                line -> LOGGER.info("[Poly Mod Loader] {}", line),
+                fabricMods > 0,
+                configuration.systemClassPath(),
+                configuration.jdkModuleAccess());
+        for (dev.polymodloader.compat.bridge.ModLoaderBridge bridge : foreignMods.bridges()) {
+            if (!bridge.metadataPath().equals(ModFileKind.NEOFORGE.metadataPath())) {
+                continue;
+            }
+            try {
+                Optional<GameHost> host = bridge.gameHost(request, neoForgeJars);
+                host.ifPresent(found -> LOGGER.info(
+                        "[Poly Mod Loader] {} loads {} NeoForge mod file(s) itself on Poly Mod Loader's game class"
+                                + " loader",
+                        found.name(),
+                        neoForgeJars.size()));
+                return host;
+            } catch (java.io.IOException | RuntimeException e) {
+                LOGGER.warn(
+                        "[Poly Mod Loader] POLY-COMPAT-216 NeoForge cannot run here ({}); the {} NeoForge mod file(s)"
+                                + " are NOT loaded.",
+                        e.toString(),
+                        neoForgeJars.size());
+                return Optional.empty();
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The jars NeoForge's FML runs: those whose loader is NeoForge, and FML libraries ({@code FMLModType}). */
+    static List<Path> neoForgeJars(List<DiscoveredModFile> files) {
+        return files.stream()
+                .filter(file -> file.kind() == ModFileKind.NEOFORGE || file.kind() == ModFileKind.FML_LIBRARY)
+                .map(DiscoveredModFile::path)
+                .toList();
     }
 
     /**

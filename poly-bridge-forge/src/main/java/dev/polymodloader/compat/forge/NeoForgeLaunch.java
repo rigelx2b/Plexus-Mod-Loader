@@ -1,0 +1,79 @@
+package dev.polymodloader.compat.forge;
+
+import dev.polymodloader.api.stability.ApiStability;
+import dev.polymodloader.api.stability.StabilityLevel;
+import dev.polymodloader.compat.bridge.BridgeClassTransformer;
+import dev.polymodloader.compat.bridge.GameClassBytes;
+import dev.polymodloader.compat.bridge.GameModuleLayers;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/**
+ * FML 11 started by Poly Mod Loader (ADR-0026), ready to start the game. FML's own {@code FMLLoader.create} runs inside
+ * the layer of NeoForge's loader libraries, with Poly Mod Loader's host ({@code PolyFml}, built from the {@code
+ * neoForgeHost} source set) in place of the two calls {@link NeoForgeLoaderPatch} replaces; this side and that one meet
+ * only through this interface, JDK types and the bridge API, which both see from Poly Mod Loader's class path.
+ */
+@ApiStability(StabilityLevel.INTERNAL)
+public interface NeoForgeLaunch {
+
+    /**
+     * What {@code PolyFml.start} needs.
+     *
+     * @param dist FML's {@code Dist} name: {@code CLIENT} or {@code DEDICATED_SERVER}
+     * @param headless whether FML runs without its early window (servers)
+     * @param programArguments the game's arguments and NeoForge's {@code --fml.*} arguments, which FML reads and
+     *     removes
+     * @param libraryDirectory the folder FML's production game locator finds the patched game and NeoForge's {@code
+     *     universal.jar} in
+     * @param claimedFiles files FML must not pick up from the class path (the vanilla game jar)
+     * @param modJars the NeoForge mods Poly Mod Loader found and FML will load, in place of FML's own scan of the mods
+     *     folder
+     * @param libraryLayer the layer with NeoForge's loader libraries, the host among them; the game layer's parent
+     * @param layers defines the game layer in the game class loader
+     * @param classes the game class loader's classes, for FML's class processors that read other classes
+     * @param gameClassLoader the game class loader, to which FML's class loader hands every class and resource
+     * @param openJdk opens the JDK packages NeoForge's launcher profile opens ({@code java.lang.invoke}) to modules;
+     *     for the game layer's modules, once defined
+     */
+    record Request(
+            String dist,
+            boolean headless,
+            Path gameDirectory,
+            List<String> programArguments,
+            Path libraryDirectory,
+            Set<Path> claimedFiles,
+            List<Path> modJars,
+            ModuleLayer libraryLayer,
+            GameModuleLayers layers,
+            GameClassBytes classes,
+            ClassLoader gameClassLoader,
+            Consumer<Set<Module>> openJdk,
+            Consumer<String> log) {
+        public Request {
+            programArguments = List.copyOf(programArguments);
+            claimedFiles = Set.copyOf(claimedFiles);
+            modJars = List.copyOf(modJars);
+            Objects.requireNonNull(libraryLayer, "libraryLayer");
+            Objects.requireNonNull(gameClassLoader, "gameClassLoader");
+            Objects.requireNonNull(openJdk, "openJdk");
+        }
+    }
+
+    /** The game layer FML computed and the game class loader defined: Minecraft, NeoForge and its mods. */
+    ModuleLayer gameLayer();
+
+    /** FML's class processors (access transformers, enum extension, Mixin, services) for game and mod classes. */
+    BridgeClassTransformer classTransformer();
+
+    /**
+     * Runs {@code mainClass}'s {@code main} with the arguments FML left, from FML's class loader, as FML's own entry
+     * points do; returns when it returns.
+     *
+     * @throws Throwable whatever the game throws
+     */
+    void launch(String mainClass) throws Throwable;
+}

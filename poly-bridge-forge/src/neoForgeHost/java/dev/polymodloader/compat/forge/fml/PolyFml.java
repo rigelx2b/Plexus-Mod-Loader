@@ -1,0 +1,183 @@
+package dev.polymodloader.compat.forge.fml;
+
+import dev.polymodloader.compat.bridge.BridgeClassTransformer;
+import dev.polymodloader.compat.forge.NeoForgeLaunch;
+import java.io.File;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.module.Configuration;
+import java.lang.module.ModuleFinder;
+import java.lang.reflect.Field;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.classloading.JarContentsModule;
+import net.neoforged.fml.classloading.JarContentsModuleFinder;
+import net.neoforged.fml.classloading.transformation.ClassProcessorAuditLog;
+import net.neoforged.fml.classloading.transformation.ClassProcessorSet;
+import net.neoforged.fml.classloading.transformation.TransformingClassLoader;
+import net.neoforged.fml.loading.FMLLoader;
+import net.neoforged.fml.startup.StartupArgs;
+import net.neoforged.neoforgespi.locating.IModFileCandidateLocator;
+
+/**
+ * Poly Mod Loader's host for FML 11 (ADR-0026), a module of the layer of NeoForge's loader libraries. {@link #start}
+ * runs FML's own {@code FMLLoader.create}; Poly Mod Loader's patch of {@code FMLLoader} ({@code NeoForgeLoaderPatch})
+ * calls {@link #buildTransformingLoader} and {@link #modsLocator} from there.
+ *
+ * <p>Thread: FML starts on the launching thread; one launch per JVM.
+ */
+public final class PolyFml implements NeoForgeLaunch {
+
+    private static volatile Request request;
+    private static volatile ModuleLayer gameLayer;
+    private static volatile PolyTransformingClassLoader classLoader;
+
+    private final FMLLoader loader;
+    private final Set<String> gamePackages;
+
+    private PolyFml(FMLLoader loader, ModuleLayer gameLayer) {
+        this.loader = loader;
+        Set<String> packages = new HashSet<>();
+        gameLayer.modules().forEach(module -> packages.addAll(module.getPackages()));
+        this.gamePackages = Set.copyOf(packages);
+    }
+
+    /**
+     * Runs FML's startup: discovery of the game, NeoForge and {@code request}'s mods, their sorting, language
+     * providers, class processors, the game layer (through {@link #buildTransformingLoader}) and Mixin.
+     *
+     * @throws IllegalStateException when FML built its game layer without Poly Mod Loader's host (the patch did not
+     *     apply)
+     * @throws RuntimeException whatever FML throws, such as its {@code ModLoadingException} with the discovery issues
+     */
+    public static NeoForgeLaunch start(Request request) {
+        PolyFml.request = request;
+        System.setProperty("libraryDirectory", request.libraryDirectory().toString());
+        Set<File> claimed = new HashSet<>();
+        request.claimedFiles().forEach(path -> claimed.add(path.toFile()));
+        StartupArgs arguments = new StartupArgs(
+                request.gameDirectory(),
+                request.headless(),
+                Dist.valueOf(request.dist()),
+                false,
+                request.programArguments().toArray(String[]::new),
+                claimed,
+                List.of(),
+                request.gameClassLoader());
+        Thread.currentThread().setContextClassLoader(request.gameClassLoader());
+        FMLLoader loader = FMLLoader.create(null, arguments);
+        ModuleLayer layer = gameLayer;
+        if (layer == null) {
+            throw new IllegalStateException(
+                    "POLY-COMPAT-215 FML built its game layer without Poly Mod Loader's host; its own class loader"
+                            + " would own the game");
+        }
+        request.log()
+                .accept("FML " + FMLLoader.class.getPackage().getImplementationVersion() + " loaded "
+                        + loader.getLoadingModList().getMods().size() + " mod(s); game layer of "
+                        + layer.modules().size() + " module(s) in Poly Mod Loader's game class loader");
+        return new PolyFml(loader, layer);
+    }
+
+    /**
+     * In place of FML's private {@code buildTransformingLoader}: the game class loader defines {@code content} (the game
+     * layer FML computed) as a layer over NeoForge's loader libraries, and FML gets {@link PolyTransformingClassLoader},
+     * which hands every class and resource to the game class loader and runs FML's class processors for it.
+     *
+     * <p>Sets what FML's own method sets: {@code FMLLoader}'s game layer and current class loader, the class loader
+     * among the resources FML closes, and the thread's context class loader.
+     */
+    public static TransformingClassLoader buildTransformingLoader(
+            FMLLoader loader,
+            ClassProcessorSet processors,
+            ClassProcessorAuditLog auditLog,
+            List<JarContentsModule> content) {
+        Request current = request;
+        if (current == null) {
+            throw new IllegalStateException("Poly Mod Loader's FML host was not started");
+        }
+        List<String> names = content.stream().map(JarContentsModule::moduleName).toList();
+        Configuration configuration = Configuration.resolveAndBind(
+                new JarContentsModuleFinder(content),
+                List.of(current.libraryLayer().configuration()),
+                ModuleFinder.of(),
+                names);
+        ModuleLayer.Controller controller =
+                current.layers().define(configuration, List.of(current.libraryLayer()), true);
+        current.openJdk().accept(controller.layer().modules());
+        PolyTransformingClassLoader facade =
+                new PolyTransformingClassLoader(processors, auditLog, current.gameClassLoader(), current.classes());
+        try {
+            set(loader, "gameLayer", controller.layer());
+            set(loader, "currentClassLoader", facade);
+            Field owned = FMLLoader.class.getDeclaredField("ownedResources");
+            owned.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            List<AutoCloseable> resources = (List<AutoCloseable>) owned.get(loader);
+            resources.add(facade);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(
+                    "POLY-COMPAT-215 FMLLoader's fields are not the ones Poly Mod Loader checked: " + e, e);
+        }
+        gameLayer = controller.layer();
+        classLoader = facade;
+        Thread.currentThread().setContextClassLoader(facade);
+        current.log()
+                .accept("FML's game layer: " + names.size() + " module(s) defined by Poly Mod Loader's game class"
+                        + " loader");
+        return facade;
+    }
+
+    /** In place of FML's {@code new ModsFolderLocator()}: the NeoForge mods Poly Mod Loader found and left in. */
+    public static IModFileCandidateLocator modsLocator() {
+        Request current = request;
+        if (current == null) {
+            throw new IllegalStateException("Poly Mod Loader's FML host was not started");
+        }
+        return new PolyModsLocator(current.modJars());
+    }
+
+    private static void set(FMLLoader loader, String name, Object value) throws ReflectiveOperationException {
+        Field field = FMLLoader.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(loader, value);
+    }
+
+    @Override
+    public ModuleLayer gameLayer() {
+        return loader.getGameLayer();
+    }
+
+    @Override
+    public BridgeClassTransformer classTransformer() {
+        PolyTransformingClassLoader processors = classLoader;
+        String name = "FML " + FMLLoader.class.getPackage().getImplementationVersion() + " class processors";
+        return new BridgeClassTransformer() {
+            @Override
+            public String name() {
+                return name;
+            }
+
+            /** FML's processors apply to the classes of FML's game layer, as its own class loader defines only those. */
+            @Override
+            public byte[] transform(String className, byte[] bytes) {
+                int lastDot = className.lastIndexOf('.');
+                if (lastDot < 0 || !gamePackages.contains(className.substring(0, lastDot))) {
+                    return bytes;
+                }
+                return processors.processAll(className, bytes);
+            }
+        };
+    }
+
+    @Override
+    public void launch(String mainClass) throws Throwable {
+        Class<?> main = Class.forName(mainClass, true, loader.getCurrentClassLoader());
+        MethodHandle handle = MethodHandles.publicLookup()
+                .findStatic(main, "main", MethodType.methodType(void.class, String[].class));
+        handle.invokeExact(loader.getProgramArgs().getArguments());
+    }
+}

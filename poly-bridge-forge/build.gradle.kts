@@ -45,8 +45,28 @@ val forgeHostJar = tasks.register<Jar>("forgeHostJar") {
     destinationDirectory = layout.buildDirectory.dir("forge-host")
     from(forgeHost.output)
 }
+// Poly Mod Loader's host for NeoForge's FML 11 (ADR-0026). Its classes run inside the layer of NeoForge's loader
+// libraries, defined by the game class loader, so they are compiled separately against FML's loader and packed as
+// META-INF/polymodloader/neoforge-host.jar, never loaded from this jar's own class path.
+val neoForgeHost = sourceSets.create("neoForgeHost")
+dependencies {
+    "neoForgeHostCompileOnly"(sourceSets.main.get().output)
+    "neoForgeHostCompileOnly"(project(":poly-bridge-api"))
+    "neoForgeHostCompileOnly"(libs.neoforge.fml.loader) { isTransitive = false }
+    "neoForgeHostCompileOnly"(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }
+    // NeoForgeLoaderPatchTest checks the patch against FML's own FMLLoader, and the patched class against the verifier.
+    testImplementation(libs.neoforge.fml.loader) { isTransitive = false }
+    testImplementation(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }
+}
+val neoForgeHostJar = tasks.register<Jar>("neoForgeHostJar") {
+    description = "Packs Poly Mod Loader's host for NeoForge's FML."
+    archiveFileName = "neoforge-host.jar"
+    destinationDirectory = layout.buildDirectory.dir("neoforge-host")
+    from(neoForgeHost.output)
+}
 tasks.jar {
     from(forgeHostJar) { into("META-INF/polymodloader") }
+    from(neoForgeHostJar) { into("META-INF/polymodloader") }
 }
 
 // ForgePatchSetTest compares Poly Mod Loader's patching with Forge's installer output when given the installer jar, the
