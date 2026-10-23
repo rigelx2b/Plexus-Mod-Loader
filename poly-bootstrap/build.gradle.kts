@@ -633,7 +633,15 @@ val notOnGameTestServer = listOf("xaero*.jar", "journeymap-forge-*.jar")
 //   cast TheEndBiomeSource to its Mixin interface. Their later builds (GlitchCore 26.1.1.0.7, TerraBlender
 //   26.1.2.0.3) name both configurations there. No other Forge jar of the 26.1 and 26.2 corpora has an undeclared
 //   Forge Mixin configuration.
-val brokenUnderForge = listOf("GlitchCore-forge-26.1-26.1.0.4.jar", "TerraBlender-forge-26.1-26.1.0.2.jar")
+// - Cherished Worlds 16.0.1+26.1.2 (the 26.1 corpus) registers a listener class with a single @SubscribeEvent method
+//   (ScreenEventsListener) in its client setup; Forge's EventBus (7.0.1 in Forge 62.0.9, 7.0.5 in 65.1.5) refuses
+//   that with IllegalArgumentException "Only a single listener found", unconditionally (javap), so FML stops mod
+//   loading on the client.
+val brokenUnderForge = listOf(
+    "GlitchCore-forge-26.1-26.1.0.4.jar",
+    "TerraBlender-forge-26.1-26.1.0.2.jar",
+    "cherishedworlds-forge-16.0.1+26.1.2.jar",
+)
 fun gameTestCorpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader ->
         corpusRoot.map {
@@ -742,6 +750,49 @@ val corpusScenarios = listOf(
         expectedOutput.addAll(nativeHello, fabricHello, corpusCounts("[Poly Mod Loader] Foreign mods: 98 loaded, 160 not loaded"), corpusCounts("[Poly Mod Loader] Initialising 98 foreign mod(s)", "[Poly Mod Loader] Initialising "), "ThreadedAnvilChunkStorage: All dimensions are saved")
     },
 )
+
+// Real Fabric API (from the corpus) used by the fabric-api-events test mod: a fake player breaks blocks with
+// PlayerBlockBreakEvents listeners, recipes sit behind Fabric resource conditions, a crafting remainder is read through
+// the stack. The same lines without and with MinecraftForge, whose patch moved the code Fabric API hooks there
+// (ADR-0021 G8; POLY-COMPAT-138 lists what still does not run).
+val fabricApiEvents = if (minecraft == "26.2") {
+    val mods = files(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } }) +
+        modJars(":test-mods:fabric-api-events", gameTestHarness)
+    val lines = listOf(
+        "[fabric_api_events] PlayerBlockBreakEvents.BEFORE minecraft:stone, block entity none",
+        "[fabric_api_events] PlayerBlockBreakEvents.AFTER minecraft:stone, block entity none",
+        "[fabric_api_events] survival destroyBlock(minecraft:stone) = true, block left: minecraft:air",
+        "[fabric_api_events] PlayerBlockBreakEvents.BEFORE minecraft:chest, block entity minecraft:chest",
+        "[fabric_api_events] PlayerBlockBreakEvents.AFTER minecraft:chest, block entity minecraft:chest",
+        "[fabric_api_events] survival destroyBlock(minecraft:chest) = true, block left: minecraft:air",
+        "[fabric_api_events] PlayerBlockBreakEvents.BEFORE minecraft:obsidian, block entity none",
+        "[fabric_api_events] PlayerBlockBreakEvents.CANCELED minecraft:obsidian, block entity none",
+        "[fabric_api_events] survival destroyBlock(minecraft:obsidian) = false, block left: minecraft:obsidian",
+        "[fabric_api_events] PlayerBlockBreakEvents.BEFORE minecraft:dirt, block entity none",
+        "[fabric_api_events] PlayerBlockBreakEvents.AFTER minecraft:dirt, block entity none",
+        "[fabric_api_events] creative destroyBlock(minecraft:dirt) = true, block left: minecraft:air",
+        "[fabric_api_events] recipe behind a met Fabric condition loaded: true",
+        "[fabric_api_events] recipe behind an unmet Fabric condition loaded: false",
+        "[fabric_api_events] crafting remainder of a lava bucket: minecraft:bucket",
+        "All 1 required tests passed",
+    )
+    listOf(
+        scenarios.gameTest("fabricApiGameTest", mods) {
+            dependsOn(modCorpus)
+            description = "Real Fabric API's block break events, resource conditions and crafting remainders on the vanilla game."
+            expectedOutput.addAll(lines)
+        },
+        scenarios.gameTest("forgeFabricApiGameTest", mods) {
+            dependsOn(modCorpus)
+            classpath(forgeClassPath)
+            systemProperty("poly.forge", "always")
+            description = "The same with MinecraftForge: Fabric API's mixins on Forge's patched classes (ADR-0021 G8)."
+            expectedOutput.addAll(lines + "Forge mod loading, version 65.1.5")
+        },
+    )
+} else {
+    emptyList()
+}
 
 // Diagnosis aid, not part of any check: the game test server with every jar of -PmodProbeDir=<folder>, such as a
 // subset of the corpus while looking for the mod that breaks a run.
@@ -919,7 +970,9 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     timeoutSeconds.set(400)
     transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
     expectedOutput.addAll(
-        "Forge mod loading, version 65.1.5",
+        // The pinned Forge release of this Minecraft version (forge-releases.properties).
+        "MinecraftForge $minecraft-",
+        "Forge mod loading, version ",
         "joined the game",
         "[fabric_client_session] 200 client ticks in the world; save and quit",
         "[fabric_client_session] left the saved world; stopping the client",
@@ -995,7 +1048,7 @@ tasks.register<Test>("corpusAssessment") {
 tasks.register("compatibilityCorpus") {
     group = "verification"
     description = "Real mods from Modrinth: no-game assessment for both sides and game test server runs (network)."
-    dependsOn(corpusScenarios, "corpusAssessment")
+    dependsOn(corpusScenarios, fabricApiEvents, "corpusAssessment")
 }
 
 tasks.register("compatibilityMatrix") {

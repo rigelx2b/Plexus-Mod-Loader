@@ -93,6 +93,8 @@ include(
     "test-mods:fabric-gametest-harness",
     // Fabric API features whose mixins meet members MinecraftForge's patch added or changed (corpusFabricForge).
     "test-mods:fabric-host-patch-probe",
+    // Real Fabric API's events and data under MinecraftForge's patch (forgeFabricApiGameTest, ADR-0021 G8).
+    "test-mods:fabric-api-events",
     "tools:api-reference",
     "tools:tick-probe",
 )
