@@ -61,5 +61,5 @@
 - `.exe`에는 코드 서명과 아이콘이 없습니다. 그래서 Windows SmartScreen이 경고할 수 있습니다.
 - 런처가 켜진 채 설치하면, 런처가 꺼질 때 프로필 파일을 덮어쓸 수 있습니다. 설치 프로그램은 이 상황을 경고만 합니다.
 - 이 버전 이전의 설치 프로그램으로 만든 프로필·서버에는 Java agent가 없습니다. Forge 모드를 쓰려면 다시 설치해야 합니다(`POLY-COMPAT-206`이 알림).
-- 서버 설치는 `serverInstallTest`로 검증합니다. 모드 없이 EULA 확인까지, Forge 테스트 모드로 게임 테스트 서버(월드 생성·GameTest)와 전용 서버의 EULA 확인까지입니다. 플레이어가 접속하는 것까지는 확인하지 않았습니다.
+- 서버 설치는 `serverInstallTest`로 검증합니다. 모드 없이 EULA 확인까지, Forge 테스트 모드로 게임 테스트 서버(월드 생성·GameTest)와 전용 서버의 EULA 확인까지입니다. `-PserverInstallMinecraft=<버전>`으로 다른 지원 버전을 설치합니다. Forge 테스트 모드는 최신 버전의 Forge용이므로 그 밖의 버전에서는 모드 없이 Forge만 실행합니다(`-Dpoly.forge=always`). 플레이어가 접속하는 것까지는 확인하지 않았습니다.
 - Forge 파일 캐시(`<게임 폴더>/.poly/forge`, 41~51MB)는 `uninstall`이 지우지 않습니다.

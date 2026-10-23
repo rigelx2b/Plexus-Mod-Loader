@@ -144,11 +144,13 @@ configurations.create("installerJarElements") {
 
 // The dedicated server path end to end: the installer jar installs a server (Mojang's server jar, network needed)
 // into a fresh folder, then java -jar polymodloader-server.jar starts it through Poly Mod Loader. Headless; the Minecraft
-// version is the newest the installer lists.
+// version is the newest the installer lists, or -PserverInstallMinecraft=<version> (one the installer lists).
 //  1. no mods: up to Minecraft's EULA check, which nobody accepts here; nothing of Forge is downloaded or logged
 //  2. the Forge test mod forge-hello in mods/, on Mojang's game test server: the launch jar's Java agent puts Forge's
 //     file systems on the class path (ADR-0024), FML constructs the mod, a world is created and a GameTest passes
 //  3. the same mod on the dedicated server: Forge launches the game, up to the EULA check
+// forge-hello is built for the newest version's Forge; on another version, phases 2 and 3 run Forge without mods
+// (-Dpoly.forge=always), as forgeWorldTest does.
 val serverJava = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 val forgeTestMod = configurations.create("serverInstallTestForgeMod") {
     isCanBeConsumed = false
@@ -176,6 +178,12 @@ tasks.register("serverInstallTest") {
     val java = serverJava.map { it.executablePath.asFile.absolutePath }
     val folder = layout.buildDirectory.dir("server install test/server")
     val newest = supportedMinecraft.last()
+    val minecraft = providers.gradleProperty("serverInstallMinecraft").orNull ?: newest
+    if (minecraft !in supportedMinecraft) {
+        throw GradleException("serverInstallMinecraft=$minecraft is not one of $supportedMinecraft")
+    }
+    val withForgeMod = minecraft == newest
+    inputs.property("minecraft", minecraft)
     val workDirectory = projectDir
     val forgeMod = forgeTestMod.incoming.files
     inputs.files(forgeMod).withPropertyName("forgeTestMod")
@@ -185,8 +193,8 @@ tasks.register("serverInstallTest") {
         server.deleteRecursively()
         val forgeVersion = Properties()
             .apply { forgeReleases.asFile.inputStream().use { load(it) } }
-            .getProperty(newest)?.trim()?.split(Regex("\\s+"))?.first()
-            ?: throw GradleException("serverInstallTest: Poly Mod Loader has no Forge release for Minecraft $newest")
+            .getProperty(minecraft)?.trim()?.split(Regex("\\s+"))?.first()
+            ?: throw GradleException("serverInstallTest: Poly Mod Loader has no Forge release for Minecraft $minecraft")
 
         /**
          * Runs [command] in [directory], streaming its output to [logFile]; kills it (and what it started) after
@@ -223,7 +231,7 @@ tasks.register("serverInstallTest") {
         }
 
         val (installLog, installExit) = run(workDirectory, null, 600, java.get(), "-jar", jar.get().asFile.absolutePath,
-            "install-server", "--dir", server.absolutePath, "--minecraft", newest, "--max-memory", "2G")
+            "install-server", "--dir", server.absolutePath, "--minecraft", minecraft, "--max-memory", "2G")
         if (installExit != 0) {
             throw GradleException("install-server failed:\n$installLog")
         }
@@ -234,10 +242,11 @@ tasks.register("serverInstallTest") {
         check("phase 1 (no mods)", plain, plainExit, plainLog,
             listOf(
                 "[Poly Mod Loader] Phase BOOTSTRAP",
-                "[Poly Mod Loader] Minecraft $newest (DEDICATED_SERVER)",
+                "[Poly Mod Loader] Minecraft $minecraft (DEDICATED_SERVER)",
                 "You need to agree to the EULA in order to run the server",
             ),
-            listOf("Forge", "POLY-COMPAT-206"))
+            // Not "Forge" alone: the mod counts per loader name it ("0 Forge").
+            listOf("MinecraftForge", "Forge's file systems", "POLY-COMPAT-206"))
         if (!server.resolve("eula.txt").readText().contains("eula=false")) {
             throw GradleException("serverInstallTest phase 1: eula.txt is not left at eula=false")
         }
@@ -246,35 +255,43 @@ tasks.register("serverInstallTest") {
         }
 
         // 2. A Forge mod on the game test server, started the same way.
-        forgeMod.files.forEach { it.copyTo(server.resolve("mods").resolve(it.name)) }
+        val forgeMods = if (withForgeMod) 1 else 0
+        val forgeAlways = if (withForgeMod) listOf() else listOf("-Dpoly.forge=always")
+        if (withForgeMod) {
+            forgeMod.files.forEach { it.copyTo(server.resolve("mods").resolve(it.name)) }
+        }
         val gameTestLog = server.resolve("phase2-forge-game-test.log")
-        val (gameTest, gameTestExit) = run(server, gameTestLog, 600, java.get(), "-Xmx2G",
+        val (gameTest, gameTestExit) = run(server, gameTestLog, 600, java.get(), "-Xmx2G", *forgeAlways.toTypedArray(),
             "-Dpoly.launchTarget=game_test_server", "-jar", "polymodloader-server.jar",
             "--universe", "universe", "--tests", "minecraft:always_pass")
         check("phase 2 (Forge mod, game test server)", gameTest, gameTestExit, gameTestLog,
             listOf(
                 "[Poly Mod Loader] Added Forge's file systems to the JVM class path",
-                "[Poly Mod Loader] MinecraftForge $forgeVersion loads 1 Forge mod(s) itself on Poly Mod Loader's game class loader",
+                "[Poly Mod Loader] MinecraftForge $forgeVersion loads $forgeMods Forge mod(s) itself on Poly Mod Loader's game class loader",
                 "[Poly Mod Loader] Launching target 'polymodloader_server_gametest'",
                 "Forge mod loading, version ${forgeVersion.substringAfter('-')}",
+                "All 1 required tests passed",
+            ) + (if (withForgeMod) listOf(
                 "[forge_hello] Constructed by FML in module ",
                 "[forge_hello] Common setup: item forge_hello:hello_item is registered",
-                "All 1 required tests passed",
-            ),
+            ) else listOf()),
             listOf("POLY-COMPAT-206"))
 
         // 3. The same mod on the dedicated server: Forge's launch handler starts it, up to the EULA check.
         val dedicatedLog = server.resolve("phase3-forge-server.log")
-        val (dedicated, dedicatedExit) = run(server, dedicatedLog, 600, java.get(), "-Xmx2G", "-jar", "polymodloader-server.jar", "nogui")
+        val (dedicated, dedicatedExit) = run(server, dedicatedLog, 600, java.get(), "-Xmx2G", *forgeAlways.toTypedArray(),
+            "-jar", "polymodloader-server.jar", "nogui")
         check("phase 3 (Forge mod, dedicated server)", dedicated, dedicatedExit, dedicatedLog,
             listOf(
                 "[Poly Mod Loader] Added Forge's file systems to the JVM class path",
-                "[Poly Mod Loader] MinecraftForge $forgeVersion loads 1 Forge mod(s) itself on Poly Mod Loader's game class loader",
+                "[Poly Mod Loader] MinecraftForge $forgeVersion loads $forgeMods Forge mod(s) itself on Poly Mod Loader's game class loader",
                 "[Poly Mod Loader] Phase GAME_LAUNCH: MinecraftForge $forgeVersion starts the game",
                 "You need to agree to the EULA in order to run the server",
             ),
             listOf("POLY-COMPAT-206"))
-        println("serverInstallTest passed: no mods up to the EULA check without Forge; forge_hello on the game test" +
-            " server (world, GameTest) and on the dedicated server up to the EULA check; eula.txt left at eula=false")
+        val forgeRun = if (withForgeMod) "forge_hello" else "Forge without mods"
+        println("serverInstallTest passed on Minecraft $minecraft: no mods up to the EULA check without Forge; $forgeRun" +
+            " on the game test server (world, GameTest) and on the dedicated server up to the EULA check; eula.txt left" +
+            " at eula=false")
     }
 }
