@@ -251,6 +251,9 @@ final class ServerInstaller {
         attributes.put(Attributes.Name.MANIFEST_VERSION, "1.0");
         attributes.put(Attributes.Name.MAIN_CLASS, SERVER_MAIN_CLASS);
         attributes.put(Attributes.Name.CLASS_PATH, String.join(" ", classPath));
+        // java -jar starts Poly Mod Loader's agent before the main class, loaded from the Class-Path (ADR-0024).
+        payload.agent()
+                .ifPresent(agent -> attributes.put(new Attributes.Name("Launcher-Agent-Class"), agent.agentClass()));
         attributes.put(Attributes.Name.IMPLEMENTATION_TITLE, "Poly Mod Loader server");
         attributes.put(Attributes.Name.IMPLEMENTATION_VERSION, payload.polyVersion());
         // Minecraft's server libraries (JNA) call native code; Java 22 and newer warn about that without this.

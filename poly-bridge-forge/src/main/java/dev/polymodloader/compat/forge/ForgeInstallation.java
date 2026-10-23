@@ -56,8 +56,10 @@ final class ForgeInstallation {
      * @param patchedGame the game jar with Forge's patches; the game layer's {@code minecraft} module
      * @param libraries Forge's runtime libraries in {@code version.json} order, Forge's {@code universal.jar} among
      *     them
+     * @param fileSystemJars the four of them that must be on the JVM class path ({@link ForgeFileSystems})
      */
-    record Prepared(Release release, Path directory, Path patchedGame, List<Path> libraries) {}
+    record Prepared(
+            Release release, Path directory, Path patchedGame, List<Path> libraries, List<Path> fileSystemJars) {}
 
     /** Downloads one file; tests replace it. */
     @FunctionalInterface
@@ -111,8 +113,10 @@ final class ForgeInstallation {
         List<Path> libraries = new ArrayList<>();
         String sideName = side == GameSide.CLIENT ? "client" : "server";
         Path patched = directory.resolve("forge-" + release.forgeVersion() + "-" + sideName + ".jar");
+        List<Path> fileSystemJars;
         try (JarFile jar = new JarFile(installer.toFile())) {
             JsonObject version = json(jar, "version.json");
+            fileSystemJars = fileSystemJars(version, directory.resolve("libraries"));
             for (JsonElement element : version.getAsJsonArray("libraries")) {
                 JsonObject library = element.getAsJsonObject();
                 String name = library.get("name").getAsString();
@@ -165,7 +169,37 @@ final class ForgeInstallation {
                         + patchSet.newClasses() + " new classes)");
             }
         }
-        return new Prepared(release, directory, patched, List.copyOf(libraries));
+        return new Prepared(release, directory, patched, List.copyOf(libraries), fileSystemJars);
+    }
+
+    /**
+     * Where the jars Forge's file systems come from ({@link ForgeFileSystems#ARTIFACTS}) are below {@code libraries},
+     * by the names and paths in the installer's {@code version.json}, in {@link ForgeFileSystems#ARTIFACTS} order.
+     *
+     * @throws IOException when {@code version} does not list one of them
+     */
+    static List<Path> fileSystemJars(JsonObject version, Path libraries) throws IOException {
+        List<Path> jars = new ArrayList<>();
+        for (String artifact : ForgeFileSystems.ARTIFACTS) {
+            Path found = null;
+            for (JsonElement element : version.getAsJsonArray("libraries")) {
+                JsonObject library = element.getAsJsonObject();
+                String[] name = library.get("name").getAsString().split(":");
+                if (name.length == 3 && artifact.equals(name[0] + ":" + name[1])) {
+                    String path = library.getAsJsonObject("downloads")
+                            .getAsJsonObject("artifact")
+                            .get("path")
+                            .getAsString();
+                    found = libraries.resolve(path).normalize();
+                }
+            }
+            if (found == null) {
+                throw new IOException("Forge's installer does not list " + artifact
+                        + ", whose file system FML needs on the JVM class path");
+            }
+            jars.add(found);
+        }
+        return List.copyOf(jars);
     }
 
     /** The default downloader: HTTPS through the JDK's client, following redirects. */

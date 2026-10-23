@@ -11,6 +11,7 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * What the installer installs: the Poly Mod Loader version, the Minecraft versions it supports, the launcher main
@@ -21,6 +22,7 @@ import java.util.List;
  * @param minecraftVersions Minecraft versions this Poly Mod Loader supports, newest last
  * @param mainClass the JVM main class of a Poly Mod Loader game launch
  * @param libraries jars to put into the launcher's {@code libraries/} folder
+ * @param agent Poly Mod Loader's Java agent among those jars (ADR-0024); empty in an index written before it existed
  * @param source where the library jars are read from
  */
 record InstallerPayload(
@@ -28,6 +30,7 @@ record InstallerPayload(
         List<String> minecraftVersions,
         String mainClass,
         List<Library> libraries,
+        Optional<Agent> agent,
         LibrarySource source) {
 
     static final String INDEX = "META-INF/polymodloader/installer.json";
@@ -39,7 +42,33 @@ record InstallerPayload(
         if (minecraftVersions.isEmpty()) {
             throw new IllegalArgumentException("The installer lists no Minecraft version");
         }
+        List<Library> all = libraries;
+        agent.ifPresent(present -> {
+            if (all.stream().noneMatch(library -> library.name().equals(present.library()))) {
+                throw new IllegalArgumentException(
+                        "The installer's agent library " + present.library() + " is not one of its libraries");
+            }
+        });
     }
+
+    /** A payload without Poly Mod Loader's Java agent. */
+    InstallerPayload(
+            String polyVersion,
+            List<String> minecraftVersions,
+            String mainClass,
+            List<Library> libraries,
+            LibrarySource source) {
+        this(polyVersion, minecraftVersions, mainClass, libraries, Optional.empty(), source);
+    }
+
+    /**
+     * Poly Mod Loader's Java agent (ADR-0024): the launcher profile starts it with {@code -javaagent:<its jar>}, the
+     * server's launch jar names it as {@code Launcher-Agent-Class}.
+     *
+     * @param library Maven coordinates of the library that holds it (its manifest names it as {@code Premain-Class})
+     * @param agentClass the agent class
+     */
+    record Agent(String library, String agentClass) {}
 
     /**
      * One library jar.
@@ -50,6 +79,13 @@ record InstallerPayload(
      * @param size size of the jar in bytes
      */
     record Library(String name, String path, String sha1, long size) {}
+
+    /** The library that holds {@link #agent()}. */
+    Optional<Library> agentLibrary() {
+        return agent.flatMap(present -> libraries.stream()
+                .filter(library -> library.name().equals(present.library()))
+                .findFirst());
+    }
 
     /** Opens the bytes of a library jar by its {@link Library#path()}. */
     @FunctionalInterface
@@ -91,11 +127,18 @@ record InstallerPayload(
                     library.get("sha1").getAsString(),
                     library.get("size").getAsLong()));
         }
+        Optional<Agent> agent = Optional.empty();
+        if (root.has("agent")) {
+            JsonObject entry = root.getAsJsonObject("agent");
+            agent = Optional.of(new Agent(
+                    entry.get("library").getAsString(), entry.get("class").getAsString()));
+        }
         return new InstallerPayload(
                 root.get("polyVersion").getAsString(),
                 minecraftVersions,
                 root.get("mainClass").getAsString(),
                 libraries,
+                agent,
                 source);
     }
 

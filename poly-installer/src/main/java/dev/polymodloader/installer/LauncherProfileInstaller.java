@@ -259,6 +259,8 @@ final class LauncherProfileInstaller {
         arguments.add("game", new JsonArray());
         JsonArray jvm = new JsonArray();
         jvm.add("-Dpoly.launchTarget=client");
+        // Poly Mod Loader's agent, from the library below; the launcher fills in ${library_directory} (ADR-0024).
+        payload.agentLibrary().ifPresent(agent -> jvm.add("-javaagent:${library_directory}/" + agent.path()));
         arguments.add("jvm", jvm);
         version.add("arguments", arguments);
         JsonArray libraries = new JsonArray();

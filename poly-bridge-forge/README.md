@@ -20,7 +20,7 @@
 ## 의존성
 `poly-bridge-api`, tomlj, XZ for Java(LZMA), gson. `forgeHost`는 ModLauncher·securemodules·fmlloader·forgespi의 API에 대해서만 컴파일합니다(배포하지 않음).
 
-실행할 때 JVM 클래스 경로에 Forge의 `securemodules`, `unsafe`, `JarJarFileSystems`, `roimfs`가 있어야 합니다. Java가 파일 시스템을 시스템 클래스로더에서만 찾기 때문입니다(Forge의 shim도 같음). 없으면 `POLY-COMPAT-206`으로 Forge 모드를 로드하지 않습니다.
+실행할 때 JVM 클래스 경로에 Forge의 `securemodules`, `unsafe`, `JarJarFileSystems`, `roimfs`가 있어야 합니다. Java가 파일 시스템을 시스템 클래스로더에서만 찾기 때문입니다(Forge의 shim도 같음). 개발 실행은 처음부터 클래스 경로에 넣고(`forgeClassPath`), 설치한 Poly 모드 로더는 Forge 모드가 있을 때만 받은 jar를 Poly 모드 로더의 Java agent로 더합니다(`ForgeFileSystems`, ADR-0024). 둘 다 안 되면 `POLY-COMPAT-206`으로 Forge 모드를 로드하지 않습니다.
 
 ## 빌드·테스트
 ```powershell
@@ -33,7 +33,8 @@
 검색에서 Forge 모드를 찾으면 런타임이 `gameHost`를 묻습니다. 호스트가 Forge 파일을 준비하고, 런타임은 패치된 jar로 변환 계획을 세운 뒤 게임 클래스로더를 만듭니다. 호스트가 FML을 시작해 레이어를 정의하고, 런타임은 Poly 모드와 게임 계층을 준비한 다음 Forge의 실행 핸들러로 게임을 시작합니다.
 
 ## 알려진 제한
-- 검증한 것: Forge만 넣은 전용 서버 시작, 그리고 게임 테스트 서버에서 테스트 모드 `forge_hello`(생성자, 모드 이벤트 버스, `DeferredRegister` 아이템)와 Poly 모드를 함께 실행(26.2). access transformer·Forge Mixin(G5), 실제 모드(G6), 클라이언트(G7)는 아직입니다.
-- 런처 프로필에는 위의 Forge 파일 시스템 jar가 아직 없어서, 설치한 Poly 모드 로더에서는 Forge 모드가 `POLY-COMPAT-206`으로 로드되지 않습니다(G7).
+- 검증 범위는 [`docs/plans/FORGE_SUPPORT.md`](../docs/plans/FORGE_SUPPORT.md)의 단계 표(G3~G9)에 있습니다.
+- 이 버전 이전의 설치 프로그램으로 만든 런처 프로필·서버에는 Java agent가 없어서, Forge 모드를 넣으면 `206`이 다시 설치하라고 알립니다.
+- 설치한 런처 프로필의 Forge는 런처를 재현한 `launcherProfileForgeTest`로만 확인합니다. 실제 Minecraft Launcher로 실행한 기록은 없습니다(ADR-0017과 같음).
 - 패치된 jar에서 Poly 모드 로더 내장 규칙 `poly:server_brand`는 맞지 않아 거부됩니다(Forge가 서버 브랜드를 바꿈).
 - [ADR-0009](../docs/adr/0009-loader-bridges.md)도 보세요.

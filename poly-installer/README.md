@@ -33,16 +33,17 @@
 .\gradlew.bat :poly-installer:check                     # 단위 테스트 포함
 .\gradlew.bat :poly-installer:installerDistributions    # build/distributions/PolyModLoader-<버전>.jar (+ Windows에서 .exe, Rust 필요)
 .\gradlew.bat :poly-bootstrap:launcherProfileTest       # 새 런처 폴더에 설치한 뒤 런처처럼 실행 (창이 뜸)
-.\gradlew.bat :poly-installer:serverInstallTest         # 설치 jar로 서버를 설치하고 EULA 확인까지 실행 (네트워크, 헤드리스)
+.\gradlew.bat :poly-bootstrap:launcherProfileForgeTest  # 같은 설치에 Forge 테스트 모드 (창이 뜸, 26.2)
+.\gradlew.bat :poly-installer:serverInstallTest         # 설치 jar로 서버를 설치하고 실행: 모드 없이 EULA 확인까지, Forge 모드로 게임 테스트 서버·전용 서버 (네트워크, 헤드리스)
 ```
 `.exe`를 만들려면 Rust(`cargo`)가 있어야 합니다. `.exe`는 `build`에 포함되지 않습니다.
 
 ## 대표 흐름
-1. `installerPayload`가 Poly 모드 로더 jar들을 `META-INF/polymodloader/libraries/<Maven 경로>`에 모읍니다. 색인 `META-INF/polymodloader/installer.json`에는 버전, Minecraft 버전, 메인 클래스, 각 jar의 좌표·경로·SHA-1·크기를 적습니다.
+1. `installerPayload`가 Poly 모드 로더 jar들을 `META-INF/polymodloader/libraries/<Maven 경로>`에 모읍니다. 색인 `META-INF/polymodloader/installer.json`에는 버전, Minecraft 버전, 메인 클래스, Java agent(`agent`: 그 라이브러리와 클래스, ADR-0024), 각 jar의 좌표·경로·SHA-1·크기를 적습니다.
 2. 설치할 때 다음 순서로 진행합니다.
    1. 런처 폴더와 프로필 파일을 먼저 검사합니다.
    2. 라이브러리를 복사하고 SHA-1을 확인합니다.
-   3. 버전 JSON과 자리표시 jar를 씁니다.
+   3. 버전 JSON과 자리표시 jar를 씁니다. JVM 인수에 `-javaagent:${library_directory}/<poly-bootstrap 경로>`를 넣습니다. agent는 Forge 모드가 있을 때만 Forge의 파일 시스템 jar를 클래스 경로에 더합니다(ADR-0024).
    4. 프로필을 추가합니다. 이전 파일은 `.polymodloader-backup`으로 남깁니다.
    5. `mods/`를 만듭니다.
 3. 파일은 임시 파일에 쓴 뒤 옮깁니다. 그래서 중간에 멈춰도 반쯤 쓴 JSON이 남지 않습니다.
@@ -51,7 +52,7 @@
    1. Mojang 버전 목록에서 그 버전의 JSON과 서버 jar를 SHA-1로 확인해 받습니다.
    2. 서버 jar는 번들러입니다. 안의 서버 jar와 라이브러리를 `versions/`·`libraries/`에 꺼내고, 번들러 목록의 SHA-256으로 확인합니다. 번들러 자신과 같은 배치입니다.
    3. Poly 모드 로더 jar를 `libraries/`에 복사합니다.
-   4. `polymodloader-server.jar`를 씁니다. 매니페스트만 든 jar이고, `Main-Class`는 `PolyServerMain`, `Class-Path`는 위 jar 전부입니다. 그래서 `java -jar polymodloader-server.jar nogui`로 시작합니다. 게임 jar는 `ClassPathGameJarLocator`가 매니페스트 `Class-Path`에서 찾습니다.
+   4. `polymodloader-server.jar`를 씁니다. 매니페스트만 든 jar이고, `Main-Class`는 `PolyServerMain`, `Class-Path`는 위 jar 전부입니다. `Launcher-Agent-Class`는 Poly 모드 로더의 Java agent입니다(ADR-0024). 그래서 `java -jar polymodloader-server.jar nogui`로 시작합니다. 게임 jar는 `ClassPathGameJarLocator`가 매니페스트 `Class-Path`에서 찾습니다.
    5. 메모리를 넣은 `run.bat`·`run.sh`와 `mods/`를 만듭니다.
 6. 끝나면(`DesktopNotification`) 알림 영역 아이콘으로 시스템 알림을 띄우고(누르면 `mods/`가 열림) 10초 뒤 종료합니다. "완료되면 닫기"를 껐거나 경고가 있으면 창을 남깁니다. 알림 영역이 없는 데스크톱에서는 전과 같이 대화상자를 띄웁니다.
 
@@ -59,5 +60,6 @@
 - 실행 검증(`launcherProfileTest`)은 런처의 동작을 재현한 것입니다. 실제 Minecraft Launcher로 실행한 기록은 아직 없습니다.
 - `.exe`에는 코드 서명과 아이콘이 없습니다. 그래서 Windows SmartScreen이 경고할 수 있습니다.
 - 런처가 켜진 채 설치하면, 런처가 꺼질 때 프로필 파일을 덮어쓸 수 있습니다. 설치 프로그램은 이 상황을 경고만 합니다.
-- 서버에 Forge 모드를 넣으면 아직 `POLY-COMPAT-206`으로 로드하지 않습니다. Forge의 파일 시스템 jar가 서버의 클래스 경로에 없기 때문입니다(ADR-0021 G7과 같은 일).
-- 서버 설치는 `serverInstallTest`로 EULA 확인까지만 검증했습니다. 월드를 만들고 접속하는 것까지는 확인하지 않았습니다.
+- 이 버전 이전의 설치 프로그램으로 만든 프로필·서버에는 Java agent가 없습니다. Forge 모드를 쓰려면 다시 설치해야 합니다(`POLY-COMPAT-206`이 알림).
+- 서버 설치는 `serverInstallTest`로 검증합니다. 모드 없이 EULA 확인까지, Forge 테스트 모드로 게임 테스트 서버(월드 생성·GameTest)와 전용 서버의 EULA 확인까지입니다. 플레이어가 접속하는 것까지는 확인하지 않았습니다.
+- Forge 파일 캐시(`<게임 폴더>/.poly/forge`, 41~51MB)는 `uninstall`이 지우지 않습니다.

@@ -62,16 +62,13 @@ final class ForgeGameHost implements GameHost {
      * Prepares Forge's files for {@code request}'s Minecraft version, to run {@code modJars} (the Forge mods Poly Mod Loader
      * found).
      *
-     * @throws IOException when Poly Mod Loader has no Forge release for that version, or the files cannot be downloaded,
-     *     checked or patched
+     * @throws IOException when Poly Mod Loader has no Forge release for that version, Forge's file systems cannot be put
+     *     on the JVM class path ({@link ForgeFileSystems}), or the files cannot be downloaded, checked or patched
      */
     static ForgeGameHost create(GameHost.Request request, List<Path> modJars) throws IOException {
-        if (java.nio.file.spi.FileSystemProvider.installedProviders().stream()
-                .noneMatch(provider -> provider.getScheme().equalsIgnoreCase("union"))) {
-            throw new IOException("Poly Mod Loader's class path does not have Forge's file systems (net.minecraftforge:"
-                    + "securemodules, unsafe, JarJarFileSystems, roimfs); Java finds file systems on the class path"
-                    + " only, so FML cannot read mod files without them");
-        }
+        // Checked before downloading; Java's list of file systems is not asked for until Forge's jars are appended.
+        ForgeFileSystems fileSystems = ForgeFileSystems.of(request.systemClassPath());
+        fileSystems.checkAvailable();
         ForgeInstallation.Release release = ForgeInstallation.release(request.gameVersion())
                 .orElseThrow(() -> new IOException(
                         "Poly Mod Loader has no MinecraftForge release for Minecraft " + request.gameVersion()));
@@ -82,6 +79,8 @@ final class ForgeGameHost implements GameHost {
                 request.vanillaGameJar(),
                 ForgeInstallation.httpDownloader(),
                 request.log());
+        // Before sorting, so the libraries the class path now has are shared rather than defined as modules.
+        fileSystems.install(files.fileSystemJars(), request.log());
         ForgeBootModules.Libraries libraries =
                 ForgeBootModules.sort(files.libraries(), ForgeGameHost.class.getClassLoader(), !request.sharedMixin());
         if (request.sharedMixin()) {

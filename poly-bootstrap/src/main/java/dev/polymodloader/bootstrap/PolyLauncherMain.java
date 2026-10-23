@@ -94,7 +94,8 @@ public final class PolyLauncherMain {
                 dumpDirectory,
                 reportDirectory,
                 cacheDirectory,
-                cacheMaxBytes);
+                cacheMaxBytes,
+                SystemClassPathAgent.systemClassPath());
     }
 
     private static long cacheMaxMegabytes() {

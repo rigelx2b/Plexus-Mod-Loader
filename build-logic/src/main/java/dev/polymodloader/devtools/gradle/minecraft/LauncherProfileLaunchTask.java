@@ -98,6 +98,13 @@ public abstract class LauncherProfileLaunchTask extends DefaultTask {
     @Input
     public abstract Property<Integer> getTimeoutSeconds();
 
+    /**
+     * Paths below the game folder that must not exist after the run, such as {@code .poly/forge}: without Forge mods,
+     * nothing of Forge is downloaded (ADR-0024).
+     */
+    @Input
+    public abstract ListProperty<String> getAbsentPaths();
+
     @TaskAction
     public void run() throws IOException, InterruptedException {
         MinecraftLaunchSpec spec = MinecraftLaunchSpec.read(getLaunchSpecFile().get().getAsFile().toPath());
@@ -314,6 +321,13 @@ public abstract class LauncherProfileLaunchTask extends DefaultTask {
                     + (exitedEarly ? " (the game exited with " + process.exitValue() + ")" : "")
                     + "; missing log lines: " + remaining.stream().sorted().collect(Collectors.joining(", "))
                     + ". Full output: " + outputLog);
+        }
+        List<String> present = getAbsentPaths().get().stream()
+                .filter(path -> Files.exists(minecraft.resolve(path)))
+                .toList();
+        if (!present.isEmpty()) {
+            throw new GradleException("Launcher profile check failed; the run left " + present + " in " + minecraft
+                    + ", which it must not create");
         }
         getLogger()
                 .lifecycle(

@@ -708,7 +708,8 @@ public final class PolyRuntime {
                 configuration.reportDirectory(),
                 List.of(gameArguments),
                 line -> LOGGER.info("[Poly Mod Loader] {}", line),
-                fabricMods > 0);
+                fabricMods > 0,
+                configuration.systemClassPath());
         for (dev.polymodloader.compat.bridge.ModLoaderBridge bridge : foreignMods.bridges()) {
             if (!bridge.metadataPath().equals(ModFileKind.FORGE.metadataPath())) {
                 continue;

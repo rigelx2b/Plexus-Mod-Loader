@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -271,6 +272,71 @@ class LauncherProfileInstallerTest {
         assertTrue(err.toString(StandardCharsets.UTF_8).contains("not a size"), err.toString(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Poly Mod Loader's Java agent (ADR-0024) is the only addition for Forge mods: one JVM argument the launcher
+     * resolves, and no Forge library downloaded for every player.
+     */
+    @Test
+    void startsTheProfileWithPolyModLoadersJavaAgent() throws Exception {
+        Files.writeString(minecraft.resolve("launcher_profiles.json"), "{\"profiles\": {}}");
+
+        installer(payloadWithAgent()).install(minecraft, "26.2", true, JavaMemory.LAUNCHER_DEFAULT, line -> {});
+
+        JsonObject version = json(minecraft.resolve("versions/polymodloader-0.1.0-26.2/polymodloader-0.1.0-26.2.json"));
+        List<String> jvm = new ArrayList<>();
+        version.getAsJsonObject("arguments").getAsJsonArray("jvm").forEach(argument -> jvm.add(argument.getAsString()));
+        assertEquals(
+                List.of(
+                        "-Dpoly.launchTarget=client",
+                        "-javaagent:${library_directory}/dev/polymodloader/poly-bootstrap/0.1.0/poly-bootstrap-0.1.0.jar"),
+                jvm);
+        for (var library : version.getAsJsonArray("libraries")) {
+            String name = library.getAsJsonObject().get("name").getAsString();
+            assertFalse(name.startsWith("net.minecraftforge:"), name);
+        }
+        assertTrue(Files.isRegularFile(
+                minecraft.resolve("libraries/dev/polymodloader/poly-bootstrap/0.1.0/poly-bootstrap-0.1.0.jar")));
+    }
+
+    @Test
+    void anAgentMustBeOneOfThePayloadsLibraries() {
+        IllegalArgumentException problem = assertThrows(
+                IllegalArgumentException.class,
+                () -> new InstallerPayload(
+                        "0.1.0",
+                        List.of("26.2"),
+                        "dev.polymodloader.bootstrap.PolyLauncherMain",
+                        List.of(),
+                        Optional.of(new InstallerPayload.Agent(
+                                "dev.polymodloader:poly-bootstrap:0.1.0",
+                                "dev.polymodloader.bootstrap.SystemClassPathAgent")),
+                        path -> new ByteArrayInputStream(new byte[0])));
+
+        assertTrue(problem.getMessage().contains("poly-bootstrap"), problem.getMessage());
+    }
+
+    @Test
+    void readsTheAgentOfTheIndex() {
+        InstallerPayload parsed =
+                InstallerPayload.parse(new StringReader("""
+                {"polyVersion": "0.1.0", "minecraftVersions": ["26.2"],
+                 "mainClass": "dev.polymodloader.bootstrap.PolyLauncherMain",
+                 "agent": {"library": "dev.polymodloader:poly-bootstrap:0.1.0",
+                           "class": "dev.polymodloader.bootstrap.SystemClassPathAgent"},
+                 "libraries": [{"name": "dev.polymodloader:poly-bootstrap:0.1.0",
+                                "path": "dev/polymodloader/poly-bootstrap/0.1.0/poly-bootstrap-0.1.0.jar",
+                                "sha1": "00", "size": 3}]}
+                """), path -> new ByteArrayInputStream(new byte[0]));
+
+        assertEquals(
+                Optional.of(new InstallerPayload.Agent(
+                        "dev.polymodloader:poly-bootstrap:0.1.0", "dev.polymodloader.bootstrap.SystemClassPathAgent")),
+                parsed.agent());
+        assertEquals(
+                "dev/polymodloader/poly-bootstrap/0.1.0/poly-bootstrap-0.1.0.jar",
+                parsed.agentLibrary().orElseThrow().path());
+    }
+
     @Test
     void readsTheIndexTheBuildWrites() {
         InstallerPayload parsed =
@@ -284,6 +350,8 @@ class LauncherProfileInstallerTest {
         assertEquals("26.2", parsed.newestMinecraftVersion());
         assertEquals("org.ow2.asm:asm:9.11.1", parsed.libraries().get(0).name());
         assertEquals(3, parsed.libraries().get(0).size());
+        // An index without an agent (written before ADR-0024) still installs, without the agent.
+        assertEquals(Optional.empty(), parsed.agent());
     }
 
     private static LauncherProfileInstaller installer(InstallerPayload payload) {
@@ -310,6 +378,26 @@ class LauncherProfileInstallerTest {
                                 sha1(ASM_JAR),
                                 ASM_JAR.length)),
                 path -> new ByteArrayInputStream(jars.get(path)));
+    }
+
+    /** {@link #payload()} plus poly-bootstrap as the agent library. */
+    private static InstallerPayload payloadWithAgent() {
+        InstallerPayload base = payload();
+        byte[] bootstrap = "bootstrap bytes".getBytes(StandardCharsets.UTF_8);
+        String path = "dev/polymodloader/poly-bootstrap/0.1.0/poly-bootstrap-0.1.0.jar";
+        List<InstallerPayload.Library> libraries = new ArrayList<>(base.libraries());
+        libraries.add(new InstallerPayload.Library(
+                "dev.polymodloader:poly-bootstrap:0.1.0", path, sha1(bootstrap), bootstrap.length));
+        return new InstallerPayload(
+                base.polyVersion(),
+                base.minecraftVersions(),
+                base.mainClass(),
+                libraries,
+                Optional.of(new InstallerPayload.Agent(
+                        "dev.polymodloader:poly-bootstrap:0.1.0", "dev.polymodloader.bootstrap.SystemClassPathAgent")),
+                requested -> requested.equals(path)
+                        ? new ByteArrayInputStream(bootstrap)
+                        : base.source().open(requested));
     }
 
     private static JsonObject json(Path file) throws IOException {

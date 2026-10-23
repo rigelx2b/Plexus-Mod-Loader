@@ -1,9 +1,11 @@
 package dev.polymodloader.runtime;
 
 import dev.polymodloader.api.runtime.GameSide;
+import dev.polymodloader.compat.bridge.SystemClassPath;
 import dev.polymodloader.game.version.GameLaunchTarget;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -18,6 +20,8 @@ import java.util.Optional;
  * @param transformCacheDirectory when present, transformed classes are cached there across launches
  * @param transformCacheMaxBytes the most bytes the transform cache may take; least recently used
  *     entries are removed beyond it
+ * @param systemClassPath appends to the JVM's class path, when the launcher was started with Poly Mod Loader's Java
+ *     agent (ADR-0024); only a loader that needs it (Forge's file systems) uses it
  */
 public record LaunchConfiguration(
         GameLaunchTarget target,
@@ -27,7 +31,8 @@ public record LaunchConfiguration(
         Optional<Path> transformDumpDirectory,
         Path reportDirectory,
         Optional<Path> transformCacheDirectory,
-        long transformCacheMaxBytes) {
+        long transformCacheMaxBytes,
+        Optional<SystemClassPath> systemClassPath) {
 
     /** The default transform cache size limit, 256 MiB. */
     public static final long DEFAULT_TRANSFORM_CACHE_MAX_BYTES =
@@ -39,6 +44,29 @@ public record LaunchConfiguration(
             throw new IllegalArgumentException(
                     "the transform cache size limit must be positive, got " + transformCacheMaxBytes);
         }
+        Objects.requireNonNull(systemClassPath, "systemClassPath");
+    }
+
+    /** A configuration whose JVM class path cannot be appended to. */
+    public LaunchConfiguration(
+            GameLaunchTarget target,
+            Path gameJar,
+            Path modsDirectory,
+            List<Path> devModJars,
+            Optional<Path> transformDumpDirectory,
+            Path reportDirectory,
+            Optional<Path> transformCacheDirectory,
+            long transformCacheMaxBytes) {
+        this(
+                target,
+                gameJar,
+                modsDirectory,
+                devModJars,
+                transformDumpDirectory,
+                reportDirectory,
+                transformCacheDirectory,
+                transformCacheMaxBytes,
+                Optional.empty());
     }
 
     /** A configuration with the default transform cache size limit. */

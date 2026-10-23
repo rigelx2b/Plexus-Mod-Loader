@@ -10,7 +10,8 @@ dependencies {
     implementation(project(":poly-mod-metadata"))
     implementation(project(":poly-transform-engine"))
     implementation(project(":poly-system-registry"))
-    implementation(project(":poly-bridge-api"))
+    // LaunchConfiguration carries the bridge SPI's SystemClassPath (ADR-0024).
+    api(project(":poly-bridge-api"))
     implementation(libs.slf4j.api)
     implementation(libs.gson)
 

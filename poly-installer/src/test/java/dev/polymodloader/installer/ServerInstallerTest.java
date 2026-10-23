@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
@@ -67,6 +68,9 @@ class ServerInstallerTest {
                             + " libraries/com/google/code/gson/gson/2.14.0/gson-2.14.0.jar"
                             + " versions/26.2/server-26.2.jar",
                     attributes.getValue(Attributes.Name.CLASS_PATH));
+            // java -jar starts Poly Mod Loader's agent from that class path (ADR-0024); no flag, no extra jar.
+            assertEquals(
+                    "dev.polymodloader.bootstrap.SystemClassPathAgent", attributes.getValue("Launcher-Agent-Class"));
         }
         String batch = Files.readString(server.resolve("run.bat"));
         assertTrue(batch.contains("java -Xms1G -Xmx4G "), batch);
@@ -178,6 +182,10 @@ class ServerInstallerTest {
                         "dev/polymodloader/poly-runtime-impl/0.1.0/poly-runtime-impl-0.1.0.jar",
                         hash(RUNTIME_JAR, "SHA-1"),
                         RUNTIME_JAR.length)),
+                // The agent class lives in this test's one library.
+                Optional.of(new InstallerPayload.Agent(
+                        "dev.polymodloader:poly-runtime-impl:0.1.0",
+                        "dev.polymodloader.bootstrap.SystemClassPathAgent")),
                 path -> new ByteArrayInputStream(RUNTIME_JAR));
     }
 

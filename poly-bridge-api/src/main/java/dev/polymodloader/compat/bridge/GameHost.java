@@ -5,6 +5,7 @@ import dev.polymodloader.api.stability.ApiStability;
 import dev.polymodloader.api.stability.StabilityLevel;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -30,6 +31,8 @@ public interface GameHost {
      * @param cacheDirectory where the host may keep files it downloads or builds
      * @param sharedMixin whether another loader's mods run in this launch too, so one Mixin serves every loader: the
      *     host leaves its own Mixin out and reports its mods' configurations in {@link #sharedMixinConfigs()}
+     * @param systemClassPath the JVM's class path, when Poly Mod Loader's launcher can append to it (started with its
+     *     Java agent, ADR-0024); for jars Java only finds there, such as file systems
      */
     record Request(
             GameSide side,
@@ -40,9 +43,35 @@ public interface GameHost {
             Path cacheDirectory,
             List<String> gameArguments,
             Consumer<String> log,
-            boolean sharedMixin) {
+            boolean sharedMixin,
+            Optional<SystemClassPath> systemClassPath) {
         public Request {
             gameArguments = List.copyOf(gameArguments);
+            Objects.requireNonNull(systemClassPath, "systemClassPath");
+        }
+
+        /** A launch whose JVM class path cannot be appended to. */
+        public Request(
+                GameSide side,
+                String launchTarget,
+                String gameVersion,
+                Path vanillaGameJar,
+                Path gameDirectory,
+                Path cacheDirectory,
+                List<String> gameArguments,
+                Consumer<String> log,
+                boolean sharedMixin) {
+            this(
+                    side,
+                    launchTarget,
+                    gameVersion,
+                    vanillaGameJar,
+                    gameDirectory,
+                    cacheDirectory,
+                    gameArguments,
+                    log,
+                    sharedMixin,
+                    Optional.empty());
         }
 
         /** A launch where only this host's loader runs mods besides Poly mods. */

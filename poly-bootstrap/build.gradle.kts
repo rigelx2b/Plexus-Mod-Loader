@@ -34,6 +34,14 @@ dependencies {
     polyDevMod(project(":test-mods:fabric-entrypoint-only"))
 }
 
+// Poly Mod Loader's own Java agent (ADR-0024): the launcher profile starts it with -javaagent:<this jar>. It only keeps
+// the Instrumentation, to put Forge's file systems on the JVM class path when Forge mods are present.
+tasks.jar {
+    manifest {
+        attributes("Premain-Class" to "dev.polymodloader.bootstrap.SystemClassPathAgent")
+    }
+}
+
 // The tick probe agent that tickBenchmark attaches to both vanilla and Poly Mod Loader runs.
 val tickProbe = configurations.create("tickProbe") {
     isCanBeConsumed = false
@@ -209,6 +217,41 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.LauncherProfileLaunch
         "[native_showcase] HUD layer drew on a",
         "PolyDev joined the game",
     )
+    // Without Forge mods nothing of Forge is downloaded (ADR-0024).
+    absentPaths.add(".poly/forge")
+}
+
+// The same installation with Forge mods (ADR-0024; opens a window, run it alone after the headless checks): the
+// profile's -javaagent puts Forge's file systems on the class path, and Forge's client runs the Forge test mods with
+// fabric-client-session, which plays 200 ticks in the saved world and then saves and quits (as forgeClient does in
+// development). The Forge test mods are built against 26.2.
+if (minecraft == "26.2") {
+    tasks.register<dev.polymodloader.devtools.gradle.minecraft.LauncherProfileLaunchTask>("launcherProfileForgeTest") {
+        group = "verification"
+        description = "Installs Poly Mod Loader with the installer jar and starts the profile like the Minecraft Launcher with Forge mods (opens a window)."
+        val worldCreateSave = tasks.named<dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("worldCreateSaveTest")
+        dependsOn(worldCreateSave)
+        installerJar.set(layout.file(installerJarFiles.elements.map { it.single().asFile }))
+        launchSpecFile.set(tasks.named<dev.polymodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
+            .flatMap { it.launchSpecFile })
+        modJars.from(modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", ":test-mods:fabric-client-session"))
+        javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+        sourceWorld.set(worldCreateSave.flatMap { it.runDirectory.dir("universe/gametestworld") })
+        worldName.set("poly_profile_forge")
+        runDirectory.set(layout.buildDirectory.dir("poly/launcher-profile-forge/minecraft"))
+        timeoutSeconds.set(300)
+        expectedOutput.addAll(
+            "[Poly Mod Loader] Added Forge's file systems to the JVM class path",
+            "[Poly Mod Loader] MinecraftForge 26.2-65.1.5 loads 3 Forge mod(s) itself on Poly Mod Loader's game class loader",
+            "Forge mod loading, version 65.1.5",
+            "[forge_hello] Common setup: item forge_hello:hello_item is registered",
+            "[forge_at] Mth.SIN has 65536 entries",
+            "joined the game",
+            "[forge_mixin] tickServer @Inject ran",
+            "[fabric_client_session] 200 client ticks in the world; save and quit",
+            "[fabric_client_session] left the saved world; stopping the client",
+        )
+    }
 }
 
 // Mixed-loader matrix (design doc §15.4) and regression scenarios, each on a fresh game test server.
@@ -251,6 +294,20 @@ dependencies {
     forgeClassPath(libs.forge.unsafe)
     forgeClassPath(libs.forge.jarjar.filesystems)
     forgeClassPath(libs.forge.roimfs)
+}
+// SystemClassPathAgentTest (ADR-0024): child JVMs started with the built jar as Java agent, and through a manifest-only
+// jar with Launcher-Agent-Class, append these four jars and must then list Forge's file systems.
+tasks.test {
+    val agentJar = tasks.jar.flatMap { it.archiveFile }
+    val forgeJars = forgeClassPath
+    inputs.file(agentJar).withPropertyName("agentJar").withPathSensitivity(PathSensitivity.NONE)
+    inputs.files(forgeJars).withPropertyName("forgeFileSystemJars").withPathSensitivity(PathSensitivity.NAME_ONLY)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf(
+            "-Dpoly.agentJar=${agentJar.get().asFile.absolutePath}",
+            "-Dpoly.forgeFileSystemJars=${forgeJars.files.joinToString(File.pathSeparator) { it.absolutePath }}",
+        )
+    })
 }
 if (minecraft == "26.2") {
     // Forge and a Forge mod on the game test server, which needs no EULA: FML loads Forge and forge_hello

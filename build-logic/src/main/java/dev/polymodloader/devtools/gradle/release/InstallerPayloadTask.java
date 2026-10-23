@@ -16,6 +16,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.jar.JarFile;
+import java.util.jar.Manifest;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
@@ -25,6 +27,7 @@ import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFiles;
+import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
@@ -35,7 +38,9 @@ import org.gradle.work.DisableCachingByDefault;
  * Writes what the end-user installer ({@code poly-installer}) installs: the Poly Mod Loader runtime jars in the
  * Minecraft Launcher's {@code libraries/} layout below {@code META-INF/polymodloader/libraries/} and the index
  * {@code META-INF/polymodloader/installer.json} (version, supported Minecraft versions, main class, and each jar's
- * coordinates, path, SHA-1 and size).
+ * coordinates, path, SHA-1 and size). With {@link #getAgentLibrary()} and {@link #getAgentClass()} the index also names
+ * Poly Mod Loader's Java agent (ADR-0024); the build fails when that library is not among the jars, does not contain the
+ * class, or its manifest does not name it as {@code Premain-Class}.
  */
 @DisableCachingByDefault(because = "Copies jars; faster than caching")
 public abstract class InstallerPayloadTask extends DefaultTask {
@@ -57,6 +62,16 @@ public abstract class InstallerPayloadTask extends DefaultTask {
 
     @Input
     public abstract Property<String> getMainClass();
+
+    /** Maven coordinates of the runtime jar that holds the Java agent; one of {@link #getLibraries()}. */
+    @Input
+    @Optional
+    public abstract Property<String> getAgentLibrary();
+
+    /** The agent class, which that jar's manifest names as {@code Premain-Class}. */
+    @Input
+    @Optional
+    public abstract Property<String> getAgentClass();
 
     @OutputDirectory
     public abstract DirectoryProperty getOutputDirectory();
@@ -87,12 +102,43 @@ public abstract class InstallerPayloadTask extends DefaultTask {
         getMinecraftVersions().get().forEach(versions::add);
         index.add("minecraftVersions", versions);
         index.addProperty("mainClass", getMainClass().get());
+        if (getAgentLibrary().isPresent() || getAgentClass().isPresent()) {
+            index.add("agent", agent());
+        }
         index.add("libraries", libraries);
         Files.writeString(
                 payload.resolve("installer.json"),
                 new GsonBuilder().setPrettyPrinting().create().toJson(index),
                 StandardCharsets.UTF_8);
         getLogger().lifecycle("Installer payload: {} libraries for Minecraft {}", libraries.size(), getMinecraftVersions().get());
+    }
+
+    /** The index's {@code agent} entry, after checking that the agent jar is in the payload and holds the class. */
+    private JsonObject agent() throws IOException {
+        String coordinates = getAgentLibrary().getOrNull();
+        String agentClass = getAgentClass().getOrNull();
+        if (coordinates == null || agentClass == null) {
+            throw new GradleException("The installer payload needs both agentLibrary and agentClass, or neither");
+        }
+        String jarPath = getLibraries().get().get(coordinates);
+        if (jarPath == null) {
+            throw new GradleException("The agent library " + coordinates + " is not one of the installer's libraries");
+        }
+        try (JarFile jar = new JarFile(jarPath)) {
+            if (jar.getEntry(agentClass.replace('.', '/') + ".class") == null) {
+                throw new GradleException("The agent library " + coordinates + " has no class " + agentClass);
+            }
+            Manifest manifest = jar.getManifest();
+            String premain = manifest == null ? null : manifest.getMainAttributes().getValue("Premain-Class");
+            if (!agentClass.equals(premain)) {
+                throw new GradleException("The agent library " + coordinates + " names " + premain
+                        + " as Premain-Class, not " + agentClass + "; -javaagent would not start it");
+            }
+        }
+        JsonObject agent = new JsonObject();
+        agent.addProperty("library", coordinates);
+        agent.addProperty("class", agentClass);
+        return agent;
     }
 
     /** {@code group:artifact:version} to the Maven repository path the Minecraft Launcher uses. */
