@@ -3,10 +3,12 @@ package dev.polymodloader.compat.fabric;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.polymodloader.api.runtime.GameSide;
 import dev.polymodloader.compat.bridge.BridgeAssessment;
+import dev.polymodloader.compat.bridge.BridgeLaunchContext;
 import dev.polymodloader.compat.bridge.BridgedAccessWidening;
 import dev.polymodloader.compat.bridge.BridgedDependency;
 import dev.polymodloader.compat.bridge.BridgedEntrypoint;
@@ -14,16 +16,25 @@ import dev.polymodloader.compat.bridge.BridgedInterfaceInjection;
 import dev.polymodloader.compat.bridge.CompatibilityFinding;
 import dev.polymodloader.compat.bridge.CompatibilityStatus;
 import dev.polymodloader.compat.bridge.ModJarContents;
+import dev.polymodloader.compat.fabric.loader.FabricFamilyMod;
+import dev.polymodloader.compat.fabric.mixin.FabricMixinBootstrap;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.spongepowered.asm.mixin.FabricUtil;
 
 class FabricBridgeTest {
 
@@ -428,6 +439,121 @@ class FabricBridgeTest {
                 assessment.findings().stream()
                         .filter(finding -> finding.code().equals("POLY-COMPAT-100"))
                         .count());
+    }
+
+    /** A launch with a Fabric mod and a Quilt mod, each with Mixin configurations and class tweakers. */
+    private static BridgeLaunchContext fabricAndQuilt(Path directory, GameSide side, String quiltMixin)
+            throws IOException {
+        Path fabric = jar(
+                directory.resolve("fabric.jar"),
+                Map.of(
+                        "fabric.mod.json",
+                        """
+                {"schemaVersion": 1, "id": "fabric_mod", "version": "1.0.0",
+                 "depends": {"fabricloader": ">=0.16.0"},
+                 "mixins": ["fabric_mod.mixins.json", {"config": "fabric_mod.client.mixins.json", "environment": "client"}],
+                 "accessWidener": "fabric_mod.classtweaker"}
+                """,
+                        "fabric_mod.classtweaker",
+                        "classTweaker v1 official\ninject-interface net/minecraft/A a/FabricApi\n"));
+        Path quilt = jar(
+                directory.resolve("quilt.jar"),
+                Map.of(
+                        "quilt.mod.json",
+                        """
+                {"schema_version": 1,
+                 "quilt_loader": {"group": "dev.example", "id": "quilt_mod", "version": "1.0.0",
+                   "intermediate_mappings": "net.fabricmc:intermediary"},
+                 "mixin": [%s, {"config": "quilt_mod.client.mixins.json", "environment": "client"},
+                           {"config": "quilt_mod.server.mixins.json", "environment": "dedicated_server"}],
+                 "access_widener": ["quilt_mod.accesswidener", "quilt_mod_extra.classtweaker"]}
+                """.formatted(quiltMixin),
+                        "quilt_mod.accesswidener",
+                        "classTweaker v1 official\ninject-interface net/minecraft/B a/QuiltApi\n",
+                        "quilt_mod_extra.classtweaker",
+                        "classTweaker v1 official\ninject-interface net/minecraft/C a/QuiltExtra\n"));
+        return new BridgeLaunchContext(
+                side,
+                "26.2",
+                directory.resolve("game.jar"),
+                directory,
+                List.of(),
+                FabricBridgeTest.class.getClassLoader(),
+                List.of(
+                        new BridgeLaunchContext.LoadedMod(
+                                "Fabric", "fabric_mod", "1.0.0", "fabric_mod", List.of(), fabric, null, null),
+                        new BridgeLaunchContext.LoadedMod(
+                                "Quilt", "quilt_mod", "1.0.0", "quilt_mod", List.of(), quilt, null, null)));
+    }
+
+    private static Path jar(Path path, Map<String, String> entries) throws IOException {
+        try (OutputStream file = Files.newOutputStream(path);
+                JarOutputStream jar = new JarOutputStream(file)) {
+            for (Map.Entry<String, String> entry : entries.entrySet()) {
+                jar.putNextEntry(new JarEntry(entry.getKey()));
+                jar.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+                jar.closeEntry();
+            }
+        }
+        return path;
+    }
+
+    /**
+     * Quilt mods' top-level {@code mixin} configurations join the Fabric mods' in the one Mixin, for their side
+     * ({@code dedicated_server} is the server), with Quilt Loader's compatibility level 0.10.0 (ADR-0027 decision 9).
+     */
+    @Test
+    void quiltModsMixinConfigurationsShareFabricsMixin(@TempDir Path directory) throws IOException {
+        BridgeLaunchContext server = fabricAndQuilt(directory, GameSide.DEDICATED_SERVER, "\"quilt_mod.mixins.json\"");
+
+        Map<String, FabricFamilyMod> configs = FabricMixinBootstrap.configurations(server);
+
+        assertEquals(
+                List.of("fabric_mod.mixins.json", "quilt_mod.mixins.json", "quilt_mod.server.mixins.json"),
+                List.copyOf(configs.keySet()));
+        assertTrue(configs.get("quilt_mod.mixins.json").isQuilt());
+        assertEquals(
+                FabricUtil.COMPATIBILITY_0_10_0,
+                FabricMixinBootstrap.compatibilityLevel(configs.get("quilt_mod.mixins.json")));
+        assertEquals(
+                FabricUtil.COMPATIBILITY_0_14_0,
+                FabricMixinBootstrap.compatibilityLevel(configs.get("fabric_mod.mixins.json")),
+                "a Fabric mod's level still comes from the lowest Fabric Loader it accepts");
+        assertEquals(
+                List.of(
+                        "fabric_mod.mixins.json",
+                        "fabric_mod.client.mixins.json",
+                        "quilt_mod.mixins.json",
+                        "quilt_mod.client.mixins.json"),
+                List.copyOf(FabricMixinBootstrap.configurations(
+                                fabricAndQuilt(directory, GameSide.CLIENT, "\"quilt_mod.mixins.json\""))
+                        .keySet()));
+    }
+
+    /** One name for two mods is refused, as by Fabric Loader (Quilt Loader would prefix it with the mod's ID). */
+    @Test
+    void aMixinConfigurationNameOfAFabricAndAQuiltModIsRefused(@TempDir Path directory) throws IOException {
+        BridgeLaunchContext context =
+                fabricAndQuilt(directory, GameSide.DEDICATED_SERVER, "\"fabric_mod.mixins.json\"");
+
+        IllegalStateException refused =
+                assertThrows(IllegalStateException.class, () -> FabricMixinBootstrap.configurations(context));
+        assertTrue(refused.getMessage().startsWith("POLY-COMPAT-134"), refused.getMessage());
+    }
+
+    /** Every access widener of a Quilt mod is read, after the Fabric mod's one, in load order. */
+    @Test
+    void everyClassTweakerOfAQuiltModIsApplied(@TempDir Path directory) throws IOException {
+        BridgeLaunchContext context = fabricAndQuilt(directory, GameSide.DEDICATED_SERVER, "\"quilt_mod.mixins.json\"");
+
+        List<ClassTweakerFile> files = InterfaceInjector.classTweakers(context);
+
+        assertEquals(
+                List.of("net/minecraft/A", "net/minecraft/B", "net/minecraft/C"),
+                files.stream()
+                        .flatMap(file -> file.injectedInterfaces().stream())
+                        .map(ClassTweakerFile.InjectedInterface::target)
+                        .toList());
     }
 
     /** Fabric Loader bundles MixinExtras; Poly Mod Loader provides it, so mods may require it. */

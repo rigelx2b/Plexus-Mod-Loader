@@ -1,9 +1,7 @@
 package dev.polymodloader.compat.fabric;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import dev.polymodloader.compat.bridge.BridgeLaunchContext;
-import dev.polymodloader.compat.fabric.loader.FabricLoaderRuntime;
+import dev.polymodloader.compat.fabric.loader.FabricFamilyMod;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -24,7 +22,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Adds the interfaces of the loaded Fabric mods' {@code inject-interface} lines to game classes, with the meaning of
+ * Adds the interfaces of the loaded Fabric and Quilt mods' {@code inject-interface} lines to game classes, with the meaning of
  * Fabric Loader 0.19.5's class tweaker ({@code InterfaceInjectionClassVisitor}, ADR-0020):
  *
  * <ul>
@@ -61,28 +59,24 @@ final class InterfaceInjector {
         return new InterfaceInjector(byTarget);
     }
 
-    /** The injections of every loaded Fabric mod's class tweaker, in load order and then file order. */
+    /** The injections of every loaded Fabric and Quilt mod's class tweakers, in load order and then file order. */
     static InterfaceInjector fromMods(BridgeLaunchContext context) {
         return of(classTweakers(context).stream()
                 .flatMap(file -> file.injectedInterfaces().stream())
                 .toList());
     }
 
-    /** The class tweaker of every loaded Fabric mod that has one, in load order. */
+    /**
+     * The class tweakers of every loaded Fabric and Quilt mod, in load order and then file order: a Fabric mod's one
+     * {@code accessWidener}, each of a Quilt mod's {@code access_widener} entries (ADR-0027).
+     */
     static List<ClassTweakerFile> classTweakers(BridgeLaunchContext context) {
         List<ClassTweakerFile> files = new ArrayList<>();
-        for (BridgeLaunchContext.LoadedMod mod : context.mods()) {
-            if (!mod.loader().equals("Fabric")) {
-                continue;
+        for (FabricFamilyMod mod : FabricFamilyMod.of(context)) {
+            for (String path : mod.classTweakers()) {
+                // The bridge assessed this class tweaker already; only a readable, accepted one lets the mod load.
+                files.add(ClassTweakerFile.parse(path, read(mod.mod(), path)));
             }
-            JsonObject root = FabricLoaderRuntime.readFabricModJson(mod.jar());
-            JsonElement declared = root == null ? null : root.get("accessWidener");
-            if (declared == null || !declared.isJsonPrimitive()) {
-                continue;
-            }
-            String path = declared.getAsString();
-            // The bridge assessed this class tweaker already; only a readable, accepted one lets the mod load.
-            files.add(ClassTweakerFile.parse(path, read(mod, path)));
         }
         return files;
     }

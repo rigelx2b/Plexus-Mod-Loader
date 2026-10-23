@@ -1,12 +1,11 @@
 package dev.polymodloader.compat.fabric.mixin;
 
-import com.google.gson.JsonObject;
 import com.llamalad7.mixinextras.MixinExtrasBootstrap;
 import dev.polymodloader.compat.bridge.BridgeClassTransformer;
 import dev.polymodloader.compat.bridge.BridgeLaunchContext;
 import dev.polymodloader.compat.bridge.GameClassBytes;
 import dev.polymodloader.compat.bridge.SharedMixinConfig;
-import dev.polymodloader.compat.fabric.loader.FabricLoaderRuntime;
+import dev.polymodloader.compat.fabric.loader.FabricFamilyMod;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -39,8 +38,10 @@ import org.spongepowered.asm.mixin.transformer.Config;
  *   <li>names Poly Mod Loader's service ({@code mixin.service}, {@code mixin.bootstrapService}) and runs {@link
  *       MixinBootstrap#init()}
  *   <li>starts MixinExtras, as Fabric Loader's bundled MixinExtras mod does from its configuration plugin
- *   <li>adds every loaded Fabric mod's configurations for this side, in load order, and marks each with the mod's
- *       ID and Mixin compatibility level ({@link FabricUtil#KEY_MOD_ID}, {@link FabricUtil#KEY_COMPATIBILITY})
+ *   <li>adds every loaded Fabric and Quilt mod's configurations for this side, in load order ({@link
+ *       #configurations}), and marks each with the mod's ID and Mixin compatibility level ({@link
+ *       FabricUtil#KEY_MOD_ID}, {@link FabricUtil#KEY_COMPATIBILITY}, {@link #compatibilityLevel}); Quilt mods share
+ *       this Mixin, as they share Quilt Loader's with Fabric mods (ADR-0027)
  *   <li>moves Mixin to its {@code INIT} and then {@code DEFAULT} phase, which selects and prepares the
  *       configurations (and loads their plugins)
  * </ol>
@@ -76,36 +77,15 @@ public final class FabricMixinBootstrap {
             GameClassBytes classes,
             String fabricLoaderVersion,
             String mixinExtrasVersion) {
+        Map<String, FabricFamilyMod> configs = configurations(context);
         Map<String, String> configToMod = new LinkedHashMap<>();
-        Map<String, JsonObject> modJson = new LinkedHashMap<>();
-        for (BridgeLaunchContext.LoadedMod mod : context.mods()) {
-            if (!mod.loader().equals("Fabric")) {
-                continue;
-            }
-            JsonObject root = FabricLoaderRuntime.readFabricModJson(mod.jar());
-            if (root == null) {
-                continue;
-            }
-            modJson.put(mod.modId(), root);
-            for (MixinConfigEntry entry :
-                    MixinConfigEntry.parse(root.get("mixins")).entries()) {
-                if (!entry.appliesTo(context.side())) {
-                    continue;
-                }
-                String previous = configToMod.putIfAbsent(entry.config(), mod.modId());
-                if (previous != null) {
-                    throw new IllegalStateException("POLY-COMPAT-134 the Mixin configuration " + entry.config()
-                            + " is used by two mods, " + previous + " and " + mod.modId()
-                            + "; Fabric Loader refuses this too. Remove one of them");
-                }
-            }
-        }
+        configs.forEach((config, mod) -> configToMod.put(config, mod.modId()));
         if (configToMod.isEmpty() && context.sharedMixinConfigs().isEmpty()) {
             return Optional.empty();
         }
         Map<String, Path> modJars = new HashMap<>();
         for (BridgeLaunchContext.LoadedMod mod : context.mods()) {
-            if (mod.loader().equals("Fabric")) {
+            if (FabricFamilyMod.isFamily(mod.loader()) && !mod.runByHost()) {
                 modJars.put(mod.modId(), mod.jar());
             }
         }
@@ -165,13 +145,13 @@ public final class FabricMixinBootstrap {
             }
         });
         for (Config raw : Mixins.getConfigs()) {
-            String modId = configToMod.get(raw.getName());
-            if (modId == null) {
+            FabricFamilyMod mod = configs.get(raw.getName());
+            if (mod == null) {
                 continue;
             }
             IMixinConfig config = raw.getConfig();
-            config.decorate(FabricUtil.KEY_MOD_ID, modId);
-            config.decorate(FabricUtil.KEY_COMPATIBILITY, MixinCompatibility.of(modJson.get(modId)));
+            config.decorate(FabricUtil.KEY_MOD_ID, mod.modId());
+            config.decorate(FabricUtil.KEY_COMPATIBILITY, compatibilityLevel(mod));
         }
         gotoPhase(MixinEnvironment.Phase.INIT);
         gotoPhase(MixinEnvironment.Phase.DEFAULT);
@@ -182,12 +162,57 @@ public final class FabricMixinBootstrap {
         }
         String name =
                 "Mixin " + MixinBootstrap.VERSION + " (" + mixinBuild() + ") with MixinExtras " + mixinExtrasVersion;
+        long fabricMods = configs.values().stream()
+                .filter(mod -> !mod.isQuilt())
+                .distinct()
+                .count();
+        long quiltMods = configs.values().stream()
+                .filter(FabricFamilyMod::isQuilt)
+                .distinct()
+                .count();
         LOGGER.info(
-                "[Poly Mod Loader] Mixin: {} configuration(s) from {} Fabric mod(s) for {}",
+                "[Poly Mod Loader] Mixin: {} configuration(s) from {} Fabric mod(s){} for {}",
                 configToMod.size(),
-                configToMod.values().stream().distinct().count(),
+                fabricMods,
+                quiltMods == 0 ? "" : " and " + quiltMods + " Quilt mod(s)",
                 context.side());
         return Optional.of(new MixinClassTransformer(launch.transformer, name, adjustments::runtime));
+    }
+
+    /**
+     * The Mixin configurations of the loaded Fabric and Quilt mods for this side, in load order and then file order,
+     * each with its mod: Fabric's {@code mixins} and Quilt's top-level {@code mixin} (ADR-0027 decision 9).
+     *
+     * @throws IllegalStateException ({@code POLY-COMPAT-134}) when two mods use the same configuration name, which
+     *     Fabric Loader refuses; Quilt Loader would prefix each name with its mod's ID instead
+     */
+    public static Map<String, FabricFamilyMod> configurations(BridgeLaunchContext context) {
+        Map<String, FabricFamilyMod> configs = new LinkedHashMap<>();
+        for (FabricFamilyMod mod : FabricFamilyMod.of(context)) {
+            for (MixinConfigEntry entry : mod.mixinConfigs()) {
+                if (!entry.appliesTo(context.side())) {
+                    continue;
+                }
+                FabricFamilyMod previous = configs.putIfAbsent(entry.config(), mod);
+                if (previous != null) {
+                    throw new IllegalStateException("POLY-COMPAT-134 the Mixin configuration " + entry.config()
+                            + " is used by two mods, " + previous.modId() + " and " + mod.modId()
+                            + "; Fabric Loader refuses this too. Remove one of them");
+                }
+            }
+        }
+        return configs;
+    }
+
+    /**
+     * The Mixin compatibility level of {@code mod}'s configurations: for a Fabric mod from the lowest Fabric Loader
+     * version it accepts, as Fabric Loader decides it; for a Quilt mod always {@link FabricUtil#COMPATIBILITY_0_10_0},
+     * as Quilt Loader's {@code QuiltMixinBootstrap} sets it.
+     */
+    public static int compatibilityLevel(FabricFamilyMod mod) {
+        return mod.isQuilt()
+                ? FabricUtil.COMPATIBILITY_0_10_0
+                : MixinCompatibility.of(mod.fabricModJson().orElseThrow());
     }
 
     /**
