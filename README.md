@@ -6,9 +6,9 @@
 
 <p align="center">
   A mod loader and Native API for Minecraft: Java Edition 26.1 – 26.2<br>
-  <a href="https://polyloader.dothome.co.kr/docs/">Docs</a> ·
-  <a href="https://polyloader.dothome.co.kr/download/">Download</a> ·
-  <a href="https://polyloader.dothome.co.kr/docs/getting-started/first-mod/">Make your first Poly Mod</a> ·
+  <a href="https://www.polymc.net/docs/">Docs</a> ·
+  <a href="https://www.polymc.net/download/">Download</a> ·
+  <a href="https://www.polymc.net/docs/getting-started/first-mod/">Make your first Poly Mod</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="#한국어">한국어</a>
 </p>
@@ -31,20 +31,20 @@ A **Poly Mod** is a mod made with the Native API that runs on Poly Mod Loader, t
 ## Install (players)
 
 1. Run the vanilla version you want (26.1, 26.1.1, 26.1.2 or 26.2) once in the Minecraft Launcher, quit the game, and close the launcher.
-2. Download from the [download page](https://polyloader.dothome.co.kr/download/) (the files are the [GitHub releases](https://github.com/xyrz47-spec/Poly-Mod-Loader/releases/latest)).
+2. Download from the [download page](https://www.polymc.net/download/) (the files are the [GitHub releases](https://github.com/xyrz47-spec/Poly-Mod-Loader/releases/latest)).
    - Windows: `PolyModLoader-<version>.exe`. No separate Java install is needed; it uses the Java the launcher downloaded.
    - macOS and Linux: `PolyModLoader-<version>.jar`. Run it with Java 17 or newer (`java -jar PolyModLoader-<version>.jar`).
 3. Click **Install**.
 4. Pick the **Poly Mod Loader <Minecraft version>** profile (for example **Poly Mod Loader 26.2**) in the launcher and play. Put mods in the launcher folder's `mods/`.
 
-The [install guide](https://polyloader.dothome.co.kr/docs/getting-started/install/) covers details and uninstalling. The installer is not code-signed, so Windows SmartScreen may warn about it.
+The [install guide](https://www.polymc.net/docs/getting-started/install/) covers details and uninstalling. The installer is not code-signed, so Windows SmartScreen may warn about it.
 
 ## Make mods
 
 Poly Mods are built with Java 25 and Gradle. One command creates a project, and game tests check it without opening the game.
 
-- [Make your first Poly Mod](https://polyloader.dothome.co.kr/docs/getting-started/first-mod/): build **Crystal Garden**, a mod with growing crystals, from scratch. The finished mod is in [`examples/crystal-garden`](examples/crystal-garden).
-- [Native API guide](https://polyloader.dothome.co.kr/docs/native-api/) and [API reference](https://polyloader.dothome.co.kr/docs/api-reference/)
+- [Make your first Poly Mod](https://www.polymc.net/docs/getting-started/first-mod/): build **Crystal Garden**, a mod with growing crystals, from scratch. The finished mod is in [`examples/crystal-garden`](examples/crystal-garden).
+- [Native API guide](https://www.polymc.net/docs/native-api/) and [API reference](https://www.polymc.net/docs/api-reference/)
 
 What the Native API covers:
 - blocks, items, mobs and effects
@@ -70,7 +70,7 @@ The public API exposes no Minecraft classes, so a mod that uses only the Native 
 | NeoForge mods | Not run. Poly Mod Loader diagnoses what they need and logs it |
 | Forge mods | Supported. Poly Mod Loader runs Forge and FML themselves (Forge 62.0.9 on 26.1, 64.1.5 on 26.1.2, 65.1.5 on 26.2). On 26.1 and 26.2, popular Forge mods play a saved world on the client, save it and quit (40 on 26.2), create and save a world on the server and start a real dedicated server, also next to Fabric mods; the installed launcher profile and server run them too. The only mods left out are ones Forge refuses too. The first start with Forge mods downloads Forge's files |
 
-Poly Mod Loader excludes mods it cannot run before the game starts, with the reason. This was checked against 124 real popular mods without a single exception or crash during assessment. The [compatibility page](https://polyloader.dothome.co.kr/docs/reference/compatibility/) has the criteria and results.
+Poly Mod Loader excludes mods it cannot run before the game starts, with the reason. This was checked against 124 real popular mods without a single exception or crash during assessment. The [compatibility page](https://www.polymc.net/docs/reference/compatibility/) has the criteria and results.
 
 ## Performance
 
@@ -134,14 +134,14 @@ Poly 모드 로더는 Minecraft의 실행 기반은 그대로 두고, 그 위의
 3. **설치**를 누릅니다.
 4. 런처에서 **Poly 모드 로더 <Minecraft 버전>** 프로필(예: **Poly 모드 로더 26.2**)을 고르고 플레이합니다. 모드는 런처 폴더의 `mods/`에 넣습니다.
 
-자세한 내용과 제거 방법은 [설치 안내](https://polyloader.dothome.co.kr/ko/docs/getting-started/install/)를 참고하세요. 설치 프로그램에 아직 코드 서명이 없어 Windows에서 SmartScreen 경고가 표시될 수 있습니다.
+자세한 내용과 제거 방법은 [설치 안내](https://www.polymc.net/ko/docs/getting-started/install/)를 참고하세요. 설치 프로그램에 아직 코드 서명이 없어 Windows에서 SmartScreen 경고가 표시될 수 있습니다.
 
 ### 모드 만들기
 
 Poly 모드는 Java 25와 Gradle로 만듭니다. 명령 한 줄로 프로젝트를 만들고, 게임을 켜지 않고도 게임 테스트로 확인할 수 있습니다.
 
-- [첫 Poly 모드 만들기](https://polyloader.dothome.co.kr/ko/docs/getting-started/first-mod/): 자라는 크리스털 모드 **Crystal Garden**을 처음부터 만듭니다. 완성본은 [`examples/crystal-garden`](examples/crystal-garden)에 있습니다.
-- [Native API 안내](https://polyloader.dothome.co.kr/ko/docs/native-api/)와 [API 레퍼런스](https://polyloader.dothome.co.kr/ko/docs/api-reference/)
+- [첫 Poly 모드 만들기](https://www.polymc.net/ko/docs/getting-started/first-mod/): 자라는 크리스털 모드 **Crystal Garden**을 처음부터 만듭니다. 완성본은 [`examples/crystal-garden`](examples/crystal-garden)에 있습니다.
+- [Native API 안내](https://www.polymc.net/ko/docs/native-api/)와 [API 레퍼런스](https://www.polymc.net/ko/docs/api-reference/)
 
 Native API로 할 수 있는 일:
 - 블록·아이템·몹·효과 만들기
@@ -167,7 +167,7 @@ Native API로 할 수 있는 일:
 | NeoForge 모드 | 실행하지 않음. 필요한 기능을 진단해 로그에 남깁니다 |
 | Forge 모드 | 지원. Poly 모드 로더가 Forge와 FML을 그대로 실행합니다(26.1은 Forge 62.0.9, 26.1.2는 64.1.5, 26.2는 65.1.5). 26.1과 26.2에서 인기 Forge 모드를 넣고 클라이언트에서 저장된 월드를 플레이하고 저장한 뒤 나오며(26.2는 40개), 서버에서 월드를 만들고 저장하고 실제 전용 서버를 시작합니다. Fabric 모드와 함께도 되고, 설치한 런처 프로필과 서버에서도 실행됩니다. 빠지는 모드는 Forge도 실행하지 않는 경우뿐입니다. Forge 모드를 넣고 처음 시작하면 Forge 파일을 받습니다 |
 
-Poly 모드 로더는 실행할 수 없는 모드를 게임이 시작되기 전에 이유와 함께 제외합니다. 실제 인기 모드 124개로 이 판정을 검증했고, 판정 중 예외나 크래시는 없었습니다. 자세한 기준과 결과는 [호환성 문서](https://polyloader.dothome.co.kr/ko/docs/reference/compatibility/)에 있습니다.
+Poly 모드 로더는 실행할 수 없는 모드를 게임이 시작되기 전에 이유와 함께 제외합니다. 실제 인기 모드 124개로 이 판정을 검증했고, 판정 중 예외나 크래시는 없었습니다. 자세한 기준과 결과는 [호환성 문서](https://www.polymc.net/ko/docs/reference/compatibility/)에 있습니다.
 
 ### 성능
 

@@ -40,7 +40,7 @@ import org.gradle.jvm.toolchain.JavaToolchainService;
 public final class PolyModPlugin implements Plugin<Project> {
 
     /** The public SDK repository on the Poly Mod Loader website ({@code publishSdk} in the Poly Mod Loader repository). */
-    public static final String SDK_REPOSITORY_URL = "https://polyloader.dothome.co.kr/maven/";
+    public static final String SDK_REPOSITORY_URL = "https://www.polymc.net/maven/";
 
     /** The name mod projects give the SDK repository ({@code maven(SDK_REPOSITORY_URL) { name = ... }}). */
     public static final String SDK_REPOSITORY_NAME = "Poly Mod Loader";

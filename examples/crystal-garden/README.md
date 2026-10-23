@@ -18,7 +18,7 @@
 
 ## 빌드와 테스트
 
-Poly 모드 로더는 웹사이트의 Maven 저장소(`https://polyloader.dothome.co.kr/maven/`)에서 받습니다. Poly 모드 로더를 고친 뒤 이 모드로 시험하려면 Poly 모드 로더 저장소에서 로컬에 게시하고, 아래 명령에 `-PpolyLocalSdk`를 붙여 Maven Local을 먼저 보게 합니다.
+Poly 모드 로더는 웹사이트의 Maven 저장소(`https://www.polymc.net/maven/`)에서 받습니다. Poly 모드 로더를 고친 뒤 이 모드로 시험하려면 Poly 모드 로더 저장소에서 로컬에 게시하고, 아래 명령에 `-PpolyLocalSdk`를 붙여 Maven Local을 먼저 보게 합니다.
 
 ```powershell
 .\gradlew.bat publishToMavenLocal

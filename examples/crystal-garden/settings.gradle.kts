@@ -5,7 +5,7 @@ pluginManagement {
     repositories {
         if (localFirst) mavenLocal()
         // The Poly Mod Loader SDK: the dev.polymodloader.mod plugin and, through it, Poly Mod Loader itself.
-        maven("https://polyloader.dothome.co.kr/maven/") {
+        maven("https://www.polymc.net/maven/") {
             name = "Poly Mod Loader"
             content { includeGroupByRegex("dev\\.polymodloader(\\..*)?") }
         }
