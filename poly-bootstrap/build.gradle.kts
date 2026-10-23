@@ -253,6 +253,58 @@ val corruptJar = tasks.register("corruptTestJar") {
     doLast { jar.get().asFile.apply { parentFile.mkdirs(); writeText("this download was cut off") } }
 }
 val neoforgeBlocked ="[Poly Mod Loader] NeoForge mod blocked_example 1.0.0 (neoforge-blocked-$testModVersion.jar): BLOCKED - NOT loaded"
+// What must not show in the Quilt scenarios: entrypoints nothing may run (QSL's init, the client entrypoint on a server,
+// the quilt.mod.json side of a jar that also has fabric.mod.json, a nested if_required mod nobody requires), a bridge
+// that threw, and crashes.
+val quiltUnexpected = listOf(
+    "QSL init entrypoint ran",
+    "[quilt_hello] client entrypoint ran",
+    "[fabric_quilt_dual] Quilt entrypoint ran",
+    "[quilt_nested_unused] initialised",
+    // The nested mod left out with 307 does not make its container "work only in part".
+    "POLY-COMPAT-124",
+    "POLY-COMPAT-002",
+    "Exception in thread",
+    "Caused by: ",
+    "---- Minecraft Crash Report ----",
+)
+// What quilt_hello (test-mods/quilt-hello) reports wherever it runs: its assessment, its nested mods, the order of its
+// entrypoints, Quilt Loader's API, its Mixin, its access wideners and Quilt's annotation stripping on the server.
+val quiltHelloLines = listOf(
+    "[Poly Mod Loader] Quilt mod quilt_hello 1.0.0 (quilt-hello-$testModVersion.jar): EXPERIMENTAL - loaded through the Quilt bridge",
+    "POLY-COMPAT-303 [limited] entrypoints [init]: QSL runs these entrypoints",
+    "POLY-COMPAT-304 [limited] entrypoint 'quilt_hello:custom': not run by Poly Mod Loader; other mods can get it through QuiltLoader.getEntrypoints and FabricLoader.getEntrypoints",
+    "POLY-COMPAT-131 [limited] mixins: 1 Mixin configuration(s), 1 for DEDICATED_SERVER (quilt_hello.mixins.json)",
+    "POLY-COMPAT-129 [limited] class tweaker: quilt_hello.accesswidener (accessWidener, official): 1 line(s)",
+    "POLY-COMPAT-129 [limited] class tweaker: quilt_hello_extra.accesswidener (accessWidener, official): 1 line(s)",
+    "[Poly Mod Loader] Fabric mod fabric_nested_lib 2.0.0 (fabric-nested-lib.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+    "POLY-COMPAT-120 [limited] nested jar: inside quilt-hello-$testModVersion.jar as META-INF/jars/fabric-nested-lib.jar",
+    "[Poly Mod Loader] Quilt mod quilt_nested_lib 1.0.0 (quilt-nested-lib.jar): EXPERIMENTAL - loaded through the Quilt bridge",
+    "POLY-COMPAT-120 [limited] nested jar: inside quilt-hello-$testModVersion.jar as META-INF/jars/quilt-nested-lib.jar",
+    "[Poly Mod Loader] Quilt mod quilt_nested_unused 1.0.0 (quilt-nested-unused.jar): BLOCKED - NOT loaded",
+    "POLY-COMPAT-307 [blocking] load type: it is nested in quilt-hello-$testModVersion.jar and loads only when a loaded mod requires it",
+    "[Poly Mod Loader] Mixin: 1 configuration(s) from 0 Fabric mod(s) and 1 Quilt mod(s) for DEDICATED_SERVER",
+    "[quilt_hello] Quilt pre_launch ran for quilt_hello 1.0.0",
+    "[quilt_hello] Fabric preLaunch ran",
+    "[quilt_nested_lib] initialised; source path has 2 part(s), the last is /META-INF/jars/quilt-nested-lib.jar",
+    "[fabric_nested_lib] initialised, deep library is two levels down",
+    "[quilt_hello] entrypoint order: pre_launch -> preLaunch -> main",
+    "[quilt_hello] MinecraftQuiltLoader.getEnvironmentType() = SERVER, QuiltLoader.getRawGameVersion() = $minecraft",
+    "[quilt_hello] sees fabric_nested_lib: NORMAL_FABRIC, group loader.fabric, version 2.0.0",
+    "[quilt_hello] sees minimal_native_mod: OTHER, group loader.poly, version 0.1.0",
+    "[quilt_hello] sees minecraft: BUILTIN, group builtin, version $minecraft",
+    "[quilt_hello] fabricloader is provided by quilt_loader; quilt_nested_unused is loaded: false",
+    "[quilt_hello] own metadata: version 1.0.0, group dev.polymodloader.test, name Quilt Hello, licenses [MIT], contributors [PolyDev [Owner], Helper [Tester]], homepage https://example.com/quilt_hello, settings answer = 42",
+    "[quilt_hello] provides [quilt_hello_api 1.0.0, quilt_hello_versioned 3.0.0]; isModLoaded(\"quilt_hello_api\") = true, quilt_hello_versioned is from quilt_hello",
+    "[quilt_hello] 1 custom entrypoint(s) from quilt_hello: hello through a Quilt custom entrypoint; FabricLoader.getEntrypoints gives the same instance: true",
+    "[quilt_hello] the main entrypoint QuiltLoader returns is this instance: true",
+    "[quilt_hello] FabricLoader sees quilt_hello as type quilt, version 1.0.0",
+    "[quilt_hello] getModContainer(QuiltHello.class) = quilt_hello",
+    "[quilt_hello] stripped on SERVER: @ClientOnly method present = false, @DedicatedServerOnly method present = true, @Requires(\"absent_mod\") field present = false, @Requires(\"quilt_loader\") field present = true",
+    "[quilt_hello] access wideners: SharedConstants.prefixDebugFlagName public = true, Mth.SIN public = true",
+    "[quilt_hello] nested quilt_nested_lib is ready",
+    "[quilt_hello] Quilt mod's Mixin: tickServer @Inject ran",
+)
 
 // MinecraftForge through FML on Poly Mod Loader (ADR-0021 G3d, G4): Forge with the forge-hello test mod, and Forge alone. Forge's installer, libraries and patched server jar are prepared once in the run folder's .poly/forge/
 // (network on the first run). Only Minecraft versions with a pinned Forge release (forge-releases.properties).
@@ -590,6 +642,72 @@ val matrix = listOf(
             "[Poly Mod Loader] Initialising 1 foreign mod(s)",
             "[fabric_mixin] inject-interface: hello from an injected interface, tagged, generic com.example.compat.mixin.Injected${'$'}Tagged<java.lang.String>",
         )
+    },
+    // Quilt mods (ADR-0027): a mod with only quilt.mod.json runs on the Fabric bridge's Mixin, access widener and
+    // entrypoint machinery and gets Quilt Loader's answers from Quilt Loader's API.
+    // Its nested Fabric and Quilt mods load, the nested if_required mod nobody requires does not (307), Quilt's
+    // pre_launch runs before Fabric's preLaunch and main, QSL's init does not run (303), and a world is saved.
+    scenarios.gameTest("quiltOnly", modJars(native, ":test-mods:quilt-hello")) {
+        expectedOutput.addAll(quiltHelloLines)
+        expectedOutput.addAll(
+            nativeHello,
+            "[quilt_hello] sees fabric_lib: not loaded (isModLoaded false)",
+            "[Poly Mod Loader] Foreign mods: 4 loaded, 1 not loaded",
+            "[Poly Mod Loader] Loaded mods per loader: 1 Poly, 2 Fabric, 2 Quilt, 0 Forge",
+        )
+        unexpectedOutput.addAll(quiltUnexpected)
+        expectedFiles.add("universe/gametestworld/level.dat")
+    },
+    // Quilt, Fabric and Poly mods see each other: Quilt Loader's API answers for Fabric and Poly mods, Fabric Loader's
+    // and ModContext.mods() for the Quilt mod; fabric_lib 1.2.0 meets quilt_hello's optional "1.0.0" (Quilt reads it as
+    // ^1.0.0) and does not break it (breaks is ALL of [fabric_lib, absent_b]); the jar with both metadata files runs as
+    // a Fabric mod (310).
+    scenarios.gameTest(
+        "quiltFabricPoly",
+        modJars(native, nativeLib, fabricLib, ":test-mods:fabric-api-user", ":test-mods:quilt-hello", ":test-mods:fabric-quilt-dual"),
+    ) {
+        expectedOutput.addAll(quiltHelloLines)
+        expectedOutput.addAll(
+            nativeHello,
+            "[quilt_hello] sees fabric_lib: NORMAL_FABRIC, group loader.fabric, version 1.2.0",
+            "[quilt_hello] sees native_lib: OTHER, group loader.poly, version 2.1.0",
+            "[native_lib] sees quilt_hello: quilt 1.0.0",
+            "[fabric_api_user] the main entrypoint FabricLoader returns is this instance: true",
+            "[Poly Mod Loader] Fabric mod fabric_quilt_dual 1.0.0 (fabric-quilt-dual-$testModVersion.jar): EXPERIMENTAL - loaded through the Fabric bridge",
+            "POLY-COMPAT-310 [limited] metadata: the jar has both fabric.mod.json and quilt.mod.json; it runs as a Fabric mod from fabric.mod.json",
+            "[fabric_quilt_dual] Fabric entrypoint ran; this mod's type is fabric",
+            "[fabric_quilt_dual] FabricLoader sees quilt_hello: quilt 1.0.0 Quilt Hello, authors [PolyDev]",
+            "[Poly Mod Loader] Foreign mods: 7 loaded, 1 not loaded",
+            "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 5 Fabric, 2 Quilt, 0 Forge",
+        )
+        unexpectedOutput.addAll(quiltUnexpected)
+        expectedFiles.add("universe/gametestworld/level.dat")
+    },
+    // Quilt mods that cannot run are reported with their reason and left out, and the game starts with the rest.
+    scenarios.gameTest(
+        "quiltBlocked",
+        modJars(native, ":test-mods:quilt-qsl-resource", ":test-mods:quilt-blocked", ":test-mods:quilt-hello"),
+    ) {
+        expectedOutput.addAll(
+            nativeHello,
+            "[Poly Mod Loader] Quilt mod quilt_qsl_resource 1.0.0 (quilt-qsl-resource-$testModVersion.jar): BLOCKED - NOT loaded",
+            "POLY-COMPAT-308 [limited] dependencies: depends on the QSL module 'quilt_resource_loader'; the Quilt Standard Libraries have no release for Minecraft 26.x",
+            "POLY-COMPAT-114 [blocking] dependencies: requires 'quilt_resource_loader' *, which is not installed",
+            "[Poly Mod Loader] Quilt mod quilt_plugin 1.0.0 (quilt-plugin-$testModVersion.jar): BLOCKED - NOT loaded",
+            "POLY-COMPAT-301 [blocking] loader plugin: declares a Quilt Loader plugin (experimental_quilt_loader_plugin)",
+            "[Poly Mod Loader] Quilt mod quilt_malformed 1.0.0 (quilt-malformed-$testModVersion.jar): BLOCKED - NOT loaded",
+            "POLY-COMPAT-300 [blocking] metadata: intermediate_mappings is absent (so org.quiltmc:hashed), which Quilt Loader does not support",
+            "[Poly Mod Loader] Quilt mod quilt_client_only 1.0.0 (quilt-client-only-$testModVersion.jar): BLOCKED - NOT loaded",
+            "POLY-COMPAT-305 [blocking] environment: minecraft.environment is client, process is DEDICATED_SERVER",
+            "[Poly Mod Loader] Quilt mod quilt_init_only 1.0.0 (quilt-init-only-$testModVersion.jar): EXPERIMENTAL - loaded through the Quilt bridge",
+            "POLY-COMPAT-303 [limited] entrypoints [init]: QSL runs these entrypoints, and QSL has no release for Minecraft 26.x, so Quilt Loader does not run them either; Poly Mod Loader does not run them, and applies the mod's mixins and resources. This mod's initialization code does not run",
+            "[Poly Mod Loader] Quilt mod quilt_hello 1.0.0 (quilt-hello-$testModVersion.jar): EXPERIMENTAL - loaded through the Quilt bridge",
+            "[quilt_hello] entrypoint order: pre_launch -> preLaunch -> main",
+            "[Poly Mod Loader] Foreign mods: 5 loaded, 5 not loaded",
+            "[Poly Mod Loader] Loaded mods per loader: 1 Poly, 2 Fabric, 3 Quilt, 0 Forge",
+        )
+        unexpectedOutput.addAll(quiltUnexpected)
+        expectedFiles.add("universe/gametestworld/level.dat")
     },
     scenarios.gameTest("regressionTransformConflict", modJars(native, ":test-mods:transform-conflict")) {
         expectedOutput.addAll(
