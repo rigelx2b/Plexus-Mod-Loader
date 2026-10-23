@@ -6,6 +6,7 @@ import dev.polymodloader.compat.bridge.BridgeLaunchContext;
 import dev.polymodloader.compat.bridge.GameClassBytes;
 import dev.polymodloader.compat.bridge.GameHost;
 import dev.polymodloader.compat.bridge.GameModuleLayers;
+import dev.polymodloader.internal.transform.TransformRuleDefinition;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -31,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.jar.JarFile;
 
@@ -440,6 +442,20 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public List<BridgeLaunchContext.LoadedMod> mods() {
         return hostMods;
+    }
+
+    /**
+     * The title screen's mod counts above NeoForge's branding ({@link NeoForgeTitleBranding}), where NeoForge's patch
+     * replaced the vanilla version text.
+     */
+    @Override
+    public List<TransformRuleDefinition> transformRules() {
+        return List.of(NeoForgeTitleBranding.rule(request.gameVersion()));
+    }
+
+    @Override
+    public void addBrandingLines(Supplier<List<String>> lines) {
+        NeoForgeTitleBranding.install(lines, request.log());
     }
 
     /** FML's mod list answers for {@code mods} too, through {@link ForgeModListPatch} (ADR-0025). */
