@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### NeoForge (ADR-0026, adopted)
+
+- NeoForge mods run by default with NeoForge's own loader (FML 11) on Minecraft 26.1 (NeoForge 26.1.0.19-beta), 26.1.1 (26.1.1.15-beta), 26.1.2 (26.1.2.122) and 26.2 (26.2.0.93). NeoForge has only beta builds for 26.1 and 26.1.1; Poly Mod Loader uses the last one. `-Dpoly.neoforge=off` keeps the old behaviour (NeoForge mods diagnosed and left out).
+- The real-mod corpus's NeoForge mods run on the game test server (`corpusNeoForge`) and start the dedicated server up to the EULA check (`corpusNeoForgeServer`) on 26.1, 26.1.2 and 26.2, with the same game layer as NeoForge's own installation. Mods that stop a NeoForge server under NeoForge's own launcher too (Sodium and the mods that use its classes, ImmediatelyFast's 26.2 build, Zoomify; on 26.1 three builds for later NeoForge releases) are left out of the server runs; each was checked against NeoForge's own server.
+- An installed server runs NeoForge mods from `mods/` on the game test server and the dedicated server (`serverInstallTest`); the launch jar's Java agent opens `java.lang.invoke` to NeoForge's loader.
+- A NeoForge server now has the libraries NeoForge's own server class path has (LWJGL's core and tinyfd on 26.1.x, tinyfd on 26.2), so ImmediatelyFast's 26.1 build starts on a server as under NeoForge.
+- NeoForge's `ModList.getModFileById` and `isLoaded` answer for Poly Mods too (ADR-0025); new code `POLY-COMPAT-218` when NeoForge's `ModList` is not the checked code.
+- The log line is now `Loaded mods per loader: N Poly, N Fabric, N Quilt, N Forge, N NeoForge`, and the title screen has a "NeoForge mods" line (English and Korean), drawn above NeoForge's own branding (new code `POLY-COMPAT-219` when NeoForge's branding cannot be reached).
+- NeoForge mods still do not run together with Fabric or Quilt mods (`POLY-COMPAT-216`); ADR-0026 gives the reasons.
+- New tasks: `neoForgeWorldTest` (every supported version), `corpusNeoForgeServer`, `startupBenchmarkNeoForge`, `tickBenchmarkNeoForge`, and the window tasks `neoForgeClient`, `corpusNeoForgeClient`, `launcherProfileNeoForgeTest`. New test mod `neoforge-client-session`. `corpusNeoForgeRun` is replaced by `corpusNeoForge`.
+
 ## 0.2.0-beta.2 — 2026-10-24
 
 ### Highlights

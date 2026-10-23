@@ -8,16 +8,19 @@
   3. FML이 보는 Forge 모드는 Poly 모드 로더가 찾은 것뿐입니다. 그 jar를 게임 클래스로더의 리소스로 두어 FML의 `ClasspathLocator`가 찾게 하고, FML의 mods 폴더 검색(`ModsFolderLocator`)은 BOOT 레이어에서 뺍니다. 같은 폴더의 Fabric·Poly 모드 때문에 FML이 멈추지 않습니다.
   4. `PolyModLauncher`(`src/forgeHost`, `forge-host.jar`로 묶임): ModLauncher의 서비스 계약을 구현합니다. FML의 서비스를 ModLauncher 순서대로 부르고, SERVICE·PLUGIN·GAME 레이어를 게임 클래스로더에 정의하고, 실행 플러그인을 변환 단계로 설치하고, Forge의 실행 핸들러로 게임을 시작합니다. 게임 테스트 서버는 `GameTestLaunchHandler`(`polymodloader_server_gametest`)로 시작합니다.
   5. 서로의 모드 목록([ADR-0025](../docs/adr/0025-foreign-mods-in-host-mod-list.md)): FML이 실행하는 모드를 `GameHost.mods()`로 다른 로더에 알립니다(Fabric Loader의 `isModLoaded`). 반대로 Poly Mod와 다른 로더의 모드(`GameHost.otherMods`, `ForeignModIndex`)는 FML의 `ModList.getModFileById`·`isLoaded`가 FML의 답이 없을 때 답합니다. `ForgeModListPatch`가 `ModList`의 두 메서드를 검사한 형태일 때만 바꾸고(아니면 `POLY-COMPAT-211`), `forge-host.jar`의 `ForeignModList`가 forgespi 보기(`IModFileInfo`·`IModInfo`·`IModFile`)를 줍니다. `fmlcore`는 변환하지 않는 PLUGIN 레이어에 있으므로 레이어 모듈을 읽을 때 패치합니다(`PatchedClassReference`, night-config 패치와 같음).
-  6. NeoForge([ADR-0026](../docs/adr/0026-neoforge-on-poly-mod-loader.md), 실험, `-Dpoly.neoforge=on`): `NeoForgeInstallation`이 NeoForge 설치 프로그램과 라이브러리를 받고 `NeoForgePatchBundle`로 패치된 게임 jar를 FML의 라이브러리 폴더 구조에 만듭니다. `NeoForgeGameHost`가 로더 라이브러리를 자동 모듈 레이어로 게임 클래스로더에 정의하고, `NeoForgeLoaderPatch`로 `FMLLoader`의 두 호출(게임 레이어 만들기, mods 폴더 검색)을 검사한 형태일 때만 `neoforge-host.jar`(`src/neoForgeHost`)의 `PolyFml`로 바꾼 뒤, FML 자신의 `FMLLoader.create`를 실행합니다. 게임 레이어는 게임 클래스로더가 정의하고, FML의 `ClassProcessor`는 브리지 변환 단계에서 돕니다(`PolyTransformingClassLoader`; 처리기가 만드는 클래스는 `generate`). FML의 플러그인 라이브러리 체인은 게임 클래스로더의 대체 로더가 됩니다(`addFallback`). FML이 거부할 모드는 `NeoForgeModRequirements`가 FML 시작 전에 빼고(`POLY-COMPAT-217`), FML이 실행하는 모드는 `GameHost.mods()`로 Poly 모드와 다른 로더에 보입니다.
+  6. NeoForge([ADR-0026](../docs/adr/0026-neoforge-on-poly-mod-loader.md), 기본값 켜짐, `-Dpoly.neoforge=off`로 끔): NeoForge 모드가 있으면 `NeoForgeBridge.gameHost`가 `NeoForgeGameHost`를 돌려줍니다. 릴리스는 `neoforge-releases.properties`(26.1 `26.1.0.19-beta`, 26.1.1 `26.1.1.15-beta`, 26.1.2 `26.1.2.122`, 26.2 `26.2.0.93`; 26.1·26.1.1은 NeoForge에 베타 빌드만 있음). `NeoForgeInstallation`이 NeoForge 설치 프로그램과 라이브러리를 받고 `NeoForgePatchBundle`로 패치된 게임 jar를 FML의 라이브러리 폴더 구조에 만듭니다. `NeoForgeGameHost`가 로더 라이브러리를 자동 모듈 레이어로 게임 클래스로더에 정의하고, `NeoForgeLoaderPatch`로 `FMLLoader`의 두 호출(게임 레이어 만들기, mods 폴더 검색)을 검사한 형태일 때만 `neoforge-host.jar`(`src/neoForgeHost`)의 `PolyFml`로 바꾼 뒤, FML 자신의 `FMLLoader.create`를 실행합니다. 게임 레이어는 게임 클래스로더가 정의하고, FML의 `ClassProcessor`는 브리지 변환 단계에서 돕니다(`PolyTransformingClassLoader`; 처리기가 만드는 클래스는 `generate`). FML의 플러그인 라이브러리 체인은 게임 클래스로더의 대체 로더가 됩니다(`addFallback`). FML이 거부할 모드는 `NeoForgeModRequirements`가 FML 시작 전에 빼고(`POLY-COMPAT-217`), FML이 실행하는 모드는 `GameHost.mods()`로 Poly 모드와 다른 로더에 보입니다. 반대로 Poly 모드와 다른 로더의 모드는 FML의 `ModList.getModFileById`·`isLoaded`가 답합니다: `ForgeModListPatch`의 NeoForge 모양(`Shape.NEOFORGE`, 인스턴스 메서드)으로 FML `loader` 모듈의 `ModList`를 검사한 형태일 때만 바꾸고(아니면 `POLY-COMPAT-218`), `neoforge-host.jar`의 `ForeignModList`가 neoforgespi 보기를 줍니다. 타이틀 화면의 로더별 모드 수는 `NeoForgeTitleBranding`이 NeoForge의 브랜딩 줄 위에 그립니다.
 
 ## 무엇을 소유하는가
-- `dev.polymodloader.compat.forge`(`NeoForgeBridge`, `NeoForgeGameHost`, `NeoForgeModRequirements`, `NeoForgeInstallation`, `NeoForgePatchBundle`, `NeoForgeLoaderPatch`, `NeoForgeLaunch`, `MinecraftForgeBridge`, `ForgeGameHost`, `ForgeInstallation`, `ForgeBootModules`, `ForgePatchSet`, `ForgeBinaryPatch`, `ForgeTitleBranding`, `ForeignModIndex`, `ForgeModListPatch`, `PatchedClassReference`)
+- `dev.polymodloader.compat.forge`(`NeoForgeBridge`, `NeoForgeGameHost`, `NeoForgeModRequirements`, `NeoForgeInstallation`, `NeoForgePatchBundle`, `NeoForgeLoaderPatch`, `NeoForgeLaunch`, `NeoForgeTitleBranding`, `MinecraftForgeBridge`, `ForgeGameHost`, `ForgeInstallation`, `ForgeBootModules`, `ForgePatchSet`, `ForgeBinaryPatch`, `ForgeTitleBranding`, `ForeignModIndex`, `ForgeModListPatch`, `PatchedClassReference`)
 - `forge-host.jar`의 `ForeignModList`, `ForeignModFileInfo`, `ForeignModInfo`, `ForeignModFile`(다른 로더의 모드를 FML 모드 목록에 보이는 forgespi 보기)
+- `neoforge-host.jar`(`src/neoForgeHost`)의 `PolyFml`, `PolyModsLocator`, `PolyTransformingClassLoader`와, 다른 로더의 모드를 NeoForge FML 모드 목록에 보이는 neoforgespi 보기 `ForeignModList`, `ForeignModFileInfo`, `ForeignModInfo`, `ForeignModFile`
+- `NeoForgeTitleBranding`: NeoForge가 패치한 타이틀 화면은 `BrandingControl.forEachLine(boolean, boolean, BiConsumer<Integer, String>)`으로 자기 브랜딩 줄을 그립니다. 규칙 `poly:client_title_mod_counts_neoforge`가 그 호출을 `NeoForgeTitleBranding.forEachLine`으로 바꾸고, NeoForge의 줄 바로 위에 로더별 모드 수 줄을 그립니다. NeoForge가 패치한 네 릴리스의 클라이언트 jar(설치 프로그램 결과)에서 `NeoForgeTitleBrandingTest`(`-PneoForgePatchedClient`, `-PneoForgeUniversal`)로 확인했습니다. `BrandingControl`을 찾지 못하면 `POLY-COMPAT-219`
 - `ForgeTitleBranding`: Forge가 패치한 타이틀 화면은 바닐라 버전 글자 대신 `BrandingControl.forEachLine(boolean, boolean, ObjIntConsumer)`로 자기 브랜딩 줄을 아래에서부터 그립니다. 규칙 `poly:client_title_mod_counts_forge`(CLIENT, DISABLE_RULE, `RedirectCall`)가 그 호출을 `ForgeTitleBranding.forEachLine`으로 바꾸고, 훅은 Forge의 줄을 그린 뒤 같은 소비자에 다음 번호로 로더별 모드 수 줄을 넘겨 Forge의 줄 바로 위에 같은 모양으로 그립니다. 대상은 `forge-releases.properties`의 네 릴리스(26.1-62.0.9, 26.1.1-63.0.2, 26.1.2-64.1.5, 26.2-65.1.5)에서 `javap`와 `ForgeTitleBrandingTest`(`-PforgePatchedClient` 또는 `-PforgeClientInstaller`+`-PforgeVanillaClient`, `-PforgeUniversal`)로 확인했습니다.
 - `dev.polymodloader.compat.forge.modlauncher`와 ModLauncher의 `Launcher`·`Environment` 대체본(`src/forgeHost`). ModLauncher(LGPL-3.0)의 코드는 복사하지 않았고 공개 API의 계약을 따라 새로 썼습니다.
 
 ## 무엇을 하지 않는가
-- NeoForge 모드는 기본값에서 진단만 합니다(`-Dpoly.neoforge=on`일 때만 실행). NeoForge 모드와 Fabric 모드를 함께 실행하지 않습니다. Forge 언어 공급자 jar는 아직 진단만 합니다.
+- NeoForge 모드와 Fabric·Quilt 모드를 함께 실행하지 않습니다. 함께 넣으면 NeoForge 모드를 빼고 알립니다(`POLY-COMPAT-216`, 이유는 ADR-0026 "N6~N13에서 더한 것"). Forge 모드와 함께 넣으면 Forge가 실행되고 NeoForge 모드는 진단만 합니다. `-Dpoly.neoforge=off`이면 NeoForge 모드는 진단만 합니다. Forge 언어 공급자 jar는 아직 진단만 합니다.
+- 서버에서 클라이언트 전용 NeoForge 모드를 빼지 않습니다. NeoForge 메타데이터에는 클라이언트 전용이라는 표시가 없고, NeoForge 자신도 그런 모드(Sodium 등)를 넣으면 서버가 멈춥니다(`docs/plans/NEOFORGE_FULL_SUPPORT.md` "N11").
 - Forge 모드와 Fabric 모드를 함께 넣으면 Forge 쪽을 로드하지 않습니다(`POLY-COMPAT-207`).
 - Forge 파일과 FML 라이브러리를 배포하지 않습니다. 사용자 PC에서 Forge Maven으로부터 받습니다.
 
@@ -31,6 +34,8 @@
 .\gradlew.bat :poly-bridge-forge:check
 .\gradlew.bat :poly-bootstrap:forgeGameTest     # Forge + 테스트 모드 forge_hello + Poly 모드 (네트워크, 26.2)
 .\gradlew.bat :poly-bootstrap:forgeServerBoot   # Forge만 넣고 전용 서버 (네트워크, 26.2)
+.\gradlew.bat :poly-bootstrap:neoForgeGameTest  # NeoForge + neoforge_hello + Poly 모드, 게임 테스트 서버 (네트워크, 26.2, Java agent)
+.\gradlew.bat :poly-bootstrap:neoForgeWorldTest # NeoForge + 게임 테스트 하네스 (네트워크, 모든 지원 버전)
 ```
 
 ## 대표 흐름
@@ -40,6 +45,7 @@
 - 검증 범위는 [`docs/plans/FORGE_SUPPORT.md`](../docs/plans/FORGE_SUPPORT.md)의 단계 표(G3~G9)에 있습니다.
 - 이 버전 이전의 설치 프로그램으로 만든 런처 프로필·서버에는 Java agent가 없어서, Forge 모드를 넣으면 `206`이 다시 설치하라고 알립니다.
 - 설치한 런처 프로필의 Forge는 런처를 재현한 `launcherProfileForgeTest`로만 확인합니다. 실제 Minecraft Launcher로 실행한 기록은 없습니다(ADR-0017과 같음).
-- 패치된 jar에서 Poly 모드 로더 내장 규칙 `poly:server_brand`와 `poly:client_title_mod_counts`는 맞지 않아 꺼집니다(Forge가 서버 브랜드와 타이틀 화면 브랜딩을 직접 그림). 경고가 아니라 INFO로 남습니다.
+- 패치된 jar에서 Poly 모드 로더 내장 규칙 `poly:server_brand`와 `poly:client_title_mod_counts`는 맞지 않아 꺼집니다(Forge와 NeoForge가 서버 브랜드와 타이틀 화면 브랜딩을 직접 그림). 경고가 아니라 INFO로 남습니다. NeoForge 패치에서는 `poly:payload_codecs`도 꺼집니다(경고).
+- NeoForge는 Poly 모드 로더의 Java agent가 있어야 실행됩니다(FML이 `java.lang.invoke`를 반사로 읽음). 설치한 런처 프로필과 서버 실행 jar는 agent로 시작합니다. agent 없이 시작한 개발 실행에서는 NeoForge 모드가 `216`으로 빠집니다.
 - Forge 모드에게 다른 로더의 모드는 `ModList.getModFileById`·`isLoaded`로만 보입니다. `getModContainerById`(FML의 생명주기 객체), `getModFiles`·`getMods`(FML이 모드 로딩·리소스 팩에 씀), `LoadingModList.getModFileById`(구체 클래스)에는 없습니다(ADR-0025).
 - [ADR-0009](../docs/adr/0009-loader-bridges.md)도 보세요.
