@@ -1,15 +1,15 @@
 ---
 name: poly-loader-compatibility
-description: PolyLoader에서 Fabric 모드·Forge(NeoForge 포함) 모드·PolyLoader Native 모드의 로딩, 혼합 실행, 브리지(Fabric Bridge/Forge Bridge) 설계, 특정 모드의 호환성 조사·분류·실패 원인 분석, 호환성 매트릭스 작성을 다룰 때 사용한다.
+description: Poly 모드 로더에서 Fabric 모드·Forge(NeoForge 포함) 모드·Poly 모드 로더 Native 모드의 로딩, 혼합 실행, 브리지(Fabric Bridge/Forge Bridge) 설계, 특정 모드의 호환성 조사·분류·실패 원인 분석, 호환성 매트릭스 작성을 다룰 때 사용한다.
 ---
 
-# PolyLoader 로더 호환성
+# Poly 모드 로더 로더 호환성
 
 **REQUIRED BACKGROUND:** `poly-architecture-and-code-style`의 공통 규칙.
 
 ## 개요
 
-Forge·Fabric·PolyLoader Native 혼합 실행은 **장기 목표이지 구현된 기능이 아니다.** JAR가 로드됐다는 사실만으로 호환된다고 표기하지 않는다(설계서 §13.3).
+Forge·Fabric·Poly 모드 로더 Native 혼합 실행은 **장기 목표이지 구현된 기능이 아니다.** JAR가 로드됐다는 사실만으로 호환된다고 표기하지 않는다(설계서 §13.3).
 
 ## 호환성 상태 (설계서 §13.3 기준)
 
@@ -42,7 +42,7 @@ Forge·Fabric·PolyLoader Native 혼합 실행은 **장기 목표이지 구현�
 ## 실행 경로 분리 (설계서 §13.4)
 
 - 기존 Fabric/Forge 모드 → 원래 API 의미와 생명주기를 **보존**하는 호환 경로.
-- PolyLoader Native 모드 → 시스템 계약과 최적화 경로.
+- Poly 모드 로더 Native 모드 → 시스템 계약과 최적화 경로.
 - 최적화가 호환 모드의 의미를 바꾸지 않는지 테스트로 확인한다. 호환 경로의 비용은 따로 측정한다 → `poly-performance-validation`.
 - 기존 모드를 Native로 "자동 변환"했다고 주장하지 않는다.
 - 브리지(`compat.fabric`, `compat.forge`)는 Native API 구현 세부가 아니라 공통 런타임 계약에 연결한다. 브리지 타입이 Native 공개 API에 새어 들지 않게 한다.

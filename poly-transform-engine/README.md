@@ -4,7 +4,7 @@
 게임 시작 전에 변환 규칙을 실제 바이트코드와 대조해 계획을 확정하고, 클래스를 로드할 때 그 계획을 적용합니다.
 
 ## 무엇을 소유하는가
-`dev.polyloader.internal.transform.engine`(`ClassTransformPlanner`, `TransformPlan`, `ClassTransformExecutor`, `TransformReportEntry`, `TransformCache`, `TransformCacheKey`, `DirectoryTransformCache`)
+`dev.polymodloader.internal.transform.engine`(`ClassTransformPlanner`, `TransformPlan`, `ClassTransformExecutor`, `TransformReportEntry`, `TransformCache`, `TransformCacheKey`, `DirectoryTransformCache`)
 
 ## 무엇을 하지 않는가
 클래스로더를 만들지 않습니다. 어떤 클래스를 변환할지도 결정하지 않습니다(규칙은 어댑터가 제공).

@@ -19,7 +19,7 @@ Minecraft 26.2의 게임 계층입니다([ADR-0010](../docs/adr/0010-native-api-
 - Minecraft 26.2 클라이언트 jar와 라이브러리. `compileOnly`로만, `poly.minecraft-compile` 플러그인이 붙입니다.
 
 ## 로딩
-- 이 jar는 PolyLoader 클래스 경로에 있지만, 클래스는 **게임 클래스로더**가 정의합니다(`GameClassLoader.GAME_LAYER_PREFIX`).
+- 이 jar는 Poly 모드 로더 클래스 경로에 있지만, 클래스는 **게임 클래스로더**가 정의합니다(`GameClassLoader.GAME_LAYER_PREFIX`).
 - 부모 로더의 코드는 이 패키지의 클래스를 직접 참조하면 안 됩니다.
 - `client` 하위 패키지는 클라이언트 측 규칙에서만 호출되므로, 전용 서버에서는 로드되지 않습니다.
 

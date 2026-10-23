@@ -2,7 +2,7 @@
 
 웹 문서의 튜토리얼 [첫 Poly 모드 만들기](../../site/docs/getting-started/first-mod/index.mdx)에서 만드는 Poly 모드입니다. 크리스털 새싹을 심으면 4단계로 자라고, 다 자란 새싹을 쓰면 크리스털을 얻습니다.
 
-이 폴더는 PolyLoader 저장소의 빌드에 포함되지 않는 **독립 Gradle 프로젝트**입니다. 모드 제작자가 쓰는 방식(모드 플러그인 `dev.polyloader.mod`, 웹사이트의 Maven 저장소) 그대로 빌드합니다. `newPolyMod`로 만든 뒤 튜토리얼대로 코드를 채웠습니다.
+이 폴더는 Poly 모드 로더 저장소의 빌드에 포함되지 않는 **독립 Gradle 프로젝트**입니다. 모드 제작자가 쓰는 방식(모드 플러그인 `dev.polymodloader.mod`, 웹사이트의 Maven 저장소) 그대로 빌드합니다. `newPolyMod`로 만든 뒤 튜토리얼대로 코드를 채웠습니다.
 
 ## 보여 주는 Native API
 
@@ -18,7 +18,7 @@
 
 ## 빌드와 테스트
 
-PolyLoader는 웹사이트의 Maven 저장소(`https://polyloader.dothome.co.kr/maven/`)에서 받습니다. PolyLoader를 고친 뒤 이 모드로 시험하려면 PolyLoader 저장소에서 로컬에 게시하고, 아래 명령에 `-PpolyLocalSdk`를 붙여 Maven Local을 먼저 보게 합니다.
+Poly 모드 로더는 웹사이트의 Maven 저장소(`https://polyloader.dothome.co.kr/maven/`)에서 받습니다. Poly 모드 로더를 고친 뒤 이 모드로 시험하려면 Poly 모드 로더 저장소에서 로컬에 게시하고, 아래 명령에 `-PpolyLocalSdk`를 붙여 Maven Local을 먼저 보게 합니다.
 
 ```powershell
 .\gradlew.bat publishToMavenLocal

@@ -4,7 +4,7 @@
 Minecraft 26.2 전용 지식을 담습니다. 클라이언트/서버 진입점과 브랜드 변환 규칙 2개가 있습니다.
 
 ## 무엇을 소유하는가
-`dev.polyloader.game.version.v26_2.Minecraft26_2Adapter`와 `META-INF/services` 등록
+`dev.polymodloader.game.version.v26_2.Minecraft26_2Adapter`와 `META-INF/services` 등록
 
 ## 무엇을 하지 않는가
 다른 버전을 지원하지 않습니다. 이 모듈 밖에 Minecraft 이름을 두지 않습니다.

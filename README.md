@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="site/static/img/logo.svg" alt="PolyLoader" width="96" height="96">
+  <img src="site/static/img/logo.svg" alt="Poly Mod Loader" width="96" height="96">
 </p>
 
-<h1 align="center">PolyLoader</h1>
+<h1 align="center">Poly Mod Loader</h1>
 
 <p align="center">
   A mod loader and Native API for Minecraft: Java Edition 26.1 – 26.2<br>
@@ -22,9 +22,9 @@
 
 ---
 
-PolyLoader is a mod loader that keeps Minecraft's launch foundation as it is and extends or replaces the game systems on top of it. It provides its own **Native API** and also runs some Fabric mods.
+Poly Mod Loader is a mod loader that keeps Minecraft's launch foundation as it is and extends or replaces the game systems on top of it. It provides its own **Native API** and also runs some Fabric mods.
 
-A **Poly Mod** is a mod made with the Native API that runs on PolyLoader, the same way people say Fabric mod or Forge mod.
+A **Poly Mod** is a mod made with the Native API that runs on Poly Mod Loader, the same way people say Fabric mod or Forge mod.
 
 > **This is an alpha.** It supports Minecraft 26.1, 26.1.1, 26.1.2 and 26.2, and the API may change. Back up worlds you care about.
 
@@ -32,10 +32,10 @@ A **Poly Mod** is a mod made with the Native API that runs on PolyLoader, the sa
 
 1. Run the vanilla version you want (26.1, 26.1.1, 26.1.2 or 26.2) once in the Minecraft Launcher, quit the game, and close the launcher.
 2. Download from the [download page](https://polyloader.dothome.co.kr/download/) (the files are the [GitHub releases](https://github.com/xyrz47-spec/PolyLoader/releases/latest)).
-   - Windows: `PolyLoader-<version>.exe`. No separate Java install is needed; it uses the Java the launcher downloaded.
-   - macOS and Linux: `PolyLoader-<version>.jar`. Run it with Java 17 or newer (`java -jar PolyLoader-<version>.jar`).
+   - Windows: `PolyModLoader-<version>.exe`. No separate Java install is needed; it uses the Java the launcher downloaded.
+   - macOS and Linux: `PolyModLoader-<version>.jar`. Run it with Java 17 or newer (`java -jar PolyModLoader-<version>.jar`).
 3. Click **Install**.
-4. Pick the **PolyLoader <Minecraft version>** profile (for example **PolyLoader 26.2**) in the launcher and play. Put mods in the launcher folder's `mods/`.
+4. Pick the **Poly Mod Loader <Minecraft version>** profile (for example **Poly Mod Loader 26.2**) in the launcher and play. Put mods in the launcher folder's `mods/`.
 
 The [install guide](https://polyloader.dothome.co.kr/docs/getting-started/install/) covers details and uninstalling. The installer is not code-signed, so Windows SmartScreen may warn about it.
 
@@ -67,25 +67,25 @@ The public API exposes no Minecraft classes, so a mod that uses only the Native 
 | Poly Mods | Supported |
 | Fabric mods | Supported. Fabric mods run as under Fabric Loader, Mixin included. On 26.1 and 26.2, popular Fabric mods (138 on 26.2: Sodium, Iris, Lithium and more) play a world together on the client, save it and quit, and 100 start a real dedicated server; the only mods left out are ones Fabric Loader refuses too |
 | Quilt mods | Not supported yet (a goal). Quilt mods that also ship `fabric.mod.json` are handled as Fabric mods |
-| NeoForge mods | Not run. PolyLoader diagnoses what they need and logs it |
-| Forge mods | Not run. PolyLoader diagnoses what they need and logs it |
+| NeoForge mods | Not run. Poly Mod Loader diagnoses what they need and logs it |
+| Forge mods | Not run. Poly Mod Loader diagnoses what they need and logs it |
 
-PolyLoader excludes mods it cannot run before the game starts, with the reason. This was checked against 124 real popular mods without a single exception or crash during assessment. The [compatibility page](https://polyloader.dothome.co.kr/docs/reference/compatibility/) has the criteria and results.
+Poly Mod Loader excludes mods it cannot run before the game starts, with the reason. This was checked against 124 real popular mods without a single exception or crash during assessment. The [compatibility page](https://polyloader.dothome.co.kr/docs/reference/compatibility/) has the criteria and results.
 
 ## Performance
 
 Performance is stated only from measurements ([`docs/PERFORMANCE.md`](docs/PERFORMANCE.md)).
 
 - Startup time, server tick time and memory: the difference from vanilla is within measurement noise.
-- Client frame time: with the development mods installed, PolyLoader is slightly slower.
+- Client frame time: with the development mods installed, Poly Mod Loader is slightly slower.
 
 ## Build from source
 
 You need JDK 25 and Git. The first build downloads Minecraft from Mojang's servers and checks it by hash (or copies it from [`MinecraftFiles/`](MinecraftFiles/README.md)). Minecraft files are not in the repository and are never redistributed.
 
 ```powershell
-git clone <this repository> polyloader
-cd polyloader
+git clone <this repository> polymodloader
+cd polymodloader
 .\gradlew.bat check                                   # compile, format check, tests
 .\gradlew.bat :poly-installer:installerDistributions  # installers (poly-installer/build/distributions/)
 .\gradlew.bat :poly-bootstrap:runClient               # development client
@@ -95,19 +95,19 @@ On macOS and Linux use `./gradlew`. Module layout, verification tasks and develo
 
 ## License
 
-PolyLoader is licensed under the **PolyLoader Non-Commercial License 1.0** ([`LICENSE`](LICENSE)). For now only the release files and the documentation are public; the source is private, and an open source release is being considered for later. Because it restricts commercial use, it is not an OSI open source license. The summary below is only a guide; the English license text is what applies.
+Poly Mod Loader is licensed under the **PolyLoader Non-Commercial License 1.0** ([`LICENSE`](LICENSE)). For now only the release files and the documentation are public; the source is private, and an open source release is being considered for later. Because it restricts commercial use, it is not an OSI open source license. The summary below is only a guide; the English license text is what applies.
 
 - **You may:** use, read, modify and redistribute it for non-commercial purposes.
-  - Play with PolyLoader and run servers with it. Donations and in-game sales that the Minecraft terms allow are fine.
+  - Play with Poly Mod Loader and run servers with it. Donations and in-game sales that the Minecraft terms allow are fine.
   - Make videos and streams, including monetized ones.
   - Make and distribute mods.
-- **You may not:** sell PolyLoader or a modified version, put it in paid products, modpacks or hosting products, or offer it as a paid service. Commercial use needs a separate license.
+- **You may not:** sell Poly Mod Loader or a modified version, put it in paid products, modpacks or hosting products, or offer it as a paid service. Commercial use needs a separate license.
 - **When you distribute a modified version:**
   - use the same license;
   - keep the notices and say that it is modified;
-  - do not call it "PolyLoader".
+  - do not call it "Poly Mod Loader".
 - **Automated analysis and AI:**
-  - Anything made by analyzing, decompiling, translating or regenerating PolyLoader is a derivative work under this license, whether a person did it or an automated tool such as an AI ("Reverse Engineering Anything", "clean-room rewrite").
+  - Anything made by analyzing, decompiling, translating or regenerating Poly Mod Loader is a derivative work under this license, whether a person did it or an automated tool such as an AI ("Reverse Engineering Anything", "clean-room rewrite").
   - It may not be used as material for commercial AI training or retrieval.
   - Interoperability analysis rights that the law guarantees are unaffected.
 - **Mods:**
@@ -119,9 +119,9 @@ Third-party components and their licenses are listed in [`THIRD_PARTY_NOTICES.md
 
 ## 한국어
 
-PolyLoader는 Minecraft의 실행 기반은 그대로 두고, 그 위의 게임 시스템을 확장하고 교체하는 모드 로더입니다. 자체 API인 **Native API**를 제공하고, 일부 Fabric 모드도 함께 실행합니다.
+Poly 모드 로더는 Minecraft의 실행 기반은 그대로 두고, 그 위의 게임 시스템을 확장하고 교체하는 모드 로더입니다. 자체 API인 **Native API**를 제공하고, 일부 Fabric 모드도 함께 실행합니다.
 
-**Poly 모드**(영어: Poly Mod)는 Native API로 만들어 PolyLoader에서 실행하는 모드입니다. Fabric 모드, Forge 모드와 같은 방식으로 부르는 이름입니다.
+**Poly 모드**(영어: Poly Mod)는 Native API로 만들어 Poly 모드 로더에서 실행하는 모드입니다. Fabric 모드, Forge 모드와 같은 방식으로 부르는 이름입니다.
 
 > **알파 버전입니다.** Minecraft 26.1, 26.1.1, 26.1.2, 26.2를 지원하며, API는 바뀔 수 있습니다. 중요한 월드는 백업하세요.
 
@@ -129,10 +129,10 @@ PolyLoader는 Minecraft의 실행 기반은 그대로 두고, 그 위의 게임 
 
 1. Minecraft Launcher에서 쓰려는 바닐라 버전(26.1, 26.1.1, 26.1.2, 26.2)을 한 번 실행한 뒤 런처를 닫습니다.
 2. [릴리스 페이지](https://github.com/xyrz47-spec/PolyLoader/releases/latest)에서 설치 파일을 다운로드합니다.
-   - Windows: `PolyLoader-<버전>.exe`. Java를 따로 설치하지 않아도 됩니다. 런처에 들어 있는 Java를 사용합니다.
-   - macOS·Linux: `PolyLoader-<버전>.jar`. Java 17 이상에서 실행합니다(`java -jar PolyLoader-<버전>.jar`).
+   - Windows: `PolyModLoader-<버전>.exe`. Java를 따로 설치하지 않아도 됩니다. 런처에 들어 있는 Java를 사용합니다.
+   - macOS·Linux: `PolyModLoader-<버전>.jar`. Java 17 이상에서 실행합니다(`java -jar PolyModLoader-<버전>.jar`).
 3. **설치**를 누릅니다.
-4. 런처에서 **PolyLoader <Minecraft 버전>** 프로필(예: **PolyLoader 26.2**)을 고르고 플레이합니다. 모드는 런처 폴더의 `mods/`에 넣습니다.
+4. 런처에서 **Poly 모드 로더 <Minecraft 버전>** 프로필(예: **Poly 모드 로더 26.2**)을 고르고 플레이합니다. 모드는 런처 폴더의 `mods/`에 넣습니다.
 
 자세한 내용과 제거 방법은 [설치 안내](https://polyloader.dothome.co.kr/ko/docs/getting-started/install/)를 참고하세요. 설치 프로그램에 아직 코드 서명이 없어 Windows에서 SmartScreen 경고가 표시될 수 있습니다.
 
@@ -167,22 +167,22 @@ Native API로 할 수 있는 일:
 | NeoForge 모드 | 실행하지 않음. 필요한 기능을 진단해 로그에 남깁니다 |
 | Forge 모드 | 실행하지 않음. 필요한 기능을 진단해 로그에 남깁니다 |
 
-PolyLoader는 실행할 수 없는 모드를 게임이 시작되기 전에 이유와 함께 제외합니다. 실제 인기 모드 124개로 이 판정을 검증했고, 판정 중 예외나 크래시는 없었습니다. 자세한 기준과 결과는 [호환성 문서](https://polyloader.dothome.co.kr/ko/docs/reference/compatibility/)에 있습니다.
+Poly 모드 로더는 실행할 수 없는 모드를 게임이 시작되기 전에 이유와 함께 제외합니다. 실제 인기 모드 124개로 이 판정을 검증했고, 판정 중 예외나 크래시는 없었습니다. 자세한 기준과 결과는 [호환성 문서](https://polyloader.dothome.co.kr/ko/docs/reference/compatibility/)에 있습니다.
 
 ### 성능
 
 성능은 측정 결과만 근거로 말합니다([`docs/PERFORMANCE.md`](docs/PERFORMANCE.md)).
 
 - 시작 시간, 서버 틱 시간, 메모리: 바닐라와의 차이가 측정 편차 안에 있습니다.
-- 클라이언트 프레임 시간: 개발용 모드를 함께 넣은 측정에서 PolyLoader 쪽이 약간 깁니다.
+- 클라이언트 프레임 시간: 개발용 모드를 함께 넣은 측정에서 Poly 모드 로더 쪽이 약간 깁니다.
 
 ### 소스에서 빌드
 
 JDK 25와 Git이 필요합니다. 첫 빌드는 Mojang 서버에서 Minecraft를 다운로드해 해시로 검증합니다. Minecraft 파일은 저장소에 없고 재배포하지 않습니다.
 
 ```powershell
-git clone <이 저장소 주소> polyloader
-cd polyloader
+git clone <이 저장소 주소> polymodloader
+cd polymodloader
 .\gradlew.bat check                                   # 컴파일, 포맷 검사, 테스트
 .\gradlew.bat :poly-installer:installerDistributions  # 설치 파일 (poly-installer/build/distributions/)
 .\gradlew.bat :poly-bootstrap:runClient               # 개발용 클라이언트 실행
@@ -192,19 +192,19 @@ macOS·Linux에서는 `./gradlew`를 씁니다. 모듈 구조, 검증 작업, �
 
 ### 라이선스
 
-PolyLoader는 **PolyLoader Non-Commercial License 1.0**([`LICENSE`](LICENSE))을 따릅니다. 지금은 배포 파일과 문서만 공개하고 소스는 비공개이며, 오픈소스 공개는 나중에 검토합니다. 상업적 이용을 막으므로 OSI 기준의 오픈소스 라이선스는 아닙니다. 아래는 이해를 돕는 요약이며, 효력이 있는 것은 영어 원문입니다.
+Poly 모드 로더는 **PolyLoader Non-Commercial License 1.0**([`LICENSE`](LICENSE))을 따릅니다. 지금은 배포 파일과 문서만 공개하고 소스는 비공개이며, 오픈소스 공개는 나중에 검토합니다. 상업적 이용을 막으므로 OSI 기준의 오픈소스 라이선스는 아닙니다. 아래는 이해를 돕는 요약이며, 효력이 있는 것은 영어 원문입니다.
 
 - **할 수 있는 것:** 비상업적 목적으로 사용, 소스 열람, 수정, 재배포
-  - PolyLoader로 게임을 하고 서버를 운영할 수 있습니다. Minecraft 약관이 허용하는 후원·게임 내 판매도 괜찮습니다.
+  - Poly 모드 로더로 게임을 하고 서버를 운영할 수 있습니다. Minecraft 약관이 허용하는 후원·게임 내 판매도 괜찮습니다.
   - 영상·방송을 만들 수 있고, 수익 창출 영상도 괜찮습니다.
   - 모드를 만들어 배포할 수 있습니다.
-- **할 수 없는 것:** PolyLoader나 수정본을 팔기, 유료 상품·모드팩·호스팅 상품에 넣기, 유료 서비스로 제공하기. 상업적 이용은 별도 라이선스가 필요합니다.
+- **할 수 없는 것:** Poly 모드 로더나 수정본을 팔기, 유료 상품·모드팩·호스팅 상품에 넣기, 유료 서비스로 제공하기. 상업적 이용은 별도 라이선스가 필요합니다.
 - **수정본을 배포할 때:**
   - 같은 라이선스로 배포합니다.
   - 고지를 유지하고, 수정본임을 밝힙니다.
-  - 이름을 "PolyLoader"로 하지 않습니다.
+  - 이름을 "Poly 모드 로더"로 하지 않습니다.
 - **자동 분석과 AI:**
-  - PolyLoader를 입력으로 삼아 분석·디컴파일·번역·재생성해 만든 결과물은 이 라이선스의 파생물입니다. 사람이 했든, AI 같은 자동 도구("Reverse Engineering Anything", "클린룸 재작성")로 했든 같습니다.
+  - Poly 모드 로더를 입력으로 삼아 분석·디컴파일·번역·재생성해 만든 결과물은 이 라이선스의 파생물입니다. 사람이 했든, AI 같은 자동 도구("Reverse Engineering Anything", "클린룸 재작성")로 했든 같습니다.
   - 상업용 AI 학습·검색 자료로 쓸 수 없습니다.
   - 법이 보장하는 상호운용성 분석 권리는 그대로입니다.
 - **모드:**

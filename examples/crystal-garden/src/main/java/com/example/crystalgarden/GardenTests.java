@@ -1,8 +1,8 @@
 package com.example.crystalgarden;
 
-import dev.polyloader.api.devtools.gametest.GameTestRegistrar;
-import dev.polyloader.api.entity.PlayerView;
-import dev.polyloader.api.world.BlockPos;
+import dev.polymodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.polymodloader.api.entity.PlayerView;
+import dev.polymodloader.api.world.BlockPos;
 
 /**
  * In-game tests on Mojang's game test server. Run them with

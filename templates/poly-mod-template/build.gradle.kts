@@ -1,5 +1,5 @@
 plugins {
-    id("dev.polyloader.mod") version "0.1.0-alpha.10"
+    id("dev.polymodloader.mod") version "0.1.0-alpha.10"
 }
 
 group = "com.example"
@@ -18,7 +18,7 @@ polyResources {
     }
 }
 
-tasks.named<dev.polyloader.devtools.gradle.minecraft.VerifiedGameRunTask>("worldCreateSaveTest") {
+tasks.named<dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("worldCreateSaveTest") {
     expectedOutput.add("[my_mod] Hello from my_mod 0.1.0")
     expectedOutput.add("[my_mod] Server started")
 }

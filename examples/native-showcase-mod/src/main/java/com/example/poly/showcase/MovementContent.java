@@ -1,20 +1,20 @@
 package com.example.poly.showcase;
 
-import dev.polyloader.api.content.ContentRegistrar;
-import dev.polyloader.api.content.block.BlockDefinition;
-import dev.polyloader.api.content.block.BlockShape;
-import dev.polyloader.api.content.block.BlockSound;
-import dev.polyloader.api.content.entity.EntityDefinition;
-import dev.polyloader.api.content.entity.MobCategory;
-import dev.polyloader.api.content.entity.model.EntityModelDefinition;
-import dev.polyloader.api.content.entity.model.KeyframeAnimation;
-import dev.polyloader.api.devtools.gametest.GameTestContext;
-import dev.polyloader.api.devtools.gametest.GameTestRegistrar;
-import dev.polyloader.api.devtools.gametest.TestArea;
-import dev.polyloader.api.entity.EntityView;
-import dev.polyloader.api.entity.MobView;
-import dev.polyloader.api.resource.ResourceId;
-import dev.polyloader.api.world.BlockPos;
+import dev.polymodloader.api.content.ContentRegistrar;
+import dev.polymodloader.api.content.block.BlockDefinition;
+import dev.polymodloader.api.content.block.BlockShape;
+import dev.polymodloader.api.content.block.BlockSound;
+import dev.polymodloader.api.content.entity.EntityDefinition;
+import dev.polymodloader.api.content.entity.MobCategory;
+import dev.polymodloader.api.content.entity.model.EntityModelDefinition;
+import dev.polymodloader.api.content.entity.model.KeyframeAnimation;
+import dev.polymodloader.api.devtools.gametest.GameTestContext;
+import dev.polymodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.polymodloader.api.devtools.gametest.TestArea;
+import dev.polymodloader.api.entity.EntityView;
+import dev.polymodloader.api.entity.MobView;
+import dev.polymodloader.api.resource.ResourceId;
+import dev.polymodloader.api.world.BlockPos;
 
 /** Block shapes, flying and swimming mobs, and keyframe animations, with their in-game tests. */
 final class MovementContent {

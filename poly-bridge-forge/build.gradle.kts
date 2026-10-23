@@ -14,9 +14,9 @@ dependencies {
     testImplementation(libs.night.config.core)
 }
 
-// PolyLoader's implementation of ModLauncher's launch for FML (ADR-0021). These classes run inside the BOOT layer's
+// Poly Mod Loader's implementation of ModLauncher's launch for FML (ADR-0021). These classes run inside the BOOT layer's
 // cpw.mods.modlauncher module, defined by the game class loader, so they are compiled separately against ModLauncher's
-// API and packed as META-INF/polyloader/forge-host.jar, never loaded from this jar's own class path.
+// API and packed as META-INF/polymodloader/forge-host.jar, never loaded from this jar's own class path.
 val forgeHost = sourceSets.create("forgeHost")
 dependencies {
     "forgeHostCompileOnly"(sourceSets.main.get().output)
@@ -30,16 +30,16 @@ dependencies {
     "forgeHostCompileOnly"(libs.asm.tree)
 }
 val forgeHostJar = tasks.register<Jar>("forgeHostJar") {
-    description = "Packs PolyLoader's ModLauncher implementation for FML."
+    description = "Packs Poly Mod Loader's ModLauncher implementation for FML."
     archiveFileName = "forge-host.jar"
     destinationDirectory = layout.buildDirectory.dir("forge-host")
     from(forgeHost.output)
 }
 tasks.jar {
-    from(forgeHostJar) { into("META-INF/polyloader") }
+    from(forgeHostJar) { into("META-INF/polymodloader") }
 }
 
-// ForgePatchSetTest compares PolyLoader's patching with Forge's installer output when given the installer jar, the
+// ForgePatchSetTest compares Poly Mod Loader's patching with Forge's installer output when given the installer jar, the
 // vanilla server classes (server-<mc>-unpacked.jar) and Forge's patched server jar (forge-<version>-server.jar).
 tasks.test {
     for (name in listOf("forgeInstaller", "forgeVanillaServer", "forgePatchedServer")) {

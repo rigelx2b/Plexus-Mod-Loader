@@ -6,7 +6,7 @@ description = "Fabric mod whose Mixin configurations change real 26.2 classes an
 
 dependencies {
     compileOnly(libs.fabric.loader) { isTransitive = false }
-    // Mixin and MixinExtras come from PolyLoader's class path at run time, as from Fabric Loader's.
+    // Mixin and MixinExtras come from Poly Mod Loader's class path at run time, as from Fabric Loader's.
     compileOnly(libs.sponge.mixin) { isTransitive = false }
     compileOnly(libs.mixinextras.common) { isTransitive = false }
     compileOnly(libs.asm.tree)

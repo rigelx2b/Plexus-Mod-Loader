@@ -1,9 +1,9 @@
 ---
 name: poly-testing-and-diagnostics
-description: PolyLoader 코드 변경을 검증하거나, 버그를 재현·수정하거나, 단위·계약·통합·호환성 테스트를 추가하거나, 오류 메시지·오류 코드·로그·진단 리포트를 설계·개선하거나, 테스트 실패·크래시 로그를 분석할 때 사용한다.
+description: Poly 모드 로더 코드 변경을 검증하거나, 버그를 재현·수정하거나, 단위·계약·통합·호환성 테스트를 추가하거나, 오류 메시지·오류 코드·로그·진단 리포트를 설계·개선하거나, 테스트 실패·크래시 로그를 분석할 때 사용한다.
 ---
 
-# PolyLoader 테스트와 진단
+# Poly 모드 로더 테스트와 진단
 
 **REQUIRED BACKGROUND:** `poly-architecture-and-code-style`의 공통 규칙.
 
@@ -19,7 +19,7 @@ description: PolyLoader 코드 변경을 검증하거나, 버그를 재현·수�
 | 공개 API 계약, 시스템 등록·교체·충돌 규칙 | 계약 테스트 |
 | 바이트코드 변환 | 변환 테스트 → `poly-bytecode-and-internals` |
 | 게임 내부 연동(월드 진입, 등록, 저장/불러오기, 클라이언트·전용 서버) | 통합 테스트 |
-| Forge/Fabric/PolyLoader 공존 | 호환성 테스트 → `poly-loader-compatibility` |
+| Forge/Fabric/Poly 모드 로더 공존 | 호환성 테스트 → `poly-loader-compatibility` |
 
 ## 버그 수정 절차
 

@@ -4,7 +4,7 @@
 로더 브리지 SPI(`ModLoaderBridge`)와 공통 어휘(`CompatibilityStatus`, `CompatibilityFinding`, `BridgeAssessment`, `BridgedDependency`, `BridgedAccessWidening`)를 정의합니다. 브리지는 `ModJarContents`로 메타데이터가 가리키는 jar 안 파일(Fabric class tweaker 등)을 읽습니다. 브리지는 의존성·별칭·내장 ID·자기 런타임 패키지를 보고만 하고, 판정은 런타임이 로더를 넘어 합니다([ADR-0014](../docs/adr/0014-cross-loader-dependencies-and-link-check.md)).
 
 ## 무엇을 소유하는가
-`dev.polyloader.compat.bridge`
+`dev.polymodloader.compat.bridge`
 
 ## 무엇을 하지 않는가
 브리지를 찾거나 호출하지 않습니다(런타임의 `ForeignModResolver`).

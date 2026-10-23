@@ -13,7 +13,7 @@ plugins {
 // version this build runs (-PpolyMinecraft, ADR-0011), so the verification tasks check every supported
 // version with the same mods; the game members they use were checked with javap in each one. With the
 // default version nothing changes.
-val runMinecraft = dev.polyloader.devtools.gradle.minecraft.MinecraftVersions.of(project).selected(project)
+val runMinecraft = dev.polymodloader.devtools.gradle.minecraft.MinecraftVersions.of(project).selected(project)
 val writtenFor = Regex("""(?<![\d.])26\.2(?![\d.])""")
 subprojects {
     if (path.startsWith(":test-mods:") || path == ":examples:transform-demo-mod") {

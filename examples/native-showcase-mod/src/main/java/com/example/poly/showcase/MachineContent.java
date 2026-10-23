@@ -1,16 +1,16 @@
 package com.example.poly.showcase;
 
-import dev.polyloader.api.content.ContentRegistrar;
-import dev.polyloader.api.content.CreativeTab;
-import dev.polyloader.api.content.block.BlockBehavior;
-import dev.polyloader.api.content.block.BlockDefinition;
-import dev.polyloader.api.content.block.BlockSound;
-import dev.polyloader.api.content.block.BlockUse;
-import dev.polyloader.api.content.block.entity.BlockEntityDefinition;
-import dev.polyloader.api.content.block.state.BlockProperty;
-import dev.polyloader.api.content.item.ItemDefinition;
-import dev.polyloader.api.resource.ResourceId;
-import dev.polyloader.api.world.InteractionResult;
+import dev.polymodloader.api.content.ContentRegistrar;
+import dev.polymodloader.api.content.CreativeTab;
+import dev.polymodloader.api.content.block.BlockBehavior;
+import dev.polymodloader.api.content.block.BlockDefinition;
+import dev.polymodloader.api.content.block.BlockSound;
+import dev.polymodloader.api.content.block.BlockUse;
+import dev.polymodloader.api.content.block.entity.BlockEntityDefinition;
+import dev.polymodloader.api.content.block.state.BlockProperty;
+import dev.polymodloader.api.content.item.ItemDefinition;
+import dev.polymodloader.api.resource.ResourceId;
+import dev.polymodloader.api.world.InteractionResult;
 
 /**
  * Block states and block entities: a machine that faces the player, toggles {@code powered} when

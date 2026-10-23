@@ -1,9 +1,9 @@
 ---
 name: poly-java-gradle-intellij
-description: PolyLoader 저장소에서 Gradle 빌드 스크립트·Gradle Wrapper·JDK/toolchain·버전 카탈로그·멀티모듈 구성·IntelliJ IDEA import/실행 구성/디버깅을 만들거나 고치거나 검증할 때, 또는 빌드·테스트 명령을 실행해야 할 때 사용한다.
+description: Poly 모드 로더 저장소에서 Gradle 빌드 스크립트·Gradle Wrapper·JDK/toolchain·버전 카탈로그·멀티모듈 구성·IntelliJ IDEA import/실행 구성/디버깅을 만들거나 고치거나 검증할 때, 또는 빌드·테스트 명령을 실행해야 할 때 사용한다.
 ---
 
-# PolyLoader Java · Gradle · IntelliJ 개발 루프
+# Poly 모드 로더 Java · Gradle · IntelliJ 개발 루프
 
 **REQUIRED BACKGROUND:** `poly-architecture-and-code-style`의 공통 규칙.
 

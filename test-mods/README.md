@@ -1,7 +1,7 @@
 # test-mods
 
 ## 이 모듈들이 하는 일
-호환성 시나리오(`:poly-bootstrap:compatibilityMatrix`)에 넣는 작은 모드들입니다. 하나하나가 PolyLoader가 다뤄야 하는 경우를 하나씩 재현합니다. 배포용 모드가 아닙니다.
+호환성 시나리오(`:poly-bootstrap:compatibilityMatrix`)에 넣는 작은 모드들입니다. 하나하나가 Poly 모드 로더가 다뤄야 하는 경우를 하나씩 재현합니다. 배포용 모드가 아닙니다.
 
 ## 무엇을 소유하는가
 
@@ -18,7 +18,7 @@
 | `fabric-chain` | Fabric | 차단된 Fabric·NeoForge 모드와 설치되지 않은 모드에 의존 | 차단 (`114`, 이유 3개) |
 | `fabric-stale` | Fabric | 26.2에 없는 메서드·클래스를 부르는 코드(컴파일용 스텁 `src/stubs`, jar에는 없음) | 차단 (`112`) |
 | `fabric-launcher-user` | Fabric | Fabric Loader 내부 `FabricLauncherBase.getLauncher().addToClassPath`로 모드 안의 jar를 꺼내 넣고 그 클래스를 씀(CustomSkinLoader 방식), `FabricLoaderImpl.getGameProvider()`로 게임 버전을 읽음(veinminer 방식) | 로드, 게임 클래스로더가 그 클래스를 정의, 버전을 읽음 |
-| `fabric-loader-user` | Fabric | PolyLoader가 제공하지 않는 Fabric Loader 내부 클래스(`Knot`) 사용 | 차단 (`111`) |
+| `fabric-loader-user` | Fabric | Poly 모드 로더가 제공하지 않는 Fabric Loader 내부 클래스(`Knot`) 사용 | 차단 (`111`) |
 | `fabric-api-user` | Fabric | `FabricLoader.getInstance()`로 모드 조회·메타데이터·사용자 진입점·공유 객체·설정 폴더 사용 | 로드, 모두 동작 |
 | `fabric-adapter-provider` | Fabric | `languageAdapters`로 어댑터 `poly_test` 제공 | 로드 |
 | `fabric-adapter-user` | Fabric | 진입점을 `poly_test` 어댑터로 생성 | 로드, 어댑터가 진입점을 만듦 |
@@ -31,10 +31,10 @@
 | `fabric-nested-mixin` | Fabric | 더 새 Mixin(9.0)이 필요한 `required` Mixin 설정을 가진 중첩 모드 | 이것만 차단 (`132`) |
 | `fabric-class-tweaker` | Fabric | class tweaker로 26.2의 private 필드(`Mth.SIN`, accessible·mutable)와 private 메서드(`SharedConstants.prefixDebugFlagName`)를 넓히고 진입점에서 씀(컴파일용 스텁 `src/stubs`, jar에는 없음) | 로드, 두 멤버 모두 동작 |
 | `fabric-class-tweaker-stale` | Fabric | 26.2에 없는 필드·클래스를 넓히는 class tweaker | 로드, 그 줄은 적용하지 않음 (`137`, 줄 번호 포함). Fabric Loader도 그런 줄은 아무것에도 적용하지 않음 |
-| `fabric-mixin` | Fabric | Mixin(`@Inject`·`@Invoker`·`@Accessor`·`@ModifyArg`)·MixinExtras(`@WrapOperation`)·설정 플러그인·클라이언트 전용 설정으로 26.2 클래스와 자기 클래스를 바꾸고, class tweaker로 일반·중첩·제네릭 인터페이스를 `MinecraftServer`에 주입(컴파일용 스텁 `src/stubs`) | 로드, 모두 동작. PolyLoader가 이미 변환한 메서드 위에 Mixin이 쌓임 |
+| `fabric-mixin` | Fabric | Mixin(`@Inject`·`@Invoker`·`@Accessor`·`@ModifyArg`)·MixinExtras(`@WrapOperation`)·설정 플러그인·클라이언트 전용 설정으로 26.2 클래스와 자기 클래스를 바꾸고, class tweaker로 일반·중첩·제네릭 인터페이스를 `MinecraftServer`에 주입(컴파일용 스텁 `src/stubs`) | 로드, 모두 동작. Poly 모드 로더가 이미 변환한 메서드 위에 Mixin이 쌓임 |
 | `fabric-client-session` | Fabric | 클라이언트 Mixin으로 월드에서 200틱을 보낸 뒤 "저장 후 타이틀로"처럼 나가고 클라이언트를 끔(실제 클라이언트 jar로 컴파일). `corpusFabricClient`에서 실제 모드와 함께 | 로드, 틱·저장·종료까지 |
 | `fabric-mixin-broken` | Fabric | jar에 없는 Mixin 설정과 더 새 Mixin이 필요한 `required` 설정 | 차단 (`132`), 없는 설정은 `136` 경고 |
-| `fabric-gametest-harness` | Fabric | 실제 모드 묶음을 Mojang 게임 테스트 서버에서 돌릴 때만 쓰는 하네스. Fabric API가 `net.minecraft.server.Main`에서 하는 레지스트리 동결을 게임 테스트 시작에서도 함 | 로드. PolyLoader 기능이 아님 |
+| `fabric-gametest-harness` | Fabric | 실제 모드 묶음을 Mojang 게임 테스트 서버에서 돌릴 때만 쓰는 하네스. Fabric API가 `net.minecraft.server.Main`에서 하는 레지스트리 동결을 게임 테스트 시작에서도 함 | 로드. Poly 모드 로더 기능이 아님 |
 
 깨진 jar(`POLY-DISCOVERY-003`)는 `poly-bootstrap`의 `corruptTestJar` 작업이 만듭니다.
 

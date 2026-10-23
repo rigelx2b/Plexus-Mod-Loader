@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "polyloader-installer"
+name = "polymodloader-installer"
 version = "0.1.0"

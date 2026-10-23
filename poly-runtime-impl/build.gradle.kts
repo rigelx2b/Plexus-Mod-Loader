@@ -2,7 +2,7 @@ plugins {
     id("poly.java-conventions")
 }
 
-description = "PolyLoader runtime: discovery, metadata validation, dependency resolution, game class loading, lifecycle."
+description = "Poly Mod Loader runtime: discovery, metadata validation, dependency resolution, game class loading, lifecycle."
 
 dependencies {
     api(project(":poly-lifecycle-api"))
@@ -20,7 +20,7 @@ dependencies {
 tasks.processResources {
     val runtimeVersion = project.version.toString()
     inputs.property("runtimeVersion", runtimeVersion)
-    filesMatching("dev/polyloader/runtime/poly-runtime.properties") {
+    filesMatching("dev/polymodloader/runtime/poly-runtime.properties") {
         expand("runtimeVersion" to runtimeVersion)
     }
 }

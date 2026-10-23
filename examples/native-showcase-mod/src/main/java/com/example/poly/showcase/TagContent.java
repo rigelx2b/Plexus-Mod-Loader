@@ -1,13 +1,13 @@
 package com.example.poly.showcase;
 
-import dev.polyloader.api.content.ContentRegistrar;
-import dev.polyloader.api.devtools.gametest.GameTestRegistrar;
-import dev.polyloader.api.entity.EntityView;
-import dev.polyloader.api.entity.PlayerView;
-import dev.polyloader.api.resource.ResourceId;
-import dev.polyloader.api.tag.TagKey;
-import dev.polyloader.api.tag.TagView;
-import dev.polyloader.api.world.BlockPos;
+import dev.polymodloader.api.content.ContentRegistrar;
+import dev.polymodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.polymodloader.api.entity.EntityView;
+import dev.polymodloader.api.entity.PlayerView;
+import dev.polymodloader.api.resource.ResourceId;
+import dev.polymodloader.api.tag.TagKey;
+import dev.polymodloader.api.tag.TagView;
+import dev.polymodloader.api.world.BlockPos;
 
 /**
  * Tags declared from code and read back: {@code #native_showcase:warded} (blocks that protect what

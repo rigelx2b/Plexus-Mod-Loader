@@ -1,9 +1,9 @@
 ---
 name: poly-bytecode-and-internals
-description: PolyLoader에서 Minecraft 내부 클래스·필드·메서드에 접근하거나, 클래스/메서드 바이트코드 변환(ASM, ClassFileTransformer, 후킹, call-site 변경, 접근 확대, final 해제)을 설계·구현·리뷰하거나, 변환 충돌·VerifyError·재귀 클래스 로딩·디스크립터 불일치를 다룰 때 사용한다.
+description: Poly 모드 로더에서 Minecraft 내부 클래스·필드·메서드에 접근하거나, 클래스/메서드 바이트코드 변환(ASM, ClassFileTransformer, 후킹, call-site 변경, 접근 확대, final 해제)을 설계·구현·리뷰하거나, 변환 충돌·VerifyError·재귀 클래스 로딩·디스크립터 불일치를 다룰 때 사용한다.
 ---
 
-# PolyLoader 바이트코드 변환과 내부 접근
+# Poly 모드 로더 바이트코드 변환과 내부 접근
 
 **REQUIRED BACKGROUND:** `poly-architecture-and-code-style`의 공통 규칙.
 
@@ -15,7 +15,7 @@ description: PolyLoader에서 Minecraft 내부 클래스·필드·메서드에 �
 
 순서대로 확인하고, 앞 단계로 가능하면 그쪽을 쓴다:
 
-1. 공식 PolyLoader API / 이벤트 / 시스템 교체 계약(`SystemProvider`)
+1. 공식 Poly 모드 로더 API / 이벤트 / 시스템 교체 계약(`SystemProvider`)
 2. 인터페이스 위임, 접근 확대(access) facade
 3. `MethodHandle`/`VarHandle`/명시적 accessor (직접 reflection은 `INTERNAL`/`UNSAFE`로 표시)
 4. 바이트코드 변환 — 필요한 영역에만 한정
@@ -39,7 +39,7 @@ description: PolyLoader에서 Minecraft 내부 클래스·필드·메서드에 �
 - 변환 중 대상 클래스나 변환 대상 계열을 재귀적으로 로드하지 않는다. 변환 순환, 메타데이터 불일치, 스택 맵 프레임(COMPUTE_FRAMES 시 클래스 로딩 유발 포함)을 검사한다.
 - 입력 바이트 배열을 변경하지 않고 새 결과를 반환한다.
 - 진단에 남길 것: 변환 전/후 해시, 적용된 규칙 목록과 순서, 적용 모드 목록, 실패 원인. 개발 모드에서 클래스 덤프는 별도 디렉터리로.
-- 변환 캐시 키에 Minecraft·Java·PolyLoader·매핑·모드·규칙 버전을 모두 반영한다.
+- 변환 캐시 키에 Minecraft·Java·Poly 모드 로더·매핑·모드·규칙 버전을 모두 반영한다.
 
 ## 실패 정책 — 기능 필수성에 따라 명시적으로 선택
 
@@ -54,7 +54,7 @@ description: PolyLoader에서 Minecraft 내부 클래스·필드·메서드에 �
 ## 경계
 
 - 모드가 ASM/JVM 구현 세부에 직접 의존하지 않도록 변환 API(`poly-transform-api`)와 엔진(`poly-transform-engine`)을 분리한다.
-- 버전별 내부 코드는 `dev.polyloader.game.version.*` 밖으로 누출하지 않는다.
+- 버전별 내부 코드는 `dev.polymodloader.game.version.*` 밖으로 누출하지 않는다.
 - Minecraft 업데이트는 자동 호환이 아니다. 변경된 클래스/메서드는 버전별로 재검증한다.
 - Minecraft 원본 코드를 복제하지 않는다. 적법한 매핑·API·변환 경로만 사용한다. 불확실한 내부 동작은 대상 버전의 매핑·실험으로 확인하고 추측으로 구현하지 않는다.
 

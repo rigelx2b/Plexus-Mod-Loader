@@ -7,7 +7,7 @@ description = "Fabric client mod that plays in the world for a while, then saves
 
 dependencies {
     compileOnly(libs.fabric.loader) { isTransitive = false }
-    // Mixin comes from PolyLoader's class path at run time, as from Fabric Loader's.
+    // Mixin comes from Poly Mod Loader's class path at run time, as from Fabric Loader's.
     compileOnly(libs.sponge.mixin) { isTransitive = false }
 }
 

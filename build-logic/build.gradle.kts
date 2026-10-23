@@ -40,7 +40,7 @@ tasks.processResources {
     }
     // The supported Minecraft versions, for mod projects (ADR-0011).
     from("../gradle/minecraft-versions.properties") {
-        into("dev/polyloader/devtools/gradle/minecraft")
+        into("dev/polymodloader/devtools/gradle/minecraft")
     }
 }
 
@@ -48,33 +48,33 @@ gradlePlugin {
     plugins {
         create("polyJavaConventions") {
             id = "poly.java-conventions"
-            implementationClass = "dev.polyloader.devtools.gradle.PolyJavaConventionsPlugin"
+            implementationClass = "dev.polymodloader.devtools.gradle.PolyJavaConventionsPlugin"
         }
         create("polyMinecraftDev") {
             id = "poly.minecraft-dev"
-            implementationClass = "dev.polyloader.devtools.gradle.minecraft.MinecraftDevPlugin"
+            implementationClass = "dev.polymodloader.devtools.gradle.minecraft.MinecraftDevPlugin"
         }
         create("polyMinecraftCompile") {
             id = "poly.minecraft-compile"
-            implementationClass = "dev.polyloader.devtools.gradle.minecraft.MinecraftCompilePlugin"
+            implementationClass = "dev.polymodloader.devtools.gradle.minecraft.MinecraftCompilePlugin"
         }
         create("polyMinecraftVersions") {
             id = "poly.minecraft-versions"
-            implementationClass = "dev.polyloader.devtools.gradle.minecraft.MinecraftVersionsPlugin"
+            implementationClass = "dev.polymodloader.devtools.gradle.minecraft.MinecraftVersionsPlugin"
         }
         create("polySdkRepository") {
             id = "poly.sdk-repository"
-            implementationClass = "dev.polyloader.devtools.gradle.release.SdkRepositoryPlugin"
+            implementationClass = "dev.polymodloader.devtools.gradle.release.SdkRepositoryPlugin"
         }
         create("polyModTemplate") {
             id = "poly.mod-template"
-            implementationClass = "dev.polyloader.devtools.gradle.mod.ModTemplatePlugin"
+            implementationClass = "dev.polymodloader.devtools.gradle.mod.ModTemplatePlugin"
         }
         create("polyMod") {
-            id = "dev.polyloader.mod"
-            implementationClass = "dev.polyloader.devtools.gradle.minecraft.PolyModPlugin"
-            displayName = "PolyLoader mod development"
-            description = "Builds, validates, and runs Poly Mods against Minecraft through PolyLoader, and generates and checks their resource files."
+            id = "dev.polymodloader.mod"
+            implementationClass = "dev.polymodloader.devtools.gradle.minecraft.PolyModPlugin"
+            displayName = "Poly Mod Loader mod development"
+            description = "Builds, validates, and runs Poly Mods against Minecraft through Poly Mod Loader, and generates and checks their resource files."
         }
     }
 }
@@ -86,7 +86,7 @@ publishing {
 }
 
 // The public SDK repository (ADR-0008, `./gradlew publishSdk` in the main build runs `:publishSdk` here):
-// the plugin jar without sources, and the marker of dev.polyloader.mod only; the other plugin IDs are for
+// the plugin jar without sources, and the marker of dev.polymodloader.mod only; the other plugin IDs are for
 // this repository. publishToMavenLocal still installs everything, sources included.
 val sdkRepository = rootDir.resolve("..").toPath()
     .resolve(providers.gradleProperty("polySdkRepo").getOrElse(".poly/sdk-maven")).normalize().toFile()
@@ -120,6 +120,6 @@ tasks.withType<PublishToMavenLocal>().configureEach {
 }
 tasks.register("publishSdk") {
     group = "publishing"
-    description = "Publishes the dev.polyloader.mod plugin, without sources, into the SDK repository folder."
+    description = "Publishes the dev.polymodloader.mod plugin, without sources, into the SDK repository folder."
     dependsOn("publishSdkPublicationToPolySdkRepository", "publishPolyModPluginMarkerMavenPublicationToPolySdkRepository")
 }

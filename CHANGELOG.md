@@ -2,10 +2,17 @@
 
 ## Unreleased
 
+### Renamed: Poly, and Poly Mod Loader (2026-10-23, ADR-0023)
+
+- The product is now **Poly** and the mod loader **Poly Mod Loader** (Korean: Poly 모드 로더). PolyLoader is the old name
+- Identifiers that held `polyloader` now hold `polymodloader`: Java packages `dev.polymodloader.*`, the Maven group and the mod plugin ID `dev.polymodloader.mod`, the installer `PolyModLoader-<version>.jar`/`.exe`, the server jar `polymodloader-server.jar`, and the launcher version `polymodloader-<version>-<minecraft>` with the profile "Poly Mod Loader <minecraft>"
+- Unchanged: the `poly` prefix (modules, `poly.mod.json`, `POLY-` error codes, mod ID `poly`, `.poly/`), the website address, the GitHub repository and the license name
+- Mods built against the `dev.polyloader` SDK need to be rebuilt with the new SDK. A profile installed by an older installer stays next to the new one until removed
+
 ### Forge on the client and on Minecraft 26.1 (2026-10-23, ADR-0021 G7)
 
 - MinecraftForge runs on the client too: the real Forge mods of the corpus, with a Fabric mod, enter a saved world, play and save (`corpusForgeClient`, 26.2)
-- When the host loader patched the target of one of PolyLoader's own rules (Forge pages creative tabs itself), that rule is off with a warning instead of stopping the launch
+- When the host loader patched the target of one of Poly Mod Loader's own rules (Forge pages creative tabs itself), that rule is off with a warning instead of stopping the launch
 - With Forge running, a jar built for several loaders is run by Forge also when Fabric mods are installed (JourneyMap's Forge jar carries a Fabric stub that stops Fabric Loader on purpose). In `corpusFabricForge` the Fabric side is now 90 mods
 - Forge mods' Mixin configurations from nested jars carry the mod ID of the jar that ships them, so Mixin's generated member names stay valid
 - MinecraftForge for Minecraft 26.1, 26.1.1 and 26.1.2 (Forge 62.0.9, 63.0.2, 64.1.5). A Forge patch applies to the class it names as its original, as Forge's installer does (some 26.1 patches name the patched class differently)
@@ -15,21 +22,21 @@
 ### Highlights
 
 - Forge mods and Fabric mods now run together in one game. In our test on a Minecraft 26.2 server, 91 popular Fabric mods (Fabric API among them) ran next to the Forge mods: the world was created and saved.
-- Where a Fabric mod changes a part of the game that Forge changed too, PolyLoader moves the change to Forge's version when it can, and otherwise logs which part of the mod does not run under Forge, instead of crashing.
+- Where a Fabric mod changes a part of the game that Forge changed too, Poly Mod Loader moves the change to Forge's version when it can, and otherwise logs which part of the mod does not run under Forge, instead of crashing.
 - When the same mod is installed for both Fabric and Forge, the Forge version runs.
 - Forge on the client is still in progress.
 
 ### 주요 변경
 
 - 이제 Forge 모드와 Fabric 모드를 한 게임에서 함께 실행합니다. Minecraft 26.2 서버 시험에서 Fabric API를 포함한 인기 Fabric 모드 91개가 Forge 모드와 함께 실행되었고, 월드 생성과 저장까지 되었습니다.
-- Fabric 모드가 Forge도 바꾼 게임 부분을 바꾸면, PolyLoader가 가능한 경우 Forge 쪽 위치로 옮기고, 그렇지 않으면 그 모드의 어느 부분이 Forge에서 실행되지 않는지 로그에 남깁니다. 게임이 멈추지 않습니다.
+- Fabric 모드가 Forge도 바꾼 게임 부분을 바꾸면, Poly 모드 로더가 가능한 경우 Forge 쪽 위치로 옮기고, 그렇지 않으면 그 모드의 어느 부분이 Forge에서 실행되지 않는지 로그에 남깁니다. 게임이 멈추지 않습니다.
 - 같은 모드를 Fabric용과 Forge용으로 둘 다 넣으면 Forge용이 실행됩니다.
 - 클라이언트의 Forge는 아직 진행 중입니다.
 
 ### Forge and Fabric mods together (2026-10-23, ADR-0021 G8)
 
 - MinecraftForge mods and Fabric mods now run in one game. `POLY-COMPAT-207` (Forge mods left out next to Fabric mods) is retired
-- One Mixin serves both: Fabric's Mixin and MixinExtras on PolyLoader's class path also apply the Forge mods' `MixinConfigs`; Forge's own Mixin is left out of FML's boot layer, and Forge's MixinExtras library is given to FML without the MixinExtras copy it carries
+- One Mixin serves both: Fabric's Mixin and MixinExtras on Poly Mod Loader's class path also apply the Forge mods' `MixinConfigs`; Forge's own Mixin is left out of FML's boot layer, and Forge's MixinExtras library is given to FML without the MixinExtras copy it carries
 - Fabric mods' mixins are checked against the classes Forge patched before Mixin starts: an injection point Forge moved follows it (`Bootstrap.wrapStreams` to `GameData.vanillaSnapshot`, where Fabric API's registry sync starts), an injection point Forge removed is reported and does not run, and a mixin whose shadowed or accessed member Forge removed is left out. Fabric injectors become optional and local captures soft, so one such mixin no longer stops the game or the other mods' mixins on the same class. New `POLY-COMPAT-138` [limited]
 - Forge's registries are open for registration while the Fabric mods' initializers run, as during Forge's `RegisterEvent`
 - Forge's field-to-method transformer sees fields another loader's class tweaker widened as private, as in the game it patched (Fabric API's biome API widens `Biome.climateSettings`)
@@ -41,13 +48,13 @@
 
 ### Highlights
 
-- Real Forge mods now run on a Minecraft 26.2 server through PolyLoader: in our test set of 38 popular Forge mods, 30 load and the world is created and saved. The other 8 are client-only mods or need a different Minecraft version; PolyLoader leaves them out and logs the reason.
+- Real Forge mods now run on a Minecraft 26.2 server through Poly Mod Loader: in our test set of 38 popular Forge mods, 30 load and the world is created and saved. The other 8 are client-only mods or need a different Minecraft version; Poly Mod Loader leaves them out and logs the reason.
 - Fixed a Forge config save failure on Windows (`AccessDeniedException`) when a mod writes its config right after Forge creates it.
 - Forge on the client, and Forge mods next to Fabric mods, are still in progress.
 
 ### 주요 변경
 
-- 이제 PolyLoader로 Minecraft 26.2 서버에서 실제 Forge 모드가 실행됩니다. 인기 Forge 모드 38개로 시험한 결과 30개가 로드되고 월드 생성과 저장까지 됩니다. 나머지 8개는 클라이언트 전용이거나 다른 Minecraft 버전용이라 PolyLoader가 빼고 이유를 로그에 남깁니다.
+- 이제 Poly 모드 로더로 Minecraft 26.2 서버에서 실제 Forge 모드가 실행됩니다. 인기 Forge 모드 38개로 시험한 결과 30개가 로드되고 월드 생성과 저장까지 됩니다. 나머지 8개는 클라이언트 전용이거나 다른 Minecraft 버전용이라 Poly 모드 로더가 빼고 이유를 로그에 남깁니다.
 - Windows에서 Forge가 설정 파일을 만든 직후 모드가 그 파일을 저장하면 실패하던 문제(`AccessDeniedException`)를 고쳤습니다.
 - 클라이언트의 Forge, 그리고 Forge 모드와 Fabric 모드를 함께 실행하는 것은 아직 진행 중입니다.
 
@@ -55,12 +62,12 @@
 
 - A jar built for several loaders (`fabric.mod.json`, `neoforge.mods.toml` and `mods.toml` together, or a ModLauncher transformation service as in CustomSkinLoader) follows the loader the instance runs: MinecraftForge runs it when a mod only Forge runs is installed and no mod only Fabric runs; otherwise Fabric does, as before. Such jars used to count as Fabric mods and stopped every Forge mod (`POLY-COMPAT-207`)
 - New `POLY-COMPAT-209`: a Forge mod FML would refuse is left out before FML starts, with the reason, and so are the mods that need it, so the other mods still run (FML stops the whole launch). Checked as FML does, with Forge's own Maven version ranges: the language loader's version, required mods, the version ranges of installed dependencies (`minecraft` and `forge` included, mods nested in jars counted), and, on a server, client-only mods (`@OnlyIn(Dist.CLIENT)` `@Mod` class, or `minecraft` needed on the client side only)
-- PolyLoader's game test launch of Forge sets Forge's `production` property: Forge behaves as on a player's server (it checks only Minecraft's classes for their side) and still runs game tests
+- Poly Mod Loader's game test launch of Forge sets Forge's `production` property: Forge behaves as on a player's server (it checks only Minecraft's classes for their side) and still runs game tests
 - On a server, a jar without `mods.toml` whose `fabric.mod.json` says `"environment": "client"` is left out with `209` (CustomSkinLoader): FML cannot tell its side, and its ModLauncher service would add client code to Minecraft's classes
-- The Forge mods PolyLoader found that provide a ModLauncher transformation service, a mod locator or a dependency locator go to FML's service layer, as Forge does with such jars in `mods/` (Crash Assistant). Forge's own scan of `mods/` no longer decides: it also took jars PolyLoader left out or gave to Fabric
+- The Forge mods Poly Mod Loader found that provide a ModLauncher transformation service, a mod locator or a dependency locator go to FML's service layer, as Forge does with such jars in `mods/` (Crash Assistant). Forge's own scan of `mods/` no longer decides: it also took jars Poly Mod Loader left out or gave to Fabric
 - Mods that read ModLauncher's launch arguments through reflection (`Launcher.argumentHandler`) find them
-- night-config 3.7.4, which Forge ships, left the file of every new empty config open; on Windows the next save that replaced the file failed (`AccessDeniedException`, Forge Config API Port saving Open Parties and Claims' server config at the world start). PolyLoader closes it. night-config alone fails the same way, so a player's Forge on Windows meets this too
-- New `POLY-BOOTSTRAP-007`: when the game stops with an error, PolyLoader logs it and exits with status 1, so threads mods started no longer keep the process running without a game
+- night-config 3.7.4, which Forge ships, left the file of every new empty config open; on Windows the next save that replaced the file failed (`AccessDeniedException`, Forge Config API Port saving Open Parties and Claims' server config at the world start). Poly Mod Loader closes it. night-config alone fails the same way, so a player's Forge on Windows meets this too
+- New `POLY-BOOTSTRAP-007`: when the game stops with an error, Poly Mod Loader logs it and exits with status 1, so threads mods started no longer keep the process running without a game
 - Real-mod corpus on 26.2 (`corpusForge`, game test server): FML constructs 30 of the 38 Forge mods, the world is created, a game test passes and the world is saved; 8 are left out with `209` (client-only mods on a server, and a library built for Minecraft 26.3 with the mod that needs it)
 
 ## 0.1.0-alpha.12 — 2026-10-23
@@ -76,7 +83,7 @@
 ### Forge: access transformers and Mixin (2026-10-23, ADR-0021 G5)
 
 - MinecraftForge mods' access transformers (`META-INF/accesstransformer.cfg`) apply, through Forge's own `accesstransformer` launch plugin. Test mod `forge-at` reads a private field and calls a private method of the game from its constructor
-- MinecraftForge mods' Mixin configurations (the manifest's `MixinConfigs`) apply, with Forge's own Mixin 0.8.7 and MixinExtras: Forge's Mixin is a module of FML's boot layer, ahead of the Fabric fork on PolyLoader's class path. Test mod `forge-mixin` injects into a method Forge patches and one PolyLoader transforms
+- MinecraftForge mods' Mixin configurations (the manifest's `MixinConfigs`) apply, with Forge's own Mixin 0.8.7 and MixinExtras: Forge's Mixin is a module of FML's boot layer, ahead of the Fabric fork on Poly Mod Loader's class path. Test mod `forge-mixin` injects into a method Forge patches and one Poly Mod Loader transforms
 - FML's boot layer: a library's `module-info` becomes an open module, as in Forge's own boot layer; a package exported only to a module the class path stands in for is exported to the class path
 - ModLauncher services: while a launch plugin is processing a class, a class nothing has is not offered to the plugins to generate (Mixin looks for classes while it builds its transformer)
 - Still: Forge mods do not run next to Fabric mods (`POLY-COMPAT-207`), so the real-mod corpus's Forge folder, which has jars for several loaders, loads none yet
@@ -95,7 +102,7 @@
 
 ### Fabric: Fabric Loader's launcher, and LaunchWrapper references (2026-10-22)
 
-- Fabric Loader's internal `FabricLauncherBase.getLauncher()` and `FabricLauncher` are provided (signatures of Fabric Loader 0.19.5), answered by PolyLoader's game class loader: `addToClassPath` adds a jar the mod unpacked, and class bytes, resources, the environment and the development flag are available. `getMappingConfiguration` and `getEntrypoint` are not (no Fabric mappings on unobfuscated Minecraft; PolyLoader starts the game itself). CustomSkinLoader adds its common jar this way
+- Fabric Loader's internal `FabricLauncherBase.getLauncher()` and `FabricLauncher` are provided (signatures of Fabric Loader 0.19.5), answered by Poly Mod Loader's game class loader: `addToClassPath` adds a jar the mod unpacked, and class bytes, resources, the environment and the development flag are available. `getMappingConfiguration` and `getEntrypoint` are not (no Fabric mappings on unobfuscated Minecraft; Poly Mod Loader starts the game itself). CustomSkinLoader adds its common jar this way
 - `FabricLoaderImpl.getGameProvider()` and a `GameProvider` with the methods that describe the game (ID, name, raw and normalized version, directory). veinminer reads the game version this way
 - Link check: for these partial stand-ins of Fabric Loader's internal classes, members they lack block the mod (`POLY-COMPAT-111`) instead of failing later with `NoSuchMethodError`
 - New bridge SPI `GameClassPath`: the game class loader takes jars while the game starts
@@ -106,7 +113,7 @@
 ### Fabric: real clients, and another loader's code paths (2026-10-22)
 
 - Link check: a class that uses NeoForge's or Forge's API, which nothing installed has, is that loader's code path in a multi-loader jar; it fails as it loads, under Fabric Loader too. Minecraft members it uses that this game lacks (methods NeoForge patches into Minecraft) are now noted (`POLY-COMPAT-113`) instead of blocking the mod (`112`). The same member in any other class still blocks. `collective` now loads on the dedicated server (it was blocked by its NeoForge network handler)
-- The game class loader looks up resources as it loads classes: what its own jars and modules hold comes from them, not from a copy of the game jar on the JVM class path; PolyLoader's own resources and the shared libraries' still come from the class path. The Minecraft Launcher puts the vanilla game jar on the class path; with Forge, FML must find Forge's patched game jar instead
+- The game class loader looks up resources as it loads classes: what its own jars and modules hold comes from them, not from a copy of the game jar on the JVM class path; Poly Mod Loader's own resources and the shared libraries' still come from the class path. The Minecraft Launcher puts the vanilla game jar on the class path; with Forge, FML must find Forge's patched game jar instead
 - Real-mod corpus on the client (`corpusFabricClient`, a game window, both versions): the player joins the saved world, plays 200 ticks, saves and quits to the title screen, and the client stops (new test mod `fabric-client-session`). On 26.2, 140 foreign mods load and initialise; on 26.1, 128. CustomSkinLoader adds its common jar to the class path, picks its rules for the running version from `version.json` and transforms the skin classes; veinminer loads on 26.1
 - Real-mod corpus on servers: on 26.2, dedicated server 100 foreign mods (was 99) and game test server 98 (was 97); on 26.1, 93 (was 88) and 91 (was 86). The directly installed Fabric mods still blocked are client-only mods on a server (`108`), the corpus's copies of one mod for several loaders (`117`) and, on 26.1, mods that need Minecraft 26.1.2 or a newer Sodium (`114`); Fabric Loader blocks all of them
 - With CustomSkinLoader installed, the client leaves a "Client shutdown from post-main" crash report after it stops: the mod keeps non-daemon pool threads for a minute and Minecraft's shutdown watchdog reports after 15 seconds. The world is saved before that; it is the same under Fabric Loader
@@ -136,32 +143,32 @@
 
 ### Highlights
 
-- The installer can now set up a dedicated server. Choose "Server" and a folder; it downloads Mojang's server and writes `run.bat`, `run.sh` and `polyloader-server.jar`. You still accept Minecraft's EULA yourself.
+- The installer can now set up a dedicated server. Choose "Server" and a folder; it downloads Mojang's server and writes `run.bat`, `run.sh` and `polymodloader-server.jar`. You still accept Minecraft's EULA yourself.
 
 ### 주요 변경
 
-- 설치 프로그램으로 전용 서버도 설치할 수 있습니다. "서버"와 폴더를 고르면 Mojang 서버를 받고 `run.bat`, `run.sh`, `polyloader-server.jar`를 만듭니다. Minecraft EULA 동의는 직접 합니다.
+- 설치 프로그램으로 전용 서버도 설치할 수 있습니다. "서버"와 폴더를 고르면 Mojang 서버를 받고 `run.bat`, `run.sh`, `polymodloader-server.jar`를 만듭니다. Minecraft EULA 동의는 직접 합니다.
 
 ### Server install (2026-10-22)
 
-- `ServerInstaller` (window: "Server"; command line: `install-server [--dir] [--minecraft] [--max-memory] [--min-memory]`): finds the version in Mojang's version manifest, downloads the version JSON and the server bundler checked by SHA-1, extracts the bundled server jar and libraries to `versions/` and `libraries/` checked by the bundler's SHA-256 (the bundler's own layout), and copies the PolyLoader jars to `libraries/`
-- `polyloader-server.jar` holds only a manifest: `Main-Class` is the new `PolyServerMain` (`PolyLauncherMain` with the launch target defaulting to `dedicated_server`), and `Class-Path` lists every jar, so `java -jar polyloader-server.jar nogui` works on any host. `ClassPathGameJarLocator` now follows manifest `Class-Path` entries, as the JVM does, to find the game jar
+- `ServerInstaller` (window: "Server"; command line: `install-server [--dir] [--minecraft] [--max-memory] [--min-memory]`): finds the version in Mojang's version manifest, downloads the version JSON and the server bundler checked by SHA-1, extracts the bundled server jar and libraries to `versions/` and `libraries/` checked by the bundler's SHA-256 (the bundler's own layout), and copies the Poly Mod Loader jars to `libraries/`
+- `polymodloader-server.jar` holds only a manifest: `Main-Class` is the new `PolyServerMain` (`PolyLauncherMain` with the launch target defaulting to `dedicated_server`), and `Class-Path` lists every jar, so `java -jar polymodloader-server.jar nogui` works on any host. `ClassPathGameJarLocator` now follows manifest `Class-Path` entries, as the JVM does, to find the game jar
 - `run.bat` and `run.sh` carry the memory setting; `mods/` is created. The installer never writes `eula.txt`: the first start stops at Minecraft's EULA check. Installing again keeps worlds, settings, mods and `eula.txt`
-- New check `:poly-installer:serverInstallTest`: installs a server with the installer jar (network) and starts it through PolyLoader up to the EULA check. Forge mods on an installed server are still left out (`POLY-COMPAT-206`), as on the client
+- New check `:poly-installer:serverInstallTest`: installs a server with the installer jar (network) and starts it through Poly Mod Loader up to the EULA check. Forge mods on an installed server are still left out (`POLY-COMPAT-206`), as on the client
 
 ## 0.1.0-alpha.8 — 2026-10-22
 
 ### Highlights
 
-- A Forge mod now runs through PolyLoader in our tests: Forge creates it, runs its setup event and registers its item, next to a Poly mod in the same game. An installed PolyLoader does not load Forge mods yet.
+- A Forge mod now runs through Poly Mod Loader in our tests: Forge creates it, runs its setup event and registers its item, next to a Poly mod in the same game. An installed Poly Mod Loader does not load Forge mods yet.
 
 ### 주요 변경
 
-- Forge 모드가 이제 PolyLoader 위에서 실행됩니다(테스트 환경). Forge가 모드를 만들고 설정 이벤트를 실행하고 아이템을 등록하며, 같은 게임에서 Poly 모드도 함께 동작합니다. 설치한 PolyLoader에서 Forge 모드가 로드되는 것은 아직입니다.
+- Forge 모드가 이제 Poly 모드 로더 위에서 실행됩니다(테스트 환경). Forge가 모드를 만들고 설정 이벤트를 실행하고 아이템을 등록하며, 같은 게임에서 Poly 모드도 함께 동작합니다. 설치한 Poly 모드 로더에서 Forge 모드가 로드되는 것은 아직입니다.
 
 ### Forge mods through FML (2026-10-22, ADR-0021 G4)
 
-- FML sees exactly the Forge mods PolyLoader found: their jars are resources of the game class loader, where FML's `ClasspathLocator` finds them. FML's own mods folder scan (`ModsFolderLocator`) is left out of the BOOT layer; it read every jar in `mods/` as a Forge mod and stopped at Fabric and Poly mods as "not a Forge mod"
+- FML sees exactly the Forge mods Poly Mod Loader found: their jars are resources of the game class loader, where FML's `ClasspathLocator` finds them. FML's own mods folder scan (`ModsFolderLocator`) is left out of the BOOT layer; it read every jar in `mods/` as a Forge mod and stopped at Fabric and Poly mods as "not a Forge mod"
 - New test mod `forge-hello`, written as for Forge (`@Mod`, the mod event bus, `FMLCommonSetupEvent`, a `DeferredRegister` item) and compiled against the real 26.2 game classes and Forge's API. `forgeGameTest` now runs it with a Poly mod: FML constructs it in module `forge_hello`, its setup listener sees `forge_hello:hello_item` registered, and the Poly mod works in the same run
 - Build: a module not named after a Minecraft version can compile against game classes with `polyCompileMinecraft=<version>` in its `gradle.properties` (`poly.minecraft-compile`)
 
@@ -170,25 +177,25 @@
 ### Highlights
 
 - The installer is simpler: the Minecraft version, the game's memory and Install. Everything else is under "Advanced".
-- MinecraftForge itself now starts through PolyLoader in our tests: Forge loads, creates a world and passes a game test. Forge mods do not load in an installed PolyLoader yet.
+- MinecraftForge itself now starts through Poly Mod Loader in our tests: Forge loads, creates a world and passes a game test. Forge mods do not load in an installed Poly Mod Loader yet.
 
 ### 주요 변경
 
 - 설치 프로그램을 단순하게 바꿨습니다. Minecraft 버전, 게임 메모리, 설치 버튼만 보이고 나머지는 "고급 설정"에 있습니다.
-- MinecraftForge 자체가 이제 PolyLoader 위에서 시작됩니다(테스트 환경). Forge가 로드되고 월드를 만들고 게임 테스트를 통과합니다. 설치한 PolyLoader에서 Forge 모드가 로드되는 것은 아직입니다.
+- MinecraftForge 자체가 이제 Poly 모드 로더 위에서 시작됩니다(테스트 환경). Forge가 로드되고 월드를 만들고 게임 테스트를 통과합니다. 설치한 Poly 모드 로더에서 Forge 모드가 로드되는 것은 아직입니다.
 
 ### Installer (2026-10-22)
 
 - The main view shows the Minecraft version, the memory (-Xmx) and Install; the launcher folder, the profile option, starting memory, closing when done, uninstall and the log are under "Advanced" (closed). Enter presses Install
 
-### MinecraftForge on PolyLoader's game class loader (2026-10-22, ADR-0021 G3b–G3d)
+### MinecraftForge on Poly Mod Loader's game class loader (2026-10-22, ADR-0021 G3b–G3d)
 
 - `ForgeInstallation` prepares Forge's files on the player's PC: the installer (SHA-1 pinned per Minecraft version in `forge-releases.properties`), the libraries its `version.json` lists (each checked by SHA-1), and the game jar with Forge's binary patches, in `.poly/forge/<version>/`
-- `ForgeBootModules` defines FML's BOOT layer in the game class loader. Libraries PolyLoader's class path already has are shared; `cpw.mods.modlauncher` is ModLauncher's API plus PolyLoader's own `Launcher`, `Environment` and launch (`forge-host.jar`, written from ModLauncher's public API, not copied)
-- `PolyModLauncher` runs FML's services in ModLauncher's order and defines the SERVICE, PLUGIN and GAME layers in the game class loader. Launch plugins (access transformers, `RuntimeDistCleaner`, …) and transformation services become a class transformation stage. Forge's launch handler starts the game; `polyloader_server_gametest` starts Mojang's game test server, which Forge only runs outside production
+- `ForgeBootModules` defines FML's BOOT layer in the game class loader. Libraries Poly Mod Loader's class path already has are shared; `cpw.mods.modlauncher` is ModLauncher's API plus Poly Mod Loader's own `Launcher`, `Environment` and launch (`forge-host.jar`, written from ModLauncher's public API, not copied)
+- `PolyModLauncher` runs FML's services in ModLauncher's order and defines the SERVICE, PLUGIN and GAME layers in the game class loader. Launch plugins (access transformers, `RuntimeDistCleaner`, …) and transformation services become a class transformation stage. Forge's launch handler starts the game; `polymodloader_server_gametest` starts Mojang's game test server, which Forge only runs outside production
 - Bridge API: `GameHost` and `ModLoaderBridge.gameHost` for a loader that starts the game itself, `GameModuleLayers` for module layers. The game class loader can define layers whose classes are not transformed, expose jars as resources only, and gives module packages their manifest's version attributes (FML reads its version from them)
-- `PolyRuntime` asks for the host when Forge mods are found (or `-Dpoly.forge=always`): transformation is planned against the patched jar, FML finds and loads the Forge mods, and the game starts through Forge. New codes: `POLY-COMPAT-206` (Forge's files could not be prepared, or PolyLoader's class path lacks Forge's file systems), `207` (Forge mods together with Fabric mods, not run yet), `208` (FML failed while starting)
-- Java finds file systems on the class path only, so Forge's `securemodules`, `unsafe`, `JarJarFileSystems` and `roimfs` must be on PolyLoader's class path, as Forge's own shim puts them. The installed launcher profile does not have them yet, so an installed PolyLoader still leaves Forge mods out (`206`)
+- `PolyRuntime` asks for the host when Forge mods are found (or `-Dpoly.forge=always`): transformation is planned against the patched jar, FML finds and loads the Forge mods, and the game starts through Forge. New codes: `POLY-COMPAT-206` (Forge's files could not be prepared, or Poly Mod Loader's class path lacks Forge's file systems), `207` (Forge mods together with Fabric mods, not run yet), `208` (FML failed while starting)
+- Java finds file systems on the class path only, so Forge's `securemodules`, `unsafe`, `JarJarFileSystems` and `roimfs` must be on Poly Mod Loader's class path, as Forge's own shim puts them. The installed launcher profile does not have them yet, so an installed Poly Mod Loader still leaves Forge mods out (`206`)
 - On Forge's patched jar one built-in rule, `poly:server_brand`, no longer matches and is rejected; the other 70 apply. `-Dpoly.transform.disable=<rule IDs|*>` leaves built-in rules out, for diagnosing such conflicts
 - New scenarios on 26.2: `forgeGameTest` (Forge's mod loading, a world, a GameTest, saving) and `forgeServerBoot` (up to the EULA check)
 
@@ -196,16 +203,16 @@
 
 ### Highlights
 
-- Groundwork for Forge mods: PolyLoader can now give mods the Java module setup Forge is built on. Forge mods do not run yet, and nothing changes for players.
+- Groundwork for Forge mods: Poly Mod Loader can now give mods the Java module setup Forge is built on. Forge mods do not run yet, and nothing changes for players.
 
 ### 주요 변경
 
-- Forge 모드를 위한 기반 작업: Forge가 전제로 하는 Java 모듈 구성을 PolyLoader가 만들 수 있게 됐습니다. Forge 모드는 아직 실행되지 않고, 플레이어에게 바뀌는 점은 없습니다.
+- Forge 모드를 위한 기반 작업: Forge가 전제로 하는 Java 모듈 구성을 Poly 모드 로더가 만들 수 있게 됐습니다. Forge 모드는 아직 실행되지 않고, 플레이어에게 바뀌는 점은 없습니다.
 
 ### Forge groundwork: modules in the game class loader (2026-10-22)
 
-- ADR-0021 revised after reading Forge's own source jars: `fmlcore`, `javafmllanguage` and Forge itself use the JPMS game layer (services found on the layer, mod classes opened with `findModule`, module opens), so replacing only `fmlloader`'s state classes is not enough. The proposal now: the game class loader also defines the JPMS game layer for Minecraft, Forge, FML and Forge mods, and PolyLoader implements ModLauncher's service contracts. Running ModLauncher itself stays rejected (it would own the game classes). G3 is split into G3a–G3d in `docs/plans/FORGE_SUPPORT.md`, with where each Forge jar goes
-- G3a: `GameClassLoader.defineModuleLayer` defines a module layer whose modules belong to the game class loader. Their classes go through PolyLoader's transformer and the bridges' stages like any other and land in their named module; `Class.forName(module, name)`, `ServiceLoader.load(layer, …)` and module resources work (`GameClassLoaderModulesTest`). Not used at run time yet; runs without modules are unchanged
+- ADR-0021 revised after reading Forge's own source jars: `fmlcore`, `javafmllanguage` and Forge itself use the JPMS game layer (services found on the layer, mod classes opened with `findModule`, module opens), so replacing only `fmlloader`'s state classes is not enough. The proposal now: the game class loader also defines the JPMS game layer for Minecraft, Forge, FML and Forge mods, and Poly Mod Loader implements ModLauncher's service contracts. Running ModLauncher itself stays rejected (it would own the game classes). G3 is split into G3a–G3d in `docs/plans/FORGE_SUPPORT.md`, with where each Forge jar goes
+- G3a: `GameClassLoader.defineModuleLayer` defines a module layer whose modules belong to the game class loader. Their classes go through Poly Mod Loader's transformer and the bridges' stages like any other and land in their named module; `Class.forName(module, name)`, `ServiceLoader.load(layer, …)` and module resources work (`GameClassLoaderModulesTest`). Not used at run time yet; runs without modules are unchanged
 
 ## 0.1.0-alpha.5 — 2026-10-22
 
@@ -233,7 +240,7 @@
 - Of 52 popular Fabric mods for 26.2, 42 load on the client and 28 on a dedicated server; most of the rest are client-only. All 44 Fabric API modules load.
 - 137 Fabric mods together, Sodium, Iris and Lithium among them, load on the client and join a world. 99 get through a real dedicated server start.
 - Fabric mods were also tested with popular mods for Minecraft 26.1: 88 start a real dedicated server, and the client joins a world.
-- Fabric mods that use `getGameInstance` or class tweaker enum extension now load too. PolyLoader now provides every part of Fabric Loader's public API.
+- Fabric mods that use `getGameInstance` or class tweaker enum extension now load too. Poly Mod Loader now provides every part of Fabric Loader's public API.
 - NeoForge and Forge mods still do not run. Work on Forge has started (plan and first building block).
 - The download page shows what changed in every build.
 
@@ -261,12 +268,12 @@
 
 ### Fabric mods run as under Fabric Loader: Mixin, interface injection, environment stripping (2026-10-22)
 
-- Fabric mods that use Mixin now load and run ([ADR-0020](docs/adr/0020-fabric-mixin-and-runtime-fidelity.md)). PolyLoader starts Mixin 0.8.7 (`net.fabricmc:sponge-mixin` 0.17.4, the build Fabric Loader 0.19.5 ships) and MixinExtras 0.5.5 on its game class loader through `PolyMixinService`, adapted from Fabric Loader's `MixinServiceKnot`. Configurations are added mod by mod with each mod's compatibility level, as in Fabric Loader. Mixin starts only when a loaded Fabric mod has a Mixin configuration
+- Fabric mods that use Mixin now load and run ([ADR-0020](docs/adr/0020-fabric-mixin-and-runtime-fidelity.md)). Poly Mod Loader starts Mixin 0.8.7 (`net.fabricmc:sponge-mixin` 0.17.4, the build Fabric Loader 0.19.5 ships) and MixinExtras 0.5.5 on its game class loader through `PolyMixinService`, adapted from Fabric Loader's `MixinServiceKnot`. Configurations are added mod by mod with each mod's compatibility level, as in Fabric Loader. Mixin starts only when a loaded Fabric mod has a Mixin configuration
 - The Fabric bridge applies Fabric Loader's own class transformations before Mixin, in Fabric Loader's order: `@Environment` stripping on mod and library classes, and class tweaker `inject-interface` on Minecraft classes. `extend-enum` stays blocked (`POLY-COMPAT-127`)
-- New bridge SPI `ModLoaderBridge.classTransformer` (`BridgeClassTransformer`): a bridge's transformation step that the game class loader runs after PolyLoader's own rules, and that also defines Mixin's generated classes
+- New bridge SPI `ModLoaderBridge.classTransformer` (`BridgeClassTransformer`): a bridge's transformation step that the game class loader runs after Poly Mod Loader's own rules, and that also defines Mixin's generated classes
 - Fabric entrypoints run where Fabric Loader runs them: `preLaunch` right after Mixin is ready, before the game; `main`, `client` and `server` after Minecraft's bootstrap (dedicated server and game test server: before `Util.startTimerHackThread()`; client: in the `Minecraft` constructor). The version adapters mark that point with the new transformation action `InvokeHookAtCall` (`GameVersionAdapter.bindModInitialization`). Poly Mods still initialise before the game. A Poly Mod that depends on a Fabric mod still gets load order and classes, but no longer the guarantee that the Fabric mod's initialisation finished first (ADR-0014 changed)
-- When a foreign mod is loaded, the game class loader also owns Minecraft's library jars so Mixin can transform them (Fabric API changes DataFixerUpper's `TaggedChoice`), as Fabric's Knot does. Libraries PolyLoader uses itself stay on the parent. Runs without foreign mods are unchanged (ADR-0003 changed)
-- Built-in rules keep vanilla calls that Fabric API injects around: `poly:world_unloaded` and `poly:entity_joined_world` now call their hook next to the vanilla call (`InvokeHookAtCall`) instead of replacing it. The call redirects that must replace a call (`poly:block_place`, creative tab pages) run after the bridge step; if a Mixin `@Redirect` or `@WrapOperation` already took the call, PolyLoader leaves its rule out of that class and warns (`POLY-TRANSFORM-011`)
+- When a foreign mod is loaded, the game class loader also owns Minecraft's library jars so Mixin can transform them (Fabric API changes DataFixerUpper's `TaggedChoice`), as Fabric's Knot does. Libraries Poly Mod Loader uses itself stay on the parent. Runs without foreign mods are unchanged (ADR-0003 changed)
+- Built-in rules keep vanilla calls that Fabric API injects around: `poly:world_unloaded` and `poly:entity_joined_world` now call their hook next to the vanilla call (`InvokeHookAtCall`) instead of replacing it. The call redirects that must replace a call (`poly:block_place`, creative tab pages) run after the bridge step; if a Mixin `@Redirect` or `@WrapOperation` already took the call, Poly Mod Loader leaves its rule out of that class and warns (`POLY-TRANSFORM-011`)
 - Same verdicts as Fabric Loader:
   - `::` entrypoint values (static and instance methods, constructors) and `preLaunch` are supported; `POLY-COMPAT-105` and `106` are retired. `POLY-COMPAT-101` (Mixin) is retired
   - `FabricLoader.getMappingResolver()` returns the `official` namespace and maps names to themselves, as Fabric Loader without mappings does
@@ -275,7 +282,7 @@
 - Link check: interfaces a mod injects and interfaces its mixins add count as supertypes. An injected interface no installed jar has blocks the mod (`135`). Classes of other-side-only mods (Fabric API client modules on a server), JDK incubator classes, and game members whose types no installed jar has are warnings (`113`)
 - New codes: `POLY-COMPAT-131` (which Mixin configurations apply on this side), `132`, `133` (a bridge transformer failed on a class; for Mixin the error names the mixin and its mod), `134` (Mixin could not start, or two mods use the same configuration), `135`, `136`, `137`, `POLY-TRANSFORM-011`
 - New libraries in the runtime and installer: Mixin, MixinExtras and ASM `asm-commons` (listed in `THIRD_PARTY_NOTICES.md`)
-- New test mods: `fabric-mixin` (`@Inject`, `@Invoker`, `@Accessor`, `@ModifyArg`, MixinExtras `@WrapOperation`, a config plugin, a mixin stacked on a method PolyLoader already transformed, plain, nested and generic interface injection), `fabric-mixin-broken`, `fabric-gametest-harness`. New scenarios `fabricMixin` (in `compatibilityMatrix`) and `corpusFabricServer` (the real `net.minecraft.server.Main` with every corpus Fabric mod, up to the EULA check)
+- New test mods: `fabric-mixin` (`@Inject`, `@Invoker`, `@Accessor`, `@ModifyArg`, MixinExtras `@WrapOperation`, a config plugin, a mixin stacked on a method Poly Mod Loader already transformed, plain, nested and generic interface injection), `fabric-mixin-broken`, `fabric-gametest-harness`. New scenarios `fabricMixin` (in `compatibilityMatrix`) and `corpusFabricServer` (the real `net.minecraft.server.Main` with every corpus Fabric mod, up to the EULA check)
 - Real-mod corpus on Minecraft 26.2 (`compatibilityCorpus`): directly installed Fabric mods that load together went from 3 to 42 of 52 on the client and from 3 to 28 on the dedicated server (most of the rest are client-only, `108`); Fabric API submodules from 2 to 44 of 44 (37 on the server). 99 mods pass the real dedicated server start; 97 create a world, pass GameTest, tick and save on the game test server. NeoForge and Forge mods still do not load. Details in `docs/COMPATIBILITY.md`
 - The client was verified later the same day (`corpusFabricClient`, above). `launcherProfileTest` was not run
 
@@ -287,7 +294,7 @@
 
 ### Minecraft 26.1, 26.1.1 and 26.1.2 (2026-10-21)
 
-- PolyLoader now also runs Minecraft 26.1, 26.1.1 and 26.1.2 (all unobfuscated, Java 25); 26.2 stays the default. New modules `poly-version-adapter-v26_1` and `poly-game-v26_1`, copied from 26.2 and fixed against the 26.1 jar. What differs from 26.2 is listed in each module's README: the HUD hook targets `Gui` (26.1 has no `Hud`), world painters hook `LevelRenderer.submitEntities` (no `submitFeatures`), mod shader pipelines declare uniforms one by one (no bind group layouts), block entity types are created reflectively (private constructor), and smaller API differences
+- Poly Mod Loader now also runs Minecraft 26.1, 26.1.1 and 26.1.2 (all unobfuscated, Java 25); 26.2 stays the default. New modules `poly-version-adapter-v26_1` and `poly-game-v26_1`, copied from 26.2 and fixed against the 26.1 jar. What differs from 26.2 is listed in each module's README: the HUD hook targets `Gui` (26.1 has no `Hud`), world painters hook `LevelRenderer.submitEntities` (no `submitFeatures`), mod shader pipelines declare uniforms one by one (no bind group layouts), block entity types are created reflectively (private constructor), and smaller API differences
 - 26.1.1 and 26.1.2 run on the 26.1 modules: compared class by class, they change no transformation target and no game member the game layer uses. `gradle/minecraft-versions.properties` lists them as `hotfixes.26.1`; hotfixes have no modules of their own, can be picked with `-PpolyMinecraft`, and are offered by the installer
 - Fixed: an adapter covering several versions (`GameVersionAdapter.gameVersions()`, ADR-0011) had all its built-in rules rejected on any version but the one they name (`POLY-TRANSFORM-006`). The runtime now plans the selected adapter's own rules for the running version (`AdapterTransformRules`); mod rules still need the exact version
 - The test mods and `transform-demo-mod` are built for the version a build runs, so `serverBootSmokeTest`, `worldCreateSaveTest`, `nativeApiGameTests` and `compatibilityMatrix` verify every supported version with the same expected lines. `compatibilityCorpus` still needs `compat/mod-corpus-<version>.json`, which exists for 26.2 only
@@ -296,16 +303,16 @@
 
 ### Public Maven repository for the mod SDK (2026-10-21)
 
-- Mod developers no longer need the PolyLoader repository. The website hosts a Maven repository at `https://polyloader.dothome.co.kr/maven/` with the `dev.polyloader.mod` plugin and everything a mod project resolves through it ([ADR-0008](docs/adr/0008-mod-sdk-distribution.md), follow-up)
+- Mod developers no longer need the Poly Mod Loader repository. The website hosts a Maven repository at `https://polyloader.dothome.co.kr/maven/` with the `dev.polymodloader.mod` plugin and everything a mod project resolves through it ([ADR-0008](docs/adr/0008-mod-sdk-distribution.md), follow-up)
 - `./gradlew publishSdk` publishes that set into `.poly/sdk-maven` (git-ignored, kept by `clean`, accumulates versions; another folder with `-PpolySdkRepo=<folder>`), including the included build's plugin, then checks it (`verifySdkRepository`):
-  - 17 modules, found from the modules `dev.polyloader.mod` uses (`poly-lifecycle-api`, `poly-bootstrap`, `poly-mod-metadata`, every version adapter) through the dependency graph. Not the installer, examples, test mods or tools
+  - 17 modules, found from the modules `dev.polymodloader.mod` uses (`poly-lifecycle-api`, `poly-bootstrap`, `poly-mod-metadata`, every version adapter) through the dependency graph. Not the installer, examples, test mods or tools
   - No source jars. JavaDoc jars only for `poly-lifecycle-api`, `poly-runtime-api`, `poly-system-api`, `poly-event-api` and `poly-game-api`
-  - `dev.polyloader:poly-gradle-plugin` and the `dev.polyloader.mod` marker only, without sources
-  - `dev.polyloader:poly-mod-template:<version>@zip`, the mod template set to that version (`packageModTemplate`)
+  - `dev.polymodloader:poly-gradle-plugin` and the `dev.polymodloader.mod` marker only, without sources
+  - `dev.polymodloader:poly-mod-template:<version>@zip`, the mod template set to that version (`packageModTemplate`)
   - One version is about 2.8 MB. `publishToMavenLocal` is unchanged (all modules, with sources)
 - JavaDoc is built with `--no-fonts`, which leaves out about 3.8 MB of web fonts per module
-- New `initPolyMod -PmodId=<id> [-PmodName] [-PmodPackage]` in the `dev.polyloader.mod` plugin renames an unzipped template in place, with the same renaming as `newPolyMod`
-- Mod projects (template, `examples/crystal-garden`, `dev.polyloader.mod`) look for PolyLoader in the website repository first, then Maven Local. `-PpolyLocalSdk` puts Maven Local first, to try a local build of a version that is already published
+- New `initPolyMod -PmodId=<id> [-PmodName] [-PmodPackage]` in the `dev.polymodloader.mod` plugin renames an unzipped template in place, with the same renaming as `newPolyMod`
+- Mod projects (template, `examples/crystal-garden`, `dev.polymodloader.mod`) look for Poly Mod Loader in the website repository first, then Maven Local. `-PpolyLocalSdk` puts Maven Local first, to try a local build of a version that is already published
 
 ### Local Minecraft files for new versions
 
@@ -316,7 +323,7 @@
 
 ### Fabric class tweakers (2026-10-21)
 
-- Fabric mods with a class tweaker (`accessWidener` in `fabric.mod.json`) are no longer blocked for that alone. The Fabric bridge reads the file with Fabric Loader 0.19.5's grammar (`accessWidener v1/v2`, `classTweaker v1/v2`, `transitive-*`) and turns its `accessible`/`extendable`/`mutable` lines into PolyLoader access widenings, including the class access Fabric implies. The link check verifies every target against the game jar before the mod loads ([ADR-0018](docs/adr/0018-fabric-class-tweakers.md))
+- Fabric mods with a class tweaker (`accessWidener` in `fabric.mod.json`) are no longer blocked for that alone. The Fabric bridge reads the file with Fabric Loader 0.19.5's grammar (`accessWidener v1/v2`, `classTweaker v1/v2`, `transitive-*`) and turns its `accessible`/`extendable`/`mutable` lines into Poly Mod Loader access widenings, including the class access Fabric implies. The link check verifies every target against the game jar before the mod loads ([ADR-0018](docs/adr/0018-fabric-class-tweakers.md))
 - New codes:
   - `POLY-COMPAT-125`: class tweaker missing, unreadable or malformed, listing each bad line by number
   - `126`: namespace other than `official`
@@ -338,7 +345,7 @@
 
 - `EventPriority` (`HIGHEST`, `HIGH`, `NORMAL`, `LOW`, `LOWEST`) and `EventRegistry.register(key, priority, listener)`. Listeners run by priority, then in registration order; the existing `register(key, listener)` uses `NORMAL`, so existing mods keep their behaviour
 - `EventResult` (`PASS`, `ALLOW`, `DENY`): the standard result of decision events. The first listener that does not return `PASS` decides and later listeners are skipped. A decision listener returning `null` is disabled with the new code `POLY-EVENT-003`
-- Server-side interaction events with results (`dev.polyloader.api.event.interaction`): `InteractionEvents.USE_BLOCK`, `USE_ITEM`, `USE_ENTITY` (`InteractionResult`; `PASS` continues, anything else ends the click) and `ATTACK_ENTITY` (`EventResult.DENY` cancels). New `Hand` enum
+- Server-side interaction events with results (`dev.polymodloader.api.event.interaction`): `InteractionEvents.USE_BLOCK`, `USE_ITEM`, `USE_ENTITY` (`InteractionResult`; `PASS` continues, anything else ends the click) and `ATTACK_ENTITY` (`EventResult.DENY` cancels). New `Hand` enum
 - `BlockEvents.BREAK` (before, cancellable; fires before `BROKEN`), `BlockEvents.PLACE` (cancellable) and `PLACED` for players placing block items, including beds and doors
 - New transformation rules (javap-verified against 26.2): `poly:use_block`, `poly:use_item`, `poly:use_entity`, `poly:attack_entity`, `poly:block_break`, `poly:block_place` (call redirect), `poly:block_placed`; hooks in the new `InteractionHooks`
 - `GameTestContext.interactBlock`, `interactItem`, `interactEntity`, `attackEntity`, `breakBlock`: a mock server player acts like a client's input, events included
@@ -359,14 +366,14 @@
 
 ### Tags
 
-- Tag API (`dev.polyloader.api.tag`): `TagKey` (`block`, `item`, `entityType`), `TagRegistry`, `TagView` (`contains`, `entries`) from `WorldView.tags()`, and `WorldView.isBlockIn`, `EntityView.isIn`, `ItemStackRef.isIn`. A tag of the wrong kind is refused with `IllegalArgumentException`
+- Tag API (`dev.polymodloader.api.tag`): `TagKey` (`block`, `item`, `entityType`), `TagRegistry`, `TagView` (`contains`, `entries`) from `WorldView.tags()`, and `WorldView.isBlockIn`, `EntityView.isIn`, `ItemStackRef.isIn`. A tag of the wrong kind is refused with `IllegalArgumentException`
 - `ContentRegistrar.addToTag(tag, entries...)` writes `replace: false` tag files with optional entries to the generated data pack; entries that are not registered when the registries freeze are reported with the new code `POLY-CONTENT-007` and left out
 - native-showcase-mod: `TagContent` (`#native_showcase:warded` now drives the warded block's protection, `#native_showcase:sparkly`, the warded block added to `#minecraft:mineable/pickaxe`) and 2 game tests
 
 ### Mod creative tabs
 
 - `ContentRegistrar.creativeTab(path, CreativeTabDefinition)` declares a mod's own tab with an icon and entries (mod or game items), titled `itemGroup.<mod id>.<path>`. The game's tabs through the `CreativeTab` enum work as before
-- Mod tabs go on extra pages of the creative screen (ten per page; the game's right-hand tabs stay on every page) with page buttons above the tabs. New rules: `poly:creative_tab_pages` (the game's position check does not know pages; PolyLoader checks per page instead when mod tabs exist), client-only `poly:client_creative_tabs_clicked`/`_released`/`_hovered`/`_drawn` (call redirects of `CreativeModeTabs.tabs()`) and `poly:client_creative_page_buttons`
+- Mod tabs go on extra pages of the creative screen (ten per page; the game's right-hand tabs stay on every page) with page buttons above the tabs. New rules: `poly:creative_tab_pages` (the game's position check does not know pages; Poly Mod Loader checks per page instead when mod tabs exist), client-only `poly:client_creative_tabs_clicked`/`_released`/`_hovered`/`_drawn` (call redirects of `CreativeModeTabs.tabs()`) and `poly:client_creative_page_buttons`
 - Entries or icons that are not registered items when the registries freeze are reported with the new code `POLY-CONTENT-008` and left out
 - New unit test `BuiltInRulesTest` (poly-game-v26_2) plans and applies every built-in rule to the real 26.2 classes for the client and the dedicated server and checks that every inserted call reaches a public static hook with the exact descriptor, and that hook classes resolve their private accessors. This covers client-only rules without opening a window
 - The look of the paged creative screen (button placement, tab drawing) has not been checked by a person yet; no window-opening task was run
@@ -381,10 +388,10 @@
 
 ### 설치 프로그램, 첫 Poly 모드 튜토리얼, 라이선스, 배포 자동화 (2026-10-21)
 
-- 플레이어용 설치 프로그램 `PolyLoader-<버전>.jar`·`.exe`: Minecraft Launcher에 "PolyLoader 26.2" 프로필을 추가하고 `mods/` 폴더를 만듭니다. 창과 명령줄(`install`, `uninstall`)을 모두 지원하고, `.exe`는 런처가 받아 둔 Java로 실행됩니다([ADR-0017](docs/adr/0017-launcher-profile-installation.md))
+- 플레이어용 설치 프로그램 `PolyModLoader-<버전>.jar`·`.exe`: Minecraft Launcher에 "Poly 모드 로더 26.2" 프로필을 추가하고 `mods/` 폴더를 만듭니다. 창과 명령줄(`install`, `uninstall`)을 모두 지원하고, `.exe`는 런처가 받아 둔 Java로 실행됩니다([ADR-0017](docs/adr/0017-launcher-profile-installation.md))
 - `poly.gameJar`가 없으면 클래스 경로에서 게임 jar를 찾습니다(런처 프로필 실행). 찾지 못하면 `POLY-BOOTSTRAP-006`
 - `:poly-bootstrap:launcherProfileTest`: 설치 jar로 새 런처 폴더에 설치하고, 런처와 같은 방식으로 프로필을 실행해 월드 접속까지 확인
-- "Poly 모드": PolyLoader의 Native API로 만든 모드를 부르는 이름(Fabric 모드·Forge 모드처럼). 문서와 메시지를 이 이름으로 통일
+- "Poly 모드": Poly 모드 로더의 Native API로 만든 모드를 부르는 이름(Fabric 모드·Forge 모드처럼). 문서와 메시지를 이 이름으로 통일
 - 튜토리얼 "첫 Poly 모드 만들기"를 새 예제 [Crystal Garden](examples/crystal-garden)으로 다시 씀: 자라는 블록(블록 상태·블록 엔티티), 엔티티 데이터·월드 저장소, 명령어·권한, 접속 확인, 블록 엔티티 그리기·HUD·키, 게임 테스트 4개
 - 라이선스: PolyLoader Non-Commercial License 1.0(비상업적 사용·수정·배포 허용, 상업적 이용 제한, 자동 분석·AI 재구현을 파생물로 정의). 제3자 고지 `THIRD_PARTY_NOTICES.md`. 모든 jar의 `META-INF`에 둘 다 들어갑니다
 - 쓰지 않던 빈 `vml-*` 폴더와 `templates/vml-mod-template` 삭제
@@ -416,21 +423,21 @@
 
 ### 모드 제작 도구 (2026-10-21)
 
-- `newPolyMod`(PolyLoader 저장소 루트): `-PmodId=ruby_mod [-PmodName=… -PmodPackage=… -PmodDir=…]`로 템플릿에서 새 모드 프로젝트를 만들고 모드 ID·이름·패키지·엔트리포인트 클래스·프로젝트 이름을 모두 바꿈
-- `dev.polyloader.mod` 플러그인의 `polyResources { item("ruby"); block("ruby_block") { minedWith = "pickaxe" } }`: 아이템 정의·모델·블록 상태·전리품·영어 이름·도구 태그를 빌드 때 생성(`generatePolyResources`). 직접 쓴 파일이 이기고, `lang/en_us.json`과 도구 태그는 합침
+- `newPolyMod`(Poly 모드 로더 저장소 루트): `-PmodId=ruby_mod [-PmodName=… -PmodPackage=… -PmodDir=…]`로 템플릿에서 새 모드 프로젝트를 만들고 모드 ID·이름·패키지·엔트리포인트 클래스·프로젝트 이름을 모두 바꿈
+- `dev.polymodloader.mod` 플러그인의 `polyResources { item("ruby"); block("ruby_block") { minedWith = "pickaxe" } }`: 아이템 정의·모델·블록 상태·전리품·영어 이름·도구 태그를 빌드 때 생성(`generatePolyResources`). 직접 쓴 파일이 이기고, `lang/en_us.json`과 도구 태그는 합침
 - `checkPolyResources`(`check`에 포함): 게임이 건너뛰는 경로, JSON 문법, 없는 모델·텍스처, 빠뜨린 네임스페이스, 잘못된 번역 값을 게임을 켜기 전에 모두 보고. 새 오류 코드 `POLY-RESOURCE-004`~`009`
 - 모드 템플릿: 아이템 JSON 3개를 `polyResources`로 바꾸고 블록 하나와 블록 게임 테스트를 추가
 
 ### 힙 고정 틱 측정, 클라이언트 프레임 벤치마크 (2026-10-21)
 
 - `tickBenchmark -PtickBenchmarkHeap=2g`: 두 변형에 같은 고정 힙을 주고 GC 직후 힙도 비교(측정 3). 작업 부하를 돌 대신 유리로 채워 조명 계산 경쟁을 없앰
-- `:poly-bootstrap:frameBenchmark`: 바닐라 대 PolyLoader 클라이언트 프레임 시간(`Minecraft.runTick`) p50/p95/p99 비교
+- `:poly-bootstrap:frameBenchmark`: 바닐라 대 Poly 모드 로더 클라이언트 프레임 시간(`Minecraft.runTick`) p50/p95/p99 비교
 - `frameBenchmark`: 게임 창을 닫은 뒤 다음 창을 열기 전에 기다림(기본 20초, `-PframeBenchmarkCooldown`), 실행마다 결과를 `runs.jsonl`에 바로 기록. 개발 PC(NVIDIA 노트북 GPU)가 창을 연달아 다시 여는 순간 디스플레이 드라이버 오류(버그체크 0xD1)로 재부팅된 뒤 추가
-- 첫 클라이언트 프레임 시간 측정(측정 4): 개발용 모드를 함께 넣은 PolyLoader가 바닐라보다 프레임 p50이 0.14ms 김(측정된 저하), p95·p99는 편차 안. [PERFORMANCE.md](docs/PERFORMANCE.md)
+- 첫 클라이언트 프레임 시간 측정(측정 4): 개발용 모드를 함께 넣은 Poly 모드 로더가 바닐라보다 프레임 p50이 0.14ms 김(측정된 저하), p95·p99는 편차 안. [PERFORMANCE.md](docs/PERFORMANCE.md)
 
 ### 서버 틱·힙·GC 측정 (2026-10-21)
 
-- `:poly-bootstrap:tickBenchmark`: 바닐라와 PolyLoader를 같은 부하(바닐라에서도 도는 데이터 팩)로 번갈아 실행해 서버 틱 시간 p50/p95/p99·50ms 초과 비율, 피크 힙, GC 횟수·정지 시간을 비교. 결과는 [PERFORMANCE.md](docs/PERFORMANCE.md)
+- `:poly-bootstrap:tickBenchmark`: 바닐라와 Poly 모드 로더를 같은 부하(바닐라에서도 도는 데이터 팩)로 번갈아 실행해 서버 틱 시간 p50/p95/p99·50ms 초과 비율, 피크 힙, GC 횟수·정지 시간을 비교. 결과는 [PERFORMANCE.md](docs/PERFORMANCE.md)
 - `tools/tick-probe`: 틱 메서드를 호출마다 재는 측정용 Java 에이전트(JDK Class-File API, 양쪽에 똑같이 붙임)
 - 시작 시간 벤치마크와 실행 명령을 함께 쓰도록 정리(`BenchmarkLaunch`)
 
@@ -450,9 +457,9 @@
 - 블록 엔티티 그리기의 상태별 블록 모델(`BlockEntityCanvas.block(BlockStateView, …)`, `defaultState`), 상태 사본 `BlockStateView.with`
 - 고친 문제: 깨끗한 체크아웃(`build/` 없음)에서 버전 모듈 컴파일이 실행 사양 파일을 찾지 못해 실패하던 문제
 
-### 이름 변경: PolyLoader (2026-10-21)
+### 이름 변경: Poly 모드 로더 (2026-10-21)
 
-- 프로젝트 이름을 Void Mod Loader(VML)에서 PolyLoader로 바꿈. 패키지 `dev.polyloader`, 모듈 `poly-*`, 메타데이터 `poly.mod.json`, 오류 코드 `POLY-*`(번호와 의미는 그대로), 모드 ID `poly`, 보고서 폴더 `.poly/`. 전체 대응표는 [ADR-0012](docs/adr/0012-rename-to-polyloader.md)
+- 프로젝트 이름을 Void Mod Loader(VML)에서 Poly 모드 로더로 바꿈. 패키지 `dev.polymodloader`, 모듈 `poly-*`, 메타데이터 `poly.mod.json`, 오류 코드 `POLY-*`(번호와 의미는 그대로), 모드 ID `poly`, 보고서 폴더 `.poly/`. 전체 대응표는 [ADR-0012](docs/adr/0012-rename-to-polyloader.md)
 
 ### 문서 사이트와 API 레퍼런스 (2026-10-21)
 
@@ -523,6 +530,6 @@ Minecraft 26.2 / Java 25 대상 첫 미리보기입니다. 모든 공개 API는 
 - 시스템 교체 `poly:game_brand`, 서버 생명주기 이벤트
 - 변환 엔진: 사전 계획, descriptor·바이트코드 사전조건, 충돌 거부, 진입 후크, 해시 기반 캐시
 - 로더 브리지: Fabric 엔트리포인트 실행(Experimental), Fabric·NeoForge·Forge 기능별 진단
-- 개발 도구: `dev.polyloader.mod` Gradle 플러그인, 모드 템플릿, 실제 게임 검증 작업, 혼합 로더 행렬, 시작 시간 벤치마크
+- 개발 도구: `dev.polymodloader.mod` Gradle 플러그인, 모드 템플릿, 실제 게임 검증 작업, 혼합 로더 행렬, 시작 시간 벤치마크
 
 알려진 제한은 `docs/sprints/PHASE_0*.md`의 "남은 제한"과 `docs/COMPATIBILITY.md`에 있습니다.

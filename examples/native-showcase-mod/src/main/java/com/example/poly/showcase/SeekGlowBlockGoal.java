@@ -1,9 +1,9 @@
 package com.example.poly.showcase;
 
-import dev.polyloader.api.content.entity.AiGoal;
-import dev.polyloader.api.entity.MobView;
-import dev.polyloader.api.world.BlockPos;
-import dev.polyloader.api.world.WorldView;
+import dev.polymodloader.api.content.entity.AiGoal;
+import dev.polymodloader.api.entity.MobView;
+import dev.polymodloader.api.world.BlockPos;
+import dev.polymodloader.api.world.WorldView;
 
 /** Walks to a glow block within six blocks; looks again once a second. One instance per mob. */
 final class SeekGlowBlockGoal implements AiGoal {

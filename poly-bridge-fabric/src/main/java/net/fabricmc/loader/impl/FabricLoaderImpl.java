@@ -1,7 +1,7 @@
 package net.fabricmc.loader.impl;
 
-import dev.polyloader.compat.fabric.loader.FabricLoaderRuntime;
-import dev.polyloader.compat.fabric.loader.PolyGameProvider;
+import dev.polymodloader.compat.fabric.loader.FabricLoaderRuntime;
+import dev.polymodloader.compat.fabric.loader.PolyGameProvider;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Collection;
@@ -17,7 +17,7 @@ import net.fabricmc.loader.api.entrypoint.EntrypointContainer;
 import net.fabricmc.loader.impl.game.GameProvider;
 
 /**
- * PolyLoader's stand-in for Fabric Loader's internal {@code FabricLoaderImpl}. Fabric Loader's public API reads
+ * Poly Mod Loader's stand-in for Fabric Loader's internal {@code FabricLoaderImpl}. Fabric Loader's public API reads
  * {@code FabricLoaderImpl.INSTANCE} in {@code FabricLoader.getInstance()}; this class has that field and hands
  * every call to {@link FabricLoaderRuntime}, which the Fabric bridge attaches before any entrypoint runs (ADR-0016).
  * It is not Fabric Loader's implementation, and nothing but the field, the {@link FabricLoader} methods and {@link
@@ -32,13 +32,13 @@ public final class FabricLoaderImpl implements FabricLoader {
 
     private FabricLoaderImpl() {}
 
-    /** Called by the PolyLoader Fabric bridge once, before any Fabric entrypoint runs. */
-    public void attachPolyLoaderRuntime(FabricLoaderRuntime attached) {
+    /** Called by the Poly Mod Loader Fabric bridge once, before any Fabric entrypoint runs. */
+    public void attachPolyModLoaderRuntime(FabricLoaderRuntime attached) {
         this.runtime = attached;
     }
 
     /** The attached runtime; Fabric's message when used before the loader is ready. */
-    public FabricLoaderRuntime polyLoaderRuntime() {
+    public FabricLoaderRuntime polyModLoaderRuntime() {
         FabricLoaderRuntime attached = runtime;
         if (attached == null) {
             throw new RuntimeException("Accessed FabricLoader too early!");
@@ -48,58 +48,58 @@ public final class FabricLoaderImpl implements FabricLoader {
 
     @Override
     public <T> List<T> getEntrypoints(String key, Class<T> type) {
-        return polyLoaderRuntime().getEntrypoints(key, type);
+        return polyModLoaderRuntime().getEntrypoints(key, type);
     }
 
     @Override
     public <T> List<EntrypointContainer<T>> getEntrypointContainers(String key, Class<T> type) {
-        return polyLoaderRuntime().getEntrypointContainers(key, type);
+        return polyModLoaderRuntime().getEntrypointContainers(key, type);
     }
 
     @Override
     public <T> void invokeEntrypoints(String key, Class<T> type, Consumer<? super T> invoker) {
-        polyLoaderRuntime().invokeEntrypoints(key, type, invoker);
+        polyModLoaderRuntime().invokeEntrypoints(key, type, invoker);
     }
 
     @Override
     public ObjectShare getObjectShare() {
-        return polyLoaderRuntime().getObjectShare();
+        return polyModLoaderRuntime().getObjectShare();
     }
 
     /** Minecraft 26.x is not obfuscated: the {@code official} namespace, every name maps to itself. */
     @Override
     public MappingResolver getMappingResolver() {
-        return polyLoaderRuntime().getMappingResolver();
+        return polyModLoaderRuntime().getMappingResolver();
     }
 
     @Override
     public Optional<ModContainer> getModContainer(String id) {
-        return polyLoaderRuntime().getModContainer(id);
+        return polyModLoaderRuntime().getModContainer(id);
     }
 
     @Override
     public Collection<ModContainer> getAllMods() {
-        return polyLoaderRuntime().getAllMods();
+        return polyModLoaderRuntime().getAllMods();
     }
 
     @Override
     public boolean isModLoaded(String id) {
-        return polyLoaderRuntime().isModLoaded(id);
+        return polyModLoaderRuntime().isModLoaded(id);
     }
 
     @Override
     public boolean isDevelopmentEnvironment() {
-        return polyLoaderRuntime().isDevelopmentEnvironment();
+        return polyModLoaderRuntime().isDevelopmentEnvironment();
     }
 
     @Override
     public EnvType getEnvironmentType() {
-        return polyLoaderRuntime().getEnvironmentType();
+        return polyModLoaderRuntime().getEnvironmentType();
     }
 
     @Override
     public String getRawGameVersion() {
-        return polyLoaderRuntime().getRawGameVersion();
+        return polyModLoaderRuntime().getRawGameVersion();
     }
 
     /** Fabric Loader's description of the running game; only its descriptive methods exist (see {@link GameProvider}). */
@@ -107,7 +107,7 @@ public final class FabricLoaderImpl implements FabricLoader {
         return new PolyGameProvider(getRawGameVersion(), getGameDir());
     }
 
-    /** As {@link #getGameProvider()}; PolyLoader always has a game when Fabric code runs. */
+    /** As {@link #getGameProvider()}; Poly Mod Loader always has a game when Fabric code runs. */
     public GameProvider tryGetGameProvider() {
         return runtime == null ? null : getGameProvider();
     }
@@ -115,12 +115,12 @@ public final class FabricLoaderImpl implements FabricLoader {
     @Override
     @Deprecated
     public Object getGameInstance() {
-        return polyLoaderRuntime().getGameInstance();
+        return polyModLoaderRuntime().getGameInstance();
     }
 
     @Override
     public Path getGameDir() {
-        return polyLoaderRuntime().getGameDir();
+        return polyModLoaderRuntime().getGameDir();
     }
 
     @Override
@@ -131,7 +131,7 @@ public final class FabricLoaderImpl implements FabricLoader {
 
     @Override
     public Path getConfigDir() {
-        return polyLoaderRuntime().getConfigDir();
+        return polyModLoaderRuntime().getConfigDir();
     }
 
     @Override
@@ -142,6 +142,6 @@ public final class FabricLoaderImpl implements FabricLoader {
 
     @Override
     public String[] getLaunchArguments(boolean sanitize) {
-        return polyLoaderRuntime().getLaunchArguments(sanitize);
+        return polyModLoaderRuntime().getLaunchArguments(sanitize);
     }
 }

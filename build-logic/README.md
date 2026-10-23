@@ -4,18 +4,18 @@
 저장소 공통 Gradle 설정(`poly.java-conventions`)과 Minecraft 개발 환경 플러그인(`poly.minecraft-dev`)을 Java로 구현합니다.
 
 ## 무엇을 소유하는가
-`dev.polyloader.devtools.gradle`, `...gradle.minecraft`(다운로드·검증·실행 작업), `...gradle.mod`(모드 제작 도구: `newPolyMod` 프로젝트 생성, `initPolyMod` 템플릿 이름 바꾸기, `packageModTemplate` 템플릿 zip, `polyResources` 리소스 생성, `checkPolyResources` 리소스 검사), `...gradle.release`(설치 파일 내용, `publishSdk`의 SDK 저장소 발행·검사)
+`dev.polymodloader.devtools.gradle`, `...gradle.minecraft`(다운로드·검증·실행 작업), `...gradle.mod`(모드 제작 도구: `newPolyMod` 프로젝트 생성, `initPolyMod` 템플릿 이름 바꾸기, `packageModTemplate` 템플릿 zip, `polyResources` 리소스 생성, `checkPolyResources` 리소스 검사), `...gradle.release`(설치 파일 내용, `publishSdk`의 SDK 저장소 발행·검사)
 
 ## 무엇을 하지 않는가
-PolyLoader 런타임 코드가 아니며, 게임을 실행할 때 클래스 경로에 들어가지 않습니다.
+Poly 모드 로더 런타임 코드가 아니며, 게임을 실행할 때 클래스 경로에 들어가지 않습니다.
 
 ## 의존성
 Spotless Gradle 플러그인, Gson
 
 ## 주요 진입점
-플러그인 ID `poly.java-conventions`, `poly.minecraft-dev`, `poly.minecraft-versions`, `poly.mod-template`(루트의 `newPolyMod`, `packageModTemplate`), `poly.sdk-repository`(루트의 `publishSdk`, ADR-0008 후속), `dev.polyloader.mod`(모드 프로젝트용, `poly-gradle-plugin`으로 발행)
+플러그인 ID `poly.java-conventions`, `poly.minecraft-dev`, `poly.minecraft-versions`, `poly.mod-template`(루트의 `newPolyMod`, `packageModTemplate`), `poly.sdk-repository`(루트의 `publishSdk`, ADR-0008 후속), `dev.polymodloader.mod`(모드 프로젝트용, `poly-gradle-plugin`으로 발행)
 
-이 빌드의 `:publishSdk`는 플러그인 jar(소스 없음)와 `dev.polyloader.mod` 마커만 SDK 저장소에 올립니다. 루트 `publishSdk`가 함께 실행합니다. `publishToMavenLocal`은 전처럼 소스와 모든 마커를 올립니다.
+이 빌드의 `:publishSdk`는 플러그인 jar(소스 없음)와 `dev.polymodloader.mod` 마커만 SDK 저장소에 올립니다. 루트 `publishSdk`가 함께 실행합니다. `publishToMavenLocal`은 전처럼 소스와 모든 마커를 올립니다.
 
 모드 제작 도구의 논리는 Gradle 없이 테스트할 수 있는 클래스에 있습니다: `ModProjectScaffolder`, `ModResourceGenerator`, `ModResourceChecker`. 작업 클래스(`NewPolyModTask`, `GeneratePolyResourcesTask`, `CheckPolyResourcesTask`)는 입력·출력만 연결합니다.
 

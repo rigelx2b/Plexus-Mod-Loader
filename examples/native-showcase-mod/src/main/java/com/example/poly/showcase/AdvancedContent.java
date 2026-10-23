@@ -1,29 +1,29 @@
 package com.example.poly.showcase;
 
-import dev.polyloader.api.content.AdvancementTrigger;
-import dev.polyloader.api.content.ContentRegistrar;
-import dev.polyloader.api.content.CreativeTab;
-import dev.polyloader.api.content.block.BlockBehavior;
-import dev.polyloader.api.content.block.BlockDefinition;
-import dev.polyloader.api.content.block.BlockSound;
-import dev.polyloader.api.content.block.BlockUse;
-import dev.polyloader.api.content.block.entity.BlockEntityDefinition;
-import dev.polyloader.api.content.block.entity.MenuLayout;
-import dev.polyloader.api.content.block.state.BlockProperty;
-import dev.polyloader.api.content.entity.ProjectileBehavior;
-import dev.polyloader.api.content.entity.ProjectileDefinition;
-import dev.polyloader.api.content.entity.ProjectileHit;
-import dev.polyloader.api.content.item.ComponentType;
-import dev.polyloader.api.content.item.ItemBehavior;
-import dev.polyloader.api.content.item.ItemComponentKey;
-import dev.polyloader.api.content.item.ItemDefinition;
-import dev.polyloader.api.content.item.ItemUse;
-import dev.polyloader.api.data.DataTree;
-import dev.polyloader.api.entity.LivingEntityView;
-import dev.polyloader.api.inventory.InventoryView;
-import dev.polyloader.api.inventory.ItemStackView;
-import dev.polyloader.api.resource.ResourceId;
-import dev.polyloader.api.world.InteractionResult;
+import dev.polymodloader.api.content.AdvancementTrigger;
+import dev.polymodloader.api.content.ContentRegistrar;
+import dev.polymodloader.api.content.CreativeTab;
+import dev.polymodloader.api.content.block.BlockBehavior;
+import dev.polymodloader.api.content.block.BlockDefinition;
+import dev.polymodloader.api.content.block.BlockSound;
+import dev.polymodloader.api.content.block.BlockUse;
+import dev.polymodloader.api.content.block.entity.BlockEntityDefinition;
+import dev.polymodloader.api.content.block.entity.MenuLayout;
+import dev.polymodloader.api.content.block.state.BlockProperty;
+import dev.polymodloader.api.content.entity.ProjectileBehavior;
+import dev.polymodloader.api.content.entity.ProjectileDefinition;
+import dev.polymodloader.api.content.entity.ProjectileHit;
+import dev.polymodloader.api.content.item.ComponentType;
+import dev.polymodloader.api.content.item.ItemBehavior;
+import dev.polymodloader.api.content.item.ItemComponentKey;
+import dev.polymodloader.api.content.item.ItemDefinition;
+import dev.polymodloader.api.content.item.ItemUse;
+import dev.polymodloader.api.data.DataTree;
+import dev.polymodloader.api.entity.LivingEntityView;
+import dev.polymodloader.api.inventory.InventoryView;
+import dev.polymodloader.api.inventory.ItemStackView;
+import dev.polymodloader.api.resource.ResourceId;
+import dev.polymodloader.api.world.InteractionResult;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -98,7 +98,7 @@ final class AdvancedContent {
     }
 
     /** Grinds one cobblestone into gravel every {@link #GRIND_TICKS} ticks. */
-    private static void grind(dev.polyloader.api.content.block.entity.BlockEntityView entity) {
+    private static void grind(dev.polymodloader.api.content.block.entity.BlockEntityView entity) {
         InventoryView inventory = entity.inventory().orElseThrow();
         DataTree data = entity.data();
         ItemStackView input = inventory.get(0);

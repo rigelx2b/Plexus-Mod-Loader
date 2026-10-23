@@ -5,7 +5,7 @@ plugins {
     id("poly.java-conventions")
 }
 
-description = "End-user installer: adds a PolyLoader profile to the Minecraft Launcher (PolyLoader-<version>.jar and .exe)."
+description = "End-user installer: adds a Poly Mod Loader profile to the Minecraft Launcher (PolyModLoader-<version>.jar and .exe)."
 
 // The installer runs outside the game, on whatever Java the user has; Java 17 is common enough.
 tasks.compileJava {
@@ -16,7 +16,7 @@ dependencies {
     implementation(libs.gson)
 }
 
-// The PolyLoader runtime the installer copies into the launcher's libraries/ folder: the launcher main
+// The Poly Mod Loader runtime the installer copies into the launcher's libraries/ folder: the launcher main
 // class, the runtime, every supported version's adapter and game layer, and the loader bridges.
 val installerRuntime = configurations.create("installerRuntime") {
     isCanBeConsumed = false
@@ -38,18 +38,18 @@ val providedByMinecraft = setOf(
     "org.slf4j:slf4j-api",
     "com.google.errorprone:error_prone_annotations",
 )
-val polyLoaderVersion = version.toString()
+val polyModLoaderVersion = version.toString()
 val polyGroup = group.toString()
 val isWindows = System.getProperty("os.name").startsWith("Windows")
-val supportedMinecraft = dev.polyloader.devtools.gradle.minecraft.MinecraftVersions.of(project).runnable()
+val supportedMinecraft = dev.polymodloader.devtools.gradle.minecraft.MinecraftVersions.of(project).runnable()
 
-val installerPayload = tasks.register<dev.polyloader.devtools.gradle.release.InstallerPayloadTask>("installerPayload") {
-    description = "Collects the PolyLoader runtime jars and their index for the installer."
+val installerPayload = tasks.register<dev.polymodloader.devtools.gradle.release.InstallerPayloadTask>("installerPayload") {
+    description = "Collects the Poly Mod Loader runtime jars and their index for the installer."
     val artifacts = installerRuntime.incoming.artifacts.resolvedArtifacts
     libraries.set(artifacts.map { resolved ->
         resolved.mapNotNull { artifact ->
             val coordinates = when (val id = artifact.id.componentIdentifier) {
-                is ProjectComponentIdentifier -> "$polyGroup:${id.projectName}:$polyLoaderVersion"
+                is ProjectComponentIdentifier -> "$polyGroup:${id.projectName}:$polyModLoaderVersion"
                 is ModuleComponentIdentifier -> "${id.group}:${id.module}:${id.version}"
                 else -> throw GradleException("Unexpected installer runtime component $id")
             }
@@ -58,17 +58,17 @@ val installerPayload = tasks.register<dev.polyloader.devtools.gradle.release.Ins
         }.toMap()
     })
     libraryFiles.from(installerRuntime)
-    this.polyVersion = polyLoaderVersion
+    this.polyVersion = polyModLoaderVersion
     this.minecraftVersions = supportedMinecraft
-    mainClass = "dev.polyloader.bootstrap.PolyLauncherMain"
+    mainClass = "dev.polymodloader.bootstrap.PolyLauncherMain"
     outputDirectory = layout.buildDirectory.dir("installer-payload")
 }
 
-// PolyLoader-<version>.jar: the installer with gson and the payload inside; double-click or java -jar.
+// PolyModLoader-<version>.jar: the installer with gson and the payload inside; double-click or java -jar.
 val installerJar = tasks.register<Jar>("installerJar") {
     group = "distribution"
-    description = "Builds the end-user installer PolyLoader-<version>.jar."
-    archiveFileName = "PolyLoader-$polyLoaderVersion.jar"
+    description = "Builds the end-user installer PolyModLoader-<version>.jar."
+    archiveFileName = "PolyModLoader-$polyModLoaderVersion.jar"
     destinationDirectory = layout.buildDirectory.dir("distributions")
     from(sourceSets.main.map { it.output })
     from(configurations.runtimeClasspath.map { classpath -> classpath.map { zipTree(it) } }) {
@@ -81,21 +81,21 @@ val installerJar = tasks.register<Jar>("installerJar") {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     manifest {
         attributes(
-            "Main-Class" to "dev.polyloader.installer.InstallerMain",
-            "Implementation-Title" to "PolyLoader installer",
-            "Implementation-Version" to polyLoaderVersion,
+            "Main-Class" to "dev.polymodloader.installer.InstallerMain",
+            "Implementation-Title" to "Poly Mod Loader installer",
+            "Implementation-Version" to polyModLoaderVersion,
         )
     }
 }
 
-// PolyLoader-<version>.exe (Windows): a small native program with the installer jar inside. It runs the jar
+// PolyModLoader-<version>.exe (Windows): a small native program with the installer jar inside. It runs the jar
 // with the Java runtime the Minecraft Launcher downloads (or JAVA_HOME / PATH), so players need no Java of
 // their own. Needs Rust (cargo) on the build machine; not part of `build`.
 val nativeDirectory = layout.projectDirectory.dir("native-windows")
 val cargoTarget = layout.buildDirectory.dir("cargo")
 val installerExe = tasks.register<Exec>("installerExe") {
     group = "distribution"
-    description = "Builds the Windows installer PolyLoader-<version>.exe (needs Rust)."
+    description = "Builds the Windows installer PolyModLoader-<version>.exe (needs Rust)."
     dependsOn(installerJar)
     onlyIf("runs on Windows") { isWindows }
     val jar = installerJar.flatMap { it.archiveFile }
@@ -106,16 +106,16 @@ val installerExe = tasks.register<Exec>("installerExe") {
     commandLine("cargo", "build", "--release", "--locked", "--target-dir", cargoTarget.get().asFile.absolutePath)
     doFirst {
         environment("POLY_INSTALLER_JAR", jar.get().asFile.absolutePath)
-        environment("POLY_VERSION", polyLoaderVersion)
+        environment("POLY_VERSION", polyModLoaderVersion)
     }
 }
 // Declares only its own file as output: build/distributions also holds the installer jar.
-val installerExeFile = layout.buildDirectory.file("distributions/PolyLoader-$polyLoaderVersion.exe")
+val installerExeFile = layout.buildDirectory.file("distributions/PolyModLoader-$polyModLoaderVersion.exe")
 val installerExeCopy = tasks.register("installerExeDistribution") {
     group = "distribution"
-    description = "Copies PolyLoader-<version>.exe into build/distributions."
+    description = "Copies PolyModLoader-<version>.exe into build/distributions."
     dependsOn(installerExe)
-    val source = cargoTarget.map { it.file("release/polyloader-installer.exe") }
+    val source = cargoTarget.map { it.file("release/polymodloader-installer.exe") }
     inputs.file(source)
     outputs.file(installerExeFile)
     doLast { source.get().asFile.copyTo(installerExeFile.get().asFile, overwrite = true) }
@@ -123,7 +123,7 @@ val installerExeCopy = tasks.register("installerExeDistribution") {
 
 tasks.register("installerDistributions") {
     group = "distribution"
-    description = "Builds PolyLoader-<version>.jar and, on Windows, PolyLoader-<version>.exe."
+    description = "Builds PolyModLoader-<version>.jar and, on Windows, PolyModLoader-<version>.exe."
     dependsOn(installerJar)
     if (isWindows) {
         dependsOn(installerExeCopy)
@@ -138,7 +138,7 @@ configurations.create("installerJarElements") {
 }
 
 // The dedicated server path end to end: the installer jar installs a server (Mojang's server jar, network needed)
-// into a fresh folder, then java -jar polyloader-server.jar nogui starts it through PolyLoader up to Minecraft's EULA
+// into a fresh folder, then java -jar polymodloader-server.jar nogui starts it through Poly Mod Loader up to Minecraft's EULA
 // check, which nobody accepts here. Headless; the Minecraft version is the newest the installer lists.
 val serverJava = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 tasks.register("serverInstallTest") {
@@ -163,10 +163,10 @@ tasks.register("serverInstallTest") {
         }
         run(workDirectory, java.get(), "-jar", jar.get().asFile.absolutePath, "install-server",
             "--dir", server.absolutePath, "--minecraft", newest, "--max-memory", "2G")
-        val log = run(server, java.get(), "-Xmx2G", "-jar", "polyloader-server.jar", "nogui")
+        val log = run(server, java.get(), "-Xmx2G", "-jar", "polymodloader-server.jar", "nogui")
         val expected = listOf(
-            "[PolyLoader] Phase BOOTSTRAP",
-            "[PolyLoader] Minecraft $newest (DEDICATED_SERVER)",
+            "[Poly Mod Loader] Phase BOOTSTRAP",
+            "[Poly Mod Loader] Minecraft $newest (DEDICATED_SERVER)",
             "You need to agree to the EULA in order to run the server",
         )
         val missing = expected.filter { it !in log }

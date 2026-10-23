@@ -2,7 +2,7 @@
 //   ./gradlew apiReference   ->   site/docs/api-reference/<package>.md (English, the site's default)
 //                                 site/i18n/ko/docusaurus-plugin-content-docs/current/api-reference/ (Korean)
 // The Javadoc text is English in both; only the surrounding words differ.
-// A build tool only; not published and not part of PolyLoader.
+// A build tool only; not published and not part of Poly Mod Loader.
 plugins {
     java
 }
@@ -31,7 +31,7 @@ tasks.register<JavaExec>("apiReference") {
     inputs.files(sources)
     localeOutputs.values.forEach { outputs.dir(it) }
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass = "dev.polyloader.tools.apireference.ApiReferenceMain"
+    mainClass = "dev.polymodloader.tools.apireference.ApiReferenceMain"
     args(localeOutputs.map { (locale, dir) -> "$locale=${dir.asFile.path}" } + sources.map { it.asFile.path })
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }

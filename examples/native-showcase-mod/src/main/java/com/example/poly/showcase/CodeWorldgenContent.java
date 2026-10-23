@@ -1,17 +1,17 @@
 package com.example.poly.showcase;
 
-import dev.polyloader.api.devtools.gametest.GameTestContext;
-import dev.polyloader.api.devtools.gametest.GameTestRegistrar;
-import dev.polyloader.api.devtools.gametest.TestArea;
-import dev.polyloader.api.resource.ResourceId;
-import dev.polyloader.api.world.BlockPos;
-import dev.polyloader.api.world.WorldView;
-import dev.polyloader.api.worldgen.BiomeSelector;
-import dev.polyloader.api.worldgen.FeatureContext;
-import dev.polyloader.api.worldgen.FeaturePlacement;
-import dev.polyloader.api.worldgen.StructureDefinition;
-import dev.polyloader.api.worldgen.StructurePieceContext;
-import dev.polyloader.api.worldgen.WorldgenRegistrar;
+import dev.polymodloader.api.devtools.gametest.GameTestContext;
+import dev.polymodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.polymodloader.api.devtools.gametest.TestArea;
+import dev.polymodloader.api.resource.ResourceId;
+import dev.polymodloader.api.world.BlockPos;
+import dev.polymodloader.api.world.WorldView;
+import dev.polymodloader.api.worldgen.BiomeSelector;
+import dev.polymodloader.api.worldgen.FeatureContext;
+import dev.polymodloader.api.worldgen.FeaturePlacement;
+import dev.polymodloader.api.worldgen.StructureDefinition;
+import dev.polymodloader.api.worldgen.StructurePieceContext;
+import dev.polymodloader.api.worldgen.WorldgenRegistrar;
 
 /**
  * World generation in code: a boulder feature, a density function shaping the game's noise terrain

@@ -22,7 +22,7 @@
       "action": {
         "type": "replace_returned_string_constant",
         "expected": "Anvil",
-        "replacement": "Anvil (PolyLoader transform demo)"
+        "replacement": "Anvil (Poly Mod Loader transform demo)"
       },
       "onFailure": "disable_rule"
     },

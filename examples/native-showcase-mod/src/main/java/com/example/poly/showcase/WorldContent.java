@@ -1,14 +1,14 @@
 package com.example.poly.showcase;
 
-import dev.polyloader.api.content.entity.MobCategory;
-import dev.polyloader.api.event.EventRegistry;
-import dev.polyloader.api.event.world.WorldEvents;
-import dev.polyloader.api.resource.ResourceId;
-import dev.polyloader.api.worldgen.BiomeDefinition;
-import dev.polyloader.api.worldgen.ColumnBuilder;
-import dev.polyloader.api.worldgen.GenerationStepName;
-import dev.polyloader.api.worldgen.TerrainGenerator;
-import dev.polyloader.api.worldgen.WorldgenRegistrar;
+import dev.polymodloader.api.content.entity.MobCategory;
+import dev.polymodloader.api.event.EventRegistry;
+import dev.polymodloader.api.event.world.WorldEvents;
+import dev.polymodloader.api.resource.ResourceId;
+import dev.polymodloader.api.worldgen.BiomeDefinition;
+import dev.polymodloader.api.worldgen.ColumnBuilder;
+import dev.polymodloader.api.worldgen.GenerationStepName;
+import dev.polymodloader.api.worldgen.TerrainGenerator;
+import dev.polymodloader.api.worldgen.WorldgenRegistrar;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**

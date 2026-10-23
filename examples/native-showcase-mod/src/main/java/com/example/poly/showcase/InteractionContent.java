@@ -1,26 +1,26 @@
 package com.example.poly.showcase;
 
-import dev.polyloader.api.content.ContentRegistrar;
-import dev.polyloader.api.content.CreativeTab;
-import dev.polyloader.api.content.block.BlockDefinition;
-import dev.polyloader.api.content.block.BlockSound;
-import dev.polyloader.api.content.block.state.BlockProperty;
-import dev.polyloader.api.content.item.ItemDefinition;
-import dev.polyloader.api.devtools.gametest.GameTestRegistrar;
-import dev.polyloader.api.devtools.gametest.TestArea;
-import dev.polyloader.api.entity.EntityView;
-import dev.polyloader.api.entity.LivingEntityView;
-import dev.polyloader.api.entity.PlayerView;
-import dev.polyloader.api.event.EventPriority;
-import dev.polyloader.api.event.EventRegistry;
-import dev.polyloader.api.event.EventResult;
-import dev.polyloader.api.event.block.BlockEvents;
-import dev.polyloader.api.event.interaction.InteractionEvents;
-import dev.polyloader.api.resource.ResourceId;
-import dev.polyloader.api.world.BlockPos;
-import dev.polyloader.api.world.Direction;
-import dev.polyloader.api.world.InteractionResult;
-import dev.polyloader.api.world.WorldView;
+import dev.polymodloader.api.content.ContentRegistrar;
+import dev.polymodloader.api.content.CreativeTab;
+import dev.polymodloader.api.content.block.BlockDefinition;
+import dev.polymodloader.api.content.block.BlockSound;
+import dev.polymodloader.api.content.block.state.BlockProperty;
+import dev.polymodloader.api.content.item.ItemDefinition;
+import dev.polymodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.polymodloader.api.devtools.gametest.TestArea;
+import dev.polymodloader.api.entity.EntityView;
+import dev.polymodloader.api.entity.LivingEntityView;
+import dev.polymodloader.api.entity.PlayerView;
+import dev.polymodloader.api.event.EventPriority;
+import dev.polymodloader.api.event.EventRegistry;
+import dev.polymodloader.api.event.EventResult;
+import dev.polymodloader.api.event.block.BlockEvents;
+import dev.polymodloader.api.event.interaction.InteractionEvents;
+import dev.polymodloader.api.resource.ResourceId;
+import dev.polymodloader.api.world.BlockPos;
+import dev.polymodloader.api.world.Direction;
+import dev.polymodloader.api.world.InteractionResult;
+import dev.polymodloader.api.world.WorldView;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -176,7 +176,7 @@ final class InteractionContent {
     }
 
     private static EntityView spawnOn(
-            dev.polyloader.api.devtools.gametest.GameTestContext test, BlockPos relative, ResourceId type) {
+            dev.polymodloader.api.devtools.gametest.GameTestContext test, BlockPos relative, ResourceId type) {
         BlockPos at = test.absolute(relative);
         return test.world().spawnEntity(type, at.x() + 0.5, at.y(), at.z() + 0.5);
     }

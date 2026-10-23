@@ -1,19 +1,19 @@
 ---
 name: poly-api-design
-description: PolyLoader의 공개 API(이벤트, 레지스트리, 콘텐츠, 월드, 엔티티, 렌더링, UI, 네트워크, 저장, 명령, 시스템 교체 SystemProvider 등)를 새로 설계·추가·이름 변경·리뷰하거나, API 분류·안정성 등급·스레드 규칙·JavaDoc을 정해야 할 때 사용한다.
+description: Poly 모드 로더의 공개 API(이벤트, 레지스트리, 콘텐츠, 월드, 엔티티, 렌더링, UI, 네트워크, 저장, 명령, 시스템 교체 SystemProvider 등)를 새로 설계·추가·이름 변경·리뷰하거나, API 분류·안정성 등급·스레드 규칙·JavaDoc을 정해야 할 때 사용한다.
 ---
 
-# PolyLoader API 설계
+# Poly 모드 로더 API 설계
 
 **REQUIRED BACKGROUND:** `poly-architecture-and-code-style`의 공통 규칙과 이름 규칙.
 
 ## 개요
 
-PolyLoader API는 Level 1(선언형) → Level 2(시스템 확장) → Level 3(고급 훅) → Level 4(저수준 변환)로 계층화된다(설계서 §5.1). 일반 작업은 낮은 레벨에서 끝나야 하고, 내부 구현과 변환 엔진 타입은 일반 모드 API로 새어 나오지 않아야 한다.
+Poly 모드 로더 API는 Level 1(선언형) → Level 2(시스템 확장) → Level 3(고급 훅) → Level 4(저수준 변환)로 계층화된다(설계서 §5.1). 일반 작업은 낮은 레벨에서 끝나야 하고, 내부 구현과 변환 엔진 타입은 일반 모드 API로 새어 나오지 않아야 한다.
 
 ## API 영역 분류
 
-필요할 때 아래 영역으로 나눈다. 이 목록을 Gradle 모듈 수에 기계적으로 대응시키지 않는다 — 모듈 경계는 의존성과 규모를 검토한 뒤 결정한다. 패키지 위치는 설계서 §7.7 `dev.polyloader.api.*` 지도를 따른다.
+필요할 때 아래 영역으로 나눈다. 이 목록을 Gradle 모듈 수에 기계적으로 대응시키지 않는다 — 모듈 경계는 의존성과 규모를 검토한 뒤 결정한다. 패키지 위치는 설계서 §7.7 `dev.polymodloader.api.*` 지도를 따른다.
 
 `runtime` · `lifecycle` · `events` · `registry` · `content` · `world` · `entity` · `physics` · `gameplay` · `rendering` · `ui` · `resources` · `audio` · `network` · `persistence` · `commands` · `access` · `transformation` · `compatibility` · `devtools` · `diagnostics`
 

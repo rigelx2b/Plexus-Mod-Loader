@@ -1,20 +1,20 @@
 # poly-installer
 
 ## 이 모듈이 하는 일
-플레이어용 설치 프로그램입니다. 공식 Minecraft Launcher의 폴더(`.minecraft`)에 PolyLoader를 설치하고 "PolyLoader <Minecraft 버전>" 프로필을 추가합니다(ADR-0017). 전용 서버도 폴더 하나에 설치합니다(`ServerInstaller`). 배포 파일은 둘입니다.
+플레이어용 설치 프로그램입니다. 공식 Minecraft Launcher의 폴더(`.minecraft`)에 Poly 모드 로더를 설치하고 "Poly 모드 로더 <Minecraft 버전>" 프로필을 추가합니다(ADR-0017). 전용 서버도 폴더 하나에 설치합니다(`ServerInstaller`). 배포 파일은 둘입니다.
 
 | 파일 | 내용 |
 |---|---|
-| `PolyLoader-<버전>.jar` | 설치 프로그램. 창(Swing)과 명령줄(`install`, `uninstall`)을 모두 제공합니다. Java 17 이상에서 실행됩니다 |
-| `PolyLoader-<버전>.exe` | Windows용. 위 jar를 품은 작은 네이티브 프로그램입니다. 런처가 받아 둔 Java로 jar를 실행하므로 Java를 따로 설치하지 않아도 됩니다 |
+| `PolyModLoader-<버전>.jar` | 설치 프로그램. 창(Swing)과 명령줄(`install`, `uninstall`)을 모두 제공합니다. Java 17 이상에서 실행됩니다 |
+| `PolyModLoader-<버전>.exe` | Windows용. 위 jar를 품은 작은 네이티브 프로그램입니다. 런처가 받아 둔 Java로 jar를 실행하므로 Java를 따로 설치하지 않아도 됩니다 |
 
 ## 무엇을 소유하는가
-- `dev.polyloader.installer`: 설치 로직, 창, 명령줄, 프로필 아이콘
+- `dev.polymodloader.installer`: 설치 로직, 창, 명령줄, 프로필 아이콘
 - `native-windows/`: `.exe` 래퍼(Rust, 외부 crate 없음)
 - 작업: `installerPayload`, `installerJar`, `installerExe`, `installerExeDistribution`, `installerDistributions`
 
 ## 무엇을 하지 않는가
-- 게임을 실행하지 않습니다. 실행은 런처가 `dev.polyloader.bootstrap.PolyLauncherMain`으로 합니다.
+- 게임을 실행하지 않습니다. 실행은 런처가 `dev.polymodloader.bootstrap.PolyLauncherMain`으로 합니다.
 - 클라이언트용으로는 Minecraft 파일을 내려받지 않습니다. 바닐라 버전은 런처가 받습니다. 서버용으로는 Mojang 서버 jar를 받습니다(아래).
 - EULA에 동의하지 않습니다. 서버의 `eula.txt`도 쓰지 않습니다.
 - 서버의 Java를 설치하지 않습니다. 서버는 Java 25 이상이 필요합니다.
@@ -31,27 +31,27 @@
 ## 빌드·테스트
 ```powershell
 .\gradlew.bat :poly-installer:check                     # 단위 테스트 포함
-.\gradlew.bat :poly-installer:installerDistributions    # build/distributions/PolyLoader-<버전>.jar (+ Windows에서 .exe, Rust 필요)
+.\gradlew.bat :poly-installer:installerDistributions    # build/distributions/PolyModLoader-<버전>.jar (+ Windows에서 .exe, Rust 필요)
 .\gradlew.bat :poly-bootstrap:launcherProfileTest       # 새 런처 폴더에 설치한 뒤 런처처럼 실행 (창이 뜸)
 .\gradlew.bat :poly-installer:serverInstallTest         # 설치 jar로 서버를 설치하고 EULA 확인까지 실행 (네트워크, 헤드리스)
 ```
 `.exe`를 만들려면 Rust(`cargo`)가 있어야 합니다. `.exe`는 `build`에 포함되지 않습니다.
 
 ## 대표 흐름
-1. `installerPayload`가 PolyLoader jar들을 `META-INF/polyloader/libraries/<Maven 경로>`에 모읍니다. 색인 `META-INF/polyloader/installer.json`에는 버전, Minecraft 버전, 메인 클래스, 각 jar의 좌표·경로·SHA-1·크기를 적습니다.
+1. `installerPayload`가 Poly 모드 로더 jar들을 `META-INF/polymodloader/libraries/<Maven 경로>`에 모읍니다. 색인 `META-INF/polymodloader/installer.json`에는 버전, Minecraft 버전, 메인 클래스, 각 jar의 좌표·경로·SHA-1·크기를 적습니다.
 2. 설치할 때 다음 순서로 진행합니다.
    1. 런처 폴더와 프로필 파일을 먼저 검사합니다.
    2. 라이브러리를 복사하고 SHA-1을 확인합니다.
    3. 버전 JSON과 자리표시 jar를 씁니다.
-   4. 프로필을 추가합니다. 이전 파일은 `.polyloader-backup`으로 남깁니다.
+   4. 프로필을 추가합니다. 이전 파일은 `.polymodloader-backup`으로 남깁니다.
    5. `mods/`를 만듭니다.
 3. 파일은 임시 파일에 쓴 뒤 옮깁니다. 그래서 중간에 멈춰도 반쯤 쓴 JSON이 남지 않습니다.
 4. 메모리(`JavaMemory`): 창의 최대·시작 메모리, 또는 `--max-memory`·`--min-memory`를 프로필의 `javaArgs`에 `-Xms`·`-Xmx`로 씁니다. 런처는 이 값을 기본 `-Xmx2G` 대신 씁니다. 원래 있던 다른 JVM 인수는 남기고, "런처 기본값"이면 `javaArgs`를 건드리지 않습니다. 창은 PC 메모리에 맞춰 최대 메모리를 미리 고릅니다(8GB면 4G, 16GB 이상이면 6G).
 5. 서버(`ServerInstaller`):
    1. Mojang 버전 목록에서 그 버전의 JSON과 서버 jar를 SHA-1로 확인해 받습니다.
    2. 서버 jar는 번들러입니다. 안의 서버 jar와 라이브러리를 `versions/`·`libraries/`에 꺼내고, 번들러 목록의 SHA-256으로 확인합니다. 번들러 자신과 같은 배치입니다.
-   3. PolyLoader jar를 `libraries/`에 복사합니다.
-   4. `polyloader-server.jar`를 씁니다. 매니페스트만 든 jar이고, `Main-Class`는 `PolyServerMain`, `Class-Path`는 위 jar 전부입니다. 그래서 `java -jar polyloader-server.jar nogui`로 시작합니다. 게임 jar는 `ClassPathGameJarLocator`가 매니페스트 `Class-Path`에서 찾습니다.
+   3. Poly 모드 로더 jar를 `libraries/`에 복사합니다.
+   4. `polymodloader-server.jar`를 씁니다. 매니페스트만 든 jar이고, `Main-Class`는 `PolyServerMain`, `Class-Path`는 위 jar 전부입니다. 그래서 `java -jar polymodloader-server.jar nogui`로 시작합니다. 게임 jar는 `ClassPathGameJarLocator`가 매니페스트 `Class-Path`에서 찾습니다.
    5. 메모리를 넣은 `run.bat`·`run.sh`와 `mods/`를 만듭니다.
 6. 끝나면(`DesktopNotification`) 알림 영역 아이콘으로 시스템 알림을 띄우고(누르면 `mods/`가 열림) 10초 뒤 종료합니다. "완료되면 닫기"를 껐거나 경고가 있으면 창을 남깁니다. 알림 영역이 없는 데스크톱에서는 전과 같이 대화상자를 띄웁니다.
 

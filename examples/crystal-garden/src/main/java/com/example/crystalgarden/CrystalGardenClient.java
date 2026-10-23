@@ -1,11 +1,11 @@
 package com.example.crystalgarden;
 
-import dev.polyloader.api.client.ClientEvents;
-import dev.polyloader.api.client.ClientRegistrar;
-import dev.polyloader.api.client.KeyBinding;
-import dev.polyloader.api.client.KeyCodes;
-import dev.polyloader.api.lifecycle.ClientModInitializer;
-import dev.polyloader.api.lifecycle.ModContext;
+import dev.polymodloader.api.client.ClientEvents;
+import dev.polymodloader.api.client.ClientRegistrar;
+import dev.polymodloader.api.client.KeyBinding;
+import dev.polymodloader.api.client.KeyCodes;
+import dev.polymodloader.api.lifecycle.ClientModInitializer;
+import dev.polymodloader.api.lifecycle.ModContext;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 

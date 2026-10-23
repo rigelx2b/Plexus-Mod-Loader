@@ -4,7 +4,7 @@
 클래스 변환 규칙을 데이터로 선언하는 타입과 변환 오류 코드를 정의합니다(INTERNAL).
 
 ## 무엇을 소유하는가
-`dev.polyloader.internal.transform` 패키지
+`dev.polymodloader.internal.transform` 패키지
 
 ## 무엇을 하지 않는가
 바이트코드를 직접 읽거나 쓰지 않습니다(그것은 `poly-transform-engine`). ASM 타입을 노출하지 않습니다.

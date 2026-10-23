@@ -1,16 +1,16 @@
 package com.example.mymod;
 
-import dev.polyloader.api.content.CreativeTab;
-import dev.polyloader.api.content.block.BlockDefinition;
-import dev.polyloader.api.content.block.BlockSound;
-import dev.polyloader.api.content.item.ItemDefinition;
-import dev.polyloader.api.content.item.ItemRarity;
-import dev.polyloader.api.entity.PlayerView;
-import dev.polyloader.api.event.server.ServerEvents;
-import dev.polyloader.api.lifecycle.CommonModInitializer;
-import dev.polyloader.api.lifecycle.ModContext;
-import dev.polyloader.api.resource.ResourceId;
-import dev.polyloader.api.world.BlockPos;
+import dev.polymodloader.api.content.CreativeTab;
+import dev.polymodloader.api.content.block.BlockDefinition;
+import dev.polymodloader.api.content.block.BlockSound;
+import dev.polymodloader.api.content.item.ItemDefinition;
+import dev.polymodloader.api.content.item.ItemRarity;
+import dev.polymodloader.api.entity.PlayerView;
+import dev.polymodloader.api.event.server.ServerEvents;
+import dev.polymodloader.api.lifecycle.CommonModInitializer;
+import dev.polymodloader.api.lifecycle.ModContext;
+import dev.polymodloader.api.resource.ResourceId;
+import dev.polymodloader.api.world.BlockPos;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

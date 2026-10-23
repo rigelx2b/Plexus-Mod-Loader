@@ -4,7 +4,7 @@
 Minecraft 버전마다 다른 지식(게임 진입점, 내장 변환 규칙)을 담는 어댑터 계약을 정의합니다.
 
 ## 무엇을 소유하는가
-`dev.polyloader.game.version.GameVersionAdapter`
+`dev.polymodloader.game.version.GameVersionAdapter`
 
 ## 무엇을 하지 않는가
 특정 버전의 클래스·메서드 이름을 담지 않습니다.

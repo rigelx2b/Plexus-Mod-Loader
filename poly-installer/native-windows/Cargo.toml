@@ -1,8 +1,8 @@
 [package]
-name = "polyloader-installer"
+name = "polymodloader-installer"
 version = "0.1.0"
 edition = "2021"
-description = "Windows launcher of the PolyLoader installer jar"
+description = "Windows launcher of the Poly Mod Loader installer jar"
 publish = false
 
 # No dependencies: the program only finds a Java runtime and runs the installer jar inside it.

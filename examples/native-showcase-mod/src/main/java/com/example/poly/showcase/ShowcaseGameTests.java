@@ -1,21 +1,21 @@
 package com.example.poly.showcase;
 
-import dev.polyloader.api.content.block.state.BlockProperty;
-import dev.polyloader.api.content.block.state.BlockStateView;
-import dev.polyloader.api.devtools.gametest.GameTestRegistrar;
-import dev.polyloader.api.devtools.gametest.TestArea;
-import dev.polyloader.api.entity.EntityView;
-import dev.polyloader.api.entity.LivingEntityView;
-import dev.polyloader.api.entity.MobView;
-import dev.polyloader.api.entity.PlayerView;
-import dev.polyloader.api.inventory.InventoryView;
-import dev.polyloader.api.inventory.ItemStackRef;
-import dev.polyloader.api.resource.ResourceId;
-import dev.polyloader.api.world.BlockPos;
-import dev.polyloader.api.world.Direction;
-import dev.polyloader.api.world.StorageOptions;
-import dev.polyloader.api.world.StoredData;
-import dev.polyloader.api.world.WorldView;
+import dev.polymodloader.api.content.block.state.BlockProperty;
+import dev.polymodloader.api.content.block.state.BlockStateView;
+import dev.polymodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.polymodloader.api.devtools.gametest.TestArea;
+import dev.polymodloader.api.entity.EntityView;
+import dev.polymodloader.api.entity.LivingEntityView;
+import dev.polymodloader.api.entity.MobView;
+import dev.polymodloader.api.entity.PlayerView;
+import dev.polymodloader.api.inventory.InventoryView;
+import dev.polymodloader.api.inventory.ItemStackRef;
+import dev.polymodloader.api.resource.ResourceId;
+import dev.polymodloader.api.world.BlockPos;
+import dev.polymodloader.api.world.Direction;
+import dev.polymodloader.api.world.StorageOptions;
+import dev.polymodloader.api.world.StoredData;
+import dev.polymodloader.api.world.WorldView;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,7 +33,7 @@ final class ShowcaseGameTests {
 
     /** Checks {@code condition} every 5 ticks and runs {@code then} once it holds; the test times out otherwise. */
     private static void poll(
-            dev.polyloader.api.devtools.gametest.GameTestContext test,
+            dev.polymodloader.api.devtools.gametest.GameTestContext test,
             java.util.function.BooleanSupplier condition,
             Runnable then) {
         test.runAfter(5, () -> {
@@ -386,7 +386,8 @@ final class ShowcaseGameTests {
         });
         tests.register("natural_spawns_in_plains", test -> {
             List<ResourceId> creatures = test.world()
-                    .naturalSpawns(test.absolute(ABOVE_ORIGIN), dev.polyloader.api.content.entity.MobCategory.CREATURE);
+                    .naturalSpawns(
+                            test.absolute(ABOVE_ORIGIN), dev.polymodloader.api.content.entity.MobCategory.CREATURE);
             test.assertTrue(creatures.contains(CreatureContent.GOLEM), "plains creatures: " + creatures);
             test.assertTrue(
                     creatures.contains(ResourceId.minecraft("cow")), "the game's own spawns stay: " + creatures);
@@ -521,7 +522,7 @@ final class ShowcaseGameTests {
         });
         tests.register("versioned_world_storage", test -> {
             StoredData info = test.world().storage(OperationsContent.WORLD_INFO, OperationsContent.WORLD_INFO_OPTIONS);
-            test.assertTrue(!info.data().has("poly_version"), "the version key is PolyLoader's, not the mod's");
+            test.assertTrue(!info.data().has("poly_version"), "the version key is Poly Mod Loader's, not the mod's");
             boolean rejected = false;
             try {
                 test.world().storage(OperationsContent.WORLD_INFO, StorageOptions.DEFAULT);

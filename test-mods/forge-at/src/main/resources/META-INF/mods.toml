@@ -6,7 +6,7 @@ license = "MIT"
 modId = "forge_at"
 version = "1.0.0"
 displayName = "Forge Access Transformer"
-description = "PolyLoader test mod: an access transformer on real game members."
+description = "Poly Mod Loader test mod: an access transformer on real game members."
 
 [[dependencies.forge_at]]
 modId = "forge"

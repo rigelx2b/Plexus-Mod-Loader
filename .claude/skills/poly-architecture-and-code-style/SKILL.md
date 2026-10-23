@@ -1,13 +1,13 @@
 ---
 name: poly-architecture-and-code-style
-description: PolyLoader 저장소에서 Java 클래스·패키지·Gradle 모듈을 새로 만들거나, 이름을 정하거나 바꾸거나, 책임 경계·의존 방향을 바꾸거나, 구조·네이밍 리뷰를 요청받았을 때 사용한다. 다른 poly-* Skill이 공통 기준으로 참조한다.
+description: Poly 모드 로더 저장소에서 Java 클래스·패키지·Gradle 모듈을 새로 만들거나, 이름을 정하거나 바꾸거나, 책임 경계·의존 방향을 바꾸거나, 구조·네이밍 리뷰를 요청받았을 때 사용한다. 다른 poly-* Skill이 공통 기준으로 참조한다.
 ---
 
-# PolyLoader 아키텍처와 코드 스타일
+# Poly 모드 로더 아키텍처와 코드 스타일
 
 ## 개요
 
-PolyLoader 코드는 이름만 보아도 역할·소유 시스템·의존 가능 계층을 알 수 있어야 한다. 이 Skill은 모든 `poly-*` Skill의 **공통 규칙**을 담는다. 다른 Skill은 이 규칙을 반복하지 않는다.
+Poly 모드 로더 코드는 이름만 보아도 역할·소유 시스템·의존 가능 계층을 알 수 있어야 한다. 이 Skill은 모든 `poly-*` Skill의 **공통 규칙**을 담는다. 다른 Skill은 이 규칙을 반복하지 않는다.
 
 ## 공통 규칙 (모든 poly-* 작업)
 
@@ -41,7 +41,7 @@ PolyLoader 코드는 이름만 보아도 역할·소유 시스템·의존 가능
 | `...Controller` / `...Coordinator` | 상태 전이·입력 조정 / 여러 구성요소의 수명·순서 조율 |
 | `...Access` / `...View` / `...Editor` | 접근 경계 / 제한된 읽기 / 제한된 변경 |
 
-- 패키지 루트: `dev.polyloader` (설계서 §7.7 패키지 지도 참고). 브랜드 문자열을 곳곳에 하드코딩하지 않는다.
+- 패키지 루트: `dev.polymodloader` (설계서 §7.7 패키지 지도 참고). 브랜드 문자열을 곳곳에 하드코딩하지 않는다.
 - `Manager`, `Helper`, `Utils`, `Common`, `Data`, `Service`, `Handler`는 이름만으로 책임이 특정될 때만 사용한다. 예: `ModDependencyResolver`, `ClassTransformPlanner`, `WorldTickScheduler`.
 - ID(모드·시스템·리소스)는 문자열 대신 값 객체. 오류에는 안정적인 오류 코드(예: `POLY-TRANSFORM-003`).
 - 파일:클래스 = 1:1. 약어는 JVM/API/ID/JSON 등 널리 알려진 것만.

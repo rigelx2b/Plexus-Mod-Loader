@@ -1,9 +1,9 @@
 ---
 name: poly-performance-validation
-description: PolyLoader에서 FPS·프레임 시간·서버 틱(TPS/MSPT)·메모리·GC·할당률·시작 시간을 측정하거나, 벤치마크(JMH/JFR) 계획을 세우거나, 최적화 전후를 비교하거나, "더 빠르다"는 성능 주장을 하거나 검토해야 할 때 사용한다.
+description: Poly 모드 로더에서 FPS·프레임 시간·서버 틱(TPS/MSPT)·메모리·GC·할당률·시작 시간을 측정하거나, 벤치마크(JMH/JFR) 계획을 세우거나, 최적화 전후를 비교하거나, "더 빠르다"는 성능 주장을 하거나 검토해야 할 때 사용한다.
 ---
 
-# PolyLoader 성능 검증
+# Poly 모드 로더 성능 검증
 
 **REQUIRED BACKGROUND:** `poly-architecture-and-code-style`의 공통 규칙.
 
@@ -13,7 +13,7 @@ description: PolyLoader에서 FPS·프레임 시간·서버 틱(TPS/MSPT)·메�
 
 ## 1. 기준선과 환경 기록 (변경 전)
 
-CPU / GPU / RAM / OS / JDK 및 JVM 인수 / Minecraft 버전 / 그래픽 설정 / 월드·시드·위치 / 모드 목록과 버전 / PolyLoader 커밋 ID
+CPU / GPU / RAM / OS / JDK 및 JVM 인수 / Minecraft 버전 / 그래픽 설정 / 월드·시드·위치 / 모드 목록과 버전 / Poly 모드 로더 커밋 ID
 
 ## 2. 도구 선택
 
@@ -21,7 +21,7 @@ CPU / GPU / RAM / OS / JDK 및 JVM 인수 / Minecraft 버전 / 그래픽 설정 
 |---|---|
 | 분리된 로직(이벤트 디스패치, 레지스트리 조회, 변환 계획 등) | JMH (`poly-benchmarks` 모듈이 있으면 그곳) |
 | 실제 게임 JVM의 CPU·할당·GC·스레드 | JFR 및 적절한 JVM 도구 |
-| 프레임·틱 분포 | 게임 내 계측 / PolyLoader Tick·Render Profiler(존재 시) |
+| 프레임·틱 분포 | 게임 내 계측 / Poly 모드 로더 Tick·Render Profiler(존재 시) |
 
 JMH 결과로 게임 전체 성능을 대신하지 않는다.
 
@@ -33,7 +33,7 @@ JMH 결과로 게임 전체 성능을 대신하지 않는다.
 
 ## 4. 시나리오 — 각각 별도 보고
 
-바닐라 기준 · PolyLoader 빈 환경 · PolyLoader Native 모드 · Forge/Fabric 호환 모드 · 혼합 모드팩
+바닐라 기준 · Poly 모드 로더 빈 환경 · Poly 모드 로더 Native 모드 · Forge/Fabric 호환 모드 · 혼합 모드팩
 
 ## 5. 반복과 잡음
 

@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Two injections into methods PolyLoader itself already transforms ({@code poly:server_tick_events} on
- * {@code tickServer}, {@code poly:server_brand} on {@code getServerModName}): Mixin runs after PolyLoader's
+ * Two injections into methods Poly Mod Loader itself already transforms ({@code poly:server_tick_events} on
+ * {@code tickServer}, {@code poly:server_brand} on {@code getServerModName}): Mixin runs after Poly Mod Loader's
  * transformer, as it runs after Fabric Loader's class tweaker.
  */
 @Mixin(MinecraftServer.class)

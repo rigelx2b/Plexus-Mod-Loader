@@ -7,7 +7,7 @@ description = "Version adapter for Minecraft 26.2: launch targets and built-in t
 dependencies {
     implementation(project(":poly-version-adapter-api"))
     implementation(libs.slf4j.api)
-    // The game layer is found on PolyLoader's class path at launch (ADR-0010); publishing it as a runtime
-    // dependency puts it on every PolyLoader class path that includes this adapter.
+    // The game layer is found on Poly Mod Loader's class path at launch (ADR-0010); publishing it as a runtime
+    // dependency puts it on every Poly Mod Loader class path that includes this adapter.
     runtimeOnly(project(":poly-game-v26_2"))
 }

@@ -1,4 +1,4 @@
-//! PolyLoader-<version>.exe: runs the PolyLoader installer jar that is built into this program.
+//! PolyModLoader-<version>.exe: runs the Poly Mod Loader installer jar that is built into this program.
 //!
 //! Players rarely have Java installed, but the Minecraft Launcher downloads its own Java runtime. This
 //! program looks for a Java runtime (17 or newer) in this order and runs the installer with it:
@@ -10,7 +10,7 @@
 //! 3. `javaw.exe` on `PATH`
 //!
 //! The jar is written to the temporary folder, run, and deleted afterwards. Arguments are passed on, so
-//! `PolyLoader-<version>.exe install --dir <folder>` works as well (without console output).
+//! `PolyModLoader-<version>.exe install --dir <folder>` works as well (without console output).
 #![windows_subsystem = "windows"]
 
 use std::env;
@@ -42,7 +42,7 @@ fn main() {
             process::exit(1);
         }
     };
-    let jar = env::temp_dir().join(format!("PolyLoader-{POLY_VERSION}-installer-{}.jar", process::id()));
+    let jar = env::temp_dir().join(format!("PolyModLoader-{POLY_VERSION}-installer-{}.jar", process::id()));
     if let Err(error) = fs::write(&jar, INSTALLER_JAR) {
         message_box(&format!("임시 파일을 쓰지 못했습니다 / Could not write {}: {error}", jar.display()), true);
         process::exit(1);
@@ -155,7 +155,7 @@ fn message_box(text: &str, error: bool) {
     const MB_ICONERROR: u32 = 0x10;
     const MB_ICONINFORMATION: u32 = 0x40;
     let text = wide(text);
-    let caption = wide(&format!("PolyLoader {POLY_VERSION}"));
+    let caption = wide(&format!("Poly Mod Loader {POLY_VERSION}"));
     // SAFETY: both strings are NUL-terminated UTF-16 buffers that live until the call returns.
     unsafe {
         MessageBoxW(

@@ -17,7 +17,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "polyloader"
+rootProject.name = "polymodloader"
 
 // One version adapter and one game layer per supported Minecraft version (ADR-0011).
 val minecraftVersions = java.util.Properties().apply {

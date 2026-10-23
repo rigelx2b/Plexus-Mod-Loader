@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Harness glue for headless corpus runs, not a PolyLoader feature. Fabric API's registry sync keeps Minecraft's
+ * Harness glue for headless corpus runs, not a Poly Mod Loader feature. Fabric API's registry sync keeps Minecraft's
  * bootstrap from freezing the built-in registries and freezes them after mod initialisation with a mixin on
  * {@code net.minecraft.server.Main} ({@code MainMixin.afterModInit}). Mojang's game test server starts from
  * {@code GameTestMainUtil} instead, which Fabric API does not hook, so the registries would stay unfrozen there under
