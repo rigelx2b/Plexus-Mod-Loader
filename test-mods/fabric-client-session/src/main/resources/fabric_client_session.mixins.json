@@ -4,6 +4,7 @@
   "package": "com.example.compat.session.mixins",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "BackupConfirmScreenMixin",
     "MinecraftSessionMixin"
   ],
   "injectors": {

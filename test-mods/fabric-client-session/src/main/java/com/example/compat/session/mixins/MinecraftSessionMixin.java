@@ -22,6 +22,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * player and saves screenshots before and after ({@code screenshots/physics-*.png}), so a person can see whether a mod
  * that draws block debris or entity pieces (Physics Mod) draws them. With {@code
  * -Dfabric_client_session.titleScreenshot=true} it saves {@code screenshots/title.png} on the title screen.
+ *
+ * <p>If opening the world asks for a backup first, {@link BackupConfirmScreenMixin} answers it.
  */
 @Mixin(Minecraft.class)
 public abstract class MinecraftSessionMixin {
