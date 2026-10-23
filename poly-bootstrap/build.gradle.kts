@@ -597,9 +597,20 @@ fun corpus(vararg loaders: String): FileCollection =
 // - JourneyMap's Forge jar carries a Fabric stub whose preLaunch stops the game on purpose ("JourneyMap for Forge in
 //   Fabric Loader"), which Poly Mod Loader runs as Fabric Loader does.
 val notOnGameTestServer = listOf("xaero*.jar", "journeymap-forge-*.jar")
+// Mod builds that real Forge cannot run either, left out of every Forge run of the corpus (mods that require them are
+// then left out with POLY-COMPAT-209, as FML would refuse them):
+// - GlitchCore 26.1.0.4 and TerraBlender 26.1.0.2 (the 26.1 corpus) declare no MixinConfigs in their manifests, the
+//   only place Forge reads Mixin configurations from, so their Mixins never apply: GlitchCore's constructor throws its
+//   platform stub's UnsupportedOperationException (PacketHandler.register), and TerraBlender's server start fails to
+//   cast TheEndBiomeSource to its Mixin interface. Their later builds (GlitchCore 26.1.1.0.7, TerraBlender
+//   26.1.2.0.3) name both configurations there. No other Forge jar of the 26.1 and 26.2 corpora has an undeclared
+//   Forge Mixin configuration.
+val brokenUnderForge = listOf("GlitchCore-forge-26.1-26.1.0.4.jar", "TerraBlender-forge-26.1-26.1.0.2.jar")
 fun gameTestCorpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader ->
-        corpusRoot.map { it.dir(loader).asFileTree.matching { include("*.jar"); exclude(notOnGameTestServer) } }
+        corpusRoot.map {
+            it.dir(loader).asFileTree.matching { include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge) }
+        }
     })
 // The counts below are those of the committed 26.2 corpus (nested mods included), reviewed mod by mod in
 // docs/COMPATIBILITY.md; with -PmodCorpusRefresh they change. Other versions' corpora are checked for a clean start,
@@ -649,7 +660,7 @@ val corpusScenarios = listOf(
         expectedOutput.addAll(
             corpusCounts(
                 "MinecraftForge 26.2-65.1.5: 30 of 38 Forge mod file(s) meet their requirements; 8 left out",
-                "MinecraftForge 26.2-65.1.5",
+                "MinecraftForge $minecraft-",
             ),
             "Forge mod loading, version ",
             "All 1 required tests passed",
@@ -749,6 +760,41 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     )
 }
 
+// A Fabric mod and a Forge mod together on the client, as a player reported (2026-10-23): Sodium with its Fabric API
+// modules and Physics Mod. Forge patches LevelExtractor.extractVisibleBlockEntities to take a Frustum, where Sodium
+// injects with the vanilla parameters; without the bridge (HostPatchAdjustments) Mixin rejected that handler and took
+// Fabric API's mixins on the same class with it, and the first frame failed with a ClassCastException
+// (LevelRendererExtensions). Opens a window; run it alone after the headless checks.
+if (minecraft == "26.2") {
+    tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("forgeSodiumClient") {
+        group = "verification"
+        description = "Opens the saved world in a MinecraftForge client with Sodium (Fabric) and Physics Mod (Forge) (opens a window)."
+        val reload = tasks.named<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
+        dependsOn("worldCreateSaveTest", "prepareMinecraftClient", modCorpus)
+        launchSpecFile.set(reload.flatMap { it.launchSpecFile })
+        // Through a Callable: reload.map would open clientWorldReloadTest's window first.
+        classpath.from(Callable { reload.get().classpath })
+        classpath.from(forgeClassPath)
+        devModJars.from(modJars(":test-mods:fabric-client-session"))
+        devModJars.from(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("sodium-fabric-*.jar") } })
+        devModJars.from(corpusRoot.map { it.dir("forge").asFileTree.matching { include("physics-mod-*.jar") } })
+        javaLauncher.set(reload.flatMap { it.javaLauncher })
+        sourceWorld.set(reload.flatMap { it.sourceWorld })
+        worldName.set("poly_forge_sodium")
+        runDirectory.set(layout.buildDirectory.dir("poly/forge-sodium-client"))
+        timeoutSeconds.set(400)
+        transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
+        expectedOutput.addAll(
+            "LevelExtractorMixin",
+            "the injection runs with the patched parameters",
+            "Forge mod loading, version 65.1.5",
+            "joined the game",
+            "[fabric_client_session] 200 client ticks in the world; save and quit",
+            "[fabric_client_session] left the saved world; stopping the client",
+        )
+    }
+}
+
 // The real Forge mods of the corpus on a MinecraftForge client (ADR-0021 G7; opens a window, run it alone after the
 // headless checks), with fabric-client-session to play 200 ticks in the saved world and quit.
 tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("corpusForgeClient") {
@@ -762,7 +808,9 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     devModJars.from(modJars(":test-mods:fabric-client-session"))
     // Crash Assistant starts its own crash-report program on the client, which outlives the game and keeps the run
     // folder open.
-    devModJars.from(corpusRoot.map { it.dir("forge").asFileTree.matching { include("*.jar"); exclude("CrashAssistant-*.jar") } })
+    devModJars.from(corpusRoot.map {
+        it.dir("forge").asFileTree.matching { include("*.jar"); exclude("CrashAssistant-*.jar"); exclude(brokenUnderForge) }
+    })
     javaLauncher.set(reload.flatMap { it.javaLauncher })
     sourceWorld.set(reload.flatMap { it.sourceWorld })
     worldName.set("poly_forge_corpus")
