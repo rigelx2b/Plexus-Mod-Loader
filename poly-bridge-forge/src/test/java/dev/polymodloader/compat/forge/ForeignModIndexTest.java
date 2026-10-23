@@ -60,6 +60,30 @@ class ForeignModIndexTest {
         assertEquals(2, index.mods().size());
     }
 
+    /** A Quilt mod's name is {@code quilt_loader.metadata.name}; without one, the ID, as in Quilt Loader. */
+    @Test
+    void aQuiltModsNameComesFromQuiltModJson() throws IOException {
+        Path named = jar("named.jar", Map.of("quilt.mod.json", """
+                {"schema_version": 1, "quilt_loader": {"group": "dev.example", "id": "quilt_hello",
+                 "version": "1.0.0", "metadata": {"name": "Quilt Hello"}}}
+                """));
+        Path unnamed = jar("unnamed.jar", Map.of("quilt.mod.json", """
+                {"schema_version": 1, "quilt_loader": {"group": "dev.example", "id": "quilt_plain", "version": "1.0.0"}}
+                """));
+
+        ForeignModIndex index = ForeignModIndex.of(
+                List.of(
+                        new BridgeLaunchContext.LoadedMod(
+                                "Quilt", "quilt_hello", "1.0.0", "quilt_hello", List.of(), named, null, null),
+                        new BridgeLaunchContext.LoadedMod(
+                                "Quilt", "quilt_plain", "1.0.0", "quilt_plain", List.of(), unnamed, null, null)),
+                List.of());
+
+        assertEquals("Quilt Hello", index.find("quilt_hello").orElseThrow().displayName());
+        assertEquals("Quilt", index.find("quilt_hello").orElseThrow().loader());
+        assertEquals("quilt_plain", index.find("quilt_plain").orElseThrow().displayName());
+    }
+
     @Test
     void forgeKeepsItsIds() throws IOException {
         Path jar = jar("both.jar", Map.of());

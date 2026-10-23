@@ -41,7 +41,8 @@ public final class ForeignModIndex {
      *
      * @param loader {@code Fabric}, {@code Poly Mod Loader}, …
      * @param version its version text, as its own loader reads it
-     * @param displayName its name ({@code fabric.mod.json}'s {@code name}), or the mod ID
+     * @param displayName its name ({@code fabric.mod.json}'s {@code name}, {@code quilt.mod.json}'s {@code
+     *     quilt_loader.metadata.name}), or the mod ID
      * @param jar its jar (for a nested mod, the extracted copy)
      * @param ids the IDs it answers to: its own, then the provided ones it keeps
      */
@@ -114,27 +115,36 @@ public final class ForeignModIndex {
     }
 
     /**
-     * The mod's name. Poly Mod Loader knows a Fabric mod's ID only, so its {@code fabric.mod.json} gives the name (the
-     * ID when it has none, as in Fabric Loader).
+     * The mod's name. Poly Mod Loader knows a Fabric or Quilt mod's ID only, so its {@code fabric.mod.json} ({@code
+     * name}) or {@code quilt.mod.json} ({@code quilt_loader.metadata.name}, ADR-0027) gives the name; the ID when it has
+     * none, as in Fabric Loader and Quilt Loader.
      */
     private static String displayName(BridgeLaunchContext.LoadedMod mod) {
-        if (!mod.loader().equals("Fabric") || !mod.name().equals(mod.modId()) || mod.jar() == null) {
+        boolean fabric = mod.loader().equals("Fabric");
+        boolean quilt = mod.loader().equals("Quilt");
+        if (!(fabric || quilt) || !mod.name().equals(mod.modId()) || mod.jar() == null) {
             return mod.name();
         }
         try (JarFile jar = new JarFile(mod.jar().toFile())) {
-            ZipEntry entry = jar.getEntry("fabric.mod.json");
+            ZipEntry entry = jar.getEntry(fabric ? "fabric.mod.json" : "quilt.mod.json");
             if (entry == null) {
                 return mod.name();
             }
             try (InputStream input = jar.getInputStream(entry)) {
                 JsonObject json = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8))
                         .getAsJsonObject();
+                if (quilt) {
+                    json = json.get("quilt_loader") instanceof JsonObject loader
+                                    && loader.get("metadata") instanceof JsonObject metadata
+                            ? metadata
+                            : new JsonObject();
+                }
                 return json.has("name") && json.get("name").isJsonPrimitive()
                         ? json.get("name").getAsString()
                         : mod.name();
             }
         } catch (IOException | JsonParseException | IllegalStateException e) {
-            // The Fabric bridge read this fabric.mod.json already; if it cannot be read again, the ID is the name.
+            // The bridge read this file already; if it cannot be read again, the ID is the name.
             return mod.name();
         }
     }
