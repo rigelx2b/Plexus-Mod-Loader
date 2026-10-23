@@ -17,8 +17,8 @@ import org.gradle.api.tasks.Input;
 import org.gradle.work.DisableCachingByDefault;
 
 /**
- * Runs the game headlessly in a fresh directory and fails unless every expected log line appears
- * and every expected file exists afterwards. Used for the dedicated server boot smoke test (which
+ * Runs the game headlessly in a fresh directory and fails unless every expected log line appears,
+ * no unexpected one does, and every expected file exists afterwards. Used for the dedicated server boot smoke test (which
  * stops at the EULA check, so the EULA is never accepted for the user) and for the world
  * create-and-save test on Mojang's game test server.
  */
@@ -29,11 +29,19 @@ public abstract class VerifiedGameRunTask extends RunMinecraftTask {
     @Input
     public abstract ListProperty<String> getExpectedOutput();
 
+    /**
+     * Substrings that must not appear in the game output, such as the line of an entrypoint that must
+     * not run or the start of a stack trace.
+     */
+    @Input
+    public abstract ListProperty<String> getUnexpectedOutput();
+
     /** Paths relative to the run directory that must exist after the game exits. */
     @Input
     public abstract ListProperty<String> getExpectedFiles();
 
     public VerifiedGameRunTask() {
+        getUnexpectedOutput().convention(List.of());
         getExpectedFiles().convention(List.of());
     }
 
@@ -50,12 +58,8 @@ public abstract class VerifiedGameRunTask extends RunMinecraftTask {
         String output = captured.toString(StandardCharsets.UTF_8);
         Path outputLog = runDirectory.resolve("verified-run-output.log");
         writeString(outputLog, output);
-        List<String> problems = new ArrayList<>();
-        for (String expected : getExpectedOutput().get()) {
-            if (!output.contains(expected)) {
-                problems.add("missing log line: " + expected);
-            }
-        }
+        List<String> problems = new ArrayList<>(
+                outputProblems(output, getExpectedOutput().get(), getUnexpectedOutput().get()));
         for (String expected : getExpectedFiles().get()) {
             if (!Files.exists(runDirectory.resolve(expected))) {
                 problems.add("missing file: " + expected);
@@ -70,6 +74,26 @@ public abstract class VerifiedGameRunTask extends RunMinecraftTask {
                         getName(),
                         getExpectedOutput().get().size(),
                         getExpectedFiles().get().size());
+    }
+
+    /**
+     * What is wrong with {@code output}: each expected substring it lacks, and each unexpected
+     * substring it has, with the first line that has it.
+     */
+    static List<String> outputProblems(String output, List<String> expected, List<String> unexpected) {
+        List<String> problems = new ArrayList<>();
+        for (String line : expected) {
+            if (!output.contains(line)) {
+                problems.add("missing log line: " + line);
+            }
+        }
+        for (String text : unexpected) {
+            output.lines()
+                    .filter(line -> line.contains(text))
+                    .findFirst()
+                    .ifPresent(line -> problems.add("unexpected log line: " + line.strip()));
+        }
+        return problems;
     }
 
     static void deleteRecursively(Path directory) {
