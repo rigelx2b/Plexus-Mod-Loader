@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.polymodloader.api.runtime.GameSide;
 import dev.polymodloader.game.version.v26_2.Minecraft26_2Adapter;
+import dev.polymodloader.internal.transform.RedirectCall;
+import dev.polymodloader.internal.transform.TransformFailurePolicy;
 import dev.polymodloader.internal.transform.TransformProblem;
 import dev.polymodloader.internal.transform.TransformRuleDefinition;
 import dev.polymodloader.internal.transform.engine.ClassBytesSource;
@@ -50,6 +52,40 @@ class BuiltInRulesTest {
     @Test
     void serverRulesApplyAndReachTheirHooks() {
         assertRulesApply(GameSide.DEDICATED_SERVER);
+    }
+
+    /**
+     * The title screen rule redirects the first call to {@code GuiGraphicsExtractor.text(Font, String, int, int, int)}
+     * in {@code TitleScreen.extractRenderState}: there is only that one, the version text, so the mod counts are drawn
+     * above that line and no other. Cosmetic, so it never stops the launch.
+     */
+    @Test
+    void titleScreenRuleRedirectsTheOnlyVersionTextCall() {
+        TransformRuleDefinition rule = new Minecraft26_2Adapter()
+                .builtInTransformRules().stream()
+                        .filter(candidate -> candidate.ruleId().equals("poly:client_title_mod_counts"))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(TransformFailurePolicy.DISABLE_RULE, rule.failurePolicy());
+        RedirectCall redirect = (RedirectCall) rule.action();
+        ClassNode node = new ClassNode();
+        new ClassReader(read(rule.target().ownerInternalName()).orElseThrow()).accept(node, 0);
+        MethodNode method = node.methods.stream()
+                .filter(candidate -> candidate.name.equals(rule.target().name())
+                        && candidate.desc.equals(rule.target().descriptor()))
+                .findFirst()
+                .orElseThrow();
+        long calls = 0;
+        for (AbstractInsnNode instruction : method.instructions) {
+            if (instruction instanceof MethodInsnNode call
+                    && call.owner.equals(redirect.invoked().ownerInternalName())
+                    && call.name.equals(redirect.invoked().name())
+                    && call.desc.equals(redirect.invoked().descriptor())) {
+                calls++;
+            }
+        }
+        assertEquals(1, calls);
+        assertEquals(0, redirect.ordinal());
     }
 
     /** Hooks that reach protected or private game members resolve them when their class initialises. */

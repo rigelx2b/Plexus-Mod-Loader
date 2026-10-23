@@ -130,7 +130,37 @@ public final class Minecraft26_1Adapter implements GameVersionAdapter {
         List<TransformRuleDefinition> rules = new ArrayList<>(brandAndServerRules());
         rules.addAll(nativeApiRules());
         rules.addAll(modInitializationRules());
+        rules.add(titleScreenModCountsRule());
         return List.copyOf(rules);
+    }
+
+    /**
+     * The title screen's mod counts per loader. {@code TitleScreen.extractRenderState} draws the version text
+     * ({@code "Minecraft " + version}, the demo suffix and {@code menu.modded}) with its only call to {@code
+     * GuiGraphicsExtractor.text(Font, String, int, int, int)}, at x 2 and {@code height - 10} in white with the screen's
+     * fade (javap, offset 264; the class is the same in 26.1.1 and 26.1.2); the hook draws that line and the counts above
+     * it. Cosmetic, so a mismatch turns only this rule off. MinecraftForge's patch replaces that call with its own
+     * branding, which {@code poly-bridge-forge}'s rule {@code poly:client_title_mod_counts_forge} extends instead.
+     */
+    private static TransformRuleDefinition titleScreenModCountsRule() {
+        return new TransformRuleDefinition(
+                "poly:client_title_mod_counts",
+                "poly",
+                GAME_VERSION,
+                CLIENT_ONLY,
+                new MethodTarget(
+                        "net/minecraft/client/gui/screens/TitleScreen",
+                        "extractRenderState",
+                        "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"),
+                new RedirectCall(
+                        new MethodTarget(
+                                "net/minecraft/client/gui/GuiGraphicsExtractor",
+                                "text",
+                                "(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V"),
+                        0,
+                        "dev/polymodloader/game/layer/v26_1/client/TitleScreenModCounts",
+                        "onVersionText"),
+                TransformFailurePolicy.DISABLE_RULE);
     }
 
     /**
