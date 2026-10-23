@@ -35,3 +35,21 @@ tasks.register<JavaExec>("apiReference") {
     args(localeOutputs.map { (locale, dir) -> "$locale=${dir.asFile.path}" } + sources.map { it.asFile.path })
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
+
+// The release that added each API element (ApiSinceMain): reads the API modules at every release tag (v*) and writes
+// api-since.json, which apiReference shows as "Since". Run it after tagging a release, then apiReference.
+val apiSinceFile = layout.projectDirectory.file("api-since.json")
+tasks.register<JavaExec>("apiSince") {
+    group = "documentation"
+    description = "Writes tools/api-reference/api-since.json: the release that added each public API element."
+    outputs.file(apiSinceFile)
+    outputs.upToDateWhen { false }
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "dev.polymodloader.tools.apireference.ApiSinceMain"
+    args(listOf(rootProject.layout.projectDirectory.asFile.path, apiSinceFile.asFile.path) + apiModules)
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+tasks.named<JavaExec>("apiReference") {
+    inputs.file(apiSinceFile).optional()
+    systemProperty("poly.apiReference.since", apiSinceFile.asFile.path)
+}

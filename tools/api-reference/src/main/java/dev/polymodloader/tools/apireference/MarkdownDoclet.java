@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -64,6 +65,12 @@ public final class MarkdownDoclet implements Doclet {
     /** System property naming the site locale of the generated pages. */
     public static final String LOCALE_PROPERTY = "poly.apiReference.locale";
 
+    /** System property naming {@code api-since.json} ({@link ApiSinceMain}); without it no release is shown. */
+    public static final String SINCE_PROPERTY = "poly.apiReference.since";
+
+    /** A {@code "key": "release"} or {@code "key": null} line of {@code api-since.json}. */
+    private static final Pattern SINCE_LINE = Pattern.compile("^\\s*\"(.+)\": (?:\"([^\"]+)\"|null),?$");
+
     /** Package prefix left out of page names. */
     private static final String API_PREFIX = "dev.polymodloader.api.";
 
@@ -84,6 +91,21 @@ public final class MarkdownDoclet implements Doclet {
 
     /** Anchor of each documented member, for links. */
     private final Map<Element, String> memberAnchors = new LinkedHashMap<>();
+
+    /** The release that added each API element ({@link ApiKeys} name), {@code null} for one not released yet. */
+    private final Map<String, String> since = new LinkedHashMap<>();
+
+    /** The releases of {@code api-since.json}, oldest first. */
+    private final List<String> releases = new ArrayList<>();
+
+    /** Each documented type and member by its {@link ApiKeys} name: its link text and target, for the additions page. */
+    private final Map<String, String[]> links = new LinkedHashMap<>();
+
+    /**
+     * Each documented constructor and method by package label: link text, target, return type, first sentence and
+     * {@link ApiKeys} name, for the functions page.
+     */
+    private final Map<String, List<String[]>> functions = new TreeMap<>();
 
     private int typeCount;
     private int memberCount;
@@ -120,6 +142,7 @@ public final class MarkdownDoclet implements Doclet {
             return false;
         }
         labels = ReferenceLabels.forLocale(System.getProperty(LOCALE_PROPERTY, "en"));
+        readSince(System.getProperty(SINCE_PROPERTY));
         Map<PackageElement, List<TypeElement>> byPackage = new TreeMap<>(
                 Comparator.comparing(element -> element.getQualifiedName().toString()));
         for (TypeElement type : ElementFilter.typesIn(environment.getIncludedElements())) {
@@ -150,6 +173,10 @@ public final class MarkdownDoclet implements Doclet {
                         packagePage(entry.getKey(), entry.getValue()),
                         StandardCharsets.UTF_8);
             }
+            if (!releases.isEmpty()) {
+                Files.writeString(directory.resolve("changes.md"), changesPage(), StandardCharsets.UTF_8);
+            }
+            Files.writeString(directory.resolve("functions.md"), functionsPage(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -177,14 +204,173 @@ public final class MarkdownDoclet implements Doclet {
 
     private void assignMemberAnchors(TypeElement type) {
         String typeAnchor = typeAnchors.get(type);
+        String page = typePages.get(type);
+        links.put(ApiKeys.type(elements, type), new String[] {displayName(type), page + ".md#" + typeAnchor});
         Map<String, Integer> used = new LinkedHashMap<>();
         for (Element member : documentedMembers(type)) {
             String base = typeAnchor + "-" + anchor(member.getKind() == ElementKind.CONSTRUCTOR
                     ? "new"
                     : member.getSimpleName().toString());
             int count = used.merge(base, 1, Integer::sum);
-            memberAnchors.put(member, count == 1 ? base : base + "-" + count);
+            String memberAnchor = count == 1 ? base : base + "-" + count;
+            memberAnchors.put(member, memberAnchor);
+            ExecutableElement executable = (ExecutableElement) member;
+            String name = executable.getKind() == ElementKind.CONSTRUCTOR
+                    ? type.getSimpleName().toString()
+                    : executable.getSimpleName().toString();
+            String parameters = executable.getParameters().stream()
+                    .map(parameter -> typeName(parameter.asType()))
+                    .collect(Collectors.joining(", "));
+            String key = ApiKeys.member(elements, types, type, member);
+            String text = displayName(type) + "." + name + "(" + parameters + ")";
+            links.put(key, new String[] {text, page + ".md#" + memberAnchor});
+            functions
+                    .computeIfAbsent(shortName(packageOf(type)), ignored -> new ArrayList<>())
+                    .add(new String[] {
+                        text,
+                        page + ".md#" + memberAnchor,
+                        executable.getKind() == ElementKind.CONSTRUCTOR
+                                ? labels.constructorReturns()
+                                : "`" + typeName(executable.getReturnType()) + "`",
+                        firstSentence(member).orElse(""),
+                        key
+                    });
         }
+    }
+
+    // ---------------------------------------------------------------- releases
+
+    private void readSince(String file) {
+        if (file == null || !Files.isRegularFile(Path.of(file))) {
+            return;
+        }
+        try {
+            for (String line : Files.readAllLines(Path.of(file), StandardCharsets.UTF_8)) {
+                String trimmed = line.strip();
+                if (trimmed.startsWith("\"releases\"")) {
+                    Matcher release = Pattern.compile("\"([^\"]+)\"").matcher(trimmed.substring(trimmed.indexOf('[')));
+                    while (release.find()) {
+                        releases.add(release.group(1));
+                    }
+                    continue;
+                }
+                Matcher matcher = SINCE_LINE.matcher(line);
+                if (matcher.matches()) {
+                    since.put(matcher.group(1), matcher.group(2));
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** "Since" text of an element, or empty without {@code api-since.json} or for an element it does not list. */
+    private Optional<String> sinceText(String key) {
+        if (releases.isEmpty() || !since.containsKey(key)) {
+            return Optional.empty();
+        }
+        String release = since.get(key);
+        if (release == null) {
+            return Optional.of(labels.unreleased());
+        }
+        return Optional.of(release.equals(releases.getFirst())
+                ? labels.sinceEarliest().formatted("`" + release + "`")
+                : "`" + release + "`");
+    }
+
+    /** The functions page: every documented constructor and method, by package. */
+    private String functionsPage() {
+        StringBuilder out = new StringBuilder();
+        int count = functions.values().stream().mapToInt(List::size).sum();
+        out.append("---\n")
+                .append("title: ")
+                .append(yaml(labels.functionsTitle()))
+                .append('\n')
+                .append("sidebar_label: ")
+                .append(yaml(labels.functionsSidebar()))
+                .append('\n')
+                .append("sidebar_position: 3\n")
+                .append("description: ")
+                .append(yaml(labels.functionCount().formatted(count)))
+                .append('\n')
+                .append("toc_max_heading_level: 2\n")
+                .append("custom_edit_url: null\n")
+                .append("---\n\n");
+        out.append(":::note[")
+                .append(labels.generatedTitle())
+                .append("]\n")
+                .append(labels.generatedNote())
+                .append("\n:::\n\n");
+        out.append(labels.functionsIntro()).append("\n\n");
+        functions.forEach((label, rows) -> {
+            out.append("## ").append(label).append("\n\n");
+            out.append(labels.functionsHeader()).append("\n|---|---|---|---|\n");
+            rows.stream().sorted(Comparator.comparing((String[] row) -> row[0])).forEach(row -> out.append("| [`")
+                    .append(row[0])
+                    .append("`](./")
+                    .append(row[1])
+                    .append(") | ")
+                    .append(row[2])
+                    .append(" | ")
+                    .append(cell(row[3]))
+                    .append(" | ")
+                    .append(sinceText(row[4]).orElse(""))
+                    .append(" |\n"));
+            out.append('\n');
+        });
+        return out.toString();
+    }
+
+    /** The additions page: per release after the first, newest first, the types and members it added. */
+    private String changesPage() {
+        StringBuilder out = new StringBuilder();
+        out.append("---\n")
+                .append("title: ")
+                .append(yaml(labels.changesTitle()))
+                .append('\n')
+                .append("sidebar_label: ")
+                .append(yaml(labels.changesSidebar()))
+                .append('\n')
+                .append("sidebar_position: 2\n")
+                .append("custom_edit_url: null\n")
+                .append("---\n\n");
+        out.append(":::note[")
+                .append(labels.generatedTitle())
+                .append("]\n")
+                .append(labels.generatedNote())
+                .append("\n:::\n\n");
+        out.append(labels.changesIntro()).append("\n\n");
+        List<String> shown = new ArrayList<>();
+        if (since.containsValue(null)) {
+            shown.add(null);
+        }
+        for (int i = releases.size() - 1; i >= 1; i--) {
+            shown.add(releases.get(i));
+        }
+        List<String> empty = new ArrayList<>();
+        for (String release : shown) {
+            String heading = release == null ? labels.unreleased() : release;
+            List<String[]> added = since.entrySet().stream()
+                    .filter(entry -> java.util.Objects.equals(entry.getValue(), release))
+                    .map(entry -> links.get(entry.getKey()))
+                    .filter(java.util.Objects::nonNull)
+                    .sorted(Comparator.comparing((String[] link) -> link[0]))
+                    .toList();
+            if (added.isEmpty()) {
+                empty.add("`" + heading + "`");
+                continue;
+            }
+            out.append("## ").append(heading).append("\n\n");
+            for (String[] link : added) {
+                out.append("- [`").append(link[0]).append("`](./").append(link[1]).append(")\n");
+            }
+            out.append('\n');
+        }
+        if (!empty.isEmpty()) {
+            out.append(labels.changesNone().formatted(String.join(", ", empty))).append("\n\n");
+        }
+        out.append(labels.changesEarliest().formatted("`" + releases.getFirst() + "`")).append('\n');
+        return out.toString();
     }
 
     // ---------------------------------------------------------------- pages
@@ -242,6 +428,8 @@ public final class MarkdownDoclet implements Doclet {
                 .append(kindName(type))
                 .append("**");
         stability(type).ifPresent(level -> out.append(" · ").append(labels.stability()).append(" `").append(level).append('`'));
+        sinceText(ApiKeys.type(elements, type))
+                .ifPresent(release -> out.append(" · ").append(labels.since()).append(' ').append(release));
         out.append("\n\n```java\n").append(declaration(type)).append("\n```\n\n");
         markdown(type).ifPresent(text -> out.append(text).append("\n\n"));
 
@@ -320,6 +508,8 @@ public final class MarkdownDoclet implements Doclet {
             undocumentedCount++;
         }
         stability(method).ifPresent(level -> out.append(labels.stability()).append(" `").append(level).append("`\n\n"));
+        sinceText(ApiKeys.member(elements, types, owner, method))
+                .ifPresent(release -> out.append(labels.since()).append(' ').append(release).append("\n\n"));
         markdown(method).ifPresent(text -> out.append(text).append("\n\n"));
         if (!method.getParameters().isEmpty()) {
             Map<String, String> params = paramDescriptions(method);

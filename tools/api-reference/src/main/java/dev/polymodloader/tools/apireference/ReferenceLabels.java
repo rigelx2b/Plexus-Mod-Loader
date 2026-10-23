@@ -24,7 +24,21 @@ record ReferenceLabels(
         String enumKind,
         String recordKind,
         String abstractClassKind,
-        String classKind) {
+        String classKind,
+        String since,
+        String sinceEarliest,
+        String unreleased,
+        String changesTitle,
+        String changesSidebar,
+        String changesIntro,
+        String changesNone,
+        String changesEarliest,
+        String functionsTitle,
+        String functionsSidebar,
+        String functionsIntro,
+        String functionsHeader,
+        String constructorReturns,
+        String functionCount) {
 
     static final ReferenceLabels ENGLISH = new ReferenceLabels(
             "%d types",
@@ -47,7 +61,25 @@ record ReferenceLabels(
             "enum",
             "record",
             "abstract class",
-            "class");
+            "class",
+            "Since",
+            "%s or earlier",
+            "next release",
+            "API additions by release",
+            "Additions by release",
+            "The public types and members each Poly Mod Loader release added, newest first, generated from the release"
+                    + " tags by `./gradlew :tools:api-reference:apiSince` and `./gradlew apiReference`. Each type and"
+                    + " member on the package pages shows the same release next to **Since**.",
+            "These releases added no public API: %s.",
+            "Everything else in the API was already in %s, the first release tag; it may be older.",
+            "All functions",
+            "All functions",
+            "Every public constructor and method of the API in one list, by package: what it returns, the first sentence"
+                    + " of its description, and the release that added it. The name links to its full entry: signature,"
+                    + " every parameter, the return value, the exceptions, when to call it and on which thread.",
+            "| Function | Returns | Description | Since |",
+            "new instance",
+            "%d functions");
 
     static final ReferenceLabels KOREAN = new ReferenceLabels(
             "%d개 형식",
@@ -70,7 +102,24 @@ record ReferenceLabels(
             "열거형",
             "레코드",
             "추상 클래스",
-            "클래스");
+            "클래스",
+            "추가된 버전",
+            "%s 또는 그 이전",
+            "다음 릴리스",
+            "릴리스별 추가 API",
+            "릴리스별 추가 API",
+            "Poly 모드 로더 릴리스마다 새로 생긴 공개 형식과 멤버입니다. 최신 릴리스가 위에 있습니다. 릴리스 태그에서"
+                    + " `./gradlew :tools:api-reference:apiSince`와 `./gradlew apiReference`로 만듭니다. 패키지 페이지의 각"
+                    + " 형식과 멤버에도 **추가된 버전**으로 같은 릴리스가 표시됩니다.",
+            "다음 릴리스에는 추가된 공개 API가 없습니다: %s.",
+            "나머지 API는 모두 첫 릴리스 태그인 %s에 이미 있었습니다. 그보다 오래됐을 수 있습니다.",
+            "모든 함수",
+            "모든 함수",
+            "API의 공개 생성자와 메서드를 패키지별로 한 목록에 모았습니다. 반환 타입, 설명의 첫 문장, 추가된 버전이 있습니다."
+                    + " 이름을 누르면 전체 설명(시그니처, 모든 인자, 반환값, 예외, 호출 시점과 스레드)으로 갑니다.",
+            "| 함수 | 반환 | 설명 | 추가된 버전 |",
+            "새 인스턴스",
+            "함수 %d개");
 
     /** The labels for a site locale: {@code en} or {@code ko}. */
     static ReferenceLabels forLocale(String locale) {
