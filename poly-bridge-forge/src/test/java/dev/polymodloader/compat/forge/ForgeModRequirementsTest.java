@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.polymodloader.api.runtime.GameSide;
+import dev.polymodloader.compat.bridge.SharedMixinConfig;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -18,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.Test;
@@ -217,6 +219,79 @@ class ForgeModRequirementsTest {
 
         assertEquals(List.of(), result.kept());
         assertTrue(result.excluded().getFirst().reasons().getFirst().contains("kuma.api.mixins.json"));
+    }
+
+    /**
+     * Mixin 0.8.7 registers only the {@code MixinConfigs} names that end in {@code .json}
+     * ({@code MixinPlatformManager.addConfig}) and ignores the rest, so a missing name without it stops nothing.
+     */
+    @Test
+    void aManifestNameMixinDoesNotRegisterIsNeitherCheckedNorApplied() throws Exception {
+        Path mod = jar(
+                "mod.jar",
+                Map.of(
+                        "META-INF/MANIFEST.MF",
+                        "Manifest-Version: 1.0\nMixinConfigs: mod.mixins.json, , mod.refmap\n",
+                        "META-INF/mods.toml",
+                        modsToml("javafml", "[65,)", "mod", "1.0", ""),
+                        "mod.mixins.json",
+                        "{\"compatibilityLevel\": \"JAVA_21\"}"));
+
+        ForgeModRequirements.Result result = ForgeModRequirements.check(
+                List.of(mod), "26.2", "65.1.5", GameSide.DEDICATED_SERVER, ranges(), Set.of("JAVA_17", "JAVA_21"));
+
+        assertEquals(List.of(mod), result.kept(), result.excluded().toString());
+        assertEquals(
+                List.of("mod.mixins.json"),
+                ForgeMixinConfigs.read(List.of(mod)).stream()
+                        .map(SharedMixinConfig::config)
+                        .toList());
+    }
+
+    /**
+     * Boatiview and No Chat Reports for 26.1 need {@code JAVA_25}, which Mixin 0.8.7 does not know: real Forge 62.0.9
+     * stops the launch ({@code MixinConfig.initCompatibilityLevel} throws {@code MixinInitialisationError}, an
+     * {@code Error} that {@code Mixins.createConfiguration} does not catch). Mixin reads the level trimmed and upper-case,
+     * and reads the configurations of nested jars too.
+     */
+    @Test
+    void aMixinConfigurationNeedingAnUnknownLevelLeavesItsModOutAsMixinReadsIt() throws Exception {
+        Set<String> levels = Set.of("JAVA_17", "JAVA_21");
+        Path newer = mixinMod("newer.jar", "newer", "JAVA_25");
+        Path lowerCase = mixinMod("lower.jar", "lower", " java_21 ");
+        java.util.jar.Manifest manifest = new java.util.jar.Manifest();
+        manifest.getMainAttributes().put(java.util.jar.Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().putValue("MixinConfigs", "lib.mixins.json");
+        ByteArrayOutputStream nested = new ByteArrayOutputStream();
+        try (JarOutputStream out = new JarOutputStream(nested, manifest)) {
+            write(out, Map.of("lib.mixins.json", "{\"compatibilityLevel\": \"JAVA_25\"}"));
+        }
+        Path bundle = jar(
+                "bundle.jar",
+                Map.of(
+                        "META-INF/mods.toml",
+                        modsToml("javafml", "[62,)", "bundle", "1.0", ""),
+                        "META-INF/jarjar/lib.jar",
+                        nested.toByteArray()));
+
+        ForgeModRequirements.Result result = ForgeModRequirements.check(
+                List.of(newer, lowerCase, bundle), "26.1", "62.0.9", GameSide.DEDICATED_SERVER, ranges(), levels);
+
+        assertEquals(List.of(lowerCase), result.kept(), result.excluded().toString());
+        assertTrue(result.excluded().get(0).reasons().getFirst().contains("JAVA_25"));
+        assertTrue(result.excluded().get(1).reasons().getFirst().contains("lib.mixins.json"));
+    }
+
+    private Path mixinMod(String name, String id, String level) throws IOException {
+        return jar(
+                name,
+                Map.of(
+                        "META-INF/MANIFEST.MF",
+                        "Manifest-Version: 1.0\nMixinConfigs: " + id + ".mixins.json\n",
+                        "META-INF/mods.toml",
+                        modsToml("javafml", "[62,)", id, "1.0", ""),
+                        id + ".mixins.json",
+                        "{\"compatibilityLevel\": \"" + level + "\"}"));
     }
 
     private static byte[] clientOnlyModClass() {

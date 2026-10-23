@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Forge mods left out for their Mixin configurations: checked against real Forge (2026-10-23, B5)
+
+- Real Forge 62.0.9 (Minecraft 26.1, Mixin 0.8.7) stops before Minecraft starts with each of the three 26.1 corpus mods that Poly Mod Loader leaves out for a Mixin configuration (`POLY-COMPAT-209`): Balm 26.1.0.6 (its nested kuma-api names `kuma_api.api.mixins.json`, which no jar has) and Boatiview 0.0.9 and No Chat Reports 2.19.0 (`compatibilityLevel` `JAVA_25`, unknown to Mixin 0.8.7). Mixin throws `MixinInitialisationError`, an `Error` its own `catch (Exception)` does not stop. Leaving these mods out stays as it is
+- The check now reads the configurations as Mixin does: only `MixinConfigs` names ending in `.json` (Mixin ignores the others, so a missing one no longer leaves a mod out, and one Mixin serving Forge and Fabric mods no longer tries to read it), the level trimmed and upper-case (`java_21` is known), and the levels in nested jars as well as the mod's own
+- `corpusForge`: 26.1 20 of 38 Forge mod files meet their requirements, 26.2 30 of 38, as before
+
 ## 0.1.0-alpha.17 — 2026-10-23
 
 ### Highlights

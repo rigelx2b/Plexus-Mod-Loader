@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -117,16 +118,9 @@ final class ForgeModRequirements {
                 ModsToml toml = ModsToml.read(jar);
                 if (toml != null) {
                     mods.put(jar, toml);
-                    List<String> missing = missingMixinConfigs(jar);
-                    Optional<String> level = unknownMixinLevel(jar, mixinLevels);
-                    if (level.isPresent()) {
-                        failures.put(jar, List.of(level.get()));
-                    }
-                    if (!missing.isEmpty()) {
-                        failures.put(
-                                jar,
-                                List.of("its manifest names the Mixin configuration(s) " + String.join(", ", missing)
-                                        + ", which the jar does not have; Mixin would stop the launch on them"));
+                    List<String> mixinReasons = mixinReasons(mixinConfigs(jar), mixinLevels);
+                    if (!mixinReasons.isEmpty()) {
+                        failures.put(jar, mixinReasons);
                     }
                 } else if (side != GameSide.CLIENT) {
                     Optional<String> clientOnly = clientOnlyFabricId(jar);
@@ -193,15 +187,61 @@ final class ForgeModRequirements {
     }
 
     /**
-     * The Mixin configurations that the manifest of {@code jar}, or of a jar nested in it ({@code META-INF/jarjar/}),
-     * names in {@code MixinConfigs} but that jar does not have (kuma-api-forge 26.1.0.2 in Balm names {@code
-     * kuma_api.api.mixins.json}). Mixin reads every named configuration when it starts and stops the launch on one it
-     * cannot read.
+     * Why Mixin 0.8.7 would stop the launch on the configurations {@code configs} (from {@link #mixinConfigs}), as it
+     * does under real Forge (checked with Forge 62.0.9's server, 2026-10-23): a named configuration that cannot be read
+     * ({@code MixinConfig.create} throws, {@code Config.create} turns it into a {@code MixinInitialisationError}), or one
+     * whose {@code compatibilityLevel}, trimmed and upper-case, is not among {@code levels}
+     * ({@code MixinConfig.initCompatibilityLevel}). Both are an {@code Error} that {@code Mixins.createConfiguration}
+     * does not catch, so the launch stops before Minecraft starts. Empty {@code levels}: levels are not checked.
      */
-    static List<String> missingMixinConfigs(Path jar) throws IOException {
+    private static List<String> mixinReasons(Map<String, String> configs, Set<String> levels) {
         List<String> missing = new ArrayList<>();
+        List<String> reasons = new ArrayList<>();
+        for (Map.Entry<String, String> config : configs.entrySet()) {
+            if (config.getValue() == null) {
+                missing.add(config.getKey());
+                continue;
+            }
+            if (levels.isEmpty()) {
+                continue;
+            }
+            try {
+                if (JsonParser.parseString(config.getValue()) instanceof JsonObject root
+                        && root.get("compatibilityLevel") instanceof JsonPrimitive level
+                        && !levels.contains(level.getAsString().trim().toUpperCase(Locale.ROOT))) {
+                    reasons.add("its Mixin configuration " + config.getKey() + " needs compatibility level "
+                            + level.getAsString() + ", which this Mixin does not know; Mixin would stop the launch"
+                            + " on it");
+                }
+            } catch (JsonParseException e) {
+                // Not JSON: Mixin reports it itself.
+            }
+        }
+        if (!missing.isEmpty()) {
+            reasons.addFirst("its manifest names the Mixin configuration(s) " + String.join(", ", missing)
+                    + ", which the jar does not have; Mixin would stop the launch on them");
+        }
+        return reasons;
+    }
+
+    /**
+     * The Mixin configurations that Mixin registers from the manifest of {@code jar} and of each jar nested in it
+     * ({@code META-INF/jarjar/}, which FML adds as a mod of its own), each with its text, or {@code null} when that jar
+     * does not have it (kuma-api-forge 26.1.0.2 in Balm names {@code kuma_api.api.mixins.json}).
+     */
+    static Map<String, String> mixinConfigs(Path jar) throws IOException {
+        Map<String, String> configs = new LinkedHashMap<>();
         try (JarFile file = new JarFile(jar.toFile())) {
-            missing.addAll(missingConfigs(file.getManifest(), name -> file.getEntry(name) != null));
+            for (String name : ForgeMixinConfigs.registered(file.getManifest())) {
+                ZipEntry entry = file.getEntry(name);
+                String text = null;
+                if (entry != null) {
+                    try (InputStream input = file.getInputStream(entry)) {
+                        text = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                    }
+                }
+                configs.put(name, text);
+            }
             java.util.Enumeration<java.util.jar.JarEntry> entries = file.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
@@ -210,15 +250,20 @@ final class ForgeModRequirements {
                     continue;
                 }
                 try (JarInputStream nested = new JarInputStream(file.getInputStream(entry))) {
-                    java.util.Set<String> names = new java.util.HashSet<>();
-                    for (ZipEntry inner = nested.getNextEntry(); inner != null; inner = nested.getNextEntry()) {
-                        names.add(inner.getName());
+                    Map<String, String> named = new LinkedHashMap<>();
+                    for (String name : ForgeMixinConfigs.registered(nested.getManifest())) {
+                        named.put(name, null);
                     }
-                    missing.addAll(missingConfigs(nested.getManifest(), names::contains));
+                    for (ZipEntry inner = nested.getNextEntry(); inner != null; inner = nested.getNextEntry()) {
+                        if (named.containsKey(inner.getName())) {
+                            named.put(inner.getName(), new String(nested.readAllBytes(), StandardCharsets.UTF_8));
+                        }
+                    }
+                    configs.putAll(named);
                 }
             }
         }
-        return missing;
+        return configs;
     }
 
     /**
@@ -234,58 +279,6 @@ final class ForgeModRequirements {
             }
         }
         return Set.copyOf(levels);
-    }
-
-    /** Why a Mixin configuration of {@code jar} needs a level {@code levels} lacks, if one does. */
-    private static Optional<String> unknownMixinLevel(Path jar, Set<String> levels) throws IOException {
-        if (levels.isEmpty()) {
-            return Optional.empty();
-        }
-        try (JarFile file = new JarFile(jar.toFile())) {
-            Manifest manifest = file.getManifest();
-            String configs =
-                    manifest == null ? null : manifest.getMainAttributes().getValue("MixinConfigs");
-            if (configs == null) {
-                return Optional.empty();
-            }
-            for (String config : configs.split(",")) {
-                ZipEntry entry = file.getEntry(config.strip());
-                if (entry == null) {
-                    continue;
-                }
-                try (InputStream input = file.getInputStream(entry)) {
-                    if (JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8))
-                                    instanceof JsonObject root
-                            && root.get("compatibilityLevel") instanceof JsonPrimitive level
-                            && !levels.contains(level.getAsString())) {
-                        return Optional.of("its Mixin configuration " + config.strip() + " needs compatibility level "
-                                + level.getAsString() + ", which this Mixin does not know; Mixin would stop the"
-                                + " launch on it");
-                    }
-                } catch (JsonParseException e) {
-                    // Not JSON: Mixin reports it itself.
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static List<String> missingConfigs(Manifest manifest, java.util.function.Predicate<String> present) {
-        if (manifest == null) {
-            return List.of();
-        }
-        String configs = manifest.getMainAttributes().getValue("MixinConfigs");
-        if (configs == null) {
-            return List.of();
-        }
-        List<String> missing = new ArrayList<>();
-        for (String config : configs.split(",")) {
-            String name = config.strip();
-            if (!name.isEmpty() && !present.test(name)) {
-                missing.add(name);
-            }
-        }
-        return missing;
     }
 
     /** The id in the jar's {@code fabric.mod.json} when it declares {@code "environment": "client"}. */
