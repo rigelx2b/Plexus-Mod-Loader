@@ -9,6 +9,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforgespi.language.IModFileInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,5 +38,21 @@ public final class NeoForgeHello {
         LOGGER.info(
                 "[neoforge_hello] ModList.isLoaded(\"neoforge\") = {}",
                 ModList.get().isLoaded("neoforge"));
+        // How NeoForge mods ask whether another mod is installed. With Poly Mods and other loaders' mods in the same
+        // game, FML's mod list answers for them too (ADR-0025); a mod container stays FML's own.
+        IModFileInfo polyMod = ModList.get().getModFileById("native_lib");
+        LOGGER.info(
+                "[neoforge_hello] Poly Mod native_lib: isLoaded = {}; getModFileById = {}; getModContainerById present"
+                        + " = {}",
+                ModList.get().isLoaded("native_lib"),
+                polyMod == null
+                        ? "null"
+                        : polyMod.getMods().getFirst().getDisplayName() + " " + polyMod.versionString() + " (mod "
+                                + polyMod.getMods().getFirst().getModId() + ")",
+                ModList.get().getModContainerById("native_lib").isPresent());
+        LOGGER.info(
+                "[neoforge_hello] ModList.isLoaded(\"not_installed_lib\") = {}; getModFileById = {}",
+                ModList.get().isLoaded("not_installed_lib"),
+                ModList.get().getModFileById("not_installed_lib"));
     }
 }

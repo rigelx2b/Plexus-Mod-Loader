@@ -163,6 +163,51 @@ class ForgeModListPatchTest {
         assertEquals(true, call(modList, "isLoaded", "sodium"));
     }
 
+    /**
+     * NeoForge's FML 11 (ADR-0026): the real {@code ModList} of {@code loader} 11.0.16 has the checked instance-method
+     * bodies; both lookups now ask {@code neoforge-host.jar}'s {@code ForeignModList}, and the class still verifies.
+     */
+    @Test
+    void neoForgesRealModListIsPatchedAndVerifies() throws Exception {
+        byte[] original;
+        try (InputStream input = ForgeModListPatchTest.class
+                .getClassLoader()
+                .getResourceAsStream(ForgeModListPatch.Shape.NEOFORGE.classFile())) {
+            assertNotNull(input, "FML's loader jar is on the test class path");
+            original = input.readAllBytes();
+        }
+
+        ForgeModListPatch.Result result = ForgeModListPatch.apply(
+                original, ForgeModListPatch.Shape.NEOFORGE, ForgeModListPatch.Shape.NEOFORGE.foreignModList());
+
+        assertEquals(List.of("getModFileById", "isLoaded"), result.changed());
+        assertEquals(List.of(), result.unchanged());
+        assertEquals(List.of(), ClassFile.of().verify(result.bytes()));
+    }
+
+    /** The NeoForge shape reads instance fields: a static {@code ModList} like Forge's is left unchanged with it. */
+    @Test
+    void theNeoForgeShapeLeavesStaticLookupsUnchanged() {
+        byte[] forgeLike = ClassFile.of().build(ClassDesc.of(ForgeModListPatch.Shape.NEOFORGE.className()), builder -> {
+            builder.withField("indexedMods", MAP, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC);
+            builder.withMethodBody(
+                    "isLoaded",
+                    MethodTypeDesc.of(CD_boolean, CD_String),
+                    ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                    code -> code.getstatic(
+                                    ClassDesc.of(ForgeModListPatch.Shape.NEOFORGE.className()), "indexedMods", MAP)
+                            .aload(0)
+                            .invokeinterface(MAP, "containsKey", MethodTypeDesc.of(CD_boolean, CD_Object))
+                            .ireturn());
+        });
+
+        ForgeModListPatch.Result result = ForgeModListPatch.apply(forgeLike, ForgeModListPatch.Shape.NEOFORGE, ANSWERS);
+
+        assertEquals(List.of(), result.changed());
+        assertEquals(List.of("getModFileById", "isLoaded"), result.unchanged());
+        assertArrayEquals(forgeLike, result.bytes());
+    }
+
     /** {@code ModList} with public fields for the test and the given methods. */
     private static byte[] modList(Consumer<java.lang.classfile.ClassBuilder> methods) {
         return ClassFile.of().build(MOD_LIST, builder -> {

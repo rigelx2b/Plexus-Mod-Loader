@@ -38,6 +38,8 @@ public interface NeoForgeLaunch {
      * @param gameClassLoader the game class loader, to which FML's class loader hands every class and resource
      * @param openJdk opens the JDK packages NeoForge's launcher profile opens ({@code java.lang.invoke}) to modules;
      *     for the game layer's modules, once defined
+     * @param otherMods the mods Poly Mod Loader runs beside NeoForge, which FML's {@code ModList} answers for when Poly
+     *     Mod Loader's patch of it applied (ADR-0025)
      */
     record Request(
             String dist,
@@ -52,6 +54,7 @@ public interface NeoForgeLaunch {
             GameClassBytes classes,
             ClassLoader gameClassLoader,
             Consumer<Set<Module>> openJdk,
+            ForeignModIndex otherMods,
             Consumer<String> log) {
         public Request {
             programArguments = List.copyOf(programArguments);
@@ -60,6 +63,7 @@ public interface NeoForgeLaunch {
             Objects.requireNonNull(libraryLayer, "libraryLayer");
             Objects.requireNonNull(gameClassLoader, "gameClassLoader");
             Objects.requireNonNull(openJdk, "openJdk");
+            Objects.requireNonNull(otherMods, "otherMods");
         }
     }
 

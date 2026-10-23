@@ -68,6 +68,7 @@ public final class PolyFml implements NeoForgeLaunch {
                 List.of(),
                 request.gameClassLoader());
         Thread.currentThread().setContextClassLoader(request.gameClassLoader());
+        ForeignModList.install(request.otherMods());
         FMLLoader loader = FMLLoader.create(null, arguments);
         ModuleLayer layer = gameLayer;
         if (layer == null) {

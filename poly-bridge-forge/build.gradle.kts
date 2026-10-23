@@ -54,6 +54,7 @@ dependencies {
     "neoForgeHostCompileOnly"(project(":poly-bridge-api"))
     "neoForgeHostCompileOnly"(libs.neoforge.fml.loader) { isTransitive = false }
     "neoForgeHostCompileOnly"(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }
+    "neoForgeHostCompileOnly"(libs.maven.artifact)
     // NeoForgeLoaderPatchTest checks the patch against FML's own FMLLoader, and the patched class against the verifier.
     testImplementation(libs.neoforge.fml.loader) { isTransitive = false }
     testImplementation(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }

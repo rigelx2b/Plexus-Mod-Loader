@@ -412,6 +412,12 @@ if (minecraft == "26.2") {
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
             "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
             "[neoforge_hello] ModList.isLoaded(\"neoforge\") = true",
+            // FML's ModList answers for the Poly Mods too (ADR-0025); a mod container stays FML's own.
+            "[Poly Mod Loader] FML's ModList [getModFileById, isLoaded] also answers for 2 Poly Mod(s) and other loaders' mod(s) (ADR-0025)",
+            "[neoforge_hello] Poly Mod native_lib: isLoaded = true; getModFileById = Native Library 2.1.0 (mod native_lib); getModContainerById present = false",
+            "[neoforge_hello] ModList.isLoaded(\"not_installed_lib\") = false; getModFileById = null",
+            // FML runs the two NeoForge mods that meet their requirements; Poly Mod Loader the two Poly Mods.
+            "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 0 Fabric, 0 Quilt, 0 Forge, 2 NeoForge",
             "[neoforge_gametest_harness] NeoForge runs in production and does not tick game tests; the harness ticks them",
             // A Poly Mod sees the mods FML runs (GameHost.mods(), ADR-0025).
             "[native_lib] sees neoforge_hello: neoforge 1.0.0",
@@ -919,6 +925,21 @@ val neoForgeServerMods = listOf(
     "ForgeConfigAPIPort-*", "geckolib-*", "Jade-*", "jei-*", "kotlinforforge-*", "KotlinLangForge-*", "lithium-*",
     "mezz_config-*", "NoChatReports-*", "puzzleslib-*", "voicechat-*", "veinminer-neoforge-*", "yet_another_config_lib*",
 ).map { "$it.jar" }
+providers.gradleProperty("neoForgeProbeDir").orNull?.let { folder ->
+    scenarios.gameTest("neoForgeProbe", files(fileTree(folder) { include("*.jar") }) + modJars(":test-mods:neoforge-gametest-harness")) {
+        systemProperty("poly.neoforge", "on")
+        val agentJar = tasks.jar.flatMap { it.archiveFile }
+        inputs.file(agentJar).withPropertyName("agentJar").withPathSensitivity(PathSensitivity.NONE)
+        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${agentJar.get().asFile.absolutePath}") })
+        if (providers.gradleProperty("modProbeTarget").orNull == "dedicated_server") {
+            launchTarget.set("dedicated_server")
+            gameArgumentOverrides.set(listOf<String>())
+            expectedOutput.set(listOf("You need to agree to the EULA"))
+        } else {
+            expectedOutput.addAll("All 1 required tests passed")
+        }
+    }
+}
 if (minecraft == "26.2") {
     val mods = files(corpusRoot.map { it.dir("neoforge").asFileTree.matching { include(neoForgeServerMods) } })
     scenarios.gameTest("corpusNeoForgeRun", mods + modJars(":test-mods:neoforge-gametest-harness")) {
