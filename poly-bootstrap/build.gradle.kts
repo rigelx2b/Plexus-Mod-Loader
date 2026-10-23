@@ -815,6 +815,44 @@ if (minecraft == "26.2") {
     }
 }
 
+// Physics Mod (Forge) breaking a block and a zombie in front of the player, alone and with Sodium (Fabric), with
+// screenshots in <run>/screenshots/physics-*.png to look at (a player reported no debris or entity pieces with
+// Sodium, 2026-10-23). fabric-client-session's physics probe does the breaking. Open a window; run them alone.
+if (minecraft == "26.2") {
+    for ((name, withSodium) in listOf("physicsProbeClient" to false, "physicsProbeSodiumClient" to true)) {
+        tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>(name) {
+            group = "verification"
+            description = "Physics Mod breaks a block and a zombie on a MinecraftForge client" +
+                (if (withSodium) " with Sodium" else "") + "; saves screenshots (opens a window)."
+            val reload = tasks.named<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
+            dependsOn("worldCreateSaveTest", "prepareMinecraftClient", modCorpus)
+            launchSpecFile.set(reload.flatMap { it.launchSpecFile })
+            // Through a Callable: reload.map would open clientWorldReloadTest's window first.
+            classpath.from(Callable { reload.get().classpath })
+            classpath.from(forgeClassPath)
+            devModJars.from(modJars(":test-mods:fabric-client-session"))
+            devModJars.from(corpusRoot.map { it.dir("forge").asFileTree.matching { include("physics-mod-*.jar") } })
+            if (withSodium) {
+                devModJars.from(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("sodium-fabric-*.jar") } })
+            }
+            systemProperties.add("fabric_client_session.physicsProbe=true")
+            javaLauncher.set(reload.flatMap { it.javaLauncher })
+            sourceWorld.set(reload.flatMap { it.sourceWorld })
+            worldName.set(if (withSodium) "poly_physics_sodium" else "poly_physics")
+            runDirectory.set(layout.buildDirectory.dir("poly/" + name))
+            timeoutSeconds.set(400)
+            transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
+            expectedOutput.addAll(
+                "Forge mod loading, version 65.1.5",
+                "[fabric_client_session] physics probe: stone and a zombie at",
+                "[fabric_client_session] physics probe: block broken and zombie killed",
+                "[fabric_client_session] physics probe: screenshot physics-after-30.png",
+                "[fabric_client_session] left the saved world; stopping the client",
+            )
+        }
+    }
+}
+
 // The real Forge mods of the corpus on a MinecraftForge client (ADR-0021 G7; opens a window, run it alone after the
 // headless checks), with fabric-client-session to play 200 ticks in the saved world and quit.
 tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("corpusForgeClient") {
@@ -957,5 +995,43 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("t
     warmupTicks.convention(200)
     providers.gradleProperty("tickBenchmarkHeap").orNull?.let { heapSize = it }
     workDirectory.set(layout.buildDirectory.dir("poly/tick-benchmark-fabric"))
+    transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
+}
+// The same comparisons with the corpus's Forge mods (Forge full support B7): MinecraftForge runs them on Poly Mod
+// Loader's side, with Forge's file systems on the class path as in the other Forge scenarios. Not a comparison with
+// Forge's own launcher.
+val forgeBenchmarkMods = gameTestCorpus("forge")
+tasks.register<dev.polymodloader.devtools.gradle.minecraft.StartupBenchmarkTask>("startupBenchmarkForge") {
+    group = "verification"
+    description = "Game test server startup-to-exit time: vanilla versus Poly Mod Loader with the corpus's Forge mods."
+    dependsOn(modCorpus)
+    val base = tasks.named<dev.polymodloader.devtools.gradle.minecraft.StartupBenchmarkTask>("startupBenchmark")
+    launchSpecFile.set(base.flatMap { it.launchSpecFile })
+    // Through a Callable: base.map would make this task run the base benchmark too.
+    polyRuntime.from(Callable { base.get().polyRuntime })
+    polyRuntime.from(forgeClassPath)
+    devModJars.from(forgeBenchmarkMods)
+    javaLauncher.set(base.flatMap { it.javaLauncher })
+    runs.convention(5)
+    workDirectory.set(layout.buildDirectory.dir("poly/startup-benchmark-forge"))
+    transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
+}
+tasks.register<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("tickBenchmarkForge") {
+    group = "verification"
+    description = "Server tick times, heap and GC: vanilla versus Poly Mod Loader with the corpus's Forge mods."
+    dependsOn(modCorpus)
+    val base = tasks.named<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("tickBenchmark")
+    launchSpecFile.set(base.flatMap { it.launchSpecFile })
+    // Through a Callable: base.map would make this task run the base benchmark too.
+    polyRuntime.from(Callable { base.get().polyRuntime })
+    polyRuntime.from(forgeClassPath)
+    devModJars.from(forgeBenchmarkMods)
+    probeAgent.from(tickProbe)
+    javaLauncher.set(base.flatMap { it.javaLauncher })
+    runs.convention(5)
+    holdTicks.convention(1200)
+    warmupTicks.convention(200)
+    providers.gradleProperty("tickBenchmarkHeap").orNull?.let { heapSize = it }
+    workDirectory.set(layout.buildDirectory.dir("poly/tick-benchmark-forge"))
     transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
 }
