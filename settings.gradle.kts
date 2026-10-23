@@ -91,6 +91,8 @@ include(
     "test-mods:fabric-client-session",
     // Harness glue for headless corpus runs on Mojang's game test server (compatibilityCorpus).
     "test-mods:fabric-gametest-harness",
+    // Fabric API features whose mixins meet members MinecraftForge's patch added or changed (corpusFabricForge).
+    "test-mods:fabric-host-patch-probe",
     "tools:api-reference",
     "tools:tick-probe",
 )
