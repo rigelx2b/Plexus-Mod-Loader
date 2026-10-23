@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.0-alpha.19 — 2026-10-23
+
+### Highlights
+
+- The website moved to https://www.polymc.net. The mod SDK (the `dev.polymodloader.mod` Gradle plugin and the mod template) now downloads from `https://www.polymc.net/maven/`.
+- First step towards NeoForge (experimental, off by default): with `-Dpoly.neoforge=on`, Poly Mod Loader runs NeoForge's own loader (FML 11 of NeoForge 26.2.0.93) and loads NeoForge mods with it. It is a preview for testing; NeoForge mods are still left out unless you turn it on.
+
+### 주요 변경
+
+- 웹사이트 주소가 https://www.polymc.net으로 바뀌었습니다. 모드 개발 SDK(`dev.polymodloader.mod` Gradle 플러그인과 모드 템플릿)는 이제 `https://www.polymc.net/maven/`에서 받습니다.
+- NeoForge 지원의 첫 단계(실험, 기본값은 꺼짐): `-Dpoly.neoforge=on`을 주면 Poly 모드 로더가 NeoForge 자신의 로더(NeoForge 26.2.0.93의 FML 11)를 실행해 NeoForge 모드를 로드합니다. 시험용 미리보기이며, 켜지 않으면 지금처럼 NeoForge 모드는 빠집니다.
+
+### Website address
+
+- The mod plugin's SDK repository (`PolyModPlugin.SDK_REPOSITORY_URL`), the mod template and the Crystal Garden example use `https://www.polymc.net/maven/`.
+
+### NeoForge on Poly Mod Loader, experimental (ADR-0026, N0-N3)
+
+- The game jar with NeoForge's patches is built on the player's PC from the installer's `NFPATCHBUNDLE001` bundle (`NeoForgePatchBundle`); for NeoForge 26.2.0.93 and 26.1.2.122, client and server, every file is byte-identical to what NeoForge's installer makes.
+- With `-Dpoly.neoforge=on` and NeoForge mods, `NeoForgeGameHost` downloads NeoForge's files (pinned installer SHA-1, `neoforge-releases.properties`), defines NeoForge's loader libraries as modules of the game class loader and runs FML's own `FMLLoader.create`. Two checked calls of `FMLLoader` are replaced (`NeoForgeLoaderPatch`): the game class loader defines FML's game layer, and FML loads the NeoForge mods Poly Mod Loader found instead of scanning the mods folder. FML's class processors (access transformers, enum extension, Mixin) run in the bridge stage.
+- Poly Mod Loader's Java agent now also opens `java.lang.invoke` to NeoForge's modules, as NeoForge's own launcher profile does with `--add-opens` (`JdkModuleAccess`).
+- On a dedicated server, NeoForge, a NeoForge test mod and a Poly Mod start up to the EULA check. Not yet: NeoForge with Fabric mods (NeoForge's mods are left out then), the client, 26.1, NeoForge's own game test server (it does not start Mojang's test under NeoForge's own launcher either).
+- New codes: `POLY-COMPAT-215` (NeoForge's `FMLLoader` is not the checked code; the launch stops), `POLY-COMPAT-216` (NeoForge cannot run in this launch; its mods are left out).
+
 ## 0.1.0-alpha.18 — 2026-10-23
 
 ### Highlights
