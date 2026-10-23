@@ -308,12 +308,11 @@ val quiltHelloLines = listOf(
     "[quilt_hello] Quilt mod's Mixin: tickServer @Inject ran",
 )
 
-// NeoForge through FML 11 on Poly Mod Loader (ADR-0026). FML reflects into java.lang.invoke; Poly Mod Loader's Java agent
-// opens it to FML's modules, as the launcher profile and the server's launch jar start it. Without the agent NeoForge
-// mods are left out (POLY-COMPAT-216).
+// NeoForge through FML 11 on Poly Mod Loader (ADR-0026; on by default, -Dpoly.neoforge=off turns it off). FML reflects
+// into java.lang.invoke; Poly Mod Loader's Java agent opens it to FML's modules, as the launcher profile and the server's
+// launch jar start it. Without the agent NeoForge mods are left out (POLY-COMPAT-216).
 val polyAgentJar = tasks.jar.flatMap { it.archiveFile }
 fun dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask.runsNeoForge() {
-    systemProperty("poly.neoforge", "on")
     inputs.file(polyAgentJar).withPropertyName("agentJar").withPathSensitivity(PathSensitivity.NONE)
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${polyAgentJar.get().asFile.absolutePath}") })
     // -PpolyTransformDisable=<rule IDs or *> for diagnosing a rule that conflicts with NeoForge's patches.

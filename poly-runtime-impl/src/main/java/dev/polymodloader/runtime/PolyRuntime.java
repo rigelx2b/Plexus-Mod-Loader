@@ -801,10 +801,10 @@ public final class PolyRuntime {
     }
 
     /**
-     * The host for NeoForge mods when there are no Forge mods: NeoForge through FML 11 (ADR-0026). Until NeoForge's
-     * support is verified it runs only with {@code -Dpoly.neoforge=on}; otherwise NeoForge mods are diagnosed and left
-     * out as before ({@code POLY-COMPAT-200..205}). When NeoForge's files cannot be prepared, or Fabric mods are in the
-     * same launch (not supported yet), the NeoForge mods are left out too ({@code POLY-COMPAT-216}).
+     * The host for NeoForge mods when there are no Forge mods: NeoForge through FML 11 (ADR-0026). It runs by default;
+     * with {@code -Dpoly.neoforge=off} NeoForge mods are only diagnosed and left out ({@code POLY-COMPAT-200..205}). When
+     * NeoForge cannot run (no NeoForge release for this Minecraft version, files that cannot be prepared, no Java agent,
+     * or Fabric or Quilt mods in the same launch), the NeoForge mods are left out too ({@code POLY-COMPAT-216}).
      */
     private static Optional<GameHost> neoForgeHost(
             LaunchConfiguration configuration,
@@ -813,7 +813,7 @@ public final class PolyRuntime {
             List<DiscoveredModFile> files,
             List<Path> neoForgeJars,
             ForeignModResolver foreignMods) {
-        if (!System.getProperty("poly.neoforge", "off").equals("on")
+        if (System.getProperty("poly.neoforge", "on").equals("off")
                 || neoForgeJars.stream()
                         .noneMatch(jar -> files.stream()
                                 .anyMatch(file -> file.path().equals(jar) && file.kind() == ModFileKind.NEOFORGE))) {
