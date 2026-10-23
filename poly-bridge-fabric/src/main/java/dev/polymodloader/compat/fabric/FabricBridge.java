@@ -17,10 +17,12 @@ import dev.polymodloader.compat.bridge.CompatibilityStatus;
 import dev.polymodloader.compat.bridge.GameClassBytes;
 import dev.polymodloader.compat.bridge.ModJarContents;
 import dev.polymodloader.compat.bridge.ModLoaderBridge;
+import dev.polymodloader.compat.fabric.loader.FabricFamilyMod;
 import dev.polymodloader.compat.fabric.loader.FabricLoaderRuntime;
 import dev.polymodloader.compat.fabric.loader.PolyFabricLauncher;
 import dev.polymodloader.compat.fabric.mixin.FabricMixinBootstrap;
 import dev.polymodloader.compat.fabric.mixin.MixinConfigEntry;
+import dev.polymodloader.compat.quilt.QuiltLoaderRuntime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +35,7 @@ import net.fabricmc.loader.api.VersionParsingException;
 import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
 import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
+import org.quiltmc.loader.impl.QuiltLoaderImpl;
 
 /**
  * Fabric bridge: runs Fabric mods' {@code main}, {@code client}, and {@code server} entrypoints and gives them
@@ -44,6 +47,10 @@ import net.fabricmc.loader.impl.FabricLoaderImpl;
  * What Poly Mod Loader cannot provide (enum extension in class tweakers) is
  * reported per feature and blocks loading. Nested jars ({@code jars}) are reported for the runtime, which extracts them
  * and assesses each one as a mod of its own, as Fabric Loader does.
+ *
+ * <p>This bridge owns the launch machinery the Fabric family shares (ADR-0027 decision 1): its {@link #prepareLaunch},
+ * {@link #classTransformer} and {@link #beforeGame} also serve the Quilt mods {@code QuiltBridge} assessed, and attach
+ * Quilt Loader's API ({@code QuiltLoader}) beside Fabric Loader's.
  *
  * <p>Relationships with other mods ({@code depends}, {@code recommends}, {@code suggests}, {@code breaks},
  * {@code conflicts}) are reported as {@link BridgedDependency} values; the runtime checks them against every
@@ -104,22 +111,29 @@ public final class FabricBridge implements ModLoaderBridge {
                 "net/fabricmc/loader/impl/game/GameProvider");
     }
 
-    /** Builds Fabric Loader's runtime API from the loaded mods and makes {@code FabricLoader.getInstance()} return it. */
+    /**
+     * Builds Fabric Loader's runtime API from the loaded mods and makes {@code FabricLoader.getInstance()} return it,
+     * then Quilt Loader's on top of it ({@code QuiltLoader}, ADR-0027), which is attached even without Quilt mods so
+     * that the Quilt API always answers.
+     */
     @Override
     public void prepareLaunch(BridgeLaunchContext context) {
-        FabricLoaderImpl.INSTANCE.attachPolyModLoaderRuntime(FabricLoaderRuntime.create(
-                context, FABRIC_LOADER_VERSION, Map.of("mixinextras", MIXIN_EXTRAS_VERSION)));
+        FabricLoaderRuntime fabric =
+                FabricLoaderRuntime.create(context, FABRIC_LOADER_VERSION, Map.of("mixinextras", MIXIN_EXTRAS_VERSION));
+        FabricLoaderImpl.INSTANCE.attachPolyModLoaderRuntime(fabric);
+        QuiltLoaderImpl.INSTANCE.attachPolyModLoaderRuntime(
+                QuiltLoaderRuntime.create(context, fabric, BundledVersions.QUILT_LOADER));
         PolyFabricLauncher.install(context.gameClassLoader(), context.side());
     }
 
     /**
-     * The Fabric class stage (ADR-0020), installed when a Fabric mod loads: environment stripping and the loaded mods'
-     * interface injections, as Fabric Loader's own transformer does, then Mixin when a loaded mod has a Mixin
-     * configuration for this side.
+     * The Fabric class stage (ADR-0020), installed when a Fabric or Quilt mod loads (ADR-0027): environment stripping
+     * and the loaded mods' interface injections, as Fabric Loader's own transformer does, then Mixin when a loaded mod
+     * has a Mixin configuration for this side.
      */
     @Override
     public Optional<BridgeClassTransformer> classTransformer(BridgeLaunchContext context, GameClassBytes classes) {
-        if (context.mods().stream().noneMatch(mod -> mod.loader().equals(loaderName()))
+        if (context.mods().stream().noneMatch(mod -> FabricFamilyMod.isFamily(mod.loader()))
                 && context.sharedMixinConfigs().isEmpty()) {
             return Optional.empty();
         }
@@ -129,7 +143,8 @@ public final class FabricBridge implements ModLoaderBridge {
                         .filter(BridgeLaunchContext.LoadedMod::runByHost)
                         .map(BridgeLaunchContext.LoadedMod::jar)
                         .distinct()
-                        .toList()));
+                        .toList()),
+                EnvironmentStripper.QuiltScope.of(context));
         List<ClassTweakerFile> tweakers = InterfaceInjector.classTweakers(context);
         InterfaceInjector injector = InterfaceInjector.of(tweakers.stream()
                 .flatMap(file -> file.injectedInterfaces().stream())
@@ -145,13 +160,16 @@ public final class FabricBridge implements ModLoaderBridge {
         return Optional.of(new FabricClassTransformer(stripper, injector, extender, mixin));
     }
     /**
-     * Runs the loaded Fabric mods' {@code preLaunch} entrypoints, after Mixin is ready and before the game, as Fabric
-     * Loader does. Every failure is collected and thrown together, as {@code FabricLoader.invokeEntrypoints} does.
-     * First the Mixin configurations of other loaders' mods join this Mixin ({@link FabricMixinBootstrap#addShared}).
+     * Runs the pre-launch entrypoints after Mixin is ready and before the game, in Quilt Loader's order ({@code
+     * invokePreLaunch}, ADR-0027): first the Quilt mods' {@code pre_launch} ({@link QuiltLoaderRuntime#invokePreLaunch}),
+     * then every Fabric and Quilt mod's {@code preLaunch}, as Fabric Loader runs it. Every failure of one stage is
+     * collected and thrown together, as {@code FabricLoader.invokeEntrypoints} does. First the Mixin configurations of
+     * other loaders' mods join this Mixin ({@link FabricMixinBootstrap#addShared}).
      */
     @Override
     public void beforeGame(BridgeLaunchContext context) {
         FabricMixinBootstrap.addShared(context);
+        QuiltLoaderImpl.INSTANCE.polyModLoaderRuntime().invokePreLaunch();
         FabricLoaderImpl.INSTANCE
                 .polyModLoaderRuntime()
                 .invokeEntrypoints("preLaunch", PreLaunchEntrypoint.class, PreLaunchEntrypoint::onPreLaunch);
