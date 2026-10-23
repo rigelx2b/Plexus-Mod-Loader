@@ -734,6 +734,49 @@ val corpusScenarios = listOf(
     },
 )
 
+// Real Fabric API (from the corpus) used by the fabric-api-events test mod: a fake player breaks blocks with
+// PlayerBlockBreakEvents listeners, recipes sit behind Fabric resource conditions, a crafting remainder is read through
+// the stack. The same lines without and with MinecraftForge, whose patch moved the code Fabric API hooks there
+// (ADR-0021 G8; POLY-COMPAT-138 lists what still does not run).
+val fabricApiEvents = if (minecraft == "26.2") {
+    val mods = files(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } }) +
+        modJars(":test-mods:fabric-api-events", gameTestHarness)
+    val lines = listOf(
+        "[fabric_api_events] PlayerBlockBreakEvents.BEFORE minecraft:stone, block entity none",
+        "[fabric_api_events] PlayerBlockBreakEvents.AFTER minecraft:stone, block entity none",
+        "[fabric_api_events] survival destroyBlock(minecraft:stone) = true, block left: minecraft:air",
+        "[fabric_api_events] PlayerBlockBreakEvents.BEFORE minecraft:chest, block entity minecraft:chest",
+        "[fabric_api_events] PlayerBlockBreakEvents.AFTER minecraft:chest, block entity minecraft:chest",
+        "[fabric_api_events] survival destroyBlock(minecraft:chest) = true, block left: minecraft:air",
+        "[fabric_api_events] PlayerBlockBreakEvents.BEFORE minecraft:obsidian, block entity none",
+        "[fabric_api_events] PlayerBlockBreakEvents.CANCELED minecraft:obsidian, block entity none",
+        "[fabric_api_events] survival destroyBlock(minecraft:obsidian) = false, block left: minecraft:obsidian",
+        "[fabric_api_events] PlayerBlockBreakEvents.BEFORE minecraft:dirt, block entity none",
+        "[fabric_api_events] PlayerBlockBreakEvents.AFTER minecraft:dirt, block entity none",
+        "[fabric_api_events] creative destroyBlock(minecraft:dirt) = true, block left: minecraft:air",
+        "[fabric_api_events] recipe behind a met Fabric condition loaded: true",
+        "[fabric_api_events] recipe behind an unmet Fabric condition loaded: false",
+        "[fabric_api_events] crafting remainder of a lava bucket: minecraft:bucket",
+        "All 1 required tests passed",
+    )
+    listOf(
+        scenarios.gameTest("fabricApiGameTest", mods) {
+            dependsOn(modCorpus)
+            description = "Real Fabric API's block break events, resource conditions and crafting remainders on the vanilla game."
+            expectedOutput.addAll(lines)
+        },
+        scenarios.gameTest("forgeFabricApiGameTest", mods) {
+            dependsOn(modCorpus)
+            classpath(forgeClassPath)
+            systemProperty("poly.forge", "always")
+            description = "The same with MinecraftForge: Fabric API's mixins on Forge's patched classes (ADR-0021 G8)."
+            expectedOutput.addAll(lines + "Forge mod loading, version 65.1.5")
+        },
+    )
+} else {
+    emptyList()
+}
+
 // Diagnosis aid, not part of any check: the game test server with every jar of -PmodProbeDir=<folder>, such as a
 // subset of the corpus while looking for the mod that breaks a run.
 // -PmodProbeTarget=dedicated_server starts net.minecraft.server.Main instead, which stops at the EULA check.
@@ -986,7 +1029,7 @@ tasks.register<Test>("corpusAssessment") {
 tasks.register("compatibilityCorpus") {
     group = "verification"
     description = "Real mods from Modrinth: no-game assessment for both sides and game test server runs (network)."
-    dependsOn(corpusScenarios, "corpusAssessment")
+    dependsOn(corpusScenarios, fabricApiEvents, "corpusAssessment")
 }
 
 tasks.register("compatibilityMatrix") {

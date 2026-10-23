@@ -319,19 +319,10 @@ final class ForgeGameHost implements GameHost {
         return sharedMixinConfigs;
     }
 
-    /**
-     * Where Forge 26.2-65.1.5's patch moved vanilla calls that Fabric mods inject at (checked with {@code javap} against
-     * the vanilla and the patched server classes): {@code Bootstrap.bootStrap} calls {@code GameData.vanillaSnapshot()}
-     * at the end where vanilla calls {@code wrapStreams()} (Forge wraps the streams elsewhere), the point at which
-     * Fabric API's registry synchronisation starts.
-     */
+    /** Where Forge's patch moved vanilla calls that Fabric mods inject at ({@link ForgeInjectionPoints}). */
     @Override
     public List<InjectionPointReplacement> injectionPointReplacements() {
-        return List.of(new InjectionPointReplacement(
-                "net/minecraft/server/Bootstrap",
-                "bootStrap",
-                "Lnet/minecraft/server/Bootstrap;wrapStreams()V",
-                "Lnet/minecraftforge/registries/GameData;vanillaSnapshot()V"));
+        return ForgeInjectionPoints.all();
     }
 
     /**

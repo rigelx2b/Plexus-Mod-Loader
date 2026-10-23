@@ -5,12 +5,23 @@
 ### Highlights
 
 - Forge, Fabric and Poly mods see each other: Forge mods find Fabric and Poly mods through FML's `ModList`, Fabric mods find Forge mods through `FabricLoader`, and Poly Mods find every loader's mods through the new `ModContext.mods()`. Physics Mod (Forge) with Sodium (Fabric) now draws block debris and ragdolls.
+- With Fabric API and Forge together, crafting works again (it failed on every crafting remainder), Fabric data behind resource conditions no longer stops the data pack from loading, and Fabric's block breaking events fire.
 - The title screen shows how many mods each loader loaded, in the bottom-left corner above the game version: "Poly mods: 2", "Fabric mods: 14", "Forge mods: 3", in the game's language (English and Korean so far). With Forge mods, the lines go above Forge's own branding lines.
 
 ### 주요 변경
 
 - Forge·Fabric·Poly 모드가 서로를 봅니다. Forge 모드는 FML `ModList`로 Fabric·Poly 모드를, Fabric 모드는 `FabricLoader`로 Forge 모드를, Poly 모드는 새 `ModContext.mods()`로 모든 로더의 모드를 확인합니다. 그래서 Physics Mod(Forge)와 Sodium(Fabric)을 함께 넣어도 블록 파편과 래그돌이 제대로 나옵니다.
+- Fabric API와 Forge를 함께 넣으면 조합이 다시 됩니다(남는 아이템마다 실패했음). 리소스 조건 뒤의 Fabric 데이터가 더는 데이터 팩 로딩을 멈추지 않고, Fabric의 블록 부수기 이벤트가 실행됩니다.
 - 타이틀 화면 왼쪽 아래, 게임 버전 위에 로더별로 로드한 모드 수가 나옵니다("Poly 모드: 2개", "Fabric 모드: 14개", "Forge 모드: 3개"). 게임 언어를 따르며 지금은 영어와 한국어가 있습니다. Forge 모드가 있으면 Forge의 브랜딩 줄 위에 나옵니다.
+
+### Fabric API under Forge: block breaking events, resource conditions, crafting (2026-10-23, ADR-0021 G8)
+
+- Crafting failed with Fabric API and Forge together: every call of `ItemStack.getCraftingRemainder()` (the crafting grid, furnace fuel, brewing) threw `IncompatibleClassChangeError: Conflicting default methods`, because Fabric API's `FabricItemStack` and Forge's `IForgeItemStack` both give `ItemStack` that default method (and `FabricItem`/`IForgeItem` give `Item` `getCraftingRemainder(ItemStack)`). Before Mixin starts, a Fabric mixin that adds such an interface now gets a method that calls the host's default; both defaults do the vanilla thing, and an item that overrides the method (Fabric or Forge) still wins. Reported with `POLY-COMPAT-138`
+- A data file behind a Fabric resource condition that is not met (`fabric:load_conditions`) stopped the whole data pack from loading under Forge ("Failed to load vanilla datapack", `ClassCastException`): Forge's patch reordered the parameters of `SimpleJsonResourceReloadListener.lambda$scanDirectory$0`, so Fabric API's `skipData` was taken out and its skip marker became a recipe. An `@Inject` whose target's parameters the patch reordered (each type once) now gets the same bridge as one whose target only gained parameters
+- Fabric API's `PlayerBlockBreakEvents` BEFORE, AFTER and CANCELED now fire under Forge (survival and creative, with the block entity). Forge's patch moves `Block.playerWillDestroy` and `Block.destroy` from `ServerPlayerGameMode.destroyBlock` into its new `removeBlock(BlockPos, boolean)`. The Forge bridge now says how each moved point stands (`InjectionPointReplacement.Placement`): BEFORE runs at the first call after the same permission checks (`ServerPlayer.preventsBlockDrops()`), and AFTER runs after each `removeBlock` call that removed the block, through a generated MixinExtras `@WrapOperation` (`AFTER_TRUE_RESULT`). The Fabric bridge checks that the patched classes have that shape before it moves anything (26.2-65.1.5 and 26.1-62.0.9 checked)
+- An injector bound to the call itself (`@Redirect`, `@WrapOperation` and the like) now moves to a host's replacement only when that call has the same owner and descriptor
+- New check scenarios `fabricApiGameTest` and `forgeFabricApiGameTest` (part of `compatibilityCorpus`, 26.2): the test mod `fabric-api-events` uses real Fabric API from the corpus, with the same 15 expected lines without and with Forge
+- `corpusFabricForge`: injections that do not run under Forge (`POLY-COMPAT-138`) went from 28 to 25; still out are Fabric API's fluid hooks, sleep events, `UseItemOnBlock` wrap in `ItemStack.useOn`, the enchanting table check, and some Lithium, Architectury and Balm points (see `docs/COMPATIBILITY.md`)
 
 ### Mod counts per loader on the title screen (2026-10-23)
 
