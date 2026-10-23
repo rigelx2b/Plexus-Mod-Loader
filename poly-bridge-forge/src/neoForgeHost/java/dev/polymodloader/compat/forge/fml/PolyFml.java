@@ -111,6 +111,13 @@ public final class PolyFml implements NeoForgeLaunch {
         PolyTransformingClassLoader facade =
                 new PolyTransformingClassLoader(processors, auditLog, current.gameClassLoader(), current.classes());
         try {
+            // FML's own loader falls back to FML's class loader chain so far (the loaders of its early services and
+            // plugin libraries, such as Kotlin for Forge's Kotlin standard library); the game class loader does too.
+            Field currentLoader = FMLLoader.class.getDeclaredField("currentClassLoader");
+            currentLoader.setAccessible(true);
+            if (currentLoader.get(loader) instanceof ClassLoader chain && chain != current.gameClassLoader()) {
+                current.layers().addFallback(chain);
+            }
             set(loader, "gameLayer", controller.layer());
             set(loader, "currentClassLoader", facade);
             Field owned = FMLLoader.class.getDeclaredField("ownedResources");
@@ -164,11 +171,29 @@ public final class PolyFml implements NeoForgeLaunch {
             /** FML's processors apply to the classes of FML's game layer, as its own class loader defines only those. */
             @Override
             public byte[] transform(String className, byte[] bytes) {
-                int lastDot = className.lastIndexOf('.');
-                if (lastDot < 0 || !gamePackages.contains(className.substring(0, lastDot))) {
+                if (!inGameLayer(className)) {
                     return bytes;
                 }
                 return processors.processAll(className, bytes);
+            }
+
+            /**
+             * A class of a game layer package that no jar holds, as FML's own loader defines it: its processors run on
+             * empty bytes, and a processor may create the class (Mixin's synthetic classes, such as Lithium's {@code
+             * Brain$Anonymous$...}).
+             */
+            @Override
+            public byte[] generate(String className) {
+                if (!inGameLayer(className)) {
+                    return null;
+                }
+                byte[] generated = processors.processAll(className, new byte[0]);
+                return generated.length == 0 ? null : generated;
+            }
+
+            private boolean inGameLayer(String className) {
+                int lastDot = className.lastIndexOf('.');
+                return lastDot > 0 && gamePackages.contains(className.substring(0, lastDot));
             }
         };
     }
