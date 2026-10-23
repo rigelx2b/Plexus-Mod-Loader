@@ -6,13 +6,11 @@
 
 - Beta: MinecraftForge mods are fully supported on Minecraft 26.1, 26.1.2 and 26.2, checked with real popular Forge mods on the client, the game test server, the dedicated server and installed profiles.
 - NeoForge preview (experimental, off by default): with `-Dpoly.neoforge=on`, Poly Mod Loader runs NeoForge's own loader (NeoForge 26.2.0.93) and loads NeoForge mods with it. Without it, NeoForge mods are left out as before.
-- The mod SDK (the `dev.polymodloader.mod` Gradle plugin and the mod template) downloads Poly Mod Loader from `https://www.polymc.net/maven/`.
 
 ### 주요 변경
 
 - 베타: Minecraft 26.1, 26.1.2, 26.2에서 MinecraftForge 모드를 완전히 지원합니다. 실제 인기 Forge 모드로 클라이언트, 게임 테스트 서버, 전용 서버, 설치한 프로필에서 확인했습니다.
 - NeoForge 미리보기(실험, 기본값은 꺼짐): `-Dpoly.neoforge=on`을 주면 Poly 모드 로더가 NeoForge 자신의 로더(NeoForge 26.2.0.93)를 실행해 NeoForge 모드를 로드합니다. 켜지 않으면 지금처럼 NeoForge 모드는 빠집니다.
-- 모드 개발 SDK(`dev.polymodloader.mod` Gradle 플러그인과 모드 템플릿)는 Poly 모드 로더를 `https://www.polymc.net/maven/`에서 받습니다.
 
 ### Mod SDK repository
 
