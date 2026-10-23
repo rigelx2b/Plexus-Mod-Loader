@@ -91,6 +91,8 @@ include(
     "test-mods:fabric-client-session",
     // Harness glue for headless corpus runs on Mojang's game test server (compatibilityCorpus).
     "test-mods:fabric-gametest-harness",
+    // Real Fabric API's events and data under MinecraftForge's patch (forgeFabricApiGameTest, ADR-0021 G8).
+    "test-mods:fabric-api-events",
     "tools:api-reference",
     "tools:tick-probe",
 )
