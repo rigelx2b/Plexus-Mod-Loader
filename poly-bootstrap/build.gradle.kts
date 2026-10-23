@@ -180,7 +180,7 @@ tasks.named<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("
         "[native_showcase] Closing the grinder menu (screen open: true)",
         // Leaving the world opens the title screen, which shows the mod counts per loader above the version text
         // (options.txt names no language, so English).
-        "[Poly Mod Loader] Loaded mods per loader: 4 Poly, 1 Fabric, 0 Forge",
+        "[Poly Mod Loader] Loaded mods per loader: 4 Poly, 1 Fabric, 0 Quilt, 0 Forge",
         "[Poly Mod Loader] Title screen: 2 line(s) of mod counts drawn above the version text: Poly mods: 4 | Fabric mods: 1",
     )
 }
@@ -302,7 +302,7 @@ if (minecraft == "26.2") {
             "[forge_mixin] tickServer @Inject ran; getServerModName() = ",
             "+forge_mixin",
             // FML loads the three Forge test mods; the Poly mod is Poly Mod Loader's (title screen counts).
-            "[Poly Mod Loader] Loaded mods per loader: 1 Poly, 0 Fabric, 3 Forge",
+            "[Poly Mod Loader] Loaded mods per loader: 1 Poly, 0 Fabric, 0 Quilt, 3 Forge",
             // Forge sets the server brand itself: Poly Mod Loader's optional rule is off, reported without a warning.
             "[Poly Mod Loader] MinecraftForge 26.2-65.1.5 patched the target of Poly Mod Loader's optional rule poly:server_brand; that rule is off",
             // FML's ModList answers for the Poly mod too (ADR-0025); there is no Fabric mod here.
@@ -371,7 +371,7 @@ if (minecraft == "26.2") {
         description = "Runs Forge mods, Fabric mods and Poly mods together through Poly Mod Loader on the game test server: one Mixin serves Forge and Fabric mods (ADR-0021 G8)."
         expectedOutput.addAll(
             "Forge mod(s) and 4 Fabric mod(s) run together; one Mixin serves both",
-            "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 4 Fabric, 3 Forge",
+            "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 4 Fabric, 0 Quilt, 3 Forge",
             "[Poly Mod Loader] Mixin: 1 configuration(s) from 1 MinecraftForge mod(s) share Fabric's Mixin",
             "Forge mod loading, version 65.1.5",
             "[forge_hello] Common setup: item forge_hello:hello_item is registered",
@@ -453,7 +453,7 @@ val matrix = listOf(
             "[native_addon] fabric_lib says not ready",
             // LifecycleEvents.MODS_INITIALIZED comes after the Fabric mods' initialisers (ADR-0022).
             "[native_addon] after every mod initialised, fabric_lib says hello-from-fabric-lib",
-            "[Poly Mod Loader] Loaded mods per loader: 3 Poly, 2 Fabric, 0 Forge",
+            "[Poly Mod Loader] Loaded mods per loader: 3 Poly, 2 Fabric, 0 Quilt, 0 Forge",
             // A Poly Mod sees the Fabric mods in the same game (ModContext.mods()).
             "[native_lib] sees fabric_lib: fabric 1.2.0",
             "[native_lib] sees forge_hello: not loaded",
@@ -933,7 +933,7 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
         "[fabric_client_session] left the saved world; stopping the client",
         // fabric-client-session returns to the title screen before it stops the client. Forge's patch draws its
         // branding instead of the vanilla version text; Poly Mod Loader's lines go above Forge's (ForgeTitleBranding).
-        "[Poly Mod Loader] Loaded mods per loader: 0 Poly, 1 Fabric, 3 Forge",
+        "[Poly Mod Loader] Loaded mods per loader: 0 Poly, 1 Fabric, 0 Quilt, 3 Forge",
         "[Poly Mod Loader] MinecraftForge 26.2-65.1.5 patched the target of Poly Mod Loader's optional rule poly:client_title_mod_counts; that rule is off",
         "[Poly Mod Loader] Title screen: 2 line(s) of mod counts drawn above MinecraftForge's branding: Fabric mods: 1 | Forge mods: 3",
     )

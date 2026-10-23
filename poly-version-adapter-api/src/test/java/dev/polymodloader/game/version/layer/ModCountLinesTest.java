@@ -16,14 +16,14 @@ import org.junit.jupiter.api.Test;
 
 class ModCountLinesTest {
 
-    private static final LoadedModCounts ALL_LOADERS = new LoadedModCounts(2, 14, 3);
+    private static final LoadedModCounts ALL_LOADERS = new LoadedModCounts(2, 14, 3, 5);
 
     @Test
     void englishLinesForEveryLoaderTopToBottom() throws IOException {
         Map<String, String> english = bundled("en_us");
 
         assertEquals(
-                List.of("Poly mods: 2", "Fabric mods: 14", "Forge mods: 3"),
+                List.of("Poly mods: 2", "Fabric mods: 14", "Quilt mods: 5", "Forge mods: 3"),
                 ModCountLines.lines(ALL_LOADERS, english::get));
     }
 
@@ -32,7 +32,7 @@ class ModCountLinesTest {
         Map<String, String> korean = bundled("ko_kr");
 
         assertEquals(
-                List.of("Poly 모드: 2개", "Fabric 모드: 14개", "Forge 모드: 3개"),
+                List.of("Poly 모드: 2개", "Fabric 모드: 14개", "Quilt 모드: 5개", "Forge 모드: 3개"),
                 ModCountLines.lines(ALL_LOADERS, korean::get));
     }
 
@@ -40,7 +40,11 @@ class ModCountLinesTest {
     void bothBundledLanguagesHaveEveryKey() throws IOException {
         for (String language : List.of("en_us", "ko_kr")) {
             assertEquals(
-                    List.of(ModCountLines.POLY_KEY, ModCountLines.FABRIC_KEY, ModCountLines.FORGE_KEY),
+                    List.of(
+                            ModCountLines.POLY_KEY,
+                            ModCountLines.FABRIC_KEY,
+                            ModCountLines.QUILT_KEY,
+                            ModCountLines.FORGE_KEY),
                     List.copyOf(bundled(language).keySet()),
                     language);
         }
@@ -54,13 +58,14 @@ class ModCountLinesTest {
         assertEquals(
                 List.of("Poly mods: 1", "Forge mods: 5"),
                 ModCountLines.lines(new LoadedModCounts(1, 0, 5), english::get));
+        assertEquals(List.of("Quilt mods: 2"), ModCountLines.lines(new LoadedModCounts(0, 0, 0, 2), english::get));
         assertEquals(List.of(), ModCountLines.lines(LoadedModCounts.NONE, english::get));
     }
 
     @Test
     void aKeyWithoutTextFallsBackToEnglish() {
         assertEquals(
-                List.of("Poly mods: 2", "Fabric mods: 14", "Forge mods: 3"),
+                List.of("Poly mods: 2", "Fabric mods: 14", "Quilt mods: 5", "Forge mods: 3"),
                 ModCountLines.lines(ALL_LOADERS, key -> null));
     }
 
@@ -72,7 +77,9 @@ class ModCountLinesTest {
                 ModCountLines.FABRIC_KEY, "Fabric: %d",
                 ModCountLines.FORGE_KEY, "Forge: %s and %s");
 
-        assertEquals(List.of("Native: 2", "Fabric: 14", "Forge mods: 3"), ModCountLines.lines(ALL_LOADERS, pack::get));
+        assertEquals(
+                List.of("Native: 2", "Fabric: 14", "Quilt mods: 5", "Forge mods: 3"),
+                ModCountLines.lines(ALL_LOADERS, pack::get));
     }
 
     @Test
@@ -88,6 +95,7 @@ class ModCountLinesTest {
     @Test
     void countsCannotBeNegative() {
         assertThrows(IllegalArgumentException.class, () -> new LoadedModCounts(0, -1, 0));
+        assertThrows(IllegalArgumentException.class, () -> new LoadedModCounts(0, 0, 0, -1));
     }
 
     private static Map<String, String> bundled(String language) throws IOException {

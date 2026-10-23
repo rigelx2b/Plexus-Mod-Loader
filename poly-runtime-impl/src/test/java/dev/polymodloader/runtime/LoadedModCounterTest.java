@@ -52,7 +52,22 @@ class LoadedModCounterTest {
                         List.of("forge_hello", "forge_hello")));
     }
 
-    /** Only the Fabric bridge loads mods itself; other bridges' mods are never loaded through them. */
+    /** Quilt mods count apart from Fabric mods; Quilt Loader's own entry ({@code quilt_loader}) is not a mod. */
+    @Test
+    void quiltModsCountApart() {
+        assertEquals(
+                new LoadedModCounts(0, 1, 0, 2),
+                LoadedModCounter.count(
+                        List.of(),
+                        Map.of(
+                                LoadedModCounter.FABRIC,
+                                List.of("fabric_lib"),
+                                LoadedModCounter.QUILT,
+                                List.of("quilt_hello", "quilt_nested_lib", "quilt_loader", "quilt_hello")),
+                        List.of()));
+    }
+
+    /** Only the Fabric and Quilt bridges load mods themselves; other bridges' mods are never loaded through them. */
     @Test
     void otherBridgesDoNotCount() {
         assertEquals(

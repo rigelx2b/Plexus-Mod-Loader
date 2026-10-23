@@ -322,9 +322,10 @@ public final class PolyRuntime {
                                 Collectors.mapping(mod -> mod.assessment().modId(), Collectors.toList()))),
                 host.map(GameHost::modIds).orElse(Set.of()));
         LOGGER.info(
-                "[Poly Mod Loader] Loaded mods per loader: {} Poly, {} Fabric, {} Forge",
+                "[Poly Mod Loader] Loaded mods per loader: {} Poly, {} Fabric, {} Quilt, {} Forge",
                 modCounts.polyMods(),
                 modCounts.fabricMods(),
+                modCounts.quiltMods(),
                 modCounts.forgeMods());
 
         // CONFLICT_RESOLUTION (system replacements are decided from metadata, before mod code runs)

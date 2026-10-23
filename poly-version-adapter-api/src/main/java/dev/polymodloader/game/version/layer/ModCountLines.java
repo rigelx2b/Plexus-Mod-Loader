@@ -13,8 +13,8 @@ import java.util.regex.Pattern;
 
 /**
  * The lines the title screen shows above the game's version text: how many mods each loader loaded ({@link
- * LoadedModCounts}). One line per loader that loaded at least one mod, top to bottom Poly, Fabric, Forge; nothing when
- * no mod is loaded.
+ * LoadedModCounts}). One line per loader that loaded at least one mod, top to bottom Poly, Fabric, Quilt, Forge;
+ * nothing when no mod is loaded.
  *
  * <p>Each line is a translation key of Poly Mod Loader's own language files ({@code assets/poly/lang/<language>.json}
  * in this module, {@link #bundledLanguage}) whose text takes the count as its one argument ({@code %s}), as Minecraft's
@@ -31,6 +31,8 @@ public final class ModCountLines {
     public static final String POLY_KEY = "poly.title.mod_count.poly";
     /** Key of the Fabric mods line, {@code "Fabric mods: %s"} in English. */
     public static final String FABRIC_KEY = "poly.title.mod_count.fabric";
+    /** Key of the Quilt mods line, {@code "Quilt mods: %s"} in English. */
+    public static final String QUILT_KEY = "poly.title.mod_count.quilt";
     /** Key of the Forge mods line, {@code "Forge mods: %s"} in English. */
     public static final String FORGE_KEY = "poly.title.mod_count.forge";
     /** The language whose file every other language falls back to, as Minecraft's own. */
@@ -46,9 +48,10 @@ public final class ModCountLines {
      * @param translations the text of a key in the language to show, or {@code null} when that language has none
      */
     public static List<String> lines(LoadedModCounts counts, Function<String, String> translations) {
-        List<String> lines = new ArrayList<>(3);
+        List<String> lines = new ArrayList<>(4);
         add(lines, POLY_KEY, "Poly mods: %s", counts.polyMods(), translations);
         add(lines, FABRIC_KEY, "Fabric mods: %s", counts.fabricMods(), translations);
+        add(lines, QUILT_KEY, "Quilt mods: %s", counts.quiltMods(), translations);
         add(lines, FORGE_KEY, "Forge mods: %s", counts.forgeMods(), translations);
         return List.copyOf(lines);
     }

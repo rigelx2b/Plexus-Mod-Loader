@@ -18,15 +18,18 @@ final class LoadedModCounter {
     /** Loader name of the Fabric bridge ({@code ModLoaderBridge.loaderName()}). */
     static final String FABRIC = "Fabric";
 
+    /** Loader name of the Quilt bridge (ADR-0027). */
+    static final String QUILT = "Quilt";
+
     /** Poly Mod Loader itself, the game, Java, and the loaders' own entries in their mod lists. */
-    static final Set<String> NOT_MODS = Set.of("poly", "minecraft", "java", "fabricloader", "forge");
+    static final Set<String> NOT_MODS = Set.of("poly", "minecraft", "java", "fabricloader", "quilt_loader", "forge");
 
     private LoadedModCounter() {}
 
     /**
      * @param polyModIds IDs of the Poly mods Poly Mod Loader loads
-     * @param foreignModIdsByLoader IDs of the mods each bridge loads, by the bridge's loader name; only Fabric's count
-     *     (no other bridge loads mods itself)
+     * @param foreignModIdsByLoader IDs of the mods each bridge loads, by the bridge's loader name; only Fabric's and
+     *     Quilt's count (no other bridge loads mods itself)
      * @param hostModIds IDs of the mods a host loader loads itself (Forge's mods through FML, ADR-0021), empty without a
      *     host
      */
@@ -35,10 +38,12 @@ final class LoadedModCounter {
             Map<String, ? extends Collection<String>> foreignModIdsByLoader,
             Collection<String> hostModIds) {
         Collection<String> fabricModIds = foreignModIdsByLoader.get(FABRIC);
+        Collection<String> quiltModIds = foreignModIdsByLoader.get(QUILT);
         return new LoadedModCounts(
                 distinctMods(polyModIds),
                 distinctMods(fabricModIds == null ? Set.of() : fabricModIds),
-                distinctMods(hostModIds));
+                distinctMods(hostModIds),
+                distinctMods(quiltModIds == null ? Set.of() : quiltModIds));
     }
 
     private static int distinctMods(Collection<String> ids) {
