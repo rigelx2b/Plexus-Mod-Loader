@@ -35,6 +35,7 @@
 | `fabric-client-session` | Fabric | 클라이언트 Mixin으로 월드에서 200틱을 보낸 뒤 "저장 후 타이틀로"처럼 나가고 클라이언트를 끔(실제 클라이언트 jar로 컴파일). `corpusFabricClient`에서 실제 모드와 함께 | 로드, 틱·저장·종료까지 |
 | `fabric-mixin-broken` | Fabric | jar에 없는 Mixin 설정과 더 새 Mixin이 필요한 `required` 설정 | 차단 (`132`), 없는 설정은 `136` 경고 |
 | `fabric-api-events` | Fabric | 실제 Fabric API(모드 묶음의 `fabric-api` jar)를 Fabric 모드처럼 씀: 서버가 시작되면 가짜 플레이어가 블록을 부숨(생존, 블록 엔티티, 리스너가 취소, 창작) — `PlayerBlockBreakEvents` BEFORE·AFTER·CANCELED, 데이터 팩 레시피 두 개가 Fabric 리소스 조건 뒤에 있음, 게임의 조합 코드로 용암 양동이의 남는 아이템을 읽음(컴파일용 스텁 `src/stubs`, jar에는 없음) | 로드, 모두 동작. `fabricApiGameTest`(바닐라)와 `forgeFabricApiGameTest`(MinecraftForge, ADR-0021 G8)에서 같은 줄 |
+| `fabric-host-patch-probe` | Fabric | Forge 패치가 더하거나 바꾼 멤버와 Fabric API mixin이 겹치는 곳을 Fabric API처럼 씀: 서버 패킷 리스너를 네트워킹 접근자로 캐스트해 `getConnection()`·`getServer()` 호출, Forge의 `remove`와 Fabric의 `fabric:remove`가 함께 있는 아이템 태그, 속성 빌더 접근자 호출, 발전 과제 빌더의 인터페이스. 게임과 Fabric API는 리플렉션으로 씀. `corpusFabricForge`에서 | 접근자 동작, 태그에 `minecraft:stone`만 남음, 속성 빌더 접근자는 `214`, 발전 과제 빌더는 인터페이스 구현 |
 | `fabric-gametest-harness` | Fabric | 실제 모드 묶음을 Mojang 게임 테스트 서버에서 돌릴 때만 쓰는 하네스. Fabric API가 `net.minecraft.server.Main`에서 하는 레지스트리 동결을 게임 테스트 시작에서도 함 | 로드. Poly 모드 로더 기능이 아님 |
 
 깨진 jar(`POLY-DISCOVERY-003`)는 `poly-bootstrap`의 `corruptTestJar` 작업이 만듭니다.

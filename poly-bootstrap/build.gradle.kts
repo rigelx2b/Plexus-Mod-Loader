@@ -725,13 +725,22 @@ val corpusScenarios = listOf(
     },
     // Fabric and Forge mods of the corpus in one instance (ADR-0021 G8): Fabric runs the Fabric mods, MinecraftForge
     // the Forge mods, and one Mixin serves both.
-    scenarios.gameTest("corpusFabricForge", gameTestCorpus("fabric", "forge") + modJars(gameTestHarness)) {
+    scenarios.gameTest("corpusFabricForge", gameTestCorpus("fabric", "forge") + modJars(gameTestHarness, ":test-mods:fabric-host-patch-probe")) {
         dependsOn(modCorpus)
         classpath(forgeClassPath)
         expectedOutput.addAll(
-            corpusCounts("[Poly Mod Loader] Foreign mods: 90 loaded, 75 not loaded"),
+            // The corpus mods, the harness and the probe below.
+            corpusCounts("[Poly Mod Loader] Foreign mods: 91 loaded, 75 not loaded"),
             "share Fabric's Mixin",
             "Forge mod loading, version 65.1.5",
+            // Fabric API features whose mixins meet members Forge's patch added or changed (test-mods/fabric-host-patch-probe).
+            // Forge's own getConnection() serves Fabric's accessor; the rest of that accessor mixin applies.
+            "[poly_host_patch_probe] fabric-networking-api-v1: ServerCommonPacketListenerImpl implements ServerCommonPacketListenerImplAccessor: true; getConnection() is the listener's connection: true; getServer() is the listener's server: true",
+            // Forge's "remove" and Fabric's "fabric:remove" both apply: of stone, dirt and sand only stone stays.
+            "[poly_host_patch_probe] fabric-tag-api-v1: tag poly_host_patch_probe:removals = [minecraft:stone]",
+            // Forge changed the field Fabric's accessor reads: the cast works and the call names the change.
+            "[poly_host_patch_probe] fabric-object-builder-api-v1: AttributeSupplier\$Builder implements AttributeSupplierBuilderAccessor: true; getBuilder() throws UnsupportedOperationException: POLY-COMPAT-214 Fabric mod fabric-object-builder-api-v1",
+            "[poly_host_patch_probe] fabric-data-generation-api-v1: Advancement\$Builder implements FabricAdvancementBuilder: true",
             "All 1 required tests passed",
             "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
