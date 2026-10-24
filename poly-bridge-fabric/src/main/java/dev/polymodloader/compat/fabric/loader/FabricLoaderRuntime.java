@@ -171,7 +171,9 @@ public final class FabricLoaderRuntime {
                     mod.runByHost() ? null : mod.jar(),
                     mod.containerJar() == null
                             ? FabricModContainer.Origin.path(mod.jar())
-                            : FabricModContainer.Origin.nested(idByJar.get(mod.containerJar()), mod.nestedEntry()));
+                            : FabricModContainer.Origin.nested(idByJar.get(mod.containerJar()), mod.nestedEntry()),
+                    // Its own files can still be found (ADR-0026 36); a nested host mod's are inside its outer jar.
+                    mod.runByHost() && mod.containerJar() == null ? mod.jar() : null);
             runtime.add(container);
             runtime.loaded.add(container);
             containers.add(container);

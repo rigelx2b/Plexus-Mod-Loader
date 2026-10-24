@@ -1177,6 +1177,10 @@ val corpusScenarios = listOf(
             "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
             "share Fabric's Mixin",
             "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+            // With Fabric mods, Yumi in Lambda Dynamic Lights for NeoForge picks Fabric Loader's API and still finds
+            // the mod's default configuration through Fabric's container for it (ADR-0026 36).
+            "[neoforge_environment_probe] Fabric Loader API visible: true",
+            "for lambdynlights finds lambdynlights.toml: true",
             "All 1 required tests passed",
             "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
