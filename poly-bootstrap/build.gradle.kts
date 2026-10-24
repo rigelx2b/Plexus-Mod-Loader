@@ -1608,7 +1608,19 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("t
 // The same comparisons with the Quilt corpus (Quilt full support Q11): the Quilt-only builds and the mods they require,
 // as corpusQuilt runs them on the game test server. Vanilla runs no mods, so the difference is what those mods cost
 // through Poly Mod Loader, not Poly Mod Loader against Quilt Loader.
-val quiltBenchmarkMods = quiltCorpus(true) + modJars(gameTestHarness)
+// Craftable Bucket of Sulfur Cube and its Easy variant list sulfur:tick in minecraft:tick but ship no such function, so
+// the game refuses the whole minecraft:tick tag ("Couldn't load tag minecraft:tick as it is missing following
+// references", vanilla's TagLoader) and no data pack's tick function runs, the benchmark's own included. Omni's common
+// mixin on LivingEntity.jumpFromGround tests "instanceof LocalPlayer", a client class, so a server stops with
+// NoClassDefFoundError as soon as a mob jumps (the benchmark's pigs do), under Quilt Loader too. They are left out of
+// the benchmark only, so that it measures its workload.
+val quiltBenchmarkMods = files(corpusRoot.map {
+    it.dir("quilt").asFileTree.matching {
+        include("*.jar")
+        exclude(notOnGameTestServer)
+        exclude("craftable-bucket-of-sulfur-cube-*.jar", "omni-*.jar")
+    }
+}) + modJars(gameTestHarness)
 tasks.register<dev.polymodloader.devtools.gradle.minecraft.StartupBenchmarkTask>("startupBenchmarkQuilt") {
     group = "verification"
     description = "Game test server startup-to-exit time: vanilla versus Poly Mod Loader with the Quilt mod corpus."
