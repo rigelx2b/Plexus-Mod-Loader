@@ -947,6 +947,14 @@ val corpusScenarios = listOf(
 // initialises, so a dedicated server that stops at the EULA check never exits with it, under Quilt Loader too
 // (quiltLoaderReference); it is left out of the dedicated server run only. The game test server stops the JVM itself.
 val keepsTheServerJvmAlive = listOf("invsearch-storage-indexer-*.jar")
+// Quilt corpus builds that real Quilt Loader cannot run on the client either, left out of the client runs:
+// - NeoFullbright 1.0+mc26.2 (fabric.mod.json only): its ClientLanguageMixin has a non-static @ModifyArg handler on a
+//   static target, which Mixin 0.8.7 refuses when ClientLanguage loads ("non-static callback method ... targets a
+//   static method which is not supported", ModifyArgInjector.checkTarget), so the client stops while initialising.
+//   Fabric Loader 0.19.5 and Quilt Loader 0.31.0-beta.4 apply mixins with the same Mixin
+//   (net.fabricmc:sponge-mixin:0.17.4+mixin.0.8.7). Found by mixinAuditQuiltClient, its only failure in the 26.2,
+//   26.1 and 26.1.2 Quilt corpora.
+val brokenOnQuiltClient = listOf("NeoFullbright-1.0+mc26.2-quilt.jar")
 fun quiltCorpus(gameTestServer: Boolean): FileCollection =
     files(corpusRoot.map {
         it.dir("quilt").asFileTree.matching {
@@ -1459,7 +1467,9 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     // Through a Callable: reload.map would open clientWorldReloadTest's window first.
     classpath.from(Callable { reload.get().classpath })
     devModJars.from(modJars(":test-mods:fabric-client-session", ":test-mods:quilt-hello"))
-    devModJars.from(corpus("quilt"))
+    devModJars.from(corpusRoot.map {
+        it.dir("quilt").asFileTree.matching { include("*.jar"); exclude(brokenOnQuiltClient) }
+    })
     javaLauncher.set(reload.flatMap { it.javaLauncher })
     sourceWorld.set(reload.flatMap { it.sourceWorld })
     worldName.set("poly_quilt_corpus")
@@ -1524,10 +1534,38 @@ tasks.register<Test>("corpusAssessmentQuilt") {
     outputs.upToDateWhen { false }
 }
 
+// Every mixin of the Quilt corpus applied to its targets without starting the game (Quilt full support Q6): the
+// fabric-mixin-audit harness loads, without initialising, each class a Mixin configuration of that side targets and
+// reports each one Mixin fails, then stops the JVM before the game's main class runs. The client variant therefore
+// opens no window. Headless; a FAILED line fails the task.
+listOf("client", "server").forEach { side ->
+    val auditName = "mixinAuditQuilt" + side.replaceFirstChar(Char::uppercase)
+    val auditMods = files(corpusRoot.map {
+        it.dir("quilt").asFileTree.matching { include("*.jar"); if (side == "client") exclude(brokenOnQuiltClient) }
+    })
+    scenarios.gameTest(auditName, auditMods + modJars(":test-mods:fabric-mixin-audit")) {
+        dependsOn(modCorpusQuilt)
+        description = "Applies every $side mixin of the Quilt mod corpus to its targets, without starting the game."
+        val prepare = if (side == "client") "prepareMinecraftClient" else "prepareMinecraftServer"
+        launchSpecFile.set(tasks.named<dev.polymodloader.devtools.gradle.minecraft.PrepareMinecraftTask>(prepare)
+            .flatMap { it.launchSpecFile })
+        launchTarget.set(if (side == "client") "client" else "dedicated_server")
+        // A second guard for the client: without the required --accessToken, Minecraft's client main stops at its
+        // option parser, before any window, should the harness ever not stop the JVM first.
+        gameArgumentOverrides.set(if (side == "client") listOf("--polyMixinAuditOnly") else listOf<String>())
+        systemProperty("poly.mixinAudit", "true")
+        expectedOutput.set(listOf("[poly_mixin_audit] audited "))
+        unexpectedOutput.set(listOf("[poly_mixin_audit] FAILED", "[Poly Mod Loader] Phase GAME_LAUNCH"))
+    }
+}
+
 tasks.register("compatibilityCorpus") {
     group = "verification"
     description = "Real mods from Modrinth: no-game assessment for both sides and game test server runs (network)."
-    dependsOn(corpusScenarios, quiltCorpusScenarios, fabricApiEvents, "corpusAssessment")
+    dependsOn(
+        corpusScenarios, quiltCorpusScenarios, fabricApiEvents, "corpusAssessment", "mixinAuditQuiltClient",
+        "mixinAuditQuiltServer",
+    )
 }
 
 tasks.register("compatibilityMatrix") {

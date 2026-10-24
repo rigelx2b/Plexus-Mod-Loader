@@ -113,6 +113,8 @@ include(
     "test-mods:quilt-blocked",
     // Harness glue for headless corpus runs on Mojang's game test server (compatibilityCorpus).
     "test-mods:fabric-gametest-harness",
+    // Applies every installed mod's mixins for one side and stops before the game (mixinAuditQuilt, diagnosis).
+    "test-mods:fabric-mixin-audit",
     // Fabric API features whose mixins meet members MinecraftForge's patch added or changed (corpusFabricForge).
     "test-mods:fabric-host-patch-probe",
     // Real Fabric API's events and data under MinecraftForge's patch (forgeFabricApiGameTest, ADR-0021 G8).
