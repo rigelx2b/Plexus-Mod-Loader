@@ -45,13 +45,14 @@ final class HostArguments {
         List<Optional<Instruction>> before = producers(vanilla, target, index);
         List<Optional<Instruction>> after = producers(patched, target, index);
         for (int i = 0; i < after.size(); i++) {
-            Optional<Instruction> produced = after.get(i);
+            Optional<Instruction> produced = after.get(i).filter(HostArguments::source);
             Optional<String> owner = produced.flatMap(HostArguments::owner);
             if (owner.isEmpty() || !hostOwned.test(owner.get())) {
                 continue;
             }
-            Optional<String> vanillaOwner =
-                    i < before.size() ? before.get(i).flatMap(HostArguments::owner) : Optional.empty();
+            Optional<String> vanillaOwner = i < before.size()
+                    ? before.get(i).filter(HostArguments::source).flatMap(HostArguments::owner)
+                    : Optional.empty();
             if (vanillaOwner.isPresent() && !hostOwned.test(vanillaOwner.get())) {
                 return Optional.of(describe(produced.get()));
             }
@@ -135,6 +136,21 @@ final class HostArguments {
             return new int[] {pops, pushes};
         }
         return null;
+    }
+
+    /**
+     * Whether {@code instruction} is a value's source of its own: a static field read or a static call without
+     * arguments. A host call that takes the vanilla value and returns it changed (Forge's {@code
+     * ForgeEventFactory.onResourceReload(listeners)} around the reload listeners) is no source: a mixin that changes the
+     * argument changes the host's result too, as it changes the vanilla value without the host.
+     */
+    private static boolean source(Instruction instruction) {
+        if (instruction instanceof FieldInstruction field) {
+            return field.opcode() == Opcode.GETSTATIC;
+        }
+        return instruction instanceof InvokeInstruction call
+                && call.opcode() == Opcode.INVOKESTATIC
+                && call.typeSymbol().parameterCount() == 0;
     }
 
     private static Optional<String> owner(Instruction instruction) {
