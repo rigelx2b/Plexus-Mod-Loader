@@ -90,6 +90,7 @@ include(
     "test-mods:neoforge-twin",
     "test-mods:fabric-twin-user",
     "test-mods:fabric-client-bootstrap-probe",
+    "test-mods:fabric-network-probe",
     "test-mods:neoforge-gametest-harness",
     "test-mods:neoforge-unmet",
     "test-mods:neoforge-client-session",

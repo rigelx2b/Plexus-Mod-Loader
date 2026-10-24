@@ -1210,6 +1210,27 @@ val corpusScenarios = listOf(
         unexpectedOutput.addAll("POLY-COMPAT-216")
         expectedFiles.add("universe/gametestworld/level.dat")
     },
+    // The join of corpusFabricNeoForge without a window (ADR-0026 40): fabric-network-probe joins the game test server
+    // as a client over a memory channel, through login into the configuration phase, where Fabric API's and NeoForge's
+    // networking announce their channels (minecraft:register) and negotiate. Before ADR-0026 40, Fabric API's
+    // registration payload met NeoForge's codec for minecraft:register and the server dropped the connection.
+    scenarios.gameTest(
+        "corpusFabricNeoForgeJoin",
+        fabricCorpusBesideNeoForgeServer() + neoForgeServerCorpus() +
+            modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness", ":test-mods:fabric-network-probe"),
+    ) {
+        dependsOn(modCorpus)
+        runsNeoForge()
+        description = "A fake client joins the game test server with the corpus's Fabric and NeoForge mods, through login into the configuration phase."
+        expectedOutput.addAll(
+            "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+            "[fabric_network_probe] reached the configuration phase: true",
+            "[fabric_network_probe] the server registered Fabric channels: true",
+            "[fabric_network_probe] the server kept the connection",
+            "All 1 required tests passed",
+        )
+        unexpectedOutput.addAll("Failed to encode packet", "may not be sent to the client", "POLY-COMPAT-216")
+    },
     // Sinytra Connector's own case: the corpus's Fabric mods on NeoForge, with no NeoForge build of any of them, so the
     // Fabric builds of Architectury, Balm, Lithium, Puzzles Lib and Forge Config API Port run against NeoForge's patch
     // (docs/PERFORMANCE.md measurement 9 found them failing under Connector). Only the harnesses are NeoForge mods.
