@@ -967,6 +967,7 @@ val quiltDataPacks = when (minecraft) {
         "beacon_base_amethyst", "crafting_re_dye_glass", "mr_magic_items", "stewbeet_lifestealfr",
         "stewbeet_more_apples", "dwarfsandgiants", "gateway_of_doom",
     )
+    "26.1.2" -> listOf("mr_magic_items", "stewbeet_lifestealfr", "stewbeet_more_apples", "dwarfsandgiants", "gateway_of_doom")
     else -> listOf()
 }
 val quiltCorpusScenarios = listOf(
