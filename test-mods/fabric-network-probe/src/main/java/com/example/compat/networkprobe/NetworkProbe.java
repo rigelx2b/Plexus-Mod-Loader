@@ -161,6 +161,10 @@ public final class NetworkProbe {
             CustomPacketPayload payload = packet.payload();
             String id = payload.type().id().toString();
             PAYLOADS.add(id + " (" + payload.getClass().getSimpleName() + ")");
+            if (payload.getClass().getSimpleName().equals("ModdedNetworkSetupFailedPayload")
+                    || payload.getClass().getSimpleName().equals("ModdedNetworkQueryPayload")) {
+                System.out.println(PREFIX + "NeoForge payload: " + payload);
+            }
             if (id.equals("minecraft:register")) {
                 REGISTERED.addAll(channels(payload));
             }
@@ -193,9 +197,20 @@ public final class NetworkProbe {
         try {
             if (id.equals("minecraft:register") && ANSWERED.add(id)) {
                 send(withChannels(payload, fabricChannels("CLIENTBOUND_CONFIGURATION")));
-            } else if (id.equals("c:version")
-                    || payload.getClass().getSimpleName().equals("ModdedNetworkQueryPayload")) {
+            } else if (id.equals("c:version")) {
                 send(payload);
+            } else if (payload.getClass().getSimpleName().equals("ModdedNetworkQueryPayload")) {
+                // As NeoForge's client answers: ModdedNetworkQueryPayload.fromRegistry(its payload registrations),
+                // which are the server's here (the same mods).
+                Class<?> registry = Class.forName(
+                        "net.neoforged.neoforge.network.registration.NetworkRegistry",
+                        true,
+                        payload.getClass().getClassLoader());
+                java.lang.reflect.Field registrations = registry.getDeclaredField("PAYLOAD_REGISTRATIONS");
+                registrations.setAccessible(true);
+                send((CustomPacketPayload) payload.getClass()
+                        .getMethod("fromRegistry", java.util.Map.class)
+                        .invoke(null, registrations.get(null)));
             } else if (id.equals("c:register")) {
                 send(withChannels(payload, fabricChannels("CLIENTBOUND_CONFIGURATION")));
             } else if (id.startsWith("fabric:registry/sync") && !id.endsWith("/complete")) {

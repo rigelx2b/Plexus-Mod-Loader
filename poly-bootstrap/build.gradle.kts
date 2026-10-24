@@ -1227,6 +1227,11 @@ val corpusScenarios = listOf(
             "[fabric_network_probe] reached the configuration phase: true",
             "[fabric_network_probe] the server registered Fabric channels: true",
             "[fabric_network_probe] the server kept the connection",
+            // NeoForge's own channel registration (written with NeoForge's codec), its negotiation, and Fabric API's
+            // common networking all went through.
+            "minecraft:unregister (",
+            "neoforge:network (ModdedNetworkPayload)",
+            "c:register (CommonRegisterPayload)",
             "All 1 required tests passed",
         )
         unexpectedOutput.addAll("Failed to encode packet", "may not be sent to the client", "POLY-COMPAT-216")
