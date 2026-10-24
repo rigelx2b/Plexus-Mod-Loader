@@ -927,6 +927,14 @@ val brokenUnderNeoForge = listOf(
     "iris-neoforge-1.11.4+mc26.1.2.jar",
     "zoomify-2.17.0+mc26.1.2-universal.jar",
 ).filter { minecraft == "26.1" }
+// NeoForge mod builds that the pinned NeoForge release runs on a server but not on a client. Lambda Dynamic Lights
+// 4.11.2+26.1.2 accepts Minecraft [26.1,26.1.2] and names no NeoForge version, so FML loads it on 26.1; its client
+// initialisation (NeoForgePlatform$1.register, from LambDynLights.onInitializeClient through Yumi) needs NeoForge's
+// TagsUpdatedEvent$ClientPacketReceived, which NeoForge 26.1.2.122's universal jar has and 26.1.0.19-beta's does not
+// (NoClassDefFoundError in the fourth corpusNeoForgeClient run on 26.1, 2026-10-24; the same under NeoForge's own
+// launcher, which loads the same jar with the same FML). The server never reaches that code (corpusNeoForge loads it).
+val brokenOnNeoForgeClient = listOf("lambdynamiclights-4.11.2+26.1.2.jar").filter { minecraft == "26.1" }
+val lambDynamicLightsOnNeoForgeClient = brokenOnNeoForgeClient.none { it.startsWith("lambdynamiclights-") }
 fun gameTestCorpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader ->
         corpusRoot.map {
@@ -1537,7 +1545,9 @@ if (minecraft == "26.2") {
 scenarios.gameTest(
     "corpusNeoForgeClientMixins",
     files(corpusRoot.map {
-        it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge) }
+        it.dir("neoforge").asFileTree.matching {
+            include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient)
+        }
     }) + modJars(":test-mods:neoforge-client-session"),
 ) {
     dependsOn(modCorpus, "prepareMinecraftClient")
@@ -1548,6 +1558,9 @@ scenarios.gameTest(
         .flatMap { it.launchSpecFile })
     launchTarget.set("client")
     gameArgumentOverrides.set(listOf<String>())
+    // Poly Mod Loader's rule for the title screen's mod counts targets NeoForge's BrandingControl, in NeoForge's
+    // universal jar; it must be planned there, not left off.
+    unexpectedOutput.add("optional rule poly:client_title_mod_counts_neoforge; that rule is off")
     expectedOutput.set(listOf(
         "NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
         "Not loading early display in headless mode.",
@@ -1569,7 +1582,9 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     javaAgents.from(polyAgentJar)
     devModJars.from(modJars(":test-mods:neoforge-client-session", ":test-mods:neoforge-environment-probe"))
     devModJars.from(corpusRoot.map {
-        it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge) }
+        it.dir("neoforge").asFileTree.matching {
+            include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient)
+        }
     })
     javaLauncher.set(reload.flatMap { it.javaLauncher })
     sourceWorld.set(reload.flatMap { it.sourceWorld })
@@ -1582,11 +1597,13 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
         "[Poly Mod Loader] FML ",
         "joined the game",
         "[neoforge_environment_probe] Fabric Loader API visible: false, Quilt Loader API visible: false",
-        "for lambdynlights finds lambdynlights.toml: true",
         "[neoforge_client_session] 200 client ticks in the world; save and quit",
         "[neoforge_client_session] left the saved world; stopping the client",
         "line(s) of mod counts drawn above NeoForge's branding",
     )
+    if (lambDynamicLightsOnNeoForgeClient) {
+        expectedOutput.add("for lambdynlights finds lambdynlights.toml: true")
+    }
 }
 
 // The same installation with Forge mods (ADR-0024; opens a window, run it alone after the headless checks): the
