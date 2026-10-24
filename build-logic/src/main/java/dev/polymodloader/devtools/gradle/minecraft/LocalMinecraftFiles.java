@@ -105,6 +105,29 @@ final class LocalMinecraftFiles {
         return seed(gameVersion, List.of(gameVersion + ".jar", "client.jar"), expectedSha1, target, "downloads.client.sha1");
     }
 
+    /**
+     * Like {@link #seedClientJar}, for Mojang's client mappings of an obfuscated version ({@code client.txt}, as
+     * the launcher and {@code downloads.client_mappings.url} name it, ADR-0019).
+     */
+    boolean seedClientMappings(String gameVersion, String expectedSha1, Path target) {
+        return seed(
+                gameVersion,
+                List.of("client.txt", "client_mappings.txt"),
+                expectedSha1,
+                target,
+                "downloads.client_mappings.sha1");
+    }
+
+    /** Like {@link #seedClientMappings}, for the server mappings ({@code server.txt}, ADR-0019). */
+    boolean seedServerMappings(String gameVersion, String expectedSha1, Path target) {
+        return seed(
+                gameVersion,
+                List.of("server.txt", "server_mappings.txt"),
+                expectedSha1,
+                target,
+                "downloads.server_mappings.sha1");
+    }
+
     /** Like {@link #seedClientJar}, for the server bundler {@code server.jar}. */
     boolean seedServerBundler(String gameVersion, String expectedSha1, Path target) {
         return seed(gameVersion, List.of("server.jar"), expectedSha1, target, "downloads.server.sha1");

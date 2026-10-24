@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Highlights
+
+- Minecraft 1.21.11 is an **experimental** version for development: its modules build and its dedicated server boots through Poly Mod Loader on a game jar remapped to Mojang names (ADR-0019 PoC). It is **not supported**: the installer, the SDK and the website do not offer it.
+
+### 주요 변경
+
+- Minecraft 1.21.11은 개발용 **실험** 버전입니다. 모듈이 빌드되고, Mojang 이름으로 다시 매핑한 게임 jar로 전용 서버가 Poly 모드 로더를 거쳐 시작됩니다(ADR-0019 PoC). **지원 버전이 아닙니다.** 설치 프로그램·SDK·웹사이트에 나오지 않습니다.
+
+### Older Minecraft versions (ADR-0019)
+
+- `remapMinecraft -Pminecraft=<version> [-Pside=server]` remaps an obfuscated client or server jar with Mojang's mappings (ASM, hierarchy-aware, lambdas included), computes stack map frames again, and self-checks it: no default-package class left, no duplicate member, every reference to a game class resolves, every class links on Java 25. All eleven versions from 1.14.4 to 1.21.11 pass. Mappings and remapped jars stay in the Gradle cache.
+- For a version with official mappings the build compiles and runs against the remapped jar (`RemappedGameJar`).
+- `gradle/minecraft-versions.properties` has an `experimental` list (`newMinecraftVersion -Pexperimental=true`): modules that build and run with `-PpolyMinecraft`, left out of the installer, the SDK and the website.
+- `poly-version-adapter-v1_21_11` and `poly-game-v1_21_11`, copied from 26.1 with 57 compile fixes and retargeted rules (`Gui.render`, `GlRenderPass.setPipeline`, `GameRenderer.getFov`, `Player.interactOn` without a click location, and others; see `docs/plans/MINECRAFT_1_21.md`). `BuiltInRulesTest` passes against the remapped jar.
+- Commands and results: `serverBootSmokeTest -PpolyMinecraft=1.21.11` passes on Java 25 with no added JVM option. `worldCreateSaveTest -PpolyMinecraft=1.21.11` fails: the example mod `native_showcase` ships a 26.x dimension type that 1.21.11 cannot read; without that one attribute the world, the game test and the save passed. The client was not started. Fabric mods are not blocked yet on 1.21.11.
+
 ### NeoForge (ADR-0026, adopted)
 
 - NeoForge mods run by default with NeoForge's own loader (FML 11) on Minecraft 26.1 (NeoForge 26.1.0.19-beta), 26.1.1 (26.1.1.15-beta), 26.1.2 (26.1.2.122) and 26.2 (26.2.0.93). NeoForge has only beta builds for 26.1 and 26.1.1; Poly Mod Loader uses the last one. `-Dpoly.neoforge=off` keeps the old behaviour (NeoForge mods diagnosed and left out).
@@ -10,6 +26,8 @@
 - A NeoForge server now has the libraries NeoForge's own server class path has (LWJGL's core and tinyfd on 26.1.x, tinyfd on 26.2), so ImmediatelyFast's 26.1 build starts on a server as under NeoForge.
 - NeoForge's `ModList.getModFileById` and `isLoaded` answer for Poly Mods too (ADR-0025); new code `POLY-COMPAT-218` when NeoForge's `ModList` is not the checked code.
 - The log line is now `Loaded mods per loader: N Poly, N Fabric, N Quilt, N Forge, N NeoForge`, and the title screen has a "NeoForge mods" line (English and Korean), drawn above NeoForge's own branding (new code `POLY-COMPAT-219` when NeoForge's branding cannot be reached).
+- Sodium's NeoForge jar (an FML library with an early service, the mod nested in it) now loads as under NeoForge: FML loads it as an early service and the nested mod from its JarJar, also for mods outside the mods folder. Before, FML saw it as a library only, and Iris, Sodium Extra and Reese's Sodium Options found Sodium missing on the client. Regression scenario `neoForgeEarlyService`.
+- The NeoForge requirements check (`POLY-COMPAT-217`) takes nested jars from JarJar's `META-INF/jarjar/metadata.json`, as FML does, so Lambda Dynamic Lights' nested API (in `META-INF/jars/`) counts as installed.
 - NeoForge mods still do not run together with Fabric or Quilt mods (`POLY-COMPAT-216`); ADR-0026 gives the reasons.
 - New tasks: `neoForgeWorldTest` (every supported version), `corpusNeoForgeServer`, `startupBenchmarkNeoForge`, `tickBenchmarkNeoForge`, and the window tasks `neoForgeClient`, `corpusNeoForgeClient`, `launcherProfileNeoForgeTest`. New test mod `neoforge-client-session`. `corpusNeoForgeRun` is replaced by `corpusNeoForge`.
 

@@ -23,6 +23,10 @@ dependencies {
     for (version in minecraftVersions.supported) {
         runtimeOnly(project(":" + dev.polymodloader.devtools.gradle.minecraft.MinecraftVersions.adapterModule(version)))
     }
+    // An experimental version (ADR-0019) only when this build runs it, so the installer never carries it.
+    if (minecraftVersions.isExperimental(minecraftModules)) {
+        runtimeOnly(project(":" + dev.polymodloader.devtools.gradle.minecraft.MinecraftVersions.adapterModule(minecraftModules)))
+    }
     runtimeOnly(project(":poly-bridge-fabric"))
     runtimeOnly(project(":poly-bridge-forge"))
     implementation(libs.slf4j.api)
@@ -110,12 +114,17 @@ tasks.named<dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("wo
         "ThreadedAnvilChunkStorage: All dimensions are saved",
         "[minimal_native_mod] Shutdown task ran",
     )
-    expectedFiles.addAll(
-        ".poly/startup-report.json",
-        ".poly/transformation-report.json",
-        "universe/gametestworld/data/minecraft/world_gen_settings.dat",
-        "universe/gametestworld/dimensions/minecraft/overworld/region",
-    )
+    expectedFiles.addAll(".poly/startup-report.json", ".poly/transformation-report.json")
+    if (minecraft.startsWith("1.")) {
+        // 1.x worlds (an experimental version, ADR-0019) keep the world generation settings in level.dat and the
+        // overworld's region files at the world's top level.
+        expectedFiles.addAll("universe/gametestworld/level.dat", "universe/gametestworld/region")
+    } else {
+        expectedFiles.addAll(
+            "universe/gametestworld/data/minecraft/world_gen_settings.dat",
+            "universe/gametestworld/dimensions/minecraft/overworld/region",
+        )
+    }
 }
 
 tasks.named<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest") {
