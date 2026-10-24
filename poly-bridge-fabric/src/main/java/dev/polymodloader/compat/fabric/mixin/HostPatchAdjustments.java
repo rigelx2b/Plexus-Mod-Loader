@@ -791,7 +791,9 @@ final class HostPatchAdjustments {
         String type = methods.getFirst().methodType().stringValue();
         List<String> excluded = new ArrayList<>();
         for (String candidate : candidates) {
-            if (!candidate.equals(targetName) && reachesOnlyWhenPatched(candidate, targetName, name, type, classes)) {
+            if (!candidate.equals(targetName)
+                    && classes.vanillaSuperclasses(candidate).contains(targetName)
+                    && reachesOnlyWhenPatched(candidate, targetName, name, type, classes)) {
                 excluded.add(candidate);
             }
         }
@@ -2148,6 +2150,27 @@ final class HostPatchAdjustments {
         private final GameClassBytes patchedBytes;
         private final Map<String, Optional<ClassModel>> vanilla = new HashMap<>();
         private final Map<String, Optional<ClassModel>> patched = new HashMap<>();
+        private final Map<String, List<String>> vanillaSuperclasses = new HashMap<>();
+
+        /** The vanilla superclasses of {@code name} (internal names, nearest first, at most 32), read once. */
+        List<String> vanillaSuperclasses(String name) {
+            List<String> known = vanillaSuperclasses.get(name);
+            if (known != null) {
+                return known;
+            }
+            List<String> found = vanilla(name)
+                    .flatMap(ClassModel::superclass)
+                    .map(parent -> {
+                        List<String> chain = new ArrayList<>();
+                        chain.add(parent.asInternalName());
+                        List<String> above = vanillaSuperclasses(parent.asInternalName());
+                        chain.addAll(above.subList(0, Math.min(above.size(), 31)));
+                        return List.copyOf(chain);
+                    })
+                    .orElse(List.of());
+            vanillaSuperclasses.put(name, found);
+            return found;
+        }
 
         Classes(Function<String, Optional<byte[]>> vanillaBytes, GameClassBytes patchedBytes) {
             this.vanillaBytes = vanillaBytes;
