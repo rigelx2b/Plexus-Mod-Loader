@@ -1463,7 +1463,8 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     javaLauncher.set(reload.flatMap { it.javaLauncher })
     sourceWorld.set(reload.flatMap { it.sourceWorld })
     worldName.set("poly_quilt_corpus")
-    runDirectory.set(layout.buildDirectory.dir("poly/corpus-quilt-client"))
+    // One folder per Minecraft version, so each version's client log stays after the next version's run.
+    runDirectory.set(layout.buildDirectory.dir("poly/corpus-quilt-client/$minecraft"))
     timeoutSeconds.set(300)
     transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
     expectedOutput.addAll(

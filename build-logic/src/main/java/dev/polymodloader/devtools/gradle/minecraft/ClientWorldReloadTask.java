@@ -121,7 +121,9 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
         Set<String> remaining = ConcurrentHashMap.newKeySet();
         remaining.addAll(getExpectedOutput().get());
         Path outputLog = runDirectory.resolve("client-world-reload-output.log");
-        Process process = new ProcessBuilder(command)
+        // In an argument file: the whole command line can be longer than Windows allows (CreateProcess error=206).
+        Process process = new ProcessBuilder(
+                        JavaArgumentFile.commandWithArgumentFile(command, runDirectory.resolve("java.args")))
                 .directory(runDirectory.toFile())
                 .redirectErrorStream(true)
                 .start();
@@ -153,6 +155,15 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
         reader.join(TimeUnit.SECONDS.toMillis(10));
 
         if (!remaining.isEmpty()) {
+            // The client's last lines in the build output too: the log file is replaced by the next run.
+            List<String> lines = Files.exists(outputLog)
+                    ? Files.readAllLines(outputLog, StandardCharsets.UTF_8)
+                    : List.of();
+            getLogger()
+                    .error(
+                            "Last {} line(s) of the client output:\n{}",
+                            Math.min(60, lines.size()),
+                            String.join("\n", lines.subList(Math.max(0, lines.size() - 60), lines.size())));
             throw new GradleException("Client world reload check failed"
                     + (exitedEarly ? " (client exited with " + process.exitValue() + ")" : "")
                     + "; missing log lines: " + remaining.stream().sorted().collect(Collectors.joining(", "))
