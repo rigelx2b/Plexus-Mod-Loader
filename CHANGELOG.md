@@ -7,12 +7,14 @@
 - Poly Mod Loader 1.0.0, the first stable release: Fabric, Forge, NeoForge and Quilt mods are all fully supported on Minecraft 26.1, 26.1.2 and 26.2, each checked with popular real mods on the client, the game test server, the dedicated server and installed profiles.
 - NeoForge mods now run by default with NeoForge's own loader, no option needed; the files NeoForge needs are downloaded on the first start.
 - Fabric, Forge and Quilt mods can be mixed in one game. NeoForge mods do not run in the same game as Fabric or Quilt mods yet: they are left out with the reason (`POLY-COMPAT-216`).
+- For mod developers: a Poly Mod that declares `"poly": ">=0.1.0-alpha <0.2.0"` does not load on 1.0.0, because that range ends below 1.0.0. Declare `">=1.0.0 <2.0.0"`, as the mod template, the examples and the SDK documentation now do.
 
 ### 주요 변경
 
 - 첫 정식 버전 Poly 모드 로더 1.0.0: Minecraft 26.1, 26.1.2, 26.2에서 Fabric, Forge, NeoForge, Quilt 모드를 모두 완전히 지원합니다. 로더마다 실제 인기 모드로 클라이언트, 게임 테스트 서버, 전용 서버, 설치한 프로필에서 확인했습니다.
 - 이제 NeoForge 모드는 옵션 없이 기본으로 NeoForge 자신의 로더로 실행됩니다. NeoForge에 필요한 파일은 처음 시작할 때 받습니다.
 - Fabric, Forge, Quilt 모드는 한 게임에 섞어 쓸 수 있습니다. NeoForge 모드는 아직 Fabric·Quilt 모드와 한 게임에서 실행되지 않으며, 이때는 이유와 함께 빠집니다(`POLY-COMPAT-216`).
+- 모드 개발자 안내: `"poly": ">=0.1.0-alpha <0.2.0"`을 선언한 Poly 모드는 1.0.0에서 로드되지 않습니다. 이 범위가 1.0.0 아래에서 끝나기 때문입니다. 모드 템플릿, 예제, SDK 문서처럼 `">=1.0.0 <2.0.0"`으로 바꿔 주세요.
 
 
 ### NeoForge (ADR-0026, adopted)
