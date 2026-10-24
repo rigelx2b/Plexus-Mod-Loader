@@ -2083,8 +2083,9 @@ if (minecraft == "26.2") {
     val connectorReferenceMods = files(corpusRoot.map { it.dir("fabric").asFileTree.matching { include(connectorCommonMods) } }) +
         files(corpusRoot.map { it.dir("connector").asFileTree.matching { include("*.jar") } }) +
         modJars(":test-mods:neoforge-gametest-harness")
-    // Every run must load the same mods: Poly Mod Loader's count, and FML's mod list (its "Name version (id)" lines).
-    val connectorPolyExpected = listOf("[Poly Mod Loader] Foreign mods: ")
+    // Every run must load the same mods: Poly Mod Loader's count (nested jars included; the 23 not loaded are older
+    // copies of nested libraries and Fabric API's client modules), and FML's mod list (its "Name version (id)" lines).
+    val connectorPolyExpected = listOf("[Poly Mod Loader] Foreign mods: 89 loaded, 23 not loaded")
     val connectorReferenceExpected = listOf(
         "Sinytra Connector 3.1.0-beta.3+26.2 (connector)", "Forgified Fabric API 0.161.0+26.2+4.0.2 (fabric_api)",
         "Launchpad 1.10.2+26.2 (launchpad)", "AppleSkin 3.0.10+mc26.2 (appleskin)",
