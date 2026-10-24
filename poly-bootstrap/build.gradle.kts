@@ -1377,13 +1377,18 @@ val quiltCorpusScenarios = listOf(
             "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
             "share Fabric's Mixin",
             "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
-            // The Quilt corpus's Cloth Config is the Fabric build; NeoForge's build cloth_config runs instead and meets
-            // Better Shulker Boxes, which needs cloth-config (ADR-0026 37).
-            "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
-            "mods that need cloth-config or cloth-config2 use NeoForge ",
             "All 1 required tests passed",
             "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
+        if (minecraft == "26.2") {
+            // The 26.2 Quilt corpus's Cloth Config is the Fabric build; NeoForge's build cloth_config runs instead and
+            // meets Better Shulker Boxes, which needs cloth-config (ADR-0026 37).
+            expectedOutput.addAll(
+                "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
+                "mods that need cloth-config or cloth-config2 use NeoForge ",
+                "[BetterShulker] Initializing Fabric module for Minecraft 26.2",
+            )
+        }
         unexpectedOutput.addAll(quiltCorpusUnexpected + "POLY-COMPAT-216")
         expectedFiles.add("universe/gametestworld/level.dat")
         // As in corpusQuilt: Fabric API's resource loader turns the Quilt mods into data packs next to NeoForge's own
