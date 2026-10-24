@@ -87,6 +87,7 @@ include(
     "test-mods:neoforge-unmet",
     "test-mods:neoforge-client-session",
     "test-mods:neoforge-early-service",
+    "test-mods:neoforge-environment-probe",
     "test-mods:forge-at",
     "test-mods:forge-mixin",
     // Jar-in-jar scenario (nestedJars).

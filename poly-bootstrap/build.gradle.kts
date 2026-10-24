@@ -973,17 +973,22 @@ val corpusScenarios = listOf(
             it.dir("neoforge").asFileTree.matching {
                 include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
             }
-        }) + modJars(":test-mods:neoforge-gametest-harness"),
+        }) + modJars(":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-environment-probe"),
     ) {
         dependsOn(modCorpus)
         runsNeoForge()
         expectedOutput.addAll(
+            // As under NeoForge, mods do not see Fabric Loader's or Quilt Loader's API (no Fabric or Quilt mods run), so
+            // Yumi (in Lambda Dynamic Lights) runs on NeoForge and finds Lambda Dynamic Lights' default configuration;
+            // when it saw Fabric Loader, the lookup came back empty and the client stopped (2026-10-24).
+            "[neoforge_environment_probe] Fabric Loader API visible: false, Quilt Loader API visible: false",
+            "for lambdynlights finds lambdynlights.toml: true",
             corpusCounts(
-                "[Poly Mod Loader] NeoForge 26.2.0.93 loads 37 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+                "[Poly Mod Loader] NeoForge 26.2.0.93 loads 38 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
                 "[Poly Mod Loader] NeoForge ",
             ),
-            // The same 56 modules NeoForge's own installation builds its game content class loader from.
-            corpusCounts("FML 11.0 loaded 49 mod(s); game layer of 56 module(s)", "[Poly Mod Loader] FML "),
+            // The same 56 modules NeoForge's own installation builds its game content class loader from, and the probe.
+            corpusCounts("FML 11.0 loaded 50 mod(s); game layer of 57 module(s)", "[Poly Mod Loader] FML "),
             "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
             "All 1 required tests passed",
             "ThreadedAnvilChunkStorage: All dimensions are saved",
@@ -1562,7 +1567,7 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     launchSpecFile.set(reload.flatMap { it.launchSpecFile })
     classpath.from(Callable { reload.get().classpath })
     javaAgents.from(polyAgentJar)
-    devModJars.from(modJars(":test-mods:neoforge-client-session"))
+    devModJars.from(modJars(":test-mods:neoforge-client-session", ":test-mods:neoforge-environment-probe"))
     devModJars.from(corpusRoot.map {
         it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge) }
     })
@@ -1576,6 +1581,8 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
         "NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
         "[Poly Mod Loader] FML ",
         "joined the game",
+        "[neoforge_environment_probe] Fabric Loader API visible: false, Quilt Loader API visible: false",
+        "for lambdynlights finds lambdynlights.toml: true",
         "[neoforge_client_session] 200 client ticks in the world; save and quit",
         "[neoforge_client_session] left the saved world; stopping the client",
         "line(s) of mod counts drawn above NeoForge's branding",
