@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-beta.3 — 2026-10-24
+
+### Highlights
+
+- Quilt mods are fully supported on Minecraft 26.1, 26.1.2 and 26.2: checked with every Quilt-only build on Modrinth for each version on the client, the game test server and the dedicated server, also together with Forge mods, and compared with real Quilt Loader; an installed server and launcher profile run a Quilt mod too. Mods that need Quilt Standard Libraries (QSL), which has no release for 26.x, are left out with the reason.
+- A Fabric or Quilt mod whose Mixin the Mixin library itself refuses is now left out before the game starts with the reason (`POLY-COMPAT-140`), instead of keeping the client from joining a world.
+- Minecraft 1.21.11 is an **experimental** version for development: its modules build and its dedicated server boots through Poly Mod Loader on a game jar remapped to Mojang names (ADR-0019 PoC). It is **not supported**: the installer, the SDK and the website do not offer it.
+
+### 주요 변경
+
+- Minecraft 26.1, 26.1.2, 26.2에서 Quilt 모드를 완전히 지원합니다. 버전마다 Modrinth의 Quilt 전용 빌드 전체로 클라이언트, 게임 테스트 서버, 전용 서버에서 확인했고, Forge 모드와 함께 넣은 경우와 실제 Quilt Loader의 결과도 비교했습니다. 설치한 서버와 런처 프로필에서도 Quilt 모드를 실행했습니다. 26.x 판이 없는 Quilt 표준 라이브러리(QSL)가 필요한 모드는 이유와 함께 빠집니다.
+- Mixin 라이브러리 자신이 거부하는 Mixin을 가진 Fabric·Quilt 모드는 이제 게임 시작 전에 이유와 함께 빠집니다(`POLY-COMPAT-140`). 전에는 클라이언트가 월드에 들어가지 못했습니다.
+- Minecraft 1.21.11은 개발용 **실험** 버전입니다. 모듈이 빌드되고, Mojang 이름으로 다시 매핑한 게임 jar로 전용 서버가 Poly 모드 로더를 거쳐 시작됩니다(ADR-0019 PoC). **지원 버전이 아닙니다.** 설치 프로그램·SDK·웹사이트에 나오지 않습니다.
 
 ### Quilt (full support checks, ADR-0027)
 
@@ -12,20 +24,8 @@
 - Build: client checks (`corpusQuiltClient` and the other `ClientWorldReloadTask` runs) start Java with an argument file, so a long mod list no longer exceeds Windows' command line limit.
 - Build: `modCorpusQuilt` (every Quilt-only build on Modrinth for the version), `corpusQuilt`, `corpusQuiltServer`, `corpusQuiltForge`, `corpusAssessmentQuilt`, `corpusQuiltClient` (window), `quiltLoaderReference` (real Quilt Loader on the vanilla server), `startupBenchmarkQuilt`, `tickBenchmarkQuilt`; `serverInstallTest` and `launcherProfileTest` run a Quilt mod too.
 
-### 주요 변경 (Quilt)
 
-- Quilt용으로 만든 Fabric jar가 `quilt_loader`를 요구하면 이제 Quilt Loader처럼 로드됩니다. `fabric.mod.json`의 `breaks`·`conflicts`에 적힌 `quilt_loader`는 읽지 않고, `FabricLoader.isModLoaded("quilt_loader")`는 그대로 `false`입니다.
-- `POLY-COMPAT-124`가 다른 쪽 전용이라 빠진 중첩 모드(전용 서버의 Fabric API 클라이언트 모듈 등)를 더 이상 세지 않습니다.
-- 새 코드 `POLY-COMPAT-140`: Mixin 자신이 거부하는 주입 지점 `target`이 있는 Fabric·Quilt 모드는 필수 Mixin 설정이면 게임 시작 전에 빠집니다(선택 설정이면 경고). 전에는 게임 안에서 대상 클래스가 로드되지 않아, Even Better Moon and Sun이 있으면 클라이언트가 월드에 들어가지 못했습니다.
-- 다른 로더의 모드가 있을 때, 클래스 없이 `Class-Path`만 든 클래스 경로 jar는 그 항목들로 풀어 봅니다. 전에는 MinecraftForge와 함께일 때 FML이 패치된 게임 대신 바닐라 게임을 찾을 수 있었습니다.
 
-### Highlights
-
-- Minecraft 1.21.11 is an **experimental** version for development: its modules build and its dedicated server boots through Poly Mod Loader on a game jar remapped to Mojang names (ADR-0019 PoC). It is **not supported**: the installer, the SDK and the website do not offer it.
-
-### 주요 변경
-
-- Minecraft 1.21.11은 개발용 **실험** 버전입니다. 모듈이 빌드되고, Mojang 이름으로 다시 매핑한 게임 jar로 전용 서버가 Poly 모드 로더를 거쳐 시작됩니다(ADR-0019 PoC). **지원 버전이 아닙니다.** 설치 프로그램·SDK·웹사이트에 나오지 않습니다.
 
 ### Older Minecraft versions (ADR-0019)
 
