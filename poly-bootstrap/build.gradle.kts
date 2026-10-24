@@ -1818,6 +1818,16 @@ scenarios.gameTest(
         "Mixin audit: ",
         " Mixin configuration(s) loaded through FML's class loader, 0 failed",
     ))
+    if (minecraft == "26.2") {
+        // Mixins that a left-out or failing mixin would take down with it (ADR-0026 39): Fabric API's guiRendererReady
+        // casts to the interface of GuiRendererMixin, which NeoForge's GuiRenderer cannot take, and its wrap of
+        // RenderPipeline.Snippet's constructor, which NeoForge gave another parameter, would make Mixin drop Iris's
+        // PipelineBuilderMixin on the same class. The audit fails on code that casts to a missing mixin type.
+        expectedOutput.addAll(
+            "its handler guiRendererReady uses net/fabricmc/fabric/impl/client/rendering/GuiRendererExtensions",
+            "at NEW Lcom/mojang/blaze3d/pipeline/RenderPipeline\$Snippet;: NeoForge 26.2.0.93's patch calls the constructor",
+        )
+    }
 }
 
 // The corpus's Fabric and NeoForge mods on a NeoForge client up to right before Minecraft.<init> creates the game window

@@ -238,7 +238,12 @@ public final class PolyFml implements NeoForgeLaunch {
                 if (!inGameLayer(className)) {
                     return bytes;
                 }
-                return WidenedFieldGetters.process(bytes, input -> processors.processAll(className, input));
+                byte[] transformed =
+                        WidenedFieldGetters.process(bytes, input -> processors.processAll(className, input));
+                if (NeoForgeLaunch.mixinAudit()) {
+                    MixinTypeAudit.record(className, transformed);
+                }
+                return transformed;
             }
 
             /**
@@ -291,7 +296,8 @@ public final class PolyFml implements NeoForgeLaunch {
         Object processor = field(transformer, "processor");
         Set<String> targets = new TreeSet<>();
         int configurations = 0;
-        for (Object config : (List<?>) field(processor, "configs")) {
+        List<?> configs = (List<?>) field(processor, "configs");
+        for (Object config : configs) {
             configurations++;
             Method unhandled = config.getClass().getDeclaredMethod("getUnhandledTargets");
             unhandled.setAccessible(true);
@@ -302,6 +308,14 @@ public final class PolyFml implements NeoForgeLaunch {
         for (String target : targets) {
             load(target, classes, failures);
         }
+        // Code that casts to a type a left-out or failed mixin should have given its target (ADR-0026 39).
+        List<String> notes = new ArrayList<>();
+        failures.addAll(MixinTypeAudit.check(configs, classes, current.dist().equals("CLIENT"), notes));
+        // Mostly mixins their mod's own configuration turns off (Lithium's options); listed for diagnosis.
+        current.log()
+                .accept("Mixin audit: " + notes.size() + " type(s) mixins would add are missing on their targets but"
+                        + " no transformed game class uses them unchecked");
+        notes.forEach(note -> current.log().accept("Mixin audit note: " + note));
         current.log()
                 .accept("Mixin audit: " + targets.size() + " target class(es) of " + configurations
                         + " Mixin configuration(s) loaded through FML's class loader, " + failures.size()
