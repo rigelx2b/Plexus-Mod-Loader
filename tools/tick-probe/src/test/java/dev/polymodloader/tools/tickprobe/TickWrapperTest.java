@@ -11,6 +11,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import jdk.jfr.Recording;
+import jdk.jfr.consumer.RecordedEvent;
+import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -61,6 +64,25 @@ class TickWrapperTest {
         TickRecorder.mark();
         tick.invoke(sample, always);
         assertEquals(1, TickRecorder.write(out), "a later mark starts a new window");
+    }
+
+    @Test
+    void eventsCarryEachCallsDurationWhenTurnedOn(@TempDir Path directory) throws Exception {
+        Path dump = directory.resolve("calls.jfr");
+        try (Recording recording = new Recording()) {
+            recording.enable("poly.TickProbe.Call");
+            recording.start();
+            TickRecorder.recordEvents();
+            TickRecorder.record(System.nanoTime() - 5_000_000L);
+            recording.stop();
+            recording.dump(dump);
+        }
+        List<RecordedEvent> events = RecordingFile.readAllEvents(dump);
+        assertEquals(1, events.size(), "one event per recorded call");
+        RecordedEvent event = events.getFirst();
+        long recorded = TickRecorder.durations()[(int) event.getLong("index")];
+        assertEquals(recorded, event.getDuration("callNanos").toNanos(), "the event has the recorded duration");
+        assertTrue(recorded >= 5_000_000L);
     }
 
     @Test

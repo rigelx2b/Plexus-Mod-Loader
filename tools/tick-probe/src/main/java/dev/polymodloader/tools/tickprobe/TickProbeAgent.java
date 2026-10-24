@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.jar.JarEntry;
@@ -23,7 +24,8 @@ import java.util.jar.JarOutputStream;
  * {@code out=ticks.txt,target=net/minecraft/gametest/framework/GameTestServer.tickServer(Ljava/util/function/BooleanSupplier;)V}.
  * The target class is wrapped by {@link TickWrapper} when any class loader defines it; the durations
  * are written to {@code out} when the JVM exits. With {@code control=stdin} the agent also takes the
- * commands {@code mark} and {@code dump} on standard input. A target that never loads, or that has no such
+ * commands {@code mark} and {@code dump} on standard input. With {@code jfr=true} every timed call is also a Java Flight
+ * Recorder event ({@link TimedCallEvent}), so a profile can be split into slow and ordinary calls. A target that never loads, or that has no such
  * method, is reported on standard error and leaves an empty file, so a broken run cannot pass as one
  * with fast ticks.
  */
@@ -74,6 +76,12 @@ public final class TickProbeAgent {
                 }
             }
         });
+        String jfr = options.getOrDefault("jfr", "false");
+        switch (jfr) {
+            case "true" -> RecorderAccess.recordEvents();
+            case "false" -> {}
+            default -> throw new IllegalArgumentException("jfr must be true or false, got " + jfr);
+        }
         AtomicBoolean written = new AtomicBoolean();
         String control = options.getOrDefault("control", "none");
         switch (control) {
@@ -121,22 +129,25 @@ public final class TickProbeAgent {
         }
     }
 
-    /** A temporary jar holding only {@code TickRecorder}, copied from this agent's own jar. */
+    /** A temporary jar holding only {@code TickRecorder} and its event, copied from this agent's own jar. */
     private static Path recorderJar() throws IOException {
-        String entry = "dev/polymodloader/tools/tickprobe/TickRecorder.class";
-        byte[] recorder;
-        try (InputStream input = TickProbeAgent.class.getClassLoader().getResourceAsStream(entry)) {
-            if (input == null) {
-                throw new IOException(entry + " is missing from the tick probe jar");
-            }
-            recorder = input.readAllBytes();
-        }
         Path jar = Files.createTempFile("tick-recorder", ".jar");
         jar.toFile().deleteOnExit();
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
-            output.putNextEntry(new JarEntry(entry));
-            output.write(recorder);
-            output.closeEntry();
+            for (String entry : List.of(
+                    "dev/polymodloader/tools/tickprobe/TickRecorder.class",
+                    "dev/polymodloader/tools/tickprobe/TimedCallEvent.class")) {
+                byte[] bytes;
+                try (InputStream input = TickProbeAgent.class.getClassLoader().getResourceAsStream(entry)) {
+                    if (input == null) {
+                        throw new IOException(entry + " is missing from the tick probe jar");
+                    }
+                    bytes = input.readAllBytes();
+                }
+                output.putNextEntry(new JarEntry(entry));
+                output.write(bytes);
+                output.closeEntry();
+            }
         }
         return jar;
     }
@@ -174,6 +185,10 @@ public final class TickProbeAgent {
 
         static int mark() {
             return TickRecorder.mark();
+        }
+
+        static void recordEvents() {
+            TickRecorder.recordEvents();
         }
     }
 }
