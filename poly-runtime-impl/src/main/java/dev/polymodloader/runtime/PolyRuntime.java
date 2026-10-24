@@ -492,6 +492,7 @@ public final class PolyRuntime {
         GameClassLoader gameClassLoader = new GameClassLoader(
                 gameJars,
                 host.map(GameHost::resourceJars).orElse(List.of()),
+                host.map(GameHost::classBytesJars).orElse(List.of()),
                 PolyRuntime.class.getClassLoader(),
                 executor,
                 sharedLibraries,

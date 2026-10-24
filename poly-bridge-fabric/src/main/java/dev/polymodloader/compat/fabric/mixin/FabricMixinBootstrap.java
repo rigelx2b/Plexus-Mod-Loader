@@ -59,6 +59,9 @@ public final class FabricMixinBootstrap {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Poly Mod Loader");
 
+    /** Mixin's option for where field initialisers of mixins go ({@code MixinEnvironment.Option}). */
+    private static final String INITIALISER_MODE = "mixin.initialiserInjectionMode";
+
     /** Whether {@link #start} started Mixin in this process. */
     private static volatile boolean started;
 
@@ -130,6 +133,19 @@ public final class FabricMixinBootstrap {
                 mixinClasses, adjustments::config, context.gameClassLoader(), context.side(), fabricLoaderVersion);
         System.setProperty("mixin.bootstrapService", PolyMixinServiceBootstrap.class.getName());
         System.setProperty("mixin.service", PolyMixinService.class.getName());
+        if (context.host().isHosted() && System.getProperty(INITIALISER_MODE) == null) {
+            // Mixin puts a mixin's field initialisers after the last call of a constructor of the target class or its
+            // superclass in each target constructor ("default"), which is the delegate call in vanilla's constructors.
+            // A host's patch may construct the target class inside its own constructor (NeoForge's Pack builds its
+            // child packs there, inside a loop): "default" then puts them in that loop, where they do not run. "safe"
+            // puts them right after the delegate call, the same place for every constructor with one such call.
+            System.setProperty(INITIALISER_MODE, "safe");
+            LOGGER.info(
+                    "[Poly Mod Loader] Mixin puts mixins' field initialisers right after the delegate constructor call"
+                            + " (initialiserInjectionMode safe): {} constructs some classes inside their own"
+                            + " constructors",
+                    context.host().hostName());
+        }
         MixinBootstrap.init();
         if (context.host().isHosted()) {
             // What HostPatchAdjustments could not foresee on a host's patched game is reported and skipped.

@@ -287,7 +287,8 @@ final class HostPatchAdjustments {
                     }
                     findings.addAll(memberFindings);
                     List<Finding> localFindings = locals.check(modId, config, model);
-                    List<Injection> injections = injections(model, host, classes);
+                    Set<String> notRunning = new HashSet<>();
+                    List<Injection> injections = injections(model, host, classes, notRunning);
                     // An injection already reported as not running is not reported again for its @Local.
                     for (Finding local : localFindings) {
                         String where =
@@ -320,6 +321,15 @@ final class HostPatchAdjustments {
                         }
                         findings.add(new Finding(modId, config, mixin.getValue(), injection.reason(), false));
                     }
+                    // Injections that read what a stopped injection of the same mixin sets stop too.
+                    CoupledInjections.leftOut(model, handlers(model), notRunning)
+                            .forEach((handler, reason) -> {
+                                int parameters = handler.indexOf('(');
+                                takenOut.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                        .add(new TakenOut(
+                                                handler.substring(0, parameters), handler.substring(parameters)));
+                                findings.add(new Finding(modId, config, mixin.getValue(), reason, false));
+                            });
                     for (HostDefault conflict : conflictingDefaults(model, file, classes)) {
                         hostDefaults
                                 .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
@@ -380,16 +390,18 @@ final class HostPatchAdjustments {
                         .filter(candidate -> method.methodName().equalsString(candidate.handler())
                                 && method.methodType().equalsString(candidate.descriptor()))
                         .findFirst();
-                boolean withoutInject = bridge.isPresent()
-                        || wrap.isPresent()
-                        || ownTakenOut.stream()
-                                .anyMatch(candidate -> method.methodName().equalsString(candidate.handler())
-                                        && method.methodType().equalsString(candidate.descriptor()));
+                boolean taken = ownTakenOut.stream()
+                        .anyMatch(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()));
+                boolean withoutInject = bridge.isPresent() || wrap.isPresent();
                 builder.transformMethod(method, (methodBuilder, methodElement) -> {
                     if (methodElement instanceof RuntimeVisibleAnnotationsAttribute attribute) {
                         methodBuilder.with(RuntimeVisibleAnnotationsAttribute.of(attribute.annotations().stream()
-                                .filter(annotation -> !withoutInject
-                                        || !annotation.className().equalsString(INJECT))
+                                .filter(annotation -> !(withoutInject
+                                                && annotation.className().equalsString(INJECT))
+                                        && !(taken
+                                                && INJECTORS.contains(
+                                                        annotation.className().stringValue())))
                                 .map(annotation -> adjust(annotation, handlers))
                                 .toList()));
                     } else {
@@ -931,9 +943,31 @@ final class HostPatchAdjustments {
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut) {
             this(reason, retarget, bridge, takenOut, null);
         }
+
+        /** Whether the injection does not run in the patched game (not moved, bridged or wrapped). */
+        boolean doesNotRun() {
+            return retarget == null
+                    && bridge == null
+                    && wrap == null
+                    && (takenOut != null || reason.endsWith("this injection does not run"));
+        }
     }
 
-    private static List<Injection> injections(ClassModel mixin, HostedLaunch host, Classes classes) {
+    /** The injection handlers of {@code mixin} (keys {@code name + descriptor}). */
+    private static Set<String> handlers(ClassModel mixin) {
+        Set<String> handlers = new HashSet<>();
+        for (MethodModel method : mixin.methods()) {
+            if (annotations(method.attributes()).stream()
+                    .anyMatch(annotation ->
+                            INJECTORS.contains(annotation.className().stringValue()))) {
+                handlers.add(CoupledInjections.key(method));
+            }
+        }
+        return handlers;
+    }
+
+    private static List<Injection> injections(
+            ClassModel mixin, HostedLaunch host, Classes classes, Set<String> notRunning) {
         List<Injection> found = new ArrayList<>();
         for (String targetName : mixinTargets(mixin)) {
             Optional<ClassModel> vanilla = classes.vanilla(targetName);
@@ -946,7 +980,12 @@ final class HostPatchAdjustments {
                     String type = injector.className().stringValue();
                     if (INJECTORS.contains(type)) {
                         injection(handler, type, injector, targetName, vanilla.get(), patched.get(), host)
-                                .ifPresent(found::add);
+                                .ifPresent(injection -> {
+                                    found.add(injection);
+                                    if (injection.doesNotRun()) {
+                                        notRunning.add(CoupledInjections.key(handler));
+                                    }
+                                });
                     }
                 }
             }

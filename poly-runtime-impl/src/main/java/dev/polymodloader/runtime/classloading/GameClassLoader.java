@@ -77,6 +77,8 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     private final List<OwnedJar> jars;
     /** The resource jars, read for {@link #classBytes} only. */
     private final List<OwnedJar> resourceJars;
+    /** Jars whose class bytes {@link #classBytes} answers until a loader defines them as modules. */
+    private final List<OwnedJar> classBytesJars;
 
     private final List<String> sharedLibraryPrefixes;
     private volatile List<String> hiddenFromParent = List.of();
@@ -145,12 +147,36 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
             ClassTransformExecutor transformer,
             List<String> sharedLibraryPrefixes,
             java.util.function.Consumer<String> skippedRedirects) {
+        this(jars, resourceJars, List.of(), parent, transformer, sharedLibraryPrefixes, skippedRedirects);
+    }
+
+    /**
+     * @param jars game jar first, then mod jars; the first jar containing a class wins
+     * @param resourceJars jars whose resources this loader finds but whose classes it never defines from them, such as
+     *     the jars a loader scans before it defines them as modules (Forge's mod files, ADR-0021)
+     * @param classBytesJars jars that are neither resources nor defined from, whose class bytes {@link #classBytes}
+     *     answers until a loader defines their classes as modules (NeoForge's patched game and universal jar, which FML
+     *     finds in its own library folder, ADR-0026): what a bridge's Mixin reads of the game before the host starts
+     * @param parent loader that holds Poly Mod Loader and the game libraries
+     * @param transformer validated transformation plan executor
+     * @param sharedLibraryPrefixes package prefixes always taken from {@code parent}
+     * @param skippedRedirects receives a warning for each call redirect a bridge transformer made impossible in a class
+     */
+    public GameClassLoader(
+            List<Path> jars,
+            List<Path> resourceJars,
+            List<Path> classBytesJars,
+            ClassLoader parent,
+            ClassTransformExecutor transformer,
+            List<String> sharedLibraryPrefixes,
+            java.util.function.Consumer<String> skippedRedirects) {
         super("poly-game", toUrls(concat(jars, resourceJars)), parent);
         this.transformer = transformer;
         this.sharedLibraryPrefixes = List.copyOf(sharedLibraryPrefixes);
         this.skippedRedirects = skippedRedirects;
         List<OwnedJar> owned = new ArrayList<>();
         List<OwnedJar> resources = new ArrayList<>();
+        List<OwnedJar> bytesOnly = new ArrayList<>();
         try {
             for (Path jar : jars) {
                 owned.add(open(jar));
@@ -158,13 +184,18 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
             for (Path jar : resourceJars) {
                 resources.add(open(jar));
             }
+            for (Path jar : classBytesJars) {
+                bytesOnly.add(open(jar));
+            }
         } catch (IOException e) {
             owned.forEach(GameClassLoader::closeQuietly);
             resources.forEach(GameClassLoader::closeQuietly);
+            bytesOnly.forEach(GameClassLoader::closeQuietly);
             throw new UncheckedIOException("Failed to open game or mod jar", e);
         }
         this.jars = new java.util.concurrent.CopyOnWriteArrayList<>(owned);
         this.resourceJars = List.copyOf(resources);
+        this.classBytesJars = List.copyOf(bytesOnly);
     }
 
     /**
@@ -627,7 +658,7 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         if (jar == null && !isParentOnly(name)) {
             // A class of a jar a loader defines as a module later (the host's patched game, its mods): its bytes are
             // those the class will have, not those of a copy on Poly Mod Loader's class path (the vanilla game).
-            jar = resourceJars.stream()
+            jar = java.util.stream.Stream.concat(resourceJars.stream(), classBytesJars.stream())
                     .filter(resource -> resource.file().getEntry(path) != null)
                     .findFirst()
                     .orElse(null);
@@ -674,6 +705,7 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     public void close() throws IOException {
         jars.forEach(GameClassLoader::closeQuietly);
         resourceJars.forEach(GameClassLoader::closeQuietly);
+        classBytesJars.forEach(GameClassLoader::closeQuietly);
         modulesByName.values().forEach(GameClassLoader::closeQuietly);
         super.close();
     }

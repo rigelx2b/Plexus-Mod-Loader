@@ -237,7 +237,7 @@ public final class PolyFml implements NeoForgeLaunch {
                 if (!inGameLayer(className)) {
                     return bytes;
                 }
-                return processors.processAll(className, bytes);
+                return WidenedFieldGetters.process(bytes, input -> processors.processAll(className, input));
             }
 
             /**

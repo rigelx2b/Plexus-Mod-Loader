@@ -142,6 +142,18 @@ public interface GameHost {
     List<Path> resourceJars();
 
     /**
+     * Jars whose classes the host's loader defines as modules only while it starts ({@link #prepare}), and which the game
+     * class loader shows neither as resources nor defines from (NeoForge's patched game and universal jar, which FML
+     * finds in its own library folder). Until the host defines them, the game class loader reads their class bytes from
+     * these jars ({@link GameClassBytes}), so that a bridge preparing before the host (Fabric's Mixin and its planning
+     * against the host's patch) sees the host's classes, not the vanilla game on Poly Mod Loader's class path. Empty by
+     * default.
+     */
+    default List<Path> classBytesJars() {
+        return List.of();
+    }
+
+    /**
      * Runs the loader's own setup and discovery and defines its module layers, before any game or mod class is defined.
      *
      * @param layers defines module layers in the game class loader

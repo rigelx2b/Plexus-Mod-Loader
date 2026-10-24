@@ -262,6 +262,15 @@ final class NeoForgeGameHost implements GameHost {
         return List.of();
     }
 
+    /**
+     * The patched game and NeoForge's universal jar, which FML defines as modules of its game layer when it starts:
+     * Fabric's Mixin reads the game from them before that (ADR-0026 30).
+     */
+    @Override
+    public List<Path> classBytesJars() {
+        return List.of(files.patchedGame(), files.universal());
+    }
+
     @Override
     public void prepare(GameModuleLayers layers, GameClassBytes classes) throws Exception {
         AtomicReference<NeoForgeLoaderPatch.Result> patch = new AtomicReference<>();

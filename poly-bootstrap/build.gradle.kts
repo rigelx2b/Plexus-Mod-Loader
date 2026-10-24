@@ -336,6 +336,10 @@ fun dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask.runsNeoForge
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${polyAgentJar.get().asFile.absolutePath}") })
     // -PpolyTransformDisable=<rule IDs or *> for diagnosing a rule that conflicts with NeoForge's patches.
     providers.gradleProperty("polyTransformDisable").orNull?.let { systemProperty("poly.transform.disable", it) }
+    // -PmixinExport: Mixin writes every class it changed to .mixin.out/ in the run folder (diagnosis of the shared Mixin).
+    if (providers.gradleProperty("mixinExport").isPresent) {
+        systemProperty("mixin.debug.export", "true")
+    }
 }
 
 // MinecraftForge through FML on Poly Mod Loader (ADR-0021 G3d, G4): Forge with the forge-hello test mod, and Forge alone. Forge's installer, libraries and patched server jar are prepared once in the run folder's .poly/forge/
@@ -987,6 +991,22 @@ fun gameTestCorpus(vararg loaders: String): FileCollection =
             it.dir(loader).asFileTree.matching { include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge) }
         }
     })
+// The corpus's NeoForge mods that a NeoForge game test server runs (corpusNeoForge).
+fun neoForgeServerCorpus(): FileCollection =
+    files(corpusRoot.map {
+        it.dir("neoforge").asFileTree.matching {
+            include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
+        }
+    })
+// The corpus's Fabric mods beside NeoForge on a server: as gameTestCorpus("fabric"), without the jars built for several
+// loaders that NeoForge then runs and that a NeoForge server cannot (Zoomify's universal jar, as in corpusNeoForge).
+fun fabricCorpusBesideNeoForgeServer(): FileCollection =
+    files(corpusRoot.map {
+        it.dir("fabric").asFileTree.matching {
+            include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge)
+            exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer)
+        }
+    })
 // The counts below are those of the committed 26.2 corpus (nested mods included), reviewed mod by mod in
 // docs/COMPATIBILITY.md; with -PmodCorpusRefresh they change. Other versions' corpora are checked for a clean start,
 // world save and server start, without fixed counts, until their counts are reviewed the same way.
@@ -1133,6 +1153,27 @@ val corpusScenarios = listOf(
             "All 1 required tests passed",
             "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
+    },
+    // Fabric and NeoForge mods of the corpus in one instance (ADR-0026 30, 31): Fabric runs the Fabric mods, NeoForge's
+    // FML the NeoForge mods and the jars built for both, and one Mixin (Fabric's) serves both, as Sinytra Connector
+    // runs Fabric mods on NeoForge. Fabric mods register with NeoForge's registries open; Fabric mixins that meet
+    // NeoForge's patches are adjusted or reported (POLY-COMPAT-138, 212..214) as next to Forge.
+    scenarios.gameTest(
+        "corpusFabricNeoForge",
+        fabricCorpusBesideNeoForgeServer() + neoForgeServerCorpus() +
+            modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-environment-probe"),
+    ) {
+        dependsOn(modCorpus)
+        runsNeoForge()
+        expectedOutput.addAll(
+            "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+            "share Fabric's Mixin",
+            "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+            "All 1 required tests passed",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+        )
+        unexpectedOutput.addAll("POLY-COMPAT-216")
+        expectedFiles.add("universe/gametestworld/level.dat")
     },
     scenarios.gameTest("corpusAll", gameTestCorpus("fabric", "neoforge", "forge") + modJars(native, fabric, gameTestHarness)) {
         dependsOn(modCorpus)
