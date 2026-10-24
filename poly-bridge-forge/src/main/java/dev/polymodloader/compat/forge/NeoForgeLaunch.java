@@ -5,6 +5,7 @@ import dev.polymodloader.api.stability.StabilityLevel;
 import dev.polymodloader.compat.bridge.BridgeClassTransformer;
 import dev.polymodloader.compat.bridge.GameClassBytes;
 import dev.polymodloader.compat.bridge.GameModuleLayers;
+import dev.polymodloader.compat.bridge.SharedMixinConfig;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -40,6 +41,8 @@ public interface NeoForgeLaunch {
      *     for the game layer's modules, once defined
      * @param otherMods the mods Poly Mod Loader runs beside NeoForge, which FML's {@code ModList} answers for when Poly
      *     Mod Loader's patch of it applied (ADR-0025)
+     * @param sharedMixin whether Fabric's Mixin serves NeoForge's mods too ({@code NeoForgeSharedMixinPatch}): FML does
+     *     not start its own, and the game layer leaves out the MixinExtras that Poly Mod Loader's class path has
      */
     record Request(
             String dist,
@@ -55,6 +58,7 @@ public interface NeoForgeLaunch {
             ClassLoader gameClassLoader,
             Consumer<Set<Module>> openJdk,
             ForeignModIndex otherMods,
+            boolean sharedMixin,
             Consumer<String> log) {
         public Request {
             programArguments = List.copyOf(programArguments);
@@ -84,6 +88,13 @@ public interface NeoForgeLaunch {
 
     /** FML's class processors (access transformers, enum extension, Mixin, services) for game and mod classes. */
     BridgeClassTransformer classTransformer();
+
+    /**
+     * With {@link Request#sharedMixin()}, the Mixin configurations FML found for its mods, as FML's own {@code
+     * addMixins} would have added them (required mods present, a behaviour version FML accepts, the configuration in
+     * the jar), and those named in the manifests of FML's plugin and game library jars; empty otherwise.
+     */
+    List<SharedMixinConfig> sharedMixinConfigs();
 
     /**
      * Runs {@code mainClass}'s {@code main} with the arguments FML left, from FML's class loader, as FML's own entry

@@ -152,11 +152,23 @@ public interface GameHost {
 
     /**
      * With {@link Request#sharedMixin()}, the Mixin configurations of the host's mods, for the bridge whose Mixin serves
-     * every loader ({@link BridgeLaunchContext#sharedMixinConfigs()}); known before {@link #prepare}. Empty by default
-     * and when the host runs its own Mixin.
+     * every loader ({@link BridgeLaunchContext#sharedMixinConfigs()}). The runtime reads them before {@link #prepare}
+     * and again after it; a host whose loader finds them while it starts ({@link #sharesMixin()}) has them only then.
+     * Empty by default and when the host runs its own Mixin.
      */
     default List<SharedMixinConfig> sharedMixinConfigs() {
         return List.of();
+    }
+
+    /**
+     * Whether the host's mods use the Mixin of the bridge that runs one ({@link Request#sharedMixin()}), even when
+     * {@link #sharedMixinConfigs()} is still empty before {@link #prepare}: a host whose loader finds its mods'
+     * configurations while it starts (NeoForge's FML reads them from the mods it discovers) reports them after {@link
+     * #prepare}, and the runtime hands them to the bridges before {@link ModLoaderBridge#beforeGame}. By default, whether
+     * {@link #sharedMixinConfigs()} has any.
+     */
+    default boolean sharesMixin() {
+        return !sharedMixinConfigs().isEmpty();
     }
 
     /**

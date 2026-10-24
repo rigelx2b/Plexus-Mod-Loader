@@ -449,6 +449,51 @@ if (minecraft == "26.2") {
         )
         expectedFiles.add("universe/gametestworld/level.dat")
     }
+    // NeoForge mods, Fabric mods and Poly Mods in one game (ADR-0026 30, 31): one Mixin (Fabric's) serves NeoForge's and
+    // Fabric's mods, FML does not start its own, Fabric mods register from onInitialize with NeoForge's registries open,
+    // and each loader's mod list answers for the others' mods.
+    scenarios.gameTest(
+        "neoForgeFabricGameTest",
+        modJars(
+            ":test-mods:neoforge-hello", ":test-mods:neoforge-mixin", ":test-mods:neoforge-gametest-harness",
+            native, nativeLib, fabric, ":test-mods:fabric-mixin", ":test-mods:fabric-api-user", fabricLib,
+            ":test-mods:fabric-registry",
+        ),
+    ) {
+        description = "Runs NeoForge mods, Fabric mods and Poly Mods together through Poly Mod Loader on the game test server: one Mixin serves NeoForge's and Fabric's mods (ADR-0026 30)."
+        runsNeoForge()
+        expectedOutput.addAll(
+            "NeoForge mod file(s) and 5 Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+            "[Poly Mod Loader] NeoForge 26.2.0.93 loads 3 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+            "FML's Mixin: [createClassProcessorSet: MixinFacade.getClassProcessor() -> PolyFml.mixinClassProcessor] (ADR-0026 30)",
+            "is left out of the game layer: NeoForge's mods use the MixinExtras of the Mixin that Fabric mods share (ADR-0026 30)",
+            "Mixin configuration(s) of NeoForge's mods and libraries for the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0026 30)",
+            "share Fabric's Mixin",
+            "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 5 Fabric, 0 Quilt, 0 Forge, 3 NeoForge",
+            "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
+            "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
+            // With Fabric mods in the game, Fabric Loader's API is there, as under Sinytra Connector.
+            "[neoforge_hello] Fabric Loader API visible: true",
+            "[neoforge_hello] Poly Mod native_lib: isLoaded = true; getModFileById = Native Library 2.1.0 (mod native_lib); getModContainerById present = false",
+            // Both loaders' Mixin configurations change the same NeoForge-patched methods of MinecraftServer; the
+            // NeoForge mod's configuration that needs a missing mod is not applied, as under FML.
+            "[neoforge_mixin] tickServer @Inject ran; getServerModName() = neoforge+fabric_mixin; MixinExtras @ModifyReturnValue: getServerVersion() = 26.2+neoforge_mixin",
+            "[fabric_mixin] tickServer @Inject ran; getServerModName() = neoforge+fabric_mixin",
+            "Mixin config neoforge_mixin.absent.mixins.json from jar(",
+            "[fabric_mixin] @ModifyArg on a mod class: sum = 32; MixinExtras @WrapOperation: product = 200",
+            // A Fabric mod registers an item from onInitialize; NeoForge's registries are open for it, and the item is
+            // still there after NeoForge's own registration and freezing.
+            "[fabric_registry] onInitialize registered item fabric_registry:fabric_item (raw id assigned: true)",
+            "[fabric_registry] first server tick: item fabric_registry:fabric_item in the registry: true",
+            "[native_lib] sees fabric_lib: fabric 1.2.0",
+            "[native_lib] sees neoforge_hello: neoforge 1.0.0",
+            nativeHello,
+            fabricHello,
+            "All 1 required tests passed",
+        )
+        unexpectedOutput.addAll("POLY-COMPAT-216", "fml.modloadingissue.mixin")
+        expectedFiles.add("universe/gametestworld/level.dat")
+    }
     scenarios.gameTest("forgeFabricGameTest",modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native, fabric, ":test-mods:fabric-mixin", ":test-mods:fabric-api-user", ":test-mods:fabric-library", ":test-mods:native-library")) {
         classpath(forgeClassPath)
         description = "Runs Forge mods, Fabric mods and Poly mods together through Poly Mod Loader on the game test server: one Mixin serves Forge and Fabric mods (ADR-0021 G8)."
@@ -555,12 +600,13 @@ val matrix = listOf(
         )
     },
     scenarios.gameTest("matrixNativeFabric", modJars(native, fabric)) { expectedOutput.addAll(nativeHello, fabricHello) },
-    // NeoForge mods do not run together with Fabric mods (ADR-0026 22): left out with the reason, the rest runs.
+    // NeoForge mods run together with Fabric mods (ADR-0026 30, neoForgeFabricGameTest), but this scenario starts
+    // without Poly Mod Loader's Java agent: the NeoForge mod is left out with the reason (216), the rest runs.
     scenarios.gameTest("matrixNativeFabricNeoForge", modJars(native, fabric, neoforge)) {
         expectedOutput.addAll(
             nativeHello,
             fabricHello,
-            "POLY-COMPAT-216 NeoForge cannot run here (java.io.IOException: NeoForge mods do not run together with Fabric or Quilt mods",
+            "POLY-COMPAT-216 NeoForge cannot run here (java.io.IOException: NeoForge's FML needs java.lang.invoke opened to it",
             neoforgeBlocked,
         )
     },

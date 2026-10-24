@@ -524,13 +524,16 @@ public final class PolyRuntime {
                                 found.name(),
                                 found.sharedMixinConfigs(),
                                 found.injectionPointReplacements(),
-                                configuration.gameJar()))
+                                configuration.gameJar(),
+                                found.sharesMixin()))
                         .orElse(HostedLaunch.NONE));
         prepareBridges(foreignMods, bridgeContext, gameClassLoader);
         // The host defines its loader's layers (Forge's mods) before code that runs before the game: a Mixin shared
         // with the host's mods finds their configurations' classes there.
         if (host.isPresent()) {
             prepareHost(host.get(), polyRunMods, gameClassLoader);
+            // A host whose loader found its mods' Mixin configurations while it started (NeoForge's FML) has them now.
+            bridgeContext = withHostMixinConfigs(bridgeContext, host.get());
         }
         runBeforeGame(foreignMods, bridgeContext);
 
@@ -841,7 +844,9 @@ public final class PolyRuntime {
      * The host for NeoForge mods when there are no Forge mods: NeoForge through FML 11 (ADR-0026). It runs by default;
      * with {@code -Dpoly.neoforge=off} NeoForge mods are only diagnosed and left out ({@code POLY-COMPAT-200..205}). When
      * NeoForge cannot run (no NeoForge release for this Minecraft version, files that cannot be prepared, no Java agent,
-     * or Fabric or Quilt mods in the same launch), the NeoForge mods are left out too ({@code POLY-COMPAT-216}).
+     * or, with Fabric or Quilt mods in the same launch, an FML whose Mixin start is not the checked code), the NeoForge
+     * mods are left out too ({@code POLY-COMPAT-216}). With Fabric or Quilt mods, one Mixin (Fabric's) serves them all
+     * (ADR-0026 30).
      */
     private static Optional<GameHost> neoForgeHost(
             LaunchConfiguration configuration,
@@ -880,6 +885,13 @@ public final class PolyRuntime {
                                 + " loader",
                         found.name(),
                         neoForgeJars.size()));
+                if (host.isPresent() && fabricMods > 0) {
+                    LOGGER.info(
+                            "[Poly Mod Loader] {} NeoForge mod file(s) and {} Fabric or Quilt mod(s) run together; one"
+                                    + " Mixin serves both (ADR-0026 30)",
+                            neoForgeJars.size(),
+                            fabricMods);
+                }
                 return host;
             } catch (java.io.IOException | RuntimeException e) {
                 LOGGER.warn(
@@ -987,6 +999,24 @@ public final class PolyRuntime {
     static boolean onlyFabric(DiscoveredModFile file) {
         return (file.kind() == ModFileKind.FABRIC || file.kind() == ModFileKind.QUILT)
                 && !file.isFor(ModFileKind.FORGE);
+    }
+
+    /** {@code context} with the host's shared Mixin configurations as the host reports them after it started. */
+    private static BridgeLaunchContext withHostMixinConfigs(BridgeLaunchContext context, GameHost host) {
+        List<dev.polymodloader.compat.bridge.SharedMixinConfig> configs = host.sharedMixinConfigs();
+        if (configs.equals(context.sharedMixinConfigs())) {
+            return context;
+        }
+        return new BridgeLaunchContext(
+                context.side(),
+                context.gameVersion(),
+                context.gameJar(),
+                context.gameDirectory(),
+                context.launchArguments(),
+                context.gameClassLoader(),
+                context.mods(),
+                context.gameInstance(),
+                context.host().withSharedMixinConfigs(configs));
     }
 
     /**

@@ -1,6 +1,7 @@
 package dev.polymodloader.compat.forge.fml;
 
 import dev.polymodloader.compat.bridge.BridgeClassTransformer;
+import dev.polymodloader.compat.bridge.SharedMixinConfig;
 import dev.polymodloader.compat.forge.NeoForgeLaunch;
 import java.io.File;
 import java.lang.invoke.MethodHandle;
@@ -23,8 +24,11 @@ import net.neoforged.fml.classloading.transformation.ClassProcessorAuditLog;
 import net.neoforged.fml.classloading.transformation.ClassProcessorSet;
 import net.neoforged.fml.classloading.transformation.TransformingClassLoader;
 import net.neoforged.fml.loading.FMLLoader;
+import net.neoforged.fml.loading.LoadingModList;
+import net.neoforged.fml.loading.mixin.MixinFacade;
 import net.neoforged.fml.startup.StartupArgs;
 import net.neoforged.neoforgespi.locating.IModFileCandidateLocator;
+import net.neoforged.neoforgespi.transformation.ClassProcessor;
 
 /**
  * Poly Mod Loader's host for FML 11 (ADR-0026), a module of the layer of NeoForge's loader libraries. {@link #start}
@@ -38,6 +42,10 @@ public final class PolyFml implements NeoForgeLaunch {
     private static volatile Request request;
     private static volatile ModuleLayer gameLayer;
     private static volatile PolyTransformingClassLoader classLoader;
+    /** With a shared Mixin: what {@link #finishSharedMixin} found, for the bridge whose Mixin serves every loader. */
+    private static volatile List<SharedMixinConfig> sharedMixinConfigs = List.of();
+    /** With a shared Mixin: whether a MixinExtras game library was left out of the game layer. */
+    private static volatile boolean mixinExtrasLeftOut;
 
     private final FMLLoader loader;
     private final Set<String> gamePackages;
@@ -120,6 +128,9 @@ public final class PolyFml implements NeoForgeLaunch {
         if (current == null) {
             throw new IllegalStateException("Poly Mod Loader's FML host was not started");
         }
+        if (current.sharedMixin()) {
+            content = FmlSharedMixin.withoutMixinExtras(content, module -> mixinExtrasLeftOut = true, current.log());
+        }
         List<String> names = content.stream().map(JarContentsModule::moduleName).toList();
         Configuration configuration = Configuration.resolveAndBind(
                 new JarContentsModuleFinder(content),
@@ -159,6 +170,32 @@ public final class PolyFml implements NeoForgeLaunch {
         return facade;
     }
 
+    /**
+     * In place of {@code MixinFacade.getClassProcessor()} when Fabric's Mixin is shared ({@code
+     * NeoForgeSharedMixinPatch}, ADR-0026 30): a processor with FML's Mixin name that handles no class.
+     */
+    public static ClassProcessor mixinClassProcessor(MixinFacade facade) {
+        return FmlSharedMixin.placeholderProcessor();
+    }
+
+    /**
+     * In place of {@code MixinFacade.finishInitialization} when Fabric's Mixin is shared ({@code
+     * NeoForgeSharedMixinPatch}, ADR-0026 30): the configurations FML would give its Mixin ({@link
+     * FmlSharedMixin#configurations}), for the bridge whose Mixin serves every loader ({@link #sharedMixinConfigs()}),
+     * which adds them before the game starts.
+     */
+    public static void finishSharedMixin(LoadingModList mods, TransformingClassLoader loader) {
+        Request current = request;
+        if (current == null) {
+            throw new IllegalStateException("Poly Mod Loader's FML host was not started");
+        }
+        List<SharedMixinConfig> configs = FmlSharedMixin.configurations(mods, mixinExtrasLeftOut, current.log());
+        sharedMixinConfigs = configs;
+        current.log()
+                .accept("FML found " + configs.size() + " Mixin configuration(s) of NeoForge's mods and libraries for"
+                        + " the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0026 30)");
+    }
+
     /** In place of FML's {@code new ModsFolderLocator()}: the NeoForge mods Poly Mod Loader found and left in. */
     public static IModFileCandidateLocator modsLocator() {
         Request current = request;
@@ -172,6 +209,11 @@ public final class PolyFml implements NeoForgeLaunch {
         Field field = FMLLoader.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(loader, value);
+    }
+
+    @Override
+    public List<SharedMixinConfig> sharedMixinConfigs() {
+        return sharedMixinConfigs;
     }
 
     @Override

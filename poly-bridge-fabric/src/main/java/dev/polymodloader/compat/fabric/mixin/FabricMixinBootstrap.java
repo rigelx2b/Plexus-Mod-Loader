@@ -52,7 +52,8 @@ import org.spongepowered.asm.mixin.transformer.Config;
  * <p>When Forge mods run in the same launch, this Mixin serves them too (ADR-0021 G8): a class loader can hold only one
  * Mixin. Their configurations ({@link BridgeLaunchContext#sharedMixinConfigs()}) are added by {@link #addShared} once
  * Forge has defined its mods, as Mixin's ModLauncher service would add them under Forge; Mixin selects them on the next
- * class it transforms.
+ * class it transforms. NeoForge mods share it in the same way (ADR-0026 30): NeoForge's FML does not start its own
+ * Mixin then, and reports its mods' configurations once it has found them.
  */
 public final class FabricMixinBootstrap {
 
@@ -80,7 +81,9 @@ public final class FabricMixinBootstrap {
         Map<String, FabricFamilyMod> configs = configurations(context);
         Map<String, String> configToMod = new LinkedHashMap<>();
         configs.forEach((config, mod) -> configToMod.put(config, mod.modId()));
-        if (configToMod.isEmpty() && context.sharedMixinConfigs().isEmpty()) {
+        if (configToMod.isEmpty()
+                && context.sharedMixinConfigs().isEmpty()
+                && !context.host().sharesMixin()) {
             return Optional.empty();
         }
         Map<String, Path> modJars = new HashMap<>();
@@ -217,8 +220,9 @@ public final class FabricMixinBootstrap {
 
     /**
      * Adds the configurations of other loaders' mods ({@link BridgeLaunchContext#sharedMixinConfigs()}) to the Mixin
-     * {@link #start} started, each marked with its mod's ID and the newest Mixin behaviour ({@link
-     * FabricUtil#COMPATIBILITY_LATEST}): those mods were built against upstream Mixin, not an older Fabric Mixin.
+     * {@link #start} started, each marked with its mod's ID and the Mixin behaviour its loader gives it ({@link
+     * SharedMixinConfig#compatibility()}: NeoForge's {@code behaviorVersion}), by default the newest ({@link
+     * FabricUtil#COMPATIBILITY_LATEST}): Forge mods were built against upstream Mixin, not an older Fabric Mixin.
      *
      * @throws IllegalStateException when Mixin did not start, a configuration's name is already used, or it cannot be
      *     read; the message names the configuration and the mod
@@ -257,7 +261,10 @@ public final class FabricMixinBootstrap {
             SharedMixinConfig config = added.get(raw.getName());
             if (config != null) {
                 raw.getConfig().decorate(FabricUtil.KEY_MOD_ID, config.modId());
-                raw.getConfig().decorate(FabricUtil.KEY_COMPATIBILITY, FabricUtil.COMPATIBILITY_LATEST);
+                raw.getConfig()
+                        .decorate(
+                                FabricUtil.KEY_COMPATIBILITY,
+                                config.compatibility().orElse(FabricUtil.COMPATIBILITY_LATEST));
             }
         }
         LOGGER.info(
