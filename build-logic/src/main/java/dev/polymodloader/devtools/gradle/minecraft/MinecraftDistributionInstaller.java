@@ -51,15 +51,41 @@ final class MinecraftDistributionInstaller {
         this.logger = logger;
     }
 
+    /**
+     * A version JSON, the client jar it names and, for an obfuscated version (before 26.1), Mojang's client
+     * mappings ({@code downloads.client_mappings}, ADR-0019).
+     */
+    record ClientFiles(JsonObject versionJson, Path clientJar, Optional<Path> clientMappings) {}
+
+    /**
+     * Downloads and verifies only the version JSON, the client jar and the client mappings if the version has
+     * them, without libraries or assets ({@code minecraftVersionDiff}). Uses the same cache files as {@link
+     * #installClient}. The mappings stay in the cache on this machine (ADR-0019 point 3).
+     */
+    ClientFiles clientFiles(String gameVersion) {
+        JsonObject version = versionJson(gameVersion);
+        Path versionDir = cacheRoot.resolve("versions").resolve(gameVersion);
+        JsonObject clientDownload = download(version, "client", gameVersion);
+        Path clientJar = versionDir.resolve("client-" + gameVersion + ".jar");
+        localFiles.seedClientJar(gameVersion, string(clientDownload, "sha1"), clientJar);
+        downloader.downloadSha1Verified(uri(clientDownload, "url"), string(clientDownload, "sha1"), clientJar);
+        JsonObject downloads = version.getAsJsonObject("downloads");
+        if (!downloads.has("client_mappings")) {
+            return new ClientFiles(version, clientJar, Optional.empty());
+        }
+        JsonObject mappingsDownload = downloads.getAsJsonObject("client_mappings");
+        Path mappings = versionDir.resolve("client-mappings-" + gameVersion + ".txt");
+        localFiles.seedClientMappings(gameVersion, string(mappingsDownload, "sha1"), mappings);
+        downloader.downloadSha1Verified(uri(mappingsDownload, "url"), string(mappingsDownload, "sha1"), mappings);
+        return new ClientFiles(version, clientJar, Optional.of(mappings));
+    }
+
     MinecraftLaunchSpec installClient(String gameVersion) {
         JsonObject version = versionJson(gameVersion);
         Path versionDir = cacheRoot.resolve("versions").resolve(gameVersion);
         checkClientLaunchFormat(version, gameVersion);
 
-        JsonObject clientDownload = download(version, "client", gameVersion);
-        Path clientJar = versionDir.resolve("client-" + gameVersion + ".jar");
-        localFiles.seedClientJar(gameVersion, string(clientDownload, "sha1"), clientJar);
-        downloader.downloadSha1Verified(uri(clientDownload, "url"), string(clientDownload, "sha1"), clientJar);
+        Path clientJar = clientFiles(gameVersion).clientJar();
 
         List<String> libraries = new ArrayList<>();
         for (JsonElement element : version.getAsJsonArray("libraries")) {
