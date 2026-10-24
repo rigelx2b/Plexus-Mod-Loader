@@ -1210,31 +1210,53 @@ val corpusScenarios = listOf(
         unexpectedOutput.addAll("POLY-COMPAT-216")
         expectedFiles.add("universe/gametestworld/level.dat")
     },
-    // The join of corpusFabricNeoForge without a window (ADR-0026 40): fabric-network-probe joins the game test server
-    // as a client over a memory channel, through login into the configuration phase, where Fabric API's and NeoForge's
-    // networking announce their channels (minecraft:register) and negotiate. Before ADR-0026 40, Fabric API's
-    // registration payload met NeoForge's codec for minecraft:register and the server dropped the connection.
+    // The join of corpusFabricNeoForge without a window (ADR-0026 40, 41): fabric-network-probe joins the game test
+    // server as a client over a memory channel, through login and the configuration phase, where Fabric API's and
+    // NeoForge's networking announce their channels (minecraft:register), negotiate and run their tasks, into the play
+    // phase, where it sends its own Fabric API payload and echoes neoforge-network-probe's NeoForge payload, both
+    // answered by the server, and gets a Fabric payload inside a bundle. Before ADR-0026 40, Fabric API's registration
+    // payload met NeoForge's codec for minecraft:register and the server dropped the connection; before ADR-0026 41, a
+    // play-phase payload Fabric API did not take reached Fabric API's configuration-phase handler ("Unknown addon"), and
+    // NeoForge's bundle filter dropped Fabric's bundled payloads.
     scenarios.gameTest(
         "corpusFabricNeoForgeJoin",
         fabricCorpusBesideNeoForgeServer() + neoForgeServerCorpus() +
-            modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness", ":test-mods:fabric-network-probe"),
+            modJars(
+                gameTestHarness,
+                ":test-mods:neoforge-gametest-harness",
+                ":test-mods:fabric-network-probe",
+                ":test-mods:neoforge-network-probe",
+            ),
     ) {
         dependsOn(modCorpus)
         runsNeoForge()
-        description = "A fake client joins the game test server with the corpus's Fabric and NeoForge mods, through login into the configuration phase."
+        description = "A fake client joins the game test server with the corpus's Fabric and NeoForge mods, through login and configuration into the play phase, and exchanges Fabric's and NeoForge's play payloads."
         expectedOutput.addAll(
             "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
             "[fabric_network_probe] reached the configuration phase: true",
             "[fabric_network_probe] the server registered Fabric channels: true",
+            "[fabric_network_probe] reached the play phase: true",
+            "[fabric_network_probe] the server received Fabric echo \"hello\"",
+            "[fabric_network_probe] the server answered Fabric's play payload: true",
+            "[neoforge_network_probe] the server received echo \"hello\" from PolyNetProbe",
+            "[fabric_network_probe] the server answered NeoForge's play payload: true",
+            "[fabric_network_probe] a Fabric payload in a bundle arrived: true",
             "[fabric_network_probe] the server kept the connection",
             // NeoForge's own channel registration (written with NeoForge's codec), its negotiation, and Fabric API's
             // common networking all went through.
             "minecraft:unregister (",
             "neoforge:network (ModdedNetworkPayload)",
             "c:register (CommonRegisterPayload)",
+            // Fabric API's configuration-phase handler keeps to the configuration listener (ADR-0026 41).
+            "POLY-COMPAT-222 Fabric mod fabric-networking-api-v1 (fabric-networking-api-v1.mixins.json, ServerCommonPacketListenerImplMixin)",
             "All 1 required tests passed",
         )
-        unexpectedOutput.addAll("Failed to encode packet", "may not be sent to the client", "POLY-COMPAT-216")
+        unexpectedOutput.addAll(
+            "Failed to encode packet",
+            "may not be sent to the client",
+            "POLY-COMPAT-216",
+            "Unknown addon",
+        )
     },
     // Sinytra Connector's own case: the corpus's Fabric mods on NeoForge, with no NeoForge build of any of them, so the
     // Fabric builds of Architectury, Balm, Lithium, Puzzles Lib and Forge Config API Port run against NeoForge's patch
