@@ -9,6 +9,7 @@ import dev.polymodloader.compat.fabric.loader.FabricFamilyMod;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -179,6 +180,15 @@ public final class FabricMixinBootstrap {
             throw new IllegalStateException(
                     "Mixin started but offered no class transformer to Poly Mod Loader's service");
         }
+        if (context.host().sharesMixin() && context.sharedMixinConfigs().isEmpty()) {
+            // The host reports its mods' configurations only once its loader has started (NeoForge). Mixin selects
+            // these now, so that the host's configurations come in a batch of their own: a host mod's configuration
+            // plugin may load game classes while Mixin selects its batch (Iris for NeoForge loads BlockGetter), and
+            // Mixin
+            // refuses that when a configuration of the same batch still has mixins for that class (Fabric API's).
+            launch.transformer.couldTransformClass(
+                    MixinEnvironment.getCurrentEnvironment(), FabricMixinBootstrap.class.getName());
+        }
         String name =
                 "Mixin " + MixinBootstrap.VERSION + " (" + mixinBuild() + ") with MixinExtras " + mixinExtrasVersion;
         long fabricMods = configs.values().stream()
@@ -252,6 +262,7 @@ public final class FabricMixinBootstrap {
             throw new IllegalStateException("POLY-COMPAT-134 Mixin is not running, so the Mixin configurations of "
                     + shared.size() + " " + shared.getFirst().loaderName() + " mod configuration(s) cannot be applied");
         }
+        initializePlugins(context, shared);
         Set<String> existing = new HashSet<>();
         for (Config raw : Mixins.getConfigs()) {
             existing.add(raw.getName());
@@ -283,11 +294,101 @@ public final class FabricMixinBootstrap {
                                 config.compatibility().orElse(FabricUtil.COMPATIBILITY_LATEST));
             }
         }
+        selectNow();
         LOGGER.info(
                 "[Poly Mod Loader] Mixin: {} configuration(s) from {} {} mod(s) share Fabric's Mixin",
                 added.size(),
                 added.values().stream().map(SharedMixinConfig::modId).distinct().count(),
                 shared.getFirst().loaderName());
+    }
+
+    /**
+     * Initialises the configuration plugin classes of {@code shared} before Mixin selects those configurations. Mixin
+     * creates a configuration's plugin while it selects the configurations, and refuses to apply mixins to a class that
+     * loads then ({@code ReEntrantTransformerError}); a host mod's plugin may load game classes from its static
+     * initialiser (Iris for NeoForge loads {@code BlockGetter} through its platform service), which Fabric mods' mixins
+     * change. Loaded here, outside Mixin's selection, those classes get the mixins already selected; under the host
+     * alone no mixin of the host's mods could change them either, or the host's own Mixin would refuse them the same way.
+     * A plugin that fails to initialise is left to Mixin, which reports it as before.
+     */
+    private static void initializePlugins(BridgeLaunchContext context, List<SharedMixinConfig> shared) {
+        for (SharedMixinConfig config : shared) {
+            String plugin = pluginClass(context.gameClassLoader(), config.config());
+            if (plugin == null) {
+                continue;
+            }
+            try {
+                Class.forName(plugin, true, context.gameClassLoader());
+            } catch (ClassNotFoundException | LinkageError e) {
+                LOGGER.debug(
+                        "[Poly Mod Loader] Mixin plugin {} of {} could not be initialised before selection: {}",
+                        plugin,
+                        config.config(),
+                        e.toString());
+            }
+        }
+    }
+
+    /**
+     * Selects the configurations added since Mixin last selected, now. Mixin 0.8.7 selects configurations added late
+     * only while it has not yet applied a mixin to any class ({@code MixinProcessor.checkSelect}: unvisited
+     * configurations and {@code transformedCount == 0}); once a Fabric mod's mixin changed a class (as on the client,
+     * before NeoForge reports its mods' configurations), the host's would never apply. This runs Mixin's own {@code
+     * select} under its re-entrance lock, as {@code lockAndSelect} does (sponge-mixin 0.17.4, checked with {@code javap}).
+     *
+     * @throws IllegalStateException ({@code POLY-COMPAT-134}) when this Mixin build has no such members, or selecting
+     *     fails
+     */
+    private static void selectNow() {
+        try {
+            Object transformer = MixinEnvironment.getCurrentEnvironment().getActiveTransformer();
+            Field processorField = transformer.getClass().getDeclaredField("processor");
+            processorField.setAccessible(true);
+            Object processor = processorField.get(transformer);
+            Field lockField = processor.getClass().getDeclaredField("lock");
+            lockField.setAccessible(true);
+            Object lockValue = lockField.get(processor);
+            if (!(lockValue instanceof org.spongepowered.asm.util.ReEntranceLock lock)) {
+                throw new NoSuchFieldException("MixinProcessor.lock is not a ReEntranceLock");
+            }
+            Method select = processor.getClass().getDeclaredMethod("select", MixinEnvironment.class);
+            select.setAccessible(true);
+            synchronized (processor) {
+                lock.push();
+                try {
+                    select.invoke(processor, MixinEnvironment.getCurrentEnvironment());
+                } finally {
+                    lock.pop();
+                }
+            }
+        } catch (InvocationTargetException e) {
+            throw new IllegalStateException(
+                    "POLY-COMPAT-134 Mixin failed while selecting other loaders' configurations: " + e.getCause(),
+                    e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(
+                    "POLY-COMPAT-134 this Mixin build cannot select configurations added late: " + e, e);
+        }
+    }
+
+    /** The {@code plugin} of the Mixin configuration {@code name}, or {@code null} without one. */
+    private static String pluginClass(ClassLoader classes, String name) {
+        try (InputStream input = classes.getResourceAsStream(name)) {
+            if (input == null) {
+                return null;
+            }
+            com.google.gson.JsonElement json = com.google.gson.JsonParser.parseString(
+                    new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            if (!json.isJsonObject()
+                    || !json.getAsJsonObject().has("plugin")
+                    || !json.getAsJsonObject().get("plugin").isJsonPrimitive()) {
+                return null;
+            }
+            String plugin = json.getAsJsonObject().get("plugin").getAsString().strip();
+            return plugin.isEmpty() ? null : plugin;
+        } catch (IOException | RuntimeException e) {
+            return null; // Mixin reads the configuration itself and reports what is wrong with it
+        }
     }
 
     /** The adjustments of the Fabric mods' mixins for the host's patched game, or none without a host. */

@@ -1,6 +1,7 @@
 package dev.polymodloader.compat.forge.fml;
 
 import dev.polymodloader.compat.bridge.SharedMixinConfig;
+import dev.polymodloader.compat.forge.ForeignModIndex;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -100,7 +101,7 @@ final class FmlSharedMixin {
     /**
      * The Mixin configurations FML's {@code MixinFacade.addMixins} would add, found the same way: for each mod file in
      * FML's order, each {@code [[mixins]]} entry whose required mods are present and whose behaviour version FML accepts
-     * (FML's own checks, which add FML's loading issues), unless another mod file declares the same configuration
+     * (FML's checks, which add FML's loading issues; a required mod may be another loader's), unless another mod file declares the same configuration
      * ({@code fml.modloadingissue.mixin.duplicate_config}) or no jar has it ({@code
      * fml.modloadingissue.mixin.missing_config}); its behaviour version is FML's {@code fabric-compat} decoration. Then
      * the configurations the manifests of FML's plugin and game library jars name ({@code MixinConfigs}, which Mixin's
@@ -111,18 +112,16 @@ final class FmlSharedMixin {
      *     checked
      */
     static List<SharedMixinConfig> configurations(
-            LoadingModList mods, boolean mixinExtrasLeftOut, Consumer<String> log) {
+            LoadingModList mods, ForeignModIndex otherMods, boolean mixinExtrasLeftOut, Consumer<String> log) {
         List<SharedMixinConfig> configs = new ArrayList<>();
         Map<String, IModFile> owners = new LinkedHashMap<>();
         try {
-            Method required = facadeMethod(
-                    "areRequiredModsPresent", ModFile.class, ModFileParser.MixinConfig.class, LoadingModList.class);
             Method behavior = facadeMethod("validateMixinBehavior", ModFile.class, ModFileParser.MixinConfig.class);
             Method version = facadeMethod("calculateBehaviorVersion", ArtifactVersion.class);
             for (ModFileInfo info : mods.getModFiles()) {
                 ModFile file = info.getFile();
                 for (ModFileParser.MixinConfig config : file.getMixinConfigs()) {
-                    if (!(boolean) required.invoke(null, file, config, mods)
+                    if (!requiredModsPresent(file, config, mods, otherMods, log)
                             || !(boolean) behavior.invoke(null, file, config)) {
                         continue;
                     }
@@ -165,6 +164,28 @@ final class FmlSharedMixin {
             }
         }
         return List.copyOf(configs);
+    }
+
+    /**
+     * FML's {@code areRequiredModsPresent} with the mods of the other loaders in this game too (ADR-0025): each mod a
+     * {@code [[mixins]]} entry's {@code requiredMods} names is one FML loads or one Poly Mod Loader runs beside it (Sodium
+     * for NeoForge applies {@code sodium-frapi.mixins.json} when Fabric API's {@code fabric_renderer_api_v1} is there).
+     */
+    private static boolean requiredModsPresent(
+            ModFile file,
+            ModFileParser.MixinConfig config,
+            LoadingModList mods,
+            ForeignModIndex otherMods,
+            Consumer<String> log) {
+        for (String required : config.requiredMods()) {
+            if (mods.getModFileById(required) == null
+                    && otherMods.find(required).isEmpty()) {
+                log.accept("Mixin config " + config.config() + " from " + file + " not applied as required mod '"
+                        + required + "' is missing");
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Whether {@code file} has {@code config}, or another mod file does (FML warns and uses that one). */

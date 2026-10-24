@@ -189,7 +189,8 @@ public final class PolyFml implements NeoForgeLaunch {
         if (current == null) {
             throw new IllegalStateException("Poly Mod Loader's FML host was not started");
         }
-        List<SharedMixinConfig> configs = FmlSharedMixin.configurations(mods, mixinExtrasLeftOut, current.log());
+        List<SharedMixinConfig> configs =
+                FmlSharedMixin.configurations(mods, current.otherMods(), mixinExtrasLeftOut, current.log());
         sharedMixinConfigs = configs;
         current.log()
                 .accept("FML found " + configs.size() + " Mixin configuration(s) of NeoForge's mods and libraries for"
