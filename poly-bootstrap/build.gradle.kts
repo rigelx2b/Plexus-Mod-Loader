@@ -2029,7 +2029,7 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("t
     transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
 }
 
-// Poly Mod Loader against Sinytra Connector on real NeoForge (docs/PERFORMANCE.md, measurement 8): the same startup and
+// Poly Mod Loader against Sinytra Connector on real NeoForge (docs/PERFORMANCE.md, measurement 9): the same startup and
 // tick benchmarks with a third variant, a NeoForge 26.2.0.93 dedicated server installed by NeoForge's own installer
 // (installNeoForgeReferenceServer; Poly Mod Loader is not involved there) with Sinytra Connector, Forgified Fabric API
 // and Launchpad, the mods Connector's README lists as required (compat/connector-reference-26.2.json, pinned by SHA-512
