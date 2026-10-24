@@ -77,11 +77,14 @@ class NeoForgeForeignPayloadsTest {
     }
 
     @Test
-    void theRulesStartNeoForgesFourChecksWithTheGameLayersHooks() {
+    void theRulesStartNeoForgesFourChecksAndEndItsBundleFilterWithTheGameLayersHooks() {
         List<TransformRuleDefinition> rules =
                 NeoForgeForeignPayloads.rules("26.2", "dev/polymodloader/game/layer/v26_2");
 
-        assertEquals(4, rules.size());
+        assertEquals(5, rules.size());
+        assertTrue(rules.stream()
+                .anyMatch(rule -> rule.ruleId().equals("poly:neoforge_bundle_filter")
+                        && rule.action().describe().contains("keepOtherLoadersBundledPayloads before each return")));
         assertTrue(rules.stream()
                 .allMatch(rule ->
                         rule.action().describe().contains("dev.polymodloader.game.layer.v26_2.HostPayloadHooks")));

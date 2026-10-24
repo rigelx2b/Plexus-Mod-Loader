@@ -4,6 +4,7 @@ import dev.polymodloader.api.runtime.GameSide;
 import dev.polymodloader.compat.bridge.ForeignPayloads;
 import dev.polymodloader.internal.transform.HeadHookResult;
 import dev.polymodloader.internal.transform.InvokeHookAtHead;
+import dev.polymodloader.internal.transform.InvokeHookBeforeReturn;
 import dev.polymodloader.internal.transform.MethodTarget;
 import dev.polymodloader.internal.transform.TransformFailurePolicy;
 import dev.polymodloader.internal.transform.TransformRuleDefinition;
@@ -24,11 +25,13 @@ import java.util.Set;
  * {@code NetworkRegistry.BUILTIN_PAYLOADS}) are written with NeoForge's codec ({@link #install}; the wire format is the
  * same). NeoForge's channel checks know only the channels NeoForge negotiated or registered, so they would refuse to send
  * Fabric API's payloads ({@code Payload ... may not be sent to the client!}) and disconnect on Fabric payloads nobody
- * receives; the rules ({@link #rules}) leave other loaders' payloads to those loaders. Checked with {@code javap} on
+ * receives, and NeoForge's filter of a bundle's packets drops them without a word (ADR-0026 41); the rules ({@link
+ * #rules}) leave other loaders' payloads to those loaders. Checked with {@code javap} on
  * NeoForge 26.1.0.19-beta's, 26.1.2.122's and 26.2.0.93's universal jars: {@code NetworkRegistry.checkPacket(Packet,
  * ServerCommonPacketListener)} and {@code (Packet, ClientCommonPacketListener)}, {@code
  * NetworkRegistry.handleModdedPayload(ServerCommonPacketListener, ServerboundCustomPayloadPacket)} and {@code
- * ClientNetworkRegistry.handleModdedPayload(ClientCommonPacketListener, ClientboundCustomPayloadPacket)}, the maps
+ * ClientNetworkRegistry.handleModdedPayload(ClientCommonPacketListener, ClientboundCustomPayloadPacket)}, {@code
+ * NetworkRegistry.filterGameBundlePackets(ChannelHandlerContext, Iterable)List} (it writes no parameter slot), the maps
  * {@code BUILTIN_PAYLOADS} (id to codec) and {@code PAYLOAD_REGISTRATIONS} (protocol to id to registration).
  *
  * <p>Thread: {@link #install} on the launching thread; the host's answers from network threads.
@@ -81,7 +84,18 @@ final class NeoForgeForeignPayloads {
                                 "handleModdedPayload",
                                 "(" + CLIENT_LISTENER + CLIENTBOUND + ")V"),
                         hooks,
-                        "dropOtherLoadersPayload"));
+                        "dropOtherLoadersPayload"),
+                new TransformRuleDefinition(
+                        "poly:neoforge_bundle_filter",
+                        "poly",
+                        gameVersion,
+                        Set.of(GameSide.CLIENT, GameSide.DEDICATED_SERVER),
+                        new MethodTarget(
+                                NETWORK_REGISTRY,
+                                "filterGameBundlePackets",
+                                "(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Iterable;)Ljava/util/List;"),
+                        new InvokeHookBeforeReturn(hooks, "keepOtherLoadersBundledPayloads"),
+                        TransformFailurePolicy.DISABLE_RULE));
     }
 
     private static TransformRuleDefinition rule(

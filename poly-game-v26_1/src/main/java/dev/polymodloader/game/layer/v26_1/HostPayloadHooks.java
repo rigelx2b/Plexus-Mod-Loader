@@ -1,7 +1,11 @@
 package dev.polymodloader.game.layer.v26_1;
 
 import dev.polymodloader.compat.bridge.ForeignPayloads;
+import io.netty.channel.ChannelHandlerContext;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientCommonPacketListener;
@@ -23,6 +27,9 @@ import org.slf4j.LoggerFactory;
  *       both sides) start with them (rules of the NeoForge host) and leave other loaders' payloads to those loaders:
  *       NeoForge knows only its own channels and refused to send Fabric API's registry sync ({@code Payload ... may not
  *       be sent to the client!}).
+ *   <li>{@link #keepOtherLoadersBundledPayloads}: NeoForge's filter of a bundle's packets ({@code
+ *       NetworkRegistry.filterGameBundlePackets}) ends with it and keeps other loaders' payloads, which NeoForge drops
+ *       without a word because it did not negotiate their channels (ADR-0026 41).
  * </ul>
  *
  * <p>Thread: the connection's network thread or the game thread, as the game calls them.
@@ -65,6 +72,30 @@ public final class HostPayloadHooks {
     public static boolean dropOtherLoadersPayload(
             ClientCommonPacketListener listener, ClientboundCustomPayloadPacket packet) {
         return dropped(packet.payload(), listener.protocol());
+    }
+
+    /**
+     * Before NeoForge's filter of a bundle's packets returns ({@code kept}, from {@code packets}, rule {@code
+     * poly:neoforge_bundle_filter}): puts back the play-phase payloads of other loaders that it left out, in their
+     * places. The filter only leaves packets out, in order; when {@code kept} is not such a subsequence of {@code
+     * packets}, it is returned as it is.
+     */
+    public static List<Packet<?>> keepOtherLoadersBundledPayloads(
+            ChannelHandlerContext context, Iterable<Packet<?>> packets, List<Packet<?>> kept) {
+        List<Packet<?>> result = new ArrayList<>();
+        int next = 0;
+        boolean restored = false;
+        for (Packet<?> packet : packets) {
+            if (next < kept.size() && kept.get(next) == packet) {
+                result.add(packet);
+                next++;
+            } else if (packet instanceof ClientboundCustomPayloadPacket custom
+                    && ForeignPayloads.foreign(custom.payload(), ConnectionProtocol.PLAY)) {
+                result.add(packet);
+                restored = true;
+            }
+        }
+        return restored && next == kept.size() ? result : kept;
     }
 
     private static boolean dropped(
