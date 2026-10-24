@@ -128,6 +128,78 @@ final class BenchmarkLaunch {
         return seconds;
     }
 
+    /**
+     * One run's wall-clock times.
+     *
+     * @param seconds from start to exit
+     * @param readySeconds from start to the first output line with the ready marker
+     */
+    record Timing(double seconds, double readySeconds) {}
+
+    /**
+     * Like {@link #run}, but reads the output itself (into {@code output.log}) and also notes when the first line with
+     * {@code readyMarker} appears. Every variant of one comparison must be run the same way.
+     *
+     * @throws GradleException as {@link #run} does, and when no line has {@code readyMarker}
+     */
+    static Timing runTimed(
+            List<String> command, Path directory, String mustContain, String readyMarker, int timeoutMinutes)
+            throws IOException, InterruptedException {
+        Files.createDirectories(directory.resolve("mods"));
+        Path log = directory.resolve("output.log");
+        long start = System.nanoTime();
+        Process process = new ProcessBuilder(command)
+                .directory(directory.toFile())
+                .redirectErrorStream(true)
+                .start();
+        long[] ready = {-1};
+        // ISO-8859-1 keeps every byte as it is; the markers are ASCII.
+        Thread pump = Thread.ofPlatform().daemon().name("benchmark-output").start(() -> {
+            try (var reader = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(process.getInputStream(), StandardCharsets.ISO_8859_1));
+                    var writer = Files.newBufferedWriter(log, StandardCharsets.ISO_8859_1)) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (ready[0] < 0 && line.contains(readyMarker)) {
+                        ready[0] = System.nanoTime();
+                    }
+                    writer.write(line);
+                    writer.newLine();
+                }
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException("Failed to copy the output to " + log, e);
+            }
+        });
+        if (!process.waitFor(timeoutMinutes, TimeUnit.MINUTES)) {
+            process.destroyForcibly();
+            throw new GradleException("Benchmark run timed out: " + directory);
+        }
+        double seconds = (System.nanoTime() - start) / 1e9;
+        pump.join(TimeUnit.MINUTES.toMillis(1));
+        String output = Files.readString(log, StandardCharsets.ISO_8859_1);
+        if (process.exitValue() != 0 || !output.contains(mustContain)) {
+            throw new GradleException("Benchmark run failed (exit " + process.exitValue() + ", expected '"
+                    + mustContain + "' in the output): " + log);
+        }
+        if (ready[0] < 0) {
+            throw new GradleException("Benchmark run never printed '" + readyMarker + "': " + log);
+        }
+        return new Timing(seconds, (ready[0] - start) / 1e9);
+    }
+
+    /**
+     * Checks that {@code output.log} of a run has every expected line, so that a comparison does not silently measure
+     * a different set of mods after one stopped loading.
+     */
+    static void requireOutput(Path directory, List<String> expected) throws IOException {
+        String output = Files.readString(directory.resolve("output.log"), StandardCharsets.ISO_8859_1);
+        List<String> missing =
+                expected.stream().filter(line -> !output.contains(line)).toList();
+        if (!missing.isEmpty()) {
+            throw new GradleException("Benchmark run " + directory + " lacks the expected output " + missing);
+        }
+    }
+
     static double median(List<Double> values) {
         List<Double> sorted = values.stream().sorted().toList();
         int middle = sorted.size() / 2;

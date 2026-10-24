@@ -2269,3 +2269,123 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("t
     workDirectory.set(layout.buildDirectory.dir("poly/tick-benchmark-quilt"))
     transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
 }
+
+// Poly Mod Loader against Sinytra Connector on real NeoForge (docs/PERFORMANCE.md, measurement 9): the same startup and
+// tick benchmarks with a third variant, a NeoForge 26.2.0.93 dedicated server installed by NeoForge's own installer
+// (installNeoForgeReferenceServer; Poly Mod Loader is not involved there) with Sinytra Connector, Forgified Fabric API
+// and Launchpad, the mods Connector's README lists as required (compat/connector-reference-26.2.json, pinned by SHA-512
+// like the corpus). Both sides run only the corpus's Fabric mods that both load on the game test server (checked
+// 2026-10-24 by running each side with the whole corpus): Fabric API on the Poly Mod Loader side, Forgified Fabric API
+// on the Connector side, each side's own equivalent. Each side also gets its own game test harness: Fabric API freezes
+// registries only from the dedicated server's main (fabric-gametest-harness), and NeoForge in production ticks no game
+// tests (neoforge-gametest-harness). Left out because Connector does not load them (each one stops the server):
+// - architectury, balm, lithium: a Mixin fails its injection check on a method NeoForge patched
+//   (MixinBaseSpawner.checkSpawnerSpawn, LivingEntityMixin.clearAllEffects, block.hopper.LevelMixin).
+// - puzzleslib: Connector's jar transformer stops on one of its Mixin classes ("Error parsing property 'slice'").
+// - ForgeConfigAPIPort (Fabric build): it ships its own net.neoforged.fml.config classes, and NeoForge's own fail to
+//   link (LinkageError, loader constraint violation on IConfigSpec).
+// - zoomify: its universal jar also has a neoforge.mods.toml, which NeoForge reads, and asks for the language provider
+//   klf (KotlinLangForge), which is not installed; it is a client mod.
+// Connector loads lambdynamiclights (and the libraries it nests) on the server too, which Poly Mod Loader leaves out as
+// client-only (POLY-COMPAT-108, as Fabric Loader does), so it is not in the common set either.
+if (minecraft == "26.2") {
+    val modCorpusConnector = tasks.register<dev.polymodloader.devtools.gradle.minecraft.ModCorpusTask>("modCorpusConnector") {
+        group = "verification"
+        description = "Downloads Sinytra Connector and the mods it requires, listed in compat/connector-reference-$minecraft.json."
+        lockFile = layout.projectDirectory.file("compat/connector-reference-$minecraft.json")
+        outputDirectory = corpusRoot
+        gameVersion = minecraft
+        loaders = listOf("connector")
+        // The lock lists Connector and its requirements by hand; there is nothing to rebuild from Modrinth's top list.
+        refresh = false
+        topPerLoader = 0
+    }
+    val neoForgeReference = libs.versions.neoforge.get()
+    val installNeoForgeReferenceServer =
+        tasks.register<dev.polymodloader.devtools.gradle.minecraft.NeoForgeServerInstallTask>("installNeoForgeReferenceServer") {
+            group = "verification"
+            description = "Installs a real NeoForge $neoForgeReference dedicated server with NeoForge's own installer (network), for the Connector benchmark."
+            neoForgeVersion = neoForgeReference
+            // The installer Poly Mod Loader itself checks for 26.2 (poly-bridge-forge, neoforge-releases.properties).
+            installerSha1 = "97205829a020fc9389f504a77f590b54157c8dde"
+            javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+            serverDirectory.set(layout.buildDirectory.dir("poly/neoforge-reference/$neoForgeReference/server"))
+        }
+    val connectorCommonMods = listOf(
+        "appleskin-fabric-*", "cloth-config-*", "collective-*", "entityculling-fabric-*", "fabric-language-kotlin-*",
+        "fancymenu_fabric_*", "ferritecore-*-fabric", "geckolib-fabric-*", "Jade-*-Fabric-*", "jei-*-fabric-*",
+        "konkrete_fabric_*", "melody_fabric_*", "mezz_config-*-fabric-*", "notenoughanimations-fabric-*",
+        "placeholder-api-*", "skinlayers3d-fabric-*", "veinminer-fabric-*", "voicechat-fabric-*",
+        "yet_another_config_lib_v3-*-fabric",
+    ).map { "$it.jar" }
+    val connectorPolyMods = files(corpusRoot.map {
+        it.dir("fabric").asFileTree.matching { include(connectorCommonMods); include("fabric-api-*.jar") }
+    }) + modJars(gameTestHarness)
+    val connectorReferenceMods = files(corpusRoot.map { it.dir("fabric").asFileTree.matching { include(connectorCommonMods) } }) +
+        files(corpusRoot.map { it.dir("connector").asFileTree.matching { include("*.jar") } }) +
+        modJars(":test-mods:neoforge-gametest-harness")
+    // Every run must load the same mods: Poly Mod Loader's count (nested jars included; the 23 not loaded are older
+    // copies of nested libraries and Fabric API's client modules), and FML's mod list (its "Name version (id)" lines).
+    val connectorPolyExpected = listOf("[Poly Mod Loader] Foreign mods: 89 loaded, 23 not loaded")
+    val connectorReferenceExpected = listOf(
+        "Sinytra Connector 3.1.0-beta.3+26.2 (connector)", "Forgified Fabric API 0.161.0+26.2+4.0.2 (fabric_api)",
+        "Launchpad 1.10.2+26.2 (launchpad)", "AppleSkin 3.0.10+mc26.2 (appleskin)",
+        "Cloth Config v26.2 26.2.155 (cloth_config)", "Collective 8.60 (collective)", "EntityCulling 1.11.3 (entityculling)",
+        "Fabric Language Kotlin 1.14.2+kotlin.2.4.21 (fabric_language_kotlin)", "FancyMenu 3.9.14 (fancymenu)",
+        "FerriteCore 9.0.0 (ferritecore)", "GeckoLib 5 5.5.5 (geckolib)", "Jade 26.2.11+fabric (jade)",
+        "Just Enough Items 30.47.0.239 (jei)", "Konkrete 1.11.1 (konkrete)", "Melody 1.0.17 (melody)",
+        "MezzConfig 0.6.8 (mezz_config)", "NotEnoughAnimations 1.12.5 (notenoughanimations)",
+        "Placeholder API 3.1.0-beta.1+26.2 (placeholder_api)", "3d-Skin-Layers 1.11.4 (skinlayers3d)",
+        "Veinminer 2.12.1 (veinminer)", "Simple Voice Chat 2.6.24+26.2 (voicechat)",
+        "YetAnotherConfigLib 3.9.7+26.2-fabric (yet_another_config_lib_v3)",
+    )
+    tasks.register<dev.polymodloader.devtools.gradle.minecraft.StartupBenchmarkTask>("startupBenchmarkConnector") {
+        group = "verification"
+        description = "Game test server startup: vanilla, Poly Mod Loader with Fabric mods, and NeoForge with Sinytra Connector and the same Fabric mods."
+        dependsOn(modCorpus, modCorpusConnector, installNeoForgeReferenceServer)
+        val base = tasks.named<dev.polymodloader.devtools.gradle.minecraft.StartupBenchmarkTask>("startupBenchmark")
+        launchSpecFile.set(base.flatMap { it.launchSpecFile })
+        // Through a Callable: base.map would make this task run the base benchmark too.
+        polyRuntime.from(Callable { base.get().polyRuntime })
+        devModJars.from(connectorPolyMods)
+        javaLauncher.set(base.flatMap { it.javaLauncher })
+        runs.convention(5)
+        // -PstartupBenchmarkRuns=<n>; -PtickBenchmarkHeap=<size> pins the heap of all three variants, as in the tick run.
+        providers.gradleProperty("startupBenchmarkRuns").orNull?.let { runs = it.toInt() }
+        providers.gradleProperty("tickBenchmarkHeap").orNull?.let { heapSize = it }
+        workDirectory.set(layout.buildDirectory.dir("poly/startup-benchmark-connector"))
+        transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
+        referenceName = "connector"
+        referenceServer.set(installNeoForgeReferenceServer.flatMap { it.serverDirectory })
+        referenceNeoForgeVersion = neoForgeReference
+        referenceModJars.from(connectorReferenceMods)
+        polyExpectedOutput.set(connectorPolyExpected)
+        referenceExpectedOutput.set(connectorReferenceExpected)
+    }
+    tasks.register<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("tickBenchmarkConnector") {
+        group = "verification"
+        description = "Server tick times, heap and GC: vanilla, Poly Mod Loader with Fabric mods, and NeoForge with Sinytra Connector and the same Fabric mods."
+        dependsOn(modCorpus, modCorpusConnector, installNeoForgeReferenceServer)
+        val base = tasks.named<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("tickBenchmark")
+        launchSpecFile.set(base.flatMap { it.launchSpecFile })
+        // Through a Callable: base.map would make this task run the base benchmark too.
+        polyRuntime.from(Callable { base.get().polyRuntime })
+        devModJars.from(connectorPolyMods)
+        probeAgent.from(tickProbe)
+        javaLauncher.set(base.flatMap { it.javaLauncher })
+        runs.convention(5)
+        holdTicks.convention(1200)
+        warmupTicks.convention(200)
+        providers.gradleProperty("tickBenchmarkRuns").orNull?.let { runs = it.toInt() }
+        providers.gradleProperty("tickBenchmarkTicks").orNull?.let { holdTicks = it.toInt() }
+        providers.gradleProperty("tickBenchmarkHeap").orNull?.let { heapSize = it }
+        workDirectory.set(layout.buildDirectory.dir("poly/tick-benchmark-connector"))
+        transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
+        referenceName = "connector"
+        referenceServer.set(installNeoForgeReferenceServer.flatMap { it.serverDirectory })
+        referenceNeoForgeVersion = neoForgeReference
+        referenceModJars.from(connectorReferenceMods)
+        polyExpectedOutput.set(connectorPolyExpected)
+        referenceExpectedOutput.set(connectorReferenceExpected)
+    }
+}

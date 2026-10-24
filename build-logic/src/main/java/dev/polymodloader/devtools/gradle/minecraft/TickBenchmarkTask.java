@@ -24,6 +24,7 @@ import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.RegularFileProperty;
+import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
@@ -55,6 +56,11 @@ import org.gradle.work.DisableCachingByDefault;
  * compare memory, set {@link #getHeapSize()}: both variants then get the same fixed heap ({@code -Xms}
  * = {@code -Xmx}), and the largest heap still in use after a collection shows what each variant keeps
  * alive.
+ *
+ * <p>With {@link #getReferenceName()}, a third variant runs in the same rotation: a real NeoForge installation started
+ * by NeoForge's own argument files on FML's game test server entry point, with {@link #getReferenceModJars()} (for
+ * Sinytra Connector and the Fabric mods it runs). It gets the same tools, heap, data pack and log configuration. Its
+ * warm-up run's game-folder cache is copied into each of its measured runs.
  */
 @DisableCachingByDefault(because = "Benchmarks must run every time")
 public abstract class TickBenchmarkTask extends DefaultTask {
@@ -115,11 +121,47 @@ public abstract class TickBenchmarkTask extends DefaultTask {
     @Internal
     public abstract DirectoryProperty getTransformCacheDirectory();
 
+    /**
+     * The name of a third variant that runs a real NeoForge installation ({@link NeoForgeServerInstallTask}) with
+     * {@link #getReferenceModJars()} instead of Poly Mod Loader, such as {@code connector}. When absent, only vanilla
+     * and Poly Mod Loader run.
+     */
+    @Input
+    @Optional
+    public abstract Property<String> getReferenceName();
+
+    /** The installed NeoForge server folder of the reference variant. */
+    @Internal
+    public abstract DirectoryProperty getReferenceServer();
+
+    /** The NeoForge version installed in {@link #getReferenceServer()}. */
+    @Input
+    @Optional
+    public abstract Property<String> getReferenceNeoForgeVersion();
+
+    /** The jars the reference variant gets in its {@code mods/} folder. */
+    @InputFiles
+    @PathSensitive(PathSensitivity.NAME_ONLY)
+    public abstract ConfigurableFileCollection getReferenceModJars();
+
+    /** Lines every Poly Mod Loader run's output must have (which mods loaded). */
+    @Input
+    public abstract ListProperty<String> getPolyExpectedOutput();
+
+    /** Lines every reference run's output must have (which mods loaded). */
+    @Input
+    public abstract ListProperty<String> getReferenceExpectedOutput();
+
     /** {@code extraJvm} with the Poly Mod Loader variant's own Java agents first. */
     private List<String> polyJvm(List<String> extraJvm) {
         List<String> arguments = new ArrayList<>(BenchmarkLaunch.javaAgents(getPolyJavaAgents().getFiles()));
         arguments.addAll(extraJvm);
         return arguments;
+    }
+
+    public TickBenchmarkTask() {
+        getPolyExpectedOutput().convention(List.of());
+        getReferenceExpectedOutput().convention(List.of());
     }
 
     /** One run's figures. */
@@ -172,6 +214,11 @@ public abstract class TickBenchmarkTask extends DefaultTask {
         Map<String, List<RunResult>> results = new LinkedHashMap<>();
         results.put("vanilla", new ArrayList<>());
         results.put("poly", new ArrayList<>());
+        String reference = getReferenceName().getOrNull();
+        Path warmCache = work.resolve("reference-cache");
+        if (reference != null) {
+            results.put(reference, new ArrayList<>());
+        }
         for (int i = -1; i < runs; i++) {
             for (String variant : results.keySet()) {
                 Path directory = work.resolve(variant + "-" + i);
@@ -181,21 +228,35 @@ public abstract class TickBenchmarkTask extends DefaultTask {
                         + ",target=" + TICK_TARGET);
                 extraJvm.add("-XX:StartFlightRecording=filename=" + directory.resolve("run.jfr").toAbsolutePath()
                         + ",settings=default,dumponexit=true");
-                List<String> command = variant.equals("vanilla")
-                        ? BenchmarkLaunch.vanilla(
-                                java(), BenchmarkLaunch.Target.GAME_TEST_SERVER, spec, directory, extraJvm, programArgs)
-                        : BenchmarkLaunch.poly(
-                                java(),
-                                BenchmarkLaunch.Target.GAME_TEST_SERVER,
-                                spec,
-                                directory,
-                                getPolyRuntime().getFiles(),
-                                getDevModJars().getFiles(),
-                                getTransformCacheDirectory().get().getAsFile(),
-                                polyJvm(extraJvm),
-                                programArgs);
+                List<String> command;
+                if (variant.equals("vanilla")) {
+                    command = BenchmarkLaunch.vanilla(
+                            java(), BenchmarkLaunch.Target.GAME_TEST_SERVER, spec, directory, extraJvm, programArgs);
+                } else if (variant.equals("poly")) {
+                    command = BenchmarkLaunch.poly(
+                            java(),
+                            BenchmarkLaunch.Target.GAME_TEST_SERVER,
+                            spec,
+                            directory,
+                            getPolyRuntime().getFiles(),
+                            getDevModJars().getFiles(),
+                            getTransformCacheDirectory().get().getAsFile(),
+                            polyJvm(extraJvm),
+                            programArgs);
+                } else {
+                    NeoForgeServerLaunch.prepareRun(directory, getReferenceModJars().getFiles(), warmCache);
+                    command = referenceCommand(directory, extraJvm, programArgs);
+                }
                 BenchmarkLaunch.run(command, directory, "All 1 required tests passed", 15);
-                String output = Files.readString(directory.resolve("output.log"), StandardCharsets.UTF_8);
+                if (variant.equals("poly")) {
+                    BenchmarkLaunch.requireOutput(directory, getPolyExpectedOutput().get());
+                } else if (variant.equals(reference)) {
+                    BenchmarkLaunch.requireOutput(directory, getReferenceExpectedOutput().get());
+                    if (i < 0) {
+                        NeoForgeServerLaunch.keepCache(directory, warmCache);
+                    }
+                }
+                String output = Files.readString(directory.resolve("output.log"), StandardCharsets.ISO_8859_1);
                 if (!output.contains("[tick-probe] timing " + TICK_TARGET.substring(0, TICK_TARGET.indexOf('(')))) {
                     throw new GradleException("The tick probe did not wrap the tick method: " + directory);
                 }
@@ -212,6 +273,25 @@ public abstract class TickBenchmarkTask extends DefaultTask {
         String report = report(results, runs, hold);
         Files.writeString(work.resolve("tick-benchmark.json"), report, StandardCharsets.UTF_8);
         getLogger().lifecycle(report);
+    }
+
+    /**
+     * The reference variant's command: NeoForge's own server start with FML's game test server entry point, and the
+     * same log configuration as the other two variants, so that all three log the same way (NeoForge's own
+     * configuration also writes a debug log).
+     */
+    private List<String> referenceCommand(Path directory, List<String> extraJvm, List<String> programArgs)
+            throws IOException {
+        List<String> jvm = new ArrayList<>();
+        jvm.add("-Dlog4j.configurationFile="
+                + GameLaunchArguments.developmentLogConfig(directory).getAbsolutePath());
+        jvm.addAll(extraJvm);
+        return NeoForgeServerLaunch.gameTestServer(
+                java(),
+                getReferenceServer().get().getAsFile().toPath(),
+                getReferenceNeoForgeVersion().get(),
+                jvm,
+                programArgs);
     }
 
     /** {@code -Xms} and {@code -Xmx} for a fixed heap of {@code size}, or nothing when {@code size} is null. */
@@ -300,6 +380,28 @@ public abstract class TickBenchmarkTask extends DefaultTask {
         json.append("  \"java\": \"")
                 .append(getJavaLauncher().get().getMetadata().getJavaRuntimeVersion())
                 .append("\",\n");
+        if (getReferenceName().isPresent()) {
+            json.append("  \"reference\": {\"name\": \"")
+                    .append(getReferenceName().get())
+                    .append("\", \"neoForge\": \"")
+                    .append(getReferenceNeoForgeVersion().get())
+                    .append("\", \"mods\": [")
+                    .append(String.join(
+                            ", ",
+                            getReferenceModJars().getFiles().stream()
+                                    .map(file -> "\"" + file.getName() + "\"")
+                                    .sorted()
+                                    .toList()))
+                    .append("]},\n");
+            json.append("  \"polyMods\": [")
+                    .append(String.join(
+                            ", ",
+                            getDevModJars().getFiles().stream()
+                                    .map(file -> "\"" + file.getName() + "\"")
+                                    .sorted()
+                                    .toList()))
+                    .append("],\n");
+        }
         int variants = 0;
         for (Map.Entry<String, List<RunResult>> entry : results.entrySet()) {
             List<RunResult> list = entry.getValue();
