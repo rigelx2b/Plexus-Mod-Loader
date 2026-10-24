@@ -252,6 +252,15 @@ public interface GameHost {
     }
 
     /**
+     * {@link #transformRules()}, for rules whose hooks are in the version's game layer: {@code gameLayerPackage} is its
+     * package as an internal name ({@code dev/polymodloader/game/layer/v26_2}), or empty when the version has none
+     * (ADR-0026 40). By default {@link #transformRules()}.
+     */
+    default List<TransformRuleDefinition> transformRules(String gameLayerPackage) {
+        return transformRules();
+    }
+
+    /**
      * Jars besides {@link #gameJar()} whose classes {@link #transformRules()} target: the host's own classes that the
      * game class loader defines, such as NeoForge's universal jar. The runtime plans the rules against the game jar
      * first and then these, in order. Known before {@link #prepare}. Empty by default.

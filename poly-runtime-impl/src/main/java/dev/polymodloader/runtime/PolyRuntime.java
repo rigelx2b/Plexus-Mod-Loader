@@ -387,7 +387,10 @@ public final class PolyRuntime {
         List<TransformRuleDefinition> rules =
                 new ArrayList<>(AdapterTransformRules.forGameVersion(adapter, gameVersion));
         // Poly Mod Loader's rules for a host's patched game, where the patch replaced what an adapter rule changes.
-        host.ifPresent(found -> rules.addAll(found.transformRules()));
+        String gameLayerPackage = adapter.gameLayerClass()
+                .map(name -> name.substring(0, name.lastIndexOf('.')).replace('.', '/'))
+                .orElse("");
+        host.ifPresent(found -> rules.addAll(found.transformRules(gameLayerPackage)));
         // Diagnosis only: -Dpoly.transform.disable=<rule IDs, comma-separated, or *> leaves built-in rules out, to find
         // one that conflicts with another loader's patches. Poly Mod features that rely on them stop working.
         String disabled = System.getProperty("poly.transform.disable", "").strip();

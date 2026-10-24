@@ -338,6 +338,11 @@ final class NeoForgeGameHost implements GameHost {
                 throw e;
             }
         }
+        if (request.sharedMixin()) {
+            // Other loaders' custom payloads next to NeoForge's (ADR-0026 40).
+            NeoForgeForeignPayloads.install(
+                    launch.gameLayer().modules().iterator().next().getClassLoader());
+        }
     }
 
     /**
@@ -557,6 +562,20 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public List<TransformRuleDefinition> transformRules() {
         return List.of(NeoForgeTitleBranding.rule(request.gameVersion()));
+    }
+
+    /**
+     * {@link #transformRules()}, and with other loaders' mods sharing the game, the rules that leave their custom
+     * payloads to their own networking ({@link NeoForgeForeignPayloads}, ADR-0026 40).
+     */
+    @Override
+    public List<TransformRuleDefinition> transformRules(String gameLayerPackage) {
+        if (!request.sharedMixin() || gameLayerPackage.isEmpty()) {
+            return transformRules();
+        }
+        List<TransformRuleDefinition> rules = new ArrayList<>(transformRules());
+        rules.addAll(NeoForgeForeignPayloads.rules(request.gameVersion(), gameLayerPackage));
+        return List.copyOf(rules);
     }
 
     /** NeoForge's universal jar, which has the class {@link NeoForgeTitleBranding}'s rule targets. */
