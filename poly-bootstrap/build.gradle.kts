@@ -466,18 +466,19 @@ if (minecraft == "26.2") {
             ":test-mods:neoforge-hello", ":test-mods:neoforge-mixin", ":test-mods:neoforge-gametest-harness",
             native, nativeLib, fabric, ":test-mods:fabric-mixin", ":test-mods:fabric-api-user", fabricLib,
             ":test-mods:fabric-registry", ":test-mods:multi-loader-fallback",
+            ":test-mods:fabric-twin", ":test-mods:neoforge-twin", ":test-mods:fabric-twin-user",
         ),
     ) {
         description = "Runs NeoForge mods, Fabric mods and Poly Mods together through Poly Mod Loader on the game test server: one Mixin serves NeoForge's and Fabric's mods (ADR-0026 30)."
         runsNeoForge()
         expectedOutput.addAll(
-            "NeoForge mod file(s) and 5 Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
-            "[Poly Mod Loader] NeoForge 26.2.0.93 loads 4 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+            "NeoForge mod file(s) and 7 Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+            "[Poly Mod Loader] NeoForge 26.2.0.93 loads 5 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
             "FML's Mixin: [createClassProcessorSet: MixinFacade.getClassProcessor() -> PolyFml.mixinClassProcessor] (ADR-0026 30)",
             "is left out of the game layer: NeoForge's mods use the MixinExtras of the Mixin that Fabric mods share (ADR-0026 30)",
             "Mixin configuration(s) of NeoForge's mods and libraries for the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0026 30)",
             "share Fabric's Mixin",
-            "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 6 Fabric, 0 Quilt, 0 Forge, 3 NeoForge",
+            "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 7 Fabric, 0 Quilt, 0 Forge, 4 NeoForge",
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
             "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
             // With Fabric mods in the game, Fabric Loader's API is there, as under Sinytra Connector.
@@ -497,13 +498,22 @@ if (minecraft == "26.2") {
             "POLY-COMPAT-217 NeoForge mod multi_loader_fallback (multi-loader-fallback-$testModVersion.jar) is NOT loaded: it requires neoforge [99,)",
             "does not run multi-loader-fallback-$testModVersion.jar, which is built for FABRIC too; the FABRIC bridge runs it",
             "[multi_loader_fallback] Fabric side initialised: NeoForge refused the NeoForge side",
+            // The same mod built for both loaders under IDs each loader spells its way (Cloth Config: cloth-config,
+            // cloth_config): NeoForge's build runs, the Fabric build is left out, and NeoForge's build meets the Fabric
+            // mods that need it (ADR-0026 37). Both builds' initialisation would register the same configuration.
+            "POLY-COMPAT-139 Fabric mod twin-mod (fabric-twin-$testModVersion.jar) is NOT loaded: NeoForge ",
+            "loads its own build of it as twin_mod (the same ID as NeoForge spells it), and the two builds cannot run in one game",
+            "mods that need twin-mod or twin-mod-api use NeoForge ",
+            "[twin_mod] config example registered by the NeoForge build",
+            "[twin_mod] config twin_user registered by the Fabric twin user's build",
+            "[twin_user] isModLoaded(\"twin-mod\") = true; isModLoaded(\"twin-mod-api\") = true",
             "[native_lib] sees fabric_lib: fabric 1.2.0",
             "[native_lib] sees neoforge_hello: neoforge 1.0.0",
             nativeHello,
             fabricHello,
             "All 1 required tests passed",
         )
-        unexpectedOutput.addAll("POLY-COMPAT-216", "fml.modloadingissue.mixin")
+        unexpectedOutput.addAll("POLY-COMPAT-216", "fml.modloadingissue.mixin", "registered by the Fabric build", "already registered", "optional integration: com.example.twin.TwinConfig")
         expectedFiles.add("universe/gametestworld/level.dat")
     }
     scenarios.gameTest("forgeFabricGameTest",modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native, fabric, ":test-mods:fabric-mixin", ":test-mods:fabric-api-user", ":test-mods:fabric-library", ":test-mods:native-library")) {
@@ -1181,6 +1191,12 @@ val corpusScenarios = listOf(
             // the mod's default configuration through Fabric's container for it (ADR-0026 36).
             "[neoforge_environment_probe] Fabric Loader API visible: true",
             "for lambdynlights finds lambdynlights.toml: true",
+            // Cloth Config's Fabric build (cloth-config) and NeoForge build (cloth_config) are one mod under IDs each
+            // loader spells its way: NeoForge's build runs, the Fabric build is left out, and Fabric mods that need it
+            // use NeoForge's build. Both builds register Cloth's example config; with both, the client stopped
+            // (ADR-0026 37, corpusFabricNeoForgeClient 2026-10-24).
+            "POLY-COMPAT-139 Fabric mod cloth-config (cloth-config-",
+            "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
             "All 1 required tests passed",
             "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
@@ -1361,6 +1377,10 @@ val quiltCorpusScenarios = listOf(
             "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
             "share Fabric's Mixin",
             "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+            // The Quilt corpus's Cloth Config is the Fabric build; NeoForge's build cloth_config runs instead and meets
+            // Better Shulker Boxes, which needs cloth-config (ADR-0026 37).
+            "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
+            "mods that need cloth-config or cloth-config2 use NeoForge ",
             "All 1 required tests passed",
             "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
@@ -1777,6 +1797,8 @@ scenarios.gameTest(
     expectedOutput.set(listOf(
         "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
         "Not loading early display in headless mode.",
+        // One build of Cloth Config: NeoForge's (ADR-0026 37).
+        "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
         "Mixin audit: ",
         " Mixin configuration(s) loaded through FML's class loader, 0 failed",
     ))
@@ -1848,6 +1870,9 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     expectedOutput.addAll(
         "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
         "share Fabric's Mixin",
+        // One build of Cloth Config, NeoForge's: with both, its example config was registered twice and the client
+        // stopped (ADR-0026 37).
+        "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
         "joined the game",
         "[neoforge_client_session] 200 client ticks in the world; save and quit",
         "[neoforge_client_session] left the saved world; stopping the client",
