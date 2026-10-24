@@ -144,6 +144,20 @@ public abstract class TickBenchmarkTask extends DefaultTask {
     @PathSensitive(PathSensitivity.NAME_ONLY)
     public abstract ConfigurableFileCollection getReferenceModJars();
 
+    /**
+     * The Java Flight Recorder settings of every run: {@code default} (the measurement setting), {@code profile}, or the
+     * path of a {@code .jfc} file. The heap and collection figures come from the same recording either way.
+     */
+    @Input
+    public abstract Property<String> getJfrSettings();
+
+    /**
+     * When true, the tick probe also commits each tick as a JFR event ({@code poly.TickProbe.Call}), so the recording
+     * can be split into slow and ordinary ticks. For profiling; every variant gets the same setting.
+     */
+    @Input
+    public abstract Property<Boolean> getTickEvents();
+
     /** Lines every Poly Mod Loader run's output must have (which mods loaded). */
     @Input
     public abstract ListProperty<String> getPolyExpectedOutput();
@@ -162,6 +176,8 @@ public abstract class TickBenchmarkTask extends DefaultTask {
     public TickBenchmarkTask() {
         getPolyExpectedOutput().convention(List.of());
         getReferenceExpectedOutput().convention(List.of());
+        getJfrSettings().convention("default");
+        getTickEvents().convention(false);
     }
 
     /** One run's figures. */
@@ -225,9 +241,9 @@ public abstract class TickBenchmarkTask extends DefaultTask {
                 writeWorkload(directory.resolve("packs/poly_tick_benchmark"), packFormat, hold);
                 List<String> extraJvm = new ArrayList<>(heapArguments(getHeapSize().getOrNull()));
                 extraJvm.add("-javaagent:" + probe + "=out=" + directory.resolve("ticks.txt").toAbsolutePath()
-                        + ",target=" + TICK_TARGET);
+                        + ",target=" + TICK_TARGET + (getTickEvents().get() ? ",jfr=true" : ""));
                 extraJvm.add("-XX:StartFlightRecording=filename=" + directory.resolve("run.jfr").toAbsolutePath()
-                        + ",settings=default,dumponexit=true");
+                        + ",settings=" + getJfrSettings().get() + ",dumponexit=true");
                 List<String> command;
                 if (variant.equals("vanilla")) {
                     command = BenchmarkLaunch.vanilla(
@@ -377,6 +393,14 @@ public abstract class TickBenchmarkTask extends DefaultTask {
         json.append("  \"heapSize\": ")
                 .append(getHeapSize().isPresent() ? "\"" + getHeapSize().get() + "\"" : "\"JVM default\"")
                 .append(",\n");
+        if (!getJfrSettings().get().equals("default") || getTickEvents().get()) {
+            // A profiling run: its tick figures include the profiler's own cost.
+            json.append("  \"profiling\": {\"jfrSettings\": \"")
+                    .append(getJfrSettings().get().replace('\\', '/'))
+                    .append("\", \"tickEvents\": ")
+                    .append(getTickEvents().get())
+                    .append("},\n");
+        }
         json.append("  \"java\": \"")
                 .append(getJavaLauncher().get().getMetadata().getJavaRuntimeVersion())
                 .append("\",\n");

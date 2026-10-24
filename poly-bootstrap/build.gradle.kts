@@ -63,6 +63,13 @@ tasks.named<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("tick
     providers.gradleProperty("tickBenchmarkTicks").orNull?.let { holdTicks = it.toInt() }
     providers.gradleProperty("tickBenchmarkHeap").orNull?.let { heapSize = it }
 }
+// Profiling, for every tick benchmark: -PtickBenchmarkJfrSettings=<default|profile|file.jfc> sets the recording's
+// settings, and -PtickBenchmarkTickEvents=true makes the tick probe commit each tick as a JFR event. Every variant of a
+// run gets the same setting; the JSON then says it was a profiling run.
+tasks.withType<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>().configureEach {
+    providers.gradleProperty("tickBenchmarkJfrSettings").orNull?.let { jfrSettings = it }
+    providers.gradleProperty("tickBenchmarkTickEvents").orNull?.let { tickEvents = it.toBoolean() }
+}
 tasks.named<dev.polymodloader.devtools.gradle.minecraft.FrameBenchmarkTask>("frameBenchmark") {
     probeAgent.from(tickProbe)
     // -PframeBenchmarkRuns=<n> and -PframeBenchmarkSeconds=<n> shorten or lengthen a measurement;
