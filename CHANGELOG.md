@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Quilt (full support checks, ADR-0027)
+
+- A Fabric jar built for Quilt that requires `quilt_loader` now loads, as under Quilt Loader (Better Shulker Boxes, F34, InvSearch Storage Indexer, MTA NYC Subway Signs). `breaks` and `conflicts` on `quilt_loader` in `fabric.mod.json` are ignored, and `FabricLoader.isModLoaded("quilt_loader")` stays `false`.
+- `POLY-COMPAT-124` no longer names nested mods that are left out only because they are for the other side (`108`, `305`), such as Fabric API's client modules inside Simple Voice Chat on a dedicated server. Fabric Loader and Quilt Loader leave them out there too.
+- With mods of another loader installed, a class path jar that holds no classes and only a `Class-Path` (Gradle's way to start a JVM with a long class path on Windows) now stands for its entries. Before, the game class loader followed it to the vanilla game jar, so with MinecraftForge FML found the vanilla game instead of Forge's patched one.
+- Build: `modCorpusQuilt` (every Quilt-only build on Modrinth for the version), `corpusQuilt`, `corpusQuiltServer`, `corpusQuiltForge`, `corpusAssessmentQuilt`, `corpusQuiltClient` (window), `quiltLoaderReference` (real Quilt Loader on the vanilla server), `startupBenchmarkQuilt`, `tickBenchmarkQuilt`; `serverInstallTest` and `launcherProfileTest` run a Quilt mod too.
+
+### 주요 변경 (Quilt)
+
+- Quilt용으로 만든 Fabric jar가 `quilt_loader`를 요구하면 이제 Quilt Loader처럼 로드됩니다. `fabric.mod.json`의 `breaks`·`conflicts`에 적힌 `quilt_loader`는 읽지 않고, `FabricLoader.isModLoaded("quilt_loader")`는 그대로 `false`입니다.
+- `POLY-COMPAT-124`가 다른 쪽 전용이라 빠진 중첩 모드(전용 서버의 Fabric API 클라이언트 모듈 등)를 더 이상 세지 않습니다.
+- 다른 로더의 모드가 있을 때, 클래스 없이 `Class-Path`만 든 클래스 경로 jar는 그 항목들로 풀어 봅니다. 전에는 MinecraftForge와 함께일 때 FML이 패치된 게임 대신 바닐라 게임을 찾을 수 있었습니다.
+
 ## 0.2.0-beta.2 — 2026-10-24
 
 ### Highlights
