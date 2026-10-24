@@ -29,6 +29,8 @@ Minecraft 26.1 전용 지식을 담습니다. 클라이언트/서버 진입점�
 
 `poly:builtin_registries_refreeze`(모든 쪽, DISABLE_RULE, `poly:content_registration` 뒤)는 `BuiltInRegistries.freeze()`의 유일한 `bindBootstrappedTagsToEmpty(Registry)` 호출을 게임 계층의 `BuiltInRegistryFreeze.bindBootstrappedTagsToEmpty`로 바꿉니다(`RedirectCall`, ADR-0026 38). 훅은 얼지 않은 레지스트리에는 바닐라처럼 태그를 묶고, 이미 언 레지스트리에서는 묶기를 건너뜁니다. Fabric API는 모드 초기화 뒤 내장 레지스트리를 한 번 더 얼리는데, NeoForge 아래에서는 NeoForge의 `GameData.freezeData`가 이미 묶고 얼렸기 때문입니다. 레지스트리를 한 번만 얼리는 실행(바닐라, Fabric만, NeoForge만)에서는 동작이 같습니다. 확인: 26.1·26.1.2 클라이언트 jar와 NeoForge 26.1.0.19-beta·26.1.2.122가 패치한 클라이언트 jar(`javap`).
 
+`poly:custom_payload_encoding`(모든 쪽, DISABLE_RULE)은 `CustomPacketPayload$1.writeCap`의 유일한 `StreamCodec.encode` 호출을 게임 계층의 `HostPayloadHooks.encode`로 바꿉니다(`RedirectCall`, Mixin 단계 뒤, ADR-0026 40). 호스트 로더가 없으면 원래 호출과 같고, NeoForge가 호스트이면 NeoForge 자기 페이로드를 NeoForge 코덱으로 씁니다.
+
 ## 26.2와 다른 점
 `poly-version-adapter-v26_2`를 복사했습니다. 규칙 67개 중 두 개의 대상이 다릅니다(26.1 jar를 `javap`로 확인). Native API 확장에서 더한 규칙 21개(`poly:block_break`, `poly:use_block`, `poly:use_item`, `poly:use_entity`, `poly:attack_entity`, `poly:block_place`, `poly:block_placed`, `poly:player_death`, `poly:world_loaded`, `poly:world_saving`, `poly:world_unloaded`, `poly:server_stopped`, `poly:player_respawned`, `poly:entity_joined_world`, `poly:creative_tab_pages`, `poly:client_creative_tabs_clicked`/`_released`/`_hovered`/`_drawn`, `poly:client_item_tooltip`, `poly:client_creative_page_buttons`)는 대상·디스크립터·사전조건이 26.2와 같습니다(`poly-game-v26_1` README).
 - `poly:client_hud`: `net/minecraft/client/gui/Hud` 대신 `net/minecraft/client/gui/Gui.extractRenderState`(디스크립터 같음).
