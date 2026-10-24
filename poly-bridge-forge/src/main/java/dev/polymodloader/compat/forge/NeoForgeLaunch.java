@@ -67,6 +67,18 @@ public interface NeoForgeLaunch {
         }
     }
 
+    /**
+     * The system property that makes {@link #launch} load every class the NeoForge mods' Mixin configurations target
+     * instead of starting the game, and report each that fails ({@code -Dpoly.neoforge.mixinAudit=true}). A diagnosis
+     * aid: FML then starts without its early window, so the client's Mixins can be checked without opening one.
+     */
+    String MIXIN_AUDIT = "poly.neoforge.mixinAudit";
+
+    /** Whether {@link #MIXIN_AUDIT} is set. */
+    static boolean mixinAudit() {
+        return Boolean.getBoolean(MIXIN_AUDIT);
+    }
+
     /** The game layer FML computed and the game class loader defined: Minecraft, NeoForge and its mods. */
     ModuleLayer gameLayer();
 
