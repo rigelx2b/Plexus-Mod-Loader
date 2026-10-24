@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### NeoForge (ADR-0026, adopted)
+
+- NeoForge mods run by default with NeoForge's own loader (FML 11) on Minecraft 26.1 (NeoForge 26.1.0.19-beta), 26.1.1 (26.1.1.15-beta), 26.1.2 (26.1.2.122) and 26.2 (26.2.0.93). NeoForge has only beta builds for 26.1 and 26.1.1; Poly Mod Loader uses the last one. `-Dpoly.neoforge=off` keeps the old behaviour (NeoForge mods diagnosed and left out).
+- The real-mod corpus's NeoForge mods run on the game test server (`corpusNeoForge`) and start the dedicated server up to the EULA check (`corpusNeoForgeServer`) on 26.1, 26.1.2 and 26.2, with the same game layer as NeoForge's own installation. Mods that stop a NeoForge server under NeoForge's own launcher too (Sodium and the mods that use its classes, ImmediatelyFast's 26.2 build, Zoomify; on 26.1 three builds for later NeoForge releases) are left out of the server runs; each was checked against NeoForge's own server.
+- An installed server runs NeoForge mods from `mods/` on the game test server and the dedicated server (`serverInstallTest`); the launch jar's Java agent opens `java.lang.invoke` to NeoForge's loader.
+- A NeoForge server now has the libraries NeoForge's own server class path has (LWJGL's core and tinyfd on 26.1.x, tinyfd on 26.2), so ImmediatelyFast's 26.1 build starts on a server as under NeoForge.
+- NeoForge's `ModList.getModFileById` and `isLoaded` answer for Poly Mods too (ADR-0025); new code `POLY-COMPAT-218` when NeoForge's `ModList` is not the checked code.
+- The log line is now `Loaded mods per loader: N Poly, N Fabric, N Quilt, N Forge, N NeoForge`, and the title screen has a "NeoForge mods" line (English and Korean), drawn above NeoForge's own branding (new code `POLY-COMPAT-219` when NeoForge's branding cannot be reached).
+- Sodium's NeoForge jar (an FML library with an early service, the mod nested in it) now loads as under NeoForge: FML loads it as an early service and the nested mod from its JarJar, also for mods outside the mods folder. Before, FML saw it as a library only, and Iris, Sodium Extra and Reese's Sodium Options found Sodium missing on the client. Regression scenario `neoForgeEarlyService`.
+- A NeoForge launch could hang while mods were constructed in parallel: the game class loader asked FML's plugin class loader under its own class loading lock, while that loader asked the game class loader under its lock. The game class loader now asks its parent and fallbacks without holding its lock.
+- The NeoForge requirements check (`POLY-COMPAT-217`) takes nested jars from JarJar's `META-INF/jarjar/metadata.json`, as FML does, so Lambda Dynamic Lights' nested API (in `META-INF/jars/`) counts as installed.
+- When no Fabric or Quilt mod runs (NeoForge or Forge mods only, or only Poly Mods), game and mod code no longer see Fabric Loader's and Quilt Loader's API, which Poly Mod Loader carries for its bridges; under NeoForge and Forge they are not there either. Yumi, in Lambda Dynamic Lights, took the NeoForge client for a Fabric one, could not find Lambda Dynamic Lights' default configuration, and the client stopped while starting (ADR-0026, decision 27). New test mod `neoforge-environment-probe`, which `corpusNeoForge` uses to make the same lookup headless.
+- NeoForge mods still do not run together with Fabric or Quilt mods (`POLY-COMPAT-216`); ADR-0026 gives the reasons.
+- New tasks: `neoForgeWorldTest` (every supported version), `corpusNeoForgeServer`, `startupBenchmarkNeoForge`, `tickBenchmarkNeoForge`, and the window tasks `neoForgeClient`, `corpusNeoForgeClient`, `launcherProfileNeoForgeTest`. New test mod `neoforge-client-session`. `corpusNeoForgeRun` is replaced by `corpusNeoForge`.
+
 ## 0.2.0-beta.3 — 2026-10-24
 
 ### Highlights
@@ -34,21 +51,6 @@
 - `gradle/minecraft-versions.properties` has an `experimental` list (`newMinecraftVersion -Pexperimental=true`): modules that build and run with `-PpolyMinecraft`, left out of the installer, the SDK and the website.
 - `poly-version-adapter-v1_21_11` and `poly-game-v1_21_11`, copied from 26.1 with 57 compile fixes and retargeted rules (`Gui.render`, `GlRenderPass.setPipeline`, `GameRenderer.getFov`, `Player.interactOn` without a click location, and others; see `docs/plans/MINECRAFT_1_21.md`). `BuiltInRulesTest` passes against the remapped jar.
 - Commands and results: `serverBootSmokeTest -PpolyMinecraft=1.21.11` passes on Java 25 with no added JVM option. `worldCreateSaveTest -PpolyMinecraft=1.21.11` fails: the example mod `native_showcase` ships a 26.x dimension type that 1.21.11 cannot read; without that one attribute the world, the game test and the save passed. The client was not started. Fabric mods are not blocked yet on 1.21.11.
-
-### NeoForge (ADR-0026, adopted)
-
-- NeoForge mods run by default with NeoForge's own loader (FML 11) on Minecraft 26.1 (NeoForge 26.1.0.19-beta), 26.1.1 (26.1.1.15-beta), 26.1.2 (26.1.2.122) and 26.2 (26.2.0.93). NeoForge has only beta builds for 26.1 and 26.1.1; Poly Mod Loader uses the last one. `-Dpoly.neoforge=off` keeps the old behaviour (NeoForge mods diagnosed and left out).
-- The real-mod corpus's NeoForge mods run on the game test server (`corpusNeoForge`) and start the dedicated server up to the EULA check (`corpusNeoForgeServer`) on 26.1, 26.1.2 and 26.2, with the same game layer as NeoForge's own installation. Mods that stop a NeoForge server under NeoForge's own launcher too (Sodium and the mods that use its classes, ImmediatelyFast's 26.2 build, Zoomify; on 26.1 three builds for later NeoForge releases) are left out of the server runs; each was checked against NeoForge's own server.
-- An installed server runs NeoForge mods from `mods/` on the game test server and the dedicated server (`serverInstallTest`); the launch jar's Java agent opens `java.lang.invoke` to NeoForge's loader.
-- A NeoForge server now has the libraries NeoForge's own server class path has (LWJGL's core and tinyfd on 26.1.x, tinyfd on 26.2), so ImmediatelyFast's 26.1 build starts on a server as under NeoForge.
-- NeoForge's `ModList.getModFileById` and `isLoaded` answer for Poly Mods too (ADR-0025); new code `POLY-COMPAT-218` when NeoForge's `ModList` is not the checked code.
-- The log line is now `Loaded mods per loader: N Poly, N Fabric, N Quilt, N Forge, N NeoForge`, and the title screen has a "NeoForge mods" line (English and Korean), drawn above NeoForge's own branding (new code `POLY-COMPAT-219` when NeoForge's branding cannot be reached).
-- Sodium's NeoForge jar (an FML library with an early service, the mod nested in it) now loads as under NeoForge: FML loads it as an early service and the nested mod from its JarJar, also for mods outside the mods folder. Before, FML saw it as a library only, and Iris, Sodium Extra and Reese's Sodium Options found Sodium missing on the client. Regression scenario `neoForgeEarlyService`.
-- A NeoForge launch could hang while mods were constructed in parallel: the game class loader asked FML's plugin class loader under its own class loading lock, while that loader asked the game class loader under its lock. The game class loader now asks its parent and fallbacks without holding its lock.
-- The NeoForge requirements check (`POLY-COMPAT-217`) takes nested jars from JarJar's `META-INF/jarjar/metadata.json`, as FML does, so Lambda Dynamic Lights' nested API (in `META-INF/jars/`) counts as installed.
-- When no Fabric or Quilt mod runs (NeoForge or Forge mods only, or only Poly Mods), game and mod code no longer see Fabric Loader's and Quilt Loader's API, which Poly Mod Loader carries for its bridges; under NeoForge and Forge they are not there either. Yumi, in Lambda Dynamic Lights, took the NeoForge client for a Fabric one, could not find Lambda Dynamic Lights' default configuration, and the client stopped while starting (ADR-0026, decision 27). New test mod `neoforge-environment-probe`, which `corpusNeoForge` uses to make the same lookup headless.
-- NeoForge mods still do not run together with Fabric or Quilt mods (`POLY-COMPAT-216`); ADR-0026 gives the reasons.
-- New tasks: `neoForgeWorldTest` (every supported version), `corpusNeoForgeServer`, `startupBenchmarkNeoForge`, `tickBenchmarkNeoForge`, and the window tasks `neoForgeClient`, `corpusNeoForgeClient`, `launcherProfileNeoForgeTest`. New test mod `neoforge-client-session`. `corpusNeoForgeRun` is replaced by `corpusNeoForge`.
 
 ## 0.2.0-beta.2 — 2026-10-24
 
