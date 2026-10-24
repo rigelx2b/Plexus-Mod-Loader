@@ -79,6 +79,7 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     private final List<OwnedJar> resourceJars;
 
     private final List<String> sharedLibraryPrefixes;
+    private volatile List<String> hiddenFromParent = List.of();
     private final List<BridgeClassTransformer> bridgeTransformers = new CopyOnWriteArrayList<>();
     private final java.util.function.Consumer<String> skippedRedirects;
     /** Modules this loader defines ({@link #define}), by module name and by package. */
@@ -340,8 +341,28 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
                 return own;
             }
         }
-        URL found = super.getResource(name);
+        URL found = hiddenInParent(name) ? findResource(name) : super.getResource(name);
         return found != null || inFallback.get() ? found : fallbackResource(name);
+    }
+
+    /**
+     * Hides the parent's classes and resources under {@code internalPrefixes} (internal form, {@code net/fabricmc/})
+     * from game and mod code: a loader API on Poly Mod Loader's class path whose loader runs no mods in this launch, as
+     * that loader is absent under the loader that does run. Multi-loader libraries tell the loader by such classes
+     * (Yumi checks for {@code net.fabricmc.loader.api.FabricLoader}). This loader's own jars and modules are not
+     * affected. Call it before game classes load, from the launching thread.
+     */
+    public void hideFromParent(List<String> internalPrefixes) {
+        hiddenFromParent = List.copyOf(internalPrefixes);
+    }
+
+    private boolean hiddenInParent(String resourceName) {
+        for (String prefix : hiddenFromParent) {
+            if (resourceName.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -351,6 +372,9 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
 
     /** The parent's class, or else the first fallback's that has it ({@link #addFallback}). */
     private Class<?> parentOrFallback(String name) throws ClassNotFoundException {
+        if (hiddenInParent(classFilePath(name))) {
+            throw new ClassNotFoundException(name + " (its loader runs no mods in this launch)");
+        }
         try {
             return getParent().loadClass(name);
         } catch (ClassNotFoundException e) {
@@ -389,7 +413,7 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     /** This loader's and its parent's resources, then the fallbacks' ({@link #addFallback}). */
     @Override
     public Enumeration<URL> getResources(String name) throws IOException {
-        Enumeration<URL> own = super.getResources(name);
+        Enumeration<URL> own = hiddenInParent(name) ? findResources(name) : super.getResources(name);
         if (fallbacks.isEmpty() || inFallback.get()) {
             return own;
         }

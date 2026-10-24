@@ -50,9 +50,36 @@ public final class NeoForgeHello {
                         : polyMod.getMods().getFirst().getDisplayName() + " " + polyMod.versionString() + " (mod "
                                 + polyMod.getMods().getFirst().getModId() + ")",
                 ModList.get().getModContainerById("native_lib").isPresent());
+        // How mods read files of their own jar (Yumi's mod file system, which Lambda Dynamic Lights finds its default
+        // configuration through, visits the mod file's contents).
+        var contents = ModList.get().getModFileById(MOD_ID).getFile().getContents();
+        int[] files = {0};
+        boolean[] ownToml = {false};
+        contents.visitContent((path, resource) -> {
+            files[0]++;
+            ownToml[0] |= path.equals("META-INF/neoforge.mods.toml");
+        });
+        LOGGER.info(
+                "[neoforge_hello] own jar contents: {} file(s) visited, neoforge.mods.toml visited: {}, containsFile: {}",
+                files[0],
+                ownToml[0],
+                contents.containsFile("META-INF/neoforge.mods.toml"));
+        // Multi-loader libraries (Yumi, which Lambda Dynamic Lights uses) tell the loader by which loader API classes
+        // exist; under NeoForge, Fabric Loader's are not there.
+        LOGGER.info(
+                "[neoforge_hello] Fabric Loader API visible: {}", classExists("net.fabricmc.loader.api.FabricLoader"));
         LOGGER.info(
                 "[neoforge_hello] ModList.isLoaded(\"not_installed_lib\") = {}; getModFileById = {}",
                 ModList.get().isLoaded("not_installed_lib"),
                 ModList.get().getModFileById("not_installed_lib"));
+    }
+
+    private static boolean classExists(String name) {
+        try {
+            Class.forName(name);
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
     }
 }

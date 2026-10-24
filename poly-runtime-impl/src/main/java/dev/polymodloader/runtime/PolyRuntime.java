@@ -485,6 +485,7 @@ public final class PolyRuntime {
                 executor,
                 sharedLibraries,
                 warning -> LOGGER.warn("[Poly Mod Loader] {}", warning));
+        hideIdleLoaderApis(foreignMods, bridgedMods, gameClassLoader);
         // Mod code that runs from here on (Mixin config plugins, Fabric's preLaunch) finds its services through
         // ServiceLoader.load(Class), which reads the context class loader; Fabric's Knot sets it this early too.
         Thread.currentThread().setContextClassLoader(gameClassLoader);
@@ -740,6 +741,31 @@ public final class PolyRuntime {
                         e);
             }
         }
+    }
+
+    /**
+     * The runtime packages of bridges that run no mods in this launch ({@code ModLoaderBridge.runtimePackages()}, such as
+     * Fabric Loader's API on Poly Mod Loader's class path) are hidden from game and mod code, unless a bridge that does
+     * run mods has them too (Quilt mods use Fabric Loader's API). Under the loader that runs (NeoForge, Forge, or none),
+     * those classes are not there either, and multi-loader libraries tell the loader by them.
+     */
+    private static void hideIdleLoaderApis(
+            ForeignModResolver foreignMods,
+            List<ForeignModResolver.ForeignMod> bridgedMods,
+            GameClassLoader gameClassLoader) {
+        Set<String> running = new java.util.LinkedHashSet<>();
+        Set<String> idle = new java.util.LinkedHashSet<>();
+        for (dev.polymodloader.compat.bridge.ModLoaderBridge bridge : foreignMods.bridges()) {
+            boolean runsMods = bridgedMods.stream().anyMatch(mod -> mod.bridge() == bridge);
+            (runsMods ? running : idle).addAll(bridge.runtimePackages());
+        }
+        idle.removeAll(running);
+        if (idle.isEmpty()) {
+            return;
+        }
+        gameClassLoader.hideFromParent(List.copyOf(idle));
+        LOGGER.info(
+                "[Poly Mod Loader] Loader APIs of bridges without mods are not visible to game and mod code: {}", idle);
     }
 
     /**

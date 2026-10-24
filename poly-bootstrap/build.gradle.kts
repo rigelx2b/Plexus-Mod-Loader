@@ -426,6 +426,9 @@ if (minecraft == "26.2") {
             "[Poly Mod Loader] FML's ModList [getModFileById, isLoaded] also answers for 2 Poly Mod(s) and other loaders' mod(s) (ADR-0025)",
             "[neoforge_hello] Poly Mod native_lib: isLoaded = true; getModFileById = Native Library 2.1.0 (mod native_lib); getModContainerById present = false",
             "[neoforge_hello] ModList.isLoaded(\"not_installed_lib\") = false; getModFileById = null",
+            // No Fabric or Quilt mods run: as under NeoForge, Fabric Loader's API is not there for mods that look.
+            "[neoforge_hello] Fabric Loader API visible: false",
+            "[neoforge_hello] own jar contents: ",
             // FML runs the two NeoForge mods that meet their requirements; Poly Mod Loader the two Poly Mods.
             "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 0 Fabric, 0 Quilt, 0 Forge, 2 NeoForge",
             "[neoforge_gametest_harness] NeoForge runs in production and does not tick game tests; the harness ticks them",
