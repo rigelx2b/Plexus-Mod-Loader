@@ -83,6 +83,19 @@ public interface NeoForgeLaunch {
         return Boolean.getBoolean(MIXIN_AUDIT);
     }
 
+    /**
+     * The system property that starts FML on the client without its early window, as on a server ({@code
+     * -Dpoly.neoforge.headless=true}). A diagnosis aid for checks that stop the client before {@code Minecraft.<init>}
+     * creates the game window (the test harness {@code fabric-client-bootstrap-probe}, ADR-0026 38); a client that goes
+     * on opens its window anyway.
+     */
+    String HEADLESS = "poly.neoforge.headless";
+
+    /** Whether FML starts without its early window on the client: {@link #HEADLESS} or {@link #MIXIN_AUDIT} is set. */
+    static boolean headlessClient() {
+        return Boolean.getBoolean(HEADLESS) || mixinAudit();
+    }
+
     /** The game layer FML computed and the game class loader defined: Minecraft, NeoForge and its mods. */
     ModuleLayer gameLayer();
 

@@ -89,6 +89,7 @@ include(
     "test-mods:fabric-twin",
     "test-mods:neoforge-twin",
     "test-mods:fabric-twin-user",
+    "test-mods:fabric-client-bootstrap-probe",
     "test-mods:neoforge-gametest-harness",
     "test-mods:neoforge-unmet",
     "test-mods:neoforge-client-session",

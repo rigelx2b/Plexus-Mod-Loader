@@ -310,7 +310,7 @@ final class NeoForgeGameHost implements GameHost {
                                 null,
                                 new NeoForgeLaunch.Request(
                                         request.side() == GameSide.CLIENT ? "CLIENT" : "DEDICATED_SERVER",
-                                        request.side() != GameSide.CLIENT || NeoForgeLaunch.mixinAudit(),
+                                        request.side() != GameSide.CLIENT || NeoForgeLaunch.headlessClient(),
                                         request.gameDirectory(),
                                         arguments,
                                         files.libraryDirectory(),

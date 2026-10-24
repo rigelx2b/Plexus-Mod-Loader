@@ -1820,6 +1820,37 @@ scenarios.gameTest(
     ))
 }
 
+// The corpus's Fabric and NeoForge mods on a NeoForge client up to right before Minecraft.<init> creates the game window
+// (ADR-0026 38): FML starts without its early window (poly.neoforge.headless), NeoForge loads its mods,
+// Fabric mods initialise, and Fabric API's afterModInit freezes the built-in registries a second time after NeoForge;
+// fabric-client-bootstrap-probe then stops the client. The headless check of corpusFabricNeoForgeClient's start.
+scenarios.gameTest(
+    "corpusFabricNeoForgeClientBootstrap",
+    files(corpusRoot.map {
+        it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient) }
+    }) + files(corpusRoot.map {
+        it.dir("neoforge").asFileTree.matching {
+            include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient)
+        }
+    }) + modJars(":test-mods:fabric-client-bootstrap-probe"),
+) {
+    dependsOn(modCorpus, "prepareMinecraftClient")
+    description = "Starts a NeoForge client with the corpus's Fabric and NeoForge mods up to right before the game window, after mod initialization."
+    runsNeoForge()
+    systemProperty("poly.neoforge.headless", "true")
+    systemProperty("fabric_client_bootstrap_probe.stop", "true")
+    launchSpecFile.set(tasks.named<dev.polymodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
+        .flatMap { it.launchSpecFile })
+    launchTarget.set("client")
+    gameArgumentOverrides.set(listOf<String>())
+    expectedOutput.set(listOf(
+        "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+        "Not loading early display in headless mode.",
+        "[fabric_client_bootstrap_probe] Minecraft.<init> reached the game window after mod initialization; registries frozen: root = true, item = true, block = true",
+    ))
+    unexpectedOutput.addAll("Registry is already frozen", "POLY-COMPAT-110")
+}
+
 // The real NeoForge mods of the corpus on a NeoForge client (ADR-0026, N7; opens a window, run it alone after the headless
 // checks), with neoforge-client-session to play 200 ticks in the saved world and quit. The client-only mods that stop a
 // NeoForge server (Sodium, Iris, ImmediatelyFast, Zoomify, ...) run here.
@@ -2141,7 +2172,7 @@ tasks.register("compatibilityCorpus") {
     description = "Real mods from Modrinth: no-game assessment for both sides and game test server runs (network)."
     dependsOn(
         corpusScenarios, quiltCorpusScenarios, fabricApiEvents, "corpusAssessment", "corpusNeoForgeClientMixins",
-        "corpusFabricNeoForgeClientMixins",
+        "corpusFabricNeoForgeClientMixins", "corpusFabricNeoForgeClientBootstrap",
         "mixinAuditQuiltClient", "mixinAuditQuiltServer",
     )
 }
