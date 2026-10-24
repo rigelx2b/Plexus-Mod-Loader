@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Quilt (full support checks, ADR-0027)
+
+- A Fabric jar built for Quilt that requires `quilt_loader` now loads, as under Quilt Loader (Better Shulker Boxes, F34, InvSearch Storage Indexer, MTA NYC Subway Signs). `breaks` and `conflicts` on `quilt_loader` in `fabric.mod.json` are ignored, and `FabricLoader.isModLoaded("quilt_loader")` stays `false`.
+- `POLY-COMPAT-124` no longer names nested mods that are left out only because they are for the other side (`108`, `305`), such as Fabric API's client modules inside Simple Voice Chat on a dedicated server. Fabric Loader and Quilt Loader leave them out there too.
+- With mods of another loader installed, a class path jar that holds no classes and only a `Class-Path` (Gradle's way to start a JVM with a long class path on Windows) now stands for its entries. Before, the game class loader followed it to the vanilla game jar, so with MinecraftForge FML found the vanilla game instead of Forge's patched one.
+- New `POLY-COMPAT-140`: a Fabric or Quilt mod whose mixin has an injection point `target` that Mixin itself refuses is left out before the game starts when its Mixin configuration is required (a warning otherwise). Before, the target class failed to load in the game; Even Better Moon and Sun kept the client from ever joining a world.
+- Build: `mixinAuditQuiltClient` and `mixinAuditQuiltServer` apply every mixin of the Quilt corpus to its targets without starting the game (test mod `fabric-mixin-audit`); NeoFullbright 1.0+mc26.2, whose mixin Mixin refuses on the client under every loader, is left out of the client runs.
+- Build: client checks (`corpusQuiltClient` and the other `ClientWorldReloadTask` runs) start Java with an argument file, so a long mod list no longer exceeds Windows' command line limit.
+- Build: `modCorpusQuilt` (every Quilt-only build on Modrinth for the version), `corpusQuilt`, `corpusQuiltServer`, `corpusQuiltForge`, `corpusAssessmentQuilt`, `corpusQuiltClient` (window), `quiltLoaderReference` (real Quilt Loader on the vanilla server), `startupBenchmarkQuilt`, `tickBenchmarkQuilt`; `serverInstallTest` and `launcherProfileTest` run a Quilt mod too.
+
+### 주요 변경 (Quilt)
+
+- Quilt용으로 만든 Fabric jar가 `quilt_loader`를 요구하면 이제 Quilt Loader처럼 로드됩니다. `fabric.mod.json`의 `breaks`·`conflicts`에 적힌 `quilt_loader`는 읽지 않고, `FabricLoader.isModLoaded("quilt_loader")`는 그대로 `false`입니다.
+- `POLY-COMPAT-124`가 다른 쪽 전용이라 빠진 중첩 모드(전용 서버의 Fabric API 클라이언트 모듈 등)를 더 이상 세지 않습니다.
+- 새 코드 `POLY-COMPAT-140`: Mixin 자신이 거부하는 주입 지점 `target`이 있는 Fabric·Quilt 모드는 필수 Mixin 설정이면 게임 시작 전에 빠집니다(선택 설정이면 경고). 전에는 게임 안에서 대상 클래스가 로드되지 않아, Even Better Moon and Sun이 있으면 클라이언트가 월드에 들어가지 못했습니다.
+- 다른 로더의 모드가 있을 때, 클래스 없이 `Class-Path`만 든 클래스 경로 jar는 그 항목들로 풀어 봅니다. 전에는 MinecraftForge와 함께일 때 FML이 패치된 게임 대신 바닐라 게임을 찾을 수 있었습니다.
+
 ### Highlights
 
 - Minecraft 1.21.11 is an **experimental** version for development: its modules build and its dedicated server boots through Poly Mod Loader on a game jar remapped to Mojang names (ADR-0019 PoC). It is **not supported**: the installer, the SDK and the website do not offer it.

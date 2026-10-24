@@ -341,6 +341,31 @@ class FabricBridgeTest {
         assertEquals(FabricBridge.FABRIC_LOADER_VERSION, bridge.builtInMods().get("fabricloader"));
     }
 
+    @Test
+    void aFabricModThatRequiresQuiltLoaderFindsIt() {
+        // Quilt builds that ship fabric.mod.json and require quilt_loader (Better Shulker Boxes, MTA NYC Subway Signs,
+        // Inventory Search Storage Indexer in the Quilt corpus): Quilt Loader loads them, and Poly Mod Loader provides
+        // Quilt Loader's API, so the requirement is met (Quilt full support Q10).
+        assertEquals(BundledVersions.QUILT_LOADER, bridge.builtInMods().get("quilt_loader"));
+    }
+
+    @Test
+    void aFabricModThatBreaksQuiltLoaderStillRunsAsUnderFabricLoader() {
+        // Poly Mod Loader runs a Fabric mod as Fabric Loader does, where quilt_loader is never present: "breaks" or
+        // "conflicts" on quilt_loader must not leave it out now that quilt_loader is built in.
+        BridgeAssessment assessment = bridge.assess("""
+                {"schemaVersion": 1, "id": "not_on_quilt", "version": "1.0.0",
+                 "depends": {"quilt_loader": ">=0.30.0"},
+                 "breaks": {"quilt_loader": "*", "other": "*"}, "conflicts": {"quilt_loader": "*"}}
+                """, GameSide.CLIENT);
+
+        assertEquals(
+                List.of("quilt_loader REQUIRED", "other BREAKS"),
+                assessment.dependencies().stream()
+                        .map(dependency -> dependency.modId() + " " + dependency.kind())
+                        .toList());
+    }
+
     private static final String MIXIN_MOD = """
             {"schemaVersion": 1, "id": "mixer", "version": "1.0.0",
              "mixins": ["mixer.mixins.json", {"config": "mixer.client.mixins.json", "environment": "client"}]}

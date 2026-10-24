@@ -81,9 +81,21 @@ public final class FabricBridge implements ModLoaderBridge {
         return "fabric.mod.json";
     }
 
+    /**
+     * {@code fabricloader} and MixinExtras, as Fabric Loader has them, and {@code quilt_loader}: Poly Mod Loader
+     * provides Quilt Loader's API to every mod (ADR-0027), and Quilt builds that ship only {@code fabric.mod.json}
+     * require it, which Quilt Loader meets. {@code FabricLoader.isModLoaded("quilt_loader")} stays {@code false}, as
+     * under Fabric Loader, so Fabric mods do not take Quilt-only code paths (Quilt full support Q10).
+     */
     @Override
     public Map<String, String> builtInMods() {
-        return Map.of("fabricloader", FABRIC_LOADER_VERSION, "mixinextras", MIXIN_EXTRAS_VERSION);
+        return Map.of(
+                "fabricloader",
+                FABRIC_LOADER_VERSION,
+                "mixinextras",
+                MIXIN_EXTRAS_VERSION,
+                "quilt_loader",
+                BundledVersions.QUILT_LOADER);
     }
 
     /** Mixin and MixinExtras keep global state; a mod's own copy must never be defined beside Poly Mod Loader's. */
@@ -393,6 +405,12 @@ public final class FabricBridge implements ModLoaderBridge {
             return;
         }
         for (Map.Entry<String, JsonElement> entry : declared.entrySet()) {
+            if (entry.getKey().equals("quilt_loader")
+                    && (kind == BridgedDependency.Kind.BREAKS || kind == BridgedDependency.Kind.CONFLICTS)) {
+                // Fabric Loader, as which Poly Mod Loader runs Fabric mods, never has quilt_loader; it is built in
+                // only so that Fabric jars made for Quilt find the Quilt Loader API they require (builtInMods).
+                continue;
+            }
             List<String> texts = new ArrayList<>();
             if (entry.getValue() instanceof JsonArray array) {
                 for (JsonElement element : array) {

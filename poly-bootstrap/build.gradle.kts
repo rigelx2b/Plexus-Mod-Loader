@@ -1,4 +1,5 @@
 import java.util.concurrent.Callable
+import java.util.zip.GZIPInputStream
 
 plugins {
     id("poly.java-conventions")
@@ -212,9 +213,11 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.LauncherProfileLaunch
     launchSpecFile.set(tasks.named<dev.polymodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
         .flatMap { it.launchSpecFile })
     // fabric-mixin: the installed profile must carry Mixin and MixinExtras, which only Fabric mods need (ADR-0020).
+    // quilt-hello: a Quilt mod gets Quilt Loader's API, its Mixin and access wideners from the installed profile too
+    // (Quilt full support Q8).
     modJars.from(modJars(
         ":examples:minimal-native-mod", ":examples:native-showcase-mod", ":test-mods:fabric-entrypoint-only",
-        ":test-mods:fabric-mixin"))
+        ":test-mods:fabric-mixin", ":test-mods:quilt-hello"))
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     sourceWorld.set(worldCreateSave.flatMap { it.runDirectory.dir("universe/gametestworld") })
     worldName.set("poly_profile")
@@ -226,6 +229,13 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.LauncherProfileLaunch
         "[fabric_hello] Fabric client entrypoint ran",
         "[fabric_mixin] client createTitle @Inject ran",
         "[fabric_mixin] getGameInstance() is this client: true",
+        "[quilt_hello] client entrypoint ran",
+        "[quilt_hello] entrypoint order: pre_launch -> preLaunch -> main",
+        "[quilt_hello] MinecraftQuiltLoader.getEnvironmentType() = CLIENT, QuiltLoader.getRawGameVersion() = $minecraft",
+        "[quilt_hello] access wideners: SharedConstants.prefixDebugFlagName public = true, Mth.SIN public = true",
+        "[quilt_hello] nested quilt_nested_lib is ready",
+        // The integrated server's tick, once the world is open.
+        "[quilt_hello] Quilt mod's Mixin: tickServer @Inject ran",
         "[Poly Mod Loader] Configuration exchange native_showcase:handshake with PolyDev: answered, accepted",
         "[native_showcase] HUD layer drew on a",
         "PolyDev joined the game",
@@ -767,6 +777,18 @@ val modCorpus = tasks.register<dev.polymodloader.devtools.gradle.minecraft.ModCo
     refresh = providers.gradleProperty("modCorpusRefresh").map { it != "false" }.orElse(false)
     topPerLoader = providers.gradleProperty("modCorpusTop").map(String::toInt).orElse(40)
 }
+// Quilt full support Q5 (ADR-0027): every mod with a build for this version made for Quilt and not for Fabric, plus the
+// mods those builds require, in compat/mod-corpus-quilt-<version>.json and build/poly/mod-corpus/<version>/quilt/.
+val modCorpusQuilt = tasks.register<dev.polymodloader.devtools.gradle.minecraft.ModCorpusTask>("modCorpusQuilt") {
+    group = "verification"
+    description = "Downloads the Quilt mod corpus listed in compat/mod-corpus-quilt-$minecraft.json (-PmodCorpusRefresh rebuilds the list from Modrinth)."
+    lockFile = layout.projectDirectory.file("compat/mod-corpus-quilt-$minecraft.json")
+    outputDirectory = corpusRoot
+    gameVersion = minecraft
+    loaders = listOf("quilt")
+    refresh = providers.gradleProperty("modCorpusRefresh").map { it != "false" }.orElse(false)
+    topPerLoader = 0
+}
 fun corpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader -> corpusRoot.map { it.dir(loader).asFileTree.matching { include("*.jar") } } })
 
@@ -918,6 +940,165 @@ val corpusScenarios = listOf(
     },
 )
 
+// The Quilt corpus (Quilt full support Q5, Q7, Q9; ADR-0027): every Quilt-only build of this Minecraft version and the
+// mods they require (modCorpusQuilt). The same jars on Mojang's game test server (world creation, GameTest, saving), on
+// the real dedicated server up to the EULA check, and together with the corpus's MinecraftForge mods.
+// InvSearch Storage Indexer starts a web server (the JDK's HttpServer, whose dispatcher thread is not a daemon) when it
+// initialises, so a dedicated server that stops at the EULA check never exits with it, under Quilt Loader too
+// (quiltLoaderReference); it is left out of the dedicated server run only. The game test server stops the JVM itself.
+val keepsTheServerJvmAlive = listOf("invsearch-storage-indexer-*.jar")
+// Quilt corpus builds that real Quilt Loader cannot run on the client either, left out of the client runs:
+// - NeoFullbright 1.0+mc26.2 (fabric.mod.json only): its ClientLanguageMixin has a non-static @ModifyArg handler on a
+//   static target, which Mixin 0.8.7 refuses when ClientLanguage loads ("non-static callback method ... targets a
+//   static method which is not supported", ModifyArgInjector.checkTarget), so the client stops while initialising.
+//   Fabric Loader 0.19.5 and Quilt Loader 0.31.0-beta.4 apply mixins with the same Mixin
+//   (net.fabricmc:sponge-mixin:0.17.4+mixin.0.8.7). Found by mixinAuditQuiltClient, its only failure in the 26.2,
+//   26.1 and 26.1.2 Quilt corpora.
+val brokenOnQuiltClient = listOf("NeoFullbright-1.0+mc26.2-quilt.jar")
+fun quiltCorpus(gameTestServer: Boolean): FileCollection =
+    files(corpusRoot.map {
+        it.dir("quilt").asFileTree.matching {
+            include("*.jar")
+            exclude(if (gameTestServer) notOnGameTestServer else keepsTheServerJvmAlive)
+        }
+    })
+// What no Quilt corpus run may show: a bridge that threw (002), and crashes.
+val quiltCorpusUnexpected = listOf(
+    "POLY-COMPAT-002",
+    "Exception in thread",
+    "---- Minecraft Crash Report ----",
+)
+// Quilt mods of the corpus whose data the saved world must enable: a resource-only mod of each author family (its
+// dependency on QSL's quilt_resource_loader is skipped "unless" Fabric API's resource loader is there), and two mods
+// with classes and data.
+val quiltDataPacks = when (minecraft) {
+    "26.2" -> listOf(
+        "beacon_base_amethyst", "crafting_re_dye_glass", "mr_magic_items", "stewbeet_lifestealfr",
+        "vintage_animal_paintings_pack", "dwarfsandgiants", "gateway_of_doom",
+    )
+    "26.1" -> listOf(
+        "beacon_base_amethyst", "crafting_re_dye_glass", "mr_magic_items", "stewbeet_lifestealfr",
+        "stewbeet_more_apples", "dwarfsandgiants", "gateway_of_doom",
+    )
+    "26.1.2" -> listOf("mr_magic_items", "stewbeet_lifestealfr", "stewbeet_more_apples", "dwarfsandgiants", "gateway_of_doom")
+    else -> listOf()
+}
+val quiltCorpusScenarios = listOf(
+    scenarios.gameTest("corpusQuilt", quiltCorpus(true) + modJars(gameTestHarness)) {
+        dependsOn(modCorpusQuilt)
+        description = "The Quilt mod corpus on the game test server: world creation, GameTest, saving."
+        // 26.2: 114 Quilt-only builds and 3 required mods, nested mods included; every mod left out is compared with
+        // real Quilt Loader in docs/COMPATIBILITY.md ("Quilt 완전 지원 점검").
+        expectedOutput.addAll(
+            corpusCounts("[Poly Mod Loader] Foreign mods: 135 loaded, 125 not loaded"),
+            corpusCounts("[Poly Mod Loader] Loaded mods per loader: 0 Poly, 55 Fabric, 80 Quilt, 0 Forge", "[Poly Mod Loader] Loaded mods per loader: "),
+            corpusCounts("[Poly Mod Loader] Mixin: 55 configuration(s) from 42 Fabric mod(s) and 12 Quilt mod(s) for DEDICATED_SERVER", "[Poly Mod Loader] Mixin: "),
+            corpusCounts("[Poly Mod Loader] Initialising 135 foreign mod(s)", "[Poly Mod Loader] Initialising "),
+            corpusCounts("[voicechat] Voice chat server started at port", "All 1 required tests passed"),
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+        )
+        unexpectedOutput.addAll(quiltCorpusUnexpected)
+        expectedFiles.add("universe/gametestworld/level.dat")
+        // Most Quilt-only builds are data packs packed as mods. Fabric API's resource loader turns every loaded mod into
+        // a pack, Quilt mods included, and the saved world lists them as enabled data packs.
+        val world = runDirectory.file("universe/gametestworld/level.dat")
+        doLast {
+            val level = GZIPInputStream(world.get().asFile.inputStream()).use { it.readBytes() }
+                .toString(Charsets.ISO_8859_1)
+            val missing = quiltDataPacks.filter { "\u0000${it.length.toChar()}$it" !in level }
+            if (missing.isNotEmpty()) {
+                throw GradleException("corpusQuilt: the saved world does not enable the data packs of $missing")
+            }
+            println("corpusQuilt: the saved world enables the data packs of ${quiltDataPacks.size} Quilt mod(s)")
+        }
+    },
+    scenarios.gameTest("corpusQuiltServer", quiltCorpus(false)) {
+        dependsOn(modCorpusQuilt)
+        description = "The Quilt mod corpus on the real dedicated server, up to the EULA check."
+        launchTarget.set("dedicated_server")
+        gameArgumentOverrides.set(listOf<String>())
+        expectedOutput.set(
+            listOf(
+                corpusCounts("[Poly Mod Loader] Foreign mods: 133 loaded, 80 not loaded"),
+                corpusCounts("[Poly Mod Loader] Initialising 133 foreign mod(s)", "[Poly Mod Loader] Initialising "),
+                corpusCounts("[voicechat] Compatibility version 20", "[Poly Mod Loader] Loaded mods per loader: "),
+                "You need to agree to the EULA",
+            ),
+        )
+        unexpectedOutput.addAll(quiltCorpusUnexpected)
+    },
+    scenarios.gameTest("corpusQuiltForge", quiltCorpus(true) + gameTestCorpus("forge") + modJars(gameTestHarness)) {
+        dependsOn(modCorpus, modCorpusQuilt)
+        classpath(forgeClassPath)
+        description = "The Quilt mod corpus with the corpus's MinecraftForge mods on the game test server."
+        // As Fabric mods do with Forge (corpusFabricForge, ADR-0021 G8): one Mixin serves the Quilt, Fabric and Forge
+        // mods; a jar built for Quilt and Forge runs as a Forge mod (G6), and the Quilt build of a mod whose Forge build
+        // MinecraftForge loads is left out (139).
+        expectedOutput.addAll(
+            corpusCounts("[Poly Mod Loader] Foreign mods: 123 loaded, 126 not loaded"),
+            corpusCounts(
+                "MinecraftForge 26.2-65.1.5: 41 of 47 Forge mod file(s) meet their requirements; 6 left out",
+                "MinecraftForge $minecraft-",
+            ),
+            corpusCounts("[Poly Mod Loader] Loaded mods per loader: 0 Poly, 50 Fabric, 73 Quilt, 42 Forge", "[Poly Mod Loader] Loaded mods per loader: "),
+            corpusCounts("b-side-1.0.jar is built for several loaders (QUILT and Forge); MinecraftForge runs it", "share Fabric's Mixin"),
+            corpusCounts("POLY-COMPAT-139 Quilt mod voicechat (voicechat-quilt-2.6.25+26.2.jar) is NOT loaded: MinecraftForge 26.2-65.1.5 loads its own build of voicechat", "share Fabric's Mixin"),
+            "share Fabric's Mixin",
+            "Forge mod loading, version ",
+            "All 1 required tests passed",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+        )
+        unexpectedOutput.addAll(quiltCorpusUnexpected)
+    },
+)
+
+// Real Quilt Loader, not Poly Mod Loader, on the vanilla dedicated server with the Quilt corpus (Quilt full support Q10):
+// first the mods the Quilt-only builds require (the base), which must reach the EULA check, then each Quilt-only build
+// on top of the base, the way a player installs it. The report (build/reports/poly/quilt-loader-reference-<version>.txt)
+// says for each whether Quilt Loader reaches the EULA check, and with how many mods, or Quilt Loader's own error lines,
+// to compare with what Poly Mod Loader loads (docs/COMPATIBILITY.md). Headless, network on the first run.
+val quiltLoaderReferenceClasspath = configurations.create("quiltLoaderReference") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    // The libraries of Quilt Loader's own launcher profile (meta.quiltmc.org/v3/versions/loader/<game>/<loader>/server).
+    quiltLoaderReferenceClasspath(libs.sponge.mixin)
+    quiltLoaderReferenceClasspath(libs.quilt.json5)
+    quiltLoaderReferenceClasspath(libs.quilt.reference.asm)
+    quiltLoaderReferenceClasspath(libs.quilt.reference.asm.analysis)
+    quiltLoaderReferenceClasspath(libs.quilt.reference.asm.commons)
+    quiltLoaderReferenceClasspath(libs.quilt.reference.asm.tree)
+    quiltLoaderReferenceClasspath(libs.quilt.reference.asm.util)
+    quiltLoaderReferenceClasspath(libs.quilt.config)
+    quiltLoaderReferenceClasspath(libs.quilt.loader)
+}
+val quiltCorpusLock = layout.projectDirectory.file("compat/mod-corpus-quilt-$minecraft.json").asFile
+/** The jar files of the Quilt corpus whose lock entry's reason matches [quiltOnly] (a Quilt-only build, or required). */
+fun quiltCorpusJars(quiltOnly: Boolean): FileCollection = files(corpusRoot.map { root ->
+    if (!quiltCorpusLock.exists()) {
+        listOf<File>()
+    } else {
+        @Suppress("UNCHECKED_CAST")
+        val mods = (groovy.json.JsonSlurper().parse(quiltCorpusLock) as Map<String, Any>)["mods"] as List<Map<String, Any>>
+        mods.filter { it.containsKey("file") && (it["reason"] == "quilt-only") == quiltOnly }
+            .map { root.dir("quilt").file(it["file"] as String).asFile }
+    }
+})
+tasks.register<dev.polymodloader.devtools.gradle.minecraft.QuiltLoaderReferenceTask>("quiltLoaderReference") {
+    group = "verification"
+    description = "Runs real Quilt Loader on the vanilla dedicated server with each mod of the Quilt corpus (network on the first run)."
+    dependsOn(modCorpusQuilt)
+    launchSpecFile.set(tasks.named<dev.polymodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftServer")
+        .flatMap { it.launchSpecFile })
+    quiltLoaderClasspath.from(quiltLoaderReferenceClasspath)
+    base.from(quiltCorpusJars(false))
+    eachAlone.from(quiltCorpusJars(true))
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    runDirectory.set(layout.buildDirectory.dir("poly/quilt-loader-reference/$minecraft"))
+    reportFile.set(layout.buildDirectory.file("reports/poly/quilt-loader-reference-$minecraft.txt"))
+}
+
 // NeoForge itself runs 20 server-side NeoForge mods of the corpus (ADR-0026, experimental: -Dpoly.neoforge=on; N5 smoke
 // run, not part of compatibilityCorpus yet) on the game test server, with the harness that ticks game tests NeoForge
 // ticks only in development (neoForgeGameTest). The same 20 jars pass on NeoForge's own installed game test server with
@@ -996,6 +1177,10 @@ val fabricApiEvents = if (minecraft == "26.2") {
 // -PmodProbeTarget=dedicated_server starts net.minecraft.server.Main instead, which stops at the EULA check.
 providers.gradleProperty("modProbeDir").orNull?.let { folder ->
     scenarios.gameTest("modProbe", files(fileTree(folder) { include("*.jar") })) {
+        // -PmodProbeForge: with MinecraftForge's file system jars on the class path, as the Forge scenarios run.
+        if (providers.gradleProperty("modProbeForge").isPresent) {
+            classpath(forgeClassPath)
+        }
         if (providers.gradleProperty("modProbeTarget").orNull == "dedicated_server") {
             launchTarget.set("dedicated_server")
             gameArgumentOverrides.set(listOf<String>())
@@ -1270,6 +1455,44 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     )
 }
 
+// The Quilt corpus on the client (Quilt full support Q6; opens a window, so it is not part of compatibilityCorpus; run it
+// alone after the headless checks, AGENTS.md): every jar of modCorpusQuilt plus quilt-hello, in the world
+// worldCreateSaveTest saved; 200 ticks in the world, save and quit, then the client stops.
+tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("corpusQuiltClient") {
+    group = "verification"
+    description = "Opens the saved world in the client with every mod of the Quilt mod corpus (opens a window)."
+    val reload = tasks.named<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
+    dependsOn("worldCreateSaveTest", "prepareMinecraftClient", modCorpusQuilt)
+    launchSpecFile.set(reload.flatMap { it.launchSpecFile })
+    // Through a Callable: reload.map would open clientWorldReloadTest's window first.
+    classpath.from(Callable { reload.get().classpath })
+    devModJars.from(modJars(":test-mods:fabric-client-session", ":test-mods:quilt-hello"))
+    devModJars.from(corpusRoot.map {
+        it.dir("quilt").asFileTree.matching { include("*.jar"); exclude(brokenOnQuiltClient) }
+    })
+    javaLauncher.set(reload.flatMap { it.javaLauncher })
+    sourceWorld.set(reload.flatMap { it.sourceWorld })
+    worldName.set("poly_quilt_corpus")
+    // One folder per Minecraft version, so each version's client log stays after the next version's run.
+    runDirectory.set(layout.buildDirectory.dir("poly/corpus-quilt-client/$minecraft"))
+    timeoutSeconds.set(300)
+    transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
+    expectedOutput.addAll(
+        "[Poly Mod Loader] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
+        "[Poly Mod Loader] Foreign mods: ",
+        // quilt_hello's client side: Quilt Loader's API, the client entrypoint, and Quilt's stripping on the client.
+        "[quilt_hello] client entrypoint ran",
+        "[quilt_hello] MinecraftQuiltLoader.getEnvironmentType() = CLIENT, QuiltLoader.getRawGameVersion() = $minecraft",
+        "[quilt_hello] stripped on CLIENT: @ClientOnly method present = true, @DedicatedServerOnly method present = false",
+        "joined the game",
+        "[fabric_client_session] 200 client ticks in the world; save and quit",
+        // Only when the integrated server stops (opening the world saves too).
+        "(MinecraftServer) Stopping server",
+        "(MinecraftServer) Saving worlds",
+        "[fabric_client_session] left the saved world; stopping the client",
+    )
+}
+
 // The same corpus assessed for client and server without starting the game (ModCorpusAssessmentTest).
 dependencies {
     testImplementation(libs.gson)
@@ -1282,7 +1505,8 @@ tasks.register<Test>("corpusAssessment") {
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform()
     filter { includeTestsMatching("*ModCorpusAssessmentTest") }
-    dependsOn("prepareMinecraftClient", "prepareMinecraftServer", modCorpus)
+    // The Quilt corpus sits in the same folder (quilt/) and is assessed with the rest.
+    dependsOn("prepareMinecraftClient", "prepareMinecraftServer", modCorpus, modCorpusQuilt)
     val launchSpecs = layout.buildDirectory.dir("poly/minecraft")
     systemProperty("poly.corpus", corpusRoot.get().asFile.absolutePath)
     systemProperty("poly.clientSpec", launchSpecs.get().file("$minecraft-client.json").asFile.absolutePath)
@@ -1291,11 +1515,57 @@ tasks.register<Test>("corpusAssessment") {
     testLogging { showStandardStreams = true }
     outputs.upToDateWhen { false }
 }
+// The Quilt corpus alone, as a Quilt player installs it, for the client and the server (Quilt full support Q6, Q7): the
+// verdicts on the client side without opening a window (build/reports/poly/quilt/).
+tasks.register<Test>("corpusAssessmentQuilt") {
+    group = "verification"
+    description = "Assesses the Quilt mod corpus alone for client and server: each mod alone and all together (no game)."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    filter { includeTestsMatching("*ModCorpusAssessmentTest") }
+    dependsOn("prepareMinecraftClient", "prepareMinecraftServer", modCorpusQuilt)
+    val launchSpecs = layout.buildDirectory.dir("poly/minecraft")
+    systemProperty("poly.corpus", corpusRoot.get().dir("quilt").asFile.absolutePath)
+    systemProperty("poly.clientSpec", launchSpecs.get().file("$minecraft-client.json").asFile.absolutePath)
+    systemProperty("poly.serverSpec", launchSpecs.get().file("$minecraft-server.json").asFile.absolutePath)
+    systemProperty("poly.corpusReport", layout.buildDirectory.dir("reports/poly/quilt").get().asFile.absolutePath)
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}
+
+// Every mixin of the Quilt corpus applied to its targets without starting the game (Quilt full support Q6): the
+// fabric-mixin-audit harness loads, without initialising, each class a Mixin configuration of that side targets and
+// reports each one Mixin fails, then stops the JVM before the game's main class runs. The client variant therefore
+// opens no window. Headless; a FAILED line fails the task.
+listOf("client", "server").forEach { side ->
+    val auditName = "mixinAuditQuilt" + side.replaceFirstChar(Char::uppercase)
+    val auditMods = files(corpusRoot.map {
+        it.dir("quilt").asFileTree.matching { include("*.jar"); if (side == "client") exclude(brokenOnQuiltClient) }
+    })
+    scenarios.gameTest(auditName, auditMods + modJars(":test-mods:fabric-mixin-audit")) {
+        dependsOn(modCorpusQuilt)
+        description = "Applies every $side mixin of the Quilt mod corpus to its targets, without starting the game."
+        val prepare = if (side == "client") "prepareMinecraftClient" else "prepareMinecraftServer"
+        launchSpecFile.set(tasks.named<dev.polymodloader.devtools.gradle.minecraft.PrepareMinecraftTask>(prepare)
+            .flatMap { it.launchSpecFile })
+        launchTarget.set(if (side == "client") "client" else "dedicated_server")
+        // A second guard for the client: without the required --accessToken, Minecraft's client main stops at its
+        // option parser, before any window, should the harness ever not stop the JVM first.
+        gameArgumentOverrides.set(if (side == "client") listOf("--polyMixinAuditOnly") else listOf<String>())
+        systemProperty("poly.mixinAudit", "true")
+        expectedOutput.set(listOf("[poly_mixin_audit] audited "))
+        unexpectedOutput.set(listOf("[poly_mixin_audit] FAILED", "[Poly Mod Loader] Phase GAME_LAUNCH"))
+    }
+}
 
 tasks.register("compatibilityCorpus") {
     group = "verification"
     description = "Real mods from Modrinth: no-game assessment for both sides and game test server runs (network)."
-    dependsOn(corpusScenarios, fabricApiEvents, "corpusAssessment")
+    dependsOn(
+        corpusScenarios, quiltCorpusScenarios, fabricApiEvents, "corpusAssessment", "mixinAuditQuiltClient",
+        "mixinAuditQuiltServer",
+    )
 }
 
 tasks.register("compatibilityMatrix") {
@@ -1376,5 +1646,54 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("t
     warmupTicks.convention(200)
     providers.gradleProperty("tickBenchmarkHeap").orNull?.let { heapSize = it }
     workDirectory.set(layout.buildDirectory.dir("poly/tick-benchmark-forge"))
+    transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
+}
+
+// The same comparisons with the Quilt corpus (Quilt full support Q11): the Quilt-only builds and the mods they require,
+// as corpusQuilt runs them on the game test server. Vanilla runs no mods, so the difference is what those mods cost
+// through Poly Mod Loader, not Poly Mod Loader against Quilt Loader.
+// Craftable Bucket of Sulfur Cube and its Easy variant list sulfur:tick in minecraft:tick but ship no such function, so
+// the game refuses the whole minecraft:tick tag ("Couldn't load tag minecraft:tick as it is missing following
+// references", vanilla's TagLoader) and no data pack's tick function runs, the benchmark's own included. Omni's common
+// mixin on LivingEntity.jumpFromGround tests "instanceof LocalPlayer", a client class, so a server stops with
+// NoClassDefFoundError as soon as a mob jumps (the benchmark's pigs do), under Quilt Loader too. They are left out of
+// the benchmark only, so that it measures its workload.
+val quiltBenchmarkMods = files(corpusRoot.map {
+    it.dir("quilt").asFileTree.matching {
+        include("*.jar")
+        exclude(notOnGameTestServer)
+        exclude("craftable-bucket-of-sulfur-cube-*.jar", "omni-*.jar")
+    }
+}) + modJars(gameTestHarness)
+tasks.register<dev.polymodloader.devtools.gradle.minecraft.StartupBenchmarkTask>("startupBenchmarkQuilt") {
+    group = "verification"
+    description = "Game test server startup-to-exit time: vanilla versus Poly Mod Loader with the Quilt mod corpus."
+    dependsOn(modCorpusQuilt)
+    val base = tasks.named<dev.polymodloader.devtools.gradle.minecraft.StartupBenchmarkTask>("startupBenchmark")
+    launchSpecFile.set(base.flatMap { it.launchSpecFile })
+    // Through a Callable: base.map would make this task run the base benchmark too.
+    polyRuntime.from(Callable { base.get().polyRuntime })
+    devModJars.from(quiltBenchmarkMods)
+    javaLauncher.set(base.flatMap { it.javaLauncher })
+    runs.convention(5)
+    workDirectory.set(layout.buildDirectory.dir("poly/startup-benchmark-quilt"))
+    transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
+}
+tasks.register<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("tickBenchmarkQuilt") {
+    group = "verification"
+    description = "Server tick times, heap and GC: vanilla versus Poly Mod Loader with the Quilt mod corpus."
+    dependsOn(modCorpusQuilt)
+    val base = tasks.named<dev.polymodloader.devtools.gradle.minecraft.TickBenchmarkTask>("tickBenchmark")
+    launchSpecFile.set(base.flatMap { it.launchSpecFile })
+    // Through a Callable: base.map would make this task run the base benchmark too.
+    polyRuntime.from(Callable { base.get().polyRuntime })
+    devModJars.from(quiltBenchmarkMods)
+    probeAgent.from(tickProbe)
+    javaLauncher.set(base.flatMap { it.javaLauncher })
+    runs.convention(5)
+    holdTicks.convention(1200)
+    warmupTicks.convention(200)
+    providers.gradleProperty("tickBenchmarkHeap").orNull?.let { heapSize = it }
+    workDirectory.set(layout.buildDirectory.dir("poly/tick-benchmark-quilt"))
     transformCacheDirectory.set(base.flatMap { it.transformCacheDirectory })
 }

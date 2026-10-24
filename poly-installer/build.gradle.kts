@@ -176,13 +176,29 @@ dependencies {
     // Built against the default (newest) Minecraft version, the one this test installs.
     forgeTestMod(project(":test-mods:forge-hello"))
 }
+// Phases 4 and 5 (Quilt full support Q8): the Quilt test mod quilt-hello alone (only quilt.mod.json; Quilt Loader's API,
+// Mixin, access wideners, nested Fabric and Quilt mods) on the installed server's game test server and dedicated server.
+// It runs on every supported version (its quilt.mod.json accepts 26.1.x and 26.2.x).
+val quiltTestMod = configurations.create("serverInstallTestQuiltMod") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+    }
+}
+dependencies {
+    quiltTestMod(project(":test-mods:quilt-hello"))
+}
 // The Forge release Poly Mod Loader runs for each Minecraft version: <minecraft>=<forge version> <installer SHA-1>.
 val forgeReleases = rootProject.layout.projectDirectory.file(
     "poly-bridge-forge/src/main/resources/dev/polymodloader/compat/forge/forge-releases.properties")
 tasks.register("serverInstallTest") {
     group = "verification"
     description = "Installs a dedicated server with the installer jar and starts it: without mods up to the EULA check," +
-        " and with a Forge mod on the game test server and the dedicated server."
+        " and with a Forge mod, then a Quilt mod, on the game test server and the dedicated server."
     dependsOn(installerJar)
     val jar = installerJar.flatMap { it.archiveFile }
     val java = serverJava.map { it.executablePath.asFile.absolutePath }
@@ -197,6 +213,8 @@ tasks.register("serverInstallTest") {
     val workDirectory = projectDir
     val forgeMod = forgeTestMod.incoming.files
     inputs.files(forgeMod).withPropertyName("forgeTestMod")
+    val quiltMod = quiltTestMod.incoming.files
+    inputs.files(quiltMod).withPropertyName("quiltTestMod")
     inputs.file(forgeReleases).withPropertyName("forgeReleases")
     doLast {
         val server = folder.get().asFile
@@ -299,9 +317,43 @@ tasks.register("serverInstallTest") {
                 "You need to agree to the EULA in order to run the server",
             ),
             listOf("POLY-COMPAT-206"))
+        // 4. The Quilt test mod alone (the Forge mod taken out) on the game test server: Quilt Loader's API, the mod's
+        //    entrypoints, Mixin and access wideners, a world and a GameTest; Forge is not started.
+        server.resolve("mods").listFiles()?.forEach { it.delete() }
+        quiltMod.files.forEach { it.copyTo(server.resolve("mods").resolve(it.name)) }
+        val quiltLines = listOf(
+            "[Poly Mod Loader] Loaded mods per loader: 0 Poly, 2 Fabric, 2 Quilt, 0 Forge",
+            "[quilt_hello] entrypoint order: pre_launch -> preLaunch -> main",
+            "[quilt_hello] MinecraftQuiltLoader.getEnvironmentType() = SERVER, QuiltLoader.getRawGameVersion() = $minecraft",
+            "[quilt_hello] access wideners: SharedConstants.prefixDebugFlagName public = true, Mth.SIN public = true",
+            "[quilt_hello] nested quilt_nested_lib is ready",
+        )
+        val quiltAbsent = listOf("MinecraftForge", "POLY-COMPAT-002", "[quilt_hello] client entrypoint ran")
+        val quiltGameTestLog = server.resolve("phase4-quilt-game-test.log")
+        val (quiltGameTest, quiltGameTestExit) = run(server, quiltGameTestLog, 600, java.get(), "-Xmx2G",
+            "-Dpoly.launchTarget=game_test_server", "-jar", "polymodloader-server.jar",
+            "--universe", "universe", "--tests", "minecraft:always_pass")
+        check("phase 4 (Quilt mod, game test server)", quiltGameTest, quiltGameTestExit, quiltGameTestLog,
+            quiltLines + listOf(
+                "[quilt_hello] Quilt mod's Mixin: tickServer @Inject ran",
+                "All 1 required tests passed",
+            ),
+            quiltAbsent)
+
+        // 5. The same mod on the dedicated server, up to the EULA check (the mod's main entrypoint runs before it).
+        val quiltDedicatedLog = server.resolve("phase5-quilt-server.log")
+        val (quiltDedicated, quiltDedicatedExit) = run(server, quiltDedicatedLog, 600, java.get(), "-Xmx2G",
+            "-jar", "polymodloader-server.jar", "nogui")
+        check("phase 5 (Quilt mod, dedicated server)", quiltDedicated, quiltDedicatedExit, quiltDedicatedLog,
+            quiltLines + listOf("You need to agree to the EULA in order to run the server"),
+            quiltAbsent)
+        if (!server.resolve("eula.txt").readText().contains("eula=false")) {
+            throw GradleException("serverInstallTest phase 5: eula.txt is not left at eula=false")
+        }
+
         val forgeRun = if (withForgeMod) "forge_hello" else "Forge without mods"
         println("serverInstallTest passed on Minecraft $minecraft: no mods up to the EULA check without Forge; $forgeRun" +
-            " on the game test server (world, GameTest) and on the dedicated server up to the EULA check; eula.txt left" +
-            " at eula=false")
+            " on the game test server (world, GameTest) and on the dedicated server up to the EULA check; quilt_hello" +
+            " on the game test server and on the dedicated server up to the EULA check; eula.txt left at eula=false")
     }
 }
