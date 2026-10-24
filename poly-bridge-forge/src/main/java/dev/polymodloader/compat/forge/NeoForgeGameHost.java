@@ -64,6 +64,7 @@ final class NeoForgeGameHost implements GameHost {
     private final Path hostJar;
     private final List<Path> modJars;
     private final List<BridgeLaunchContext.LoadedMod> hostMods;
+    private final List<Path> declined;
     private ForeignModIndex otherMods = ForeignModIndex.EMPTY;
     private NeoForgeLaunch launch;
 
@@ -74,7 +75,8 @@ final class NeoForgeGameHost implements GameHost {
             List<Path> onClassPath,
             Path hostJar,
             List<Path> modJars,
-            List<BridgeLaunchContext.LoadedMod> hostMods) {
+            List<BridgeLaunchContext.LoadedMod> hostMods,
+            List<Path> declined) {
         this.request = request;
         this.files = files;
         this.modules = List.copyOf(modules);
@@ -82,6 +84,7 @@ final class NeoForgeGameHost implements GameHost {
         this.hostJar = hostJar;
         this.modJars = List.copyOf(modJars);
         this.hostMods = List.copyOf(hostMods);
+        this.declined = List.copyOf(declined);
     }
 
     /**
@@ -126,6 +129,11 @@ final class NeoForgeGameHost implements GameHost {
             }
         }
         List<Path> runnable = runnableMods(request, files, modJars);
+        // With Fabric's Mixin shared, a jar built for several loaders that FML would refuse may run by its other
+        // metadata instead (declinedJars).
+        List<Path> declined = request.sharedMixin()
+                ? modJars.stream().filter(jar -> !runnable.contains(jar)).toList()
+                : List.of();
         return new NeoForgeGameHost(
                 request,
                 files,
@@ -133,7 +141,8 @@ final class NeoForgeGameHost implements GameHost {
                 onClassPath,
                 extractHostJar(files.directory()),
                 runnable,
-                NeoForgeModRequirements.hostMods(runnable));
+                NeoForgeModRequirements.hostMods(runnable),
+                declined);
     }
 
     /**
@@ -487,6 +496,15 @@ final class NeoForgeGameHost implements GameHost {
     /** Opens {@code java.base}'s {@code java.lang.invoke} to {@code modules}, as NeoForge's launcher profile does. */
     private void openJdk(Set<Module> modules) {
         request.jdkModuleAccess().orElseThrow().open(Object.class.getModule(), "java.lang.invoke", modules);
+    }
+
+    /**
+     * With Fabric or Quilt mods in the launch, the jars FML would refuse ({@code POLY-COMPAT-217}); the runtime runs one
+     * built for another loader too by that loader's metadata (ADR-0026 35).
+     */
+    @Override
+    public List<Path> declinedJars() {
+        return declined;
     }
 
     /** With Fabric or Quilt mods in the launch, Fabric's Mixin serves NeoForge's mods too (ADR-0026 30). */

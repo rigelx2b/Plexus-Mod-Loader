@@ -85,6 +85,7 @@ include(
     "test-mods:neoforge-hello",
     "test-mods:neoforge-mixin",
     "test-mods:fabric-registry",
+    "test-mods:multi-loader-fallback",
     "test-mods:neoforge-gametest-harness",
     "test-mods:neoforge-unmet",
     "test-mods:neoforge-client-session",

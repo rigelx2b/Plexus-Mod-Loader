@@ -142,6 +142,16 @@ public interface GameHost {
     List<Path> resourceJars();
 
     /**
+     * Jars among those the host was given that it will not run, known before {@link #prepare}: a jar built for several
+     * loaders whose host metadata fails the host's requirements (NeoForge's {@code POLY-COMPAT-217}). The runtime lets
+     * another bridge run such a jar by its other metadata, as that loader would run it without the host; only when the
+     * host shares that bridge's Mixin, so that no second Mixin starts. Empty by default.
+     */
+    default List<Path> declinedJars() {
+        return List.of();
+    }
+
+    /**
      * Jars whose classes the host's loader defines as modules only while it starts ({@link #prepare}), and which the game
      * class loader shows neither as resources nor defines from (NeoForge's patched game and universal jar, which FML
      * finds in its own library folder). Until the host defines them, the game class loader reads their class bytes from

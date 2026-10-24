@@ -153,7 +153,21 @@ public final class PolyRuntime {
                         file.detail().orElse("?"));
                 continue;
             }
-            if (host.isPresent() && (hostJars.contains(file.path()) || file.kind() == ModFileKind.FML_LIBRARY)) {
+            boolean declined = host.isPresent()
+                    && host.get().declinedJars().contains(file.path())
+                    && file.kind() != ModFileKind.NEOFORGE
+                    && file.kind() != ModFileKind.FORGE
+                    && file.kind() != ModFileKind.FML_LIBRARY;
+            if (declined) {
+                // A jar built for several loaders that the host does not run: its other loader runs it, as that loader
+                // would without the host.
+                LOGGER.info(
+                        "[Poly Mod Loader] {} does not run {}, which is built for {} too; the {} bridge runs it",
+                        host.get().name(),
+                        file.path().getFileName(),
+                        file.kind(),
+                        file.kind());
+            } else if (host.isPresent() && (hostJars.contains(file.path()) || file.kind() == ModFileKind.FML_LIBRARY)) {
                 // FML finds these in mods/ itself and loads them.
                 continue;
             }

@@ -465,19 +465,19 @@ if (minecraft == "26.2") {
         modJars(
             ":test-mods:neoforge-hello", ":test-mods:neoforge-mixin", ":test-mods:neoforge-gametest-harness",
             native, nativeLib, fabric, ":test-mods:fabric-mixin", ":test-mods:fabric-api-user", fabricLib,
-            ":test-mods:fabric-registry",
+            ":test-mods:fabric-registry", ":test-mods:multi-loader-fallback",
         ),
     ) {
         description = "Runs NeoForge mods, Fabric mods and Poly Mods together through Poly Mod Loader on the game test server: one Mixin serves NeoForge's and Fabric's mods (ADR-0026 30)."
         runsNeoForge()
         expectedOutput.addAll(
             "NeoForge mod file(s) and 5 Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
-            "[Poly Mod Loader] NeoForge 26.2.0.93 loads 3 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+            "[Poly Mod Loader] NeoForge 26.2.0.93 loads 4 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
             "FML's Mixin: [createClassProcessorSet: MixinFacade.getClassProcessor() -> PolyFml.mixinClassProcessor] (ADR-0026 30)",
             "is left out of the game layer: NeoForge's mods use the MixinExtras of the Mixin that Fabric mods share (ADR-0026 30)",
             "Mixin configuration(s) of NeoForge's mods and libraries for the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0026 30)",
             "share Fabric's Mixin",
-            "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 5 Fabric, 0 Quilt, 0 Forge, 3 NeoForge",
+            "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 6 Fabric, 0 Quilt, 0 Forge, 3 NeoForge",
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
             "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
             // With Fabric mods in the game, Fabric Loader's API is there, as under Sinytra Connector.
@@ -493,6 +493,10 @@ if (minecraft == "26.2") {
             // still there after NeoForge's own registration and freezing.
             "[fabric_registry] onInitialize registered item fabric_registry:fabric_item (raw id assigned: true)",
             "[fabric_registry] first server tick: item fabric_registry:fabric_item in the registry: true",
+            // A jar built for both whose NeoForge side FML would refuse runs by its Fabric metadata (ADR-0026 35).
+            "POLY-COMPAT-217 NeoForge mod multi_loader_fallback (multi-loader-fallback-$testModVersion.jar) is NOT loaded: it requires neoforge [99,)",
+            "does not run multi-loader-fallback-$testModVersion.jar, which is built for FABRIC too; the FABRIC bridge runs it",
+            "[multi_loader_fallback] Fabric side initialised: NeoForge refused the NeoForge side",
             "[native_lib] sees fabric_lib: fabric 1.2.0",
             "[native_lib] sees neoforge_hello: neoforge 1.0.0",
             nativeHello,
