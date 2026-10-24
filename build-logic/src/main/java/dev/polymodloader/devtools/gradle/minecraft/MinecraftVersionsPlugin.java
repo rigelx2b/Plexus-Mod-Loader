@@ -3,10 +3,15 @@ package dev.polymodloader.devtools.gradle.minecraft;
 import java.util.List;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
+import org.gradle.api.file.Directory;
+import org.gradle.api.provider.Provider;
+import org.gradle.jvm.toolchain.JavaLanguageVersion;
+import org.gradle.jvm.toolchain.JavaToolchainService;
 
 /**
  * Root-project plugin for the supported Minecraft versions (ADR-0011): checks {@value
- * MinecraftVersions#FILE} and registers {@code newMinecraftVersion} and {@code minecraftVersions}.
+ * MinecraftVersions#FILE} and registers {@code newMinecraftVersion}, {@code minecraftVersionDiff}, {@code
+ * remapMinecraft} (ADR-0019) and {@code minecraftVersions}.
  */
 public final class MinecraftVersionsPlugin implements Plugin<Project> {
 
@@ -41,20 +46,31 @@ public final class MinecraftVersionsPlugin implements Plugin<Project> {
                 task.dependsOn(":" + module + ":classes");
                 task.getModuleClasses().from(project.file(module + "/build/classes/java/main"));
             }
-            task.getCacheDirectory()
-                    .set(project.getLayout()
-                            .dir(project.provider(() -> project.getGradle()
-                                    .getGradleUserHomeDir()
-                                    .toPath()
-                                    .resolve("caches")
-                                    .resolve("poly-minecraft")
-                                    .toFile())));
+            task.getCacheDirectory().set(cacheDirectory(project));
             task.getLocalFilesDirectory().set(LocalMinecraftFiles.directory(project));
             task.getReportFile()
                     .set(project.getLayout()
                             .getBuildDirectory()
                             .file(task.getTo()
                                     .map(to -> "reports/minecraft-version-diff/" + from + "-to-" + to + ".md")));
+        });
+        project.getPluginManager().apply("jvm-toolchains");
+        JavaToolchainService toolchains = project.getExtensions().getByType(JavaToolchainService.class);
+        project.getTasks().register("remapMinecraft", RemapMinecraftTask.class, task -> {
+            task.setGroup("poly minecraft");
+            task.setDescription("Remaps the client jar of a version before 26.1 to Mojang names and self-checks it"
+                    + " (-Pminecraft=<version>, ADR-0019); the jar stays in the local cache.");
+            task.getMinecraftVersion().set(project.getProviders().gradleProperty("minecraft"));
+            task.getCacheDirectory().set(cacheDirectory(project));
+            task.getLocalFilesDirectory().set(LocalMinecraftFiles.directory(project));
+            // Every version runs on the Java of the default version (ADR-0019 point 5).
+            task.getJavaLauncher()
+                    .set(toolchains.launcherFor(spec -> spec.getLanguageVersion()
+                            .set(JavaLanguageVersion.of(versions.javaVersion(versions.defaultVersion())))));
+            task.getReportFile()
+                    .set(project.getLayout()
+                            .getBuildDirectory()
+                            .file(task.getMinecraftVersion().map(version -> "reports/minecraft-remap/" + version + ".md")));
         });
         project.getTasks().register("minecraftVersions", task -> {
             task.setGroup("poly minecraft");
@@ -75,5 +91,15 @@ public final class MinecraftVersionsPlugin implements Plugin<Project> {
                 }
             });
         });
+    }
+
+    private static Provider<Directory> cacheDirectory(Project project) {
+        return project.getLayout()
+                .dir(project.provider(() -> project.getGradle()
+                        .getGradleUserHomeDir()
+                        .toPath()
+                        .resolve("caches")
+                        .resolve("poly-minecraft")
+                        .toFile()));
     }
 }

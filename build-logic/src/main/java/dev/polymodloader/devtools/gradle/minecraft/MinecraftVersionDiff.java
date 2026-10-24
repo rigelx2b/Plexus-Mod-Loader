@@ -311,14 +311,24 @@ final class MinecraftVersionDiff {
                 fields);
     }
 
-    /** Walks supertypes in one jar, and in the JDK both versions run on, to find where a member is declared. */
-    private static final class Hierarchy {
+    /**
+     * Walks supertypes in one jar, and in the classes outside it (the JDK both versions run on, and libraries
+     * if the loader has them), to find where a member is declared.
+     */
+    static final class Hierarchy {
 
         private final Map<String, ClassInfo> classes;
-        private final Map<String, ClassInfo> jdk = new HashMap<>();
+        private final ClassLoader outside;
+        private final Map<String, ClassInfo> outsideClasses = new HashMap<>();
 
         Hierarchy(Map<String, ClassInfo> classes) {
+            this(classes, ClassLoader.getPlatformClassLoader());
+        }
+
+        /** With {@code outside} for every class not in the jar. */
+        Hierarchy(Map<String, ClassInfo> classes, ClassLoader outside) {
             this.classes = classes;
+            this.outside = outside;
         }
 
         Resolution resolve(MemberRef member) {
@@ -350,26 +360,26 @@ final class MinecraftVersionDiff {
             return leavesJar ? Resolution.OUTSIDE_JAR : Resolution.MISSING;
         }
 
-        /** A class of the jar, or of the JDK; null for a library class. */
+        /** A class of the jar, or one the outside loader has; null for any other class. */
         private ClassInfo info(String name) {
             ClassInfo known = classes.get(name);
             if (known != null) {
                 return known;
             }
-            if (jdk.containsKey(name)) {
-                return jdk.get(name);
+            if (outsideClasses.containsKey(name)) {
+                return outsideClasses.get(name);
             }
-            byte[] bytes = jdkClass(name);
+            byte[] bytes = outsideClass(name);
             ClassInfo info = bytes == null ? null : MinecraftVersionDiff.info(ClassFile.of().parse(bytes));
-            jdk.put(name, info);
+            outsideClasses.put(name, info);
             return info;
         }
 
-        private static byte[] jdkClass(String name) {
-            try (InputStream input = ClassLoader.getPlatformClassLoader().getResourceAsStream(name + ".class")) {
+        private byte[] outsideClass(String name) {
+            try (InputStream input = outside.getResourceAsStream(name + ".class")) {
                 return input == null ? null : input.readAllBytes();
             } catch (IOException e) {
-                throw new UncheckedIOException("Failed to read the JDK class " + name, e);
+                throw new UncheckedIOException("Failed to read the class " + name, e);
             }
         }
     }

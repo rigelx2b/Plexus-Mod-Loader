@@ -18,6 +18,8 @@ java {
 dependencies {
     implementation(libs.spotless.gradle.plugin)
     implementation(libs.gson)
+    // remapMinecraft: remaps obfuscated versions to Mojang names (ADR-0019 point 4).
+    implementation(libs.asm.commons)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(gradleTestKit())

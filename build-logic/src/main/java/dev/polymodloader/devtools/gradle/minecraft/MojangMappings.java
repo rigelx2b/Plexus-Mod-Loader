@@ -4,9 +4,11 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -104,6 +106,31 @@ final class MojangMappings {
     /** The Mojang name of a field declared by {@code obfuscatedOwner}, or its obfuscated name if not listed. */
     String fieldName(String obfuscatedOwner, String name) {
         return fieldNames.getOrDefault(obfuscatedOwner, Map.of()).getOrDefault(name, name);
+    }
+
+    /** Whether the mappings list this obfuscated class. */
+    boolean listsClass(String obfuscated) {
+        return classNames.containsKey(obfuscated);
+    }
+
+    /** The obfuscated names of every listed class, including ones the jar no longer has. */
+    Set<String> obfuscatedClasses() {
+        return Collections.unmodifiableSet(classNames.keySet());
+    }
+
+    /** Whether some listed class has this Mojang name. */
+    boolean namesClass(String mojangName) {
+        return classNames.containsValue(mojangName);
+    }
+
+    /** The Mojang name of a method the mappings list for {@code obfuscatedOwner}, or null if they do not list it. */
+    String listedMethod(String obfuscatedOwner, String name, String obfuscatedDescriptor) {
+        return methodNames.getOrDefault(obfuscatedOwner, Map.of()).get(name + obfuscatedDescriptor);
+    }
+
+    /** The Mojang name of a field the mappings list for {@code obfuscatedOwner}, or null if they do not list it. */
+    String listedField(String obfuscatedOwner, String name) {
+        return fieldNames.getOrDefault(obfuscatedOwner, Map.of()).get(name);
     }
 
     /** A descriptor or signature with every obfuscated class name replaced by its Mojang name. */

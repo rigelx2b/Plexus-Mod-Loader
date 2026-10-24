@@ -87,24 +87,8 @@ final class MinecraftDistributionInstaller {
 
         Path clientJar = clientFiles(gameVersion).clientJar();
 
-        List<String> libraries = new ArrayList<>();
-        for (JsonElement element : version.getAsJsonArray("libraries")) {
-            JsonObject library = element.getAsJsonObject();
-            if (!LibraryRules.allows(library.getAsJsonArray("rules"))) {
-                continue;
-            }
-            JsonObject downloads = library.getAsJsonObject("downloads");
-            JsonObject artifact = downloads == null ? null : downloads.getAsJsonObject("artifact");
-            if (artifact == null) {
-                throw new IllegalStateException("Library " + library.get("name") + " in the version JSON of Minecraft "
-                        + gameVersion + " has no downloads.artifact (natives-only entries of versions before"
-                        + " 1.19 are not supported).");
-            }
-            Path target = cacheRoot.resolve("libraries").resolve(string(artifact, "path"));
-            localFiles.seedLibrary(gameVersion, string(artifact, "path"), string(artifact, "sha1"), target);
-            downloader.downloadSha1Verified(uri(artifact, "url"), string(artifact, "sha1"), target);
-            libraries.add(target.toString());
-        }
+        List<String> libraries =
+                clientLibraries(version, gameVersion).stream().map(Path::toString).toList();
 
         Path assetsDir = cacheRoot.resolve("assets");
         String assetIndexId = installAssets(version.getAsJsonObject("assetIndex"), assetsDir);
@@ -144,6 +128,37 @@ final class MinecraftDistributionInstaller {
 
         return new MinecraftLaunchSpec(
                 gameVersion, "client", clientJar.toString(), libraries, jvmArguments, gameArguments);
+    }
+
+    /**
+     * Downloads and verifies the client libraries this OS uses (the {@code downloads.artifact} of each library
+     * whose rules allow it), without assets or natives. Used by {@link #installClient} and by {@code
+     * remapMinecraft}, which loads the remapped jar with them.
+     */
+    List<Path> clientLibraries(String gameVersion) {
+        return clientLibraries(versionJson(gameVersion), gameVersion);
+    }
+
+    private List<Path> clientLibraries(JsonObject version, String gameVersion) {
+        List<Path> libraries = new ArrayList<>();
+        for (JsonElement element : version.getAsJsonArray("libraries")) {
+            JsonObject library = element.getAsJsonObject();
+            if (!LibraryRules.allows(library.getAsJsonArray("rules"))) {
+                continue;
+            }
+            JsonObject downloads = library.getAsJsonObject("downloads");
+            JsonObject artifact = downloads == null ? null : downloads.getAsJsonObject("artifact");
+            if (artifact == null) {
+                throw new IllegalStateException("Library " + library.get("name") + " in the version JSON of Minecraft "
+                        + gameVersion + " has no downloads.artifact (natives-only entries of versions before"
+                        + " 1.19 are not supported).");
+            }
+            Path target = cacheRoot.resolve("libraries").resolve(string(artifact, "path"));
+            localFiles.seedLibrary(gameVersion, string(artifact, "path"), string(artifact, "sha1"), target);
+            downloader.downloadSha1Verified(uri(artifact, "url"), string(artifact, "sha1"), target);
+            libraries.add(target);
+        }
+        return libraries;
     }
 
     /**
