@@ -18,12 +18,18 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.jar.JarFile;
+import java.util.zip.ZipEntry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Type;
@@ -97,6 +103,62 @@ class BuiltInRulesTest {
                 "dev.polymodloader.game.layer.v26_2.client.CreativeTabPaging",
                 "dev.polymodloader.game.layer.v26_2.gametest.GameTestContextView")) {
             assertEquals(name, Class.forName(name, true, loader).getName());
+        }
+    }
+
+    /**
+     * ADR-0026 6: the built-in rules NeoForge's patch makes inapplicable, planned against the game jar NeoForge's
+     * installer patched ({@code -PneoForgePatchedClient=<minecraft-client-patched-<version>.jar>}, {@code
+     * -PneoForgePatchedServer=<minecraft-server-patched-<version>.jar>}). Only these are off when NeoForge runs; each is
+     * reported in the log (optional rules as information). NeoForge's own code does what most of them did: the client
+     * and server brands, the title screen branding (which {@code NeoForgeTitleBranding} draws the counts over) and the
+     * creative screen's tab pages (NeoForge pages creative tabs itself, as Forge does). Not so {@code
+     * poly:payload_codecs}: NeoForge registers custom payloads its own way, so Poly Mods' network channels are not
+     * encoded through Poly Mod Loader's hook when NeoForge runs (ADR-0026).
+     */
+    @Test
+    @EnabledIfSystemProperty(named = "poly.neoForgePatchedClient", matches = ".+")
+    void rulesNeoForgesPatchTurnsOffOnTheClient() throws IOException {
+        assertEquals(
+                Set.of(
+                        "poly:client_brand",
+                        "poly:client_creative_tabs_clicked",
+                        "poly:client_creative_tabs_drawn",
+                        "poly:client_creative_tabs_hovered",
+                        "poly:client_creative_tabs_released",
+                        "poly:client_title_mod_counts",
+                        "poly:payload_codecs",
+                        "poly:server_brand"),
+                rejectedOn(Path.of(System.getProperty("poly.neoForgePatchedClient")), GameSide.CLIENT));
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "poly.neoForgePatchedServer", matches = ".+")
+    void rulesNeoForgesPatchTurnsOffOnTheServer() throws IOException {
+        assertEquals(
+                Set.of("poly:payload_codecs", "poly:server_brand"),
+                rejectedOn(Path.of(System.getProperty("poly.neoForgePatchedServer")), GameSide.DEDICATED_SERVER));
+    }
+
+    /** The IDs of the built-in rules for {@code side} that do not apply to {@code patchedJar}'s classes. */
+    private static Set<String> rejectedOn(Path patchedJar, GameSide side) throws IOException {
+        try (JarFile jar = new JarFile(patchedJar.toFile())) {
+            ClassBytesSource classes = internalName -> {
+                ZipEntry entry = jar.getEntry(internalName + ".class");
+                if (entry == null) {
+                    return read(internalName);
+                }
+                try (InputStream in = jar.getInputStream(entry)) {
+                    return Optional.of(in.readAllBytes());
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            };
+            TransformPlan plan = new ClassTransformPlanner()
+                    .plan(new Minecraft26_2Adapter().builtInTransformRules(), "26.2", side, classes);
+            Set<String> rejected = new TreeSet<>();
+            plan.rejected().forEach(problem -> rejected.add(problem.rule().ruleId()));
+            return rejected;
         }
     }
 

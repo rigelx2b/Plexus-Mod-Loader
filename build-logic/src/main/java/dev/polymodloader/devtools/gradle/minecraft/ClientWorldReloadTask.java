@@ -79,6 +79,14 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
     @Input
     public abstract Property<Integer> getTimeoutSeconds();
 
+    /**
+     * Java agents for the client ({@code -javaagent:<jar>}), such as Poly Mod Loader's own agent, which NeoForge needs
+     * (ADR-0026) and the launcher profile starts.
+     */
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    public abstract ConfigurableFileCollection getJavaAgents();
+
     /** Extra Java system properties for the client, as {@code key=value}. */
     @Input
     public abstract ListProperty<String> getSystemProperties();
@@ -106,6 +114,7 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
                 getDevModJars().getFiles(),
                 GameLaunchArguments.developmentLogConfig(runDirectory),
                 getTransformCacheDirectory().get().getAsFile()));
+        command.addAll(BenchmarkLaunch.javaAgents(getJavaAgents().getFiles()));
         getSystemProperties().getOrElse(List.of()).forEach(property -> command.add("-D" + property));
         command.add("-cp");
         List<String> classpath = new ArrayList<>();
@@ -167,13 +176,35 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
             throw new GradleException("Client world reload check failed"
                     + (exitedEarly ? " (client exited with " + process.exitValue() + ")" : "")
                     + "; missing log lines: " + remaining.stream().sorted().collect(Collectors.joining(", "))
-                    + ". Full output: " + outputLog);
+                    + ". Full output: " + outputLog + crashReports(runDirectory));
         }
         getLogger()
                 .lifecycle(
                         "Client world reload check passed: world '{}' was loaded from disk ({} log lines verified)",
                         getWorldName().get(),
                         getExpectedOutput().get().size());
+    }
+
+    /**
+     * The game's crash reports and JVM fatal error logs in {@code gameDirectory}, for a failure message, so that a failed
+     * run names its evidence. Empty when there are none.
+     */
+    static String crashReports(Path gameDirectory) {
+        List<String> found = new ArrayList<>();
+        try (Stream<Path> reports = Files.exists(gameDirectory.resolve("crash-reports"))
+                ? Files.list(gameDirectory.resolve("crash-reports"))
+                : Stream.empty()) {
+            reports.forEach(report -> found.add(report.toString()));
+        } catch (IOException e) {
+            found.add("(cannot list " + gameDirectory.resolve("crash-reports") + ": " + e + ")");
+        }
+        try (Stream<Path> files = Files.list(gameDirectory)) {
+            files.filter(file -> file.getFileName().toString().startsWith("hs_err_pid"))
+                    .forEach(file -> found.add(file.toString()));
+        } catch (IOException e) {
+            found.add("(cannot list " + gameDirectory + ": " + e + ")");
+        }
+        return found.isEmpty() ? "" : ". Crash reports: " + String.join(", ", found);
     }
 
     static void copyDirectory(Path source, Path target) throws IOException {

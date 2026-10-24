@@ -48,6 +48,14 @@ public abstract class StartupBenchmarkTask extends DefaultTask {
     @Nested
     public abstract Property<JavaLauncher> getJavaLauncher();
 
+    /**
+     * Java agents for the Poly Mod Loader variant only ({@code -javaagent:<jar>}), such as Poly Mod Loader's own agent,
+     * which NeoForge needs (ADR-0026) and the launcher profile starts.
+     */
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    public abstract ConfigurableFileCollection getPolyJavaAgents();
+
     @Input
     public abstract Property<Integer> getRuns();
 
@@ -109,7 +117,7 @@ public abstract class StartupBenchmarkTask extends DefaultTask {
                 getPolyRuntime().getFiles(),
                 getDevModJars().getFiles(),
                 getTransformCacheDirectory().get().getAsFile(),
-                List.of(),
+                BenchmarkLaunch.javaAgents(getPolyJavaAgents().getFiles()),
                 PROGRAM_ARGUMENTS);
     }
 

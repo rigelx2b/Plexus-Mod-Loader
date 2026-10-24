@@ -29,5 +29,7 @@ JVM 진입점과 시스템 속성 해석(그것은 `poly-bootstrap`), 버전별 
 
 호스트 로더가 있으면 `GameHost.transformRules()`의 규칙도 어댑터 규칙과 함께 계획하고, 게임 계층의 `brandingLines()`를 `GameHost.addBrandingLines`로 넘깁니다. 호스트가 대상을 패치해서 맞지 않는 Poly 모드 로더의 선택 규칙(`DISABLE_RULE`)은 경고 대신 INFO로 "patched the target of Poly Mod Loader's optional rule …; that rule is off"를 남깁니다.
 
+게임 클래스로더를 만든 뒤, 모드를 하나도 실행하지 않는 브리지의 `runtimePackages()`(Poly 모드 로더 클래스 경로의 Fabric Loader·Quilt Loader API)를 `GameClassLoader.hideFromParent`로 게임·모드 코드에서 숨깁니다. 모드를 실행하는 브리지도 가진 접두사는 남깁니다. 그 로더가 실제로 없는 실행(NeoForge·Forge만)에서 여러 로더용 라이브러리가 클래스 존재로 로더를 잘못 알아내지 않게 하기 위함입니다(ADR-0026 27번, "Loader APIs of bridges without mods are not visible to game and mod code" 로그).
+
 ## 알려진 제한
 시스템 등록·교체와 런타임 모니터링은 아직 없습니다. 종료 단계는 JVM 종료 훅으로만 연결됩니다. 다른 로더의 모드는 엔트리포인트만 쓰는 Fabric 모드만 로드합니다. 링크 검사는 상수 풀의 참조만 보며, 리플렉션으로 찾는 클래스와 실제 실행 경로는 분석하지 않습니다.

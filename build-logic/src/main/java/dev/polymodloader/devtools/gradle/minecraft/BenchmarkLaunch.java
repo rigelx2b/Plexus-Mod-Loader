@@ -58,6 +58,13 @@ final class BenchmarkLaunch {
         return command;
     }
 
+    /** {@code -javaagent:<jar>} for each of {@code agents}. */
+    static List<String> javaAgents(Collection<File> agents) {
+        List<String> arguments = new ArrayList<>();
+        agents.forEach(agent -> arguments.add("-javaagent:" + agent.getAbsolutePath()));
+        return arguments;
+    }
+
     /** The Poly Mod Loader command: the bootstrap with the development mods and a shared transform cache. */
     static List<String> poly(
             String java,
