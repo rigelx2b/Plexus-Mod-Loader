@@ -1,5 +1,10 @@
 package dev.polymodloader.compat.forge;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import dev.polymodloader.api.runtime.GameSide;
 import dev.polymodloader.compat.bridge.BridgeLaunchContext;
 import java.io.IOException;
@@ -36,7 +41,7 @@ import org.tomlj.TomlTable;
  * <p>As FML 11 reads it: a dependency without {@code type} is {@code required} (Forge's {@code mandatory} is not read),
  * {@code discouraged} only warns, a dependency without {@code side} is for both sides. A mod's {@code
  * ${file.jarVersion}} is its jar's {@code Implementation-Version}, or {@code 0.0NONE}, which satisfies every range. A
- * mod of a jar nested in {@code META-INF/jarjar/} is installed with its outer jar. Version ranges are Maven's, as FML
+ * mod of a jar nested in it (named by JarJar's {@code META-INF/jarjar/metadata.json}) is installed with its outer jar. Version ranges are Maven's, as FML
  * reads them ({@link ForgeModRequirements.VersionRanges}). A jar without {@code neoforge.mods.toml} (an FML library) is
  * passed on unchecked, and so is a mod of another language loader than {@code javafml} (whose version Poly Mod Loader
  * does not know) or of the deprecated {@code lowcodefml}, which FML 11 no longer checks.
@@ -47,6 +52,10 @@ import org.tomlj.TomlTable;
 final class NeoForgeModRequirements {
 
     static final String METADATA = "META-INF/neoforge.mods.toml";
+
+    /** NeoForge JarJar's list of the jars nested in a jar. */
+    static final String JAR_JAR_METADATA = "META-INF/jarjar/metadata.json";
+
     static final String LOADER = "NeoForge";
     private static final String JAVA_LANGUAGE = "javafml";
     private static final String NO_JAR_VERSION = "0.0NONE";
@@ -194,7 +203,7 @@ final class NeoForgeModRequirements {
 
     /**
      * The mods FML runs from {@code modJars}, as other loaders and Poly Mods see them: each jar's {@code
-     * neoforge.mods.toml} entries, then the mods of the jars nested in it ({@code META-INF/jarjar/}), which FML installs
+     * neoforge.mods.toml} entries, then the mods of the jars nested in it (JarJar's {@code metadata.json}), which FML installs
      * with it. A nested mod's jar is the outer one, where FML reads it from. Jars without readable metadata add nothing.
      */
     static List<BridgeLaunchContext.LoadedMod> hostMods(List<Path> modJars) {
@@ -253,7 +262,7 @@ final class NeoForgeModRequirements {
      */
     record Dependency(String modId, String type, String versionRange, String side) {}
 
-    /** A mod of a jar nested in another ({@code META-INF/jarjar/<entry>}), which FML installs with it. */
+    /** A mod of a jar nested in another (the entry JarJar's {@code metadata.json} names), which FML installs with it. */
     record NestedMod(String modId, String version, String displayName, String entry) {}
 
     /** What FML reads from a jar's {@code neoforge.mods.toml}, and the mods of the jars nested in it. */
@@ -283,11 +292,10 @@ final class NeoForgeModRequirements {
                 }
                 ModsToml toml = parse(text, jarVersion(file.getManifest()));
                 List<NestedMod> nestedMods = new ArrayList<>();
-                for (var entries = file.entries(); entries.hasMoreElements(); ) {
-                    ZipEntry inner = entries.nextElement();
-                    if (!inner.getName().startsWith("META-INF/jarjar/")
-                            || !inner.getName().endsWith(".jar")) {
-                        continue;
+                for (String path : jarJarPaths(file)) {
+                    ZipEntry inner = file.getEntry(path);
+                    if (inner == null) {
+                        continue; // FML's JarJar reports a missing nested jar itself
                     }
                     try (JarInputStream nestedJar = new JarInputStream(file.getInputStream(inner))) {
                         ModsToml nestedToml = nested(nestedJar);
@@ -305,6 +313,34 @@ final class NeoForgeModRequirements {
                         toml.dependencies(),
                         List.copyOf(nestedMods));
             }
+        }
+
+        /**
+         * The jars NeoForge's JarJar installs with {@code file}: the {@code path} of each entry of {@code
+         * META-INF/jarjar/metadata.json}, wherever in the jar it is (Lambda Dynamic Lights names {@code META-INF/jars/},
+         * where its Fabric build has them too). None without that file, as JarJar finds none then.
+         */
+        private static List<String> jarJarPaths(JarFile file) throws IOException {
+            ZipEntry metadata = file.getEntry(JAR_JAR_METADATA);
+            if (metadata == null) {
+                return List.of();
+            }
+            List<String> paths = new ArrayList<>();
+            try (InputStream input = file.getInputStream(metadata)) {
+                JsonElement json = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+                if (json.isJsonObject() && json.getAsJsonObject().get("jars") instanceof JsonArray jars) {
+                    for (JsonElement jar : jars) {
+                        if (jar.isJsonObject()
+                                && jar.getAsJsonObject().get("path") instanceof JsonPrimitive path
+                                && path.isString()) {
+                            paths.add(path.getAsString());
+                        }
+                    }
+                }
+            } catch (JsonParseException e) {
+                throw new IllegalArgumentException(JAR_JAR_METADATA + " is not valid JSON: " + e.getMessage(), e);
+            }
+            return List.copyOf(paths);
         }
 
         /** The mods a nested jar declares, or none when it has no {@code neoforge.mods.toml} (a plain library). */

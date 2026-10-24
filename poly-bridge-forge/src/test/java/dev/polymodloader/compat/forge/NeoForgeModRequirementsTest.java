@@ -144,7 +144,9 @@ class NeoForgeModRequirementsTest {
                         "META-INF/neoforge.mods.toml",
                         modsToml("javafml", "[1,)", "bundle", "1.0", ""),
                         "META-INF/jarjar/lib.jar",
-                        nestedJar(modsToml("javafml", "[1,)", "nestedlib", "2.0", ""), null)));
+                        nestedJar(modsToml("javafml", "[1,)", "nestedlib", "2.0", ""), null),
+                        "META-INF/jarjar/metadata.json",
+                        jarJarMetadata("META-INF/jarjar/lib.jar")));
         Path user = jar("user.jar", modsToml("javafml", "[1,)", "user", "1.0", """
                 [[dependencies.user]]
                 modId="nestedlib"
@@ -229,7 +231,9 @@ class NeoForgeModRequirementsTest {
                         modsToml("javafml", "[1,)", "bundle", "1.0", "")
                                 + "displayName=\"The Bundle\"\n[[mods]]\nmodId=\"bundle_extra\"\nversion=\"1.1\"\n",
                         "META-INF/jarjar/lib.jar",
-                        nestedJar(modsToml("javafml", "[1,)", "nestedlib", "${file.jarVersion}", ""), "2.0.1")));
+                        nestedJar(modsToml("javafml", "[1,)", "nestedlib", "${file.jarVersion}", ""), "2.0.1"),
+                        "META-INF/jarjar/metadata.json",
+                        jarJarMetadata("META-INF/jarjar/lib.jar")));
         Path library = jar("plain-library.jar", Map.of("com/example/Lib.class", new byte[] {1}));
 
         List<BridgeLaunchContext.LoadedMod> mods = NeoForgeModRequirements.hostMods(List.of(bundle, library));
@@ -245,6 +249,60 @@ class NeoForgeModRequirementsTest {
         assertEquals("2.0.1", nested.version());
         assertEquals(bundle, nested.containerJar());
         assertEquals("META-INF/jarjar/lib.jar", nested.nestedEntry());
+    }
+
+    /**
+     * FML installs the jars JarJar's {@code META-INF/jarjar/metadata.json} names, wherever they are in the jar: Lambda
+     * Dynamic Lights 4.11.2 (26.1.2) names jars in {@code META-INF/jars/}, where its Fabric build has them too. A jar in
+     * {@code META-INF/jarjar/} that the metadata does not name is not installed.
+     */
+    @Test
+    void nestedJarsAreTheOnesJarJarMetadataNames() throws Exception {
+        Path bundle = jar(
+                "lambdynamiclights.jar",
+                Map.of(
+                        "META-INF/neoforge.mods.toml",
+                        modsToml("javafml", "[1,)", "lambdynlights", "4.11.2", """
+                                [[dependencies.lambdynlights]]
+                                modId="lambdynlights_api"
+                                type="required"
+                                versionRange="[4.11.2,)"
+                                """),
+                        "META-INF/jars/lambdynamiclights-api.jar",
+                        nestedJar(modsToml("javafml", "[1,)", "lambdynlights_api", "4.11.2", ""), null),
+                        "META-INF/jarjar/unlisted.jar",
+                        nestedJar(modsToml("javafml", "[1,)", "unlisted_lib", "1.0", ""), null),
+                        "META-INF/jarjar/metadata.json",
+                        jarJarMetadata("META-INF/jars/lambdynamiclights-api.jar")));
+        Path user = jar("user.jar", modsToml("javafml", "[1,)", "user", "1.0", """
+                [[dependencies.user]]
+                modId="unlisted_lib"
+                type="required"
+                """));
+
+        ForgeModRequirements.Result result = check(List.of(bundle, user), GameSide.CLIENT);
+
+        assertEquals(List.of(bundle), result.kept(), result.excluded().toString());
+        assertTrue(result.excluded().getFirst().reasons().getFirst().contains("unlisted_lib"));
+        assertEquals(
+                List.of("lambdynlights", "lambdynlights_api"),
+                NeoForgeModRequirements.hostMods(List.of(bundle)).stream()
+                        .map(BridgeLaunchContext.LoadedMod::modId)
+                        .toList());
+    }
+
+    /** JarJar's {@code metadata.json} naming {@code paths}. */
+    private static String jarJarMetadata(String... paths) {
+        StringBuilder json = new StringBuilder("{\"jars\": [");
+        for (int i = 0; i < paths.length; i++) {
+            json.append(i == 0 ? "" : ", ")
+                    .append("{\"identifier\": {\"group\": \"com.example\", \"artifact\": \"lib")
+                    .append(i)
+                    .append("\"}, \"version\": {\"range\": \"[1,)\", \"artifactVersion\": \"1\"}, \"path\": \"")
+                    .append(paths[i])
+                    .append("\", \"isObfuscated\": false}");
+        }
+        return json.append("]}").toString();
     }
 
     private static String modsToml(
