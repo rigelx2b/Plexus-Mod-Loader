@@ -20,11 +20,14 @@ import java.lang.classfile.Attribute;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.ClassTransform;
+import java.lang.classfile.CodeElement;
 import java.lang.classfile.FieldModel;
 import java.lang.classfile.MethodModel;
+import java.lang.classfile.Opcode;
 import java.lang.classfile.TypeKind;
 import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
 import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
+import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.NewObjectInstruction;
@@ -43,7 +46,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
@@ -77,6 +82,10 @@ import java.util.zip.ZipEntry;
  *       rest of the mixin applies ({@link HostAddedMembers}).
  *   <li>A local an injection captures by name ({@code @Local}) that the patch renamed is captured under its patched
  *       name and type ({@link HostRenamedLocals}).
+ *   <li>An {@code @Inject} into a method that a subclass's override reaches only in the patched game (vanilla's override
+ *       does not call {@code super}, the patched one does) keeps to the receivers it has in vanilla ({@link Receivers},
+ *       {@code POLY-COMPAT-222}): NeoForge's {@code ServerGamePacketListenerImpl.handleCustomPayload} calls {@code
+ *       super}, where Fabric API expects only the configuration listener (ADR-0026 41).
  * </ul>
  *
  * <p>Every injector of those mixins becomes optional ({@code require = 0}) and local variable capture becomes soft
@@ -93,6 +102,8 @@ final class HostPatchAdjustments {
     static final String ACCESSOR = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
     static final String INVOKER = "Lorg/spongepowered/asm/mixin/gen/Invoker;";
     private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
+    private static final String MODIFY_ARG = "Lorg/spongepowered/asm/mixin/injection/ModifyArg;";
+    private static final String MODIFY_ARGS = "Lorg/spongepowered/asm/mixin/injection/ModifyArgs;";
     private static final String AT = "Lorg/spongepowered/asm/mixin/injection/At;";
     private static final String LOCAL_CAPTURE = "Lorg/spongepowered/asm/mixin/injection/callback/LocalCapture;";
     static final Set<String> INJECTORS = Set.of(
@@ -110,6 +121,12 @@ final class HostPatchAdjustments {
             "Lcom/llamalad7/mixinextras/injector/ModifyReceiver;",
             "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;");
     private static final Set<String> CHECKED_POINTS = Set.of("INVOKE", "INVOKE_ASSIGN", "FIELD", "NEW");
+    /** Injectors whose handler takes or changes the parameters of the call they target. */
+    private static final Set<String> CALL_SIGNATURE_INJECTORS = Set.of(
+            "Lorg/spongepowered/asm/mixin/injection/Redirect;",
+            MODIFY_ARG,
+            MODIFY_ARGS,
+            "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;");
 
     /**
      * A reported change, for the log: {@code code} is its error code, {@code limited} whether part of the mod does not
@@ -139,6 +156,14 @@ final class HostPatchAdjustments {
     private record TakenOut(String handler, String descriptor) {}
 
     /**
+     * A {@code @WrapOperation} handler ({@code handler} {@code descriptor}) of the call {@code replaced}, which the patch
+     * makes as {@code replacement}: the same method with more parameters at the end (ADR-0026 40). A bridge wraps {@code
+     * replacement}, takes its arguments, and calls the handler with the vanilla ones and an {@link AppendedArguments}
+     * that passes the added ones on.
+     */
+    private record Appended(String handler, String descriptor, String replaced, String replacement) {}
+
+    /**
      * An {@code @Inject} handler ({@code handler} {@code descriptor}) before a call the patch moved into a helper that
      * makes it exactly when it returns true ({@link InjectionPointReplacement.Placement#AFTER_TRUE_RESULT}): a MixinExtras
      * {@code @WrapOperation} bridge on each call {@code helperCall} in {@code method} ({@code methodDescriptor}) runs the
@@ -163,8 +188,18 @@ final class HostPatchAdjustments {
      */
     private record HostDefault(String name, String descriptor, String hostInterface) {}
 
+    /**
+     * An {@code @Inject} handler ({@code handler} {@code descriptor}) into a method that the patched overrides in {@code
+     * excluded} (internal names) reach through {@code super}, where vanilla's overrides do not: a guard method carries
+     * the injection, returns for a receiver of one of those classes, and calls the handler for the others (ADR-0026 41).
+     */
+    private record Receivers(String handler, String descriptor, List<String> excluded) {}
+
     private static final String BRIDGE_PREFIX = "poly$hostParameters$";
+    private static final String APPENDED_PREFIX = "poly$hostArguments$";
+    private static final ClassDesc APPENDED_ARGUMENTS = ClassDesc.of(AppendedArguments.class.getName());
     private static final String WRAP_PREFIX = "poly$hostCall$";
+    private static final String RECEIVERS_PREFIX = "poly$receivers$";
     private static final String WRAP_OPERATION = "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;";
     private static final ClassDesc OPERATION =
             ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;");
@@ -175,6 +210,8 @@ final class HostPatchAdjustments {
 
     static final HostPatchAdjustments NONE = new HostPatchAdjustments(
             Set.of(),
+            Map.of(),
+            Map.of(),
             Map.of(),
             Map.of(),
             Map.of(),
@@ -192,7 +229,9 @@ final class HostPatchAdjustments {
     private final Map<String, List<Bridge>> bridges;
     private final Map<String, List<TakenOut>> takenOut;
     private final Map<String, List<Wrap>> wraps;
+    private final Map<String, List<Appended>> appended;
     private final Map<String, List<HostDefault>> hostDefaults;
+    private final Map<String, List<Receivers>> receivers;
     /** Per configuration, the entries ({@code mixins}, {@code server}, {@code client} values) left out. */
     private final Map<String, Set<String>> leftOut;
 
@@ -210,7 +249,9 @@ final class HostPatchAdjustments {
             Map<String, List<Bridge>> bridges,
             Map<String, List<TakenOut>> takenOut,
             Map<String, List<Wrap>> wraps,
+            Map<String, List<Appended>> appended,
             Map<String, List<HostDefault>> hostDefaults,
+            Map<String, List<Receivers>> receivers,
             Map<String, Set<String>> leftOut,
             List<Finding> findings,
             HostAddedMembers members,
@@ -220,7 +261,9 @@ final class HostPatchAdjustments {
         this.bridges = bridges;
         this.takenOut = takenOut;
         this.wraps = wraps;
+        this.appended = appended;
         this.hostDefaults = hostDefaults;
+        this.receivers = receivers;
         this.leftOut = leftOut;
         this.findings = findings;
         this.members = members;
@@ -251,11 +294,19 @@ final class HostPatchAdjustments {
         Map<String, List<Bridge>> bridges = new HashMap<>();
         Map<String, List<TakenOut>> takenOut = new HashMap<>();
         Map<String, List<Wrap>> wraps = new HashMap<>();
+        Map<String, List<Appended>> appended = new HashMap<>();
         Map<String, List<HostDefault>> hostDefaults = new HashMap<>();
+        Map<String, List<Receivers>> receivers = new HashMap<>();
         Map<String, Set<String>> leftOut = new HashMap<>();
         List<Finding> findings = new ArrayList<>();
         HostAddedMembers.Planner members = new HostAddedMembers.Planner(host, classes);
         HostRenamedLocals.Planner locals = new HostRenamedLocals.Planner(host, classes);
+        // Types that left-out mixins would have given the game (their interfaces; accessor mixins themselves), and the
+        // mixins that stay, for the injections that use those types (ADR-0026 39) and for coupled state (ADR-0026 32).
+        Map<String, String> leftOutTypes = new LinkedHashMap<>();
+        List<Checked> checked = new ArrayList<>();
+        // Every class a mixin targets: the subclasses whose patched overrides newly call super (ADR-0026 41).
+        Set<String> targets = new TreeSet<>();
         for (Map.Entry<String, String> entry : configToMod.entrySet()) {
             String config = entry.getKey();
             String modId = entry.getValue();
@@ -272,10 +323,12 @@ final class HostPatchAdjustments {
                     }
                     mixins.add(mixin.getValue());
                     ClassModel model = ClassFile.of().parse(bytes);
+                    targets.addAll(mixinTargets(model));
                     Optional<String> missing = missingMember(model, host, classes);
                     if (missing.isPresent()) {
                         leftOut.computeIfAbsent(config, name -> new HashSet<>()).add(mixin.getKey());
                         findings.add(new Finding(modId, config, mixin.getValue(), missing.get(), true));
+                        addedTypes(model, leftOutTypes);
                         continue;
                     }
                     List<Finding> memberFindings =
@@ -283,11 +336,14 @@ final class HostPatchAdjustments {
                     if (memberFindings.stream().anyMatch(Finding::leftOut)) {
                         leftOut.computeIfAbsent(config, name -> new HashSet<>()).add(mixin.getKey());
                         findings.addAll(memberFindings);
+                        addedTypes(model, leftOutTypes);
                         continue;
                     }
                     findings.addAll(memberFindings);
                     List<Finding> localFindings = locals.check(modId, config, model);
-                    List<Injection> injections = injections(model, host, classes);
+                    Set<String> notRunning = new HashSet<>();
+                    Set<String> adjusted = new HashSet<>();
+                    List<Injection> injections = injections(model, host, classes, notRunning, adjusted);
                     // An injection already reported as not running is not reported again for its @Local.
                     for (Finding local : localFindings) {
                         String where =
@@ -318,8 +374,13 @@ final class HostPatchAdjustments {
                             wraps.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.wrap());
                         }
+                        if (injection.appended() != null) {
+                            appended.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.appended());
+                        }
                         findings.add(new Finding(modId, config, mixin.getValue(), injection.reason(), false));
                     }
+                    checked.add(new Checked(modId, config, mixin.getValue(), model, notRunning, adjusted));
                     for (HostDefault conflict : conflictingDefaults(model, file, classes)) {
                         hostDefaults
                                 .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
@@ -340,17 +401,74 @@ final class HostPatchAdjustments {
                 throw new UncheckedIOException("Failed to read " + jar + " for its Mixin configuration", e);
             }
         }
+        for (Checked mixin : checked) {
+            Set<String> handlers = handlers(mixin.model());
+            // Injections that use a type a left-out mixin would have added do not run (ADR-0026 39), and injections
+            // that read what a stopped injection of the same mixin sets stop too (ADR-0026 32).
+            Map<String, String> stopped = new LinkedHashMap<>(
+                    CoupledInjections.usingLeftOutTypes(mixin.model(), handlers, mixin.notRunning(), leftOutTypes));
+            Set<String> notRunning = new HashSet<>(mixin.notRunning());
+            notRunning.addAll(stopped.keySet());
+            CoupledInjections.leftOut(mixin.model(), handlers, notRunning).forEach(stopped::putIfAbsent);
+            stopped.forEach((handler, reason) -> {
+                int parameters = handler.indexOf('(');
+                takenOut.computeIfAbsent(mixin.name(), name -> new ArrayList<>())
+                        .add(new TakenOut(handler.substring(0, parameters), handler.substring(parameters)));
+                findings.add(new Finding(mixin.modId(), mixin.config(), mixin.name(), reason, false));
+            });
+            for (MethodModel handler : mixin.model().methods()) {
+                String key = CoupledInjections.key(handler);
+                if (mixin.adjusted().contains(key) || stopped.containsKey(key)) {
+                    continue;
+                }
+                newReceivers(mixin.model(), handler, host, classes, targets).ifPresent(found -> {
+                    receivers
+                            .computeIfAbsent(mixin.name(), name -> new ArrayList<>())
+                            .add(found.receivers());
+                    findings.add(new Finding(
+                            mixin.modId(),
+                            mixin.config(),
+                            mixin.name(),
+                            found.reason(),
+                            false,
+                            "POLY-COMPAT-222",
+                            false));
+                });
+            }
+        }
         return new HostPatchAdjustments(
                 Set.copyOf(mixins),
                 Map.copyOf(retargets),
                 Map.copyOf(bridges),
                 Map.copyOf(takenOut),
                 Map.copyOf(wraps),
+                Map.copyOf(appended),
                 Map.copyOf(hostDefaults),
+                Map.copyOf(receivers),
                 Map.copyOf(leftOut),
                 List.copyOf(findings),
                 members.build(),
                 locals.build());
+    }
+
+    /** A mixin that stays in its configuration, with the injections already known not to run. */
+    private record Checked(
+            String modId, String config, String name, ClassModel model, Set<String> notRunning, Set<String> adjusted) {}
+
+    /**
+     * The types a left-out mixin would have given the game, to how, into {@code types}: the interfaces it adds to its
+     * targets, and the mixin itself when it is an interface (an accessor or invoker mixin, which the game's class
+     * would implement).
+     */
+    private static void addedTypes(ClassModel mixin, Map<String, String> types) {
+        String name = mixin.thisClass().asInternalName();
+        String targets = String.join(", ", mixinTargets(mixin));
+        for (ClassEntry added : mixin.interfaces()) {
+            types.putIfAbsent(added.asInternalName(), "which the mixin " + name + " adds to " + targets);
+        }
+        if (mixin.flags().has(AccessFlag.INTERFACE)) {
+            types.putIfAbsent(name, "the accessor mixin " + name + " of " + targets);
+        }
     }
 
     /** {@code bytes} of class {@code className} as Mixin reads it: a checked mixin with its changes, others as they are. */
@@ -364,6 +482,8 @@ final class HostPatchAdjustments {
         List<Bridge> ownBridges = bridges.getOrDefault(internalName, List.of());
         List<TakenOut> ownTakenOut = takenOut.getOrDefault(internalName, List.of());
         List<Wrap> ownWraps = wraps.getOrDefault(internalName, List.of());
+        List<Appended> ownAppended = appended.getOrDefault(internalName, List.of());
+        List<Receivers> ownReceivers = receivers.getOrDefault(internalName, List.of());
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(bytes);
         ClassTransform transform = (builder, element) -> {
@@ -380,16 +500,28 @@ final class HostPatchAdjustments {
                         .filter(candidate -> method.methodName().equalsString(candidate.handler())
                                 && method.methodType().equalsString(candidate.descriptor()))
                         .findFirst();
-                boolean withoutInject = bridge.isPresent()
-                        || wrap.isPresent()
-                        || ownTakenOut.stream()
-                                .anyMatch(candidate -> method.methodName().equalsString(candidate.handler())
-                                        && method.methodType().equalsString(candidate.descriptor()));
+                Optional<Appended> moved = ownAppended.stream()
+                        .filter(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()))
+                        .findFirst();
+                boolean taken = ownTakenOut.stream()
+                        .anyMatch(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()));
+                Optional<Receivers> guarded = ownReceivers.stream()
+                        .filter(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()))
+                        .findFirst();
+                boolean withoutInject = bridge.isPresent() || wrap.isPresent() || guarded.isPresent();
                 builder.transformMethod(method, (methodBuilder, methodElement) -> {
                     if (methodElement instanceof RuntimeVisibleAnnotationsAttribute attribute) {
                         methodBuilder.with(RuntimeVisibleAnnotationsAttribute.of(attribute.annotations().stream()
-                                .filter(annotation -> !withoutInject
-                                        || !annotation.className().equalsString(INJECT))
+                                .filter(annotation -> !(withoutInject
+                                                && annotation.className().equalsString(INJECT))
+                                        && !(moved.isPresent()
+                                                && annotation.className().equalsString(WRAP_OPERATION))
+                                        && !(taken
+                                                && INJECTORS.contains(
+                                                        annotation.className().stringValue())))
                                 .map(annotation -> adjust(annotation, handlers))
                                 .toList()));
                     } else {
@@ -401,6 +533,26 @@ final class HostPatchAdjustments {
                     bridgeMethod(builder, model, method, present, adjust(inject, handlers));
                 });
                 wrap.ifPresent(present -> wrapMethod(builder, model, method, present));
+                guarded.ifPresent(present -> {
+                    Annotation inject = annotation(method.attributes(), INJECT).orElseThrow();
+                    receiversMethod(builder, model, method, present, adjust(inject, handlers));
+                });
+                moved.ifPresent(present -> {
+                    Annotation wrapOperation =
+                            annotation(method.attributes(), WRAP_OPERATION).orElseThrow();
+                    appendedMethod(
+                            builder,
+                            model,
+                            method,
+                            present,
+                            adjust(
+                                    wrapOperation,
+                                    List.of(new Retarget(
+                                            present.handler(),
+                                            present.descriptor(),
+                                            present.replaced(),
+                                            present.replacement()))));
+                });
             } else {
                 builder.with(element);
             }
@@ -541,8 +693,21 @@ final class HostPatchAdjustments {
         ClassDesc owner = mixin.thisClass().asSymbol();
         int patchedCount = bridgeType.parameterCount()
                 - (handlerType.parameterCount() - bridge.positions().size());
+        // Where each handler parameter goes in the bridge: target parameters where the patch put them, the rest
+        // (CallbackInfo, sugar parameters such as MixinExtras' @Local) after the patched parameters, in order.
+        int[] placement = new int[handlerType.parameterCount()];
+        for (int index = 0; index < placement.length; index++) {
+            placement[index] = index < bridge.positions().size()
+                    ? bridge.positions().get(index)
+                    : patchedCount + index - bridge.positions().size();
+        }
         builder.withMethod(BRIDGE_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
             method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+            // Mixin reads a sugar parameter by its annotation; without it the bridge's descriptor is invalid.
+            placedParameterAnnotations(handler, placement, bridgeType.parameterCount(), true)
+                    .ifPresent(method::with);
+            placedParameterAnnotations(handler, placement, bridgeType.parameterCount(), false)
+                    .ifPresent(method::with);
             method.withCode(code -> {
                 int[] slots = new int[bridgeType.parameterCount()];
                 int slot = isStatic ? 0 : 1;
@@ -567,6 +732,196 @@ final class HostPatchAdjustments {
                 code.return_();
             });
         });
+    }
+
+    /** What {@link #newReceivers} found: the finding's reason and the guard. */
+    private record Guard(String reason, Receivers receivers) {}
+
+    /**
+     * An {@code @Inject} handler of {@code mixin} into a method of its target that the patched override in a class of
+     * {@code candidates} (a subclass of the target) reaches through {@code super}, while vanilla's override does not, so
+     * the injection would run for receivers it never sees in vanilla (ADR-0026 41); empty otherwise. Only a handler of
+     * one method of one target class is checked, and only the overrides of classes some mixin targets: the game's other
+     * subclasses are not read, to keep the startup cost to the classes the mods touch.
+     */
+    private static Optional<Guard> newReceivers(
+            ClassModel mixin, MethodModel handler, HostedLaunch host, Classes classes, Set<String> candidates) {
+        Optional<Annotation> inject = annotation(handler.attributes(), INJECT);
+        List<String> targetNames = mixinTargets(mixin);
+        if (inject.isEmpty()
+                || (handler.flags().flagsMask() & ClassFile.ACC_STATIC) != 0
+                || mixin.flags().has(AccessFlag.INTERFACE)
+                || !handler.methodTypeSymbol().returnType().equals(ConstantDescs.CD_void)
+                || targetNames.size() != 1
+                // A MixinExtras expression's definitions stay on the handler; the guard would not carry them.
+                || annotations(handler.attributes()).stream()
+                        .anyMatch(annotation -> annotation
+                                .className()
+                                .stringValue()
+                                .startsWith("Lcom/llamalad7/mixinextras/expression/"))) {
+            return Optional.empty();
+        }
+        List<String> selectors = new ArrayList<>();
+        for (AnnotationElement element : inject.get().elements()) {
+            if (element.name().equalsString("method")) {
+                strings(element.value(), selectors);
+            }
+        }
+        if (selectors.size() != 1) {
+            return Optional.empty();
+        }
+        String name = selectors.getFirst().replaceFirst("^L[^;]+;", "");
+        String descriptor = name.contains("(") ? name.substring(name.indexOf('(')) : null;
+        name = descriptor == null ? name : name.substring(0, name.indexOf('('));
+        if (name.contains("*") || name.startsWith("/") || name.contains(".") || name.startsWith("<")) {
+            return Optional.empty();
+        }
+        String targetName = targetNames.getFirst();
+        Optional<ClassModel> vanillaTarget = classes.vanilla(targetName);
+        if (vanillaTarget.isEmpty() || vanillaTarget.get().flags().has(AccessFlag.INTERFACE)) {
+            return Optional.empty();
+        }
+        List<MethodModel> methods = methods(vanillaTarget.get(), name, descriptor);
+        if (methods.size() != 1
+                || (methods.getFirst().flags().flagsMask()
+                                & (ClassFile.ACC_STATIC | ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL))
+                        != 0) {
+            return Optional.empty();
+        }
+        String type = methods.getFirst().methodType().stringValue();
+        List<String> excluded = new ArrayList<>();
+        for (String candidate : candidates) {
+            if (!candidate.equals(targetName)
+                    && classes.vanillaSuperclasses(candidate).contains(targetName)
+                    && reachesOnlyWhenPatched(candidate, targetName, name, type, classes)) {
+                excluded.add(candidate);
+            }
+        }
+        if (excluded.isEmpty()) {
+            return Optional.empty();
+        }
+        String subclasses = String.join(", ", excluded);
+        return Optional.of(new Guard(
+                "@Inject " + handler.methodName().stringValue() + " into " + targetName + "." + name + ": "
+                        + host.hostName() + "'s patch makes the override in " + subclasses
+                        + " call it through super, which vanilla's does not; the injection keeps to the receivers it"
+                        + " has in vanilla and does not run for " + subclasses,
+                new Receivers(
+                        handler.methodName().stringValue(),
+                        handler.methodType().stringValue(),
+                        List.copyOf(excluded))));
+    }
+
+    /**
+     * Whether {@code subclass}'s override of {@code name} {@code descriptor} calls {@code target}'s through {@code super}
+     * in the patched game but not in vanilla, with no class between them declaring the method in either.
+     */
+    private static boolean reachesOnlyWhenPatched(
+            String subclass, String target, String name, String descriptor, Classes classes) {
+        Optional<ClassModel> vanilla = classes.vanilla(subclass);
+        Optional<ClassModel> patched = classes.patched(subclass);
+        if (vanilla.isEmpty()
+                || patched.isEmpty()
+                || !inheritsDirectly(vanilla.get(), target, name, descriptor, classes::vanilla)
+                || !inheritsDirectly(patched.get(), target, name, descriptor, classes::patched)) {
+            return false;
+        }
+        Optional<MethodModel> before = declared(vanilla.get(), name, descriptor);
+        Optional<MethodModel> after = declared(patched.get(), name, descriptor);
+        return before.isPresent()
+                && after.isPresent()
+                && !callsSuper(before.get(), subclass, name, descriptor)
+                && callsSuper(after.get(), subclass, name, descriptor);
+    }
+
+    /** Whether {@code target} is a superclass of {@code type} and no class between them declares {@code name}. */
+    private static boolean inheritsDirectly(
+            ClassModel type,
+            String target,
+            String name,
+            String descriptor,
+            Function<String, Optional<ClassModel>> classes) {
+        Optional<String> parent = type.superclass().map(ClassEntry::asInternalName);
+        for (int depth = 0; parent.isPresent() && depth < 32; depth++) {
+            if (parent.get().equals(target)) {
+                return true;
+            }
+            Optional<ClassModel> model = classes.apply(parent.get());
+            if (model.isEmpty() || declared(model.get(), name, descriptor).isPresent()) {
+                return false;
+            }
+            parent = model.get().superclass().map(ClassEntry::asInternalName);
+        }
+        return false;
+    }
+
+    /** {@code type}'s own instance method {@code name} {@code descriptor}, if it declares one. */
+    private static Optional<MethodModel> declared(ClassModel type, String name, String descriptor) {
+        return type.methods().stream()
+                .filter(method -> method.methodName().equalsString(name)
+                        && method.methodType().equalsString(descriptor)
+                        && (method.flags().flagsMask() & ClassFile.ACC_STATIC) == 0)
+                .findFirst();
+    }
+
+    /** Whether {@code method} of {@code owner} calls a superclass's {@code name} {@code descriptor} ({@code super}). */
+    private static boolean callsSuper(MethodModel method, String owner, String name, String descriptor) {
+        return method.code()
+                .map(code -> code.elementStream()
+                        .anyMatch(element -> element instanceof InvokeInstruction call
+                                && call.opcode() == Opcode.INVOKESPECIAL
+                                && !call.owner().asInternalName().equals(owner)
+                                && call.name().equalsString(name)
+                                && call.type().equalsString(descriptor)))
+                .orElse(false);
+    }
+
+    /**
+     * Adds {@code receivers}' guard method for {@code handler}: the handler's descriptor and parameter annotations,
+     * carrying {@code inject}; it returns when the receiver is one of the excluded classes and calls the handler
+     * otherwise.
+     */
+    private static void receiversMethod(
+            java.lang.classfile.ClassBuilder builder,
+            ClassModel mixin,
+            MethodModel handler,
+            Receivers receivers,
+            Annotation inject) {
+        MethodTypeDesc type = MethodTypeDesc.ofDescriptor(receivers.descriptor());
+        int[] placement = new int[type.parameterCount()];
+        for (int index = 0; index < placement.length; index++) {
+            placement[index] = index;
+        }
+        ClassDesc owner = mixin.thisClass().asSymbol();
+        builder.withMethod(
+                RECEIVERS_PREFIX + handler.methodName().stringValue(),
+                type,
+                handler.flags().flagsMask(),
+                method -> {
+                    method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                    placedParameterAnnotations(handler, placement, placement.length, true)
+                            .ifPresent(method::with);
+                    placedParameterAnnotations(handler, placement, placement.length, false)
+                            .ifPresent(method::with);
+                    method.withCode(code -> {
+                        for (String excluded : receivers.excluded()) {
+                            java.lang.classfile.Label next = code.newLabel();
+                            code.aload(0);
+                            code.instanceOf(ClassDesc.ofInternalName(excluded));
+                            code.ifeq(next);
+                            code.return_();
+                            code.labelBinding(next);
+                        }
+                        code.aload(0);
+                        int slot = 1;
+                        for (ClassDesc parameter : type.parameterList()) {
+                            code.loadLocal(TypeKind.from(parameter), slot);
+                            slot += TypeKind.from(parameter).slotSize();
+                        }
+                        code.invokespecial(owner, handler.methodName().stringValue(), type, false);
+                        code.return_();
+                    });
+                });
     }
 
     /**
@@ -678,6 +1033,37 @@ final class HostPatchAdjustments {
                 code.ireturn();
             });
         });
+    }
+
+    /**
+     * {@code handler}'s parameter annotations for a method of {@code count} parameters where handler parameter {@code i}
+     * is parameter {@code placement[i]}; empty when the handler has none of that kind.
+     */
+    private static Optional<java.lang.classfile.MethodElement> placedParameterAnnotations(
+            MethodModel handler, int[] placement, int count, boolean invisible) {
+        Optional<List<List<Annotation>>> own = invisible
+                ? handler.findAttribute(java.lang.classfile.Attributes.runtimeInvisibleParameterAnnotations())
+                        .map(
+                                java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute
+                                        ::parameterAnnotations)
+                : handler.findAttribute(java.lang.classfile.Attributes.runtimeVisibleParameterAnnotations())
+                        .map(
+                                java.lang.classfile.attribute.RuntimeVisibleParameterAnnotationsAttribute
+                                        ::parameterAnnotations);
+        if (own.isEmpty()) {
+            return Optional.empty();
+        }
+        List<List<Annotation>> placed = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            placed.add(List.of());
+        }
+        for (int index = 0; index < placement.length && index < own.get().size(); index++) {
+            placed.set(placement[index], own.get().get(index));
+        }
+        return Optional.of(
+                invisible
+                        ? java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute.of(placed)
+                        : java.lang.classfile.attribute.RuntimeVisibleParameterAnnotationsAttribute.of(placed));
     }
 
     /**
@@ -922,18 +1308,46 @@ final class HostPatchAdjustments {
     }
 
     /** An injection the patch changed: the reason, and where it moves or how it is changed, if at all. */
-    private record Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap) {
+    private record Injection(
+            String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap, Appended appended) {
 
         Injection(String reason, Retarget retarget) {
-            this(reason, retarget, null, null, null);
+            this(reason, retarget, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut) {
-            this(reason, retarget, bridge, takenOut, null);
+            this(reason, retarget, bridge, takenOut, null, null);
+        }
+
+        Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap) {
+            this(reason, retarget, bridge, takenOut, wrap, null);
+        }
+
+        /** Whether the injection does not run in the patched game (not moved, bridged or wrapped). */
+        boolean doesNotRun() {
+            return retarget == null
+                    && bridge == null
+                    && wrap == null
+                    && appended == null
+                    && (takenOut != null || reason.endsWith("this injection does not run"));
         }
     }
 
-    private static List<Injection> injections(ClassModel mixin, HostedLaunch host, Classes classes) {
+    /** The injection handlers of {@code mixin} (keys {@code name + descriptor}). */
+    private static Set<String> handlers(ClassModel mixin) {
+        Set<String> handlers = new HashSet<>();
+        for (MethodModel method : mixin.methods()) {
+            if (annotations(method.attributes()).stream()
+                    .anyMatch(annotation ->
+                            INJECTORS.contains(annotation.className().stringValue()))) {
+                handlers.add(CoupledInjections.key(method));
+            }
+        }
+        return handlers;
+    }
+
+    private static List<Injection> injections(
+            ClassModel mixin, HostedLaunch host, Classes classes, Set<String> notRunning, Set<String> adjusted) {
         List<Injection> found = new ArrayList<>();
         for (String targetName : mixinTargets(mixin)) {
             Optional<ClassModel> vanilla = classes.vanilla(targetName);
@@ -945,8 +1359,24 @@ final class HostPatchAdjustments {
                 for (Annotation injector : annotations(handler.attributes())) {
                     String type = injector.className().stringValue();
                     if (INJECTORS.contains(type)) {
-                        injection(handler, type, injector, targetName, vanilla.get(), patched.get(), host)
-                                .ifPresent(found::add);
+                        injection(
+                                        handler,
+                                        type,
+                                        injector,
+                                        targetName,
+                                        vanilla.get(),
+                                        patched.get(),
+                                        host,
+                                        owner -> !owner.startsWith("java/")
+                                                && classes.vanilla(owner).isEmpty()
+                                                && classes.patched(owner).isPresent())
+                                .ifPresent(injection -> {
+                                    found.add(injection);
+                                    adjusted.add(CoupledInjections.key(handler));
+                                    if (injection.doesNotRun()) {
+                                        notRunning.add(CoupledInjections.key(handler));
+                                    }
+                                });
                     }
                 }
             }
@@ -961,7 +1391,8 @@ final class HostPatchAdjustments {
             String targetName,
             ClassModel vanilla,
             ClassModel patched,
-            HostedLaunch host) {
+            HostedLaunch host,
+            Predicate<String> hostOwned) {
         List<String> selectors = new ArrayList<>();
         List<String[]> points = new ArrayList<>();
         for (AnnotationElement element : injector.elements()) {
@@ -1004,6 +1435,20 @@ final class HostPatchAdjustments {
                 }
                 boolean inVanilla = before.stream().anyMatch(method -> contains(method, point[1]));
                 boolean inPatched = after.stream().anyMatch(method -> contains(method, point[1]));
+                if (inVanilla && inPatched && before.size() == 1 && after.size() == 1 && point[0].equals("INVOKE")) {
+                    Optional<Injection> replaced =
+                            hostArgument(handler, type, injector, where, point[1], before, after, host, hostOwned);
+                    if (replaced.isPresent()) {
+                        return replaced;
+                    }
+                }
+                if (inVanilla && inPatched && point[0].equals("NEW")) {
+                    Optional<Injection> changed =
+                            changedConstructor(handler, type, where, point[1], before, after, host);
+                    if (changed.isPresent()) {
+                        return changed;
+                    }
+                }
                 if (!inVanilla || inPatched) {
                     continue;
                 }
@@ -1043,6 +1488,11 @@ final class HostPatchAdjustments {
                         }
                     }
                 }
+                Optional<Injection> moved =
+                        appendedArguments(handler, type, injector, where, point, points, before, after, host);
+                if (moved.isPresent()) {
+                    return moved;
+                }
                 return Optional.of(new Injection(
                         where + " at " + point[0] + " " + point[1] + ": " + host.hostName()
                                 + "'s patch removed that " + point[0].toLowerCase(Locale.ROOT)
@@ -1051,6 +1501,289 @@ final class HostPatchAdjustments {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * An {@code @Inject} or {@code @WrapOperation} at {@code INVOKE} of a call the patch makes with more arguments at the
+     * end (ADR-0026 40): in the patched method, the same owner and name, the vanilla parameters followed by others, the
+     * same return type, and at least as many such calls as the vanilla method has of the vanilla one (as many when the
+     * injection has an ordinal), while the vanilla call is
+     * gone. An {@code @Inject} only needs the place and moves to the patched call; a {@code @WrapOperation} runs through
+     * a bridge ({@link Appended}). Other injectors there are left as they are (reported as not running).
+     */
+    private static Optional<Injection> appendedArguments(
+            MethodModel handler,
+            String type,
+            Annotation injector,
+            String where,
+            String[] point,
+            List<String[]> points,
+            List<MethodModel> before,
+            List<MethodModel> after,
+            HostedLaunch host) {
+        if (!point[0].equals("INVOKE")
+                || points.size() != 1
+                || !(type.equals(INJECT) || type.equals(WRAP_OPERATION))
+                || !point[1].contains("(")) {
+            return Optional.empty();
+        }
+        String owner = point[1].substring(1, point[1].indexOf(';'));
+        String rest = point[1].substring(point[1].indexOf(';') + 1);
+        String name = rest.substring(0, rest.indexOf('('));
+        MethodTypeDesc vanilla = MethodTypeDesc.ofDescriptor(rest.substring(rest.indexOf('(')));
+        Map<String, Integer> vanillaCalls = calls(before, owner, name);
+        Map<String, Integer> patchedCalls = calls(after, owner, name);
+        int count = vanillaCalls.getOrDefault(vanilla.descriptorString(), 0);
+        List<String> extended = patchedCalls.keySet().stream()
+                .filter(candidate -> {
+                    MethodTypeDesc patched = MethodTypeDesc.ofDescriptor(candidate);
+                    return patched.parameterCount() > vanilla.parameterCount()
+                            && patched.returnType().equals(vanilla.returnType())
+                            && patched.parameterList()
+                                    .subList(0, vanilla.parameterCount())
+                                    .equals(vanilla.parameterList());
+                })
+                .toList();
+        // Without an ordinal the injection applies at every such call, as Mixin does; NeoForge's patch builds the
+        // serverbound payload codec twice (play, configuration) where vanilla builds one.
+        boolean ordinal = injector.toString().contains("ordinal");
+        int patchedCount = extended.size() == 1 ? patchedCalls.get(extended.getFirst()) : 0;
+        if (count == 0 || extended.size() != 1 || (ordinal ? patchedCount != count : patchedCount < count)) {
+            return Optional.empty();
+        }
+        String replacement = "L" + owner + ";" + name + extended.getFirst();
+        String handlerName = handler.methodName().stringValue();
+        String handlerDescriptor = handler.methodType().stringValue();
+        String reason = where + " at INVOKE " + point[1] + ": " + host.hostName() + "'s patch calls " + replacement
+                + " there, with more arguments at the end; the injection still runs";
+        if (type.equals(INJECT)) {
+            return Optional.of(
+                    new Injection(reason, new Retarget(handlerName, handlerDescriptor, point[1], replacement)));
+        }
+        if (handler.methodTypeSymbol().parameterList().stream().noneMatch(OPERATION::equals)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Injection(
+                reason, null, null, null, null, new Appended(handlerName, handlerDescriptor, point[1], replacement)));
+    }
+
+    /** How many calls of {@code owner.name} each descriptor has in {@code methods}. */
+    private static Map<String, Integer> calls(List<MethodModel> methods, String owner, String name) {
+        Map<String, Integer> found = new HashMap<>();
+        for (MethodModel method : methods) {
+            method.code().ifPresent(code -> {
+                for (CodeElement element : code) {
+                    if (element instanceof InvokeInstruction call
+                            && call.owner().asInternalName().equals(owner)
+                            && call.name().equalsString(name)) {
+                        found.merge(call.type().stringValue(), 1, Integer::sum);
+                    }
+                }
+            });
+        }
+        return found;
+    }
+
+    /**
+     * Adds {@code appended}'s bridge for {@code handler}: a {@code @WrapOperation} on the patched call that takes its
+     * receiver (if any) and arguments, its {@code Operation} and the handler's sugar parameters, and calls the handler
+     * with the receiver, the vanilla arguments and an {@link AppendedArguments} holding the added ones.
+     */
+    private static void appendedMethod(
+            java.lang.classfile.ClassBuilder builder,
+            ClassModel mixin,
+            MethodModel handler,
+            Appended appended,
+            Annotation wrapOperation) {
+        MethodTypeDesc handlerType = handler.methodTypeSymbol();
+        String replacement = appended.replacement();
+        MethodTypeDesc patchedCall = MethodTypeDesc.ofDescriptor(replacement.substring(replacement.indexOf('(')));
+        String replaced = appended.replaced();
+        MethodTypeDesc vanillaCall = MethodTypeDesc.ofDescriptor(replaced.substring(replaced.indexOf('(')));
+        List<ClassDesc> added =
+                patchedCall.parameterList().subList(vanillaCall.parameterCount(), patchedCall.parameterCount());
+        int operation = handlerType.parameterList().indexOf(OPERATION);
+        List<ClassDesc> bridgeParameters =
+                new ArrayList<>(handlerType.parameterList().subList(0, operation));
+        bridgeParameters.addAll(added);
+        bridgeParameters.addAll(handlerType.parameterList().subList(operation, handlerType.parameterCount()));
+        MethodTypeDesc bridgeType = MethodTypeDesc.of(handlerType.returnType(), bridgeParameters);
+        int[] placement = new int[handlerType.parameterCount()];
+        for (int index = 0; index < placement.length; index++) {
+            placement[index] = index < operation ? index : index + added.size();
+        }
+        int flags = handler.flags().flagsMask();
+        boolean isStatic = (flags & ClassFile.ACC_STATIC) != 0;
+        boolean isInterface = mixin.flags().has(AccessFlag.INTERFACE);
+        ClassDesc owner = mixin.thisClass().asSymbol();
+        builder.withMethod(APPENDED_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+            method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
+            placedParameterAnnotations(handler, placement, bridgeType.parameterCount(), true)
+                    .ifPresent(method::with);
+            placedParameterAnnotations(handler, placement, bridgeType.parameterCount(), false)
+                    .ifPresent(method::with);
+            method.withCode(code -> {
+                int[] slots = new int[bridgeType.parameterCount()];
+                int slot = isStatic ? 0 : 1;
+                for (int index = 0; index < slots.length; index++) {
+                    slots[index] = slot;
+                    slot += TypeKind.from(bridgeType.parameterType(index)).slotSize();
+                }
+                if (!isStatic) {
+                    code.aload(0);
+                }
+                for (int index = 0; index < operation; index++) {
+                    code.loadLocal(TypeKind.from(bridgeType.parameterType(index)), slots[index]);
+                }
+                code.new_(APPENDED_ARGUMENTS);
+                code.dup();
+                code.aload(slots[operation + added.size()]);
+                code.loadConstant(added.size());
+                code.anewarray(ConstantDescs.CD_Object);
+                for (int index = 0; index < added.size(); index++) {
+                    code.dup();
+                    code.loadConstant(index);
+                    ClassDesc type = added.get(index);
+                    code.loadLocal(TypeKind.from(type), slots[operation + index]);
+                    box(code, type);
+                    code.aastore();
+                }
+                code.invokespecial(
+                        APPENDED_ARGUMENTS,
+                        "<init>",
+                        MethodTypeDesc.of(ConstantDescs.CD_void, OPERATION, ConstantDescs.CD_Object.arrayType()));
+                for (int index = operation + 1; index < handlerType.parameterCount(); index++) {
+                    int from = index + added.size();
+                    code.loadLocal(TypeKind.from(bridgeType.parameterType(from)), slots[from]);
+                }
+                if (isStatic) {
+                    code.invokestatic(owner, handler.methodName().stringValue(), handlerType, isInterface);
+                } else {
+                    code.invokespecial(owner, handler.methodName().stringValue(), handlerType, isInterface);
+                }
+                code.return_(TypeKind.from(handlerType.returnType()));
+            });
+        });
+    }
+
+    /**
+     * An injection at {@code NEW} of a class (no constructor descriptor) whose handler is written for the constructor's
+     * parameters, where the host's patch calls another constructor (ADR-0026 39). Fabric API's {@code
+     * RenderPipelineBuilderMixin} wraps {@code new RenderPipeline.Snippet(...)} with eleven parameters, and NeoForge's
+     * patch passes twelve: Mixin rejects the handler's signature and, with it, every other mixin on the class. Such an
+     * injection is taken out. A constructor the vanilla method calls that the patched method still calls changes nothing.
+     */
+    private static Optional<Injection> changedConstructor(
+            MethodModel handler,
+            String type,
+            String where,
+            String target,
+            List<MethodModel> before,
+            List<MethodModel> after,
+            HostedLaunch host) {
+        if (!CALL_SIGNATURE_INJECTORS.contains(type) || target.contains("(")) {
+            return Optional.empty();
+        }
+        String owner = target.startsWith("L") && target.endsWith(";")
+                ? target.substring(1, target.length() - 1)
+                : target.replace('.', '/');
+        Set<String> vanilla = constructors(before, owner);
+        Set<String> patched = constructors(after, owner);
+        if (vanilla.isEmpty() || patched.containsAll(vanilla)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Injection(
+                where + " at NEW " + target + ": " + host.hostName() + "'s patch calls the constructor "
+                        + String.join(", ", new TreeSet<>(patched)) + " where the game calls "
+                        + String.join(", ", new TreeSet<>(vanilla))
+                        + ", and the handler is written for the game's; this injection does not run",
+                null,
+                null,
+                new TakenOut(
+                        handler.methodName().stringValue(), handler.methodType().stringValue())));
+    }
+
+    /** The descriptors of {@code owner}'s constructors that {@code methods} call. */
+    private static Set<String> constructors(List<MethodModel> methods, String owner) {
+        Set<String> descriptors = new HashSet<>();
+        for (MethodModel method : methods) {
+            method.code().ifPresent(code -> {
+                for (CodeElement element : code) {
+                    if (element instanceof InvokeInstruction call
+                            && call.opcode() == Opcode.INVOKESPECIAL
+                            && call.name().equalsString("<init>")
+                            && call.owner().asInternalName().equals(owner)) {
+                        descriptors.add(call.type().stringValue());
+                    }
+                }
+            });
+        }
+        return descriptors;
+    }
+
+    /**
+     * A {@code @ModifyArg} or {@code @ModifyArgs} at a call whose argument the host's patch computes with its own code
+     * where the vanilla game reads its own value ({@link HostArguments}): the injection would replace what the patch
+     * passes there, so it is taken out.
+     */
+    private static Optional<Injection> hostArgument(
+            MethodModel handler,
+            String type,
+            Annotation injector,
+            String where,
+            String target,
+            List<MethodModel> before,
+            List<MethodModel> after,
+            HostedLaunch host,
+            Predicate<String> hostOwned) {
+        int index;
+        if (type.equals(MODIFY_ARGS)) {
+            index = -1;
+        } else if (type.equals(MODIFY_ARG)) {
+            index = argumentIndex(handler, injector, target);
+            if (index < 0) {
+                return Optional.empty();
+            }
+        } else {
+            return Optional.empty();
+        }
+        return HostArguments.hostProduced(before.getFirst(), after.getFirst(), target, index, hostOwned)
+                .map(producer -> new Injection(
+                        where + " at INVOKE " + target + ": " + host.hostName() + "'s patch passes its own " + producer
+                                + " there, which this injection would replace; this injection does not run",
+                        null,
+                        null,
+                        new TakenOut(
+                                handler.methodName().stringValue(),
+                                handler.methodType().stringValue())));
+    }
+
+    /**
+     * The argument a {@code @ModifyArg} changes: its {@code index}, or without one the only argument of {@code target}
+     * with the handler's return type (Mixin's rule); {@code -1} when neither says.
+     */
+    private static int argumentIndex(MethodModel handler, Annotation injector, String target) {
+        for (AnnotationElement element : injector.elements()) {
+            if (element.name().equalsString("index") && element.value() instanceof AnnotationValue.OfInt value) {
+                return value.intValue();
+            }
+        }
+        int open = target.indexOf('(');
+        if (open < 0) {
+            return -1;
+        }
+        MethodTypeDesc call = MethodTypeDesc.ofDescriptor(target.substring(open));
+        ClassDesc changed = handler.methodTypeSymbol().returnType();
+        int found = -1;
+        for (int i = 0; i < call.parameterCount(); i++) {
+            if (call.parameterType(i).equals(changed)) {
+                if (found >= 0) {
+                    return -1;
+                }
+                found = i;
+            }
+        }
+        return found;
     }
 
     /**
@@ -1417,6 +2150,27 @@ final class HostPatchAdjustments {
         private final GameClassBytes patchedBytes;
         private final Map<String, Optional<ClassModel>> vanilla = new HashMap<>();
         private final Map<String, Optional<ClassModel>> patched = new HashMap<>();
+        private final Map<String, List<String>> vanillaSuperclasses = new HashMap<>();
+
+        /** The vanilla superclasses of {@code name} (internal names, nearest first, at most 32), read once. */
+        List<String> vanillaSuperclasses(String name) {
+            List<String> known = vanillaSuperclasses.get(name);
+            if (known != null) {
+                return known;
+            }
+            List<String> found = vanilla(name)
+                    .flatMap(ClassModel::superclass)
+                    .map(parent -> {
+                        List<String> chain = new ArrayList<>();
+                        chain.add(parent.asInternalName());
+                        List<String> above = vanillaSuperclasses(parent.asInternalName());
+                        chain.addAll(above.subList(0, Math.min(above.size(), 31)));
+                        return List.copyOf(chain);
+                    })
+                    .orElse(List.of());
+            vanillaSuperclasses.put(name, found);
+            return found;
+        }
 
         Classes(Function<String, Optional<byte[]>> vanillaBytes, GameClassBytes patchedBytes) {
             this.vanillaBytes = vanillaBytes;

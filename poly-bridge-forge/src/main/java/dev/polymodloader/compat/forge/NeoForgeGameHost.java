@@ -6,6 +6,7 @@ import dev.polymodloader.compat.bridge.BridgeLaunchContext;
 import dev.polymodloader.compat.bridge.GameClassBytes;
 import dev.polymodloader.compat.bridge.GameHost;
 import dev.polymodloader.compat.bridge.GameModuleLayers;
+import dev.polymodloader.compat.bridge.SharedMixinConfig;
 import dev.polymodloader.internal.transform.TransformRuleDefinition;
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,7 +45,9 @@ import java.util.jar.JarFile;
  * Mod Loader found.
  *
  * <p>FML's {@code ModList} answers for the Poly Mods and other loaders' mods in the same game too ({@link
- * ForgeModListPatch}, ADR-0025). NeoForge mods do not run together with Fabric or Quilt mods (ADR-0026 22).
+ * ForgeModListPatch}, ADR-0025). With Fabric or Quilt mods in the same game, Fabric's Mixin serves NeoForge's mods
+ * too, FML does not start its own ({@link NeoForgeSharedMixinPatch}), and the other loaders' mods initialize with
+ * NeoForge's registries open (ADR-0026 30, 31).
  *
  * <p>Thread: created and used by the launching thread only.
  */
@@ -61,6 +64,7 @@ final class NeoForgeGameHost implements GameHost {
     private final Path hostJar;
     private final List<Path> modJars;
     private final List<BridgeLaunchContext.LoadedMod> hostMods;
+    private final List<Path> declined;
     private ForeignModIndex otherMods = ForeignModIndex.EMPTY;
     private NeoForgeLaunch launch;
 
@@ -71,7 +75,8 @@ final class NeoForgeGameHost implements GameHost {
             List<Path> onClassPath,
             Path hostJar,
             List<Path> modJars,
-            List<BridgeLaunchContext.LoadedMod> hostMods) {
+            List<BridgeLaunchContext.LoadedMod> hostMods,
+            List<Path> declined) {
         this.request = request;
         this.files = files;
         this.modules = List.copyOf(modules);
@@ -79,6 +84,7 @@ final class NeoForgeGameHost implements GameHost {
         this.hostJar = hostJar;
         this.modJars = List.copyOf(modJars);
         this.hostMods = List.copyOf(hostMods);
+        this.declined = List.copyOf(declined);
     }
 
     /**
@@ -89,11 +95,6 @@ final class NeoForgeGameHost implements GameHost {
      *     launch, or the files cannot be downloaded, checked or patched
      */
     static NeoForgeGameHost create(GameHost.Request request, List<Path> modJars) throws IOException {
-        if (request.sharedMixin()) {
-            throw new IOException(
-                    "NeoForge mods do not run together with Fabric or Quilt mods (ADR-0026), and such mods"
-                            + " are in this launch");
-        }
         if (request.jdkModuleAccess().isEmpty()) {
             throw new IOException("NeoForge's FML needs java.lang.invoke opened to it, as NeoForge's launcher profile"
                     + " does with --add-opens; that takes Poly Mod Loader's Java agent, and this launch was started"
@@ -109,14 +110,18 @@ final class NeoForgeGameHost implements GameHost {
                 request.vanillaGameJar(),
                 ForgeInstallation.httpDownloader(),
                 request.log());
+        if (request.sharedMixin()) {
+            checkSharedMixin(files);
+        }
         List<Path> modules = new ArrayList<>();
         List<Path> onClassPath = new ArrayList<>();
         ClassLoader classPath = NeoForgeGameHost.class.getClassLoader();
         for (Path library : files.libraries()) {
             try (JarFile jar = new JarFile(library.toFile())) {
                 // FML's Mixin service is found by class name from Mixin's own class loader, so Mixin is a module
-                // next to FML although Poly Mod Loader's class path has the same release.
-                if (jar.getEntry(MIXIN_BOOTSTRAP) == null && onClassPath(jar, classPath)) {
+                // next to FML although Poly Mod Loader's class path has the same release. With Fabric mods, Fabric's
+                // Mixin on the class path serves NeoForge's mods too (ADR-0026 30), and FML uses that one.
+                if ((jar.getEntry(MIXIN_BOOTSTRAP) == null || request.sharedMixin()) && onClassPath(jar, classPath)) {
                     onClassPath.add(library);
                 } else {
                     modules.add(library);
@@ -124,6 +129,11 @@ final class NeoForgeGameHost implements GameHost {
             }
         }
         List<Path> runnable = runnableMods(request, files, modJars);
+        // With Fabric's Mixin shared, a jar built for several loaders that FML would refuse may run by its other
+        // metadata instead (declinedJars).
+        List<Path> declined = request.sharedMixin()
+                ? modJars.stream().filter(jar -> !runnable.contains(jar)).toList()
+                : List.of();
         return new NeoForgeGameHost(
                 request,
                 files,
@@ -131,7 +141,52 @@ final class NeoForgeGameHost implements GameHost {
                 onClassPath,
                 extractHostJar(files.directory()),
                 runnable,
-                NeoForgeModRequirements.hostMods(runnable));
+                NeoForgeModRequirements.hostMods(runnable),
+                declined);
+    }
+
+    /**
+     * With Fabric or Quilt mods in the launch, whether FML's own Mixin start is the code {@link
+     * NeoForgeSharedMixinPatch} changes, before NeoForge starts: otherwise FML would start a second Mixin, so NeoForge's
+     * mods are left out ({@code POLY-COMPAT-216}, by the runtime) and the other mods run.
+     */
+    private static void checkSharedMixin(NeoForgeInstallation.Prepared files) throws IOException {
+        Path loader = fmlLoaderJar(files);
+        List<String> missing;
+        try (JarFile jar = new JarFile(loader.toFile())) {
+            missing = NeoForgeSharedMixinPatch.missing(
+                    entry(jar, NeoForgeLoaderPatch.CLASS_FILE), entry(jar, NeoForgeSharedMixinPatch.FACADE_CLASS_FILE));
+        }
+        if (!missing.isEmpty()) {
+            throw new IOException("NeoForge mods do not run together with Fabric or Quilt mods on "
+                    + loader.getFileName() + ": FML's Mixin start is not the code Poly Mod Loader checked (missing: "
+                    + String.join("; ", missing) + "), and two Mixins cannot run in one game");
+        }
+    }
+
+    private static byte[] entry(JarFile jar, String name) throws IOException {
+        var entry = jar.getEntry(name);
+        if (entry == null) {
+            throw new IOException(jar.getName() + " has no " + name);
+        }
+        try (InputStream input = jar.getInputStream(entry)) {
+            return input.readAllBytes();
+        }
+    }
+
+    /** FML's {@code loader} jar among NeoForge's libraries ({@code net/neoforged/fancymodloader/loader/}). */
+    private static Path fmlLoaderJar(NeoForgeInstallation.Prepared files) throws IOException {
+        return files.libraries().stream()
+                .filter(jar -> jar.getFileName().toString().startsWith("loader-")
+                        && jar.getParent().getParent().getFileName().toString().equals("loader")
+                        && jar.getParent()
+                                .getParent()
+                                .getParent()
+                                .getFileName()
+                                .toString()
+                                .equals("fancymodloader"))
+                .findFirst()
+                .orElseThrow(() -> new IOException("NeoForge's libraries have no FancyModLoader loader jar"));
     }
 
     /**
@@ -142,17 +197,7 @@ final class NeoForgeGameHost implements GameHost {
     private static List<Path> runnableMods(
             GameHost.Request request, NeoForgeInstallation.Prepared files, List<Path> modJars) throws IOException {
         Path mavenArtifact = library(files, "maven-artifact-");
-        String javaLanguage = javaLanguageVersion(files.libraries().stream()
-                .filter(jar -> jar.getFileName().toString().startsWith("loader-")
-                        && jar.getParent().getParent().getFileName().toString().equals("loader")
-                        && jar.getParent()
-                                .getParent()
-                                .getParent()
-                                .getFileName()
-                                .toString()
-                                .equals("fancymodloader"))
-                .findFirst()
-                .orElseThrow(() -> new IOException("NeoForge's libraries have no FancyModLoader loader jar")));
+        String javaLanguage = javaLanguageVersion(fmlLoaderJar(files));
         String neoForgeVersion = files.release().neoForgeVersion();
         try (URLClassLoader maven = new URLClassLoader(
                 new URL[] {mavenArtifact.toUri().toURL()}, NeoForgeGameHost.class.getClassLoader())) {
@@ -226,6 +271,15 @@ final class NeoForgeGameHost implements GameHost {
         return List.of();
     }
 
+    /**
+     * The patched game and NeoForge's universal jar, which FML defines as modules of its game layer when it starts:
+     * Fabric's Mixin reads the game from them before that (ADR-0026 30).
+     */
+    @Override
+    public List<Path> classBytesJars() {
+        return List.of(files.patchedGame(), files.universal());
+    }
+
     @Override
     public void prepare(GameModuleLayers layers, GameClassBytes classes) throws Exception {
         AtomicReference<NeoForgeLoaderPatch.Result> patch = new AtomicReference<>();
@@ -256,7 +310,7 @@ final class NeoForgeGameHost implements GameHost {
                                 null,
                                 new NeoForgeLaunch.Request(
                                         request.side() == GameSide.CLIENT ? "CLIENT" : "DEDICATED_SERVER",
-                                        request.side() != GameSide.CLIENT || NeoForgeLaunch.mixinAudit(),
+                                        request.side() != GameSide.CLIENT || NeoForgeLaunch.headlessClient(),
                                         request.gameDirectory(),
                                         arguments,
                                         files.libraryDirectory(),
@@ -268,6 +322,7 @@ final class NeoForgeGameHost implements GameHost {
                                         gameClassLoader,
                                         this::openJdk,
                                         otherMods,
+                                        request.sharedMixin(),
                                         request.log()));
             } catch (InvocationTargetException e) {
                 NeoForgeLoaderPatch.Result result = patch.get();
@@ -282,6 +337,11 @@ final class NeoForgeGameHost implements GameHost {
                 }
                 throw e;
             }
+        }
+        if (request.sharedMixin()) {
+            // Other loaders' custom payloads next to NeoForge's (ADR-0026 40).
+            NeoForgeForeignPayloads.install(
+                    launch.gameLayer().modules().iterator().next().getClassLoader());
         }
     }
 
@@ -306,6 +366,17 @@ final class NeoForgeGameHost implements GameHost {
         UnaryOperator<ModuleReference> modList = modListPatch();
         for (Map.Entry<String, ModuleReference> entry : references.entrySet()) {
             ModuleReference reference = modList.apply(automatic(entry.getValue()));
+            if (request.sharedMixin()) {
+                reference = NeoForgeSharedMixinPatch.patching(reference, hierarchy, result -> {
+                    if (!result.missing().isEmpty()) {
+                        throw new IllegalStateException("POLY-COMPAT-215 FML's Mixin start is not the code Poly Mod"
+                                + " Loader checked (" + name() + "); missing: " + result.missing());
+                    }
+                    if (!result.changed().isEmpty()) {
+                        request.log().accept("FML's Mixin: " + result.changed() + " (ADR-0026 30)");
+                    }
+                });
+            }
             rewritten.put(entry.getKey(), NeoForgeLoaderPatch.patching(reference, hierarchy, result -> {
                 patch.set(result);
                 if (result.complete()) {
@@ -432,6 +503,45 @@ final class NeoForgeGameHost implements GameHost {
         request.jdkModuleAccess().orElseThrow().open(Object.class.getModule(), "java.lang.invoke", modules);
     }
 
+    /**
+     * With Fabric or Quilt mods in the launch, the jars FML would refuse ({@code POLY-COMPAT-217}); the runtime runs one
+     * built for another loader too by that loader's metadata (ADR-0026 35).
+     */
+    @Override
+    public List<Path> declinedJars() {
+        return declined;
+    }
+
+    /** With Fabric or Quilt mods in the launch, Fabric's Mixin serves NeoForge's mods too (ADR-0026 30). */
+    @Override
+    public boolean sharesMixin() {
+        return request.sharedMixin();
+    }
+
+    /** The configurations FML found for its mods once it started ({@link NeoForgeLaunch#sharedMixinConfigs()}). */
+    @Override
+    public List<SharedMixinConfig> sharedMixinConfigs() {
+        return launch == null ? List.of() : launch.sharedMixinConfigs();
+    }
+
+    /**
+     * Other loaders' mods initialize with NeoForge's registries open, as NeoForge's mods register during its {@code
+     * RegisterEvent} ({@link NeoForgeRegistryOpening}).
+     */
+    @Override
+    public void runForeignModInitialization(Runnable initialization) {
+        if (launch == null) {
+            throw new IllegalStateException("NeoForge was not prepared");
+        }
+        ClassLoader game = launch.gameLayer().modules().iterator().next().getClassLoader();
+        try {
+            NeoForgeRegistryOpening.run(game, initialization);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(
+                    "NeoForge's registries could not be opened for other loaders' mods (" + e + ")", e);
+        }
+    }
+
     @Override
     public Set<String> modIds() {
         Set<String> ids = new LinkedHashSet<>();
@@ -452,6 +562,20 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public List<TransformRuleDefinition> transformRules() {
         return List.of(NeoForgeTitleBranding.rule(request.gameVersion()));
+    }
+
+    /**
+     * {@link #transformRules()}, and with other loaders' mods sharing the game, the rules that leave their custom
+     * payloads to their own networking ({@link NeoForgeForeignPayloads}, ADR-0026 40).
+     */
+    @Override
+    public List<TransformRuleDefinition> transformRules(String gameLayerPackage) {
+        if (!request.sharedMixin() || gameLayerPackage.isEmpty()) {
+            return transformRules();
+        }
+        List<TransformRuleDefinition> rules = new ArrayList<>(transformRules());
+        rules.addAll(NeoForgeForeignPayloads.rules(request.gameVersion(), gameLayerPackage));
+        return List.copyOf(rules);
     }
 
     /** NeoForge's universal jar, which has the class {@link NeoForgeTitleBranding}'s rule targets. */

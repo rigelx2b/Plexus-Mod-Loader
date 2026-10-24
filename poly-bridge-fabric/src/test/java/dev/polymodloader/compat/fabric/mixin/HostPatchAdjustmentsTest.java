@@ -599,6 +599,210 @@ class HostPatchAdjustmentsTest {
         assertEquals(List.of(0, 3, 2, 4), loadedSlots(bridge));
     }
 
+    /**
+     * ADR-0026 39: Fabric API's {@code ReloadableServerRegistriesMixin.modifyLootTable} takes a MixinExtras {@code @Local}
+     * after its {@code CallbackInfoReturnable}; NeoForge reordered the lambda's parameters, so the injection runs through
+     * a bridge. The bridge lost the {@code @Local}, and Mixin rejected its descriptor ({@code Invalid descriptor on
+     * ...poly$hostParameters$modifyLootTable}), and with it every mixin on the class. The bridge keeps each parameter's
+     * annotations where the parameter goes.
+     */
+    @Test
+    void aBridgeKeepsTheHandlersParameterAnnotations() throws Exception {
+        byte[] vanilla = extractTarget(MethodTypeDesc.of(CD_void, CD_String, CD_float));
+        byte[] patched = extractTarget(MethodTypeDesc.of(CD_void, CD_float, CD_String));
+        ClassDesc list = ClassDesc.of("java.util.List");
+        MethodTypeDesc handlerType = MethodTypeDesc.of(CD_void, CD_String, CD_float, CALLBACK_INFO, list);
+        byte[] mixin = extractMixinWithLocal(handlerType);
+        Path jar = jar(Map.of(EXTRACT_CONFIG, EXTRACT_CONFIG_TEXT, "m/ExtractMixin.class", mixin));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.CLIENT,
+                Map.of(EXTRACT_CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.ExtractMixin", mixin));
+        MethodModel bridge = method(
+                applied,
+                "poly$hostParameters$onExtract",
+                MethodTypeDesc.of(CD_void, CD_float, CD_String, CALLBACK_INFO, list));
+        List<List<Annotation>> annotations = bridge.findAttribute(
+                        java.lang.classfile.Attributes.runtimeInvisibleParameterAnnotations())
+                .orElseThrow(() -> new AssertionError("the bridge has no parameter annotations"))
+                .parameterAnnotations();
+        assertEquals(4, annotations.size());
+        assertEquals(List.of(), annotations.get(0));
+        assertEquals(
+                "Lcom/llamalad7/mixinextras/sugar/Local;",
+                annotations.get(3).getFirst().className().stringValue());
+    }
+
+    private static final ClassDesc CD_Object = ClassDesc.of("java.lang.Object");
+
+    private static final ClassDesc CODECS = ClassDesc.of("t.Codecs");
+    private static final MethodTypeDesc VANILLA_CODEC = MethodTypeDesc.of(CD_Object, CD_String, CD_int);
+    private static final MethodTypeDesc PATCHED_CODEC =
+            MethodTypeDesc.of(CD_Object, CD_String, CD_int, ClassDesc.of("java.lang.Long"));
+
+    /**
+     * ADR-0026 40: NeoForge's patch calls {@code CustomPacketPayload.codec(fallback, types, protocol, flow)} where vanilla
+     * calls {@code codec(fallback, types)}; Fabric API's {@code @WrapOperation}s on that call (which give the payload
+     * codec Fabric's payload types) found nothing, so no Fabric payload could be sent. A wrap of a call the patch passes
+     * more arguments to, at the end, runs through a bridge on the patched call that hands the handler an {@code
+     * Operation} adding them back.
+     */
+    @Test
+    void aWrapOfACallThePatchGaveTrailingArgumentsRunsThroughABridge() throws Exception {
+        byte[] vanilla = codecTarget(VANILLA_CODEC);
+        byte[] patched = codecTarget(PATCHED_CODEC);
+        String configText = "{\"package\":\"m\",\"mixins\":[\"WrapCodecMixin\"]}";
+        Path jar = jar(Map.of(CONFIG, configText, "m/WrapCodecMixin.class", wrapCodecMixin()));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        String reason = adjustments.findings().getFirst().reason();
+        assertTrue(reason.contains("Ljava/lang/Long;") && reason.contains("still runs"), reason);
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.WrapCodecMixin", wrapCodecMixin()));
+        MethodTypeDesc handler = MethodTypeDesc.of(CD_Object, CD_String, CD_int, OPERATION);
+        assertFalse(annotationsOf(method(applied, "wrapCodec", handler)).contains("WrapOperation"));
+        MethodModel bridge = method(
+                applied,
+                "poly$hostArguments$wrapCodec",
+                MethodTypeDesc.of(CD_Object, CD_String, CD_int, ClassDesc.of("java.lang.Long"), OPERATION));
+        String bridgeAnnotations = annotationsOf(bridge);
+        assertTrue(
+                bridgeAnnotations.contains("WrapOperation")
+                        && bridgeAnnotations.contains(
+                                "Lt/Codecs;codec(Ljava/lang/String;ILjava/lang/Long;)Ljava/lang/Object;"),
+                bridgeAnnotations);
+        List<String> invoked = bridge.code().orElseThrow().elementList().stream()
+                .filter(element -> element instanceof InvokeInstruction)
+                .map(element -> ((InvokeInstruction) element).owner().asInternalName() + "."
+                        + ((InvokeInstruction) element).name().stringValue())
+                .toList();
+        assertTrue(
+                invoked.contains("dev/polymodloader/compat/fabric/mixin/AppendedArguments.<init>")
+                        && invoked.contains("m/WrapCodecMixin.wrapCodec"),
+                invoked.toString());
+    }
+
+    @Test
+    void appendedArgumentsHandTheWrappedCallItsTrailingArguments() {
+        List<Object> seen = new java.util.ArrayList<>();
+        com.llamalad7.mixinextras.injector.wrapoperation.Operation<Object> original = arguments -> {
+            seen.addAll(List.of(arguments));
+            return "result";
+        };
+
+        Object result = new AppendedArguments(original, new Object[] {7L}).call("types", 3);
+
+        assertEquals("result", result);
+        assertEquals(List.of("types", 3, 7L), seen);
+    }
+
+    private static byte[] codecTarget(MethodTypeDesc codec) {
+        return ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "build",
+                                MethodTypeDesc.of(CD_Object),
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                code -> {
+                                    code.ldc("types");
+                                    code.iconst_3();
+                                    if (codec.parameterCount() == 3) {
+                                        code.ldc(7L);
+                                        code.invokestatic(
+                                                ClassDesc.of("java.lang.Long"),
+                                                "valueOf",
+                                                MethodTypeDesc.of(
+                                                        ClassDesc.of("java.lang.Long"),
+                                                        java.lang.constant.ConstantDescs.CD_long));
+                                    }
+                                    code.invokestatic(CODECS, "codec", codec);
+                                    code.areturn();
+                                }));
+    }
+
+    private static byte[] wrapCodecMixin() {
+        Annotation wrap = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("build"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString(
+                                        "target", "Lt/Codecs;codec(Ljava/lang/String;I)Ljava/lang/Object;"))))));
+        return ClassFile.of().build(ClassDesc.of("m.WrapCodecMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod(
+                    "wrapCodec",
+                    MethodTypeDesc.of(CD_Object, CD_String, CD_int, OPERATION),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                    method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(wrap));
+                        method.withCode(code -> {
+                            code.aload(2);
+                            code.iconst_2();
+                            code.anewarray(CD_Object);
+                            code.dup();
+                            code.iconst_0();
+                            code.aload(0);
+                            code.aastore();
+                            code.dup();
+                            code.iconst_1();
+                            code.iload(1);
+                            code.invokestatic(
+                                    ClassDesc.of("java.lang.Integer"),
+                                    "valueOf",
+                                    MethodTypeDesc.of(ClassDesc.of("java.lang.Integer"), CD_int));
+                            code.aastore();
+                            code.invokeinterface(
+                                    OPERATION, "call", MethodTypeDesc.of(CD_Object, CD_Object.arrayType()));
+                            code.areturn();
+                        });
+                    });
+        });
+    }
+
+    /** {@link #extractMixin} with a MixinExtras {@code @Local} on the handler's last parameter. */
+    private static byte[] extractMixinWithLocal(MethodTypeDesc handlerType) {
+        ClassModel plain = ClassFile.of().parse(extractMixin(handlerType));
+        List<List<Annotation>> parameters = new java.util.ArrayList<>();
+        for (int index = 0; index < handlerType.parameterCount(); index++) {
+            parameters.add(
+                    index == handlerType.parameterCount() - 1
+                            ? List.of(Annotation.of(ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/sugar/Local;")))
+                            : List.of());
+        }
+        return ClassFile.of().transformClass(plain, (builder, element) -> {
+            if (element instanceof MethodModel method && method.methodName().equalsString("onExtract")) {
+                builder.transformMethod(method, (methodBuilder, methodElement) -> {
+                    methodBuilder.with(methodElement);
+                    if (methodElement instanceof java.lang.classfile.CodeModel) {
+                        methodBuilder.with(
+                                java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute.of(
+                                        parameters));
+                    }
+                });
+            } else {
+                builder.with(element);
+            }
+        });
+    }
+
     /** A handler parameter whose type the patched method has twice cannot be placed: that injection is taken out. */
     @Test
     void anInjectionWhoseReorderedParametersAreAmbiguousIsTakenOut() throws Exception {
@@ -1180,6 +1384,365 @@ class HostPatchAdjustmentsTest {
                         && method.methodType().equalsString(type.descriptorString()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no method " + name + type.descriptorString()));
+    }
+
+    private static final ClassDesc EXTENSIONS = ClassDesc.of("m.Extensions");
+    private static final ClassDesc GONE_ACCESSOR = ClassDesc.of("m.GoneAccessor");
+    private static final ClassDesc USER_MIXIN = ClassDesc.of("m.UserMixin");
+    private static final String COUPLED_CONFIG_TEXT =
+            "{\"package\":\"m\",\"client\":[\"ExtensionsMixin\",\"GoneAccessor\",\"UserMixin\"]}";
+
+    /**
+     * ADR-0026 39: Fabric API's {@code GuiRendererMixin} adds {@code GuiRendererExtensions} to {@code GuiRenderer} and is
+     * left out under NeoForge (its {@code @Shadow} field is not in NeoForge's {@code GuiRenderer}), while {@code
+     * GameRendererMixin.guiRendererReady} casts the game's {@code GuiRenderer} to that interface: the client stopped with
+     * a {@code ClassCastException} ({@code corpusFabricNeoForgeClient}). An injection that uses an interface a left-out
+     * mixin adds, or a left-out accessor mixin, must not run.
+     */
+    @Test
+    void anInjectionUsingTheInterfaceOfALeftOutMixinDoesNotRun() throws Exception {
+        byte[] vanilla = target(true);
+        byte[] patched = target(false);
+        Path jar = jar(Map.of(
+                CONFIG,
+                COUPLED_CONFIG_TEXT,
+                "m/Extensions.class",
+                extensionsInterface(),
+                "m/ExtensionsMixin.class",
+                extensionsMixin(),
+                "m/GoneAccessor.class",
+                goneAccessor(),
+                "m/UserMixin.class",
+                userMixin()));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.CLIENT,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        List<String> userFindings = adjustments.findings().stream()
+                .filter(finding -> finding.mixin().equals("m/UserMixin"))
+                .map(HostPatchAdjustments.Finding::reason)
+                .toList();
+        assertEquals(2, userFindings.size(), adjustments.findings().toString());
+        assertTrue(
+                userFindings.stream()
+                        .anyMatch(reason -> reason.contains("ready")
+                                && reason.contains("m/Extensions")
+                                && reason.contains("m/ExtensionsMixin")
+                                && reason.endsWith("this injection does not run")),
+                userFindings.toString());
+        assertTrue(
+                userFindings.stream()
+                        .anyMatch(reason -> reason.contains("useAccessor") && reason.contains("m/GoneAccessor")),
+                userFindings.toString());
+
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.UserMixin", userMixin()));
+        MethodTypeDesc handler = MethodTypeDesc.of(CD_void, CALLBACK_INFO);
+        assertFalse(annotationsOf(method(applied, "ready", handler)).contains("Inject"));
+        assertFalse(annotationsOf(method(applied, "useAccessor", handler)).contains("Inject"));
+        assertTrue(annotationsOf(method(applied, "other", handler)).contains("Inject"));
+        assertTrue(annotationsOf(method(applied, "guarded", handler)).contains("Inject"));
+    }
+
+    private static final ClassDesc SNIPPET = ClassDesc.of("t.Snippet");
+
+    /**
+     * ADR-0026 39: Fabric API's {@code RenderPipelineBuilderMixin} wraps {@code new RenderPipeline.Snippet(...)} in
+     * {@code buildSnippet} ({@code @WrapOperation} at {@code NEW}, no constructor descriptor); NeoForge's patch gives the
+     * constructor one more parameter. Mixin then rejects the handler's signature, and with it every other mixin on the
+     * class (Iris's {@code PipelineBuilderMixin}, whose interface Iris's {@code RenderPipeline} mixin casts to). The
+     * wrap is taken out instead.
+     */
+    @Test
+    void aWrapOfAConstructorCallThePatchGaveOtherParametersDoesNotRun() throws Exception {
+        byte[] vanilla = snippetTarget(MethodTypeDesc.of(CD_void, CD_String));
+        byte[] patched = snippetTarget(MethodTypeDesc.of(CD_void, CD_String, CD_int));
+        String configText = "{\"package\":\"m\",\"client\":[\"WrapNewMixin\"]}";
+        Path jar = jar(Map.of(CONFIG, configText, "m/WrapNewMixin.class", wrapNewMixin()));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.CLIENT,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        String reason = adjustments.findings().getFirst().reason();
+        assertTrue(reason.contains("(Ljava/lang/String;I)V") && reason.endsWith("this injection does not run"), reason);
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.WrapNewMixin", wrapNewMixin()));
+        assertFalse(annotationsOf(method(applied, "wrapSnippet", MethodTypeDesc.of(SNIPPET, CD_String, OPERATION)))
+                .contains("WrapOperation"));
+    }
+
+    private static byte[] snippetTarget(MethodTypeDesc constructor) {
+        return ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "buildSnippet", MethodTypeDesc.of(SNIPPET), ClassFile.ACC_PUBLIC, code -> {
+                                    code.new_(SNIPPET);
+                                    code.dup();
+                                    code.ldc("name");
+                                    if (constructor.parameterCount() == 2) {
+                                        code.iconst_1();
+                                    }
+                                    code.invokespecial(SNIPPET, "<init>", constructor);
+                                    code.areturn();
+                                }));
+    }
+
+    private static byte[] wrapNewMixin() {
+        Annotation wrap = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("buildSnippet"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "NEW"),
+                                AnnotationElement.ofString("target", "Lt/Snippet;"))))));
+        return ClassFile.of().build(ClassDesc.of("m.WrapNewMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod(
+                    "wrapSnippet", MethodTypeDesc.of(SNIPPET, CD_String, OPERATION), ClassFile.ACC_PRIVATE, method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(wrap));
+                        method.withCode(code -> {
+                            code.aconst_null();
+                            code.areturn();
+                        });
+                    });
+        });
+    }
+
+    private static byte[] extensionsInterface() {
+        return ClassFile.of().build(EXTENSIONS, builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT);
+            builder.withMethod(
+                    "onReady", MethodTypeDesc.of(CD_void), ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, method -> {});
+        });
+    }
+
+    /** Adds {@code m.Extensions} to the target and shadows its field {@code gone}, which the host's patch removed. */
+    private static byte[] extensionsMixin() {
+        return ClassFile.of().build(ClassDesc.of("m.ExtensionsMixin"), builder -> {
+            builder.withInterfaceSymbols(EXTENSIONS);
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withField(
+                    "gone",
+                    CD_int,
+                    field -> field.withFlags(ClassFile.ACC_PRIVATE)
+                            .with(RuntimeVisibleAnnotationsAttribute.of(
+                                    Annotation.of(ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/Shadow;")))));
+            builder.withMethodBody("onReady", MethodTypeDesc.of(CD_void), ClassFile.ACC_PUBLIC, code -> code.return_());
+        });
+    }
+
+    /** An accessor interface mixin for the field {@code gone}, which the host's patch removed. */
+    private static byte[] goneAccessor() {
+        return ClassFile.of().build(GONE_ACCESSOR, builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT);
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod(
+                    "getGone",
+                    MethodTypeDesc.of(CD_int),
+                    ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT,
+                    method -> method.with(RuntimeVisibleAnnotationsAttribute.of(Annotation.of(
+                            ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/gen/Accessor;"),
+                            AnnotationElement.ofString("value", "gone")))));
+        });
+    }
+
+    /**
+     * Three {@code @Inject(method = "run", at = @At("HEAD"))} handlers: {@code ready} casts to {@code m.Extensions}
+     * through a helper method, {@code useAccessor} calls the accessor, {@code other} uses neither.
+     */
+    private static byte[] userMixin() {
+        Annotation inject = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("run"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "HEAD"))))));
+        MethodTypeDesc handler = MethodTypeDesc.of(CD_void, CALLBACK_INFO);
+        MethodTypeDesc helper = MethodTypeDesc.of(CD_void, ClassDesc.of("java.lang.Object"));
+        return ClassFile.of().build(USER_MIXIN, builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod("ready", handler, ClassFile.ACC_PRIVATE, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                method.withCode(code -> {
+                    code.aload(0);
+                    code.aload(0);
+                    code.invokevirtual(USER_MIXIN, "notify", helper);
+                    code.return_();
+                });
+            });
+            builder.withMethodBody("notify", helper, ClassFile.ACC_PRIVATE, code -> {
+                code.aload(1);
+                code.checkcast(EXTENSIONS);
+                code.invokeinterface(EXTENSIONS, "onReady", MethodTypeDesc.of(CD_void));
+                code.return_();
+            });
+            builder.withMethod("useAccessor", handler, ClassFile.ACC_PRIVATE, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                method.withCode(code -> {
+                    code.aload(0);
+                    code.checkcast(GONE_ACCESSOR);
+                    code.invokeinterface(GONE_ACCESSOR, "getGone", MethodTypeDesc.of(CD_int));
+                    code.pop();
+                    code.return_();
+                });
+            });
+            // Checked with instanceof first: does not throw where the object lacks the interface.
+            builder.withMethod("guarded", handler, ClassFile.ACC_PRIVATE, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                method.withCode(code -> {
+                    code.aload(0);
+                    code.instanceOf(EXTENSIONS);
+                    code.ifThen(then -> {
+                        then.aload(0);
+                        then.checkcast(EXTENSIONS);
+                        then.invokeinterface(EXTENSIONS, "onReady", MethodTypeDesc.of(CD_void));
+                    });
+                    code.return_();
+                });
+            });
+            builder.withMethod("other", handler, ClassFile.ACC_PRIVATE, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                method.withCode(code -> code.return_());
+            });
+        });
+    }
+
+    private static final ClassDesc COMMON = ClassDesc.of("t.Common");
+    private static final ClassDesc GAME = ClassDesc.of("t.Game");
+    private static final MethodTypeDesc HANDLE = MethodTypeDesc.of(CD_void, CD_String);
+    private static final MethodTypeDesc ON_HANDLE = MethodTypeDesc.of(CD_void, CD_String, CALLBACK_INFO);
+
+    /**
+     * ADR-0026 41: Fabric API's {@code ServerCommonPacketListenerImplMixin} injects at the head of {@code
+     * ServerCommonPacketListenerImpl.handleCustomPayload} and expects the configuration listener there: vanilla's {@code
+     * ServerGamePacketListenerImpl} overrides the method with an empty one. NeoForge's override calls {@code super}, so a
+     * play-phase payload Fabric API did not take reached the handler with the play listener ({@code Unknown addon}). An
+     * {@code @Inject} into a method a subclass's override reaches only in the patched game keeps to vanilla's receivers.
+     */
+    @Test
+    void anInjectionKeepsToTheReceiversItHasInVanillaWhenAPatchedOverrideCallsSuper() throws Exception {
+        Map<String, byte[]> vanilla = Map.of("t/Common", common(), "t/Game", game(false));
+        byte[] patchedGame = game(true);
+        String configText = "{\"package\":\"m\",\"mixins\":[\"CommonMixin\",\"GameMixin\"]}";
+        Path jar = jar(Map.of(
+                CONFIG,
+                configText,
+                "m/CommonMixin.class",
+                handleMixin("m.CommonMixin", COMMON),
+                "m/GameMixin.class",
+                handleMixin("m.GameMixin", GAME)));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.CLIENT,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> Optional.ofNullable(vanilla.get(name)),
+                classes(Map.of("t/Common", common(), "t/Game", patchedGame)));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertEquals("POLY-COMPAT-222", finding.code());
+        assertFalse(finding.limited());
+        assertEquals("m/CommonMixin", finding.mixin());
+        assertTrue(finding.reason().contains("t/Game") && finding.reason().contains("onHandle"), finding.reason());
+
+        ClassModel applied =
+                ClassFile.of().parse(adjustments.apply("m.CommonMixin", handleMixin("m.CommonMixin", COMMON)));
+        assertFalse(annotationsOf(method(applied, "onHandle", ON_HANDLE)).contains("Inject"));
+        MethodModel guard = method(applied, "poly$receivers$onHandle", ON_HANDLE);
+        assertTrue(annotationsOf(guard).contains("Inject"));
+        assertTrue(
+                guard.code()
+                        .orElseThrow()
+                        .elementStream()
+                        .anyMatch(
+                                element -> element instanceof java.lang.classfile.instruction.TypeCheckInstruction check
+                                        && check.type().asInternalName().equals("t/Game")),
+                "the guard checks for t/Game");
+        assertEquals(
+                List.of("m/CommonMixin.onHandle"),
+                guard.code()
+                        .orElseThrow()
+                        .elementStream()
+                        .filter(element -> element instanceof InvokeInstruction)
+                        .map(element -> ((InvokeInstruction) element).owner().asInternalName() + "."
+                                + ((InvokeInstruction) element).name().stringValue())
+                        .toList());
+
+        // The other mixin's injection, and both where vanilla's override already calls super, stay as they are.
+        assertTrue(annotationsOf(method(
+                        ClassFile.of().parse(adjustments.apply("m.GameMixin", handleMixin("m.GameMixin", GAME))),
+                        "onHandle",
+                        ON_HANDLE))
+                .contains("Inject"));
+        HostPatchAdjustments unchanged = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.CLIENT,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> Optional.ofNullable(
+                        Map.of("t/Common", common(), "t/Game", patchedGame).get(name)),
+                classes(Map.of("t/Common", common(), "t/Game", patchedGame)));
+        assertEquals(List.of(), unchanged.findings());
+    }
+
+    private static byte[] common() {
+        return ClassFile.of()
+                .build(
+                        COMMON,
+                        builder ->
+                                builder.withMethodBody("handle", HANDLE, ClassFile.ACC_PUBLIC, code -> code.return_()));
+    }
+
+    /** {@code t.Game extends t.Common}: its {@code handle} is empty, or calls {@code super.handle} ({@code callsSuper}). */
+    private static byte[] game(boolean callsSuper) {
+        return ClassFile.of().build(GAME, builder -> {
+            builder.withSuperclass(COMMON);
+            builder.withMethodBody("handle", HANDLE, ClassFile.ACC_PUBLIC, code -> {
+                if (callsSuper) {
+                    code.aload(0);
+                    code.aload(1);
+                    code.invokespecial(COMMON, "handle", HANDLE);
+                }
+                code.return_();
+            });
+        });
+    }
+
+    /** A mixin of {@code target} with {@code @Inject(method = "handle", at = @At("HEAD")) onHandle(String, CallbackInfo)}. */
+    private static byte[] handleMixin(String name, ClassDesc target) {
+        Annotation inject = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("handle"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "HEAD"))))));
+        return ClassFile.of().build(ClassDesc.of(name), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                    ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/Mixin;"),
+                    AnnotationElement.of("value", AnnotationValue.ofArray(AnnotationValue.ofClass(target))))));
+            builder.withMethod("onHandle", ON_HANDLE, ClassFile.ACC_PRIVATE, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                method.withCode(code -> code.return_());
+            });
+        });
     }
 
     private static String annotationsOf(MethodModel method) {

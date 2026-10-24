@@ -25,15 +25,53 @@ final class FabricModContainer implements ModContainer {
     private FabricModContainer containing;
     private final List<ModContainer> contained = new ArrayList<>();
     private List<Path> roots;
+    /** A host loader's mod: the jar {@link #findPath} reads, without root paths (ADR-0026 36). */
+    private final Path lookupJar;
+
+    private Path lookupRoot;
 
     /**
      * @param jar the mod's jar, {@code null} for a built-in mod without one
      * @param origin where it came from
      */
     FabricModContainer(ModMetadata metadata, Path jar, ModOrigin origin) {
+        this(metadata, jar, origin, null);
+    }
+
+    /**
+     * @param lookupJar for a mod the host loader runs, its jar: {@link #findPath} finds its files there, while {@link
+     *     #getRootPaths()} stays empty (the host serves its resources, ADR-0025); {@code null} otherwise
+     */
+    FabricModContainer(ModMetadata metadata, Path jar, ModOrigin origin, Path lookupJar) {
         this.metadata = metadata;
         this.jar = jar;
         this.origin = origin;
+        this.lookupJar = lookupJar;
+    }
+
+    /**
+     * A file of the mod. For a mod the host loader runs, from its jar although it has no root paths: multi-loader
+     * libraries that pick Fabric Loader's API whenever it is there find a host mod's own files through it (Yumi in
+     * Lambda Dynamic Lights for NeoForge reads its default configuration so).
+     */
+    @Override
+    public synchronized Optional<Path> findPath(String file) {
+        if (lookupJar == null) {
+            return ModContainer.super.findPath(file);
+        }
+        if (lookupRoot == null) {
+            try {
+                lookupRoot = FileSystems.newFileSystem(lookupJar)
+                        .getRootDirectories()
+                        .iterator()
+                        .next();
+            } catch (IOException e) {
+                throw new UncheckedIOException("Cannot open " + lookupJar + " for mod " + metadata.getId(), e);
+            }
+        }
+        Path path =
+                lookupRoot.resolve(file.replace("/", lookupRoot.getFileSystem().getSeparator()));
+        return java.nio.file.Files.exists(path) ? Optional.of(path) : Optional.empty();
     }
 
     Path jar() {

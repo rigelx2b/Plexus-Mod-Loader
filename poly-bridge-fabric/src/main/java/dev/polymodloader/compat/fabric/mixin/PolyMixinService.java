@@ -219,9 +219,64 @@ public final class PolyMixinService
     @Override
     public void registerInvalidClass(String className) {}
 
+    /**
+     * While Mixin selects a host loader's configurations ({@link FabricMixinBootstrap#addShared}), a target that is
+     * already loaded is answered as not loaded and recorded (ADR-0026 43). Mixin would refuse such a mixin while it
+     * prepares the configuration ({@code MixinTargetAlreadyLoadedException}), and its processor then drops that whole
+     * configuration: all of Lithium's {@code lithium.mixins.json} after Iris's plugin had loaded {@code BlockGetter},
+     * while other Lithium mixins that rely on it applied. Answered as not loaded, only the mixins into that class do not
+     * apply, as under the host's own Mixin, whose service does not notice such a class either.
+     */
+    private static volatile boolean hostSelection;
+
+    private static final java.util.Set<String> LOADED_BEFORE_HOST_SELECTION =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static final java.util.Set<String> LOADED_DURING_HOST_SELECTION =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Records {@code className} when it loads while Mixin selects a host's configurations. */
+    static void loading(String className) {
+        if (hostSelection) {
+            LOADED_DURING_HOST_SELECTION.add(className.replace('/', '.'));
+        }
+    }
+
+    private static final java.util.Set<String> ASKED_DURING_HOST_SELECTION =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** The classes Mixin asked about during the last host selection: the targets of the mixins it prepared. */
+    static java.util.Set<String> askedDuringHostSelection() {
+        return java.util.Set.copyOf(ASKED_DURING_HOST_SELECTION);
+    }
+
+    /** The classes that loaded during the last host selection (Mixin applied no host mixin to them). */
+    static java.util.Set<String> loadedDuringHostSelection() {
+        return java.util.Set.copyOf(LOADED_DURING_HOST_SELECTION);
+    }
+
+    /** Starts or ends the host's selection; the classes recorded since the last start. */
+    static java.util.Set<String> hostSelection(boolean running) {
+        if (running) {
+            LOADED_BEFORE_HOST_SELECTION.clear();
+            LOADED_DURING_HOST_SELECTION.clear();
+            ASKED_DURING_HOST_SELECTION.clear();
+        }
+        hostSelection = running;
+        return java.util.Set.copyOf(LOADED_BEFORE_HOST_SELECTION);
+    }
+
     @Override
     public boolean isClassLoaded(String className) {
-        return MixinLaunch.current().classes.isDefined(className);
+        boolean loaded = MixinLaunch.current().classes.isDefined(className);
+        if (hostSelection) {
+            ASKED_DURING_HOST_SELECTION.add(className.replace('/', '.'));
+        }
+        if (loaded && hostSelection) {
+            LOADED_BEFORE_HOST_SELECTION.add(className.replace('/', '.'));
+            return false;
+        }
+        return loaded;
     }
 
     @Override

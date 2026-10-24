@@ -4,7 +4,7 @@
 Poly 모드 로더 로딩 파이프라인을 실행합니다. 순서는 부트스트랩 → 검색·분류 → 메타데이터 검증 → 의존성 해석 → 변환 계획 → 게임 클래스로더 → 엔트리포인트 → 게임 `main`입니다.
 
 ## 무엇을 소유하는가
-`dev.polymodloader.runtime`(`PolyRuntime`, `LaunchConfiguration`, `LaunchedGame`)와 하위 패키지 `.discovery`, `.dependency`, `.compat`(`CrossLoaderModResolver` 로더를 넘는 의존성 판정, `ModLinkVerifier` 시작 전 바이트코드 링크 검사, `CrossLoaderLoadOrder` 엔트리포인트 순서), `.classloading`(`GameClassLoader`), `.lifecycle`, `.diagnostics`
+`dev.polymodloader.runtime`(`PolyRuntime`, `LaunchConfiguration`, `LaunchedGame`)와 하위 패키지 `.discovery`, `.dependency`, `.compat`(`CrossLoaderModResolver` 로더를 넘는 의존성 판정, `ModLinkVerifier` 시작 전 바이트코드 링크 검사, `CrossLoaderLoadOrder` 엔트리포인트 순서, `HostBuildMatcher` 호스트 로더가 실행하는 같은 모드의 다른 빌드 찾기), `.classloading`(`GameClassLoader`), `.lifecycle`, `.diagnostics`
 
 ## 무엇을 하지 않는가
 JVM 진입점과 시스템 속성 해석(그것은 `poly-bootstrap`), 버전별 지식(그것은 어댑터)은 다루지 않습니다.

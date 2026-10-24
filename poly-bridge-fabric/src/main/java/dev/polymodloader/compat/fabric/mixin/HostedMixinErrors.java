@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.extensibility.IMixinConfig;
 import org.spongepowered.asm.mixin.extensibility.IMixinErrorHandler;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.mixin.injection.throwables.InvalidInjectionException;
+import org.spongepowered.asm.mixin.transformer.throwables.MixinTargetAlreadyLoadedException;
 
 /**
  * Mixin's error handler in a launch where a host loader patched the game (ADR-0021 G8): a Fabric mod's mixin that does
@@ -51,6 +52,23 @@ public final class HostedMixinErrors implements IMixinErrorHandler {
     private static ErrorAction skip(
             IMixinConfig config, IMixinInfo mixin, String target, Throwable error, ErrorAction action) {
         if (config == null || !FABRIC_CONFIGS.contains(config.getName())) {
+            if (config != null && target == null && error instanceof MixinTargetAlreadyLoadedException) {
+                // A host mod's mixin whose target loaded before its configuration was selected: another mod's Mixin
+                // plugin loaded it while Mixin selected the configurations (Iris for NeoForge loads BlockGetter, which
+                // Lithium's mixin targets). The host's own Mixin service does not notice such a class (NeoForge's
+                // tracks only the classes its Mixin processor handled), so there the mixin silently does not apply.
+                Object modId = config.getDecoration(FabricUtil.KEY_MOD_ID);
+                LOGGER.warn(
+                        "[Poly Mod Loader] POLY-COMPAT-220 [limited] {} mod {} ({}, {}): {}; as under {}'s own Mixin, this"
+                                + " mixin does not apply",
+                        hostName,
+                        modId == null ? "?" : modId,
+                        config.getName(),
+                        mixin == null ? "?" : mixin.getName(),
+                        error.getMessage(),
+                        hostName);
+                return ErrorAction.NONE;
+            }
             // The injection count check runs for every mixin here; for the host's mods a count below the expected one
             // is no error, as under the host's own Mixin.
             return isCountCheck(error) ? ErrorAction.NONE : action;

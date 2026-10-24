@@ -142,6 +142,28 @@ public interface GameHost {
     List<Path> resourceJars();
 
     /**
+     * Jars among those the host was given that it will not run, known before {@link #prepare}: a jar built for several
+     * loaders whose host metadata fails the host's requirements (NeoForge's {@code POLY-COMPAT-217}). The runtime lets
+     * another bridge run such a jar by its other metadata, as that loader would run it without the host; only when the
+     * host shares that bridge's Mixin, so that no second Mixin starts. Empty by default.
+     */
+    default List<Path> declinedJars() {
+        return List.of();
+    }
+
+    /**
+     * Jars whose classes the host's loader defines as modules only while it starts ({@link #prepare}), and which the game
+     * class loader shows neither as resources nor defines from (NeoForge's patched game and universal jar, which FML
+     * finds in its own library folder). Until the host defines them, the game class loader reads their class bytes from
+     * these jars ({@link GameClassBytes}), so that a bridge preparing before the host (Fabric's Mixin and its planning
+     * against the host's patch) sees the host's classes, not the vanilla game on Poly Mod Loader's class path. Empty by
+     * default.
+     */
+    default List<Path> classBytesJars() {
+        return List.of();
+    }
+
+    /**
      * Runs the loader's own setup and discovery and defines its module layers, before any game or mod class is defined.
      *
      * @param layers defines module layers in the game class loader
@@ -152,11 +174,23 @@ public interface GameHost {
 
     /**
      * With {@link Request#sharedMixin()}, the Mixin configurations of the host's mods, for the bridge whose Mixin serves
-     * every loader ({@link BridgeLaunchContext#sharedMixinConfigs()}); known before {@link #prepare}. Empty by default
-     * and when the host runs its own Mixin.
+     * every loader ({@link BridgeLaunchContext#sharedMixinConfigs()}). The runtime reads them before {@link #prepare}
+     * and again after it; a host whose loader finds them while it starts ({@link #sharesMixin()}) has them only then.
+     * Empty by default and when the host runs its own Mixin.
      */
     default List<SharedMixinConfig> sharedMixinConfigs() {
         return List.of();
+    }
+
+    /**
+     * Whether the host's mods use the Mixin of the bridge that runs one ({@link Request#sharedMixin()}), even when
+     * {@link #sharedMixinConfigs()} is still empty before {@link #prepare}: a host whose loader finds its mods'
+     * configurations while it starts (NeoForge's FML reads them from the mods it discovers) reports them after {@link
+     * #prepare}, and the runtime hands them to the bridges before {@link ModLoaderBridge#beforeGame}. By default, whether
+     * {@link #sharedMixinConfigs()} has any.
+     */
+    default boolean sharesMixin() {
+        return !sharedMixinConfigs().isEmpty();
     }
 
     /**
@@ -215,6 +249,15 @@ public interface GameHost {
      */
     default List<TransformRuleDefinition> transformRules() {
         return List.of();
+    }
+
+    /**
+     * {@link #transformRules()}, for rules whose hooks are in the version's game layer: {@code gameLayerPackage} is its
+     * package as an internal name ({@code dev/polymodloader/game/layer/v26_2}), or empty when the version has none
+     * (ADR-0026 40). By default {@link #transformRules()}.
+     */
+    default List<TransformRuleDefinition> transformRules(String gameLayerPackage) {
+        return transformRules();
     }
 
     /**

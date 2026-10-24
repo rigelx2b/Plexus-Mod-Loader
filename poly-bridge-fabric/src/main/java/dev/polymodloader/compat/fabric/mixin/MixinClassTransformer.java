@@ -29,6 +29,7 @@ final class MixinClassTransformer implements BridgeClassTransformer {
 
     @Override
     public byte[] transform(String className, byte[] bytes) {
+        PolyMixinService.loading(className);
         return hosted.apply(className, transformer.transformClassBytes(className, className, bytes));
     }
 

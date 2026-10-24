@@ -29,6 +29,7 @@ import dev.polymodloader.runtime.classloading.GameClassLoader;
 import dev.polymodloader.runtime.compat.CrossLoaderLoadOrder;
 import dev.polymodloader.runtime.compat.CrossLoaderModResolver;
 import dev.polymodloader.runtime.compat.ForeignAccessWidenings;
+import dev.polymodloader.runtime.compat.HostBuildMatcher;
 import dev.polymodloader.runtime.compat.ModLinkVerifier;
 import dev.polymodloader.runtime.dependency.DependencyProblem;
 import dev.polymodloader.runtime.dependency.ModDependencyResolver;
@@ -66,12 +67,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -129,6 +133,9 @@ public final class PolyRuntime {
         boolean forge =
                 !forgeJars.isEmpty() || System.getProperty("poly.forge", "auto").equals("always");
         List<Path> neoForgeJars = forge ? List.of() : neoForgeJars(files);
+        if (forge) {
+            reportNeoForgeBesideForge(files);
+        }
         List<Path> hostJars = forge ? forgeJars : neoForgeJars;
         Optional<GameHost> host = forge
                 ? gameHost(configuration, gameVersion, gameArguments, files, forgeJars, foreignMods)
@@ -150,7 +157,21 @@ public final class PolyRuntime {
                         file.detail().orElse("?"));
                 continue;
             }
-            if (host.isPresent() && (hostJars.contains(file.path()) || file.kind() == ModFileKind.FML_LIBRARY)) {
+            boolean declined = host.isPresent()
+                    && host.get().declinedJars().contains(file.path())
+                    && file.kind() != ModFileKind.NEOFORGE
+                    && file.kind() != ModFileKind.FORGE
+                    && file.kind() != ModFileKind.FML_LIBRARY;
+            if (declined) {
+                // A jar built for several loaders that the host does not run: its other loader runs it, as that loader
+                // would without the host.
+                LOGGER.info(
+                        "[Poly Mod Loader] {} does not run {}, which is built for {} too; the {} bridge runs it",
+                        host.get().name(),
+                        file.path().getFileName(),
+                        file.kind(),
+                        file.kind());
+            } else if (host.isPresent() && (hostJars.contains(file.path()) || file.kind() == ModFileKind.FML_LIBRARY)) {
                 // FML finds these in mods/ itself and loads them.
                 continue;
             }
@@ -194,8 +215,13 @@ public final class PolyRuntime {
                         foreignMods, configuration.reportDirectory().resolve("nested-jars"), configuration.side())
                 .expand(assessedForeignMods);
         assessedForeignMods = new ArrayList<>(nestedJars.mods());
+        // The IDs of mods left out for the host's build of them, to that build's version, and the host mods that stand
+        // in for them, to those IDs (ADR-0026 37).
+        Map<String, String> hostStandIns = new LinkedHashMap<>();
+        Map<String, Set<String>> hostAliases = new HashMap<>();
         if (host.isPresent()) {
-            assessedForeignMods = withoutHostMods(host.get(), assessedForeignMods, blockedFiles);
+            assessedForeignMods =
+                    withoutHostMods(host.get(), assessedForeignMods, blockedFiles, hostStandIns, hostAliases);
         }
         for (NestedJarExtractor.NestedFile file : nestedJars.otherFiles()) {
             blockedFiles.add(new StartupReport.BlockedFile(
@@ -236,6 +262,13 @@ public final class PolyRuntime {
         mods.forEach(mod ->
                 nativeVersions.putIfAbsent(mod.id().value(), mod.version().toString()));
         CrossLoaderModResolver.Result foreignResolution;
+        // Mods that need a left-out build link against the host's build that stands in for it (ADR-0026 37).
+        List<Path> linkSources = new ArrayList<>(modJars.values());
+        host.ifPresent(found -> found.mods().stream()
+                .filter(mod -> hostAliases.containsKey(mod.modId()) && mod.nestedEntry() == null)
+                .map(BridgeLaunchContext.LoadedMod::jar)
+                .distinct()
+                .forEach(linkSources::add));
         try (ModLinkVerifier linkVerifier = new ModLinkVerifier(
                 List.of(configuration.gameJar()), PolyRuntime.class.getClassLoader(), configuration.side())) {
             linkVerifier.absentOnThisSide(assessedForeignMods.stream()
@@ -250,7 +283,8 @@ public final class PolyRuntime {
                     .resolve(
                             assessedForeignMods,
                             nativeVersions,
-                            List.copyOf(modJars.values()),
+                            hostStandIns,
+                            linkSources,
                             gameVersion,
                             String.valueOf(Runtime.version().feature()),
                             (mod, otherJars) -> linkVerifier.verify(
@@ -353,7 +387,10 @@ public final class PolyRuntime {
         List<TransformRuleDefinition> rules =
                 new ArrayList<>(AdapterTransformRules.forGameVersion(adapter, gameVersion));
         // Poly Mod Loader's rules for a host's patched game, where the patch replaced what an adapter rule changes.
-        host.ifPresent(found -> rules.addAll(found.transformRules()));
+        String gameLayerPackage = adapter.gameLayerClass()
+                .map(name -> name.substring(0, name.lastIndexOf('.')).replace('.', '/'))
+                .orElse("");
+        host.ifPresent(found -> rules.addAll(found.transformRules(gameLayerPackage)));
         // Diagnosis only: -Dpoly.transform.disable=<rule IDs, comma-separated, or *> leaves built-in rules out, to find
         // one that conflicts with another loader's patches. Poly Mod features that rely on them stop working.
         String disabled = System.getProperty("poly.transform.disable", "").strip();
@@ -492,6 +529,7 @@ public final class PolyRuntime {
         GameClassLoader gameClassLoader = new GameClassLoader(
                 gameJars,
                 host.map(GameHost::resourceJars).orElse(List.of()),
+                host.map(GameHost::classBytesJars).orElse(List.of()),
                 PolyRuntime.class.getClassLoader(),
                 executor,
                 sharedLibraries,
@@ -509,7 +547,7 @@ public final class PolyRuntime {
         // Each loader's mod list shows the other loaders' mods too (ADR-0025): the host's mods come first, so that on
         // the other loaders' side a host mod's ID is not taken by another mod's provided ID.
         List<BridgeLaunchContext.LoadedMod> everyMod = new ArrayList<>();
-        host.ifPresent(found -> everyMod.addAll(found.mods()));
+        host.ifPresent(found -> found.mods().forEach(mod -> everyMod.add(withAliases(mod, hostAliases))));
         everyMod.addAll(polyRunMods);
         BridgeLaunchContext bridgeContext = new BridgeLaunchContext(
                 configuration.side(),
@@ -524,13 +562,16 @@ public final class PolyRuntime {
                                 found.name(),
                                 found.sharedMixinConfigs(),
                                 found.injectionPointReplacements(),
-                                configuration.gameJar()))
+                                configuration.gameJar(),
+                                found.sharesMixin()))
                         .orElse(HostedLaunch.NONE));
         prepareBridges(foreignMods, bridgeContext, gameClassLoader);
         // The host defines its loader's layers (Forge's mods) before code that runs before the game: a Mixin shared
         // with the host's mods finds their configurations' classes there.
         if (host.isPresent()) {
             prepareHost(host.get(), polyRunMods, gameClassLoader);
+            // A host whose loader found its mods' Mixin configurations while it started (NeoForge's FML) has them now.
+            bridgeContext = withHostMixinConfigs(bridgeContext, host.get());
         }
         runBeforeGame(foreignMods, bridgeContext);
 
@@ -841,7 +882,9 @@ public final class PolyRuntime {
      * The host for NeoForge mods when there are no Forge mods: NeoForge through FML 11 (ADR-0026). It runs by default;
      * with {@code -Dpoly.neoforge=off} NeoForge mods are only diagnosed and left out ({@code POLY-COMPAT-200..205}). When
      * NeoForge cannot run (no NeoForge release for this Minecraft version, files that cannot be prepared, no Java agent,
-     * or Fabric or Quilt mods in the same launch), the NeoForge mods are left out too ({@code POLY-COMPAT-216}).
+     * or, with Fabric or Quilt mods in the same launch, an FML whose Mixin start is not the checked code), the NeoForge
+     * mods are left out too ({@code POLY-COMPAT-216}). With Fabric or Quilt mods, one Mixin (Fabric's) serves them all
+     * (ADR-0026 30).
      */
     private static Optional<GameHost> neoForgeHost(
             LaunchConfiguration configuration,
@@ -880,6 +923,13 @@ public final class PolyRuntime {
                                 + " loader",
                         found.name(),
                         neoForgeJars.size()));
+                if (host.isPresent() && fabricMods > 0) {
+                    LOGGER.info(
+                            "[Poly Mod Loader] {} NeoForge mod file(s) and {} Fabric or Quilt mod(s) run together; one"
+                                    + " Mixin serves both (ADR-0026 30)",
+                            neoForgeJars.size(),
+                            fabricMods);
+                }
                 return host;
             } catch (java.io.IOException | RuntimeException e) {
                 LOGGER.warn(
@@ -948,18 +998,40 @@ public final class PolyRuntime {
     }
 
     /**
-     * {@code mods} without those the host also loads, by mod ID: the same mod built for both loaders (such as Forge
-     * Config API Port for Fabric and for Forge). One class loader cannot hold both builds, which share packages; the
-     * host's build runs, the other is left out ({@code POLY-COMPAT-139}), and mods that need that one are left out by
-     * the dependency check.
+     * {@code mods} without those the host also loads: the same mod built for both loaders (such as Forge Config API
+     * Port for Fabric and for Forge, or Cloth Config as Fabric's {@code cloth-config} and NeoForge's {@code
+     * cloth_config}), recognised by {@link HostBuildMatcher} (ADR-0026 37). One class loader cannot hold both builds,
+     * which share packages; the host's build runs, the other is left out ({@code POLY-COMPAT-139}). When the two builds
+     * are mostly the same code ({@link HostBuildMatcher.Match#sameCode()}), the host's build stands in for the left-out
+     * one: its IDs go to {@code standIns} with the host build's version, which meets the dependencies on them, and to
+     * {@code aliases} under the host mod, which other loaders' mod lists show as provided IDs. Otherwise the mods that
+     * need the left-out build are left out by the dependency check, as before.
      */
     private static List<ForeignModResolver.ForeignMod> withoutHostMods(
-            GameHost host, List<ForeignModResolver.ForeignMod> mods, List<StartupReport.BlockedFile> blockedFiles) {
+            GameHost host,
+            List<ForeignModResolver.ForeignMod> mods,
+            List<StartupReport.BlockedFile> blockedFiles,
+            Map<String, String> standIns,
+            Map<String, Set<String>> aliases) {
+        HostBuildMatcher matcher = new HostBuildMatcher(host.mods());
         Set<String> hostIds = host.modIds();
         List<ForeignModResolver.ForeignMod> kept = new ArrayList<>();
         for (ForeignModResolver.ForeignMod mod : mods) {
             String modId = mod.assessment().modId();
-            if (!hostIds.contains(modId)) {
+            Optional<HostBuildMatcher.Match> match;
+            try {
+                match = matcher.find(modId, mod.assessment().providedIds(), mod.jar());
+            } catch (UncheckedIOException e) {
+                // Without the classes, only the IDs can tell; a mod with a host mod's ID is still left out below.
+                LOGGER.warn(
+                        "[Poly Mod Loader] {} mod {} is compared with {}'s mods by ID only: {}",
+                        mod.bridge().loaderName(),
+                        modId,
+                        host.name(),
+                        e.getMessage());
+                match = Optional.empty();
+            }
+            if (match.isEmpty() && !hostIds.contains(modId)) {
                 kept.add(mod);
                 continue;
             }
@@ -968,16 +1040,69 @@ public final class PolyRuntime {
                     : mod.containerJar().getFileName() + "!/" + mod.nestedEntry();
             blockedFiles.add(
                     new StartupReport.BlockedFile(file, mod.bridge().loaderName(), "Blocked", "POLY-COMPAT-139"));
-            LOGGER.warn(
-                    "[Poly Mod Loader] POLY-COMPAT-139 {} mod {} ({}) is NOT loaded: {} loads its own build of {}, and the"
-                            + " two builds cannot run in one game",
-                    mod.bridge().loaderName(),
-                    modId,
-                    file,
-                    host.name(),
-                    modId);
+            if (match.isEmpty() || match.get().evidence() == HostBuildMatcher.Evidence.SAME_ID) {
+                LOGGER.warn(
+                        "[Poly Mod Loader] POLY-COMPAT-139 {} mod {} ({}) is NOT loaded: {} loads its own build of {},"
+                                + " and the two builds cannot run in one game",
+                        mod.bridge().loaderName(),
+                        modId,
+                        file,
+                        host.name(),
+                        modId);
+            } else {
+                LOGGER.warn(
+                        "[Poly Mod Loader] POLY-COMPAT-139 {} mod {} ({}) is NOT loaded: {} loads its own build of it"
+                                + " as {}, and the two builds cannot run in one game",
+                        mod.bridge().loaderName(),
+                        modId,
+                        file,
+                        host.name(),
+                        match.get().describe());
+            }
+            match.filter(found -> !found.sameCode())
+                    .ifPresent(found -> LOGGER.info(
+                            "[Poly Mod Loader]   mods that need {} are left out by the dependency check: {}'s build {} has only"
+                                    + " {} of its {} classes",
+                            modId,
+                            host.name(),
+                            found.hostMod().modId(),
+                            found.sharedClasses(),
+                            found.classes()));
+            match.filter(HostBuildMatcher.Match::sameCode).ifPresent(found -> {
+                Map<String, String> ids = found.standIns(modId, mod.assessment().providedIds());
+                ids.forEach(standIns::putIfAbsent);
+                aliases.computeIfAbsent(found.hostMod().modId(), key -> new LinkedHashSet<>())
+                        .addAll(ids.keySet());
+                LOGGER.info(
+                        "[Poly Mod Loader]   mods that need {} use {}'s build {} {}",
+                        String.join(" or ", new TreeSet<>(ids.keySet())),
+                        host.name(),
+                        found.hostMod().modId(),
+                        found.hostMod().version());
+            });
         }
         return kept;
+    }
+
+    /** {@code mod} with the IDs of the left-out builds it stands in for among its provided IDs (ADR-0026 37). */
+    private static BridgeLaunchContext.LoadedMod withAliases(
+            BridgeLaunchContext.LoadedMod mod, Map<String, Set<String>> aliases) {
+        Set<String> ids = aliases.get(mod.modId());
+        if (ids == null) {
+            return mod;
+        }
+        Set<String> provided = new LinkedHashSet<>(mod.providedIds());
+        ids.stream().filter(id -> !id.equals(mod.modId())).forEach(provided::add);
+        return new BridgeLaunchContext.LoadedMod(
+                mod.loader(),
+                mod.modId(),
+                mod.version(),
+                mod.name(),
+                List.copyOf(provided),
+                mod.jar(),
+                mod.containerJar(),
+                mod.nestedEntry(),
+                mod.runByHost());
     }
 
     /**
@@ -987,6 +1112,46 @@ public final class PolyRuntime {
     static boolean onlyFabric(DiscoveredModFile file) {
         return (file.kind() == ModFileKind.FABRIC || file.kind() == ModFileKind.QUILT)
                 && !file.isFor(ModFileKind.FORGE);
+    }
+
+    /**
+     * With MinecraftForge mods in the launch, NeoForge does not run (ADR-0026 34): Forge and NeoForge each patch the
+     * game's classes their own way, at the same places in hundreds of methods, and one game has one copy of each class.
+     * The NeoForge mods are named once with that reason ({@code POLY-COMPAT-221}); each is then diagnosed as without
+     * NeoForge ({@code 200..205}), so that mods that need them hear that they are installed but not loaded.
+     */
+    private static void reportNeoForgeBesideForge(List<DiscoveredModFile> files) {
+        List<String> neoForgeFiles = files.stream()
+                .filter(file -> file.kind() == ModFileKind.NEOFORGE)
+                .map(file -> file.path().getFileName().toString())
+                .toList();
+        if (neoForgeFiles.isEmpty()) {
+            return;
+        }
+        LOGGER.warn(
+                "[Poly Mod Loader] POLY-COMPAT-221 {} NeoForge mod file(s) are NOT loaded: MinecraftForge mods are in the"
+                        + " same game, and MinecraftForge and NeoForge each patch the game's classes their own way, so"
+                        + " only one of them can run (Forge runs). Remove the Forge mods or the NeoForge mods: {}",
+                neoForgeFiles.size(),
+                neoForgeFiles);
+    }
+
+    /** {@code context} with the host's shared Mixin configurations as the host reports them after it started. */
+    private static BridgeLaunchContext withHostMixinConfigs(BridgeLaunchContext context, GameHost host) {
+        List<dev.polymodloader.compat.bridge.SharedMixinConfig> configs = host.sharedMixinConfigs();
+        if (configs.equals(context.sharedMixinConfigs())) {
+            return context;
+        }
+        return new BridgeLaunchContext(
+                context.side(),
+                context.gameVersion(),
+                context.gameJar(),
+                context.gameDirectory(),
+                context.launchArguments(),
+                context.gameClassLoader(),
+                context.mods(),
+                context.gameInstance(),
+                context.host().withSharedMixinConfigs(configs));
     }
 
     /**

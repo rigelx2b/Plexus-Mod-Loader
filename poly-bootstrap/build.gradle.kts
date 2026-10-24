@@ -343,6 +343,14 @@ fun dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask.runsNeoForge
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${polyAgentJar.get().asFile.absolutePath}") })
     // -PpolyTransformDisable=<rule IDs or *> for diagnosing a rule that conflicts with NeoForge's patches.
     providers.gradleProperty("polyTransformDisable").orNull?.let { systemProperty("poly.transform.disable", it) }
+    // -PmixinExport: Mixin writes every class it changed to .mixin.out/ in the run folder (diagnosis of the shared Mixin).
+    if (providers.gradleProperty("mixinExport").isPresent) {
+        systemProperty("mixin.debug.export", "true")
+    }
+    // -PmixinVerbose: Mixin logs its selection and every class it changes.
+    if (providers.gradleProperty("mixinVerbose").isPresent) {
+        systemProperty("mixin.debug.verbose", "true")
+    }
 }
 
 // MinecraftForge through FML on Poly Mod Loader (ADR-0021 G3d, G4): Forge with the forge-hello test mod, and Forge alone. Forge's installer, libraries and patched server jar are prepared once in the run folder's .poly/forge/
@@ -456,6 +464,65 @@ if (minecraft == "26.2") {
         )
         expectedFiles.add("universe/gametestworld/level.dat")
     }
+    // NeoForge mods, Fabric mods and Poly Mods in one game (ADR-0026 30, 31): one Mixin (Fabric's) serves NeoForge's and
+    // Fabric's mods, FML does not start its own, Fabric mods register from onInitialize with NeoForge's registries open,
+    // and each loader's mod list answers for the others' mods.
+    scenarios.gameTest(
+        "neoForgeFabricGameTest",
+        modJars(
+            ":test-mods:neoforge-hello", ":test-mods:neoforge-mixin", ":test-mods:neoforge-gametest-harness",
+            native, nativeLib, fabric, ":test-mods:fabric-mixin", ":test-mods:fabric-api-user", fabricLib,
+            ":test-mods:fabric-registry", ":test-mods:multi-loader-fallback",
+            ":test-mods:fabric-twin", ":test-mods:neoforge-twin", ":test-mods:fabric-twin-user",
+        ),
+    ) {
+        description = "Runs NeoForge mods, Fabric mods and Poly Mods together through Poly Mod Loader on the game test server: one Mixin serves NeoForge's and Fabric's mods (ADR-0026 30)."
+        runsNeoForge()
+        expectedOutput.addAll(
+            "NeoForge mod file(s) and 7 Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+            "[Poly Mod Loader] NeoForge 26.2.0.93 loads 5 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+            "FML's Mixin: [createClassProcessorSet: MixinFacade.getClassProcessor() -> PolyFml.mixinClassProcessor] (ADR-0026 30)",
+            "is left out of the game layer: NeoForge's mods use the MixinExtras of the Mixin that Fabric mods share (ADR-0026 30)",
+            "Mixin configuration(s) of NeoForge's mods and libraries for the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0026 30)",
+            "share Fabric's Mixin",
+            "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 7 Fabric, 0 Quilt, 0 Forge, 4 NeoForge",
+            "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
+            "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
+            // With Fabric mods in the game, Fabric Loader's API is there, as under Sinytra Connector.
+            "[neoforge_hello] Fabric Loader API visible: true",
+            "[neoforge_hello] Poly Mod native_lib: isLoaded = true; getModFileById = Native Library 2.1.0 (mod native_lib); getModContainerById present = false",
+            // Both loaders' Mixin configurations change the same NeoForge-patched methods of MinecraftServer; the
+            // NeoForge mod's configuration that needs a missing mod is not applied, as under FML.
+            "[neoforge_mixin] tickServer @Inject ran; getServerModName() = neoforge+fabric_mixin; MixinExtras @ModifyReturnValue: getServerVersion() = 26.2+neoforge_mixin",
+            "[fabric_mixin] tickServer @Inject ran; getServerModName() = neoforge+fabric_mixin",
+            "Mixin config neoforge_mixin.absent.mixins.json from jar(",
+            "[fabric_mixin] @ModifyArg on a mod class: sum = 32; MixinExtras @WrapOperation: product = 200",
+            // A Fabric mod registers an item from onInitialize; NeoForge's registries are open for it, and the item is
+            // still there after NeoForge's own registration and freezing.
+            "[fabric_registry] onInitialize registered item fabric_registry:fabric_item (raw id assigned: true)",
+            "[fabric_registry] first server tick: item fabric_registry:fabric_item in the registry: true",
+            // A jar built for both whose NeoForge side FML would refuse runs by its Fabric metadata (ADR-0026 35).
+            "POLY-COMPAT-217 NeoForge mod multi_loader_fallback (multi-loader-fallback-$testModVersion.jar) is NOT loaded: it requires neoforge [99,)",
+            "does not run multi-loader-fallback-$testModVersion.jar, which is built for FABRIC too; the FABRIC bridge runs it",
+            "[multi_loader_fallback] Fabric side initialised: NeoForge refused the NeoForge side",
+            // The same mod built for both loaders under IDs each loader spells its way (Cloth Config: cloth-config,
+            // cloth_config): NeoForge's build runs, the Fabric build is left out, and NeoForge's build meets the Fabric
+            // mods that need it (ADR-0026 37). Both builds' initialisation would register the same configuration.
+            "POLY-COMPAT-139 Fabric mod twin-mod (fabric-twin-$testModVersion.jar) is NOT loaded: NeoForge ",
+            "loads its own build of it as twin_mod (the same ID as NeoForge spells it), and the two builds cannot run in one game",
+            "mods that need twin-mod or twin-mod-api use NeoForge ",
+            "[twin_mod] config example registered by the NeoForge build",
+            "[twin_mod] config twin_user registered by the Fabric twin user's build",
+            "[twin_user] isModLoaded(\"twin-mod\") = true; isModLoaded(\"twin-mod-api\") = true",
+            "[native_lib] sees fabric_lib: fabric 1.2.0",
+            "[native_lib] sees neoforge_hello: neoforge 1.0.0",
+            nativeHello,
+            fabricHello,
+            "All 1 required tests passed",
+        )
+        unexpectedOutput.addAll("POLY-COMPAT-216", "fml.modloadingissue.mixin", "registered by the Fabric build", "already registered", "optional integration: com.example.twin.TwinConfig")
+        expectedFiles.add("universe/gametestworld/level.dat")
+    }
     scenarios.gameTest("forgeFabricGameTest",modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native, fabric, ":test-mods:fabric-mixin", ":test-mods:fabric-api-user", ":test-mods:fabric-library", ":test-mods:native-library")) {
         classpath(forgeClassPath)
         description = "Runs Forge mods, Fabric mods and Poly mods together through Poly Mod Loader on the game test server: one Mixin serves Forge and Fabric mods (ADR-0021 G8)."
@@ -562,12 +629,13 @@ val matrix = listOf(
         )
     },
     scenarios.gameTest("matrixNativeFabric", modJars(native, fabric)) { expectedOutput.addAll(nativeHello, fabricHello) },
-    // NeoForge mods do not run together with Fabric mods (ADR-0026 22): left out with the reason, the rest runs.
+    // NeoForge mods run together with Fabric mods (ADR-0026 30, neoForgeFabricGameTest), but this scenario starts
+    // without Poly Mod Loader's Java agent: the NeoForge mod is left out with the reason (216), the rest runs.
     scenarios.gameTest("matrixNativeFabricNeoForge", modJars(native, fabric, neoforge)) {
         expectedOutput.addAll(
             nativeHello,
             fabricHello,
-            "POLY-COMPAT-216 NeoForge cannot run here (java.io.IOException: NeoForge mods do not run together with Fabric or Quilt mods",
+            "POLY-COMPAT-216 NeoForge cannot run here (java.io.IOException: NeoForge's FML needs java.lang.invoke opened to it",
             neoforgeBlocked,
         )
     },
@@ -948,6 +1016,22 @@ fun gameTestCorpus(vararg loaders: String): FileCollection =
             it.dir(loader).asFileTree.matching { include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge) }
         }
     })
+// The corpus's NeoForge mods that a NeoForge game test server runs (corpusNeoForge).
+fun neoForgeServerCorpus(): FileCollection =
+    files(corpusRoot.map {
+        it.dir("neoforge").asFileTree.matching {
+            include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
+        }
+    })
+// The corpus's Fabric mods beside NeoForge on a server: as gameTestCorpus("fabric"), without the jars built for several
+// loaders that NeoForge then runs and that a NeoForge server cannot (Zoomify's universal jar, as in corpusNeoForge).
+fun fabricCorpusBesideNeoForgeServer(): FileCollection =
+    files(corpusRoot.map {
+        it.dir("fabric").asFileTree.matching {
+            include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge)
+            exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
+        }
+    })
 // The counts below are those of the committed 26.2 corpus (nested mods included), reviewed mod by mod in
 // docs/COMPATIBILITY.md; with -PmodCorpusRefresh they change. Other versions' corpora are checked for a clean start,
 // world save and server start, without fixed counts, until their counts are reviewed the same way.
@@ -1095,8 +1179,134 @@ val corpusScenarios = listOf(
             "ThreadedAnvilChunkStorage: All dimensions are saved",
         )
     },
+    // Fabric and NeoForge mods of the corpus in one instance (ADR-0026 30, 31): Fabric runs the Fabric mods, NeoForge's
+    // FML the NeoForge mods and the jars built for both, and one Mixin (Fabric's) serves both, as Sinytra Connector
+    // runs Fabric mods on NeoForge. Fabric mods register with NeoForge's registries open; Fabric mixins that meet
+    // NeoForge's patches are adjusted or reported (POLY-COMPAT-138, 212..214) as next to Forge.
+    scenarios.gameTest(
+        "corpusFabricNeoForge",
+        fabricCorpusBesideNeoForgeServer() + neoForgeServerCorpus() +
+            modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-environment-probe"),
+    ) {
+        dependsOn(modCorpus)
+        runsNeoForge()
+        expectedOutput.addAll(
+            "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+            "share Fabric's Mixin",
+            "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+            // With Fabric mods, Yumi in Lambda Dynamic Lights for NeoForge picks Fabric Loader's API and still finds
+            // the mod's default configuration through Fabric's container for it (ADR-0026 36).
+            "[neoforge_environment_probe] Fabric Loader API visible: true",
+            "for lambdynlights finds lambdynlights.toml: true",
+            // Cloth Config's Fabric build (cloth-config) and NeoForge build (cloth_config) are one mod under IDs each
+            // loader spells its way: NeoForge's build runs, the Fabric build is left out, and Fabric mods that need it
+            // use NeoForge's build. Both builds register Cloth's example config; with both, the client stopped
+            // (ADR-0026 37, corpusFabricNeoForgeClient 2026-10-24).
+            "POLY-COMPAT-139 Fabric mod cloth-config (cloth-config-",
+            "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
+            "All 1 required tests passed",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+        )
+        unexpectedOutput.addAll("POLY-COMPAT-216")
+        expectedFiles.add("universe/gametestworld/level.dat")
+    },
+    // The join of corpusFabricNeoForge without a window (ADR-0026 40, 41): fabric-network-probe joins the game test
+    // server as a client over a memory channel, through login and the configuration phase, where Fabric API's and
+    // NeoForge's networking announce their channels (minecraft:register), negotiate and run their tasks, into the play
+    // phase, where it sends its own Fabric API payload and echoes neoforge-network-probe's NeoForge payload, both
+    // answered by the server, and gets a Fabric payload inside a bundle. Before ADR-0026 40, Fabric API's registration
+    // payload met NeoForge's codec for minecraft:register and the server dropped the connection; before ADR-0026 41, a
+    // play-phase payload Fabric API did not take reached Fabric API's configuration-phase handler ("Unknown addon"), and
+    // NeoForge's bundle filter dropped Fabric's bundled payloads.
+    scenarios.gameTest(
+        "corpusFabricNeoForgeJoin",
+        fabricCorpusBesideNeoForgeServer() + neoForgeServerCorpus() +
+            modJars(
+                gameTestHarness,
+                ":test-mods:neoforge-gametest-harness",
+                ":test-mods:fabric-network-probe",
+                ":test-mods:neoforge-network-probe",
+            ),
+    ) {
+        dependsOn(modCorpus)
+        runsNeoForge()
+        description = "A fake client joins the game test server with the corpus's Fabric and NeoForge mods, through login and configuration into the play phase, and exchanges Fabric's and NeoForge's play payloads."
+        expectedOutput.addAll(
+            "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+            "[fabric_network_probe] reached the configuration phase: true",
+            "[fabric_network_probe] the server registered Fabric channels: true",
+            "[fabric_network_probe] reached the play phase: true",
+            "[fabric_network_probe] the server received Fabric echo \"hello\"",
+            "[fabric_network_probe] the server answered Fabric's play payload: true",
+            "[neoforge_network_probe] the server received echo \"hello\" from PolyNetProbe",
+            "[fabric_network_probe] the server answered NeoForge's play payload: true",
+            "[fabric_network_probe] a Fabric payload in a bundle arrived: true",
+            "[fabric_network_probe] the server kept the connection",
+            // NeoForge's own channel registration (written with NeoForge's codec), its negotiation, and Fabric API's
+            // common networking all went through.
+            "minecraft:unregister (",
+            "neoforge:network (ModdedNetworkPayload)",
+            "c:register (CommonRegisterPayload)",
+            // Fabric API's configuration-phase handler keeps to the configuration listener (ADR-0026 41).
+            "POLY-COMPAT-222 Fabric mod fabric-networking-api-v1 (fabric-networking-api-v1.mixins.json, ServerCommonPacketListenerImplMixin)",
+            "All 1 required tests passed",
+        )
+        unexpectedOutput.addAll(
+            "Failed to encode packet",
+            "may not be sent to the client",
+            "POLY-COMPAT-216",
+            "Unknown addon",
+        )
+    },
+    // Sinytra Connector's own case: the corpus's Fabric mods on NeoForge, with no NeoForge build of any of them, so the
+    // Fabric builds of Architectury, Balm, Lithium, Puzzles Lib and Forge Config API Port run against NeoForge's patch
+    // (docs/PERFORMANCE.md measurement 9 found them failing under Connector). Only the harnesses are NeoForge mods.
+    scenarios.gameTest(
+        "corpusFabricOnNeoForge",
+        fabricCorpusBesideNeoForgeServer() + modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness"),
+    ) {
+        dependsOn(modCorpus)
+        runsNeoForge()
+        expectedOutput.addAll(
+            "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+            "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+            "All 1 required tests passed",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+        )
+        unexpectedOutput.addAll("POLY-COMPAT-216", "POLY-COMPAT-139")
+        expectedFiles.add("universe/gametestworld/level.dat")
+    },
+    // The real dedicated server start with the corpus's Fabric and NeoForge mods, up to the EULA check: Poly Mod Loader's
+    // checks, NeoForge's files, FML's discovery and game layer, the shared Mixin and NeoForge's start of the game.
+    // NeoForge's server checks the EULA before the game's bootstrap, so neither NeoForge's nor Fabric's mods initialise
+    // before it (as corpusNeoForgeServer; Poly Mod Loader never accepts the EULA).
+    scenarios.gameTest(
+        "corpusFabricNeoForgeServer",
+        files(corpusRoot.map {
+            it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(brokenUnderNeoForge) }
+        }) + files(corpusRoot.map {
+            it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(brokenUnderNeoForge) }
+        }),
+    ) {
+        dependsOn(modCorpus)
+        runsNeoForge()
+        launchTarget.set("dedicated_server")
+        gameArgumentOverrides.set(listOf<String>())
+        expectedOutput.set(
+            listOf(
+                "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+                "[Poly Mod Loader] FML ",
+                "share Fabric's Mixin",
+                "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+                "You need to agree to the EULA",
+            ),
+        )
+        unexpectedOutput.addAll("POLY-COMPAT-216")
+    },
     scenarios.gameTest("corpusAll", gameTestCorpus("fabric", "neoforge", "forge") + modJars(native, fabric, gameTestHarness)) {
         dependsOn(modCorpus)
+        // With Forge mods, NeoForge does not run (ADR-0026 34): its mods are named with the reason, then diagnosed.
+        expectedOutput.add("NeoForge mod file(s) are NOT loaded: MinecraftForge mods are in the same game")
         expectedOutput.addAll(nativeHello, fabricHello, corpusCounts("[Poly Mod Loader] Foreign mods: 98 loaded, 160 not loaded"), corpusCounts("[Poly Mod Loader] Initialising 98 foreign mod(s)", "[Poly Mod Loader] Initialising "), "ThreadedAnvilChunkStorage: All dimensions are saved")
     },
 )
@@ -1131,6 +1341,7 @@ val keepsTheServerJvmAlive = listOf("invsearch-storage-indexer-*.jar")
 //   (net.fabricmc:sponge-mixin:0.17.4+mixin.0.8.7). Found by mixinAuditQuiltClient, its only failure in the 26.2,
 //   26.1 and 26.1.2 Quilt corpora.
 val brokenOnQuiltClient = listOf("NeoFullbright-1.0+mc26.2-quilt.jar")
+val quiltBrokenUnderNeoForge = listOf("more-beets-1.0-release.jar").filter { minecraft == "26.1" }
 fun quiltCorpus(gameTestServer: Boolean): FileCollection =
     files(corpusRoot.map {
         it.dir("quilt").asFileTree.matching {
@@ -1203,6 +1414,52 @@ val quiltCorpusScenarios = listOf(
         )
         unexpectedOutput.addAll(quiltCorpusUnexpected)
     },
+    // As Fabric mods do with NeoForge (corpusFabricNeoForge, ADR-0026 30): one Mixin serves the Quilt, Fabric and
+    // NeoForge mods; a jar built for Quilt and NeoForge runs as a NeoForge mod, and the Quilt build of a mod whose
+    // NeoForge build FML loads is left out (139).
+    // More Beets 1.0 (a data pack built for Quilt and NeoForge, so NeoForge runs it) declares pack format 4 without
+    // supported_formats; NeoForge 26.1.0.19-beta's ResourcePackLoader stops the game test server on it, with NeoForge
+    // alone too (neoForgeProbe with only that jar, 2026-10-24), where 26.2.0.93 warns and reads it another way.
+    scenarios.gameTest(
+        "corpusQuiltNeoForge",
+        quiltCorpus(true).filter { it.name !in quiltBrokenUnderNeoForge } + neoForgeServerCorpus() +
+            modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness"),
+    ) {
+        dependsOn(modCorpus, modCorpusQuilt)
+        runsNeoForge()
+        description = "The Quilt mod corpus with the corpus's NeoForge mods on the game test server."
+        expectedOutput.addAll(
+            "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+            "share Fabric's Mixin",
+            "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+            "All 1 required tests passed",
+            "ThreadedAnvilChunkStorage: All dimensions are saved",
+        )
+        if (minecraft == "26.2") {
+            // The 26.2 Quilt corpus's Cloth Config is the Fabric build; NeoForge's build cloth_config runs instead and
+            // meets Better Shulker Boxes, which needs cloth-config (ADR-0026 37).
+            expectedOutput.addAll(
+                "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
+                "mods that need cloth-config or cloth-config2 use NeoForge ",
+                "[BetterShulker] Initializing Fabric module for Minecraft 26.2",
+            )
+        }
+        unexpectedOutput.addAll(quiltCorpusUnexpected + "POLY-COMPAT-216")
+        expectedFiles.add("universe/gametestworld/level.dat")
+        // As in corpusQuilt: Fabric API's resource loader turns the Quilt mods into data packs next to NeoForge's own
+        // mod data pack, and the saved world enables them.
+        val world = runDirectory.file("universe/gametestworld/level.dat")
+        doLast {
+            val level = GZIPInputStream(world.get().asFile.inputStream()).use { it.readBytes() }
+                .toString(Charsets.ISO_8859_1)
+            val missing = (quiltDataPacks + "mod_data").filter { "\u0000${it.length.toChar()}$it" !in level }
+            if (missing.isNotEmpty()) {
+                throw GradleException("corpusQuiltNeoForge: the saved world does not enable the data packs of $missing")
+            }
+            println("corpusQuiltNeoForge: the saved world enables the data packs of ${quiltDataPacks.size} Quilt mod(s)"
+                + " and NeoForge's mod data")
+        }
+    },
     scenarios.gameTest("corpusQuiltForge", quiltCorpus(true) + gameTestCorpus("forge") + modJars(gameTestHarness)) {
         dependsOn(modCorpus, modCorpusQuilt)
         classpath(forgeClassPath)
@@ -1211,12 +1468,16 @@ val quiltCorpusScenarios = listOf(
         // mods; a jar built for Quilt and Forge runs as a Forge mod (G6), and the Quilt build of a mod whose Forge build
         // MinecraftForge loads is left out (139).
         expectedOutput.addAll(
-            corpusCounts("[Poly Mod Loader] Foreign mods: 123 loaded, 126 not loaded"),
+            corpusCounts("[Poly Mod Loader] Foreign mods: 124 loaded, 125 not loaded"),
+            // FusionFix (Quilt) needs Fusion; Forge's build of Fusion, mostly the same classes, stands in for the Fabric
+            // build it leaves out (ADR-0026 37).
+            corpusCounts("mods that need fusion use MinecraftForge 26.2-65.1.5's build fusion 1.3.16", "share Fabric's Mixin"),
+            corpusCounts("FusionFix has now started!", "share Fabric's Mixin"),
             corpusCounts(
                 "MinecraftForge 26.2-65.1.5: 41 of 47 Forge mod file(s) meet their requirements; 6 left out",
                 "MinecraftForge $minecraft-",
             ),
-            corpusCounts("[Poly Mod Loader] Loaded mods per loader: 0 Poly, 50 Fabric, 73 Quilt, 42 Forge", "[Poly Mod Loader] Loaded mods per loader: "),
+            corpusCounts("[Poly Mod Loader] Loaded mods per loader: 0 Poly, 51 Fabric, 73 Quilt, 42 Forge", "[Poly Mod Loader] Loaded mods per loader: "),
             corpusCounts("b-side-1.0.jar is built for several loaders (QUILT and Forge); MinecraftForge runs it", "share Fabric's Mixin"),
             corpusCounts("POLY-COMPAT-139 Quilt mod voicechat (voicechat-quilt-2.6.25+26.2.jar) is NOT loaded: MinecraftForge 26.2-65.1.5 loads its own build of voicechat", "share Fabric's Mixin"),
             "share Fabric's Mixin",
@@ -1576,6 +1837,78 @@ scenarios.gameTest(
     ))
 }
 
+// The client classes that the corpus's Fabric and NeoForge mods' Mixins target, loaded through NeoForge on the client
+// with one Mixin serving both (ADR-0026 30), without a window: the headless check of the client side of
+// corpusFabricNeoForge. A Fabric mixin that NeoForge's patch stops is reported (138) and does not fail a class.
+scenarios.gameTest(
+    "corpusFabricNeoForgeClientMixins",
+    files(corpusRoot.map {
+        it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient) }
+    }) + files(corpusRoot.map {
+        it.dir("neoforge").asFileTree.matching {
+            include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient)
+        }
+    }),
+) {
+    dependsOn(modCorpus, "prepareMinecraftClient")
+    description = "Loads the client classes the corpus's Fabric and NeoForge mods' Mixins target, through NeoForge on the client, without a window."
+    runsNeoForge()
+    systemProperty("poly.neoforge.mixinAudit", "true")
+    launchSpecFile.set(tasks.named<dev.polymodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
+        .flatMap { it.launchSpecFile })
+    launchTarget.set("client")
+    gameArgumentOverrides.set(listOf<String>())
+    expectedOutput.set(listOf(
+        "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+        "Not loading early display in headless mode.",
+        // One build of Cloth Config: NeoForge's (ADR-0026 37).
+        "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
+        "Mixin audit: ",
+        " Mixin configuration(s) loaded through FML's class loader, 0 failed",
+    ))
+    if (minecraft == "26.2") {
+        // Mixins that a left-out or failing mixin would take down with it (ADR-0026 39): Fabric API's guiRendererReady
+        // casts to the interface of GuiRendererMixin, which NeoForge's GuiRenderer cannot take, and its wrap of
+        // RenderPipeline.Snippet's constructor, which NeoForge gave another parameter, would make Mixin drop Iris's
+        // PipelineBuilderMixin on the same class. The audit fails on code that casts to a missing mixin type.
+        expectedOutput.addAll(
+            "its handler guiRendererReady uses net/fabricmc/fabric/impl/client/rendering/GuiRendererExtensions",
+            "at NEW Lcom/mojang/blaze3d/pipeline/RenderPipeline\$Snippet;: NeoForge 26.2.0.93's patch calls the constructor",
+        )
+    }
+}
+
+// The corpus's Fabric and NeoForge mods on a NeoForge client up to right before Minecraft.<init> creates the game window
+// (ADR-0026 38): FML starts without its early window (poly.neoforge.headless), NeoForge loads its mods,
+// Fabric mods initialise, and Fabric API's afterModInit freezes the built-in registries a second time after NeoForge;
+// fabric-client-bootstrap-probe then stops the client. The headless check of corpusFabricNeoForgeClient's start.
+scenarios.gameTest(
+    "corpusFabricNeoForgeClientBootstrap",
+    files(corpusRoot.map {
+        it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient) }
+    }) + files(corpusRoot.map {
+        it.dir("neoforge").asFileTree.matching {
+            include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient)
+        }
+    }) + modJars(":test-mods:fabric-client-bootstrap-probe"),
+) {
+    dependsOn(modCorpus, "prepareMinecraftClient")
+    description = "Starts a NeoForge client with the corpus's Fabric and NeoForge mods up to right before the game window, after mod initialization."
+    runsNeoForge()
+    systemProperty("poly.neoforge.headless", "true")
+    systemProperty("fabric_client_bootstrap_probe.stop", "true")
+    launchSpecFile.set(tasks.named<dev.polymodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
+        .flatMap { it.launchSpecFile })
+    launchTarget.set("client")
+    gameArgumentOverrides.set(listOf<String>())
+    expectedOutput.set(listOf(
+        "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+        "Not loading early display in headless mode.",
+        "[fabric_client_bootstrap_probe] Minecraft.<init> reached the game window after mod initialization; registries frozen: root = true, item = true, block = true",
+    ))
+    unexpectedOutput.addAll("Registry is already frozen", "POLY-COMPAT-110")
+}
+
 // The real NeoForge mods of the corpus on a NeoForge client (ADR-0026, N7; opens a window, run it alone after the headless
 // checks), with neoforge-client-session to play 200 ticks in the saved world and quit. The client-only mods that stop a
 // NeoForge server (Sodium, Iris, ImmediatelyFast, Zoomify, ...) run here.
@@ -1611,6 +1944,44 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     if (lambDynamicLightsOnNeoForgeClient) {
         expectedOutput.add("for lambdynlights finds lambdynlights.toml: true")
     }
+}
+
+// The corpus's Fabric and NeoForge mods in one NeoForge client (ADR-0026 30; opens a window, run it alone after the
+// headless checks, corpusFabricNeoForgeClientMixins first): one Mixin serves both, neoforge-client-session plays 200
+// ticks in the saved world and quits.
+tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("corpusFabricNeoForgeClient") {
+    group = "verification"
+    description = "Opens the saved world in a NeoForge client with every Fabric and NeoForge mod of the real-mod corpus (opens a window)."
+    val reload = tasks.named<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
+    dependsOn("worldCreateSaveTest", "prepareMinecraftClient", modCorpus)
+    launchSpecFile.set(reload.flatMap { it.launchSpecFile })
+    classpath.from(Callable { reload.get().classpath })
+    javaAgents.from(polyAgentJar)
+    devModJars.from(modJars(":test-mods:neoforge-client-session"))
+    devModJars.from(corpusRoot.map {
+        it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient) }
+    })
+    devModJars.from(corpusRoot.map {
+        it.dir("neoforge").asFileTree.matching {
+            include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient)
+        }
+    })
+    javaLauncher.set(reload.flatMap { it.javaLauncher })
+    sourceWorld.set(reload.flatMap { it.sourceWorld })
+    worldName.set("poly_fabric_neoforge_corpus")
+    runDirectory.set(layout.buildDirectory.dir("poly/corpus-fabric-neoforge-client-$minecraft"))
+    timeoutSeconds.set(500)
+    transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
+    expectedOutput.addAll(
+        "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+        "share Fabric's Mixin",
+        // One build of Cloth Config, NeoForge's: with both, its example config was registered twice and the client
+        // stopped (ADR-0026 37).
+        "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
+        "joined the game",
+        "[neoforge_client_session] 200 client ticks in the world; save and quit",
+        "[neoforge_client_session] left the saved world; stopping the client",
+    )
 }
 
 // The same installation with Forge mods (ADR-0024; opens a window, run it alone after the headless checks): the
@@ -1859,6 +2230,7 @@ tasks.register("compatibilityCorpus") {
     description = "Real mods from Modrinth: no-game assessment for both sides and game test server runs (network)."
     dependsOn(
         corpusScenarios, quiltCorpusScenarios, fabricApiEvents, "corpusAssessment", "corpusNeoForgeClientMixins",
+        "corpusFabricNeoForgeClientMixins", "corpusFabricNeoForgeClientBootstrap",
         "mixinAuditQuiltClient", "mixinAuditQuiltServer",
     )
 }

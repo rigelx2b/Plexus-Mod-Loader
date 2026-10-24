@@ -58,6 +58,8 @@ dependencies {
     // NeoForgeLoaderPatchTest checks the patch against FML's own FMLLoader, and the patched class against the verifier.
     testImplementation(libs.neoforge.fml.loader) { isTransitive = false }
     testImplementation(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }
+    // NeoForgeSharedMixinPatchTest verifies FML's patched MixinFacade, whose other methods use Mixin's types.
+    testImplementation(libs.sponge.mixin) { isTransitive = false }
 }
 val neoForgeHostJar = tasks.register<Jar>("neoForgeHostJar") {
     description = "Packs Poly Mod Loader's host for NeoForge's FML."

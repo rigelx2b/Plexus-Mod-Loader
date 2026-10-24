@@ -1,6 +1,7 @@
 package dev.polymodloader.compat.forge.fml;
 
 import dev.polymodloader.compat.bridge.BridgeClassTransformer;
+import dev.polymodloader.compat.bridge.SharedMixinConfig;
 import dev.polymodloader.compat.forge.NeoForgeLaunch;
 import java.io.File;
 import java.lang.invoke.MethodHandle;
@@ -23,8 +24,11 @@ import net.neoforged.fml.classloading.transformation.ClassProcessorAuditLog;
 import net.neoforged.fml.classloading.transformation.ClassProcessorSet;
 import net.neoforged.fml.classloading.transformation.TransformingClassLoader;
 import net.neoforged.fml.loading.FMLLoader;
+import net.neoforged.fml.loading.LoadingModList;
+import net.neoforged.fml.loading.mixin.MixinFacade;
 import net.neoforged.fml.startup.StartupArgs;
 import net.neoforged.neoforgespi.locating.IModFileCandidateLocator;
+import net.neoforged.neoforgespi.transformation.ClassProcessor;
 
 /**
  * Poly Mod Loader's host for FML 11 (ADR-0026), a module of the layer of NeoForge's loader libraries. {@link #start}
@@ -38,6 +42,10 @@ public final class PolyFml implements NeoForgeLaunch {
     private static volatile Request request;
     private static volatile ModuleLayer gameLayer;
     private static volatile PolyTransformingClassLoader classLoader;
+    /** With a shared Mixin: what {@link #finishSharedMixin} found, for the bridge whose Mixin serves every loader. */
+    private static volatile List<SharedMixinConfig> sharedMixinConfigs = List.of();
+    /** With a shared Mixin: whether a MixinExtras game library was left out of the game layer. */
+    private static volatile boolean mixinExtrasLeftOut;
 
     private final FMLLoader loader;
     private final Set<String> gamePackages;
@@ -120,6 +128,9 @@ public final class PolyFml implements NeoForgeLaunch {
         if (current == null) {
             throw new IllegalStateException("Poly Mod Loader's FML host was not started");
         }
+        if (current.sharedMixin()) {
+            content = FmlSharedMixin.withoutMixinExtras(content, module -> mixinExtrasLeftOut = true, current.log());
+        }
         List<String> names = content.stream().map(JarContentsModule::moduleName).toList();
         Configuration configuration = Configuration.resolveAndBind(
                 new JarContentsModuleFinder(content),
@@ -159,6 +170,33 @@ public final class PolyFml implements NeoForgeLaunch {
         return facade;
     }
 
+    /**
+     * In place of {@code MixinFacade.getClassProcessor()} when Fabric's Mixin is shared ({@code
+     * NeoForgeSharedMixinPatch}, ADR-0026 30): a processor with FML's Mixin name that handles no class.
+     */
+    public static ClassProcessor mixinClassProcessor(MixinFacade facade) {
+        return FmlSharedMixin.placeholderProcessor();
+    }
+
+    /**
+     * In place of {@code MixinFacade.finishInitialization} when Fabric's Mixin is shared ({@code
+     * NeoForgeSharedMixinPatch}, ADR-0026 30): the configurations FML would give its Mixin ({@link
+     * FmlSharedMixin#configurations}), for the bridge whose Mixin serves every loader ({@link #sharedMixinConfigs()}),
+     * which adds them before the game starts.
+     */
+    public static void finishSharedMixin(LoadingModList mods, TransformingClassLoader loader) {
+        Request current = request;
+        if (current == null) {
+            throw new IllegalStateException("Poly Mod Loader's FML host was not started");
+        }
+        List<SharedMixinConfig> configs =
+                FmlSharedMixin.configurations(mods, current.otherMods(), mixinExtrasLeftOut, current.log());
+        sharedMixinConfigs = configs;
+        current.log()
+                .accept("FML found " + configs.size() + " Mixin configuration(s) of NeoForge's mods and libraries for"
+                        + " the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0026 30)");
+    }
+
     /** In place of FML's {@code new ModsFolderLocator()}: the NeoForge mods Poly Mod Loader found and left in. */
     public static IModFileCandidateLocator modsLocator() {
         Request current = request;
@@ -172,6 +210,11 @@ public final class PolyFml implements NeoForgeLaunch {
         Field field = FMLLoader.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(loader, value);
+    }
+
+    @Override
+    public List<SharedMixinConfig> sharedMixinConfigs() {
+        return sharedMixinConfigs;
     }
 
     @Override
@@ -195,7 +238,12 @@ public final class PolyFml implements NeoForgeLaunch {
                 if (!inGameLayer(className)) {
                     return bytes;
                 }
-                return processors.processAll(className, bytes);
+                byte[] transformed =
+                        WidenedFieldGetters.process(bytes, input -> processors.processAll(className, input));
+                if (NeoForgeLaunch.mixinAudit()) {
+                    MixinTypeAudit.record(className, transformed);
+                }
+                return transformed;
             }
 
             /**
@@ -248,7 +296,8 @@ public final class PolyFml implements NeoForgeLaunch {
         Object processor = field(transformer, "processor");
         Set<String> targets = new TreeSet<>();
         int configurations = 0;
-        for (Object config : (List<?>) field(processor, "configs")) {
+        List<?> configs = (List<?>) field(processor, "configs");
+        for (Object config : configs) {
             configurations++;
             Method unhandled = config.getClass().getDeclaredMethod("getUnhandledTargets");
             unhandled.setAccessible(true);
@@ -259,6 +308,16 @@ public final class PolyFml implements NeoForgeLaunch {
         for (String target : targets) {
             load(target, classes, failures);
         }
+        // Code that casts to a type a left-out or failed mixin should have given its target (ADR-0026 39).
+        List<String> notes = new ArrayList<>();
+        failures.addAll(MixinTypeAudit.check(configs, classes, current.dist().equals("CLIENT"), notes));
+        // Classes the host's patch and a mod give two defaults of the same method (ADR-0026 42).
+        failures.addAll(MixinTypeAudit.conflictingDefaults(classes, notes));
+        // Mostly mixins their mod's own configuration turns off (Lithium's options); listed for diagnosis.
+        current.log()
+                .accept("Mixin audit: " + notes.size() + " type(s) mixins would add are missing on their targets but"
+                        + " no transformed game class uses them unchecked");
+        notes.forEach(note -> current.log().accept("Mixin audit note: " + note));
         current.log()
                 .accept("Mixin audit: " + targets.size() + " target class(es) of " + configurations
                         + " Mixin configuration(s) loaded through FML's class loader, " + failures.size()

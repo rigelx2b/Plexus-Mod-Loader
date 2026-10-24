@@ -210,6 +210,27 @@ class CrossLoaderModResolverTest {
     }
 
     @Test
+    void theHostsBuildOfALeftOutModMeetsTheDependenciesOnIt() {
+        // Better Shulker Boxes (Quilt) needs cloth-config; NeoForge runs Cloth Config's own build, cloth_config, and
+        // the Fabric build is left out (POLY-COMPAT-139, ADR-0026 37). The host's build stands in for it.
+        ForeignMod user = mod("bettershulker", "1.5.1", List.of(), requires("cloth-config", "26.2.155"));
+
+        CrossLoaderModResolver.Result without = resolve(List.of(user), Map.of());
+        CrossLoaderModResolver.Result with = new CrossLoaderModResolver()
+                .resolve(
+                        List.of(user),
+                        Map.of(),
+                        Map.of("cloth-config", "26.2.155", "cloth-config2", "26.2.155"),
+                        List.of(),
+                        "26.2",
+                        "25",
+                        null);
+
+        assertEquals(List.of("bettershulker@1.5.1=BLOCKED[POLY-COMPAT-114]"), statuses(without));
+        assertEquals(List.of("bettershulker@1.5.1=EXPERIMENTAL[]"), statuses(with));
+    }
+
+    @Test
     void aNativeModWinsOverANestedCopyWithItsId() {
         ForeignMod bundle = mod("bundle", "1.0.0", List.of());
         CrossLoaderModResolver.Result result =

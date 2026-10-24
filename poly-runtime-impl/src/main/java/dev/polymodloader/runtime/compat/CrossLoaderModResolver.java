@@ -95,7 +95,26 @@ public final class CrossLoaderModResolver {
             String gameVersion,
             String javaVersion,
             LinkCheck linkCheck) {
-        Resolution resolution = new Resolution(new ArrayList<>(foreign), nativeVersions, gameVersion, javaVersion);
+        return resolve(foreign, nativeVersions, Map.of(), nativeJars, gameVersion, javaVersion, linkCheck);
+    }
+
+    /**
+     * Resolves {@code foreign} together with the Poly Mods, where the host's builds of left-out mods stand in for them.
+     *
+     * @param hostBuilds the IDs of mods left out because the host runs its own build of them ({@code
+     *     POLY-COMPAT-139}, ADR-0026 37), each to the version of the host's build, which meets the dependencies on them
+     * @see #resolve(List, Map, Collection, String, String, LinkCheck)
+     */
+    public Result resolve(
+            List<ForeignMod> foreign,
+            Map<String, String> nativeVersions,
+            Map<String, String> hostBuilds,
+            Collection<Path> nativeJars,
+            String gameVersion,
+            String javaVersion,
+            LinkCheck linkCheck) {
+        Resolution resolution =
+                new Resolution(new ArrayList<>(foreign), nativeVersions, hostBuilds, gameVersion, javaVersion);
         resolution.blockDuplicates();
         Map<Integer, ForeignMod> beforeDependencyChecks = new HashMap<>();
         while (true) {
@@ -191,6 +210,9 @@ public final class CrossLoaderModResolver {
 
         final List<ForeignMod> mods;
         final Map<String, String> nativeVersions;
+        /** IDs of left-out mods whose host build stands in for them, to that build's version. */
+        final Map<String, String> hostBuilds;
+
         final String gameVersion;
         final String javaVersion;
         /** Index of each loadable copy that another copy of the same mod replaces, to the reason. */
@@ -202,9 +224,15 @@ public final class CrossLoaderModResolver {
         Map<String, String> unavailable = new TreeMap<>();
         Set<Path> activeJars = new HashSet<>();
 
-        Resolution(List<ForeignMod> mods, Map<String, String> nativeVersions, String gameVersion, String javaVersion) {
+        Resolution(
+                List<ForeignMod> mods,
+                Map<String, String> nativeVersions,
+                Map<String, String> hostBuilds,
+                String gameVersion,
+                String javaVersion) {
             this.mods = mods;
             this.nativeVersions = nativeVersions;
+            this.hostBuilds = Map.copyOf(hostBuilds);
             this.gameVersion = gameVersion;
             this.javaVersion = javaVersion;
         }
@@ -617,6 +645,9 @@ public final class CrossLoaderModResolver {
             ForeignMod other = providers.get(id);
             if (other != null && other != mod) {
                 return new Provider(other.assessment().versionOf(id), null);
+            }
+            if (hostBuilds.containsKey(id)) {
+                return new Provider(hostBuilds.get(id), null);
             }
             return new Provider(null, unavailable.get(id));
         }
