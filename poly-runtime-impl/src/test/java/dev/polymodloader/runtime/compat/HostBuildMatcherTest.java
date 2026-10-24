@@ -1,6 +1,7 @@
 package dev.polymodloader.runtime.compat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.polymodloader.compat.bridge.BridgeLaunchContext;
@@ -60,16 +61,38 @@ class HostBuildMatcherTest {
     }
 
     @Test
+    void theSameIdWithLittleSharedCodeDoesNotStandIn() throws IOException {
+        // Forge Config API Port: 22 of the Fabric build's 96 classes are in the NeoForge build; the Fabric build's
+        // users (Puzzles Lib for Fabric) call its Fabric API, which the host's build does not have.
+        Path host = jar("fcap-neoforge.jar", "fcap.Common", "fcap.neoforge.Api");
+        HostBuildMatcher matcher = new HostBuildMatcher(List.of(hostMod("forgeconfigapiport", host)));
+
+        HostBuildMatcher.Match match = matcher.find(
+                        "forgeconfigapiport",
+                        List.of(),
+                        jar("fcap-fabric.jar", "fcap.Common", "fcap.fabric.Api", "fcap.fabric.Impl"))
+                .orElseThrow();
+
+        assertEquals(HostBuildMatcher.Evidence.SAME_ID, match.evidence());
+        assertEquals(1, match.sharedClasses());
+        assertFalse(match.sameCode());
+    }
+
+    @Test
     void anIdSpelledForTheOtherLoaderIsTheSameMod() throws IOException {
         // Cloth Config: cloth-config for Fabric, cloth_config for NeoForge, whose IDs cannot have hyphens.
         Path host = jar("cloth-neoforge.jar", "me.shedaniel.autoconfig.AutoConfig");
         HostBuildMatcher matcher = new HostBuildMatcher(List.of(hostMod("cloth_config", host)));
 
-        HostBuildMatcher.Match match = matcher.find("cloth-config", List.of("cloth-config2"), jar("cloth-fabric.jar"))
+        HostBuildMatcher.Match match = matcher.find(
+                        "cloth-config",
+                        List.of("cloth-config2"),
+                        jar("cloth-fabric.jar", "me.shedaniel.autoconfig.AutoConfig"))
                 .orElseThrow();
 
         assertEquals("cloth_config", match.hostMod().modId());
         assertEquals(HostBuildMatcher.Evidence.SAME_ID_SPELLING, match.evidence());
+        assertTrue(match.sameCode());
         assertTrue(match.describe().contains("cloth_config"), match.describe());
     }
 
@@ -139,7 +162,7 @@ class HostBuildMatcherTest {
     void theStandInIdsAreTheLeftOutModsIdsAtTheHostsVersion() throws IOException {
         Path host = jar("host.jar", "a.A");
         HostBuildMatcher matcher = new HostBuildMatcher(List.of(hostMod("cloth_config", host)));
-        HostBuildMatcher.Match match = matcher.find("cloth-config", List.of("cloth-config2"), jar("fabric.jar"))
+        HostBuildMatcher.Match match = matcher.find("cloth-config", List.of("cloth-config2"), jar("fabric.jar", "a.A"))
                 .orElseThrow();
 
         assertEquals(

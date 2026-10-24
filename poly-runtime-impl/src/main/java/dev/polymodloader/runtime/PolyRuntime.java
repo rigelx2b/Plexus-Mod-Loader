@@ -998,9 +998,11 @@ public final class PolyRuntime {
      * {@code mods} without those the host also loads: the same mod built for both loaders (such as Forge Config API
      * Port for Fabric and for Forge, or Cloth Config as Fabric's {@code cloth-config} and NeoForge's {@code
      * cloth_config}), recognised by {@link HostBuildMatcher} (ADR-0026 37). One class loader cannot hold both builds,
-     * which share packages; the host's build runs, the other is left out ({@code POLY-COMPAT-139}), and the host's build
-     * stands in for it: its IDs go to {@code standIns} with the host build's version, which meets the dependencies on
-     * them, and to {@code aliases} under the host mod, which other loaders' mod lists show as provided IDs.
+     * which share packages; the host's build runs, the other is left out ({@code POLY-COMPAT-139}). When the two builds
+     * are mostly the same code ({@link HostBuildMatcher.Match#sameCode()}), the host's build stands in for the left-out
+     * one: its IDs go to {@code standIns} with the host build's version, which meets the dependencies on them, and to
+     * {@code aliases} under the host mod, which other loaders' mod lists show as provided IDs. Otherwise the mods that
+     * need the left-out build are left out by the dependency check, as before.
      */
     private static List<ForeignModResolver.ForeignMod> withoutHostMods(
             GameHost host,
@@ -1054,7 +1056,16 @@ public final class PolyRuntime {
                         host.name(),
                         match.get().describe());
             }
-            match.ifPresent(found -> {
+            match.filter(found -> !found.sameCode())
+                    .ifPresent(found -> LOGGER.info(
+                            "[Poly Mod Loader]   mods that need {} are left out by the dependency check: {}'s build {} has only"
+                                    + " {} of its {} classes",
+                            modId,
+                            host.name(),
+                            found.hostMod().modId(),
+                            found.sharedClasses(),
+                            found.classes()));
+            match.filter(HostBuildMatcher.Match::sameCode).ifPresent(found -> {
                 Map<String, String> ids = found.standIns(modId, mod.assessment().providedIds());
                 ids.forEach(standIns::putIfAbsent);
                 aliases.computeIfAbsent(found.hostMod().modId(), key -> new LinkedHashSet<>())

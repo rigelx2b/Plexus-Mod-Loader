@@ -54,8 +54,8 @@ public final class HostBuildMatcher {
      *
      * @param hostMod the host's mod that is the same mod (for a jar with several mods, its first)
      * @param evidence why it is taken for the same mod
-     * @param sharedClasses the mod's classes that the host build's jar has too; 0 unless {@code SAME_CLASSES}
-     * @param classes the mod's classes; 0 unless {@code SAME_CLASSES}
+     * @param sharedClasses the mod's classes that the host build's jar has too
+     * @param classes the mod's classes
      */
     public record Match(BridgeLaunchContext.LoadedMod hostMod, Evidence evidence, int sharedClasses, int classes) {
 
@@ -76,8 +76,18 @@ public final class HostBuildMatcher {
         }
 
         /**
+         * Whether the two builds are mostly the same code: at least half of the mod's classes are in the host build's
+         * jar. Only then does the host's build stand in for the left-out one ({@link #standIns}); builds that share
+         * the mod ID but little code (Forge Config API Port: 22 of the Fabric build's 96 classes are in the NeoForge
+         * build) have each loader's own API, which the left-out build's users call.
+         */
+        public boolean sameCode() {
+            return classes > 0 && sharedClasses * 2 >= classes;
+        }
+
+        /**
          * The left-out mod's IDs ({@code modId} and {@code providedIds}), each to the host build's version: the
-         * dependencies on them that the host's build meets.
+         * dependencies on them that the host's build meets. Meant for {@link #sameCode()} matches.
          */
         public Map<String, String> standIns(String modId, Collection<String> providedIds) {
             Map<String, String> ids = new LinkedHashMap<>();
@@ -88,8 +98,8 @@ public final class HostBuildMatcher {
     }
 
     private final List<BridgeLaunchContext.LoadedMod> hostMods;
-    /** Each host build's classes (internal names with {@code .class}), keyed by its first mod; read on first use. */
-    private Map<BridgeLaunchContext.LoadedMod, Set<String>> hostClasses;
+    /** Each host build's classes (internal names with {@code .class}), by {@link #build}; read on first use. */
+    private Map<String, Set<String>> hostClasses;
 
     public HostBuildMatcher(List<BridgeLaunchContext.LoadedMod> hostMods) {
         this.hostMods = List.copyOf(hostMods);
@@ -107,57 +117,62 @@ public final class HostBuildMatcher {
      * @throws UncheckedIOException when {@code jar} or a host jar cannot be read
      */
     public Optional<Match> find(String modId, Collection<String> providedIds, Path jar) {
+        Set<String> classes = classes(jar);
         for (BridgeLaunchContext.LoadedMod mod : hostMods) {
             if (mod.modId().equals(modId)) {
-                return Optional.of(new Match(mod, Evidence.SAME_ID, 0, 0));
+                return Optional.of(match(mod, Evidence.SAME_ID, classes));
             }
         }
         String spelled = spelling(modId);
         for (BridgeLaunchContext.LoadedMod mod : hostMods) {
             if (mod.modId().equals(spelled)) {
-                return Optional.of(new Match(mod, Evidence.SAME_ID_SPELLING, 0, 0));
+                return Optional.of(match(mod, Evidence.SAME_ID_SPELLING, classes));
             }
         }
         for (String provided : providedIds) {
             for (BridgeLaunchContext.LoadedMod mod : hostMods) {
                 if (mod.modId().equals(provided) || mod.modId().equals(spelling(provided))) {
-                    return Optional.of(new Match(mod, Evidence.PROVIDED_ID, 0, 0));
+                    return Optional.of(match(mod, Evidence.PROVIDED_ID, classes));
                 }
             }
-        }
-        Set<String> classes = classes(jar);
-        if (classes.isEmpty()) {
-            return Optional.empty();
         }
         Match best = null;
-        for (Map.Entry<BridgeLaunchContext.LoadedMod, Set<String>> build :
-                hostClasses().entrySet()) {
-            int shared = 0;
-            for (String name : classes) {
-                if (build.getValue().contains(name)) {
-                    shared++;
-                }
-            }
-            if (shared * 2 >= classes.size() && (best == null || shared > best.sharedClasses())) {
-                best = new Match(build.getKey(), Evidence.SAME_CLASSES, shared, classes.size());
+        for (BridgeLaunchContext.LoadedMod mod : hostMods) {
+            Match candidate = match(mod, Evidence.SAME_CLASSES, classes);
+            if (candidate.sameCode() && (best == null || candidate.sharedClasses() > best.sharedClasses())) {
+                best = candidate;
             }
         }
         return Optional.ofNullable(best);
     }
 
-    private Map<BridgeLaunchContext.LoadedMod, Set<String>> hostClasses() {
-        if (hostClasses == null) {
-            Map<String, BridgeLaunchContext.LoadedMod> firstOfBuild = new LinkedHashMap<>();
-            for (BridgeLaunchContext.LoadedMod mod : hostMods) {
-                if (mod.jar() != null) {
-                    firstOfBuild.putIfAbsent(mod.jar() + "!/" + mod.nestedEntry(), mod);
-                }
+    private Match match(BridgeLaunchContext.LoadedMod mod, Evidence evidence, Set<String> classes) {
+        Set<String> host = hostClasses().getOrDefault(build(mod), Set.of());
+        int shared = 0;
+        for (String name : classes) {
+            if (host.contains(name)) {
+                shared++;
             }
+        }
+        return new Match(mod, evidence, shared, classes.size());
+    }
+
+    /** The jar a host mod's classes are in: its own, or the jar nested in it that FML installs with it. */
+    private static String build(BridgeLaunchContext.LoadedMod mod) {
+        return mod.jar() + "!/" + mod.nestedEntry();
+    }
+
+    private Map<String, Set<String>> hostClasses() {
+        if (hostClasses == null) {
             hostClasses = new HashMap<>();
-            for (BridgeLaunchContext.LoadedMod mod : firstOfBuild.values()) {
-                hostClasses.put(
-                        mod,
-                        mod.nestedEntry() == null ? classes(mod.jar()) : nestedClasses(mod.jar(), mod.nestedEntry()));
+            for (BridgeLaunchContext.LoadedMod mod : hostMods) {
+                if (mod.jar() != null && !hostClasses.containsKey(build(mod))) {
+                    hostClasses.put(
+                            build(mod),
+                            mod.nestedEntry() == null
+                                    ? classes(mod.jar())
+                                    : nestedClasses(mod.jar(), mod.nestedEntry()));
+                }
             }
         }
         return hostClasses;

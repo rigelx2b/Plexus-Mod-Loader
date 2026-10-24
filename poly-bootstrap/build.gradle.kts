@@ -1420,12 +1420,16 @@ val quiltCorpusScenarios = listOf(
         // mods; a jar built for Quilt and Forge runs as a Forge mod (G6), and the Quilt build of a mod whose Forge build
         // MinecraftForge loads is left out (139).
         expectedOutput.addAll(
-            corpusCounts("[Poly Mod Loader] Foreign mods: 123 loaded, 126 not loaded"),
+            corpusCounts("[Poly Mod Loader] Foreign mods: 124 loaded, 125 not loaded"),
+            // FusionFix (Quilt) needs Fusion; Forge's build of Fusion, mostly the same classes, stands in for the Fabric
+            // build it leaves out (ADR-0026 37).
+            corpusCounts("mods that need fusion use MinecraftForge 26.2-65.1.5's build fusion 1.3.16", "share Fabric's Mixin"),
+            corpusCounts("FusionFix has now started!", "share Fabric's Mixin"),
             corpusCounts(
                 "MinecraftForge 26.2-65.1.5: 41 of 47 Forge mod file(s) meet their requirements; 6 left out",
                 "MinecraftForge $minecraft-",
             ),
-            corpusCounts("[Poly Mod Loader] Loaded mods per loader: 0 Poly, 50 Fabric, 73 Quilt, 42 Forge", "[Poly Mod Loader] Loaded mods per loader: "),
+            corpusCounts("[Poly Mod Loader] Loaded mods per loader: 0 Poly, 51 Fabric, 73 Quilt, 42 Forge", "[Poly Mod Loader] Loaded mods per loader: "),
             corpusCounts("b-side-1.0.jar is built for several loaders (QUILT and Forge); MinecraftForge runs it", "share Fabric's Mixin"),
             corpusCounts("POLY-COMPAT-139 Quilt mod voicechat (voicechat-quilt-2.6.25+26.2.jar) is NOT loaded: MinecraftForge 26.2-65.1.5 loads its own build of voicechat", "share Fabric's Mixin"),
             "share Fabric's Mixin",
