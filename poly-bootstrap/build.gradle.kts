@@ -1494,6 +1494,24 @@ tasks.register<Test>("corpusAssessment") {
     testLogging { showStandardStreams = true }
     outputs.upToDateWhen { false }
 }
+// The Quilt corpus alone, as a Quilt player installs it, for the client and the server (Quilt full support Q6, Q7): the
+// verdicts on the client side without opening a window (build/reports/poly/quilt/).
+tasks.register<Test>("corpusAssessmentQuilt") {
+    group = "verification"
+    description = "Assesses the Quilt mod corpus alone for client and server: each mod alone and all together (no game)."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    filter { includeTestsMatching("*ModCorpusAssessmentTest") }
+    dependsOn("prepareMinecraftClient", "prepareMinecraftServer", modCorpusQuilt)
+    val launchSpecs = layout.buildDirectory.dir("poly/minecraft")
+    systemProperty("poly.corpus", corpusRoot.get().dir("quilt").asFile.absolutePath)
+    systemProperty("poly.clientSpec", launchSpecs.get().file("$minecraft-client.json").asFile.absolutePath)
+    systemProperty("poly.serverSpec", launchSpecs.get().file("$minecraft-server.json").asFile.absolutePath)
+    systemProperty("poly.corpusReport", layout.buildDirectory.dir("reports/poly/quilt").get().asFile.absolutePath)
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}
 
 tasks.register("compatibilityCorpus") {
     group = "verification"
