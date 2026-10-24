@@ -218,6 +218,15 @@ public interface GameHost {
     }
 
     /**
+     * Jars besides {@link #gameJar()} whose classes {@link #transformRules()} target: the host's own classes that the
+     * game class loader defines, such as NeoForge's universal jar. The runtime plans the rules against the game jar
+     * first and then these, in order. Known before {@link #prepare}. Empty by default.
+     */
+    default List<Path> transformTargetJars() {
+        return List.of();
+    }
+
+    /**
      * Hands the host the lines Poly Mod Loader adds to the game's branding text at the bottom left of the title screen
      * (how many mods each loader loaded, in the game's language, top to bottom), for hooks of {@link
      * #transformRules()} that draw that text where the host draws its own. Called once, after {@link #prepare} and

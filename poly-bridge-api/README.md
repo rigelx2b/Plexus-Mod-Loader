@@ -17,7 +17,7 @@
 .\gradlew.bat :poly-bridge-api:check
 ```
 
-호스트 로더(`GameHost`, Forge)는 패치한 게임에 맞춘 Poly 모드 로더 규칙(`transformRules()`)을 낼 수 있고, 타이틀 화면 브랜딩에 더할 줄(`addBrandingLines`)을 받습니다. 둘 다 기본값은 아무것도 하지 않습니다.
+호스트 로더(`GameHost`, Forge)는 패치한 게임에 맞춘 Poly 모드 로더 규칙(`transformRules()`)을 낼 수 있고(대상이 게임 jar 밖, 예를 들어 NeoForge의 universal jar에 있으면 그 jar를 `transformTargetJars()`로 넘김), 타이틀 화면 브랜딩에 더할 줄(`addBrandingLines`)을 받습니다. 둘 다 기본값은 아무것도 하지 않습니다.
 
 ## 대표 흐름
 검색 단계에서 메타데이터 파일 종류로 브리지를 고릅니다. `assess` 결과가 `BLOCKED`면 기능별 진단을 출력하고, 로드할 수 있으면 게임 클래스로더에 추가한 뒤 엔트리포인트를 호출합니다.

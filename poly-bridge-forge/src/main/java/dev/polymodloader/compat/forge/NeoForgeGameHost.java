@@ -454,6 +454,12 @@ final class NeoForgeGameHost implements GameHost {
         return List.of(NeoForgeTitleBranding.rule(request.gameVersion()));
     }
 
+    /** NeoForge's universal jar, which has the class {@link NeoForgeTitleBranding}'s rule targets. */
+    @Override
+    public List<Path> transformTargetJars() {
+        return List.of(files.universal());
+    }
+
     @Override
     public void addBrandingLines(Supplier<List<String>> lines) {
         NeoForgeTitleBranding.install(lines, request.log());

@@ -381,13 +381,24 @@ public final class PolyRuntime {
                     bridgedMods, gameVersion, configuration.side(), internalName -> readClass(gameJar, internalName));
             foreignWidenings = foreign.size();
             widenings.addAll(foreign);
-            plan = new ClassTransformPlanner()
-                    .plan(
-                            rules,
-                            widenings,
-                            gameVersion,
-                            configuration.side(),
-                            internalName -> readClass(gameJar, internalName));
+            // The host's own classes its rules target (NeoForge's universal jar) come after the game jar.
+            List<JarFile> hostClassJars = new ArrayList<>();
+            try {
+                for (Path jar : host.map(GameHost::transformTargetJars).orElse(List.of())) {
+                    hostClassJars.add(new JarFile(jar.toFile()));
+                }
+                plan = new ClassTransformPlanner()
+                        .plan(
+                                rules,
+                                widenings,
+                                gameVersion,
+                                configuration.side(),
+                                internalName -> readClass(gameJar, hostClassJars, internalName));
+            } finally {
+                for (JarFile jar : hostClassJars) {
+                    jar.close();
+                }
+            }
         }
         LOGGER.info(
                 "[Poly Mod Loader] Transformation plan: {} rule(s) accepted, {} rejected ({} from mods)",
@@ -1142,6 +1153,14 @@ public final class PolyRuntime {
                 RuntimePhase.BOOTSTRAP.name(),
                 List.of("POLY-BOOTSTRAP-002 no version adapter for Minecraft " + gameVersion
                         + "; this Poly Mod Loader build supports " + available));
+    }
+
+    private static Optional<byte[]> readClass(JarFile gameJar, List<JarFile> hostJars, String internalName) {
+        Optional<byte[]> found = readClass(gameJar, internalName);
+        for (int i = 0; found.isEmpty() && i < hostJars.size(); i++) {
+            found = readClass(hostJars.get(i), internalName);
+        }
+        return found;
     }
 
     private static Optional<byte[]> readClass(JarFile jar, String internalName) {
