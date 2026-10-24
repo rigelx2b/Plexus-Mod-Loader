@@ -599,6 +599,72 @@ class HostPatchAdjustmentsTest {
         assertEquals(List.of(0, 3, 2, 4), loadedSlots(bridge));
     }
 
+    /**
+     * ADR-0026 39: Fabric API's {@code ReloadableServerRegistriesMixin.modifyLootTable} takes a MixinExtras {@code @Local}
+     * after its {@code CallbackInfoReturnable}; NeoForge reordered the lambda's parameters, so the injection runs through
+     * a bridge. The bridge lost the {@code @Local}, and Mixin rejected its descriptor ({@code Invalid descriptor on
+     * ...poly$hostParameters$modifyLootTable}), and with it every mixin on the class. The bridge keeps each parameter's
+     * annotations where the parameter goes.
+     */
+    @Test
+    void aBridgeKeepsTheHandlersParameterAnnotations() throws Exception {
+        byte[] vanilla = extractTarget(MethodTypeDesc.of(CD_void, CD_String, CD_float));
+        byte[] patched = extractTarget(MethodTypeDesc.of(CD_void, CD_float, CD_String));
+        ClassDesc list = ClassDesc.of("java.util.List");
+        MethodTypeDesc handlerType = MethodTypeDesc.of(CD_void, CD_String, CD_float, CALLBACK_INFO, list);
+        byte[] mixin = extractMixinWithLocal(handlerType);
+        Path jar = jar(Map.of(EXTRACT_CONFIG, EXTRACT_CONFIG_TEXT, "m/ExtractMixin.class", mixin));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.CLIENT,
+                Map.of(EXTRACT_CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.ExtractMixin", mixin));
+        MethodModel bridge = method(
+                applied,
+                "poly$hostParameters$onExtract",
+                MethodTypeDesc.of(CD_void, CD_float, CD_String, CALLBACK_INFO, list));
+        List<List<Annotation>> annotations = bridge.findAttribute(
+                        java.lang.classfile.Attributes.runtimeInvisibleParameterAnnotations())
+                .orElseThrow(() -> new AssertionError("the bridge has no parameter annotations"))
+                .parameterAnnotations();
+        assertEquals(4, annotations.size());
+        assertEquals(List.of(), annotations.get(0));
+        assertEquals(
+                "Lcom/llamalad7/mixinextras/sugar/Local;",
+                annotations.get(3).getFirst().className().stringValue());
+    }
+
+    /** {@link #extractMixin} with a MixinExtras {@code @Local} on the handler's last parameter. */
+    private static byte[] extractMixinWithLocal(MethodTypeDesc handlerType) {
+        ClassModel plain = ClassFile.of().parse(extractMixin(handlerType));
+        List<List<Annotation>> parameters = new java.util.ArrayList<>();
+        for (int index = 0; index < handlerType.parameterCount(); index++) {
+            parameters.add(
+                    index == handlerType.parameterCount() - 1
+                            ? List.of(Annotation.of(ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/sugar/Local;")))
+                            : List.of());
+        }
+        return ClassFile.of().transformClass(plain, (builder, element) -> {
+            if (element instanceof MethodModel method && method.methodName().equalsString("onExtract")) {
+                builder.transformMethod(method, (methodBuilder, methodElement) -> {
+                    methodBuilder.with(methodElement);
+                    if (methodElement instanceof java.lang.classfile.CodeModel) {
+                        methodBuilder.with(
+                                java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute.of(
+                                        parameters));
+                    }
+                });
+            } else {
+                builder.with(element);
+            }
+        });
+    }
+
     /** A handler parameter whose type the patched method has twice cannot be placed: that injection is taken out. */
     @Test
     void anInjectionWhoseReorderedParametersAreAmbiguousIsTakenOut() throws Exception {

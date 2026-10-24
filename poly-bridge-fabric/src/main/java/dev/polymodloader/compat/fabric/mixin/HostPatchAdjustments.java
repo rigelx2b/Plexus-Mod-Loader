@@ -599,8 +599,21 @@ final class HostPatchAdjustments {
         ClassDesc owner = mixin.thisClass().asSymbol();
         int patchedCount = bridgeType.parameterCount()
                 - (handlerType.parameterCount() - bridge.positions().size());
+        // Where each handler parameter goes in the bridge: target parameters where the patch put them, the rest
+        // (CallbackInfo, sugar parameters such as MixinExtras' @Local) after the patched parameters, in order.
+        int[] placement = new int[handlerType.parameterCount()];
+        for (int index = 0; index < placement.length; index++) {
+            placement[index] = index < bridge.positions().size()
+                    ? bridge.positions().get(index)
+                    : patchedCount + index - bridge.positions().size();
+        }
         builder.withMethod(BRIDGE_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
             method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+            // Mixin reads a sugar parameter by its annotation; without it the bridge's descriptor is invalid.
+            placedParameterAnnotations(handler, placement, bridgeType.parameterCount(), true)
+                    .ifPresent(method::with);
+            placedParameterAnnotations(handler, placement, bridgeType.parameterCount(), false)
+                    .ifPresent(method::with);
             method.withCode(code -> {
                 int[] slots = new int[bridgeType.parameterCount()];
                 int slot = isStatic ? 0 : 1;
@@ -736,6 +749,37 @@ final class HostPatchAdjustments {
                 code.ireturn();
             });
         });
+    }
+
+    /**
+     * {@code handler}'s parameter annotations for a method of {@code count} parameters where handler parameter {@code i}
+     * is parameter {@code placement[i]}; empty when the handler has none of that kind.
+     */
+    private static Optional<java.lang.classfile.MethodElement> placedParameterAnnotations(
+            MethodModel handler, int[] placement, int count, boolean invisible) {
+        Optional<List<List<Annotation>>> own = invisible
+                ? handler.findAttribute(java.lang.classfile.Attributes.runtimeInvisibleParameterAnnotations())
+                        .map(
+                                java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute
+                                        ::parameterAnnotations)
+                : handler.findAttribute(java.lang.classfile.Attributes.runtimeVisibleParameterAnnotations())
+                        .map(
+                                java.lang.classfile.attribute.RuntimeVisibleParameterAnnotationsAttribute
+                                        ::parameterAnnotations);
+        if (own.isEmpty()) {
+            return Optional.empty();
+        }
+        List<List<Annotation>> placed = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            placed.add(List.of());
+        }
+        for (int index = 0; index < placement.length && index < own.get().size(); index++) {
+            placed.set(placement[index], own.get().get(index));
+        }
+        return Optional.of(
+                invisible
+                        ? java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute.of(placed)
+                        : java.lang.classfile.attribute.RuntimeVisibleParameterAnnotationsAttribute.of(placed));
     }
 
     /**
