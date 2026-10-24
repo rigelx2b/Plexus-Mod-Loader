@@ -20,11 +20,14 @@ import java.lang.classfile.Attribute;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.ClassTransform;
+import java.lang.classfile.CodeElement;
 import java.lang.classfile.FieldModel;
 import java.lang.classfile.MethodModel;
+import java.lang.classfile.Opcode;
 import java.lang.classfile.TypeKind;
 import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
 import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
+import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.NewObjectInstruction;
@@ -43,6 +46,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.jar.JarFile;
@@ -113,6 +117,12 @@ final class HostPatchAdjustments {
             "Lcom/llamalad7/mixinextras/injector/ModifyReceiver;",
             "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;");
     private static final Set<String> CHECKED_POINTS = Set.of("INVOKE", "INVOKE_ASSIGN", "FIELD", "NEW");
+    /** Injectors whose handler takes or changes the parameters of the call they target. */
+    private static final Set<String> CALL_SIGNATURE_INJECTORS = Set.of(
+            "Lorg/spongepowered/asm/mixin/injection/Redirect;",
+            MODIFY_ARG,
+            MODIFY_ARGS,
+            "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;");
 
     /**
      * A reported change, for the log: {@code code} is its error code, {@code limited} whether part of the mod does not
@@ -259,6 +269,10 @@ final class HostPatchAdjustments {
         List<Finding> findings = new ArrayList<>();
         HostAddedMembers.Planner members = new HostAddedMembers.Planner(host, classes);
         HostRenamedLocals.Planner locals = new HostRenamedLocals.Planner(host, classes);
+        // Types that left-out mixins would have given the game (their interfaces; accessor mixins themselves), and the
+        // mixins that stay, for the injections that use those types (ADR-0026 39) and for coupled state (ADR-0026 32).
+        Map<String, String> leftOutTypes = new LinkedHashMap<>();
+        List<Checked> checked = new ArrayList<>();
         for (Map.Entry<String, String> entry : configToMod.entrySet()) {
             String config = entry.getKey();
             String modId = entry.getValue();
@@ -279,6 +293,7 @@ final class HostPatchAdjustments {
                     if (missing.isPresent()) {
                         leftOut.computeIfAbsent(config, name -> new HashSet<>()).add(mixin.getKey());
                         findings.add(new Finding(modId, config, mixin.getValue(), missing.get(), true));
+                        addedTypes(model, leftOutTypes);
                         continue;
                     }
                     List<Finding> memberFindings =
@@ -286,6 +301,7 @@ final class HostPatchAdjustments {
                     if (memberFindings.stream().anyMatch(Finding::leftOut)) {
                         leftOut.computeIfAbsent(config, name -> new HashSet<>()).add(mixin.getKey());
                         findings.addAll(memberFindings);
+                        addedTypes(model, leftOutTypes);
                         continue;
                     }
                     findings.addAll(memberFindings);
@@ -324,15 +340,7 @@ final class HostPatchAdjustments {
                         }
                         findings.add(new Finding(modId, config, mixin.getValue(), injection.reason(), false));
                     }
-                    // Injections that read what a stopped injection of the same mixin sets stop too.
-                    CoupledInjections.leftOut(model, handlers(model), notRunning)
-                            .forEach((handler, reason) -> {
-                                int parameters = handler.indexOf('(');
-                                takenOut.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
-                                        .add(new TakenOut(
-                                                handler.substring(0, parameters), handler.substring(parameters)));
-                                findings.add(new Finding(modId, config, mixin.getValue(), reason, false));
-                            });
+                    checked.add(new Checked(modId, config, mixin.getValue(), model, notRunning));
                     for (HostDefault conflict : conflictingDefaults(model, file, classes)) {
                         hostDefaults
                                 .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
@@ -353,6 +361,22 @@ final class HostPatchAdjustments {
                 throw new UncheckedIOException("Failed to read " + jar + " for its Mixin configuration", e);
             }
         }
+        for (Checked mixin : checked) {
+            Set<String> handlers = handlers(mixin.model());
+            // Injections that use a type a left-out mixin would have added do not run (ADR-0026 39), and injections
+            // that read what a stopped injection of the same mixin sets stop too (ADR-0026 32).
+            Map<String, String> stopped = new LinkedHashMap<>(
+                    CoupledInjections.usingLeftOutTypes(mixin.model(), handlers, mixin.notRunning(), leftOutTypes));
+            Set<String> notRunning = new HashSet<>(mixin.notRunning());
+            notRunning.addAll(stopped.keySet());
+            CoupledInjections.leftOut(mixin.model(), handlers, notRunning).forEach(stopped::putIfAbsent);
+            stopped.forEach((handler, reason) -> {
+                int parameters = handler.indexOf('(');
+                takenOut.computeIfAbsent(mixin.name(), name -> new ArrayList<>())
+                        .add(new TakenOut(handler.substring(0, parameters), handler.substring(parameters)));
+                findings.add(new Finding(mixin.modId(), mixin.config(), mixin.name(), reason, false));
+            });
+        }
         return new HostPatchAdjustments(
                 Set.copyOf(mixins),
                 Map.copyOf(retargets),
@@ -364,6 +388,25 @@ final class HostPatchAdjustments {
                 List.copyOf(findings),
                 members.build(),
                 locals.build());
+    }
+
+    /** A mixin that stays in its configuration, with the injections already known not to run. */
+    private record Checked(String modId, String config, String name, ClassModel model, Set<String> notRunning) {}
+
+    /**
+     * The types a left-out mixin would have given the game, to how, into {@code types}: the interfaces it adds to its
+     * targets, and the mixin itself when it is an interface (an accessor or invoker mixin, which the game's class
+     * would implement).
+     */
+    private static void addedTypes(ClassModel mixin, Map<String, String> types) {
+        String name = mixin.thisClass().asInternalName();
+        String targets = String.join(", ", mixinTargets(mixin));
+        for (ClassEntry added : mixin.interfaces()) {
+            types.putIfAbsent(added.asInternalName(), "which the mixin " + name + " adds to " + targets);
+        }
+        if (mixin.flags().has(AccessFlag.INTERFACE)) {
+            types.putIfAbsent(name, "the accessor mixin " + name + " of " + targets);
+        }
     }
 
     /** {@code bytes} of class {@code className} as Mixin reads it: a checked mixin with its changes, others as they are. */
@@ -1064,6 +1107,13 @@ final class HostPatchAdjustments {
                         return replaced;
                     }
                 }
+                if (inVanilla && inPatched && point[0].equals("NEW")) {
+                    Optional<Injection> changed =
+                            changedConstructor(handler, type, where, point[1], before, after, host);
+                    if (changed.isPresent()) {
+                        return changed;
+                    }
+                }
                 if (!inVanilla || inPatched) {
                     continue;
                 }
@@ -1111,6 +1161,61 @@ final class HostPatchAdjustments {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * An injection at {@code NEW} of a class (no constructor descriptor) whose handler is written for the constructor's
+     * parameters, where the host's patch calls another constructor (ADR-0026 39). Fabric API's {@code
+     * RenderPipelineBuilderMixin} wraps {@code new RenderPipeline.Snippet(...)} with eleven parameters, and NeoForge's
+     * patch passes twelve: Mixin rejects the handler's signature and, with it, every other mixin on the class. Such an
+     * injection is taken out. A constructor the vanilla method calls that the patched method still calls changes nothing.
+     */
+    private static Optional<Injection> changedConstructor(
+            MethodModel handler,
+            String type,
+            String where,
+            String target,
+            List<MethodModel> before,
+            List<MethodModel> after,
+            HostedLaunch host) {
+        if (!CALL_SIGNATURE_INJECTORS.contains(type) || target.contains("(")) {
+            return Optional.empty();
+        }
+        String owner = target.startsWith("L") && target.endsWith(";")
+                ? target.substring(1, target.length() - 1)
+                : target.replace('.', '/');
+        Set<String> vanilla = constructors(before, owner);
+        Set<String> patched = constructors(after, owner);
+        if (vanilla.isEmpty() || patched.containsAll(vanilla)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Injection(
+                where + " at NEW " + target + ": " + host.hostName() + "'s patch calls the constructor "
+                        + String.join(", ", new TreeSet<>(patched)) + " where the game calls "
+                        + String.join(", ", new TreeSet<>(vanilla))
+                        + ", and the handler is written for the game's; this injection does not run",
+                null,
+                null,
+                new TakenOut(
+                        handler.methodName().stringValue(), handler.methodType().stringValue())));
+    }
+
+    /** The descriptors of {@code owner}'s constructors that {@code methods} call. */
+    private static Set<String> constructors(List<MethodModel> methods, String owner) {
+        Set<String> descriptors = new HashSet<>();
+        for (MethodModel method : methods) {
+            method.code().ifPresent(code -> {
+                for (CodeElement element : code) {
+                    if (element instanceof InvokeInstruction call
+                            && call.opcode() == Opcode.INVOKESPECIAL
+                            && call.name().equalsString("<init>")
+                            && call.owner().asInternalName().equals(owner)) {
+                        descriptors.add(call.type().stringValue());
+                    }
+                }
+            });
+        }
+        return descriptors;
     }
 
     /**

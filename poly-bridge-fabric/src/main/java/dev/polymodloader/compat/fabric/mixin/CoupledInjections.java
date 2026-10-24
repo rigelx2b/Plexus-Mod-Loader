@@ -7,13 +7,17 @@ import java.lang.classfile.Opcode;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.lang.constant.ConstantDesc;
 import java.lang.constant.DirectMethodHandleDesc;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -89,9 +93,78 @@ final class CoupledInjections {
         return leftOut;
     }
 
-    /** The mixin's own fields {@code handler} uses, through the mixin's own methods and lambdas too. */
-    private static Set<Use> uses(String owner, Map<String, MethodModel> methods, String handler) {
-        Set<Use> uses = new HashSet<>();
+    /**
+     * The running injection handlers of {@code mixin} (keys {@code name + descriptor}) that use a type of {@code
+     * leftOutTypes} (ADR-0026 39): an interface a left-out mixin adds to its target, or a left-out accessor mixin. Such a
+     * handler casts the game's object to a type the object does not have in the host's game ({@code
+     * ClassCastException}), so it must not run. A use is a cast, an {@code instanceof} or a call on the type, in the
+     * handler or the mixin's own methods and lambdas it reaches.
+     *
+     * @param notRunning the handlers that do not run anyway
+     * @param leftOutTypes each such type (internal name) to how it comes to be missing, for the reason
+     */
+    static Map<String, String> usingLeftOutTypes(
+            ClassModel mixin, Set<String> handlers, Set<String> notRunning, Map<String, String> leftOutTypes) {
+        Map<String, String> leftOut = new LinkedHashMap<>();
+        if (leftOutTypes.isEmpty()) {
+            return leftOut;
+        }
+        String owner = mixin.thisClass().asInternalName();
+        Map<String, MethodModel> methods = methods(mixin);
+        for (String handler : handlers) {
+            if (notRunning.contains(handler)) {
+                continue;
+            }
+            Optional<String> used = Optional.empty();
+            for (MethodModel method : reachable(owner, methods, handler)) {
+                used = usedType(method, leftOutTypes.keySet());
+                if (used.isPresent()) {
+                    break;
+                }
+            }
+            used.ifPresent(type -> leftOut.put(
+                    handler,
+                    "its handler " + name(handler) + " uses " + type + ", " + leftOutTypes.get(type)
+                            + ", and that mixin is left out; so this injection does not run"));
+        }
+        return leftOut;
+    }
+
+    /**
+     * A type of {@code types} that {@code method} casts to or calls on without checking it with {@code instanceof} in
+     * the same method: a checked use does not throw when the object lacks the type.
+     */
+    static Optional<String> usedType(MethodModel method, Set<String> types) {
+        Set<String> checked = new HashSet<>();
+        Set<String> used = new java.util.LinkedHashSet<>();
+        for (CodeElement element : method.code().orElseThrow()) {
+            if (element instanceof TypeCheckInstruction check) {
+                String type = check.type().asInternalName();
+                if (check.opcode() == Opcode.INSTANCEOF) {
+                    checked.add(type);
+                } else if (types.contains(type)) {
+                    used.add(type);
+                }
+            } else if (element instanceof InvokeInstruction call
+                    && types.contains(call.owner().asInternalName())) {
+                used.add(call.owner().asInternalName());
+            }
+        }
+        used.removeAll(checked);
+        return used.stream().findFirst();
+    }
+
+    private static Map<String, MethodModel> methods(ClassModel mixin) {
+        Map<String, MethodModel> methods = new LinkedHashMap<>();
+        for (MethodModel method : mixin.methods()) {
+            methods.put(key(method), method);
+        }
+        return methods;
+    }
+
+    /** {@code handler} and the mixin's own methods and lambdas it reaches, each with a body. */
+    private static List<MethodModel> reachable(String owner, Map<String, MethodModel> methods, String handler) {
+        List<MethodModel> reached = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         Deque<String> pending = new ArrayDeque<>();
         pending.add(handler);
@@ -101,12 +174,9 @@ final class CoupledInjections {
             if (method == null || !seen.add(current) || method.code().isEmpty()) {
                 continue;
             }
+            reached.add(method);
             for (CodeElement element : method.code().orElseThrow()) {
-                if (element instanceof FieldInstruction field
-                        && field.owner().asInternalName().equals(owner)) {
-                    boolean write = field.opcode() == Opcode.PUTFIELD || field.opcode() == Opcode.PUTSTATIC;
-                    uses.add(new Use(field.name().stringValue(), field.type().stringValue(), write));
-                } else if (element instanceof InvokeInstruction call
+                if (element instanceof InvokeInstruction call
                         && call.owner().asInternalName().equals(owner)) {
                     pending.add(call.name().stringValue() + call.type().stringValue());
                 } else if (element instanceof InvokeDynamicInstruction indy) {
@@ -116,6 +186,21 @@ final class CoupledInjections {
                             pending.add(handle.methodName() + handle.lookupDescriptor());
                         }
                     }
+                }
+            }
+        }
+        return reached;
+    }
+
+    /** The mixin's own fields {@code handler} uses, through the mixin's own methods and lambdas too. */
+    private static Set<Use> uses(String owner, Map<String, MethodModel> methods, String handler) {
+        Set<Use> uses = new HashSet<>();
+        for (MethodModel method : reachable(owner, methods, handler)) {
+            for (CodeElement element : method.code().orElseThrow()) {
+                if (element instanceof FieldInstruction field
+                        && field.owner().asInternalName().equals(owner)) {
+                    boolean write = field.opcode() == Opcode.PUTFIELD || field.opcode() == Opcode.PUTSTATIC;
+                    uses.add(new Use(field.name().stringValue(), field.type().stringValue(), write));
                 }
             }
         }
