@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Highlights
+
+- Minecraft 1.21.11 is an **experimental** version for development: its modules build and its dedicated server boots through Poly Mod Loader on a game jar remapped to Mojang names (ADR-0019 PoC). It is **not supported**: the installer, the SDK and the website do not offer it.
+
+### 주요 변경
+
+- Minecraft 1.21.11은 개발용 **실험** 버전입니다. 모듈이 빌드되고, Mojang 이름으로 다시 매핑한 게임 jar로 전용 서버가 Poly 모드 로더를 거쳐 시작됩니다(ADR-0019 PoC). **지원 버전이 아닙니다.** 설치 프로그램·SDK·웹사이트에 나오지 않습니다.
+
+### Older Minecraft versions (ADR-0019)
+
+- `remapMinecraft -Pminecraft=<version> [-Pside=server]` remaps an obfuscated client or server jar with Mojang's mappings (ASM, hierarchy-aware, lambdas included), computes stack map frames again, and self-checks it: no default-package class left, no duplicate member, every reference to a game class resolves, every class links on Java 25. All eleven versions from 1.14.4 to 1.21.11 pass. Mappings and remapped jars stay in the Gradle cache.
+- For a version with official mappings the build compiles and runs against the remapped jar (`RemappedGameJar`).
+- `gradle/minecraft-versions.properties` has an `experimental` list (`newMinecraftVersion -Pexperimental=true`): modules that build and run with `-PpolyMinecraft`, left out of the installer, the SDK and the website.
+- `poly-version-adapter-v1_21_11` and `poly-game-v1_21_11`, copied from 26.1 with 57 compile fixes and retargeted rules (`Gui.render`, `GlRenderPass.setPipeline`, `GameRenderer.getFov`, `Player.interactOn` without a click location, and others; see `docs/plans/MINECRAFT_1_21.md`). `BuiltInRulesTest` passes against the remapped jar.
+- Commands and results: `serverBootSmokeTest -PpolyMinecraft=1.21.11` passes on Java 25 with no added JVM option. `worldCreateSaveTest -PpolyMinecraft=1.21.11` fails: the example mod `native_showcase` ships a 26.x dimension type that 1.21.11 cannot read; without that one attribute the world, the game test and the save passed. The client was not started. Fabric mods are not blocked yet on 1.21.11.
+
 ## 0.2.0-beta.2 — 2026-10-24
 
 ### Highlights

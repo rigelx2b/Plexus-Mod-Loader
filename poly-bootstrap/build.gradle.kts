@@ -114,12 +114,17 @@ tasks.named<dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("wo
         "ThreadedAnvilChunkStorage: All dimensions are saved",
         "[minimal_native_mod] Shutdown task ran",
     )
-    expectedFiles.addAll(
-        ".poly/startup-report.json",
-        ".poly/transformation-report.json",
-        "universe/gametestworld/data/minecraft/world_gen_settings.dat",
-        "universe/gametestworld/dimensions/minecraft/overworld/region",
-    )
+    expectedFiles.addAll(".poly/startup-report.json", ".poly/transformation-report.json")
+    if (minecraft.startsWith("1.")) {
+        // 1.x worlds (an experimental version, ADR-0019) keep the world generation settings in level.dat and the
+        // overworld's region files at the world's top level.
+        expectedFiles.addAll("universe/gametestworld/level.dat", "universe/gametestworld/region")
+    } else {
+        expectedFiles.addAll(
+            "universe/gametestworld/data/minecraft/world_gen_settings.dat",
+            "universe/gametestworld/dimensions/minecraft/overworld/region",
+        )
+    }
 }
 
 tasks.named<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest") {
