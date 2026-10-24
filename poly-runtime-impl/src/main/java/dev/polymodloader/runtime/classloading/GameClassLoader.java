@@ -228,10 +228,17 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         return controller;
     }
 
+    /**
+     * This loader's own classes are defined under its lock for the class name; the parent and the fallbacks are asked
+     * after that lock is released. A fallback whose parent is this loader (FML's plugin loader) takes its own lock for a
+     * class and then asks this loader for it, so asking it under this loader's lock could deadlock with that (two NeoForge
+     * mods constructed in parallel did). Classes found there are the parent's or the fallback's, not this loader's.
+     */
     @Override
     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+        Class<?> loaded;
         synchronized (getClassLoadingLock(name)) {
-            Class<?> loaded = findLoadedClass(name);
+            loaded = findLoadedClass(name);
             if (loaded == null) {
                 OwnedModule module = owningModule(name);
                 if (module != null) {
@@ -240,16 +247,16 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
                     loaded = findClass(name);
                 } else {
                     loaded = generated(name);
-                    if (loaded == null) {
-                        loaded = parentOrFallback(name);
-                    }
                 }
             }
-            if (resolve) {
-                resolveClass(loaded);
-            }
-            return loaded;
         }
+        if (loaded == null) {
+            loaded = parentOrFallback(name);
+        }
+        if (resolve) {
+            resolveClass(loaded);
+        }
+        return loaded;
     }
 
     @Override
