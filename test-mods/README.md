@@ -48,6 +48,7 @@
 | `quilt-qsl-resource` | Quilt | 클래스 없이 리소스만 있고 QSL의 `quilt_resource_loader`가 필요한 모드(26.x Quilt 전용 판 대부분과 같음) | 차단 (`114` + `308`), 나머지는 실행 (`quiltBlocked`) |
 | `quilt-blocked` | Quilt | jar 넷을 만드는 한 프로젝트: `quilt-plugin`(`experimental_quilt_loader_plugin`), `quilt-malformed`(`intermediate_mappings` 없음), `quilt-client-only`(`minecraft.environment: client`), `quilt-init-only`(QSL `init`만 있음) | 차단 `301`, `300`, 서버에서 `305`. `quilt_init_only`는 로드되고 `303` (`quiltBlocked`) |
 | `fabric-gametest-harness` | Fabric | 실제 모드 묶음을 Mojang 게임 테스트 서버에서 돌릴 때만 쓰는 하네스. Fabric API가 `net.minecraft.server.Main`에서 하는 레지스트리 동결을 게임 테스트 시작에서도 함 | 로드. Poly 모드 로더 기능이 아님 |
+| `fabric-mixin-audit` | Fabric | `-Dpoly.mixinAudit=true`일 때 `preLaunch`에서 이 쪽의 모든 Mixin 설정이 겨냥하는 클래스를 초기화 없이 로드해 Mixin을 모두 적용해 보고, 실패한 클래스를 알린 뒤 게임 시작 전에 JVM을 멈춤(클라이언트도 창이 열리지 않음). 진단용 | `mixinAuditQuiltClient`·`mixinAuditQuiltServer`. Poly 모드 로더 기능이 아님 |
 
 깨진 jar(`POLY-DISCOVERY-003`)는 `poly-bootstrap`의 `corruptTestJar` 작업이 만듭니다.
 

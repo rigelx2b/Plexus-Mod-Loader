@@ -10,6 +10,7 @@ import dev.polymodloader.compat.bridge.CompatibilityFinding;
 import dev.polymodloader.compat.bridge.ModJarContents;
 import dev.polymodloader.compat.fabric.mixin.MixinConfigEntry;
 import dev.polymodloader.compat.fabric.mixin.MixinSupertypes;
+import dev.polymodloader.compat.fabric.mixin.MixinTargetSelectors;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -36,6 +37,9 @@ public final class MixinConfigCheck {
      *   <li>{@code POLY-COMPAT-136} (not blocking): a configuration that is missing, is not a JSON object, or is not
      *       required and needs a newer Mixin; Mixin logs it and applies the mod's other configurations, as under the
      *       mod's own loader
+     *   <li>{@code POLY-COMPAT-140}: an injection point of a mixin for this side whose {@code target} Mixin's selector
+     *       parser refuses; blocking for a required configuration (its target class would not load), otherwise
+     *       Mixin skips that mixin ({@link MixinTargetSelectors})
      *   <li>{@code POLY-COMPAT-131} (not blocking): which configurations apply on this side
      * </ul>
      *
@@ -72,6 +76,38 @@ public final class MixinConfigCheck {
                     "mixins",
                     skipped.size() + " Mixin configuration(s) Mixin will skip with an error, as under " + loaderName
                             + ": " + ClassTweakerCheck.examples(skipped)));
+        }
+        List<String> stopping = new ArrayList<>();
+        List<String> skippedMixins = new ArrayList<>();
+        for (MixinConfigEntry entry : entries) {
+            if (!entry.appliesTo(side)) {
+                continue;
+            }
+            List<String> refused = MixinTargetSelectors.refused(entry.config(), jar, side);
+            if (!refused.isEmpty()) {
+                (MixinTargetSelectors.required(entry.config(), jar) ? stopping : skippedMixins)
+                        .addAll(refused.stream()
+                                .map(line -> entry.config() + ":" + line)
+                                .toList());
+            }
+        }
+        if (!stopping.isEmpty()) {
+            findings.add(new CompatibilityFinding(
+                    "POLY-COMPAT-140",
+                    true,
+                    "mixins",
+                    stopping.size() + " injection point(s) of a required Mixin configuration whose target Mixin "
+                            + MixinBootstrap.VERSION + " refuses, so the target class would not load (as under "
+                            + loaderName + ", which uses the same Mixin): " + ClassTweakerCheck.examples(stopping)));
+        }
+        if (!skippedMixins.isEmpty()) {
+            findings.add(new CompatibilityFinding(
+                    "POLY-COMPAT-140",
+                    false,
+                    "mixins",
+                    skippedMixins.size() + " injection point(s) whose target Mixin " + MixinBootstrap.VERSION
+                            + " refuses; Mixin skips that mixin with an error, as under " + loaderName + ": "
+                            + ClassTweakerCheck.examples(skippedMixins)));
         }
         List<String> forThisSide = entries.stream()
                 .filter(entry -> entry.appliesTo(side))

@@ -628,7 +628,10 @@ public final class CrossLoaderModResolver {
     /**
      * A loaded mod whose own nested mods are not all loaded works only in part (Fabric API with most of its
      * modules blocked, for example): it gets a {@code POLY-COMPAT-124} note naming them. Copies replaced by
-     * another copy of the same mod, and nested mods no loaded mod requires ({@code 307}), do not count.
+     * another copy of the same mod, nested mods no loaded mod requires ({@code 307}), and nested mods left out only
+     * because they are for the other side ({@code 108}, {@code 305}: every blocking finding is about the environment)
+     * do not count: Fabric Loader and Quilt Loader leave those out on that side too, and the mod works there in full
+     * (Quilt full support Q10, ADR-0027).
      */
     private static void noteMissingNestedMods(List<ForeignMod> mods) {
         for (int i = 0; i < mods.size(); i++) {
@@ -644,7 +647,9 @@ public final class CrossLoaderModResolver {
                 }
                 total++;
                 List<String> codes = child.assessment().blockingCodes();
-                if (!child.assessment().status().loadable() && !NOT_MISSING.containsAll(codes)) {
+                if (!child.assessment().status().loadable()
+                        && !NOT_MISSING.containsAll(codes)
+                        && !otherSideOnly(child)) {
                     missing.add(child.assessment().modId() + " " + codes);
                 }
             }
@@ -661,6 +666,15 @@ public final class CrossLoaderModResolver {
                                         + " in part: " + shown))));
             }
         }
+    }
+
+    /** Whether every blocking finding of {@code mod} is about the environment: it is for the other side only. */
+    private static boolean otherSideOnly(ForeignMod mod) {
+        List<CompatibilityFinding> blocking = mod.assessment().findings().stream()
+                .filter(CompatibilityFinding::blocking)
+                .toList();
+        return !blocking.isEmpty()
+                && blocking.stream().allMatch(finding -> finding.feature().equals("environment"));
     }
 
     private static void addConflictWarnings(List<ForeignMod> mods, Map<String, String> nativeVersions) {
