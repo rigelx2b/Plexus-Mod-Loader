@@ -639,6 +639,144 @@ class HostPatchAdjustmentsTest {
                 annotations.get(3).getFirst().className().stringValue());
     }
 
+    private static final ClassDesc CD_Object = ClassDesc.of("java.lang.Object");
+
+    private static final ClassDesc CODECS = ClassDesc.of("t.Codecs");
+    private static final MethodTypeDesc VANILLA_CODEC = MethodTypeDesc.of(CD_Object, CD_String, CD_int);
+    private static final MethodTypeDesc PATCHED_CODEC =
+            MethodTypeDesc.of(CD_Object, CD_String, CD_int, ClassDesc.of("java.lang.Long"));
+
+    /**
+     * ADR-0026 40: NeoForge's patch calls {@code CustomPacketPayload.codec(fallback, types, protocol, flow)} where vanilla
+     * calls {@code codec(fallback, types)}; Fabric API's {@code @WrapOperation}s on that call (which give the payload
+     * codec Fabric's payload types) found nothing, so no Fabric payload could be sent. A wrap of a call the patch passes
+     * more arguments to, at the end, runs through a bridge on the patched call that hands the handler an {@code
+     * Operation} adding them back.
+     */
+    @Test
+    void aWrapOfACallThePatchGaveTrailingArgumentsRunsThroughABridge() throws Exception {
+        byte[] vanilla = codecTarget(VANILLA_CODEC);
+        byte[] patched = codecTarget(PATCHED_CODEC);
+        String configText = "{\"package\":\"m\",\"mixins\":[\"WrapCodecMixin\"]}";
+        Path jar = jar(Map.of(CONFIG, configText, "m/WrapCodecMixin.class", wrapCodecMixin()));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        String reason = adjustments.findings().getFirst().reason();
+        assertTrue(reason.contains("Ljava/lang/Long;") && reason.contains("still runs"), reason);
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.WrapCodecMixin", wrapCodecMixin()));
+        MethodTypeDesc handler = MethodTypeDesc.of(CD_Object, CD_String, CD_int, OPERATION);
+        assertFalse(annotationsOf(method(applied, "wrapCodec", handler)).contains("WrapOperation"));
+        MethodModel bridge = method(
+                applied,
+                "poly$hostArguments$wrapCodec",
+                MethodTypeDesc.of(CD_Object, CD_String, CD_int, ClassDesc.of("java.lang.Long"), OPERATION));
+        String bridgeAnnotations = annotationsOf(bridge);
+        assertTrue(
+                bridgeAnnotations.contains("WrapOperation")
+                        && bridgeAnnotations.contains(
+                                "Lt/Codecs;codec(Ljava/lang/String;ILjava/lang/Long;)Ljava/lang/Object;"),
+                bridgeAnnotations);
+        List<String> invoked = bridge.code().orElseThrow().elementList().stream()
+                .filter(element -> element instanceof InvokeInstruction)
+                .map(element -> ((InvokeInstruction) element).owner().asInternalName() + "."
+                        + ((InvokeInstruction) element).name().stringValue())
+                .toList();
+        assertTrue(
+                invoked.contains("dev/polymodloader/compat/fabric/mixin/AppendedArguments.<init>")
+                        && invoked.contains("m/WrapCodecMixin.wrapCodec"),
+                invoked.toString());
+    }
+
+    @Test
+    void appendedArgumentsHandTheWrappedCallItsTrailingArguments() {
+        List<Object> seen = new java.util.ArrayList<>();
+        com.llamalad7.mixinextras.injector.wrapoperation.Operation<Object> original = arguments -> {
+            seen.addAll(List.of(arguments));
+            return "result";
+        };
+
+        Object result = new AppendedArguments(original, new Object[] {7L}).call("types", 3);
+
+        assertEquals("result", result);
+        assertEquals(List.of("types", 3, 7L), seen);
+    }
+
+    private static byte[] codecTarget(MethodTypeDesc codec) {
+        return ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "build",
+                                MethodTypeDesc.of(CD_Object),
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                code -> {
+                                    code.ldc("types");
+                                    code.iconst_3();
+                                    if (codec.parameterCount() == 3) {
+                                        code.ldc(7L);
+                                        code.invokestatic(
+                                                ClassDesc.of("java.lang.Long"),
+                                                "valueOf",
+                                                MethodTypeDesc.of(
+                                                        ClassDesc.of("java.lang.Long"),
+                                                        java.lang.constant.ConstantDescs.CD_long));
+                                    }
+                                    code.invokestatic(CODECS, "codec", codec);
+                                    code.areturn();
+                                }));
+    }
+
+    private static byte[] wrapCodecMixin() {
+        Annotation wrap = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("build"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString(
+                                        "target", "Lt/Codecs;codec(Ljava/lang/String;I)Ljava/lang/Object;"))))));
+        return ClassFile.of().build(ClassDesc.of("m.WrapCodecMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod(
+                    "wrapCodec",
+                    MethodTypeDesc.of(CD_Object, CD_String, CD_int, OPERATION),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                    method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(wrap));
+                        method.withCode(code -> {
+                            code.aload(2);
+                            code.iconst_2();
+                            code.anewarray(CD_Object);
+                            code.dup();
+                            code.iconst_0();
+                            code.aload(0);
+                            code.aastore();
+                            code.dup();
+                            code.iconst_1();
+                            code.iload(1);
+                            code.invokestatic(
+                                    ClassDesc.of("java.lang.Integer"),
+                                    "valueOf",
+                                    MethodTypeDesc.of(ClassDesc.of("java.lang.Integer"), CD_int));
+                            code.aastore();
+                            code.invokeinterface(
+                                    OPERATION, "call", MethodTypeDesc.of(CD_Object, CD_Object.arrayType()));
+                            code.areturn();
+                        });
+                    });
+        });
+    }
+
     /** {@link #extractMixin} with a MixinExtras {@code @Local} on the handler's last parameter. */
     private static byte[] extractMixinWithLocal(MethodTypeDesc handlerType) {
         ClassModel plain = ClassFile.of().parse(extractMixin(handlerType));
