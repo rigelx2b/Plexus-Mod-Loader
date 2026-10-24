@@ -1621,6 +1621,130 @@ class HostPatchAdjustmentsTest {
         });
     }
 
+    private static final ClassDesc COMMON = ClassDesc.of("t.Common");
+    private static final ClassDesc GAME = ClassDesc.of("t.Game");
+    private static final MethodTypeDesc HANDLE = MethodTypeDesc.of(CD_void, CD_String);
+    private static final MethodTypeDesc ON_HANDLE = MethodTypeDesc.of(CD_void, CD_String, CALLBACK_INFO);
+
+    /**
+     * ADR-0026 41: Fabric API's {@code ServerCommonPacketListenerImplMixin} injects at the head of {@code
+     * ServerCommonPacketListenerImpl.handleCustomPayload} and expects the configuration listener there: vanilla's {@code
+     * ServerGamePacketListenerImpl} overrides the method with an empty one. NeoForge's override calls {@code super}, so a
+     * play-phase payload Fabric API did not take reached the handler with the play listener ({@code Unknown addon}). An
+     * {@code @Inject} into a method a subclass's override reaches only in the patched game keeps to vanilla's receivers.
+     */
+    @Test
+    void anInjectionKeepsToTheReceiversItHasInVanillaWhenAPatchedOverrideCallsSuper() throws Exception {
+        Map<String, byte[]> vanilla = Map.of("t/Common", common(), "t/Game", game(false));
+        byte[] patchedGame = game(true);
+        String configText = "{\"package\":\"m\",\"mixins\":[\"CommonMixin\",\"GameMixin\"]}";
+        Path jar = jar(Map.of(
+                CONFIG,
+                configText,
+                "m/CommonMixin.class",
+                handleMixin("m.CommonMixin", COMMON),
+                "m/GameMixin.class",
+                handleMixin("m.GameMixin", GAME)));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.CLIENT,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> Optional.ofNullable(vanilla.get(name)),
+                classes(Map.of("t/Common", common(), "t/Game", patchedGame)));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertEquals("POLY-COMPAT-222", finding.code());
+        assertFalse(finding.limited());
+        assertEquals("m/CommonMixin", finding.mixin());
+        assertTrue(finding.reason().contains("t/Game") && finding.reason().contains("onHandle"), finding.reason());
+
+        ClassModel applied =
+                ClassFile.of().parse(adjustments.apply("m.CommonMixin", handleMixin("m.CommonMixin", COMMON)));
+        assertFalse(annotationsOf(method(applied, "onHandle", ON_HANDLE)).contains("Inject"));
+        MethodModel guard = method(applied, "poly$receivers$onHandle", ON_HANDLE);
+        assertTrue(annotationsOf(guard).contains("Inject"));
+        assertTrue(
+                guard.code()
+                        .orElseThrow()
+                        .elementStream()
+                        .anyMatch(
+                                element -> element instanceof java.lang.classfile.instruction.TypeCheckInstruction check
+                                        && check.type().asInternalName().equals("t/Game")),
+                "the guard checks for t/Game");
+        assertEquals(
+                List.of("m/CommonMixin.onHandle"),
+                guard.code()
+                        .orElseThrow()
+                        .elementStream()
+                        .filter(element -> element instanceof InvokeInstruction)
+                        .map(element -> ((InvokeInstruction) element).owner().asInternalName() + "."
+                                + ((InvokeInstruction) element).name().stringValue())
+                        .toList());
+
+        // The other mixin's injection, and both where vanilla's override already calls super, stay as they are.
+        assertTrue(annotationsOf(method(
+                        ClassFile.of().parse(adjustments.apply("m.GameMixin", handleMixin("m.GameMixin", GAME))),
+                        "onHandle",
+                        ON_HANDLE))
+                .contains("Inject"));
+        HostPatchAdjustments unchanged = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.CLIENT,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> Optional.ofNullable(
+                        Map.of("t/Common", common(), "t/Game", patchedGame).get(name)),
+                classes(Map.of("t/Common", common(), "t/Game", patchedGame)));
+        assertEquals(List.of(), unchanged.findings());
+    }
+
+    private static byte[] common() {
+        return ClassFile.of()
+                .build(
+                        COMMON,
+                        builder ->
+                                builder.withMethodBody("handle", HANDLE, ClassFile.ACC_PUBLIC, code -> code.return_()));
+    }
+
+    /** {@code t.Game extends t.Common}: its {@code handle} is empty, or calls {@code super.handle} ({@code callsSuper}). */
+    private static byte[] game(boolean callsSuper) {
+        return ClassFile.of().build(GAME, builder -> {
+            builder.withSuperclass(COMMON);
+            builder.withMethodBody("handle", HANDLE, ClassFile.ACC_PUBLIC, code -> {
+                if (callsSuper) {
+                    code.aload(0);
+                    code.aload(1);
+                    code.invokespecial(COMMON, "handle", HANDLE);
+                }
+                code.return_();
+            });
+        });
+    }
+
+    /** A mixin of {@code target} with {@code @Inject(method = "handle", at = @At("HEAD")) onHandle(String, CallbackInfo)}. */
+    private static byte[] handleMixin(String name, ClassDesc target) {
+        Annotation inject = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("handle"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "HEAD"))))));
+        return ClassFile.of().build(ClassDesc.of(name), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                    ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/Mixin;"),
+                    AnnotationElement.of("value", AnnotationValue.ofArray(AnnotationValue.ofClass(target))))));
+            builder.withMethod("onHandle", ON_HANDLE, ClassFile.ACC_PRIVATE, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                method.withCode(code -> code.return_());
+            });
+        });
+    }
+
     private static String annotationsOf(MethodModel method) {
         return method.findAttribute(java.lang.classfile.Attributes.runtimeVisibleAnnotations())
                 .map(attribute -> attribute.annotations().toString())
