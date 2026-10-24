@@ -118,6 +118,16 @@ final class LocalMinecraftFiles {
                 "downloads.client_mappings.sha1");
     }
 
+    /** Like {@link #seedClientMappings}, for the server mappings ({@code server.txt}, ADR-0019). */
+    boolean seedServerMappings(String gameVersion, String expectedSha1, Path target) {
+        return seed(
+                gameVersion,
+                List.of("server.txt", "server_mappings.txt"),
+                expectedSha1,
+                target,
+                "downloads.server_mappings.sha1");
+    }
+
     /** Like {@link #seedClientJar}, for the server bundler {@code server.jar}. */
     boolean seedServerBundler(String gameVersion, String expectedSha1, Path target) {
         return seed(gameVersion, List.of("server.jar"), expectedSha1, target, "downloads.server.sha1");

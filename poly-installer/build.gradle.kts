@@ -44,9 +44,19 @@ val polyModLoaderVersion = version.toString()
 val polyGroup = group.toString()
 val isWindows = System.getProperty("os.name").startsWith("Windows")
 val supportedMinecraft = dev.polymodloader.devtools.gradle.minecraft.MinecraftVersions.of(project).runnable()
+// poly-bootstrap carries an experimental version's adapter when the build runs it (ADR-0019); players never get it.
+val runsExperimental = dev.polymodloader.devtools.gradle.minecraft.MinecraftVersions.of(project).let {
+    it.isExperimental(it.modulesVersion(it.selected(project)))
+}
 
 val installerPayload = tasks.register<dev.polymodloader.devtools.gradle.release.InstallerPayloadTask>("installerPayload") {
     description = "Collects the Poly Mod Loader runtime jars and their index for the installer."
+    doFirst {
+        if (runsExperimental) {
+            throw GradleException("-PpolyMinecraft picks an experimental Minecraft version; the installer is built"
+                + " only for supported versions $supportedMinecraft. Build it without -PpolyMinecraft.")
+        }
+    }
     val artifacts = installerRuntime.incoming.artifacts.resolvedArtifacts
     libraries.set(artifacts.map { resolved ->
         resolved.mapNotNull { artifact ->

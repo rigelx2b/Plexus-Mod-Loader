@@ -10,7 +10,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.DirectoryProperty;
@@ -25,7 +24,8 @@ import org.gradle.api.tasks.UntrackedTask;
 import org.gradle.jvm.toolchain.JavaLauncher;
 
 /**
- * {@code remapMinecraft -Pminecraft=<obfuscated version>}: remaps the client jar of a version before 26.1 to
+ * {@code remapMinecraft -Pminecraft=<obfuscated version> [-Pside=server]}: remaps the client (or server) jar of
+ * a version before 26.1 to
  * Mojang names ({@link MojangJarRemapper}) and runs the self-check on it ({@link RemappedJarCheck}, then
  * {@link RemappedJarLoadCheck} in its own JVM), as the first step of ADR-0019.
  *
@@ -49,6 +49,10 @@ public abstract class RemapMinecraftTask extends DefaultTask {
     @Internal
     public abstract DirectoryProperty getLocalFilesDirectory();
 
+    /** {@code client} (the default) or {@code server} (the server jar out of the bundler, 1.18 and later). */
+    @Input
+    public abstract Property<String> getSide();
+
     /** The Java that runs the load check: the one every version runs on (ADR-0019 point 5). */
     @Nested
     public abstract Property<JavaLauncher> getJavaLauncher();
@@ -70,34 +74,42 @@ public abstract class RemapMinecraftTask extends DefaultTask {
                 : null;
         MinecraftDistributionInstaller installer =
                 new MinecraftDistributionInstaller(cache, LocalMinecraftFiles.at(localFiles, getLogger()), getLogger());
-        MinecraftDistributionInstaller.ClientFiles files = installer.clientFiles(version);
-        Path mappingsFile = files.clientMappings()
-                .orElseThrow(() -> new IllegalStateException("Minecraft " + version + " has no client_mappings in its"
-                        + " version JSON: it is not obfuscated (26.1 and later), or it has no official mappings"
-                        + " (1.14.3 and earlier, out of scope in ADR-0019). There is nothing to remap."));
-
-        String jarSha1 = VerifiedDownloader.hash(files.clientJar(), "SHA-1");
-        String mappingsSha1 = VerifiedDownloader.hash(mappingsFile, "SHA-1");
-        String key = "jar=" + jarSha1 + "\nmappings=" + mappingsSha1 + "\nremapper=" + MojangJarRemapper.REVISION + "\n";
+        String side = getSide().get();
         Path versionDir = cache.resolve("versions").resolve(version);
-        Path remapped = versionDir.resolve("client-" + version + "-mojang.jar");
-        Path keyFile = versionDir.resolve("client-" + version + "-mojang.key");
-
+        Path original;
+        Path mappingsFile;
+        List<Path> libraries;
+        switch (side) {
+            case "client" -> {
+                MinecraftDistributionInstaller.ClientFiles files = installer.clientFiles(version);
+                original = files.clientJar();
+                mappingsFile = files.clientMappings().orElseThrow(() -> notObfuscated(version, "client_mappings"));
+                libraries = installer.clientLibraries(version);
+            }
+            case "server" -> {
+                MinecraftDistributionInstaller.ServerFiles files = installer.serverFiles(version);
+                original = files.serverJar();
+                mappingsFile = files.serverMappings().orElseThrow(() -> notObfuscated(version, "server_mappings"));
+                libraries = files.libraries();
+            }
+            default -> throw new IllegalArgumentException("-Pside=" + side + ": expected client or server.");
+        }
+        String jarSha1 = VerifiedDownloader.hash(original, "SHA-1");
+        String mappingsSha1 = VerifiedDownloader.hash(mappingsFile, "SHA-1");
         MojangMappings mappings = MojangMappings.read(mappingsFile);
-        MojangJarRemapper.Result remap = null;
-        long remapMillis = -1;
+
+        // The same file the installer gives version modules and runs.
+        Path remapped = versionDir.resolve(side + "-" + version + "-mojang.jar");
+        RemappedGameJar made = RemappedGameJar.ensure(original, mappingsFile, remapped, getLogger());
+        MojangJarRemapper.Result remap = made.result();
+        long remapMillis = made.remapMillis();
         String determinism;
-        if (Files.isRegularFile(remapped) && key.equals(readOrNull(keyFile))) {
+        if (remap == null) {
             getLogger().lifecycle("Using the remapped jar {} (same jar, mappings and remapper).", remapped);
             determinism = "not checked (cached jar reused)";
         } else {
-            getLogger().lifecycle("Remapping Minecraft {} to Mojang names ({} classes in the mappings)...", version,
-                    mappings.classCount());
-            long start = System.nanoTime();
-            remap = MojangJarRemapper.remap(files.clientJar(), mappings, remapped);
-            remapMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-            Path second = versionDir.resolve("client-" + version + "-mojang.second.jar");
-            MojangJarRemapper.remap(files.clientJar(), mappings, second);
+            Path second = versionDir.resolve(side + "-" + version + "-mojang.second.jar");
+            MojangJarRemapper.remap(original, mappings, second);
             boolean same = VerifiedDownloader.hash(second, "SHA-1").equals(VerifiedDownloader.hash(remapped, "SHA-1"));
             delete(second);
             if (!same) {
@@ -106,25 +118,24 @@ public abstract class RemapMinecraftTask extends DefaultTask {
                         + " remapper is not deterministic.");
             }
             determinism = "same SHA-1 on two runs";
-            write(keyFile, key);
         }
         String remappedSha1 = VerifiedDownloader.hash(remapped, "SHA-1");
 
-        List<Path> libraries = installer.clientLibraries(version);
         RemappedJarCheck.Result check = RemappedJarCheck.check(remapped, mappings, libraries);
         LoadResult load = loadCheck(remapped, libraries, check.classes(), mappings);
 
         Path reportFile = getReportFile().get().getAsFile().toPath();
-        write(reportFile, report(version, jarSha1, mappingsSha1, remappedSha1, remapMillis, determinism, remap, check, load));
+        write(reportFile, report(version, side, jarSha1, mappingsSha1, remappedSha1, remapMillis, determinism, remap, check, load));
         boolean passed = check.passed()
                 && load.failures().isEmpty()
                 && load.loaded() + load.otherOsLibraries().size() == check.classCount();
         getLogger()
                 .lifecycle(
-                        "Minecraft {} remapped: {} classes; default-package left {}, duplicate members {}, unresolved"
+                        "Minecraft {} {} remapped: {} classes; default-package left {}, duplicate members {}, unresolved"
                                 + " references {} of {}; {} of {} classes loaded and linked on Java {} ({} need a"
                                 + " library of another OS). {}",
                         version,
+                        side,
                         check.classCount(),
                         check.defaultPackageClasses().size(),
                         check.duplicateMembers().size(),
@@ -138,7 +149,8 @@ public abstract class RemapMinecraftTask extends DefaultTask {
         getLogger().lifecycle("Remapped jar (local cache only): {}", remapped);
         getLogger().lifecycle("Report: {}", reportFile);
         if (!passed) {
-            throw new IllegalStateException("The remapped jar of Minecraft " + version + " failed its self-check; see "
+            throw new IllegalStateException("The remapped " + side + " jar of Minecraft " + version
+                    + " failed its self-check; see "
                     + reportFile);
         }
     }
@@ -212,8 +224,15 @@ public abstract class RemapMinecraftTask extends DefaultTask {
         }
     }
 
+    private static IllegalStateException notObfuscated(String version, String download) {
+        return new IllegalStateException("Minecraft " + version + " has no " + download + " in its version JSON: it is"
+                + " not obfuscated (26.1 and later), or it has no official mappings (1.14.3 and earlier, out of scope"
+                + " in ADR-0019). There is nothing to remap.");
+    }
+
     private static String report(
             String version,
+            String side,
             String jarSha1,
             String mappingsSha1,
             String remappedSha1,
@@ -223,13 +242,15 @@ public abstract class RemapMinecraftTask extends DefaultTask {
             RemappedJarCheck.Result check,
             LoadResult load) {
         StringBuilder out = new StringBuilder();
-        out.append("# Remapped Minecraft ").append(version).append("\n\n");
-        out.append("The client jar of ")
+        out.append("# Remapped Minecraft ").append(version).append(' ').append(side).append("\n\n");
+        out.append("The ")
+                .append(side)
+                .append(" jar of ")
                 .append(version)
                 .append(" remapped to Mojang names with Mojang's official mappings (ADR-0019). The remapped jar and"
                         + " the mappings stay in the local Gradle cache; they are never committed or published.\n\n");
         out.append("| | |\n|---|---|\n");
-        out.append("| Client jar SHA-1 | `").append(jarSha1).append("` |\n");
+        out.append("| Original jar SHA-1 | `").append(jarSha1).append("` |\n");
         out.append("| Mappings SHA-1 | `").append(mappingsSha1).append("` |\n");
         out.append("| Remapper revision | ").append(MojangJarRemapper.REVISION).append(" |\n");
         out.append("| Remapped jar SHA-1 | `").append(remappedSha1).append("` |\n");
@@ -305,14 +326,6 @@ public abstract class RemapMinecraftTask extends DefaultTask {
         return values.isEmpty()
                 ? "none"
                 : values.stream().map(value -> "`" + value + "`").collect(Collectors.joining(", "));
-    }
-
-    private static String readOrNull(Path file) {
-        try {
-            return Files.isRegularFile(file) ? Files.readString(file) : null;
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to read " + file, e);
-        }
     }
 
     private static void write(Path file, String text) {

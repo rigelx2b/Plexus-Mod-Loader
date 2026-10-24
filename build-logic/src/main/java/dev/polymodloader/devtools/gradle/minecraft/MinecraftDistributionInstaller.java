@@ -85,7 +85,16 @@ final class MinecraftDistributionInstaller {
         Path versionDir = cacheRoot.resolve("versions").resolve(gameVersion);
         checkClientLaunchFormat(version, gameVersion);
 
-        Path clientJar = clientFiles(gameVersion).clientJar();
+        ClientFiles files = clientFiles(gameVersion);
+        // An obfuscated version runs, and its modules compile, on the jar remapped to Mojang names (ADR-0019).
+        Path clientJar = files.clientMappings()
+                .map(mappings -> RemappedGameJar.ensure(
+                                files.clientJar(),
+                                mappings,
+                                versionDir.resolve("client-" + gameVersion + "-mojang.jar"),
+                                logger)
+                        .jar())
+                .orElse(files.clientJar());
 
         List<String> libraries =
                 clientLibraries(version, gameVersion).stream().map(Path::toString).toList();
@@ -167,8 +176,49 @@ final class MinecraftDistributionInstaller {
      * game class loader instead of the bundler's own launcher.
      */
     MinecraftLaunchSpec installServer(String gameVersion) {
+        ServerFiles files = serverFiles(gameVersion);
+        Path versionDir = cacheRoot.resolve("versions").resolve(gameVersion);
+        // An obfuscated version runs on the server jar remapped to Mojang names (ADR-0019).
+        Path serverJar = files.serverMappings()
+                .map(mappings -> RemappedGameJar.ensure(
+                                files.serverJar(),
+                                mappings,
+                                versionDir.resolve("server-" + gameVersion + "-mojang.jar"),
+                                logger)
+                        .jar())
+                .orElse(files.serverJar());
+        // The bundler's own launcher passes no JVM flags; these match the client manifest and
+        // silence JDK 25 warnings from JNA (native access) and JOML (sun.misc.Unsafe).
+        List<String> jvmArguments =
+                List.of("--sun-misc-unsafe-memory-access=allow", "--enable-native-access=ALL-UNNAMED");
+        return new MinecraftLaunchSpec(
+                gameVersion,
+                "server",
+                serverJar.toString(),
+                files.libraries().stream().map(Path::toString).toList(),
+                jvmArguments,
+                List.of("--nogui"));
+    }
+
+    /**
+     * The dedicated server jar taken out of Mojang's bundler, the libraries next to it and, for an obfuscated
+     * version, Mojang's server mappings ({@code downloads.server_mappings}, ADR-0019).
+     */
+    record ServerFiles(Path serverJar, List<Path> libraries, Optional<Path> serverMappings) {}
+
+    /** Downloads and verifies the server bundler and extracts it, without remapping anything. */
+    ServerFiles serverFiles(String gameVersion) {
         JsonObject version = versionJson(gameVersion);
         Path versionDir = cacheRoot.resolve("versions").resolve(gameVersion);
+        Optional<Path> mappings = Optional.empty();
+        JsonObject downloads = version.getAsJsonObject("downloads");
+        if (downloads != null && downloads.has("server_mappings")) {
+            JsonObject mappingsDownload = downloads.getAsJsonObject("server_mappings");
+            Path file = versionDir.resolve("server-mappings-" + gameVersion + ".txt");
+            localFiles.seedServerMappings(gameVersion, string(mappingsDownload, "sha1"), file);
+            downloader.downloadSha1Verified(uri(mappingsDownload, "url"), string(mappingsDownload, "sha1"), file);
+            mappings = Optional.of(file);
+        }
         JsonObject serverDownload = download(version, "server", gameVersion);
         Path bundlerJar = versionDir.resolve("server-bundler-" + gameVersion + ".jar");
         localFiles.seedServerBundler(gameVersion, string(serverDownload, "sha1"), bundlerJar);
@@ -183,17 +233,11 @@ final class MinecraftDistributionInstaller {
                         + serverJars.size());
             }
             Path serverJar = extract(bundler, serverJars.getFirst(), extractedDir.resolve("versions"));
-            List<String> libraryPaths = new ArrayList<>();
+            List<Path> libraryPaths = new ArrayList<>();
             for (BundledFile library : libraries) {
-                libraryPaths.add(extract(bundler, library, extractedDir.resolve("libraries"))
-                        .toString());
+                libraryPaths.add(extract(bundler, library, extractedDir.resolve("libraries")));
             }
-            // The bundler's own launcher passes no JVM flags; these match the client manifest and
-            // silence JDK 25 warnings from JNA (native access) and JOML (sun.misc.Unsafe).
-            List<String> jvmArguments =
-                    List.of("--sun-misc-unsafe-memory-access=allow", "--enable-native-access=ALL-UNNAMED");
-            return new MinecraftLaunchSpec(
-                    gameVersion, "server", serverJar.toString(), libraryPaths, jvmArguments, List.of("--nogui"));
+            return new ServerFiles(serverJar, List.copyOf(libraryPaths), mappings);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to extract server bundler " + bundlerJar, e);
         }

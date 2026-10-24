@@ -28,6 +28,11 @@ public final class MinecraftVersionsPlugin implements Plugin<Project> {
             task.getTo().set(project.getProviders().gradleProperty("to"));
             task.getJavaVersion()
                     .set(project.getProviders().gradleProperty("java").map(Integer::parseInt));
+            task.getExperimental()
+                    .set(project.getProviders()
+                            .gradleProperty("experimental")
+                            .map(Boolean::parseBoolean)
+                            .orElse(false));
         });
         project.getTasks().register("minecraftVersionDiff", MinecraftVersionDiffTask.class, task -> {
             task.setGroup("poly minecraft");
@@ -61,6 +66,7 @@ public final class MinecraftVersionsPlugin implements Plugin<Project> {
             task.setDescription("Remaps the client jar of a version before 26.1 to Mojang names and self-checks it"
                     + " (-Pminecraft=<version>, ADR-0019); the jar stays in the local cache.");
             task.getMinecraftVersion().set(project.getProviders().gradleProperty("minecraft"));
+            task.getSide().set(project.getProviders().gradleProperty("side").orElse("client"));
             task.getCacheDirectory().set(cacheDirectory(project));
             task.getLocalFilesDirectory().set(LocalMinecraftFiles.directory(project));
             // Every version runs on the Java of the default version (ADR-0019 point 5).
@@ -70,7 +76,9 @@ public final class MinecraftVersionsPlugin implements Plugin<Project> {
             task.getReportFile()
                     .set(project.getLayout()
                             .getBuildDirectory()
-                            .file(task.getMinecraftVersion().map(version -> "reports/minecraft-remap/" + version + ".md")));
+                            .file(task.getMinecraftVersion()
+                                    .zip(task.getSide(), (version, side) ->
+                                            "reports/minecraft-remap/" + version + "-" + side + ".md")));
         });
         project.getTasks().register("minecraftVersions", task -> {
             task.setGroup("poly minecraft");
@@ -88,6 +96,15 @@ public final class MinecraftVersionsPlugin implements Plugin<Project> {
                     for (String hotfix : versions.hotfixes().getOrDefault(version, List.of())) {
                         task.getLogger().lifecycle("Minecraft {}: hotfix, runs on the modules of {}", hotfix, version);
                     }
+                }
+                for (String version : versions.experimental()) {
+                    task.getLogger()
+                            .lifecycle(
+                                    "Minecraft {} (Java {}) [experimental, not supported, ADR-0019]: {}, {}",
+                                    version,
+                                    versions.javaVersion(version),
+                                    MinecraftVersions.adapterModule(version),
+                                    MinecraftVersions.gameLayerModule(version));
                 }
             });
         });

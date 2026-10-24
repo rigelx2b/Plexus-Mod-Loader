@@ -31,7 +31,11 @@ rootProject.name = "polymodloader"
 val minecraftVersions = java.util.Properties().apply {
     file("gradle/minecraft-versions.properties").inputStream().use(::load)
 }
-for (version in minecraftVersions.getProperty("supported").split(",").map(String::trim).filter(String::isNotEmpty)) {
+// Experimental versions (ADR-0019) have modules too; the build compiles and tests them, but they are not supported.
+val versionsWithModules = listOf("supported", "experimental").flatMap { key ->
+    minecraftVersions.getProperty(key, "").split(",").map(String::trim).filter(String::isNotEmpty)
+}
+for (version in versionsWithModules) {
     val id = version.replace('.', '_').replace('-', '_')
     for (module in listOf("poly-version-adapter-v$id", "poly-game-v$id")) {
         require(file(module).isDirectory) {

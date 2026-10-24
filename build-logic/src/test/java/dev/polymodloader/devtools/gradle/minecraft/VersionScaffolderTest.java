@@ -129,6 +129,47 @@ class VersionScaffolderTest {
         assertThrows(IllegalArgumentException.class, () -> MinecraftVersions.parse(properties));
     }
 
+    @Test
+    void experimentalVersionsHaveModulesButAreNotOffered() throws IOException {
+        Properties properties = new Properties();
+        properties.setProperty("supported", "26.1, 26.2");
+        properties.setProperty("experimental", "1.21.11");
+        properties.setProperty("default", "26.2");
+        properties.setProperty("java.26.1", "25");
+        properties.setProperty("java.26.2", "25");
+        properties.setProperty("java.1.21.11", "25");
+
+        MinecraftVersions versions = MinecraftVersions.parse(properties);
+
+        assertEquals(List.of("26.1", "26.2"), versions.runnable(), "the installer offers only supported versions");
+        assertEquals(List.of("26.1", "26.2", "1.21.11"), versions.withModules());
+        assertTrue(versions.isExperimental("1.21.11"));
+        assertFalse(versions.isExperimental("26.2"));
+        assertEquals("1.21.11", versions.versionOfModule("poly-game-v1_21_11").orElseThrow());
+        assertEquals("1.21.11", versions.modulesVersion("1.21.11"));
+        assertEquals(25, versions.javaVersion("1.21.11"));
+
+        properties.setProperty("experimental", "26.2");
+        assertThrows(IllegalArgumentException.class, () -> MinecraftVersions.parse(properties));
+        properties.setProperty("experimental", "1.21.11");
+        properties.remove("java.1.21.11");
+        assertThrows(IllegalArgumentException.class, () -> MinecraftVersions.parse(properties));
+        properties.setProperty("java.1.21.11", "25");
+        properties.setProperty("default", "1.21.11");
+        assertThrows(IllegalArgumentException.class, () -> MinecraftVersions.parse(properties), "default must be supported");
+
+        writeVersions("supported=26.2\ndefault=26.2\njava.26.2=25\n");
+        Files.createDirectories(root.resolve("poly-version-adapter-v26_2"));
+        Files.createDirectories(root.resolve("poly-game-v26_2"));
+        VersionScaffolder.scaffold(root, "26.2", "1.21.11", 25, true);
+        VersionScaffolder.addToVersionsFile(root.resolve(MinecraftVersions.FILE), "1.21.10", 25, true);
+        MinecraftVersions scaffolded = MinecraftVersions.read(root);
+        assertEquals(List.of("26.2"), scaffolded.supported());
+        assertEquals(List.of("1.21.11", "1.21.10"), scaffolded.experimental());
+        assertThrows(
+                IllegalArgumentException.class, () -> VersionScaffolder.scaffold(root, "26.2", "1.21.11", 25, true));
+    }
+
     private void writeVersions(String content) throws IOException {
         write(MinecraftVersions.FILE, "# comment\n" + content);
     }
