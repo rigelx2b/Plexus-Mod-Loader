@@ -2,6 +2,7 @@ package dev.polymodloader.compat.fabric;
 
 import dev.polymodloader.compat.bridge.BridgeClassTransformer;
 import dev.polymodloader.compat.bridge.GameClassBytes;
+import dev.polymodloader.compat.fabric.mixin.HostInterfaceDefaults;
 import java.util.Optional;
 
 /**
@@ -17,16 +18,28 @@ final class FabricClassTransformer implements BridgeClassTransformer {
     private final InterfaceInjector injector;
     private final EnumExtender extender;
     private final Optional<BridgeClassTransformer> mixin;
+    /** Under a host loader: interfaces given conflicting defaults by the host's patch and a mod (ADR-0026 42). */
+    private final Optional<HostInterfaceDefaults> hostDefaults;
 
     FabricClassTransformer(
             EnvironmentStripper stripper,
             InterfaceInjector injector,
             EnumExtender extender,
             Optional<BridgeClassTransformer> mixin) {
+        this(stripper, injector, extender, mixin, Optional.empty());
+    }
+
+    FabricClassTransformer(
+            EnvironmentStripper stripper,
+            InterfaceInjector injector,
+            EnumExtender extender,
+            Optional<BridgeClassTransformer> mixin,
+            Optional<HostInterfaceDefaults> hostDefaults) {
         this.stripper = stripper;
         this.injector = injector;
         this.extender = extender;
         this.mixin = mixin;
+        this.hostDefaults = hostDefaults;
     }
 
     @Override
@@ -45,7 +58,8 @@ final class FabricClassTransformer implements BridgeClassTransformer {
     @Override
     public byte[] transform(String className, byte[] bytes) {
         byte[] prepared = preMixin(stripper, injector, extender, className, bytes);
-        return mixin.isPresent() ? mixin.get().transform(className, prepared) : prepared;
+        byte[] transformed = mixin.isPresent() ? mixin.get().transform(className, prepared) : prepared;
+        return hostDefaults.isPresent() ? hostDefaults.get().apply(className, bytes, transformed) : transformed;
     }
 
     @Override

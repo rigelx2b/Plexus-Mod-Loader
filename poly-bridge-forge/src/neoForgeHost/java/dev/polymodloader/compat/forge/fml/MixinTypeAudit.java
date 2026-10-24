@@ -150,6 +150,104 @@ final class MixinTypeAudit {
         return failures;
     }
 
+    /**
+     * The failures of another kind (ADR-0026 42): a game class or interface, as loaded during the audit, that inherits
+     * two default methods of the same name and descriptor from unrelated interfaces and does not declare it (nor does a
+     * superclass). The JVM throws {@code IncompatibleClassChangeError: Conflicting default methods} on each call: NeoForge's
+     * {@code BlockStateModelExtension} and Fabric API's {@code FabricBlockStateModel} on {@code BlockStateModel}. {@code
+     * notes} gets the classes whose methods could not be read.
+     */
+    static List<String> conflictingDefaults(ClassLoader classes, List<String> notes) {
+        List<String> failures = new ArrayList<>();
+        for (String name : new TreeMap<>(TRANSFORMED).keySet()) {
+            Class<?> type = loaded(name, classes);
+            if (type == null) {
+                continue;
+            }
+            try {
+                conflicts(type)
+                        .forEach((method, declaring) -> failures.add(type.getName() + " inherits the default "
+                                + method + " from " + String.join(" and ", declaring)
+                                + " and does not declare it; a call throws IncompatibleClassChangeError"));
+            } catch (LinkageError e) {
+                notes.add(type.getName() + "'s methods are not readable (" + e + "); its defaults are not checked");
+            }
+        }
+        return failures;
+    }
+
+    /** {@code type}'s inherited defaults that more than one maximally specific interface gives, to those interfaces. */
+    private static Map<String, List<String>> conflicts(Class<?> type) {
+        Set<Class<?>> interfaces = new LinkedHashSet<>();
+        if (type.isInterface()) {
+            interfaces.add(type);
+        }
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            for (Class<?> implemented : current.getInterfaces()) {
+                addInterfaces(implemented, interfaces);
+            }
+        }
+        Set<String> classMethods = new HashSet<>();
+        if (!type.isInterface()) {
+            for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+                for (java.lang.reflect.Method method : current.getDeclaredMethods()) {
+                    if (!java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
+                        classMethods.add(key(method));
+                    }
+                }
+            }
+        }
+        // Each interface's own instance methods, abstract or default, by name and descriptor.
+        Map<String, List<java.lang.reflect.Method>> declarations = new TreeMap<>();
+        for (Class<?> face : interfaces) {
+            for (java.lang.reflect.Method method : face.getDeclaredMethods()) {
+                int modifiers = method.getModifiers();
+                if (!java.lang.reflect.Modifier.isStatic(modifiers)
+                        && !java.lang.reflect.Modifier.isPrivate(modifiers)
+                        && !method.isSynthetic()) {
+                    declarations
+                            .computeIfAbsent(key(method), key -> new ArrayList<>())
+                            .add(method);
+                }
+            }
+        }
+        Map<String, List<String>> found = new TreeMap<>();
+        declarations.forEach((key, methods) -> {
+            if (classMethods.contains(key)) {
+                return;
+            }
+            List<String> defaults = new ArrayList<>();
+            for (java.lang.reflect.Method method : methods) {
+                // Maximally specific: no other declaration is in a subinterface of this one's interface.
+                boolean specific = methods.stream()
+                        .noneMatch(other -> other != method
+                                && other.getDeclaringClass() != method.getDeclaringClass()
+                                && method.getDeclaringClass().isAssignableFrom(other.getDeclaringClass()));
+                if (specific && method.isDefault()) {
+                    defaults.add(method.getDeclaringClass().getName());
+                }
+            }
+            if (defaults.size() > 1) {
+                found.put(key, defaults);
+            }
+        });
+        return found;
+    }
+
+    private static void addInterfaces(Class<?> face, Set<Class<?>> into) {
+        if (into.add(face)) {
+            for (Class<?> parent : face.getInterfaces()) {
+                addInterfaces(parent, into);
+            }
+        }
+    }
+
+    private static String key(java.lang.reflect.Method method) {
+        return method.getName()
+                + java.lang.invoke.MethodType.methodType(method.getReturnType(), method.getParameterTypes())
+                        .toMethodDescriptorString();
+    }
+
     /** The class's own methods ({@code name + descriptor}) that its code calls or makes method handles of. */
     private static Set<String> calledOwnMethods(ClassModel model) {
         String self = model.thisClass().asInternalName();

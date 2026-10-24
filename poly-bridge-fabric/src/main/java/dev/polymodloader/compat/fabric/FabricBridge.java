@@ -21,6 +21,7 @@ import dev.polymodloader.compat.fabric.loader.FabricFamilyMod;
 import dev.polymodloader.compat.fabric.loader.FabricLoaderRuntime;
 import dev.polymodloader.compat.fabric.loader.PolyFabricLauncher;
 import dev.polymodloader.compat.fabric.mixin.FabricMixinBootstrap;
+import dev.polymodloader.compat.fabric.mixin.HostInterfaceDefaults;
 import dev.polymodloader.compat.fabric.mixin.MixinConfigEntry;
 import dev.polymodloader.compat.quilt.QuiltLoaderRuntime;
 import java.util.ArrayList;
@@ -169,7 +170,39 @@ public final class FabricBridge implements ModLoaderBridge {
                 FabricClassTransformer.preMixinView(classes, stripper, injector, extender),
                 FABRIC_LOADER_VERSION,
                 MIXIN_EXTRAS_VERSION);
-        return Optional.of(new FabricClassTransformer(stripper, injector, extender, mixin));
+        Optional<HostInterfaceDefaults> hostDefaults = context.host().isHosted()
+                ? Optional.of(new HostInterfaceDefaults(classes, FabricBridge::reportHostDefault))
+                : Optional.empty();
+        return Optional.of(new FabricClassTransformer(stripper, injector, extender, mixin, hostDefaults));
+    }
+
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("Poly Mod Loader");
+
+    /** Logs a default method conflict {@link HostInterfaceDefaults} resolved (ADR-0026 42). */
+    private static void reportHostDefault(HostInterfaceDefaults.Resolution resolution) {
+        String text = "{} {} gets the default method {} from {} and from a Fabric mod's {}; it keeps {}'s (the JVM"
+                + " refuses a call of two such defaults), and overrides still win: {}";
+        if (resolution.sameCode()) {
+            LOGGER.info(
+                    text,
+                    "[Poly Mod Loader] POLY-COMPAT-223",
+                    resolution.type(),
+                    resolution.method(),
+                    resolution.kept(),
+                    resolution.left(),
+                    resolution.kept(),
+                    "both have the same code");
+        } else {
+            LOGGER.warn(
+                    text,
+                    "[Poly Mod Loader] POLY-COMPAT-223 [limited]",
+                    resolution.type(),
+                    resolution.method(),
+                    resolution.kept(),
+                    resolution.left(),
+                    resolution.kept(),
+                    "their code differs, so a call through the mod's interface runs the other default");
+        }
     }
     /**
      * Runs the pre-launch entrypoints after Mixin is ready and before the game, in Quilt Loader's order ({@code

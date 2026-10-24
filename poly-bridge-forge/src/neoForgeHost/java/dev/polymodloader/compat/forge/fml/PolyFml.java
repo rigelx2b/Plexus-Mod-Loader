@@ -311,6 +311,8 @@ public final class PolyFml implements NeoForgeLaunch {
         // Code that casts to a type a left-out or failed mixin should have given its target (ADR-0026 39).
         List<String> notes = new ArrayList<>();
         failures.addAll(MixinTypeAudit.check(configs, classes, current.dist().equals("CLIENT"), notes));
+        // Classes the host's patch and a mod give two defaults of the same method (ADR-0026 42).
+        failures.addAll(MixinTypeAudit.conflictingDefaults(classes, notes));
         // Mostly mixins their mod's own configuration turns off (Lithium's options); listed for diagnosis.
         current.log()
                 .accept("Mixin audit: " + notes.size() + " type(s) mixins would add are missing on their targets but"
