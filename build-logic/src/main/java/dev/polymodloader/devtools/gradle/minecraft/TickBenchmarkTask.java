@@ -87,6 +87,14 @@ public abstract class TickBenchmarkTask extends DefaultTask {
     @Nested
     public abstract Property<JavaLauncher> getJavaLauncher();
 
+    /**
+     * Java agents for the Poly Mod Loader variant only ({@code -javaagent:<jar>}), such as Poly Mod Loader's own agent,
+     * which NeoForge needs (ADR-0026) and the launcher profile starts.
+     */
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    public abstract ConfigurableFileCollection getPolyJavaAgents();
+
     /** Measured runs per variant. */
     @Input
     public abstract Property<Integer> getRuns();
@@ -143,6 +151,13 @@ public abstract class TickBenchmarkTask extends DefaultTask {
     /** Lines every reference run's output must have (which mods loaded). */
     @Input
     public abstract ListProperty<String> getReferenceExpectedOutput();
+
+    /** {@code extraJvm} with the Poly Mod Loader variant's own Java agents first. */
+    private List<String> polyJvm(List<String> extraJvm) {
+        List<String> arguments = new ArrayList<>(BenchmarkLaunch.javaAgents(getPolyJavaAgents().getFiles()));
+        arguments.addAll(extraJvm);
+        return arguments;
+    }
 
     public TickBenchmarkTask() {
         getPolyExpectedOutput().convention(List.of());
@@ -226,7 +241,7 @@ public abstract class TickBenchmarkTask extends DefaultTask {
                             getPolyRuntime().getFiles(),
                             getDevModJars().getFiles(),
                             getTransformCacheDirectory().get().getAsFile(),
-                            extraJvm,
+                            polyJvm(extraJvm),
                             programArgs);
                 } else {
                     NeoForgeServerLaunch.prepareRun(directory, getReferenceModJars().getFiles(), warmCache);

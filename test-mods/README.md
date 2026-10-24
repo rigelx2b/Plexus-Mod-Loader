@@ -8,7 +8,7 @@
 | 모듈 | 로더 | 재현하는 경우 | 기대 결과 |
 |---|---|---|---|
 | `fabric-entrypoint-only` | Fabric | 엔트리포인트만 쓰는 모드 | 로드 (`Experimental`) |
-| `neoforge-blocked` | NeoForge | Mixin을 쓰는 FML 모드 | 차단 (`201`, `202`), 다른 모드는 계속 |
+| `neoforge-blocked` | NeoForge | Mixin을 쓰는 FML 모드 | NeoForge가 실행되지 않는 실행(Java agent 없음, Fabric 모드와 함께: `216`)에서 차단 (`201`, `202`), 다른 모드는 계속 |
 | `transform-conflict` | Native | 내장 규칙과 같은 메서드를 고치는 변환 | 두 규칙 모두 거부 (`POLY-TRANSFORM-004`) |
 | `native-library` | Native | 다른 로더의 모드가 의존하는 Native 라이브러리 | 로드 |
 | `fabric-library` | Fabric | 다른 로더의 모드가 의존하는 Fabric 라이브러리(`provides` 별칭 포함) | 로드 |
@@ -24,9 +24,12 @@
 | `fabric-adapter-user` | Fabric | 진입점을 `poly_test` 어댑터로 생성 | 로드, 어댑터가 진입점을 만듦 |
 | `fabric-malformed` | Fabric | 값의 JSON 형식이 틀린 `fabric.mod.json` | 차단 (`100`), 예외 없음 |
 | `fml-library` | NeoForge | 매니페스트 `FMLModType`만 있는 라이브러리 jar | 차단 (`205`) |
-| `neoforge-hello` | NeoForge | NeoForge 모드를 NeoForge에서처럼 씀: `@Mod`, 생성자의 모드 이벤트 버스와 `ModContainer`, `FMLCommonSetupEvent`, `DeferredRegister.Items`로 아이템 하나, `ModList.get().isLoaded`. 실제 26.2 게임 클래스와 NeoForge API로 컴파일(`gradle.properties`의 `polyCompileMinecraft`) | `-Dpoly.neoforge=on`일 때 FML 11이 로드(ADR-0026, `neoForgeServerBoot`, `neoForgeGameTest`) |
-| `neoforge-gametest-harness` | NeoForge | 게임 테스트 서버에서만 쓰는 하네스. NeoForge 26.2.0.93은 운영 환경(설치한 NeoForge, NeoForge 자신의 실행기 포함)에서 Mojang의 `GameTestTicker`를 돌리지 않아(`GameTestHooks.isGametestEnabled`) 테스트가 시작되지 않음. 게임 테스트 서버이고 NeoForge가 직접 돌리지 않을 때만 서버 틱 끝에 돌림 | 로드. Poly 모드 로더 기능이 아님 (`neoForgeGameTest`, `corpusNeoForgeRun`) |
-| `neoforge-unmet` | NeoForge | `neoforge.mods.toml` 요구 조건이 맞지 않는 모드(`neoforge` `[27,)`, 설치되지 않은 필수 모드). 메타데이터만 있음 | `-Dpoly.neoforge=on`일 때 FML 시작 전에 빠짐 (`217`), 나머지는 실행 (`neoForgeGameTest`) |
+| `neoforge-hello` | NeoForge | NeoForge 모드를 NeoForge에서처럼 씀: `@Mod`, 생성자의 모드 이벤트 버스와 `ModContainer`, `FMLCommonSetupEvent`, `DeferredRegister.Items`로 아이템 하나, `ModList.get().isLoaded`, Poly 모드 `native_lib`를 `ModList.get().isLoaded`·`getModFileById`·`getModContainerById`로 조회. 실제 26.2 게임 클래스와 NeoForge API로 컴파일(`gradle.properties`의 `polyCompileMinecraft`) | FML 11이 로드(ADR-0026, `neoForgeServerBoot`, `neoForgeGameTest`, `neoForgeClient`). Poly 모드가 FML 모드 목록에 보임(ADR-0025) |
+| `neoforge-gametest-harness` | NeoForge | 게임 테스트 서버에서만 쓰는 하네스. NeoForge 26.2.0.93은 운영 환경(설치한 NeoForge, NeoForge 자신의 실행기 포함)에서 Mojang의 `GameTestTicker`를 돌리지 않아(`GameTestHooks.isGametestEnabled`) 테스트가 시작되지 않음. 게임 테스트 서버이고 NeoForge가 직접 돌리지 않을 때만 서버 틱 끝에 돌림. NeoForge 26.1 이상을 요구 | 로드. Poly 모드 로더 기능이 아님 (`neoForgeGameTest`, `neoForgeWorldTest`, `corpusNeoForge`, `serverInstallTest`, NeoForge 벤치마크) |
+| `neoforge-client-session` | NeoForge | `fabric-client-session`의 NeoForge 판(NeoForge 모드는 Fabric 모드와 함께 실행되지 않음): NeoForge 이벤트(`ClientTickEvent.Post`, `ScreenEvent.Init.Post`)만으로 월드에서 200틱을 보낸 뒤 "저장 후 타이틀로"처럼 나가고, 타이틀 화면에서 40틱 뒤 클라이언트를 끔. 월드가 백업을 물으면 백업 없이 들어감. `@Mod(dist = CLIENT)` | 클라이언트에서 로드, 틱·저장·종료까지 (`neoForgeClient`, `corpusNeoForgeClient`, `launcherProfileNeoForgeTest`) |
+| `neoforge-early-service` | NeoForge | Sodium의 NeoForge 빌드와 같은 구조: 설치하는 jar는 초기 서비스(`GraphicsBootstrapper`)가 든 `FMLModType: LIBRARY`이고, 모드는 안의 JarJar(`META-INF/jarjar/`, `metadata.json`)에 있음 | FML이 바깥 jar를 초기 서비스로 싣고 안의 모드를 생성 (`neoForgeEarlyService`, `serverInstallTest`의 mods 폴더) |
+| `neoforge-environment-probe` | NeoForge | 여러 로더용 라이브러리가 보는 것을 로그에 적음: Fabric Loader·Quilt Loader API 클래스가 보이는지, Lambda Dynamic Lights가 있으면 그 기본 설정 파일을 Yumi의 `ModContainer.findPath`로 찾음(Lambda Dynamic Lights가 클라이언트에서 하는 조회를 어느 쪽에서나). 공통 설정에서 실행 | 로드, API는 보이지 않고 Yumi는 NeoForge 쪽 컨테이너로 파일을 찾음 (`corpusNeoForge`, `corpusNeoForgeClient`) |
+| `neoforge-unmet` | NeoForge | `neoforge.mods.toml` 요구 조건이 맞지 않는 모드(`neoforge` `[27,)`, 설치되지 않은 필수 모드). 메타데이터만 있음 | FML 시작 전에 빠짐 (`217`), 나머지는 실행 (`neoForgeGameTest`) |
 | `forge-hello` | MinecraftForge | Forge 모드를 Forge에서처럼 씀: `@Mod`, 모드 이벤트 버스, `FMLCommonSetupEvent`, `DeferredRegister`로 아이템 하나. 공통 설정에서 `ModList.isLoaded`·`getModFileById`·`getModContainerById`로 Fabric 모드 `fabric_lib`(별칭 포함)와 Poly 모드 조회. 실제 26.2 게임 클래스와 Forge API로 컴파일(`gradle.properties`의 `polyCompileMinecraft`) | FML이 로드, 모두 동작 (`forgeGameTest`). 다른 로더의 모드가 FML 모드 목록에 보임(ADR-0025, `forgeFabricGameTest`) |
 | `fabric-bundle` | Fabric | 라이브러리를 중첩 jar로 담은 모드 | 로드, `124` 경고(안쪽 하나가 막힘) |
 | `fabric-nested-lib` | Fabric | `fabric-bundle` 안의 라이브러리. 자신도 `fabric-nested-deep`을 담음 | 로드, 바깥 모드보다 먼저 실행 |

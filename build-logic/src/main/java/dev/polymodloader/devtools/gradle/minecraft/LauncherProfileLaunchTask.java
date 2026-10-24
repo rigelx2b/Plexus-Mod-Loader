@@ -320,7 +320,7 @@ public abstract class LauncherProfileLaunchTask extends DefaultTask {
             throw new GradleException("Launcher profile check failed"
                     + (exitedEarly ? " (the game exited with " + process.exitValue() + ")" : "")
                     + "; missing log lines: " + remaining.stream().sorted().collect(Collectors.joining(", "))
-                    + ". Full output: " + outputLog);
+                    + ". Full output: " + outputLog + ClientWorldReloadTask.crashReports(minecraft));
         }
         List<String> present = getAbsentPaths().get().stream()
                 .filter(path -> Files.exists(minecraft.resolve(path)))

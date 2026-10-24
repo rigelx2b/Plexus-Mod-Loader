@@ -54,6 +54,7 @@ dependencies {
     "neoForgeHostCompileOnly"(project(":poly-bridge-api"))
     "neoForgeHostCompileOnly"(libs.neoforge.fml.loader) { isTransitive = false }
     "neoForgeHostCompileOnly"(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }
+    "neoForgeHostCompileOnly"(libs.maven.artifact)
     // NeoForgeLoaderPatchTest checks the patch against FML's own FMLLoader, and the patched class against the verifier.
     testImplementation(libs.neoforge.fml.loader) { isTransitive = false }
     testImplementation(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }
@@ -75,11 +76,14 @@ tasks.jar {
 // its installer made (minecraft-client-patched-<version>.jar, minecraft-server-patched-<version>.jar; neoForgeSide).
 // ForgeTitleBrandingTest checks its rule against Forge's patched client (forge-<version>-client.jar from a Forge client
 // run's .poly/forge/, or forgeClientInstaller + forgeVanillaClient to patch it) and Forge's universal jar.
+// NeoForgeTitleBrandingTest does the same with the client jar NeoForge's installer patched (neoForgePatchedClient) and
+// NeoForge's universal jar (neoForgeUniversal).
 tasks.test {
     for (name in listOf(
         "forgeInstaller", "forgeVanillaServer", "forgePatchedServer",
         "forgePatchedClient", "forgeClientInstaller", "forgeVanillaClient", "forgeUniversal",
         "neoForgeInstaller", "neoForgeVanillaJar", "neoForgePatchedJar", "neoForgeSide",
+        "neoForgePatchedClient", "neoForgeUniversal",
     )) {
         providers.gradleProperty(name).orNull?.let { systemProperty("poly.$name", it) }
     }

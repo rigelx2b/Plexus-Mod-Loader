@@ -28,3 +28,11 @@ tasks.withType<Test>().configureEach {
     doFirst { testRun.get().asFile.mkdirs() }
     workingDir = testRun.get().asFile
 }
+
+// BuiltInRulesTest also lists the built-in rules NeoForge's patch turns off, given the game jars NeoForge's installer
+// patched (-PneoForgePatchedClient=<minecraft-client-patched-<version>.jar>, -PneoForgePatchedServer=<...server...>).
+tasks.test {
+    for (name in listOf("neoForgePatchedClient", "neoForgePatchedServer")) {
+        providers.gradleProperty(name).orNull?.let { systemProperty("poly.$name", it) }
+    }
+}

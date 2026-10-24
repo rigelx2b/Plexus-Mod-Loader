@@ -7,12 +7,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
@@ -22,7 +26,8 @@ import java.util.zip.ZipEntry;
  * (ADR-0026): the installer from NeoForge's Maven (checked against the SHA-1 Poly Mod Loader pins), the runtime
  * libraries its {@code version.json} lists and NeoForge's {@code universal.jar} from its {@code install_profile.json}
  * (each checked against the SHA-1 given there), and the game jar with NeoForge's patches applied ({@link
- * NeoForgePatchBundle}). The libraries folder has the installer's layout, which FML's production game locator reads
+ * NeoForgePatchBundle}). For a server, also the libraries of {@code install_profile.json} that NeoForge's own server
+ * puts on its class path ({@link #serverClassPathLibraries}). The libraries folder has the installer's layout, which FML's production game locator reads
  * ({@code -DlibraryDirectory}). Everything is cached in one folder per NeoForge version; a later launch only checks
  * hashes. Poly Mod Loader itself ships none of these files.
  *
@@ -48,7 +53,8 @@ final class NeoForgeInstallation {
      * @param patchedGame the game jar with NeoForge's patches, where FML's game locator looks for it ({@code
      *     net/neoforged/minecraft-<side>-patched/<version>/})
      * @param universal NeoForge's {@code universal.jar}, which FML's game locator finds next to it
-     * @param libraries NeoForge's runtime libraries in {@code version.json} order
+     * @param libraries NeoForge's runtime libraries in {@code version.json} order, then, for a server, the other
+     *     libraries on NeoForge's own server class path
      * @param gameArguments the program arguments NeoForge's launcher profile adds ({@code --fml.neoForgeVersion} and
      *     the others FML's production game locator reads)
      */
@@ -126,6 +132,11 @@ final class NeoForgeInstallation {
             for (JsonElement element : version.getAsJsonArray("libraries")) {
                 libraries.add(library(jar, element.getAsJsonObject(), libraryDirectory, downloader, log));
             }
+            if (side != GameSide.CLIENT) {
+                for (JsonObject library : serverClassPathLibraries(jar)) {
+                    libraries.add(library(jar, library, libraryDirectory, downloader, log));
+                }
+            }
             JsonObject profile = ForgeInstallation.json(jar, "install_profile.json");
             String universalName = "net.neoforged:neoforge:" + release.neoForgeVersion() + ":universal";
             for (JsonElement element : profile.getAsJsonArray("libraries")) {
@@ -164,6 +175,61 @@ final class NeoForgeInstallation {
         }
         return new Prepared(
                 release, directory, libraryDirectory, patched, universal, libraries, List.copyOf(gameArguments));
+    }
+
+    /**
+     * The libraries of {@code install_profile.json} that NeoForge's own server starts with besides those of {@code
+     * version.json}: the entries the installer writes into the server's class path ({@code -classpath} of {@code
+     * data/win_args.txt}, as {@code libraries/<path>}). For NeoForge 26.1.x these are LWJGL's core and tinyfd, for 26.2
+     * tinyfd; the rest of that class path is Minecraft's own server libraries, which Poly Mod Loader's server already has.
+     * Empty when the installer has no server arguments.
+     */
+    static List<JsonObject> serverClassPathLibraries(JarFile installer) throws IOException {
+        ZipEntry arguments = installer.getEntry("data/win_args.txt");
+        if (arguments == null) {
+            return List.of();
+        }
+        List<String> lines;
+        try (InputStream in = installer.getInputStream(arguments)) {
+            lines = new String(in.readAllBytes(), StandardCharsets.UTF_8)
+                    .lines()
+                    .map(String::strip)
+                    .toList();
+        }
+        int classPath = lines.indexOf("-classpath");
+        if (classPath < 0 || classPath + 1 >= lines.size()) {
+            return List.of();
+        }
+        Set<String> onClassPath = new LinkedHashSet<>();
+        for (String entry : lines.get(classPath + 1).split(";")) {
+            if (entry.startsWith("libraries/")) {
+                onClassPath.add(entry.substring("libraries/".length()));
+            }
+        }
+        Set<String> inVersion = new HashSet<>();
+        if (installer.getEntry("version.json") != null) {
+            for (JsonElement element :
+                    ForgeInstallation.json(installer, "version.json").getAsJsonArray("libraries")) {
+                inVersion.add(artifactPath(element.getAsJsonObject()));
+            }
+        }
+        List<JsonObject> libraries = new ArrayList<>();
+        for (JsonElement element :
+                ForgeInstallation.json(installer, "install_profile.json").getAsJsonArray("libraries")) {
+            JsonObject library = element.getAsJsonObject();
+            String path = artifactPath(library);
+            if (onClassPath.contains(path) && !inVersion.contains(path)) {
+                libraries.add(library);
+            }
+        }
+        return List.copyOf(libraries);
+    }
+
+    private static String artifactPath(JsonObject library) {
+        return library.getAsJsonObject("downloads")
+                .getAsJsonObject("artifact")
+                .get("path")
+                .getAsString();
     }
 
     /** Downloads (or copies from the installer) one library entry of {@code version.json} or the install profile. */

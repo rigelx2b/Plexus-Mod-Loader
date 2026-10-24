@@ -64,6 +64,14 @@ public abstract class StartupBenchmarkTask extends DefaultTask {
     @Nested
     public abstract Property<JavaLauncher> getJavaLauncher();
 
+    /**
+     * Java agents for the Poly Mod Loader variant only ({@code -javaagent:<jar>}), such as Poly Mod Loader's own agent,
+     * which NeoForge needs (ADR-0026) and the launcher profile starts.
+     */
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    public abstract ConfigurableFileCollection getPolyJavaAgents();
+
     @Input
     public abstract Property<Integer> getRuns();
 
@@ -258,6 +266,8 @@ public abstract class StartupBenchmarkTask extends DefaultTask {
 
     private List<String> polyCommand(MinecraftLaunchSpec spec, Path directory, List<String> heap)
             throws IOException {
+        List<String> polyJvm = new ArrayList<>(BenchmarkLaunch.javaAgents(getPolyJavaAgents().getFiles()));
+        polyJvm.addAll(heap);
         return BenchmarkLaunch.poly(
                 java(),
                 BenchmarkLaunch.Target.GAME_TEST_SERVER,
@@ -266,7 +276,7 @@ public abstract class StartupBenchmarkTask extends DefaultTask {
                 getPolyRuntime().getFiles(),
                 getDevModJars().getFiles(),
                 getTransformCacheDirectory().get().getAsFile(),
-                heap,
+                polyJvm,
                 PROGRAM_ARGUMENTS);
     }
 

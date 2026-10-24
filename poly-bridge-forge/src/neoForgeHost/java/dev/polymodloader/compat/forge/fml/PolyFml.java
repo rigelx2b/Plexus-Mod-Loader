@@ -9,9 +9,13 @@ import java.lang.invoke.MethodType;
 import java.lang.module.Configuration;
 import java.lang.module.ModuleFinder;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.classloading.JarContentsModule;
 import net.neoforged.fml.classloading.JarContentsModuleFinder;
@@ -65,9 +69,10 @@ public final class PolyFml implements NeoForgeLaunch {
                 false,
                 request.programArguments().toArray(String[]::new),
                 claimed,
-                List.of(),
+                earlyServiceCandidates(request.modJars(), request.gameDirectory()),
                 request.gameClassLoader());
         Thread.currentThread().setContextClassLoader(request.gameClassLoader());
+        ForeignModList.install(request.otherMods());
         FMLLoader loader = FMLLoader.create(null, arguments);
         ModuleLayer layer = gameLayer;
         if (layer == null) {
@@ -80,6 +85,22 @@ public final class PolyFml implements NeoForgeLaunch {
                         + loader.getLoadingModList().getMods().size() + " mod(s); game layer of "
                         + layer.modules().size() + " module(s) in Poly Mod Loader's game class loader");
         return new PolyFml(loader, layer);
+    }
+
+    /**
+     * The NeoForge mods outside the mods folder, for FML's early service discovery, which looks at the mods folder and
+     * at the unclaimed class path entries only. NeoForge's own launcher has every mod in the mods folder; Poly Mod Loader
+     * may run mods from elsewhere too (development runs), and FML must find their early services in the same way, so
+     * that it loads such a jar as an early service and the mod nested in it from its JarJar (Sodium's NeoForge build).
+     * Jars inside the mods folder FML finds itself.
+     */
+    static List<File> earlyServiceCandidates(List<Path> modJars, Path gameDirectory) {
+        Path modsFolder = gameDirectory.resolve("mods").toAbsolutePath().normalize();
+        return modJars.stream()
+                .map(jar -> jar.toAbsolutePath().normalize())
+                .filter(jar -> !modsFolder.equals(jar.getParent()))
+                .map(Path::toFile)
+                .toList();
     }
 
     /**
@@ -200,9 +221,79 @@ public final class PolyFml implements NeoForgeLaunch {
 
     @Override
     public void launch(String mainClass) throws Throwable {
+        if (NeoForgeLaunch.mixinAudit()) {
+            auditMixins(mainClass);
+            return;
+        }
         Class<?> main = Class.forName(mainClass, true, loader.getCurrentClassLoader());
         MethodHandle handle = MethodHandles.publicLookup()
                 .findStatic(main, "main", MethodType.methodType(void.class, String[].class));
         handle.invokeExact(loader.getProgramArgs().getArguments());
+    }
+
+    /**
+     * {@link NeoForgeLaunch#MIXIN_AUDIT}: loads {@code mainClass} (which makes Mixin select its configurations), then
+     * every class a Mixin configuration still targets, through FML's class loader as the game would, and logs each that
+     * fails with its causes. Mixin stops applying mixins after its first critical failure, so later failures can hide
+     * behind the first.
+     */
+    private void auditMixins(String mainClass) throws ReflectiveOperationException {
+        ClassLoader classes = loader.getCurrentClassLoader();
+        Request current = request;
+        List<String> failures = new ArrayList<>();
+        load(mainClass, classes, failures);
+        Class<?> environmentClass = Class.forName("org.spongepowered.asm.mixin.MixinEnvironment", true, classes);
+        Object environment = environmentClass.getMethod("getCurrentEnvironment").invoke(null);
+        Object transformer = environmentClass.getMethod("getActiveTransformer").invoke(environment);
+        Object processor = field(transformer, "processor");
+        Set<String> targets = new TreeSet<>();
+        int configurations = 0;
+        for (Object config : (List<?>) field(processor, "configs")) {
+            configurations++;
+            Method unhandled = config.getClass().getDeclaredMethod("getUnhandledTargets");
+            unhandled.setAccessible(true);
+            for (Object target : (Set<?>) unhandled.invoke(config)) {
+                targets.add(target.toString().replace('/', '.'));
+            }
+        }
+        for (String target : targets) {
+            load(target, classes, failures);
+        }
+        current.log()
+                .accept("Mixin audit: " + targets.size() + " target class(es) of " + configurations
+                        + " Mixin configuration(s) loaded through FML's class loader, " + failures.size()
+                        + " failed");
+        failures.forEach(failure -> current.log().accept("Mixin audit: " + failure));
+        // What FML would show on its loading screen when the client starts (errors stop the game, warnings ask first).
+        var issues = loader.getLoadingModList().getModLoadingIssues();
+        current.log().accept("FML loading issues for the client: " + issues.size());
+        issues.forEach(issue -> current.log()
+                .accept("FML loading issue: " + issue.severity() + " " + issue.translationKey() + " "
+                        + issue.translationArgs()));
+    }
+
+    private static void load(String name, ClassLoader classes, List<String> failures) {
+        try {
+            Class.forName(name, false, classes);
+        } catch (Throwable e) {
+            StringBuilder causes = new StringBuilder(name).append(" failed to load");
+            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+                causes.append(" <- ").append(cause);
+            }
+            failures.add(causes.toString());
+        }
+    }
+
+    private static Object field(Object owner, String name) throws ReflectiveOperationException {
+        for (Class<?> type = owner.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(owner);
+            } catch (NoSuchFieldException e) {
+                // a superclass may declare it
+            }
+        }
+        throw new NoSuchFieldException(owner.getClass().getName() + "." + name);
     }
 }

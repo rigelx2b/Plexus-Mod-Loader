@@ -21,8 +21,12 @@ final class LoadedModCounter {
     /** Loader name of the Quilt bridge (ADR-0027). */
     static final String QUILT = "Quilt";
 
+    /** Loader name of the mods NeoForge's FML runs as the host ({@code GameHost.mods()}, ADR-0026). */
+    static final String NEOFORGE = "NeoForge";
+
     /** Poly Mod Loader itself, the game, Java, and the loaders' own entries in their mod lists. */
-    static final Set<String> NOT_MODS = Set.of("poly", "minecraft", "java", "fabricloader", "quilt_loader", "forge");
+    static final Set<String> NOT_MODS =
+            Set.of("poly", "minecraft", "java", "fabricloader", "quilt_loader", "forge", "neoforge");
 
     private LoadedModCounter() {}
 
@@ -30,20 +34,37 @@ final class LoadedModCounter {
      * @param polyModIds IDs of the Poly mods Poly Mod Loader loads
      * @param foreignModIdsByLoader IDs of the mods each bridge loads, by the bridge's loader name; only Fabric's and
      *     Quilt's count (no other bridge loads mods itself)
-     * @param hostModIds IDs of the mods a host loader loads itself (Forge's mods through FML, ADR-0021), empty without a
+     * @param hostModIds IDs of the mods MinecraftForge's FML loads itself as the host (ADR-0021), empty without that
      *     host
      */
     static LoadedModCounts count(
             Collection<String> polyModIds,
             Map<String, ? extends Collection<String>> foreignModIdsByLoader,
             Collection<String> hostModIds) {
+        return count(polyModIds, foreignModIdsByLoader, hostModIds, Set.of());
+    }
+
+    /**
+     * @param polyModIds IDs of the Poly mods Poly Mod Loader loads
+     * @param foreignModIdsByLoader IDs of the mods each bridge loads, by the bridge's loader name; only Fabric's and
+     *     Quilt's count (no other bridge loads mods itself)
+     * @param forgeModIds IDs of the mods MinecraftForge's FML loads itself as the host (ADR-0021)
+     * @param neoForgeModIds IDs of the mods NeoForge's FML loads itself as the host (ADR-0026); one launch has at most
+     *     one host, so one of the two is empty
+     */
+    static LoadedModCounts count(
+            Collection<String> polyModIds,
+            Map<String, ? extends Collection<String>> foreignModIdsByLoader,
+            Collection<String> forgeModIds,
+            Collection<String> neoForgeModIds) {
         Collection<String> fabricModIds = foreignModIdsByLoader.get(FABRIC);
         Collection<String> quiltModIds = foreignModIdsByLoader.get(QUILT);
         return new LoadedModCounts(
                 distinctMods(polyModIds),
                 distinctMods(fabricModIds == null ? Set.of() : fabricModIds),
-                distinctMods(hostModIds),
-                distinctMods(quiltModIds == null ? Set.of() : quiltModIds));
+                distinctMods(forgeModIds),
+                distinctMods(quiltModIds == null ? Set.of() : quiltModIds),
+                distinctMods(neoForgeModIds));
     }
 
     private static int distinctMods(Collection<String> ids) {

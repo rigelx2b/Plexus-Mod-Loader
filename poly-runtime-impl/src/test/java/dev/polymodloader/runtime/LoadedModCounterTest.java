@@ -67,6 +67,18 @@ class LoadedModCounterTest {
                         List.of()));
     }
 
+    /** NeoForge's mods (FML runs them as the host, ADR-0026) count apart from Forge's; NeoForge's own entry is no mod. */
+    @Test
+    void neoForgeModsCountApart() {
+        assertEquals(
+                new LoadedModCounts(1, 0, 0, 0, 2),
+                LoadedModCounter.count(
+                        List.of("native_lib"),
+                        Map.of(),
+                        List.of(),
+                        List.of("neoforge", "minecraft", "neoforge_hello", "jei", "jei")));
+    }
+
     /** Only the Fabric and Quilt bridges load mods themselves; other bridges' mods are never loaded through them. */
     @Test
     void otherBridgesDoNotCount() {

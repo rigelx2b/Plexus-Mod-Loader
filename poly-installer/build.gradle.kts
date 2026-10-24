@@ -159,10 +159,27 @@ configurations.create("installerJarElements") {
 //  2. the Forge test mod forge-hello in mods/, on Mojang's game test server: the launch jar's Java agent puts Forge's
 //     file systems on the class path (ADR-0024), FML constructs the mod, a world is created and a GameTest passes
 //  3. the same mod on the dedicated server: Forge launches the game, up to the EULA check
+//  4, 5. the Quilt test mod quilt-hello alone on the game test server and on the dedicated server (below)
+//  6. NeoForge mods instead (ADR-0026, N9): the NeoForge test mod neoforge-hello and the game test harness on Mojang's
+//     game test server: the launch jar's Java agent opens java.lang.invoke to FML's modules, FML constructs the mods, a
+//     world is created and a GameTest passes
+//  7. the same mods on the dedicated server: NeoForge starts the game, up to the EULA check
 // forge-hello is built for the newest version's Forge; on another version, phases 2 and 3 run Forge without mods
-// (-Dpoly.forge=always), as forgeWorldTest does.
+// (-Dpoly.forge=always), as forgeWorldTest does. neoforge-hello is built for the newest version's NeoForge; on another
+// version, phases 6 and 7 run NeoForge without it. Phase 6 also has neoforge-early-service, a mod nested in an early
+// service jar as Sodium ships, which FML loads from the mods folder.
 val serverJava = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 val forgeTestMod = configurations.create("serverInstallTestForgeMod") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+    }
+}
+val neoForgeTestMods = configurations.create("serverInstallTestNeoForgeMods") {
     isCanBeConsumed = false
     isCanBeResolved = true
     isTransitive = false
@@ -175,7 +192,14 @@ val forgeTestMod = configurations.create("serverInstallTestForgeMod") {
 dependencies {
     // Built against the default (newest) Minecraft version, the one this test installs.
     forgeTestMod(project(":test-mods:forge-hello"))
+    neoForgeTestMods(project(":test-mods:neoforge-hello"))
+    neoForgeTestMods(project(":test-mods:neoforge-gametest-harness"))
+    // Laid out as Sodium's NeoForge build: an early service jar with the mod nested in it, from the mods folder.
+    neoForgeTestMods(project(":test-mods:neoforge-early-service"))
 }
+// The NeoForge release Poly Mod Loader runs for each Minecraft version: <minecraft>=<neoforge version> <installer SHA-1>.
+val neoForgeReleases = rootProject.layout.projectDirectory.file(
+    "poly-bridge-forge/src/main/resources/dev/polymodloader/compat/forge/neoforge-releases.properties")
 // Phases 4 and 5 (Quilt full support Q8): the Quilt test mod quilt-hello alone (only quilt.mod.json; Quilt Loader's API,
 // Mixin, access wideners, nested Fabric and Quilt mods) on the installed server's game test server and dedicated server.
 // It runs on every supported version (its quilt.mod.json accepts 26.1.x and 26.2.x).
@@ -198,7 +222,7 @@ val forgeReleases = rootProject.layout.projectDirectory.file(
 tasks.register("serverInstallTest") {
     group = "verification"
     description = "Installs a dedicated server with the installer jar and starts it: without mods up to the EULA check," +
-        " and with a Forge mod, then a Quilt mod, on the game test server and the dedicated server."
+        " and with a Forge mod, a Quilt mod, then NeoForge mods, on the game test server and the dedicated server."
     dependsOn(installerJar)
     val jar = installerJar.flatMap { it.archiveFile }
     val java = serverJava.map { it.executablePath.asFile.absolutePath }
@@ -216,6 +240,9 @@ tasks.register("serverInstallTest") {
     val quiltMod = quiltTestMod.incoming.files
     inputs.files(quiltMod).withPropertyName("quiltTestMod")
     inputs.file(forgeReleases).withPropertyName("forgeReleases")
+    val neoForgeMods = neoForgeTestMods.incoming.files
+    inputs.files(neoForgeMods).withPropertyName("neoForgeTestMods")
+    inputs.file(neoForgeReleases).withPropertyName("neoForgeReleases")
     doLast {
         val server = folder.get().asFile
         server.deleteRecursively()
@@ -223,6 +250,10 @@ tasks.register("serverInstallTest") {
             .apply { forgeReleases.asFile.inputStream().use { load(it) } }
             .getProperty(minecraft)?.trim()?.split(Regex("\\s+"))?.first()
             ?: throw GradleException("serverInstallTest: Poly Mod Loader has no Forge release for Minecraft $minecraft")
+        val neoForgeVersion = Properties()
+            .apply { neoForgeReleases.asFile.inputStream().use { load(it) } }
+            .getProperty(minecraft)?.trim()?.split(Regex("\\s+"))?.first()
+            ?: throw GradleException("serverInstallTest: Poly Mod Loader has no NeoForge release for Minecraft $minecraft")
 
         /**
          * Runs [command] in [directory], streaming its output to [logFile]; kills it (and what it started) after
@@ -347,13 +378,52 @@ tasks.register("serverInstallTest") {
         check("phase 5 (Quilt mod, dedicated server)", quiltDedicated, quiltDedicatedExit, quiltDedicatedLog,
             quiltLines + listOf("You need to agree to the EULA in order to run the server"),
             quiltAbsent)
+
+        // 6. NeoForge mods instead of the Quilt mod, on the game test server, started the same way. NeoForge ticks game
+        // tests only in development; the harness ticks them (neoForgeGameTest).
+        server.resolve("mods").listFiles()?.forEach { it.delete() }
+        val neoForgeJars = neoForgeMods.files.filter { withForgeMod || !it.name.startsWith("neoforge-hello") }
+        neoForgeJars.forEach { it.copyTo(server.resolve("mods").resolve(it.name)) }
+        val neoForgeGameTestLog = server.resolve("phase6-neoforge-game-test.log")
+        val (neoForgeGameTest, neoForgeGameTestExit) = run(server, neoForgeGameTestLog, 600, java.get(), "-Xmx2G",
+            "-Dpoly.launchTarget=game_test_server", "-jar", "polymodloader-server.jar",
+            "--universe", "universe", "--tests", "minecraft:always_pass")
+        check("phase 6 (NeoForge mods, game test server)", neoForgeGameTest, neoForgeGameTestExit, neoForgeGameTestLog,
+            listOf(
+                "[Poly Mod Loader] NeoForge $neoForgeVersion loads ${neoForgeJars.size} NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+                "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge $neoForgeVersion starts the game",
+                "[neoforge_gametest_harness] NeoForge runs in production and does not tick game tests; the harness ticks them",
+                // FML loads the early service jar from the mods folder and the mod nested in it.
+                "Running graphics bootstrap plugin neoforge_early_service",
+                "[neoforge_early_service] Constructed by FML from the jar nested in the early service jar",
+                "All 1 required tests passed",
+            ) + (if (withForgeMod) listOf(
+                "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
+                "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
+            ) else listOf()),
+            listOf("POLY-COMPAT-216", "POLY-COMPAT-217", "MinecraftForge",
+                "Attempted to select a dependency jar for JarJar which was passed in as source"))
+
+        // 7. The same mods on the dedicated server: NeoForge starts the game, up to the EULA check.
+        val neoForgeDedicatedLog = server.resolve("phase7-neoforge-server.log")
+        val (neoForgeDedicated, neoForgeDedicatedExit) = run(server, neoForgeDedicatedLog, 600, java.get(), "-Xmx2G",
+            "-jar", "polymodloader-server.jar", "nogui")
+        check("phase 7 (NeoForge mods, dedicated server)", neoForgeDedicated, neoForgeDedicatedExit, neoForgeDedicatedLog,
+            listOf(
+                "[Poly Mod Loader] NeoForge $neoForgeVersion loads ${neoForgeJars.size} NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+                "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge $neoForgeVersion starts the game",
+                "You need to agree to the EULA in order to run the server",
+            ),
+            listOf("POLY-COMPAT-216", "MinecraftForge"))
         if (!server.resolve("eula.txt").readText().contains("eula=false")) {
-            throw GradleException("serverInstallTest phase 5: eula.txt is not left at eula=false")
+            throw GradleException("serverInstallTest phase 7: eula.txt is not left at eula=false")
         }
 
         val forgeRun = if (withForgeMod) "forge_hello" else "Forge without mods"
+        val neoForgeRun = if (withForgeMod) "neoforge_hello" else "NeoForge with the game test harness"
         println("serverInstallTest passed on Minecraft $minecraft: no mods up to the EULA check without Forge; $forgeRun" +
             " on the game test server (world, GameTest) and on the dedicated server up to the EULA check; quilt_hello" +
-            " on the game test server and on the dedicated server up to the EULA check; eula.txt left at eula=false")
+            " and $neoForgeRun each on the game test server and on the dedicated server up to the EULA check; eula.txt" +
+            " left at eula=false")
     }
 }

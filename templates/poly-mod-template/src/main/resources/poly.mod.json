@@ -11,6 +11,6 @@
     "common": ["com.example.mymod.MyMod"]
   },
   "depends": {
-    "poly": ">=0.1.0-alpha <0.2.0"
+    "poly": ">=1.0.0 <2.0.0"
   }
 }

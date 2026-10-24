@@ -314,19 +314,29 @@ public final class PolyRuntime {
                     mod.name(),
                     modJars.get(mod.id().value()).getFileName());
         }
+        // The host's mods count by their loader: NeoForge's FML runs NeoForge mods, MinecraftForge's Forge mods.
+        Set<String> hostNeoForgeModIds = host.map(found -> found.mods().stream()
+                        .filter(mod -> mod.loader().equals(LoadedModCounter.NEOFORGE))
+                        .map(BridgeLaunchContext.LoadedMod::modId)
+                        .collect(Collectors.toSet()))
+                .orElse(Set.of());
         LoadedModCounts modCounts = LoadedModCounter.count(
                 resolution.loadOrder().stream().map(mod -> mod.id().value()).toList(),
                 bridgedMods.stream()
                         .collect(Collectors.groupingBy(
                                 mod -> mod.bridge().loaderName(),
                                 Collectors.mapping(mod -> mod.assessment().modId(), Collectors.toList()))),
-                host.map(GameHost::modIds).orElse(Set.of()));
+                host.map(GameHost::modIds).orElse(Set.of()).stream()
+                        .filter(id -> !hostNeoForgeModIds.contains(id))
+                        .toList(),
+                hostNeoForgeModIds);
         LOGGER.info(
-                "[Poly Mod Loader] Loaded mods per loader: {} Poly, {} Fabric, {} Quilt, {} Forge",
+                "[Poly Mod Loader] Loaded mods per loader: {} Poly, {} Fabric, {} Quilt, {} Forge, {} NeoForge",
                 modCounts.polyMods(),
                 modCounts.fabricMods(),
                 modCounts.quiltMods(),
-                modCounts.forgeMods());
+                modCounts.forgeMods(),
+                modCounts.neoForgeMods());
 
         // CONFLICT_RESOLUTION (system replacements are decided from metadata, before mod code runs)
         List<SystemDefinition<?>> systemDefinitions = BuiltInSystems.definitions();
@@ -371,13 +381,24 @@ public final class PolyRuntime {
                     bridgedMods, gameVersion, configuration.side(), internalName -> readClass(gameJar, internalName));
             foreignWidenings = foreign.size();
             widenings.addAll(foreign);
-            plan = new ClassTransformPlanner()
-                    .plan(
-                            rules,
-                            widenings,
-                            gameVersion,
-                            configuration.side(),
-                            internalName -> readClass(gameJar, internalName));
+            // The host's own classes its rules target (NeoForge's universal jar) come after the game jar.
+            List<JarFile> hostClassJars = new ArrayList<>();
+            try {
+                for (Path jar : host.map(GameHost::transformTargetJars).orElse(List.of())) {
+                    hostClassJars.add(new JarFile(jar.toFile()));
+                }
+                plan = new ClassTransformPlanner()
+                        .plan(
+                                rules,
+                                widenings,
+                                gameVersion,
+                                configuration.side(),
+                                internalName -> readClass(gameJar, hostClassJars, internalName));
+            } finally {
+                for (JarFile jar : hostClassJars) {
+                    jar.close();
+                }
+            }
         }
         LOGGER.info(
                 "[Poly Mod Loader] Transformation plan: {} rule(s) accepted, {} rejected ({} from mods)",
@@ -475,6 +496,7 @@ public final class PolyRuntime {
                 executor,
                 sharedLibraries,
                 warning -> LOGGER.warn("[Poly Mod Loader] {}", warning));
+        hideIdleLoaderApis(foreignMods, bridgedMods, gameClassLoader);
         // Mod code that runs from here on (Mixin config plugins, Fabric's preLaunch) finds its services through
         // ServiceLoader.load(Class), which reads the context class loader; Fabric's Knot sets it this early too.
         Thread.currentThread().setContextClassLoader(gameClassLoader);
@@ -733,6 +755,31 @@ public final class PolyRuntime {
     }
 
     /**
+     * The runtime packages of bridges that run no mods in this launch ({@code ModLoaderBridge.runtimePackages()}, such as
+     * Fabric Loader's API on Poly Mod Loader's class path) are hidden from game and mod code, unless a bridge that does
+     * run mods has them too (Quilt mods use Fabric Loader's API). Under the loader that runs (NeoForge, Forge, or none),
+     * those classes are not there either, and multi-loader libraries tell the loader by them.
+     */
+    private static void hideIdleLoaderApis(
+            ForeignModResolver foreignMods,
+            List<ForeignModResolver.ForeignMod> bridgedMods,
+            GameClassLoader gameClassLoader) {
+        Set<String> running = new java.util.LinkedHashSet<>();
+        Set<String> idle = new java.util.LinkedHashSet<>();
+        for (dev.polymodloader.compat.bridge.ModLoaderBridge bridge : foreignMods.bridges()) {
+            boolean runsMods = bridgedMods.stream().anyMatch(mod -> mod.bridge() == bridge);
+            (runsMods ? running : idle).addAll(bridge.runtimePackages());
+        }
+        idle.removeAll(running);
+        if (idle.isEmpty()) {
+            return;
+        }
+        gameClassLoader.hideFromParent(List.copyOf(idle));
+        LOGGER.info(
+                "[Poly Mod Loader] Loader APIs of bridges without mods are not visible to game and mod code: {}", idle);
+    }
+
+    /**
      * The host for a loader whose own code loads its mods, when such mods were found ({@code -Dpoly.forge=always}
      * also asks without them, {@code off} never): MinecraftForge through FML (ADR-0021). With Fabric mods
      * in the same launch, one Mixin (Fabric's) serves both (G8); when Forge's files cannot be prepared the Forge mods are
@@ -791,10 +838,10 @@ public final class PolyRuntime {
     }
 
     /**
-     * The host for NeoForge mods when there are no Forge mods: NeoForge through FML 11 (ADR-0026). Until NeoForge's
-     * support is verified it runs only with {@code -Dpoly.neoforge=on}; otherwise NeoForge mods are diagnosed and left
-     * out as before ({@code POLY-COMPAT-200..205}). When NeoForge's files cannot be prepared, or Fabric mods are in the
-     * same launch (not supported yet), the NeoForge mods are left out too ({@code POLY-COMPAT-216}).
+     * The host for NeoForge mods when there are no Forge mods: NeoForge through FML 11 (ADR-0026). It runs by default;
+     * with {@code -Dpoly.neoforge=off} NeoForge mods are only diagnosed and left out ({@code POLY-COMPAT-200..205}). When
+     * NeoForge cannot run (no NeoForge release for this Minecraft version, files that cannot be prepared, no Java agent,
+     * or Fabric or Quilt mods in the same launch), the NeoForge mods are left out too ({@code POLY-COMPAT-216}).
      */
     private static Optional<GameHost> neoForgeHost(
             LaunchConfiguration configuration,
@@ -803,7 +850,7 @@ public final class PolyRuntime {
             List<DiscoveredModFile> files,
             List<Path> neoForgeJars,
             ForeignModResolver foreignMods) {
-        if (!System.getProperty("poly.neoforge", "off").equals("on")
+        if (System.getProperty("poly.neoforge", "on").equals("off")
                 || neoForgeJars.stream()
                         .noneMatch(jar -> files.stream()
                                 .anyMatch(file -> file.path().equals(jar) && file.kind() == ModFileKind.NEOFORGE))) {
@@ -1106,6 +1153,14 @@ public final class PolyRuntime {
                 RuntimePhase.BOOTSTRAP.name(),
                 List.of("POLY-BOOTSTRAP-002 no version adapter for Minecraft " + gameVersion
                         + "; this Poly Mod Loader build supports " + available));
+    }
+
+    private static Optional<byte[]> readClass(JarFile gameJar, List<JarFile> hostJars, String internalName) {
+        Optional<byte[]> found = readClass(gameJar, internalName);
+        for (int i = 0; found.isEmpty() && i < hostJars.size(); i++) {
+            found = readClass(hostJars.get(i), internalName);
+        }
+        return found;
     }
 
     private static Optional<byte[]> readClass(JarFile jar, String internalName) {

@@ -6,6 +6,7 @@ import dev.polymodloader.compat.bridge.BridgeLaunchContext;
 import dev.polymodloader.compat.bridge.GameClassBytes;
 import dev.polymodloader.compat.bridge.GameHost;
 import dev.polymodloader.compat.bridge.GameModuleLayers;
+import dev.polymodloader.internal.transform.TransformRuleDefinition;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -31,6 +32,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.jar.JarFile;
 
 /**
@@ -40,8 +43,8 @@ import java.util.jar.JarFile;
  * PolyFml.start}). The game class loader defines the game layer FML computes; FML sees exactly the NeoForge mods Poly
  * Mod Loader found.
  *
- * <p>Not yet: NeoForge mods together with Fabric mods (one Mixin; ADR-0026 5), other loaders' mods and Poly Mods in
- * FML's mod list.
+ * <p>FML's {@code ModList} answers for the Poly Mods and other loaders' mods in the same game too ({@link
+ * ForgeModListPatch}, ADR-0025). NeoForge mods do not run together with Fabric or Quilt mods (ADR-0026 22).
  *
  * <p>Thread: created and used by the launching thread only.
  */
@@ -58,6 +61,7 @@ final class NeoForgeGameHost implements GameHost {
     private final Path hostJar;
     private final List<Path> modJars;
     private final List<BridgeLaunchContext.LoadedMod> hostMods;
+    private ForeignModIndex otherMods = ForeignModIndex.EMPTY;
     private NeoForgeLaunch launch;
 
     private NeoForgeGameHost(
@@ -86,8 +90,9 @@ final class NeoForgeGameHost implements GameHost {
      */
     static NeoForgeGameHost create(GameHost.Request request, List<Path> modJars) throws IOException {
         if (request.sharedMixin()) {
-            throw new IOException("NeoForge mods do not run together with Fabric mods yet (ADR-0026), and Fabric mods"
-                    + " are in this launch");
+            throw new IOException(
+                    "NeoForge mods do not run together with Fabric or Quilt mods (ADR-0026), and such mods"
+                            + " are in this launch");
         }
         if (request.jdkModuleAccess().isEmpty()) {
             throw new IOException("NeoForge's FML needs java.lang.invoke opened to it, as NeoForge's launcher profile"
@@ -251,7 +256,7 @@ final class NeoForgeGameHost implements GameHost {
                                 null,
                                 new NeoForgeLaunch.Request(
                                         request.side() == GameSide.CLIENT ? "CLIENT" : "DEDICATED_SERVER",
-                                        request.side() != GameSide.CLIENT,
+                                        request.side() != GameSide.CLIENT || NeoForgeLaunch.mixinAudit(),
                                         request.gameDirectory(),
                                         arguments,
                                         files.libraryDirectory(),
@@ -262,6 +267,7 @@ final class NeoForgeGameHost implements GameHost {
                                         classes,
                                         gameClassLoader,
                                         this::openJdk,
+                                        otherMods,
                                         request.log()));
             } catch (InvocationTargetException e) {
                 NeoForgeLoaderPatch.Result result = patch.get();
@@ -297,8 +303,9 @@ final class NeoForgeGameHost implements GameHost {
             references.put(reference.descriptor().name(), reference);
         }
         Map<String, ModuleReference> rewritten = new HashMap<>();
+        UnaryOperator<ModuleReference> modList = modListPatch();
         for (Map.Entry<String, ModuleReference> entry : references.entrySet()) {
-            ModuleReference reference = automatic(entry.getValue());
+            ModuleReference reference = modList.apply(automatic(entry.getValue()));
             rewritten.put(entry.getKey(), NeoForgeLoaderPatch.patching(reference, hierarchy, result -> {
                 patch.set(result);
                 if (result.complete()) {
@@ -390,6 +397,36 @@ final class NeoForgeGameHost implements GameHost {
         };
     }
 
+    /**
+     * With other mods in this launch, FML's {@code ModList} (in FML's {@code loader}, a module of the library layer,
+     * whose classes are defined as they are) is read through {@link ForgeModListPatch} so that it answers for them too
+     * (ADR-0025); {@code POLY-COMPAT-218} when its code is not the one checked.
+     */
+    private UnaryOperator<ModuleReference> modListPatch() {
+        if (otherMods.isEmpty()) {
+            return UnaryOperator.identity();
+        }
+        int count = otherMods.mods().size();
+        return reference -> ForgeModListPatch.patching(
+                reference,
+                ForgeModListPatch.Shape.NEOFORGE,
+                ForgeModListPatch.Shape.NEOFORGE.foreignModList(),
+                result -> {
+                    if (!result.changed().isEmpty()) {
+                        request.log()
+                                .accept("FML's ModList " + result.changed() + " also answers for " + count
+                                        + " Poly Mod(s) and other loaders' mod(s) (ADR-0025)");
+                    }
+                    if (!result.unchanged().isEmpty()) {
+                        request.log()
+                                .accept("POLY-COMPAT-218 NeoForge's FML ModList " + result.unchanged()
+                                        + " is not the code Poly Mod Loader checked (" + name() + "); through it,"
+                                        + " NeoForge mods do not see the " + count
+                                        + " Poly Mod(s) and other loaders' mod(s)");
+                    }
+                });
+    }
+
     /** Opens {@code java.base}'s {@code java.lang.invoke} to {@code modules}, as NeoForge's launcher profile does. */
     private void openJdk(Set<Module> modules) {
         request.jdkModuleAccess().orElseThrow().open(Object.class.getModule(), "java.lang.invoke", modules);
@@ -406,6 +443,32 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public List<BridgeLaunchContext.LoadedMod> mods() {
         return hostMods;
+    }
+
+    /**
+     * The title screen's mod counts above NeoForge's branding ({@link NeoForgeTitleBranding}), where NeoForge's patch
+     * replaced the vanilla version text.
+     */
+    @Override
+    public List<TransformRuleDefinition> transformRules() {
+        return List.of(NeoForgeTitleBranding.rule(request.gameVersion()));
+    }
+
+    /** NeoForge's universal jar, which has the class {@link NeoForgeTitleBranding}'s rule targets. */
+    @Override
+    public List<Path> transformTargetJars() {
+        return List.of(files.universal());
+    }
+
+    @Override
+    public void addBrandingLines(Supplier<List<String>> lines) {
+        NeoForgeTitleBranding.install(lines, request.log());
+    }
+
+    /** FML's mod list answers for {@code mods} too, through {@link ForgeModListPatch} (ADR-0025). */
+    @Override
+    public void otherMods(List<BridgeLaunchContext.LoadedMod> mods) {
+        otherMods = ForeignModIndex.of(mods, modIds());
     }
 
     @Override
