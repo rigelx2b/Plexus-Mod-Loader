@@ -218,7 +218,7 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.LauncherProfileLaunch
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     sourceWorld.set(worldCreateSave.flatMap { it.runDirectory.dir("universe/gametestworld") })
     worldName.set("poly_profile")
-    runDirectory.set(layout.buildDirectory.dir("poly/launcher-profile/minecraft"))
+    runDirectory.set(layout.buildDirectory.dir("poly/launcher-profile-$minecraft/minecraft"))
     timeoutSeconds.set(180)
     expectedOutput.addAll(
         "[Poly Mod Loader] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
@@ -886,10 +886,21 @@ val neoForgeClientClassesOnServer = listOf("zoomify-*.jar")
 // which that release does not have (NoClassDefFoundError at mod construction), and Jade 26.1.12's Mixin shadows
 // ReloadableServerResources.registryAccess, which Minecraft 26.1 does not have (InvalidMixinException). Real NeoForge
 // stops mod loading for each; mods that require them are then left out with POLY-COMPAT-217.
+// Two more fail on the 26.1 client, found with corpusNeoForgeClientMixins and the first corpusNeoForgeClient run:
+// - Iris 1.11.4+mc26.1.2's Sodium mixins (mixins.iris.compat.sodium.json) target Sodium 0.9 members that the 26.1
+//   corpus's Sodium 0.8.9+mc26.1.1 does not have (@Shadow uniformBufferManager, renderOutOfGraph); a mixin of one mod
+//   into another mod's class, so it fails the same under NeoForge's own launcher.
+// - Zoomify 2.17.0+mc26.1.2 names a method argument in @Local(name = "partialTicks", argsOnly = true). Mixin reads
+//   argument names from the local variable table only from behaviour version 0.17.0 (Locals.getInitialMethodLocals),
+//   and FML 11.0.5 (NeoForge 26.1.0.19-beta) gives configurations without a behaviorVersion 0.16.5
+//   (MixinFacade.DEFAULT_BEHAVIOUR_VERSION; 0.17.1 in FML 11.0.15 for 26.1.2), so its critical injection into
+//   Camera.calculateFov fails and mod loading stops (sources of FML 11.0.5 and sponge-mixin 0.17.0).
 val brokenUnderNeoForge = listOf(
     "architectury-neoforge-20.0.4.jar",
     "veinminer-neoforge-2.10.4.jar",
     "Jade-mc26.1-NeoForge-26.1.12.jar",
+    "iris-neoforge-1.11.4+mc26.1.2.jar",
+    "zoomify-2.17.0+mc26.1.2-universal.jar",
 ).filter { minecraft == "26.1" }
 fun gameTestCorpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader ->
@@ -1163,7 +1174,7 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     javaLauncher.set(reload.flatMap { it.javaLauncher })
     sourceWorld.set(reload.flatMap { it.sourceWorld })
     worldName.set("poly_forge_client")
-    runDirectory.set(layout.buildDirectory.dir("poly/forge-client"))
+    runDirectory.set(layout.buildDirectory.dir("poly/forge-client-$minecraft"))
     timeoutSeconds.set(300)
     transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
     expectedOutput.addAll(
@@ -1204,7 +1215,7 @@ if (minecraft == "26.2") {
         javaLauncher.set(reload.flatMap { it.javaLauncher })
         sourceWorld.set(reload.flatMap { it.sourceWorld })
         worldName.set("poly_forge_sodium")
-        runDirectory.set(layout.buildDirectory.dir("poly/forge-sodium-client"))
+        runDirectory.set(layout.buildDirectory.dir("poly/forge-sodium-client-$minecraft"))
         timeoutSeconds.set(400)
         transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
         expectedOutput.addAll(
@@ -1242,7 +1253,7 @@ if (minecraft == "26.2") {
             javaLauncher.set(reload.flatMap { it.javaLauncher })
             sourceWorld.set(reload.flatMap { it.sourceWorld })
             worldName.set(if (withSodium) "poly_physics_sodium" else "poly_physics")
-            runDirectory.set(layout.buildDirectory.dir("poly/" + name))
+            runDirectory.set(layout.buildDirectory.dir("poly/$name-$minecraft"))
             timeoutSeconds.set(400)
             transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
             expectedOutput.addAll(
@@ -1275,7 +1286,7 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     javaLauncher.set(reload.flatMap { it.javaLauncher })
     sourceWorld.set(reload.flatMap { it.sourceWorld })
     worldName.set("poly_forge_corpus")
-    runDirectory.set(layout.buildDirectory.dir("poly/corpus-forge-client"))
+    runDirectory.set(layout.buildDirectory.dir("poly/corpus-forge-client-$minecraft"))
     timeoutSeconds.set(400)
     transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
     expectedOutput.addAll(
@@ -1305,7 +1316,7 @@ if (minecraft == "26.2") {
         javaLauncher.set(reload.flatMap { it.javaLauncher })
         sourceWorld.set(reload.flatMap { it.sourceWorld })
         worldName.set("poly_neoforge_client")
-        runDirectory.set(layout.buildDirectory.dir("poly/neoforge-client"))
+        runDirectory.set(layout.buildDirectory.dir("poly/neoforge-client-$minecraft"))
         timeoutSeconds.set(300)
         transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
         expectedOutput.addAll(
@@ -1326,6 +1337,32 @@ if (minecraft == "26.2") {
     }
 }
 
+// Headless check of the client's Mixins with the corpus's NeoForge mods (no window): NeoForge's FML starts for the client
+// without its early window (-Dpoly.neoforge.mixinAudit=true), and instead of the game Poly Mod Loader loads every class
+// the mods' Mixin configurations target, through FML's class loader, and reports each that fails. Mod construction and
+// rendering are not checked here (corpusNeoForgeClient opens the window for that).
+scenarios.gameTest(
+    "corpusNeoForgeClientMixins",
+    files(corpusRoot.map {
+        it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge) }
+    }) + modJars(":test-mods:neoforge-client-session"),
+) {
+    dependsOn(modCorpus, "prepareMinecraftClient")
+    description = "Loads the client classes the corpus's NeoForge mods' Mixins target, through NeoForge on the client, without a window."
+    runsNeoForge()
+    systemProperty("poly.neoforge.mixinAudit", "true")
+    launchSpecFile.set(tasks.named<dev.polymodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
+        .flatMap { it.launchSpecFile })
+    launchTarget.set("client")
+    gameArgumentOverrides.set(listOf<String>())
+    expectedOutput.set(listOf(
+        "NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
+        "Not loading early display in headless mode.",
+        "Mixin audit: ",
+        " Mixin configuration(s) loaded through FML's class loader, 0 failed",
+    ))
+}
+
 // The real NeoForge mods of the corpus on a NeoForge client (ADR-0026, N7; opens a window, run it alone after the headless
 // checks), with neoforge-client-session to play 200 ticks in the saved world and quit. The client-only mods that stop a
 // NeoForge server (Sodium, Iris, ImmediatelyFast, Zoomify, ...) run here.
@@ -1344,7 +1381,7 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     javaLauncher.set(reload.flatMap { it.javaLauncher })
     sourceWorld.set(reload.flatMap { it.sourceWorld })
     worldName.set("poly_neoforge_corpus")
-    runDirectory.set(layout.buildDirectory.dir("poly/corpus-neoforge-client"))
+    runDirectory.set(layout.buildDirectory.dir("poly/corpus-neoforge-client-$minecraft"))
     timeoutSeconds.set(400)
     transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
     expectedOutput.addAll(
@@ -1374,7 +1411,7 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.LauncherProfileLaunch
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     sourceWorld.set(worldCreateSave.flatMap { it.runDirectory.dir("universe/gametestworld") })
     worldName.set("poly_profile_forge")
-    runDirectory.set(layout.buildDirectory.dir("poly/launcher-profile-forge/minecraft"))
+    runDirectory.set(layout.buildDirectory.dir("poly/launcher-profile-forge-$minecraft/minecraft"))
     expectedOutput.add("[Poly Mod Loader] Added Forge's file systems to the JVM class path")
     if (minecraft == "26.2") {
         modJars.from(modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin"))
@@ -1424,7 +1461,7 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.LauncherProfileLaunch
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     sourceWorld.set(worldCreateSave.flatMap { it.runDirectory.dir("universe/gametestworld") })
     worldName.set("poly_profile_neoforge")
-    runDirectory.set(layout.buildDirectory.dir("poly/launcher-profile-neoforge/minecraft"))
+    runDirectory.set(layout.buildDirectory.dir("poly/launcher-profile-neoforge-$minecraft/minecraft"))
     if (minecraft == "26.2") {
         modJars.from(modJars(":test-mods:neoforge-hello"))
         timeoutSeconds.set(300)
@@ -1471,7 +1508,7 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     javaLauncher.set(reload.flatMap { it.javaLauncher })
     sourceWorld.set(reload.flatMap { it.sourceWorld })
     worldName.set("poly_fabric_corpus")
-    runDirectory.set(layout.buildDirectory.dir("poly/corpus-fabric-client"))
+    runDirectory.set(layout.buildDirectory.dir("poly/corpus-fabric-client-$minecraft"))
     timeoutSeconds.set(300)
     transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
     expectedOutput.addAll(
@@ -1519,7 +1556,7 @@ tasks.register<Test>("corpusAssessment") {
 tasks.register("compatibilityCorpus") {
     group = "verification"
     description = "Real mods from Modrinth: no-game assessment for both sides and game test server runs (network)."
-    dependsOn(corpusScenarios, fabricApiEvents, "corpusAssessment")
+    dependsOn(corpusScenarios, fabricApiEvents, "corpusAssessment", "corpusNeoForgeClientMixins")
 }
 
 tasks.register("compatibilityMatrix") {
