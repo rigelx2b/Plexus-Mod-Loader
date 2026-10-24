@@ -44,6 +44,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
@@ -93,6 +94,8 @@ final class HostPatchAdjustments {
     static final String ACCESSOR = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
     static final String INVOKER = "Lorg/spongepowered/asm/mixin/gen/Invoker;";
     private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
+    private static final String MODIFY_ARG = "Lorg/spongepowered/asm/mixin/injection/ModifyArg;";
+    private static final String MODIFY_ARGS = "Lorg/spongepowered/asm/mixin/injection/ModifyArgs;";
     private static final String AT = "Lorg/spongepowered/asm/mixin/injection/At;";
     private static final String LOCAL_CAPTURE = "Lorg/spongepowered/asm/mixin/injection/callback/LocalCapture;";
     static final Set<String> INJECTORS = Set.of(
@@ -979,7 +982,17 @@ final class HostPatchAdjustments {
                 for (Annotation injector : annotations(handler.attributes())) {
                     String type = injector.className().stringValue();
                     if (INJECTORS.contains(type)) {
-                        injection(handler, type, injector, targetName, vanilla.get(), patched.get(), host)
+                        injection(
+                                        handler,
+                                        type,
+                                        injector,
+                                        targetName,
+                                        vanilla.get(),
+                                        patched.get(),
+                                        host,
+                                        owner -> !owner.startsWith("java/")
+                                                && classes.vanilla(owner).isEmpty()
+                                                && classes.patched(owner).isPresent())
                                 .ifPresent(injection -> {
                                     found.add(injection);
                                     if (injection.doesNotRun()) {
@@ -1000,7 +1013,8 @@ final class HostPatchAdjustments {
             String targetName,
             ClassModel vanilla,
             ClassModel patched,
-            HostedLaunch host) {
+            HostedLaunch host,
+            Predicate<String> hostOwned) {
         List<String> selectors = new ArrayList<>();
         List<String[]> points = new ArrayList<>();
         for (AnnotationElement element : injector.elements()) {
@@ -1043,6 +1057,13 @@ final class HostPatchAdjustments {
                 }
                 boolean inVanilla = before.stream().anyMatch(method -> contains(method, point[1]));
                 boolean inPatched = after.stream().anyMatch(method -> contains(method, point[1]));
+                if (inVanilla && inPatched && before.size() == 1 && after.size() == 1 && point[0].equals("INVOKE")) {
+                    Optional<Injection> replaced =
+                            hostArgument(handler, type, injector, where, point[1], before, after, host, hostOwned);
+                    if (replaced.isPresent()) {
+                        return replaced;
+                    }
+                }
                 if (!inVanilla || inPatched) {
                     continue;
                 }
@@ -1090,6 +1111,71 @@ final class HostPatchAdjustments {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * A {@code @ModifyArg} or {@code @ModifyArgs} at a call whose argument the host's patch computes with its own code
+     * where the vanilla game reads its own value ({@link HostArguments}): the injection would replace what the patch
+     * passes there, so it is taken out.
+     */
+    private static Optional<Injection> hostArgument(
+            MethodModel handler,
+            String type,
+            Annotation injector,
+            String where,
+            String target,
+            List<MethodModel> before,
+            List<MethodModel> after,
+            HostedLaunch host,
+            Predicate<String> hostOwned) {
+        int index;
+        if (type.equals(MODIFY_ARGS)) {
+            index = -1;
+        } else if (type.equals(MODIFY_ARG)) {
+            index = argumentIndex(handler, injector, target);
+            if (index < 0) {
+                return Optional.empty();
+            }
+        } else {
+            return Optional.empty();
+        }
+        return HostArguments.hostProduced(before.getFirst(), after.getFirst(), target, index, hostOwned)
+                .map(producer -> new Injection(
+                        where + " at INVOKE " + target + ": " + host.hostName() + "'s patch passes its own " + producer
+                                + " there, which this injection would replace; this injection does not run",
+                        null,
+                        null,
+                        new TakenOut(
+                                handler.methodName().stringValue(),
+                                handler.methodType().stringValue())));
+    }
+
+    /**
+     * The argument a {@code @ModifyArg} changes: its {@code index}, or without one the only argument of {@code target}
+     * with the handler's return type (Mixin's rule); {@code -1} when neither says.
+     */
+    private static int argumentIndex(MethodModel handler, Annotation injector, String target) {
+        for (AnnotationElement element : injector.elements()) {
+            if (element.name().equalsString("index") && element.value() instanceof AnnotationValue.OfInt value) {
+                return value.intValue();
+            }
+        }
+        int open = target.indexOf('(');
+        if (open < 0) {
+            return -1;
+        }
+        MethodTypeDesc call = MethodTypeDesc.ofDescriptor(target.substring(open));
+        ClassDesc changed = handler.methodTypeSymbol().returnType();
+        int found = -1;
+        for (int i = 0; i < call.parameterCount(); i++) {
+            if (call.parameterType(i).equals(changed)) {
+                if (found >= 0) {
+                    return -1;
+                }
+                found = i;
+            }
+        }
+        return found;
     }
 
     /**

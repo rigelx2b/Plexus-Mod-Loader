@@ -129,6 +129,9 @@ public final class PolyRuntime {
         boolean forge =
                 !forgeJars.isEmpty() || System.getProperty("poly.forge", "auto").equals("always");
         List<Path> neoForgeJars = forge ? List.of() : neoForgeJars(files);
+        if (forge) {
+            reportNeoForgeBesideForge(files);
+        }
         List<Path> hostJars = forge ? forgeJars : neoForgeJars;
         Optional<GameHost> host = forge
                 ? gameHost(configuration, gameVersion, gameArguments, files, forgeJars, foreignMods)
@@ -1000,6 +1003,28 @@ public final class PolyRuntime {
     static boolean onlyFabric(DiscoveredModFile file) {
         return (file.kind() == ModFileKind.FABRIC || file.kind() == ModFileKind.QUILT)
                 && !file.isFor(ModFileKind.FORGE);
+    }
+
+    /**
+     * With MinecraftForge mods in the launch, NeoForge does not run (ADR-0026 34): Forge and NeoForge each patch the
+     * game's classes their own way, at the same places in hundreds of methods, and one game has one copy of each class.
+     * The NeoForge mods are named once with that reason ({@code POLY-COMPAT-221}); each is then diagnosed as without
+     * NeoForge ({@code 200..205}), so that mods that need them hear that they are installed but not loaded.
+     */
+    private static void reportNeoForgeBesideForge(List<DiscoveredModFile> files) {
+        List<String> neoForgeFiles = files.stream()
+                .filter(file -> file.kind() == ModFileKind.NEOFORGE)
+                .map(file -> file.path().getFileName().toString())
+                .toList();
+        if (neoForgeFiles.isEmpty()) {
+            return;
+        }
+        LOGGER.warn(
+                "[Poly Mod Loader] POLY-COMPAT-221 {} NeoForge mod file(s) are NOT loaded: MinecraftForge mods are in the"
+                        + " same game, and MinecraftForge and NeoForge each patch the game's classes their own way, so"
+                        + " only one of them can run (Forge runs). Remove the Forge mods or the NeoForge mods: {}",
+                neoForgeFiles.size(),
+                neoForgeFiles);
     }
 
     /** {@code context} with the host's shared Mixin configurations as the host reports them after it started. */

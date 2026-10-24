@@ -1008,7 +1008,7 @@ fun fabricCorpusBesideNeoForgeServer(): FileCollection =
     files(corpusRoot.map {
         it.dir("fabric").asFileTree.matching {
             include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge)
-            exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer)
+            exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
         }
     })
 // The counts below are those of the committed 26.2 corpus (nested mods included), reviewed mod by mod in
@@ -1204,7 +1204,7 @@ val corpusScenarios = listOf(
     scenarios.gameTest(
         "corpusFabricNeoForgeServer",
         files(corpusRoot.map {
-            it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer) }
+            it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(brokenUnderNeoForge) }
         }) + files(corpusRoot.map {
             it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(brokenUnderNeoForge) }
         }),
@@ -1226,6 +1226,8 @@ val corpusScenarios = listOf(
     },
     scenarios.gameTest("corpusAll", gameTestCorpus("fabric", "neoforge", "forge") + modJars(native, fabric, gameTestHarness)) {
         dependsOn(modCorpus)
+        // With Forge mods, NeoForge does not run (ADR-0026 34): its mods are named with the reason, then diagnosed.
+        expectedOutput.add("NeoForge mod file(s) are NOT loaded: MinecraftForge mods are in the same game")
         expectedOutput.addAll(nativeHello, fabricHello, corpusCounts("[Poly Mod Loader] Foreign mods: 98 loaded, 160 not loaded"), corpusCounts("[Poly Mod Loader] Initialising 98 foreign mod(s)", "[Poly Mod Loader] Initialising "), "ThreadedAnvilChunkStorage: All dimensions are saved")
     },
 )
@@ -1744,7 +1746,7 @@ scenarios.gameTest(
 scenarios.gameTest(
     "corpusFabricNeoForgeClientMixins",
     files(corpusRoot.map {
-        it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(brokenOnNeoForgeClient) }
+        it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient) }
     }) + files(corpusRoot.map {
         it.dir("neoforge").asFileTree.matching {
             include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient)
@@ -1817,7 +1819,7 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     javaAgents.from(polyAgentJar)
     devModJars.from(modJars(":test-mods:neoforge-client-session"))
     devModJars.from(corpusRoot.map {
-        it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(brokenOnNeoForgeClient) }
+        it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient) }
     })
     devModJars.from(corpusRoot.map {
         it.dir("neoforge").asFileTree.matching {
