@@ -86,18 +86,19 @@ final class MinecraftDistributionInstaller {
         checkClientLaunchFormat(version, gameVersion);
 
         ClientFiles files = clientFiles(gameVersion);
+        List<Path> libraryPaths = clientLibraries(version, gameVersion);
         // An obfuscated version runs, and its modules compile, on the jar remapped to Mojang names (ADR-0019).
         Path clientJar = files.clientMappings()
                 .map(mappings -> RemappedGameJar.ensure(
                                 files.clientJar(),
                                 mappings,
+                                libraryPaths,
                                 versionDir.resolve("client-" + gameVersion + "-mojang.jar"),
                                 logger)
                         .jar())
                 .orElse(files.clientJar());
 
-        List<String> libraries =
-                clientLibraries(version, gameVersion).stream().map(Path::toString).toList();
+        List<String> libraries = libraryPaths.stream().map(Path::toString).toList();
 
         Path assetsDir = cacheRoot.resolve("assets");
         String assetIndexId = installAssets(version.getAsJsonObject("assetIndex"), assetsDir);
@@ -183,6 +184,7 @@ final class MinecraftDistributionInstaller {
                 .map(mappings -> RemappedGameJar.ensure(
                                 files.serverJar(),
                                 mappings,
+                                files.libraries(),
                                 versionDir.resolve("server-" + gameVersion + "-mojang.jar"),
                                 logger)
                         .jar())

@@ -161,6 +161,55 @@ class MojangJarRemapperTest {
     }
 
     @Test
+    void framesAreComputedAgainSoAReturnFrameKeepsThisAndTheParameters() throws IOException {
+        // Like the obfuscator's output: the frame at the last return keeps no locals, as none is read after it.
+        org.objectweb.asm.ClassWriter writer = new org.objectweb.asm.ClassWriter(0);
+        writer.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC, "f", null,
+                "java/lang/Object", null);
+        org.objectweb.asm.MethodVisitor method =
+                writer.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "a", "(I)V", null, null);
+        method.visitCode();
+        org.objectweb.asm.Label end = new org.objectweb.asm.Label();
+        method.visitVarInsn(org.objectweb.asm.Opcodes.ILOAD, 1);
+        method.visitJumpInsn(org.objectweb.asm.Opcodes.IFEQ, end);
+        method.visitLabel(end);
+        method.visitFrame(org.objectweb.asm.Opcodes.F_FULL, 0, null, 0, null);
+        method.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        method.visitMaxs(1, 2);
+        method.visitEnd();
+        writer.visitEnd();
+        Path input = obfuscatedJar("frames.jar", Map.of("f", writer.toByteArray()));
+        MojangMappings mappings = MojangMappings.parse(List.of("net.minecraft.Frames -> f:", "    1:1:void run(int) -> a"));
+        Path output = directory.resolve("frames-mojang.jar");
+
+        MojangJarRemapper.Result result = MojangJarRemapper.remap(input, mappings, output);
+
+        assertEquals(0, result.unknownTypeMerges());
+        org.objectweb.asm.tree.ClassNode remapped = new org.objectweb.asm.tree.ClassNode();
+        new org.objectweb.asm.ClassReader(MinecraftVersionDiff.readClasses(output).get("net/minecraft/Frames"))
+                .accept(remapped, 0);
+        org.objectweb.asm.tree.MethodNode run = remapped.methods.stream()
+                .filter(candidate -> candidate.name.equals("run"))
+                .findFirst()
+                .orElseThrow();
+        List<org.objectweb.asm.tree.FrameNode> frames = new ArrayList<>();
+        run.instructions.forEach(instruction -> {
+            if (instruction instanceof org.objectweb.asm.tree.FrameNode frame) {
+                frames.add(frame);
+            }
+        });
+        assertEquals(1, frames.size());
+        org.objectweb.asm.tree.FrameNode frame = frames.getFirst();
+        // ASM writes it compressed as "same as the method start": this and the int parameter.
+        assertTrue(
+                frame.type == org.objectweb.asm.Opcodes.F_SAME
+                        || (frame.local != null && frame.local.size() == 2),
+                "frame type " + frame.type + " locals " + frame.local);
+        RemappedJarLoadCheck.Result load = RemappedJarLoadCheck.check(output, List.of());
+        assertEquals(List.of(), load.failures());
+    }
+
+    @Test
     void libraryClassesOfAnotherOsAreNotRemapProblems() {
         MojangMappings mappings = MojangMappings.parse(MAPPINGS);
         Set<String> jar = Set.of("net/minecraft/Base");

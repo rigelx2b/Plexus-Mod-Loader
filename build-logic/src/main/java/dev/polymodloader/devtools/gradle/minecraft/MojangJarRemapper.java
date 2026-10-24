@@ -7,6 +7,9 @@ import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.reflect.AccessFlag;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -52,7 +55,7 @@ final class MojangJarRemapper {
      * Bumped whenever the output for the same input changes, so cached jars made by an older remapper are
      * made again.
      */
-    static final int REVISION = 1;
+    static final int REVISION = 2;
 
     private static final Pattern SIGNATURE_FILE = Pattern.compile("META-INF/[^/]+\\.(SF|RSA|DSA|EC)|META-INF/SIG-[^/]+");
     private static final LocalDateTime ENTRY_TIME = LocalDateTime.of(1980, 2, 1, 0, 0);
@@ -67,6 +70,8 @@ final class MojangJarRemapper {
      *     obfuscator, such as {@code package-info})
      * @param removedSignatureFiles the signature files left out
      * @param otherMetaInfFiles files under {@code META-INF/} that were copied as they are and may name classes
+     * @param unknownTypeMerges times two types met in a frame and one of them was in neither the jar, the
+     *     libraries nor the JDK, so {@code java/lang/Object} was used (the load check verifies the result)
      */
     record Result(
             int classCount,
@@ -74,12 +79,26 @@ final class MojangJarRemapper {
             List<String> unlistedClasses,
             int absentListedClassCount,
             List<String> removedSignatureFiles,
-            List<String> otherMetaInfFiles) {}
+            List<String> otherMetaInfFiles,
+            int unknownTypeMerges) {}
 
     private MojangJarRemapper() {}
 
-    /** Remaps {@code input} into {@code output}, replacing it if it exists. */
+    /** Remaps {@code input} into {@code output} without libraries for frame computation (tests). */
     static Result remap(Path input, MojangMappings mappings, Path output) {
+        return remap(input, mappings, List.of(), output);
+    }
+
+    /**
+     * Remaps {@code input} into {@code output}, replacing it if it exists.
+     *
+     * <p>Stack map frames are computed again. The obfuscator keeps only live locals in a frame, so at the last
+     * {@code return} of a method a frame may hold no locals at all, and a hook that a transformation rule
+     * inserts there could not load {@code this} or a parameter (ADR-0007 rules assume javac's frames, which
+     * keep them). Recomputed frames hold every local assigned on the way, like javac's. Merging two types needs
+     * their superclasses: the jar's classes, then {@code libraries} and the JDK.
+     */
+    static Result remap(Path input, MojangMappings mappings, List<Path> libraries, Path output) {
         Map<String, byte[]> classes = new TreeMap<>(MinecraftVersionDiff.readClasses(input));
         Map<String, Declarations> declarations = new HashMap<>();
         classes.forEach((name, bytes) -> declarations.put(name, Declarations.of(ClassFile.of().parse(bytes))));
@@ -88,20 +107,27 @@ final class MojangJarRemapper {
         Map<String, byte[]> entries = new TreeMap<>();
         List<String> unlisted = new ArrayList<>();
         int renamed = 0;
-        for (Map.Entry<String, byte[]> entry : classes.entrySet()) {
-            if (mappings.listsClass(entry.getKey())) {
-                renamed++;
-            } else {
-                unlisted.add(entry.getKey());
+        int unknownMerges;
+        try (URLClassLoader outside = new URLClassLoader(urls(libraries), ClassLoader.getPlatformClassLoader())) {
+            TypeHierarchy hierarchy = new TypeHierarchy(remapper, declarations, outside);
+            for (Map.Entry<String, byte[]> entry : classes.entrySet()) {
+                if (mappings.listsClass(entry.getKey())) {
+                    renamed++;
+                } else {
+                    unlisted.add(entry.getKey());
+                }
+                ClassReader reader = new ClassReader(entry.getValue());
+                ClassWriter writer = new FrameComputingWriter(hierarchy);
+                reader.accept(new ClassRemapper(writer, remapper), ClassReader.SKIP_FRAMES);
+                String name = remapper.map(entry.getKey()) + ".class";
+                if (entries.put(name, writer.toByteArray()) != null) {
+                    throw new IllegalStateException("Two classes of " + input + " remap to " + name
+                            + "; the mappings do not match this jar.");
+                }
             }
-            ClassReader reader = new ClassReader(entry.getValue());
-            ClassWriter writer = new ClassWriter(0);
-            reader.accept(new ClassRemapper(writer, remapper), 0);
-            String name = remapper.map(entry.getKey()) + ".class";
-            if (entries.put(name, writer.toByteArray()) != null) {
-                throw new IllegalStateException("Two classes of " + input + " remap to " + name
-                        + "; the mappings do not match this jar.");
-            }
+            unknownMerges = hierarchy.unknownMerges;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to close the library class loader", e);
         }
         int absent = (int) mappings.obfuscatedClasses().stream()
                 .filter(name -> !classes.containsKey(name))
@@ -144,7 +170,120 @@ final class MojangJarRemapper {
                 List.copyOf(unlisted),
                 absent,
                 List.copyOf(new TreeSet<>(signatures)),
-                List.copyOf(new TreeSet<>(otherMetaInf)));
+                List.copyOf(new TreeSet<>(otherMetaInf)),
+                unknownMerges);
+    }
+
+    private static URL[] urls(List<Path> paths) {
+        List<URL> urls = new ArrayList<>();
+        for (Path path : paths) {
+            try {
+                urls.add(path.toUri().toURL());
+            } catch (MalformedURLException e) {
+                throw new IllegalArgumentException("Not a valid library path: " + path, e);
+            }
+        }
+        return urls.toArray(URL[]::new);
+    }
+
+    /** A {@link ClassWriter} that computes frames with {@link TypeHierarchy} instead of loading classes. */
+    private static final class FrameComputingWriter extends ClassWriter {
+
+        private final TypeHierarchy hierarchy;
+
+        FrameComputingWriter(TypeHierarchy hierarchy) {
+            super(ClassWriter.COMPUTE_FRAMES);
+            this.hierarchy = hierarchy;
+        }
+
+        @Override
+        protected String getCommonSuperClass(String type1, String type2) {
+            return hierarchy.commonSuperClass(type1, type2);
+        }
+    }
+
+    /**
+     * Superclasses by Mojang name, for merging two types in a frame: the jar's classes (renamed), then the
+     * libraries and the JDK through {@code outside}.
+     */
+    private static final class TypeHierarchy {
+
+        private record Type(String superName, boolean isInterface) {}
+
+        private final Map<String, Type> game = new HashMap<>();
+        private final ClassLoader outside;
+        private final Map<String, Type> outsideTypes = new HashMap<>();
+        private final Set<String> missing = new HashSet<>();
+        private int unknownMerges;
+
+        TypeHierarchy(HierarchyRemapper remapper, Map<String, Declarations> declarations, ClassLoader outside) {
+            this.outside = outside;
+            declarations.forEach((name, type) -> game.put(
+                    remapper.map(name),
+                    new Type(type.superName() == null ? null : remapper.map(type.superName()), type.isInterface())));
+        }
+
+        String commonSuperClass(String type1, String type2) {
+            if (type1.equals(type2)) {
+                return type1;
+            }
+            Type first = type(type1);
+            Type second = type(type2);
+            if (first == null || second == null) {
+                unknownMerges++;
+                return "java/lang/Object";
+            }
+            if (first.isInterface() || second.isInterface()) {
+                return "java/lang/Object";
+            }
+            Set<String> ancestors = new HashSet<>();
+            for (String current = type1; current != null; ) {
+                ancestors.add(current);
+                Type type = type(current);
+                if (type == null) {
+                    unknownMerges++;
+                    return "java/lang/Object";
+                }
+                current = type.superName();
+            }
+            for (String current = type2; current != null; ) {
+                if (ancestors.contains(current)) {
+                    return current;
+                }
+                Type type = type(current);
+                if (type == null) {
+                    unknownMerges++;
+                    return "java/lang/Object";
+                }
+                current = type.superName();
+            }
+            return "java/lang/Object";
+        }
+
+        private Type type(String name) {
+            Type known = game.get(name);
+            if (known != null || missing.contains(name)) {
+                return known;
+            }
+            Type cached = outsideTypes.get(name);
+            if (cached != null) {
+                return cached;
+            }
+            try (InputStream in = outside.getResourceAsStream(name + ".class")) {
+                if (in == null) {
+                    missing.add(name);
+                    return null;
+                }
+                ClassModel model = ClassFile.of().parse(in.readAllBytes());
+                Type type = new Type(
+                        model.superclass().map(entry -> entry.asInternalName()).orElse(null),
+                        model.flags().has(AccessFlag.INTERFACE));
+                outsideTypes.put(name, type);
+                return type;
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to read the class " + name, e);
+            }
+        }
     }
 
     private static boolean isClass(String name) {
@@ -185,7 +324,11 @@ final class MojangJarRemapper {
      * @param fields {@code name + descriptor} of each declared field, with whether it is inherited (not private)
      */
     private record Declarations(
-            String superName, List<String> interfaces, Map<String, Boolean> methods, Map<String, Boolean> fields) {
+            String superName,
+            List<String> interfaces,
+            boolean isInterface,
+            Map<String, Boolean> methods,
+            Map<String, Boolean> fields) {
 
         static Declarations of(ClassModel model) {
             boolean isInterface = model.flags().has(AccessFlag.INTERFACE);
@@ -201,6 +344,7 @@ final class MojangJarRemapper {
             return new Declarations(
                     model.superclass().map(entry -> entry.asInternalName()).orElse(null),
                     model.interfaces().stream().map(entry -> entry.asInternalName()).toList(),
+                    isInterface,
                     methods,
                     fields);
         }
