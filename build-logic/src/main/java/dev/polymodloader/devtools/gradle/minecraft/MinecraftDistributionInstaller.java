@@ -51,34 +51,53 @@ final class MinecraftDistributionInstaller {
         this.logger = logger;
     }
 
+    /**
+     * A version JSON, the client jar it names and, for an obfuscated version (before 26.1), Mojang's client
+     * mappings ({@code downloads.client_mappings}, ADR-0019).
+     */
+    record ClientFiles(JsonObject versionJson, Path clientJar, Optional<Path> clientMappings) {}
+
+    /**
+     * Downloads and verifies only the version JSON, the client jar and the client mappings if the version has
+     * them, without libraries or assets ({@code minecraftVersionDiff}). Uses the same cache files as {@link
+     * #installClient}. The mappings stay in the cache on this machine (ADR-0019 point 3).
+     */
+    ClientFiles clientFiles(String gameVersion) {
+        JsonObject version = versionJson(gameVersion);
+        Path versionDir = cacheRoot.resolve("versions").resolve(gameVersion);
+        JsonObject clientDownload = download(version, "client", gameVersion);
+        Path clientJar = versionDir.resolve("client-" + gameVersion + ".jar");
+        localFiles.seedClientJar(gameVersion, string(clientDownload, "sha1"), clientJar);
+        downloader.downloadSha1Verified(uri(clientDownload, "url"), string(clientDownload, "sha1"), clientJar);
+        JsonObject downloads = version.getAsJsonObject("downloads");
+        if (!downloads.has("client_mappings")) {
+            return new ClientFiles(version, clientJar, Optional.empty());
+        }
+        JsonObject mappingsDownload = downloads.getAsJsonObject("client_mappings");
+        Path mappings = versionDir.resolve("client-mappings-" + gameVersion + ".txt");
+        localFiles.seedClientMappings(gameVersion, string(mappingsDownload, "sha1"), mappings);
+        downloader.downloadSha1Verified(uri(mappingsDownload, "url"), string(mappingsDownload, "sha1"), mappings);
+        return new ClientFiles(version, clientJar, Optional.of(mappings));
+    }
+
     MinecraftLaunchSpec installClient(String gameVersion) {
         JsonObject version = versionJson(gameVersion);
         Path versionDir = cacheRoot.resolve("versions").resolve(gameVersion);
         checkClientLaunchFormat(version, gameVersion);
 
-        JsonObject clientDownload = download(version, "client", gameVersion);
-        Path clientJar = versionDir.resolve("client-" + gameVersion + ".jar");
-        localFiles.seedClientJar(gameVersion, string(clientDownload, "sha1"), clientJar);
-        downloader.downloadSha1Verified(uri(clientDownload, "url"), string(clientDownload, "sha1"), clientJar);
+        ClientFiles files = clientFiles(gameVersion);
+        // An obfuscated version runs, and its modules compile, on the jar remapped to Mojang names (ADR-0019).
+        Path clientJar = files.clientMappings()
+                .map(mappings -> RemappedGameJar.ensure(
+                                files.clientJar(),
+                                mappings,
+                                versionDir.resolve("client-" + gameVersion + "-mojang.jar"),
+                                logger)
+                        .jar())
+                .orElse(files.clientJar());
 
-        List<String> libraries = new ArrayList<>();
-        for (JsonElement element : version.getAsJsonArray("libraries")) {
-            JsonObject library = element.getAsJsonObject();
-            if (!LibraryRules.allows(library.getAsJsonArray("rules"))) {
-                continue;
-            }
-            JsonObject downloads = library.getAsJsonObject("downloads");
-            JsonObject artifact = downloads == null ? null : downloads.getAsJsonObject("artifact");
-            if (artifact == null) {
-                throw new IllegalStateException("Library " + library.get("name") + " in the version JSON of Minecraft "
-                        + gameVersion + " has no downloads.artifact (natives-only entries of versions before"
-                        + " 1.19 are not supported).");
-            }
-            Path target = cacheRoot.resolve("libraries").resolve(string(artifact, "path"));
-            localFiles.seedLibrary(gameVersion, string(artifact, "path"), string(artifact, "sha1"), target);
-            downloader.downloadSha1Verified(uri(artifact, "url"), string(artifact, "sha1"), target);
-            libraries.add(target.toString());
-        }
+        List<String> libraries =
+                clientLibraries(version, gameVersion).stream().map(Path::toString).toList();
 
         Path assetsDir = cacheRoot.resolve("assets");
         String assetIndexId = installAssets(version.getAsJsonObject("assetIndex"), assetsDir);
@@ -121,13 +140,85 @@ final class MinecraftDistributionInstaller {
     }
 
     /**
+     * Downloads and verifies the client libraries this OS uses (the {@code downloads.artifact} of each library
+     * whose rules allow it), without assets or natives. Used by {@link #installClient} and by {@code
+     * remapMinecraft}, which loads the remapped jar with them.
+     */
+    List<Path> clientLibraries(String gameVersion) {
+        return clientLibraries(versionJson(gameVersion), gameVersion);
+    }
+
+    private List<Path> clientLibraries(JsonObject version, String gameVersion) {
+        List<Path> libraries = new ArrayList<>();
+        for (JsonElement element : version.getAsJsonArray("libraries")) {
+            JsonObject library = element.getAsJsonObject();
+            if (!LibraryRules.allows(library.getAsJsonArray("rules"))) {
+                continue;
+            }
+            JsonObject downloads = library.getAsJsonObject("downloads");
+            JsonObject artifact = downloads == null ? null : downloads.getAsJsonObject("artifact");
+            if (artifact == null) {
+                throw new IllegalStateException("Library " + library.get("name") + " in the version JSON of Minecraft "
+                        + gameVersion + " has no downloads.artifact (natives-only entries of versions before"
+                        + " 1.19 are not supported).");
+            }
+            Path target = cacheRoot.resolve("libraries").resolve(string(artifact, "path"));
+            localFiles.seedLibrary(gameVersion, string(artifact, "path"), string(artifact, "sha1"), target);
+            downloader.downloadSha1Verified(uri(artifact, "url"), string(artifact, "sha1"), target);
+            libraries.add(target);
+        }
+        return libraries;
+    }
+
+    /**
      * Installs the dedicated server. Mojang ships it as a "bundler" jar that contains the real
      * server jar and its libraries; Poly Mod Loader extracts them so the server jar can be loaded through Poly Mod Loader's
      * game class loader instead of the bundler's own launcher.
      */
     MinecraftLaunchSpec installServer(String gameVersion) {
+        ServerFiles files = serverFiles(gameVersion);
+        Path versionDir = cacheRoot.resolve("versions").resolve(gameVersion);
+        // An obfuscated version runs on the server jar remapped to Mojang names (ADR-0019).
+        Path serverJar = files.serverMappings()
+                .map(mappings -> RemappedGameJar.ensure(
+                                files.serverJar(),
+                                mappings,
+                                versionDir.resolve("server-" + gameVersion + "-mojang.jar"),
+                                logger)
+                        .jar())
+                .orElse(files.serverJar());
+        // The bundler's own launcher passes no JVM flags; these match the client manifest and
+        // silence JDK 25 warnings from JNA (native access) and JOML (sun.misc.Unsafe).
+        List<String> jvmArguments =
+                List.of("--sun-misc-unsafe-memory-access=allow", "--enable-native-access=ALL-UNNAMED");
+        return new MinecraftLaunchSpec(
+                gameVersion,
+                "server",
+                serverJar.toString(),
+                files.libraries().stream().map(Path::toString).toList(),
+                jvmArguments,
+                List.of("--nogui"));
+    }
+
+    /**
+     * The dedicated server jar taken out of Mojang's bundler, the libraries next to it and, for an obfuscated
+     * version, Mojang's server mappings ({@code downloads.server_mappings}, ADR-0019).
+     */
+    record ServerFiles(Path serverJar, List<Path> libraries, Optional<Path> serverMappings) {}
+
+    /** Downloads and verifies the server bundler and extracts it, without remapping anything. */
+    ServerFiles serverFiles(String gameVersion) {
         JsonObject version = versionJson(gameVersion);
         Path versionDir = cacheRoot.resolve("versions").resolve(gameVersion);
+        Optional<Path> mappings = Optional.empty();
+        JsonObject downloads = version.getAsJsonObject("downloads");
+        if (downloads != null && downloads.has("server_mappings")) {
+            JsonObject mappingsDownload = downloads.getAsJsonObject("server_mappings");
+            Path file = versionDir.resolve("server-mappings-" + gameVersion + ".txt");
+            localFiles.seedServerMappings(gameVersion, string(mappingsDownload, "sha1"), file);
+            downloader.downloadSha1Verified(uri(mappingsDownload, "url"), string(mappingsDownload, "sha1"), file);
+            mappings = Optional.of(file);
+        }
         JsonObject serverDownload = download(version, "server", gameVersion);
         Path bundlerJar = versionDir.resolve("server-bundler-" + gameVersion + ".jar");
         localFiles.seedServerBundler(gameVersion, string(serverDownload, "sha1"), bundlerJar);
@@ -142,17 +233,11 @@ final class MinecraftDistributionInstaller {
                         + serverJars.size());
             }
             Path serverJar = extract(bundler, serverJars.getFirst(), extractedDir.resolve("versions"));
-            List<String> libraryPaths = new ArrayList<>();
+            List<Path> libraryPaths = new ArrayList<>();
             for (BundledFile library : libraries) {
-                libraryPaths.add(extract(bundler, library, extractedDir.resolve("libraries"))
-                        .toString());
+                libraryPaths.add(extract(bundler, library, extractedDir.resolve("libraries")));
             }
-            // The bundler's own launcher passes no JVM flags; these match the client manifest and
-            // silence JDK 25 warnings from JNA (native access) and JOML (sun.misc.Unsafe).
-            List<String> jvmArguments =
-                    List.of("--sun-misc-unsafe-memory-access=allow", "--enable-native-access=ALL-UNNAMED");
-            return new MinecraftLaunchSpec(
-                    gameVersion, "server", serverJar.toString(), libraryPaths, jvmArguments, List.of("--nogui"));
+            return new ServerFiles(serverJar, List.copyOf(libraryPaths), mappings);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to extract server bundler " + bundlerJar, e);
         }

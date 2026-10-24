@@ -24,6 +24,10 @@ dependencies {
     for (version in minecraftVersions.supported) {
         runtimeOnly(project(":" + dev.polymodloader.devtools.gradle.minecraft.MinecraftVersions.adapterModule(version)))
     }
+    // An experimental version (ADR-0019) only when this build runs it, so the installer never carries it.
+    if (minecraftVersions.isExperimental(minecraftModules)) {
+        runtimeOnly(project(":" + dev.polymodloader.devtools.gradle.minecraft.MinecraftVersions.adapterModule(minecraftModules)))
+    }
     runtimeOnly(project(":poly-bridge-fabric"))
     runtimeOnly(project(":poly-bridge-forge"))
     implementation(libs.slf4j.api)

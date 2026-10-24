@@ -26,16 +26,23 @@ import org.gradle.api.Project;
  * the version it is listed under, whose adapter lists it in {@code GameVersionAdapter.gameVersions()}.
  * It can be picked for runs like a supported version.
  *
+ * <p>An experimental version ({@code experimental}) has its own modules, which the build compiles and tests,
+ * and can be picked for development runs with {@value #SELECT_PROPERTY}. It is not supported: the installer
+ * does not offer it, the SDK does not publish its modules and nothing may claim it works (ADR-0019 point 8).
+ * Versions before 26.1 start here while their remap and game layer are proven (ADR-0019).
+ *
  * @param supported supported versions, oldest first; each has its own modules
  * @param defaultVersion the version used when a build does not pick one
- * @param javaVersions Java feature version per supported version
+ * @param javaVersions Java feature version per supported or experimental version
  * @param hotfixes per supported version, the hotfix versions its modules also run, oldest first
+ * @param experimental versions with their own modules that are not supported, oldest first
  */
 public record MinecraftVersions(
         List<String> supported,
         String defaultVersion,
         Map<String, Integer> javaVersions,
-        Map<String, List<String>> hotfixes) {
+        Map<String, List<String>> hotfixes,
+        List<String> experimental) {
 
     /** The file, relative to the repository root. */
     public static final String FILE = "gradle/minecraft-versions.properties";
@@ -48,6 +55,7 @@ public record MinecraftVersions(
 
     public MinecraftVersions {
         supported = List.copyOf(supported);
+        experimental = List.copyOf(experimental);
         javaVersions = Map.copyOf(javaVersions);
         hotfixes = hotfixes.entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
@@ -58,12 +66,18 @@ public record MinecraftVersions(
             throw new IllegalArgumentException(
                     "'default' is " + defaultVersion + ", which is not in 'supported' " + supported);
         }
-        for (String version : supported) {
+        for (String version : experimental) {
+            if (supported.contains(version)) {
+                throw new IllegalArgumentException(
+                        "Minecraft " + version + " is in both 'supported' and 'experimental'");
+            }
+        }
+        for (String version : withModules(supported, experimental)) {
             if (!javaVersions.containsKey(version)) {
                 throw new IllegalArgumentException("'java." + version + "' is missing");
             }
         }
-        List<String> seen = new ArrayList<>(supported);
+        List<String> seen = new ArrayList<>(withModules(supported, experimental));
         for (Map.Entry<String, List<String>> entry : hotfixes.entrySet()) {
             if (!supported.contains(entry.getKey())) {
                 throw new IllegalArgumentException(
@@ -80,16 +94,25 @@ public record MinecraftVersions(
 
     /** Versions without hotfixes. */
     public MinecraftVersions(List<String> supported, String defaultVersion, Map<String, Integer> javaVersions) {
-        this(supported, defaultVersion, javaVersions, Map.of());
+        this(supported, defaultVersion, javaVersions, Map.of(), List.of());
+    }
+
+    /** Versions without experimental ones. */
+    public MinecraftVersions(
+            List<String> supported,
+            String defaultVersion,
+            Map<String, Integer> javaVersions,
+            Map<String, List<String>> hotfixes) {
+        this(supported, defaultVersion, javaVersions, hotfixes, List.of());
     }
 
     /** Reads {@code properties} in the format of {@value #FILE}. */
     public static MinecraftVersions parse(Properties properties) {
-        List<String> supported = Arrays.stream(properties.getProperty("supported", "").split(","))
-                .map(String::strip)
-                .filter(version -> !version.isEmpty())
-                .toList();
-        Map<String, Integer> java = supported.stream()
+        List<String> supported = list(properties.getProperty("supported", ""));
+        List<String> experimental = list(properties.getProperty("experimental", ""));
+        // distinct(): a version in both lists is reported by the constructor, not as a duplicate map key.
+        Map<String, Integer> java = withModules(supported, experimental).stream()
+                .distinct()
                 .filter(version -> properties.getProperty("java." + version) != null)
                 .collect(Collectors.toMap(
                         Function.identity(),
@@ -101,7 +124,31 @@ public record MinecraftVersions(
                         .map(String::strip)
                         .filter(version -> !version.isEmpty())
                         .toList()));
-        return new MinecraftVersions(supported, properties.getProperty("default", "").strip(), java, hotfixes);
+        return new MinecraftVersions(
+                supported, properties.getProperty("default", "").strip(), java, hotfixes, experimental);
+    }
+
+    private static List<String> list(String value) {
+        return Arrays.stream(value.split(","))
+                .map(String::strip)
+                .filter(version -> !version.isEmpty())
+                .toList();
+    }
+
+    private static List<String> withModules(List<String> supported, List<String> experimental) {
+        List<String> all = new ArrayList<>(supported);
+        all.addAll(experimental);
+        return List.copyOf(all);
+    }
+
+    /** Every version with its own modules: the supported ones, then the experimental ones. */
+    public List<String> withModules() {
+        return withModules(supported, experimental);
+    }
+
+    /** Whether {@code version} is experimental: it has modules but is not supported. */
+    public boolean isExperimental(String version) {
+        return experimental.contains(version);
     }
 
     /** Reads the file from {@code repositoryRoot}. */
@@ -178,7 +225,7 @@ public record MinecraftVersions(
      * hotfix is listed under.
      */
     public String modulesVersion(String version) {
-        if (supported.contains(version)) {
+        if (supported.contains(version) || experimental.contains(version)) {
             return version;
         }
         return hotfixes.entrySet().stream()
@@ -197,14 +244,16 @@ public record MinecraftVersions(
         return java;
     }
 
-    /** The version picked with {@value #SELECT_PROPERTY} (supported or hotfix), or the default. */
+    /**
+     * The version picked with {@value #SELECT_PROPERTY} (supported, hotfix or experimental), or the default.
+     */
     public String selected(Project project) {
         Object picked = project.findProperty(SELECT_PROPERTY);
         if (picked == null) {
             return defaultVersion;
         }
         String version = picked.toString().strip();
-        if (!runnable().contains(version)) {
+        if (!runnable().contains(version) && !experimental.contains(version)) {
             throw unsupported(version);
         }
         return version;
@@ -218,7 +267,7 @@ public record MinecraftVersions(
         return versionOfModule(project.getName())
                 .orElseThrow(() -> new GradleException(project.getPath()
                         + " is not named after a supported Minecraft version (" + GAME_LAYER_PREFIX + "<id> or "
-                        + ADAPTER_PREFIX + "<id> with <id> one of " + supported.stream()
+                        + ADAPTER_PREFIX + "<id> with <id> one of " + withModules().stream()
                                 .map(MinecraftVersions::moduleId)
                                 .toList()
                         + ")"));
@@ -233,13 +282,13 @@ public record MinecraftVersions(
         } else {
             return Optional.empty();
         }
-        return supported.stream()
+        return withModules().stream()
                 .filter(version -> moduleId(version).equals(id))
                 .findFirst();
     }
 
     private GradleException unsupported(String version) {
         return new GradleException("Minecraft " + version + " is not supported by this Poly Mod Loader build; supported: "
-                + runnable() + " (" + FILE + ")");
+                + runnable() + (experimental.isEmpty() ? "" : ", experimental: " + experimental) + " (" + FILE + ")");
     }
 }

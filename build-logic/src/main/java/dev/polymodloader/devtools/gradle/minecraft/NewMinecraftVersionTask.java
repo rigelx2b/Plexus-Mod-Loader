@@ -32,6 +32,13 @@ public abstract class NewMinecraftVersionTask extends DefaultTask {
     @Optional
     public abstract Property<Integer> getJavaVersion();
 
+    /**
+     * List the new version under {@code experimental} instead of {@code supported}: modules that build, but
+     * nothing offered to players (ADR-0019, {@link MinecraftVersions}).
+     */
+    @Input
+    public abstract Property<Boolean> getExperimental();
+
     @Internal
     public abstract DirectoryProperty getRepositoryRoot();
 
@@ -43,7 +50,7 @@ public abstract class NewMinecraftVersionTask extends DefaultTask {
     public void scaffold() {
         if (!getFrom().isPresent() || !getTo().isPresent()) {
             throw new GradleException("Usage: ./gradlew newMinecraftVersion -Pfrom=<supported version> -Pto=<new version>"
-                    + " [-Pjava=<Java feature version>]");
+                    + " [-Pjava=<Java feature version>] [-Pexperimental=true]");
         }
         Path root = getRepositoryRoot().get().getAsFile().toPath();
         String from = getFrom().get();
@@ -52,7 +59,7 @@ public abstract class NewMinecraftVersionTask extends DefaultTask {
                 .getOrElse(MinecraftVersions.read(root).javaVersion(from));
         List<Path> created;
         try {
-            created = VersionScaffolder.scaffold(root, from, to, java);
+            created = VersionScaffolder.scaffold(root, from, to, java, getExperimental().get());
         } catch (IllegalArgumentException e) {
             throw new GradleException(e.getMessage(), e);
         }

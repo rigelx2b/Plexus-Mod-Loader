@@ -38,12 +38,17 @@ public final class VersionScaffolder {
      *     target module directory exists
      */
     public static List<Path> scaffold(Path root, String from, String to, int javaVersion) {
+        return scaffold(root, from, to, javaVersion, false);
+    }
+
+    /** Like {@link #scaffold(Path, String, String, int)}; with {@code experimental}, lists {@code to} as experimental. */
+    public static List<Path> scaffold(Path root, String from, String to, int javaVersion, boolean experimental) {
         MinecraftVersions versions = MinecraftVersions.read(root);
-        if (!versions.supported().contains(from)) {
+        if (!versions.withModules().contains(from)) {
             throw new IllegalArgumentException(
-                    "Cannot copy Minecraft " + from + ": it is not in " + versions.supported());
+                    "Cannot copy Minecraft " + from + ": it has no modules (" + versions.withModules() + ")");
         }
-        if (versions.runnable().contains(to)) {
+        if (versions.runnable().contains(to) || versions.isExperimental(to)) {
             throw new IllegalArgumentException("Minecraft " + to + " is already supported");
         }
         if (!to.matches("[0-9A-Za-z][0-9A-Za-z.\\-]*")) {
@@ -63,7 +68,7 @@ public final class VersionScaffolder {
             for (String[] module : modules) {
                 copyModule(root.resolve(module[0]), root.resolve(module[1]), renamer, created);
             }
-            addToVersionsFile(root.resolve(MinecraftVersions.FILE), to, javaVersion);
+            addToVersionsFile(root.resolve(MinecraftVersions.FILE), to, javaVersion, experimental);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -110,13 +115,36 @@ public final class VersionScaffolder {
 
     /** Adds {@code version} to {@code supported} and a {@code java.<version>} line, keeping comments. */
     static void addToVersionsFile(Path file, String version, int javaVersion) throws IOException {
+        addToVersionsFile(file, version, javaVersion, false);
+    }
+
+    /**
+     * Adds {@code version} to {@code supported}, or with {@code experimental} to {@code experimental} (a line
+     * after {@code supported} if there is none), and a {@code java.<version>} line, keeping comments.
+     */
+    static void addToVersionsFile(Path file, String version, int javaVersion, boolean experimental)
+            throws IOException {
         List<String> lines = new ArrayList<>(Files.readAllLines(file, StandardCharsets.UTF_8));
-        int lastJava = -1;
+        String key = experimental ? "experimental=" : "supported=";
+        int supportedLine = -1;
+        boolean listed = false;
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
             if (line.startsWith("supported=")) {
-                lines.set(i, line.stripTrailing() + "," + version);
-            } else if (line.startsWith("java.")) {
+                supportedLine = i;
+            }
+            if (line.startsWith(key)) {
+                String values = line.substring(key.length()).strip();
+                lines.set(i, key + (values.isEmpty() ? version : values + "," + version));
+                listed = true;
+            }
+        }
+        if (!listed) {
+            lines.add(supportedLine + 1, key + version);
+        }
+        int lastJava = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).startsWith("java.")) {
                 lastJava = i;
             }
         }
