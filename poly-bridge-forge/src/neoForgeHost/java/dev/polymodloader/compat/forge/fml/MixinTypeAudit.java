@@ -123,14 +123,26 @@ final class MixinTypeAudit {
                                         + method.methodType().stringValue()))) {
                     continue;
                 }
+                Map<String, String> uses = new LinkedHashMap<>();
                 for (String type : uncheckedUses(method, missing.keySet())) {
+                    uses.put(
+                            type,
+                            transformed.getKey() + "." + method.methodName().stringValue());
+                }
+                // A mod class the game's code calls (Lithium's Level handler calls HopperHelper, which casts the
+                // level to BlockEntityGetter; ADR-0026 43): its called method's unchecked uses count too.
+                reachedUses(method, classes, missing.keySet(), new HashSet<>(), 2)
+                        .forEach((type, where) -> uses.putIfAbsent(
+                                type,
+                                transformed.getKey() + "." + method.methodName().stringValue() + " -> " + where));
+                for (Map.Entry<String, String> use0 : uses.entrySet()) {
+                    String type = use0.getKey();
                     // A type's own code, or that of a class that has it, uses it on objects that have it.
                     if (type.equals(model.thisClass().asInternalName())
                             || (owner != null && implementsType(owner, type.replace('/', '.')))) {
                         continue;
                     }
-                    String use =
-                            transformed.getKey() + "." + method.methodName().stringValue();
+                    String use = use0.getValue();
                     List<String> found = users.computeIfAbsent(type, key -> new ArrayList<>());
                     if (!found.contains(use)) {
                         found.add(use);
@@ -280,7 +292,22 @@ final class MixinTypeAudit {
     private static Set<String> uncheckedUses(MethodModel method, Set<String> types) {
         Set<String> checked = new HashSet<>();
         Set<String> used = new LinkedHashSet<>();
+        Set<String> classConstants = new HashSet<>();
+        boolean reflectiveCheck = false;
         for (CodeElement element : method.code().orElseThrow()) {
+            // T.class.isAssignableFrom(...) or T.class.isInstance(...) checks T, as Lithium's BlockInfoInitializer
+            // does.
+            if (element instanceof java.lang.classfile.instruction.ConstantInstruction constant
+                    && constant.constantValue() instanceof java.lang.constant.ClassDesc type
+                    && type.isClassOrInterface()) {
+                classConstants.add(type.descriptorString()
+                        .substring(1, type.descriptorString().length() - 1));
+            } else if (element instanceof InvokeInstruction call
+                    && call.owner().asInternalName().equals("java/lang/Class")
+                    && (call.name().equalsString("isAssignableFrom")
+                            || call.name().equalsString("isInstance"))) {
+                reflectiveCheck = true;
+            }
             if (element instanceof TypeCheckInstruction check) {
                 String type = check.type().asInternalName();
                 if (check.opcode() == Opcode.INSTANCEOF) {
@@ -294,7 +321,61 @@ final class MixinTypeAudit {
             }
         }
         used.removeAll(checked);
+        if (reflectiveCheck) {
+            used.removeAll(classConstants);
+        }
         return used;
+    }
+
+    /**
+     * The missing types that the methods {@code method} calls in classes outside the transformed game classes (a mod's
+     * own classes, read as resources) use unchecked, to where, following such calls {@code depth} levels deep.
+     */
+    private static Map<String, String> reachedUses(
+            MethodModel method, ClassLoader classes, Set<String> types, Set<String> seen, int depth) {
+        Map<String, String> found = new LinkedHashMap<>();
+        if (depth == 0 || method.code().isEmpty()) {
+            return found;
+        }
+        for (var element : method.code().get()) {
+            if (!(element instanceof InvokeInstruction call)) {
+                continue;
+            }
+            String owner = call.owner().asInternalName();
+            String key = owner + "." + call.name().stringValue() + call.type().stringValue();
+            if (owner.startsWith("java/")
+                    || owner.startsWith("net/minecraft/")
+                    || TRANSFORMED.containsKey(owner.replace('/', '.'))
+                    || !seen.add(key)) {
+                continue;
+            }
+            byte[] bytes = resource(classes, owner + ".class");
+            if (bytes == null) {
+                continue;
+            }
+            ClassModel callee;
+            try {
+                callee = ClassFile.of().parse(bytes);
+            } catch (IllegalArgumentException e) {
+                continue;
+            }
+            for (MethodModel candidate : callee.methods()) {
+                if (candidate.code().isEmpty()
+                        || !candidate.methodName().equals(call.name())
+                        || !candidate.methodType().equals(call.type())) {
+                    continue;
+                }
+                String where = owner + "." + call.name().stringValue();
+                for (String type : uncheckedUses(candidate, types)) {
+                    if (!type.equals(owner)) {
+                        found.putIfAbsent(type, where);
+                    }
+                }
+                reachedUses(candidate, classes, types, seen, depth - 1)
+                        .forEach((type, deeper) -> found.putIfAbsent(type, where + " -> " + deeper));
+            }
+        }
+        return found;
     }
 
     /**

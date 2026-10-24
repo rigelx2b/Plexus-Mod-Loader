@@ -293,7 +293,28 @@ public final class FabricMixinBootstrap {
                                 config.compatibility().orElse(FabricUtil.COMPATIBILITY_LATEST));
             }
         }
-        selectNow();
+        PolyMixinService.hostSelection(true);
+        java.util.Set<String> early;
+        try {
+            selectNow();
+        } finally {
+            early = PolyMixinService.hostSelection(false);
+        }
+        // The host mods' mixins into classes that loaded before or while Mixin selected their configurations do not
+        // apply; the rest of each configuration does (ADR-0026 43).
+        java.util.Set<String> late = new java.util.TreeSet<>(early);
+        late.addAll(PolyMixinService.loadedDuringHostSelection());
+        // Only classes Mixin asked about while it prepared the host's mixins: their targets.
+        late.retainAll(PolyMixinService.askedDuringHostSelection());
+        for (String target : late) {
+            LOGGER.warn(
+                    "[Poly Mod Loader] POLY-COMPAT-220 [limited] {} loaded {} Mixin selected the {} mods'"
+                            + " configurations (another mod's Mixin plugin loaded it); their mixins into it do not"
+                            + " apply, the rest of their configurations does",
+                    target,
+                    early.contains(target) ? "before" : "while",
+                    shared.getFirst().loaderName());
+        }
         LOGGER.info(
                 "[Poly Mod Loader] Mixin: {} configuration(s) from {} {} mod(s) share Fabric's Mixin",
                 added.size(),
