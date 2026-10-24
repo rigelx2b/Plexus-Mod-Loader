@@ -50,6 +50,11 @@ public final class ApiSinceMain {
             for (String tag : tags) {
                 Path root = work.resolve(tag);
                 List<Path> sources = extract(repository, tag, modules, root);
+                if (sources.isEmpty()) {
+                    // A tag without the API modules, such as one fetched from the public repository (README only).
+                    System.out.println(tag + ": no API sources, skipped");
+                    continue;
+                }
                 String release = tag.substring(1);
                 releases.add(release);
                 for (String key : surface(sources, work.resolve(tag + ".txt"))) {
