@@ -262,7 +262,6 @@ public final class FabricMixinBootstrap {
             throw new IllegalStateException("POLY-COMPAT-134 Mixin is not running, so the Mixin configurations of "
                     + shared.size() + " " + shared.getFirst().loaderName() + " mod configuration(s) cannot be applied");
         }
-        initializePlugins(context, shared);
         Set<String> existing = new HashSet<>();
         for (Config raw : Mixins.getConfigs()) {
             existing.add(raw.getName());
@@ -303,38 +302,20 @@ public final class FabricMixinBootstrap {
     }
 
     /**
-     * Initialises the configuration plugin classes of {@code shared} before Mixin selects those configurations. Mixin
-     * creates a configuration's plugin while it selects the configurations, and refuses to apply mixins to a class that
-     * loads then ({@code ReEntrantTransformerError}); a host mod's plugin may load game classes from its static
-     * initialiser (Iris for NeoForge loads {@code BlockGetter} through its platform service), which Fabric mods' mixins
-     * change. Loaded here, outside Mixin's selection, those classes get the mixins already selected; under the host
-     * alone no mixin of the host's mods could change them either, or the host's own Mixin would refuse them the same way.
-     * A plugin that fails to initialise is left to Mixin, which reports it as before.
-     */
-    private static void initializePlugins(BridgeLaunchContext context, List<SharedMixinConfig> shared) {
-        for (SharedMixinConfig config : shared) {
-            String plugin = pluginClass(context.gameClassLoader(), config.config());
-            if (plugin == null) {
-                continue;
-            }
-            try {
-                Class.forName(plugin, true, context.gameClassLoader());
-            } catch (ClassNotFoundException | LinkageError e) {
-                LOGGER.debug(
-                        "[Poly Mod Loader] Mixin plugin {} of {} could not be initialised before selection: {}",
-                        plugin,
-                        config.config(),
-                        e.toString());
-            }
-        }
-    }
-
-    /**
      * Selects the configurations added since Mixin last selected, now. Mixin 0.8.7 selects configurations added late
      * only while it has not yet applied a mixin to any class ({@code MixinProcessor.checkSelect}: unvisited
      * configurations and {@code transformedCount == 0}); once a Fabric mod's mixin changed a class (as on the client,
      * before NeoForge reports its mods' configurations), the host's would never apply. This runs Mixin's own {@code
-     * select} under its re-entrance lock, as {@code lockAndSelect} does (sponge-mixin 0.17.4, checked with {@code javap}).
+     * select} (sponge-mixin 0.17.4, checked with {@code javap}).
+     *
+     * <p>It runs outside Mixin's re-entrance lock, as the host's first selection runs outside any class Mixin applies
+     * mixins to. A host mod's configuration plugin may load game classes while Mixin selects or prepares its
+     * configurations (Iris for NeoForge loads {@code BlockGetter} through its platform service); Mixin refuses to apply
+     * mixins to a class that loads within its lock ({@code ReEntrantTransformerError}), and here Fabric mods' mixins,
+     * selected before, do change such a class. Such a class gets the mixins selected so far; a host mod's mixin into it
+     * that is prepared after it loaded is reported and skipped ({@code POLY-COMPAT-220}), as under the host's own Mixin,
+     * whose service does not notice the class and never applies that mixin either. While this selection runs, Mixin
+     * counts at least one changed class, so that such a class does not start a second selection.
      *
      * @throws IllegalStateException ({@code POLY-COMPAT-134}) when this Mixin build has no such members, or selecting
      *     fails
@@ -345,20 +326,21 @@ public final class FabricMixinBootstrap {
             Field processorField = transformer.getClass().getDeclaredField("processor");
             processorField.setAccessible(true);
             Object processor = processorField.get(transformer);
-            Field lockField = processor.getClass().getDeclaredField("lock");
-            lockField.setAccessible(true);
-            Object lockValue = lockField.get(processor);
-            if (!(lockValue instanceof org.spongepowered.asm.util.ReEntranceLock lock)) {
-                throw new NoSuchFieldException("MixinProcessor.lock is not a ReEntranceLock");
-            }
+            Field transformed = processor.getClass().getDeclaredField("transformedCount");
+            transformed.setAccessible(true);
             Method select = processor.getClass().getDeclaredMethod("select", MixinEnvironment.class);
             select.setAccessible(true);
             synchronized (processor) {
-                lock.push();
+                int count = transformed.getInt(processor);
+                if (count == 0) {
+                    transformed.setInt(processor, 1);
+                }
                 try {
                     select.invoke(processor, MixinEnvironment.getCurrentEnvironment());
                 } finally {
-                    lock.pop();
+                    if (count == 0) {
+                        transformed.setInt(processor, transformed.getInt(processor) - 1);
+                    }
                 }
             }
         } catch (InvocationTargetException e) {
@@ -368,26 +350,6 @@ public final class FabricMixinBootstrap {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(
                     "POLY-COMPAT-134 this Mixin build cannot select configurations added late: " + e, e);
-        }
-    }
-
-    /** The {@code plugin} of the Mixin configuration {@code name}, or {@code null} without one. */
-    private static String pluginClass(ClassLoader classes, String name) {
-        try (InputStream input = classes.getResourceAsStream(name)) {
-            if (input == null) {
-                return null;
-            }
-            com.google.gson.JsonElement json = com.google.gson.JsonParser.parseString(
-                    new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
-            if (!json.isJsonObject()
-                    || !json.getAsJsonObject().has("plugin")
-                    || !json.getAsJsonObject().get("plugin").isJsonPrimitive()) {
-                return null;
-            }
-            String plugin = json.getAsJsonObject().get("plugin").getAsString().strip();
-            return plugin.isEmpty() ? null : plugin;
-        } catch (IOException | RuntimeException e) {
-            return null; // Mixin reads the configuration itself and reports what is wrong with it
         }
     }
 

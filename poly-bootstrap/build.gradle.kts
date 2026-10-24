@@ -1804,6 +1804,41 @@ tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask
     }
 }
 
+// The corpus's Fabric and NeoForge mods in one NeoForge client (ADR-0026 30; opens a window, run it alone after the
+// headless checks, corpusFabricNeoForgeClientMixins first): one Mixin serves both, neoforge-client-session plays 200
+// ticks in the saved world and quits.
+tasks.register<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("corpusFabricNeoForgeClient") {
+    group = "verification"
+    description = "Opens the saved world in a NeoForge client with every Fabric and NeoForge mod of the real-mod corpus (opens a window)."
+    val reload = tasks.named<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
+    dependsOn("worldCreateSaveTest", "prepareMinecraftClient", modCorpus)
+    launchSpecFile.set(reload.flatMap { it.launchSpecFile })
+    classpath.from(Callable { reload.get().classpath })
+    javaAgents.from(polyAgentJar)
+    devModJars.from(modJars(":test-mods:neoforge-client-session"))
+    devModJars.from(corpusRoot.map {
+        it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(brokenOnNeoForgeClient) }
+    })
+    devModJars.from(corpusRoot.map {
+        it.dir("neoforge").asFileTree.matching {
+            include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient)
+        }
+    })
+    javaLauncher.set(reload.flatMap { it.javaLauncher })
+    sourceWorld.set(reload.flatMap { it.sourceWorld })
+    worldName.set("poly_fabric_neoforge_corpus")
+    runDirectory.set(layout.buildDirectory.dir("poly/corpus-fabric-neoforge-client-$minecraft"))
+    timeoutSeconds.set(500)
+    transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
+    expectedOutput.addAll(
+        "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+        "share Fabric's Mixin",
+        "joined the game",
+        "[neoforge_client_session] 200 client ticks in the world; save and quit",
+        "[neoforge_client_session] left the saved world; stopping the client",
+    )
+}
+
 // The same installation with Forge mods (ADR-0024; opens a window, run it alone after the headless checks): the
 // profile's -javaagent puts Forge's file systems on the class path, and Forge's client runs Forge mods with
 // fabric-client-session, which plays 200 ticks in the saved world and then saves and quits (as forgeClient does in
