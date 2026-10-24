@@ -118,7 +118,37 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
         rules.addAll(nativeApiRules());
         rules.addAll(modInitializationRules());
         rules.add(titleScreenModCountsRule());
+        rules.add(builtInRegistriesRefreezeRule());
         return List.copyOf(rules);
+    }
+
+    /**
+     * A second freeze of the built-in registries leaves out the tag binding for registries already frozen (ADR-0026
+     * 38): Fabric API freezes them after mod initialization, and under NeoForge, NeoForge's {@code GameData.freezeData}
+     * has bound and frozen them by then. {@code BuiltInRegistries.freeze()} calls the private {@code
+     * bindBootstrappedTagsToEmpty(Registry)} once, in its loop over the root registry (javap, offset 38; the 26.2 client
+     * and server jars and NeoForge 26.2.0.93's patched client jar have the same body); {@code BuiltInRegistryFreeze}
+     * binds as that method does for a registry that is not frozen, so a first freeze is unchanged. If a release
+     * changes the method, the rule turns off and the second freeze fails as before.
+     */
+    private static TransformRuleDefinition builtInRegistriesRefreezeRule() {
+        return new TransformRuleDefinition(
+                "poly:builtin_registries_refreeze",
+                "poly",
+                GAME_VERSION,
+                ALL_SIDES,
+                new MethodTarget("net/minecraft/core/registries/BuiltInRegistries", "freeze", "()V"),
+                new RedirectCall(
+                        new MethodTarget(
+                                "net/minecraft/core/registries/BuiltInRegistries",
+                                "bindBootstrappedTagsToEmpty",
+                                "(Lnet/minecraft/core/Registry;)V"),
+                        0,
+                        "dev/polymodloader/game/layer/v26_2/BuiltInRegistryFreeze",
+                        "bindBootstrappedTagsToEmpty"),
+                TransformFailurePolicy.DISABLE_RULE,
+                // The same method's head runs Poly Mods' content registration (poly:content_registration).
+                List.of("poly:content_registration"));
     }
 
     /**

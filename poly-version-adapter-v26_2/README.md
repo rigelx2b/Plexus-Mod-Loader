@@ -27,5 +27,7 @@ Minecraft 26.2 전용 지식을 담습니다. 클라이언트/서버 진입점�
 
 `poly:client_title_mod_counts`(CLIENT, DISABLE_RULE)는 타이틀 화면 `TitleScreen.extractRenderState`가 버전 글자를 그리는 유일한 `GuiGraphicsExtractor.text(Font, String, int, int, int)` 호출을 게임 계층의 `client.TitleScreenModCounts.onVersionText`로 바꿉니다(`RedirectCall`, ADR-0013). 훅은 그 줄을 그리고 그 위에 로더별 모드 수를 그립니다. MinecraftForge의 패치에는 이 호출이 없어서 Forge에서는 이 규칙이 꺼지고, `poly-bridge-forge`의 `poly:client_title_mod_counts_forge`가 대신 Forge 브랜딩 위에 그립니다.
 
+`poly:builtin_registries_refreeze`(모든 쪽, DISABLE_RULE, `poly:content_registration` 뒤)는 `BuiltInRegistries.freeze()`의 유일한 `bindBootstrappedTagsToEmpty(Registry)` 호출을 게임 계층의 `BuiltInRegistryFreeze.bindBootstrappedTagsToEmpty`로 바꿉니다(`RedirectCall`, ADR-0026 38). 훅은 얼지 않은 레지스트리에는 바닐라처럼 태그를 묶고, 이미 언 레지스트리에서는 묶기를 건너뜁니다. Fabric API는 모드 초기화 뒤 내장 레지스트리를 한 번 더 얼리는데, NeoForge 아래에서는 NeoForge의 `GameData.freezeData`가 이미 묶고 얼렸기 때문입니다. 레지스트리를 한 번만 얼리는 실행(바닐라, Fabric만, NeoForge만)에서는 동작이 같습니다. 확인: 26.2 클라이언트·서버 jar와 NeoForge 26.2.0.93이 패치한 클라이언트 jar(`javap`).
+
 ## 알려진 제한
 대상 jar SHA-1은 client `2dc72797…`, server bundler `823e2250…`입니다. 26.3 이상은 새 어댑터 모듈이 필요합니다.
