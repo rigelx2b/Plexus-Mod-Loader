@@ -20,11 +20,20 @@ final class PolyModsLocator implements IModFileCandidateLocator {
         this.modJars = List.copyOf(modJars);
     }
 
-    /** Each jar is a NeoForge mod Poly Mod Loader read, so a jar FML cannot read is an error, as from FML's folder. */
+    /**
+     * Each jar is a NeoForge mod Poly Mod Loader read, so a jar FML cannot read is an error, as from FML's folder. A jar
+     * FML already located is left to FML, as its own mods folder locator does: an early service jar (FML loaded it
+     * before discovery and takes the mods nested in it from its JarJar), which FML would otherwise also see as a library
+     * that hides the mod nested in it.
+     */
     @Override
     public void findCandidates(ILaunchContext context, IDiscoveryPipeline pipeline) {
         for (Path jar : modJars) {
-            pipeline.addPath(jar, ModFileDiscoveryAttributes.DEFAULT, IncompatibleFileReporting.ERROR);
+            Path path = jar.toAbsolutePath().normalize();
+            if (context.isLocated(path)) {
+                continue;
+            }
+            pipeline.addPath(path, ModFileDiscoveryAttributes.DEFAULT, IncompatibleFileReporting.ERROR);
         }
     }
 

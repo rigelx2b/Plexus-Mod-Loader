@@ -504,6 +504,24 @@ scenarios.gameTest("neoForgeWorldTest", modJars(":test-mods:neoforge-gametest-ha
 }
 
 val matrix = listOf(
+    // A NeoForge mod laid out as Sodium's NeoForge build (test-mods/neoforge-early-service): the jar players install is
+    // an FML library with an early service, and the mod is nested in it. FML loads the outer jar as an early service
+    // and the mod from its JarJar, so the mod is constructed and mods that need it find it (corpusNeoForgeClient once
+    // found Sodium missing for Iris, Sodium Extra and Reese's Sodium Options).
+    scenarios.gameTest(
+        "neoForgeEarlyService",
+        modJars(":test-mods:neoforge-early-service", ":test-mods:neoforge-gametest-harness"),
+    ) {
+        description = "Runs a NeoForge mod nested in an early service jar, as Sodium ships, through Poly Mod Loader on the game test server."
+        runsNeoForge()
+        expectedOutput.addAll(
+            "Running graphics bootstrap plugin neoforge_early_service",
+            "[neoforge_early_service] early service ran before mod discovery",
+            "[neoforge_early_service] Constructed by FML from the jar nested in the early service jar",
+            "All 1 required tests passed",
+        )
+        unexpectedOutput.addAll("Attempted to select a dependency jar for JarJar which was passed in as source")
+    },
     scenarios.gameTest("matrixNativeOnly", modJars(native)) { expectedOutput.add(nativeHello) },
     scenarios.gameTest("matrixFabricOnly", modJars(fabric)) { expectedOutput.add(fabricHello) },
     // NeoForge runs by default (ADR-0026), but needs Poly Mod Loader's Java agent, which these scenarios start without:

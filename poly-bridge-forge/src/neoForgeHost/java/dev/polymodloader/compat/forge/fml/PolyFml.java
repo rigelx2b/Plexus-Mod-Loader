@@ -9,6 +9,7 @@ import java.lang.invoke.MethodType;
 import java.lang.module.Configuration;
 import java.lang.module.ModuleFinder;
 import java.lang.reflect.Field;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -65,7 +66,7 @@ public final class PolyFml implements NeoForgeLaunch {
                 false,
                 request.programArguments().toArray(String[]::new),
                 claimed,
-                List.of(),
+                earlyServiceCandidates(request.modJars(), request.gameDirectory()),
                 request.gameClassLoader());
         Thread.currentThread().setContextClassLoader(request.gameClassLoader());
         ForeignModList.install(request.otherMods());
@@ -81,6 +82,22 @@ public final class PolyFml implements NeoForgeLaunch {
                         + loader.getLoadingModList().getMods().size() + " mod(s); game layer of "
                         + layer.modules().size() + " module(s) in Poly Mod Loader's game class loader");
         return new PolyFml(loader, layer);
+    }
+
+    /**
+     * The NeoForge mods outside the mods folder, for FML's early service discovery, which looks at the mods folder and
+     * at the unclaimed class path entries only. NeoForge's own launcher has every mod in the mods folder; Poly Mod Loader
+     * may run mods from elsewhere too (development runs), and FML must find their early services in the same way, so
+     * that it loads such a jar as an early service and the mod nested in it from its JarJar (Sodium's NeoForge build).
+     * Jars inside the mods folder FML finds itself.
+     */
+    static List<File> earlyServiceCandidates(List<Path> modJars, Path gameDirectory) {
+        Path modsFolder = gameDirectory.resolve("mods").toAbsolutePath().normalize();
+        return modJars.stream()
+                .map(jar -> jar.toAbsolutePath().normalize())
+                .filter(jar -> !modsFolder.equals(jar.getParent()))
+                .map(Path::toFile)
+                .toList();
     }
 
     /**
