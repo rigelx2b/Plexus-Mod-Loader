@@ -1262,6 +1262,7 @@ val keepsTheServerJvmAlive = listOf("invsearch-storage-indexer-*.jar")
 //   (net.fabricmc:sponge-mixin:0.17.4+mixin.0.8.7). Found by mixinAuditQuiltClient, its only failure in the 26.2,
 //   26.1 and 26.1.2 Quilt corpora.
 val brokenOnQuiltClient = listOf("NeoFullbright-1.0+mc26.2-quilt.jar")
+val quiltBrokenUnderNeoForge = listOf("more-beets-1.0-release.jar").filter { minecraft == "26.1" }
 fun quiltCorpus(gameTestServer: Boolean): FileCollection =
     files(corpusRoot.map {
         it.dir("quilt").asFileTree.matching {
@@ -1337,9 +1338,13 @@ val quiltCorpusScenarios = listOf(
     // As Fabric mods do with NeoForge (corpusFabricNeoForge, ADR-0026 30): one Mixin serves the Quilt, Fabric and
     // NeoForge mods; a jar built for Quilt and NeoForge runs as a NeoForge mod, and the Quilt build of a mod whose
     // NeoForge build FML loads is left out (139).
+    // More Beets 1.0 (a data pack built for Quilt and NeoForge, so NeoForge runs it) declares pack format 4 without
+    // supported_formats; NeoForge 26.1.0.19-beta's ResourcePackLoader stops the game test server on it, with NeoForge
+    // alone too (neoForgeProbe with only that jar, 2026-10-24), where 26.2.0.93 warns and reads it another way.
     scenarios.gameTest(
         "corpusQuiltNeoForge",
-        quiltCorpus(true) + neoForgeServerCorpus() + modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness"),
+        quiltCorpus(true).filter { it.name !in quiltBrokenUnderNeoForge } + neoForgeServerCorpus() +
+            modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness"),
     ) {
         dependsOn(modCorpus, modCorpusQuilt)
         runsNeoForge()
