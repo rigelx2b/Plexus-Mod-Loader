@@ -619,11 +619,21 @@ val matrix = listOf(
         description = "Runs a NeoForge mod nested in an early service jar, as Sodium ships, through Poly Mod Loader on the game test server."
         runsNeoForge()
         expectedOutput.addAll(
-            "Running graphics bootstrap plugin neoforge_early_service",
-            "[neoforge_early_service] early service ran before mod discovery",
+            "Found 1 early service jars",
             "[neoforge_early_service] Constructed by FML from the jar nested in the early service jar",
             "All 1 required tests passed",
         )
+        if (minecraftModules == "26.1" || minecraftModules == "26.2") {
+            // FML 11 runs graphics bootstrap plugins before it decides not to open the early window on a server.
+            expectedOutput.addAll(
+                "Running graphics bootstrap plugin neoforge_early_service",
+                "[neoforge_early_service] early service ran before mod discovery",
+            )
+        } else {
+            // FML 12 (NeoForge for 26.3) returns before running them when it is headless, as on this server.
+            expectedOutput.add("Not loading early display in headless mode.")
+            unexpectedOutput.add("Running graphics bootstrap plugin")
+        }
         unexpectedOutput.addAll("Attempted to select a dependency jar for JarJar which was passed in as source")
     },
     scenarios.gameTest("matrixNativeOnly", modJars(native)) { expectedOutput.add(nativeHello) },
