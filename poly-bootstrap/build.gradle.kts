@@ -91,7 +91,7 @@ tasks.named<dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("se
         "[Poly Mod Loader] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s)",
         "[Poly Mod Loader] System poly:game_brand: com.example.poly.brand.ExampleBrandProvider from custom_system_mod",
         "[Poly Mod Loader] Startup report:",
-        "[Poly Mod Loader] Transformation plan: 50 rule(s) accepted, 0 rejected (2 from mods)",
+        "[Poly Mod Loader] Transformation plan: 52 rule(s) accepted, 0 rejected (2 from mods)",
         "[Poly Mod Loader] Access widenings: 1 accepted, 0 rejected",
         "[Poly Mod Loader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 62 game test(s)",
         "[Poly Mod Loader] Game layer $gameLayer started",
