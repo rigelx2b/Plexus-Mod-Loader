@@ -10,7 +10,10 @@ import java.util.function.Consumer;
 /**
  * Exercises Fabric API features whose mixins meet members MinecraftForge's patch added or changed, the way Fabric API
  * itself uses them, and prints what happens (checked by {@code corpusFabricForge}). The game and Fabric API are
- * reached by reflection, so the probe needs neither to compile. Each check that cannot run prints why instead.
+ * reached by reflection, so the probe needs neither to compile. Each check that cannot run prints why instead: since
+ * ADR-0030 a Fabric API module whose mixins cannot work as written on Forge's patch is not loaded, so its check prints
+ * that its classes are missing (in the corpus, {@code fabric-tag-api-v1}, {@code fabric-object-builder-api-v1} and {@code
+ * fabric-data-generation-api-v1}).
  *
  * <ul>
  *   <li>{@code fabric-networking-api-v1}: casts a server packet listener to {@code ServerCommonPacketListenerImplAccessor}

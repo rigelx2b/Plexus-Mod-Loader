@@ -15,6 +15,7 @@ import dev.polymodloader.compat.bridge.BridgedInterfaceInjection;
 import dev.polymodloader.compat.bridge.CompatibilityFinding;
 import dev.polymodloader.compat.bridge.CompatibilityStatus;
 import dev.polymodloader.compat.bridge.GameClassBytes;
+import dev.polymodloader.compat.bridge.HostedLaunch;
 import dev.polymodloader.compat.bridge.ModJarContents;
 import dev.polymodloader.compat.bridge.ModLoaderBridge;
 import dev.polymodloader.compat.fabric.loader.FabricFamilyMod;
@@ -137,6 +138,16 @@ public final class FabricBridge implements ModLoaderBridge {
         QuiltLoaderImpl.INSTANCE.attachPolyModLoaderRuntime(
                 QuiltLoaderRuntime.create(context, fabric, BundledVersions.QUILT_LOADER));
         PolyFabricLauncher.install(context.gameClassLoader(), context.side());
+    }
+
+    /**
+     * The Fabric and Quilt mods whose mixins cannot work as written on the host's patched game (ADR-0030): Quilt mods
+     * share Fabric's Mixin (ADR-0027), so this bridge checks both.
+     */
+    @Override
+    public Map<java.nio.file.Path, List<String>> hostIncompatibilities(
+            GameSide side, HostedLaunch host, List<BridgeLaunchContext.LoadedMod> mods, GameClassBytes patched) {
+        return FabricMixinBootstrap.incompatibleOnHost(host, side, mods, patched);
     }
 
     /**

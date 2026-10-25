@@ -1,6 +1,5 @@
 package dev.polymodloader.compat.fabric.mixin;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -53,46 +52,47 @@ import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
 /**
- * Fabric mods' mixins on a host loader's patched game (ADR-0021 G8). Under MinecraftForge the Fabric mods' mixins apply
- * to Forge's patched classes, where some vanilla calls they inject at, or members they use, are gone. Mixin stops the
- * game when a required injection finds nothing, and when one mixin of a class fails it applies none of that class's
- * other mixins either, so one such mixin would take other mods' mixins on the same class with it. Before Mixin starts,
- * this compares each mixin of the loaded Fabric mods with the vanilla class and the class the host patched:
+ * Fabric mods' mixins on a host loader's patched game (ADR-0021 G8, ADR-0030). Under MinecraftForge or NeoForge the
+ * Fabric mods' mixins apply to the host's patched classes, where some vanilla calls they inject at, or members they
+ * use, are gone or changed. Before the runtime decides which mods load, and again before Mixin starts, this compares
+ * each mixin of the Fabric mods with the vanilla class and the class the host patched. Each difference is one {@link
+ * Finding}, of one of two kinds:
  *
  * <ul>
- *   <li>A mixin whose {@code @Shadow}, {@code @Overwrite}, {@code @Accessor} or {@code @Invoker} member is in the vanilla
- *       class but not in the patched one is left out of its configuration ({@link #config}), and reported ({@code
- *       POLY-COMPAT-138}); Mixin would fail on it.
- *   <li>An injection at a call, field access or object creation that the patch removed moves to where the host says
- *       its patch put the same point ({@link InjectionPointReplacement}), or is reported as not running. An injector
- *       bound to the call itself ({@code @Redirect} and the like) moves only to a call of the same shape. When the
- *       host says its patch moved the call into a helper that returns true exactly when it made it, a non-cancellable
- *       {@code @Inject} before it runs after each such helper call through a MixinExtras {@code @WrapOperation}
- *       bridge ({@link Wrap}).
- *   <li>An {@code @Inject} handler written for a method whose parameters the patch changed would fail Mixin's
- *       descriptor check ("Invalid descriptor"), and with it every other mod's mixin on that class. When the patch only
- *       added parameters, or reordered them so that each type stands once, the handler stays as a plain method and a
- *       bridge with the patched parameters carries the injection and passes the original ones on ({@link Bridge});
- *       otherwise that injection is taken out. Both are reported.
- *   <li>A mixin that adds an interface whose default method an interface of the host's patch also gives the class
- *       would make the JVM refuse every call of that method ("Conflicting default methods"): the class keeps the
- *       host's default ({@link HostDefault}), reported.
- *   <li>A member a mixin adds or accesses that the patch added or changed too (an accessor Forge's own method
- *       implements, a method both add, an accessor of a field whose type changed) is handled member by member, so the
- *       rest of the mixin applies ({@link HostAddedMembers}).
- *   <li>A local an injection captures by name ({@code @Local}) that the patch renamed is captured under its patched
- *       name and type ({@link HostRenamedLocals}).
- *   <li>An {@code @Inject} into a method that a subclass's override reaches only in the patched game (vanilla's override
- *       does not call {@code super}, the patched one does) keeps to the receivers it has in vanilla ({@link Receivers},
- *       {@code POLY-COMPAT-222}): NeoForge's {@code ServerGamePacketListenerImpl.handleCustomPayload} calls {@code
- *       super}, where Fabric API expects only the configuration listener (ADR-0026 41).
+ *   <li>The mixin still works as written, because Poly Mod Loader moves it to where the host put the same thing
+ *       ({@code POLY-COMPAT-226}, {@code 212}, {@code 222}):
+ *       <ul>
+ *         <li>An injection at a call, field access or object creation that the patch moved goes to where the host says
+ *             its patch put the same point ({@link InjectionPointReplacement}); an injector bound to the call itself
+ *             ({@code @Redirect} and the like) moves only to a call of the same shape. When the host says its patch
+ *             moved the call into a helper that returns true exactly when it made it, a non-cancellable {@code
+ *             @Inject} before it runs after each such helper call through a MixinExtras {@code @WrapOperation} bridge
+ *             ({@link Wrap}). A call the patch makes with more arguments at the end keeps its injection ({@link
+ *             Appended}).
+ *         <li>An {@code @Inject} handler written for a method whose parameters the patch only added to, or reordered so
+ *             that each type stands once, stays as a plain method, and a bridge with the patched parameters carries the
+ *             injection and passes the original ones on ({@link Bridge}).
+ *         <li>An accessor or method the patch added with the same code is left to the patched class ({@link
+ *             HostAddedMembers}); a local an injection captures by name that the patch renamed is captured under its
+ *             patched name and type ({@link HostRenamedLocals}).
+ *         <li>An {@code @Inject} into a method that a subclass's override reaches only in the patched game (vanilla's
+ *             override does not call {@code super}, the patched one does) keeps to the receivers it has in vanilla
+ *             ({@link Receivers}): NeoForge's {@code ServerGamePacketListenerImpl.handleCustomPayload} calls {@code
+ *             super}, where Fabric API expects only the configuration listener (ADR-0026 41).
+ *       </ul>
+ *   <li>The mixin cannot work as written on the patched game ({@link Finding#incompatible()}, {@code POLY-COMPAT-224}):
+ *       a member it uses is gone, an injection point is gone with no replacement, the handler's parameters cannot match
+ *       the patched method, it would replace what the host's patch computes, an injection depends on one that cannot
+ *       run, a default method or member collides with the host's. Poly Mod Loader does not run such a mod with that
+ *       part left out: the runtime does not load it, says so where the player sees it, and names Poly Mod Loader, not
+ *       the mod, as the one to fix it.
  * </ul>
  *
- * <p>Every injector of those mixins becomes optional ({@code require = 0}) and local variable capture becomes soft
- * ({@code CAPTURE_FAILHARD} to {@code CAPTURE_FAILSOFT}): an injection that finds nothing in the patched class, also one
- * the comparison cannot see (expressions, slices), is skipped instead of stopping the game or the class's other mixins.
- * Mixin reads the changed classes and configurations through {@link #apply} and {@link #config}. Without a host nothing
- * changes: Fabric mods run against the vanilla game as under Fabric Loader.
+ * <p>The mods' injectors keep their own {@code require} and local capture settings, as under Fabric Loader: an
+ * injection that the comparison could not foresee (expressions, slices) and that finds nothing in the patched class
+ * stops the game with Mixin's error, which {@link HostedMixinErrors} reports as Poly Mod Loader's ({@code
+ * POLY-COMPAT-225}). Mixin reads the changed classes through {@link #apply}. Without a host nothing changes: Fabric mods
+ * run against the vanilla game as under Fabric Loader.
  */
 final class HostPatchAdjustments {
 
@@ -105,7 +105,6 @@ final class HostPatchAdjustments {
     private static final String MODIFY_ARG = "Lorg/spongepowered/asm/mixin/injection/ModifyArg;";
     private static final String MODIFY_ARGS = "Lorg/spongepowered/asm/mixin/injection/ModifyArgs;";
     private static final String AT = "Lorg/spongepowered/asm/mixin/injection/At;";
-    private static final String LOCAL_CAPTURE = "Lorg/spongepowered/asm/mixin/injection/callback/LocalCapture;";
     static final Set<String> INJECTORS = Set.of(
             INJECT,
             "Lorg/spongepowered/asm/mixin/injection/Redirect;",
@@ -129,15 +128,27 @@ final class HostPatchAdjustments {
             "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;");
 
     /**
-     * A reported change, for the log: {@code code} is its error code, {@code limited} whether part of the mod does not
-     * work as under Fabric Loader.
+     * One difference between a mixin and the host's patched class: {@code code} is its error code, {@code leftOut}
+     * whether Mixin could not apply the mixin at all, {@code incompatible} whether the mixin cannot work as written on
+     * the patched game, so that the mod is not loaded ({@code POLY-COMPAT-224}).
      */
     record Finding(
-            String modId, String config, String mixin, String reason, boolean leftOut, String code, boolean limited) {
+            String modId,
+            String config,
+            String mixin,
+            String reason,
+            boolean leftOut,
+            String code,
+            boolean incompatible) {
 
-        /** A {@code POLY-COMPAT-138} finding: part of the mod does not run. */
-        Finding(String modId, String config, String mixin, String reason, boolean leftOut) {
-            this(modId, config, mixin, reason, leftOut, "POLY-COMPAT-138", true);
+        /** A {@code POLY-COMPAT-224} finding: the mixin cannot work as written, so the mod is not loaded. */
+        static Finding incompatible(String modId, String config, String mixin, String reason, boolean leftOut) {
+            return new Finding(modId, config, mixin, reason, leftOut, "POLY-COMPAT-224", true);
+        }
+
+        /** A {@code POLY-COMPAT-226} finding: Poly Mod Loader moved the mixin to the patch, and it works as written. */
+        static Finding adapted(String modId, String config, String mixin, String reason) {
+            return new Finding(modId, config, mixin, reason, false, "POLY-COMPAT-226", false);
         }
     }
 
@@ -152,7 +163,7 @@ final class HostPatchAdjustments {
      */
     private record Bridge(String handler, String descriptor, String bridgeDescriptor, List<Integer> positions) {}
 
-    /** An injection whose handler cannot match the patched method; its injector annotation is removed. */
+    /** An injection whose handler cannot match the patched method, or that would undo the host's patch. */
     private record TakenOut(String handler, String descriptor) {}
 
     /**
@@ -216,8 +227,6 @@ final class HostPatchAdjustments {
             Map.of(),
             Map.of(),
             Map.of(),
-            Map.of(),
-            Map.of(),
             List.of(),
             HostAddedMembers.NONE,
             HostRenamedLocals.NONE);
@@ -227,13 +236,10 @@ final class HostPatchAdjustments {
 
     private final Map<String, List<Retarget>> retargets;
     private final Map<String, List<Bridge>> bridges;
-    private final Map<String, List<TakenOut>> takenOut;
     private final Map<String, List<Wrap>> wraps;
     private final Map<String, List<Appended>> appended;
     private final Map<String, List<HostDefault>> hostDefaults;
     private final Map<String, List<Receivers>> receivers;
-    /** Per configuration, the entries ({@code mixins}, {@code server}, {@code client} values) left out. */
-    private final Map<String, Set<String>> leftOut;
 
     private final List<Finding> findings;
 
@@ -247,24 +253,20 @@ final class HostPatchAdjustments {
             Set<String> mixins,
             Map<String, List<Retarget>> retargets,
             Map<String, List<Bridge>> bridges,
-            Map<String, List<TakenOut>> takenOut,
             Map<String, List<Wrap>> wraps,
             Map<String, List<Appended>> appended,
             Map<String, List<HostDefault>> hostDefaults,
             Map<String, List<Receivers>> receivers,
-            Map<String, Set<String>> leftOut,
             List<Finding> findings,
             HostAddedMembers members,
             HostRenamedLocals locals) {
         this.mixins = mixins;
         this.retargets = retargets;
         this.bridges = bridges;
-        this.takenOut = takenOut;
         this.wraps = wraps;
         this.appended = appended;
         this.hostDefaults = hostDefaults;
         this.receivers = receivers;
-        this.leftOut = leftOut;
         this.findings = findings;
         this.members = members;
         this.locals = locals;
@@ -272,6 +274,11 @@ final class HostPatchAdjustments {
 
     List<Finding> findings() {
         return findings;
+    }
+
+    /** Whether a mixin of the checked mods cannot work as written on the patched game ({@code POLY-COMPAT-224}). */
+    boolean hasIncompatible() {
+        return findings.stream().anyMatch(Finding::incompatible);
     }
 
     /**
@@ -292,12 +299,10 @@ final class HostPatchAdjustments {
         Set<String> mixins = new HashSet<>();
         Map<String, List<Retarget>> retargets = new HashMap<>();
         Map<String, List<Bridge>> bridges = new HashMap<>();
-        Map<String, List<TakenOut>> takenOut = new HashMap<>();
         Map<String, List<Wrap>> wraps = new HashMap<>();
         Map<String, List<Appended>> appended = new HashMap<>();
         Map<String, List<HostDefault>> hostDefaults = new HashMap<>();
         Map<String, List<Receivers>> receivers = new HashMap<>();
-        Map<String, Set<String>> leftOut = new HashMap<>();
         List<Finding> findings = new ArrayList<>();
         HostAddedMembers.Planner members = new HostAddedMembers.Planner(host, classes);
         HostRenamedLocals.Planner locals = new HostRenamedLocals.Planner(host, classes);
@@ -326,15 +331,13 @@ final class HostPatchAdjustments {
                     targets.addAll(mixinTargets(model));
                     Optional<String> missing = missingMember(model, host, classes);
                     if (missing.isPresent()) {
-                        leftOut.computeIfAbsent(config, name -> new HashSet<>()).add(mixin.getKey());
-                        findings.add(new Finding(modId, config, mixin.getValue(), missing.get(), true));
+                        findings.add(Finding.incompatible(modId, config, mixin.getValue(), missing.get(), true));
                         addedTypes(model, leftOutTypes);
                         continue;
                     }
                     List<Finding> memberFindings =
                             members.check(modId, config, model, overwriteNeedsAnnotation(file, config));
                     if (memberFindings.stream().anyMatch(Finding::leftOut)) {
-                        leftOut.computeIfAbsent(config, name -> new HashSet<>()).add(mixin.getKey());
                         findings.addAll(memberFindings);
                         addedTypes(model, leftOutTypes);
                         continue;
@@ -348,7 +351,7 @@ final class HostPatchAdjustments {
                     for (Finding local : localFindings) {
                         String where =
                                 local.reason().substring(0, local.reason().indexOf(": "));
-                        if (!local.limited()
+                        if (!local.incompatible()
                                 || injections.stream()
                                         .noneMatch(
                                                 injection -> injection.reason().startsWith(where + " ")
@@ -366,10 +369,6 @@ final class HostPatchAdjustments {
                             bridges.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.bridge());
                         }
-                        if (injection.takenOut() != null) {
-                            takenOut.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
-                                    .add(injection.takenOut());
-                        }
                         if (injection.wrap() != null) {
                             wraps.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.wrap());
@@ -378,22 +377,26 @@ final class HostPatchAdjustments {
                             appended.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.appended());
                         }
-                        findings.add(new Finding(modId, config, mixin.getValue(), injection.reason(), false));
+                        findings.add(
+                                injection.doesNotRun()
+                                        ? Finding.incompatible(
+                                                modId, config, mixin.getValue(), injection.reason(), false)
+                                        : Finding.adapted(modId, config, mixin.getValue(), injection.reason()));
                     }
                     checked.add(new Checked(modId, config, mixin.getValue(), model, notRunning, adjusted));
                     for (HostDefault conflict : conflictingDefaults(model, file, classes)) {
                         hostDefaults
                                 .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                 .add(conflict);
-                        findings.add(new Finding(
+                        findings.add(Finding.incompatible(
                                 modId,
                                 config,
                                 mixin.getValue(),
                                 "it adds an interface whose default method " + conflict.name()
                                         + conflict.descriptor() + " " + host.hostName() + "'s "
                                         + conflict.hostInterface() + " gives " + String.join(", ", mixinTargets(model))
-                                        + " too; the JVM would refuse every call of it, so the class keeps "
-                                        + conflict.hostInterface() + "'s (overrides still win)",
+                                        + " too; the JVM refuses every call of two such defaults, and only one of them"
+                                        + " can run",
                                 false));
                     }
                 }
@@ -410,12 +413,8 @@ final class HostPatchAdjustments {
             Set<String> notRunning = new HashSet<>(mixin.notRunning());
             notRunning.addAll(stopped.keySet());
             CoupledInjections.leftOut(mixin.model(), handlers, notRunning).forEach(stopped::putIfAbsent);
-            stopped.forEach((handler, reason) -> {
-                int parameters = handler.indexOf('(');
-                takenOut.computeIfAbsent(mixin.name(), name -> new ArrayList<>())
-                        .add(new TakenOut(handler.substring(0, parameters), handler.substring(parameters)));
-                findings.add(new Finding(mixin.modId(), mixin.config(), mixin.name(), reason, false));
-            });
+            stopped.forEach((handler, reason) ->
+                    findings.add(Finding.incompatible(mixin.modId(), mixin.config(), mixin.name(), reason, false)));
             for (MethodModel handler : mixin.model().methods()) {
                 String key = CoupledInjections.key(handler);
                 if (mixin.adjusted().contains(key) || stopped.containsKey(key)) {
@@ -440,12 +439,10 @@ final class HostPatchAdjustments {
                 Set.copyOf(mixins),
                 Map.copyOf(retargets),
                 Map.copyOf(bridges),
-                Map.copyOf(takenOut),
                 Map.copyOf(wraps),
                 Map.copyOf(appended),
                 Map.copyOf(hostDefaults),
                 Map.copyOf(receivers),
-                Map.copyOf(leftOut),
                 List.copyOf(findings),
                 members.build(),
                 locals.build());
@@ -480,7 +477,6 @@ final class HostPatchAdjustments {
         bytes = members.apply(internalName, bytes);
         List<Retarget> own = retargets.getOrDefault(internalName, List.of());
         List<Bridge> ownBridges = bridges.getOrDefault(internalName, List.of());
-        List<TakenOut> ownTakenOut = takenOut.getOrDefault(internalName, List.of());
         List<Wrap> ownWraps = wraps.getOrDefault(internalName, List.of());
         List<Appended> ownAppended = appended.getOrDefault(internalName, List.of());
         List<Receivers> ownReceivers = receivers.getOrDefault(internalName, List.of());
@@ -504,9 +500,6 @@ final class HostPatchAdjustments {
                         .filter(candidate -> method.methodName().equalsString(candidate.handler())
                                 && method.methodType().equalsString(candidate.descriptor()))
                         .findFirst();
-                boolean taken = ownTakenOut.stream()
-                        .anyMatch(candidate -> method.methodName().equalsString(candidate.handler())
-                                && method.methodType().equalsString(candidate.descriptor()));
                 Optional<Receivers> guarded = ownReceivers.stream()
                         .filter(candidate -> method.methodName().equalsString(candidate.handler())
                                 && method.methodType().equalsString(candidate.descriptor()))
@@ -518,10 +511,7 @@ final class HostPatchAdjustments {
                                 .filter(annotation -> !(withoutInject
                                                 && annotation.className().equalsString(INJECT))
                                         && !(moved.isPresent()
-                                                && annotation.className().equalsString(WRAP_OPERATION))
-                                        && !(taken
-                                                && INJECTORS.contains(
-                                                        annotation.className().stringValue())))
+                                                && annotation.className().equalsString(WRAP_OPERATION)))
                                 .map(annotation -> adjust(annotation, handlers))
                                 .toList()));
                     } else {
@@ -1115,60 +1105,21 @@ final class HostPatchAdjustments {
     }
 
     /**
-     * {@code bytes} of class {@code className} as the game loads it, after Mixin: a mixin interface whose accessor
-     * cannot work on the patched game answers it with a diagnostic ({@link HostAddedMembers#runtime}).
+     * An injector with its moved {@code @At} targets; its {@code require} and local capture stay as the mod wrote them.
      */
-    byte[] runtime(String className, byte[] bytes) {
-        return members.runtime(className, bytes);
-    }
-
-    /** The configuration resource {@code name} without the mixins left out, or empty when it is unchanged. */
-    Optional<byte[]> config(String name, byte[] bytes) {
-        Set<String> removed = leftOut.get(name);
-        if (removed == null) {
-            return Optional.empty();
-        }
-        JsonObject root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
-                .getAsJsonObject();
-        for (String section : List.of("mixins", "server", "client")) {
-            if (root.get(section) instanceof JsonArray array) {
-                JsonArray kept = new JsonArray();
-                for (JsonElement element : array) {
-                    if (!removed.contains(element.getAsString())) {
-                        kept.add(element);
-                    }
-                }
-                root.add(section, kept);
-            }
-        }
-        return Optional.of(new Gson().toJson(root).getBytes(StandardCharsets.UTF_8));
-    }
-
-    /** An injector: optional, soft local capture, and its moved {@code @At} targets. */
     private static Annotation adjust(Annotation annotation, List<Retarget> retargets) {
         String type = annotation.className().stringValue();
-        if (!INJECTORS.contains(type)) {
+        if (!INJECTORS.contains(type) || retargets.isEmpty()) {
             return annotation;
         }
         List<AnnotationElement> elements = new ArrayList<>();
         for (AnnotationElement element : annotation.elements()) {
-            String name = element.name().stringValue();
-            if (name.equals("require")) {
-                continue;
-            }
             AnnotationValue value = element.value();
-            if (name.equals("locals")
-                    && value instanceof AnnotationValue.OfEnum capture
-                    && capture.className().equalsString(LOCAL_CAPTURE)
-                    && capture.constantName().equalsString("CAPTURE_FAILHARD")) {
-                value = AnnotationValue.ofEnum(capture.classSymbol(), "CAPTURE_FAILSOFT");
-            }
             for (Retarget retarget : retargets) {
                 value = retarget(value, retarget.replaced(), retarget.replacement());
             }
-            elements.add(AnnotationElement.of(name, value));
+            elements.add(AnnotationElement.of(element.name().stringValue(), value));
         }
-        elements.add(AnnotationElement.ofInt("require", 0));
         return Annotation.of(annotation.classSymbol(), elements);
     }
 
@@ -1395,11 +1346,14 @@ final class HostPatchAdjustments {
             Predicate<String> hostOwned) {
         List<String> selectors = new ArrayList<>();
         List<String[]> points = new ArrayList<>();
+        List<String[]> boundaries = new ArrayList<>();
         for (AnnotationElement element : injector.elements()) {
             if (element.name().equalsString("method")) {
                 strings(element.value(), selectors);
             } else if (element.name().equalsString("at")) {
                 points(element.value(), points);
+            } else if (element.name().equalsString("slice")) {
+                slicePoints(element.value(), boundaries);
             }
         }
         String simple = type.substring(type.lastIndexOf('/') + 1, type.length() - 1);
@@ -1428,6 +1382,31 @@ final class HostPatchAdjustments {
                 if (changed.isPresent()) {
                     return changed;
                 }
+            }
+            if (descriptor == null) {
+                // Without a descriptor Mixin injects into the first method of that name only. A patch may add an
+                // overload and move the code there (NeoForge's BaseContainerBlockEntity.setItem(int, ItemStack) calls
+                // its new setItem(int, ItemStack, boolean), which holds the vanilla body).
+                before = List.of(before.getFirst());
+                after = List.of(after.getFirst());
+            }
+            // A slice whose boundary the patch removed selects nothing, so the injection finds nothing in it.
+            for (String[] boundary : boundaries) {
+                if (boundary[1] != null
+                        && CHECKED_POINTS.contains(boundary[0])
+                        && before.stream().anyMatch(method -> contains(method, boundary[1]))
+                        && after.stream().noneMatch(method -> contains(method, boundary[1]))) {
+                    return Optional.of(new Injection(
+                            where + " in a slice bounded at " + boundary[0] + " " + boundary[1] + ": "
+                                    + host.hostName() + "'s patch removed that "
+                                    + boundary[0].toLowerCase(Locale.ROOT) + " there; this injection does not run",
+                            null));
+                }
+            }
+            // The boundaries are still there, but the patch may have moved the injection point out of the slice.
+            Optional<Injection> outOfSlice = outOfSlice(where, points, boundaries, before, after, host);
+            if (outOfSlice.isPresent()) {
+                return outOfSlice;
             }
             for (String[] point : points) {
                 if (point[1] == null || !CHECKED_POINTS.contains(point[0])) {
@@ -2073,6 +2052,103 @@ final class HostPatchAdjustments {
         }
     }
 
+    /**
+     * The {@code @At} points that bound the {@code @Slice} annotations in {@code value}: {@code [value, target, another
+     * element's name or null, "from" or "to"]}.
+     */
+    private static void slicePoints(AnnotationValue value, List<String[]> out) {
+        if (value instanceof AnnotationValue.OfArray array) {
+            array.values().forEach(item -> slicePoints(item, out));
+        } else if (value instanceof AnnotationValue.OfAnnotation slice) {
+            for (AnnotationElement element : slice.annotation().elements()) {
+                String role = element.name().stringValue();
+                if (role.equals("from") || role.equals("to")) {
+                    List<String[]> bounds = new ArrayList<>();
+                    points(element.value(), bounds);
+                    for (String[] bound : bounds) {
+                        out.add(new String[] {bound[0], bound[1], bound[2], role});
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * An injection with one slice (at most one {@code from} and one {@code to}, without ordinals) whose point the vanilla
+     * method has inside the slice and the patched method has only outside it: Mixin then finds nothing. As Mixin does,
+     * the slice starts at the first {@code from} instruction and ends at the last {@code to} instruction.
+     */
+    private static Optional<Injection> outOfSlice(
+            String where,
+            List<String[]> points,
+            List<String[]> boundaries,
+            List<MethodModel> before,
+            List<MethodModel> after,
+            HostedLaunch host) {
+        List<String[]> from =
+                boundaries.stream().filter(bound -> bound[3].equals("from")).toList();
+        List<String[]> to =
+                boundaries.stream().filter(bound -> bound[3].equals("to")).toList();
+        if (boundaries.isEmpty()
+                || from.size() > 1
+                || to.size() > 1
+                || boundaries.stream()
+                        .anyMatch(
+                                bound -> bound[1] == null || !CHECKED_POINTS.contains(bound[0]) || bound[2] != null)) {
+            return Optional.empty();
+        }
+        String start = from.isEmpty() ? null : from.getFirst()[1];
+        String end = to.isEmpty() ? null : to.getFirst()[1];
+        for (String[] point : points) {
+            if (point[1] == null || !CHECKED_POINTS.contains(point[0])) {
+                continue;
+            }
+            if (before.stream().anyMatch(method -> inSlice(method, point[1], start, end))
+                    && after.stream().noneMatch(method -> inSlice(method, point[1], start, end))) {
+                return Optional.of(new Injection(
+                        where + " at " + point[0] + " " + point[1] + ": " + host.hostName()
+                                + "'s patch left no such " + point[0].toLowerCase(Locale.ROOT)
+                                + " inside the injection's slice" + (start == null ? "" : " from " + start)
+                                + (end == null ? "" : " to " + end) + "; this injection does not run",
+                        null));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Whether {@code method} has {@code target} after its first {@code start} and before its last {@code end}. */
+    private static boolean inSlice(MethodModel method, String target, String start, String end) {
+        if (method.code().isEmpty()) {
+            return false;
+        }
+        List<CodeElement> code = method.code().get().elementList();
+        int first = start == null ? 0 : -1;
+        int last = end == null ? code.size() : -1;
+        for (int index = 0; index < code.size(); index++) {
+            if (start != null && first < 0 && matches(code.get(index), start)) {
+                first = index;
+            }
+            if (end != null && matches(code.get(index), end)) {
+                last = index;
+            }
+        }
+        if (first < 0 || last < 0) {
+            return false;
+        }
+        for (int index = first; index <= Math.min(last, code.size() - 1); index++) {
+            if (matches(code.get(index), target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether one instruction is the one {@code target} names ({@link #contains}). */
+    private static boolean matches(CodeElement element, String target) {
+        return element instanceof java.lang.classfile.Instruction instruction
+                && containsInstruction(instruction, target);
+    }
+
     /** {@code [value, target, another element's name or null]} of each {@code @At}. */
     private static void points(AnnotationValue value, List<String[]> out) {
         if (value instanceof AnnotationValue.OfArray array) {
@@ -2099,18 +2175,29 @@ final class HostPatchAdjustments {
     /**
      * Whether {@code method} has the instruction Mixin's target notation names: {@code Lowner;name(descriptor)} for a
      * call, {@code Lowner;name:descriptor} for a field, {@code Lowner;}, {@code owner} or {@code (arguments)Lowner;}
-     * for {@code NEW}.
+     * for {@code NEW}. For {@code (arguments)Lowner;} the method must call that constructor, as Mixin matches only it.
      */
     static boolean contains(MethodModel method, String target) {
-        if (method.code().isEmpty()) {
-            return false;
+        return method.code().isPresent()
+                && method.code().get().elementList().stream()
+                        .anyMatch(element -> element instanceof java.lang.classfile.Instruction instruction
+                                && containsInstruction(instruction, target));
+    }
+
+    /** Whether {@code instruction} is the one {@code target} names, in the notation of {@link #contains}. */
+    private static boolean containsInstruction(java.lang.classfile.Instruction instruction, String target) {
+        if (target.startsWith("(") && target.endsWith(";")) {
+            String owner = target.substring(target.lastIndexOf(')') + 2, target.length() - 1);
+            String constructor = target.substring(0, target.lastIndexOf(')') + 1) + "V";
+            return instruction instanceof InvokeInstruction call
+                    && call.opcode() == Opcode.INVOKESPECIAL
+                    && call.name().equalsString(ConstantDescs.INIT_NAME)
+                    && call.owner().asInternalName().equals(owner)
+                    && call.type().equalsString(constructor);
         }
         String owner;
         String rest;
-        if (target.startsWith("(") && target.endsWith(";")) {
-            owner = target.substring(target.lastIndexOf(')') + 2, target.length() - 1);
-            rest = "";
-        } else if (target.startsWith("L") && target.indexOf(';') > 0) {
+        if (target.startsWith("L") && target.indexOf(';') > 0) {
             owner = target.substring(1, target.indexOf(';'));
             rest = target.substring(target.indexOf(';') + 1);
         } else {
@@ -2120,27 +2207,20 @@ final class HostPatchAdjustments {
         int split = rest.indexOf('(') >= 0 ? rest.indexOf('(') : rest.indexOf(':');
         String name = split < 0 ? rest : rest.substring(0, split);
         String descriptor = split < 0 ? "" : rest.substring(split).replaceFirst("^:", "");
-        for (var element : method.code().get().elementList()) {
-            if (element instanceof InvokeInstruction call) {
-                if (call.owner().asInternalName().equals(owner)
-                        && call.name().equalsString(name)
-                        && (descriptor.isEmpty()
-                                || call.typeSymbol().descriptorString().equals(descriptor))) {
-                    return true;
-                }
-            } else if (element instanceof FieldInstruction field) {
-                if (field.owner().asInternalName().equals(owner)
-                        && field.name().equalsString(name)
-                        && (descriptor.isEmpty() || field.type().equalsString(descriptor))) {
-                    return true;
-                }
-            } else if (element instanceof NewObjectInstruction created) {
-                if (name.isEmpty() && created.className().asInternalName().equals(owner)) {
-                    return true;
-                }
-            }
+        if (instruction instanceof InvokeInstruction call) {
+            return call.owner().asInternalName().equals(owner)
+                    && call.name().equalsString(name)
+                    && (descriptor.isEmpty()
+                            || call.typeSymbol().descriptorString().equals(descriptor));
         }
-        return false;
+        if (instruction instanceof FieldInstruction field) {
+            return field.owner().asInternalName().equals(owner)
+                    && field.name().equalsString(name)
+                    && (descriptor.isEmpty() || field.type().equalsString(descriptor));
+        }
+        return instruction instanceof NewObjectInstruction created
+                && name.isEmpty()
+                && created.className().asInternalName().equals(owner);
     }
 
     /** The vanilla and the patched game's classes, parsed once each. */
