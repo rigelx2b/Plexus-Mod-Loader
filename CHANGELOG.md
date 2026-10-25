@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1 — 2026-10-25
 
 ### Highlights
 
@@ -13,6 +13,11 @@
 ### Installer
 
 - `InstallerWindow.Language`: the window starts in `Language.system()`; choosing another language rebuilds the window in place and carries over the target, Minecraft version, folders, memory sizes, check boxes, the Advanced section and the log. The menu is disabled while an install runs.
+
+### Building from source
+
+- The public source repository holds the loader's source and build: `examples/`, `test-mods/`, `docs/` and the CI workflows are not in it. Without `examples/` and `test-mods/` the build includes neither; the loader, the installer and the unit tests build, and the game test tasks that need those mods stop with a message.
+- Minecraft asset downloads no longer fail when several projects fill the shared cache at once on a fresh machine (Windows refused the second move of the same file); I/O errors and HTTP 429/5xx answers are retried.
 
 ## 1.2.0 — 2026-10-25
 
