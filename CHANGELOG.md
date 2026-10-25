@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Highlights
+
+- Poly Mod Loader is now open source under the Mozilla Public License 2.0, and its source is public at https://github.com/xyrz47-spec/Poly-Mod-Loader. You may use, modify and redistribute it for any purpose, including commercial ones; files of Poly Mod Loader that you change and distribute stay under the MPL 2.0. Mods, modpacks and launchers choose their own license.
+- Code in `templates/` and `examples/` is under MIT No Attribution, so it can be copied into mods freely. The names "Poly" and "Poly Mod Loader" and the logo are not covered by the license; `TRADEMARKS.md` says how to use them.
+- Releases up to 1.1.0 keep the PolyLoader Non-Commercial License 1.0 they were distributed under.
+
+### 주요 변경
+
+- Poly 모드 로더가 Mozilla Public License 2.0을 따르는 오픈소스가 되었고, 소스를 https://github.com/xyrz47-spec/Poly-Mod-Loader 에 공개합니다. 상업적 목적을 포함해 어떤 목적으로든 사용, 수정, 재배포할 수 있습니다. 고쳐서 배포하는 Poly 모드 로더 파일은 MPL 2.0으로 남습니다. 모드, 모드팩, 런처는 자기 라이선스를 정합니다.
+- `templates/`와 `examples/`의 코드는 MIT No Attribution이라 모드에 자유롭게 가져다 쓸 수 있습니다. "Poly", "Poly 모드 로더"라는 이름과 로고는 라이선스에 포함되지 않으며, 쓰는 방법은 `TRADEMARKS.md`에 있습니다.
+- 1.1.0까지의 릴리스는 배포 당시의 PolyLoader Non-Commercial License 1.0을 따릅니다.
+
+### License (ADR-0028)
+
+- `LICENSE` is the Mozilla Public License 2.0 text; `templates/LICENSE` and `examples/LICENSE` are MIT No Attribution; `TRADEMARKS.md` is new; `THIRD_PARTY_NOTICES.md`, which every jar carries in `META-INF`, names the license and where the source is (MPL 2.0 section 3.2).
+
 ## 1.1.0 — 2026-10-25
 
 ### Highlights

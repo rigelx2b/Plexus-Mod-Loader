@@ -86,7 +86,8 @@ public abstract class PolyJavaConventionsPlugin implements Plugin<Project> {
         });
         registerSdkPublication(project, publishing);
 
-        // Every jar carries Poly Mod Loader's license and the third-party notices (LICENSE section 4).
+        // Every jar carries Poly Mod Loader's license and the third-party notices, which say where the source is
+        // (MPL 2.0 section 3.2).
         project.getTasks().named("jar", Jar.class).configure(jar -> jar.from(
                 project.files(
                         new File(project.getRootDir(), "LICENSE"),
