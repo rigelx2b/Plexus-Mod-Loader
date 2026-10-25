@@ -1622,7 +1622,7 @@ val fabricApiEvents = if (minecraft == "26.2") {
             description = "Real Fabric API with MinecraftForge: the modules whose mixins do not fit Forge's patch are not loaded (ADR-0030)."
             // fabric-api-events needs those modules, so it is not loaded either; the rest of the game runs.
             expectedOutput.addAll(
-                "POLY-COMPAT-224 10 mod(s) are NOT loaded, because Poly Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: fabric-content-registries-v0, fabric-data-generation-api-v1, fabric-entity-events-v1, fabric-events-interaction-v0, fabric-item-api-v1, fabric-lifecycle-events-v1, fabric-object-builder-api-v1, fabric-registry-sync-v0, fabric-resource-loader-v1, fabric-tag-api-v1",
+                "POLY-COMPAT-224 8 mod(s) are NOT loaded, because Poly Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: fabric-content-registries-v0, fabric-data-generation-api-v1, fabric-entity-events-v1, fabric-events-interaction-v0, fabric-item-api-v1, fabric-object-builder-api-v1, fabric-registry-sync-v0, fabric-tag-api-v1",
                 "Fabric mod fabric_api_events 1.0.0 (fabric-api-events-",
                 "Forge mod loading, version 65.1.5",
                 "All 1 required tests passed",

@@ -1538,6 +1538,293 @@ class HostPatchAdjustmentsTest {
                 adjustments.findings().toString());
     }
 
+    @Test
+    void aSlicedCallOnAReceiverFieldMovedBeforeTheOtherReceiverFieldRetargetsTheSlice() throws Exception {
+        ClassDesc mapDesc = ClassDesc.of("java.util.Map");
+        MethodTypeDesc removeDesc = MethodTypeDesc.of(CD_Object, CD_Object);
+        MethodTypeDesc getDesc = MethodTypeDesc.of(CD_Object, CD_Object);
+        ClassDesc at = ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;");
+        Annotation redirect = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Redirect;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("get"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofAnnotation(Annotation.of(
+                                at,
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString(
+                                        "target", "Ljava/util/Map;remove(Ljava/lang/Object;)Ljava/lang/Object;")))),
+                AnnotationElement.of(
+                        "slice",
+                        AnnotationValue.ofAnnotation(
+                                Annotation.of(
+                                        ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Slice;"),
+                                        AnnotationElement.of(
+                                                "from",
+                                                AnnotationValue.ofAnnotation(
+                                                        Annotation.of(
+                                                                at,
+                                                                AnnotationElement.ofString("value", "INVOKE"),
+                                                                AnnotationElement.ofString(
+                                                                        "target",
+                                                                        "Lt/Target;create(Ljava/lang/Object;)Ljava/lang/Object;"))))))));
+        byte[] mixin = ClassFile.of().build(ClassDesc.of("m.ChunkSliceMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod(
+                    "onRemove", MethodTypeDesc.of(CD_Object, mapDesc, CD_Object), ClassFile.ACC_PRIVATE, method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(redirect));
+                        method.withCode(code -> code.aconst_null().areturn());
+                    });
+        });
+        Path jar = jar(Map.of(
+                CONFIG, "{\"package\":\"m\",\"mixins\":[\"ChunkSliceMixin\"]}", "m/ChunkSliceMixin.class", mixin));
+        byte[] vanilla = ClassFile.of().build(TARGET, builder -> {
+            builder.withField("pending", mapDesc, 0);
+            builder.withField("entities", mapDesc, 0);
+            builder.withMethodBody("get", getDesc, 0, code -> {
+                code.aload(0)
+                        .getfield(TARGET, "pending", mapDesc)
+                        .aload(1)
+                        .invokeinterface(mapDesc, "remove", removeDesc)
+                        .pop()
+                        .aload(0)
+                        .aload(1)
+                        .invokevirtual(TARGET, "create", getDesc)
+                        .pop()
+                        .aload(0)
+                        .getfield(TARGET, "entities", mapDesc)
+                        .aload(1)
+                        .invokeinterface(mapDesc, "remove", removeDesc)
+                        .areturn();
+            });
+        });
+        byte[] patched = ClassFile.of().build(TARGET, builder -> {
+            builder.withField("pending", mapDesc, 0);
+            builder.withField("entities", mapDesc, 0);
+            builder.withMethodBody("get", getDesc, 0, code -> {
+                code.aload(0)
+                        .getfield(TARGET, "entities", mapDesc)
+                        .aload(1)
+                        .invokeinterface(mapDesc, "remove", removeDesc)
+                        .pop()
+                        .aload(0)
+                        .getfield(TARGET, "pending", mapDesc)
+                        .aload(1)
+                        .invokeinterface(mapDesc, "remove", removeDesc)
+                        .pop()
+                        .aload(0)
+                        .aload(1)
+                        .invokevirtual(TARGET, "create", getDesc)
+                        .areturn();
+            });
+        });
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertFalse(finding.incompatible(), finding.toString());
+        assertEquals("POLY-COMPAT-226", finding.code());
+
+        ClassModel rewritten = ClassFile.of().parse(adjustments.apply("m.ChunkSliceMixin", mixin));
+        MethodModel handler = rewritten.methods().stream()
+                .filter(method -> method.methodName().equalsString("onRemove"))
+                .findFirst()
+                .orElseThrow();
+        String annotations = annotationsOf(handler);
+        assertTrue(annotations.contains("Lt/Target;pending:Ljava/util/Map;"), annotations);
+        assertFalse(annotations.contains("Lt/Target;create("), annotations);
+    }
+
+    @Test
+    void aCallTheHostMovedToAnotherMethodRetargetsTheMethodSelector() throws Exception {
+        Annotation redirect = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Redirect;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("setItem(I)V"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString("target", "Lt/Target;old()V")))));
+        byte[] mixin = mixin("m.OverloadMixin", List.of(new Handler("limit", redirect)));
+        Path jar = jar(
+                Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"OverloadMixin\"]}", "m/OverloadMixin.class", mixin));
+        MethodTypeDesc one = MethodTypeDesc.of(CD_void, CD_int);
+        MethodTypeDesc two = MethodTypeDesc.of(CD_void, CD_int, CD_boolean);
+        byte[] vanilla = ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "setItem",
+                                one,
+                                0,
+                                code -> code.invokestatic(TARGET, "old", MethodTypeDesc.of(CD_void))
+                                        .return_()));
+        byte[] patched = ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                        "setItem",
+                                        one,
+                                        0,
+                                        code -> code.aload(0)
+                                                .iload(1)
+                                                .iconst_1()
+                                                .invokevirtual(TARGET, "setItem", two)
+                                                .return_())
+                                .withMethodBody(
+                                        "setItem",
+                                        two,
+                                        0,
+                                        code -> code.invokestatic(TARGET, "old", MethodTypeDesc.of(CD_void))
+                                                .return_()));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch(
+                        "Host 1",
+                        List.of(),
+                        List.of(new InjectionPointReplacement(
+                                "t/Target",
+                                "setItem",
+                                "Lt/Target;old()V",
+                                "setItem(IZ)V",
+                                InjectionPointReplacement.Placement.IN_METHOD)),
+                        directory),
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertFalse(
+                adjustments.findings().getFirst().incompatible(),
+                adjustments.findings().toString());
+
+        ClassModel rewritten = ClassFile.of().parse(adjustments.apply("m.OverloadMixin", mixin));
+        MethodModel handler = rewritten.methods().stream()
+                .filter(method -> method.methodName().equalsString("limit"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(annotationsOf(handler).contains("setItem(IZ)V"), annotationsOf(handler));
+    }
+
+    @Test
+    void aUnaryRedirectWhoseCallTheHostReplacedWithAVoidCaptureBridgesThroughModifyArg() throws Exception {
+        ClassDesc mapDesc = ClassDesc.of("java.util.Map");
+        MethodTypeDesc copyDesc = MethodTypeDesc.of(mapDesc, mapDesc);
+        MethodTypeDesc captureDesc = MethodTypeDesc.of(CD_void, mapDesc, mapDesc);
+        Annotation redirect = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Redirect;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("loadDefault"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString(
+                                        "target", "Ljava/util/Map;copyOf(Ljava/util/Map;)Ljava/util/Map;")))));
+        byte[] mixin = ClassFile.of().build(ClassDesc.of("m.LanguageRedirectMixin"), builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC);
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod("create", copyDesc, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(redirect));
+                method.withCode(code -> code.aload(0)
+                        .ldc("mod.key")
+                        .ldc("Mod Value")
+                        .invokeinterface(mapDesc, "put", MethodTypeDesc.of(CD_Object, CD_Object, CD_Object))
+                        .pop()
+                        .aload(0)
+                        .invokestatic(mapDesc, "copyOf", copyDesc, true)
+                        .areturn());
+            });
+        });
+        Path jar = jar(Map.of(
+                CONFIG,
+                "{\"package\":\"m\",\"mixins\":[\"LanguageRedirectMixin\"]}",
+                "m/LanguageRedirectMixin.class",
+                mixin));
+        byte[] vanilla = ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "loadDefault",
+                                MethodTypeDesc.of(CD_void),
+                                ClassFile.ACC_STATIC,
+                                code -> code.aconst_null()
+                                        .invokestatic(mapDesc, "copyOf", copyDesc, true)
+                                        .pop()
+                                        .return_()));
+        byte[] patched = ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "loadDefault",
+                                MethodTypeDesc.of(CD_void),
+                                ClassFile.ACC_STATIC,
+                                code -> code.aconst_null()
+                                        .aconst_null()
+                                        .invokestatic(TARGET, "capture", captureDesc)
+                                        .return_()));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch(
+                        "Host 1",
+                        List.of(),
+                        List.of(new InjectionPointReplacement(
+                                "t/Target",
+                                "loadDefault",
+                                "Ljava/util/Map;copyOf(Ljava/util/Map;)Ljava/util/Map;",
+                                "Lt/Target;capture(Ljava/util/Map;Ljava/util/Map;)V",
+                                InjectionPointReplacement.Placement.SAME_PLACE)),
+                        directory),
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertFalse(
+                adjustments.findings().getFirst().incompatible(),
+                adjustments.findings().toString());
+
+        byte[] transformed = adjustments.apply("m.LanguageRedirectMixin", mixin);
+        ClassModel rewritten = ClassFile.of().parse(transformed);
+        MethodModel original = rewritten.methods().stream()
+                .filter(method -> method.methodName().equalsString("create"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("[]", annotationsOf(original));
+        MethodModel bridge = rewritten.methods().stream()
+                .filter(method -> method.methodName().equalsString("poly$hostRedirect$create"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(annotationsOf(bridge).contains("ModifyArg"), annotationsOf(bridge));
+        assertTrue(
+                annotationsOf(bridge).contains("Lt/Target;capture(Ljava/util/Map;Ljava/util/Map;)V"),
+                annotationsOf(bridge));
+
+        Class<?> loaded = new ClassLoader(getClass().getClassLoader()) {
+            Class<?> define(byte[] bytes) {
+                return defineClass("m.LanguageRedirectMixin", bytes, 0, bytes.length);
+            }
+        }.define(transformed);
+        java.lang.reflect.Method bridgeMethod = loaded.getDeclaredMethod("poly$hostRedirect$create", Map.class);
+        bridgeMethod.setAccessible(true);
+        Map<String, String> mutable = new java.util.HashMap<>();
+        Object returned = bridgeMethod.invoke(null, mutable);
+        assertTrue(mutable == returned);
+        assertEquals("Mod Value", mutable.get("mod.key"));
+    }
+
     /**
      * {@code NEW} with a constructor descriptor matches only that constructor: when the patch calls another one, the
      * injection finds nothing (Fabric API's {@code EntityMixin.modifyBlockStateParticleOption} next to NeoForge).

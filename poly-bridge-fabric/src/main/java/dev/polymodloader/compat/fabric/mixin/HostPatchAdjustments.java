@@ -102,9 +102,11 @@ final class HostPatchAdjustments {
     static final String ACCESSOR = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
     static final String INVOKER = "Lorg/spongepowered/asm/mixin/gen/Invoker;";
     private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
+    private static final String REDIRECT = "Lorg/spongepowered/asm/mixin/injection/Redirect;";
     private static final String MODIFY_ARG = "Lorg/spongepowered/asm/mixin/injection/ModifyArg;";
     private static final String MODIFY_ARGS = "Lorg/spongepowered/asm/mixin/injection/ModifyArgs;";
     private static final String AT = "Lorg/spongepowered/asm/mixin/injection/At;";
+    private static final String SLICE = "Lorg/spongepowered/asm/mixin/injection/Slice;";
     static final Set<String> INJECTORS = Set.of(
             INJECT,
             "Lorg/spongepowered/asm/mixin/injection/Redirect;",
@@ -154,6 +156,25 @@ final class HostPatchAdjustments {
 
     /** An {@code @At} target in one handler's injector that moves to the host's replacement. */
     private record Retarget(String handler, String descriptor, String replaced, String replacement) {}
+
+    /** A {@code method} selector in one handler's injector that moves to the method where the patch placed the code. */
+    private record MethodRetarget(String handler, String descriptor, String selector, String replacement) {}
+
+    /**
+     * A {@code @Slice} in one handler's injector whose target call on a receiver field the patch moved before the
+     * other call's receiver field {@code toField}: the slice's boundary becomes {@code to = @At(value = "FIELD",
+     * target = toField, opcode = GETFIELD)}.
+     */
+    private record SliceRetarget(String handler, String descriptor, String toField) {}
+
+    /**
+     * A {@code @Redirect} handler ({@code handler} {@code descriptor}) of a unary call {@code (P0)P0} that mutates its
+     * argument in place before returning a copy, where the host's patch replaced that call with a {@code void} hook
+     * {@code replacement} taking {@code P0} first ({@code Language.loadDefault}'s {@code Map.copyOf(map)} replaced by
+     * {@code LanguageHook.captureLanguageMap(map, ...)}): a {@code @ModifyArg(index = 0)} bridge on {@code replacement}
+     * calls the handler to populate {@code P0}, discards the returned copy, and passes the mutable {@code P0} on.
+     */
+    private record InPlaceRedirect(String handler, String descriptor, String replacement) {}
 
     /**
      * An {@code @Inject} handler ({@code handler} {@code descriptor}) whose target method the patch gave more
@@ -210,6 +231,7 @@ final class HostPatchAdjustments {
     private static final String APPENDED_PREFIX = "poly$hostArguments$";
     private static final ClassDesc APPENDED_ARGUMENTS = ClassDesc.of(AppendedArguments.class.getName());
     private static final String WRAP_PREFIX = "poly$hostCall$";
+    private static final String REDIRECT_PREFIX = "poly$hostRedirect$";
     private static final String RECEIVERS_PREFIX = "poly$receivers$";
     private static final String WRAP_OPERATION = "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;";
     private static final ClassDesc OPERATION =
@@ -227,6 +249,9 @@ final class HostPatchAdjustments {
             Map.of(),
             Map.of(),
             Map.of(),
+            Map.of(),
+            Map.of(),
+            Map.of(),
             List.of(),
             HostAddedMembers.NONE,
             HostRenamedLocals.NONE);
@@ -235,6 +260,9 @@ final class HostPatchAdjustments {
     private final Set<String> mixins;
 
     private final Map<String, List<Retarget>> retargets;
+    private final Map<String, List<MethodRetarget>> methodRetargets;
+    private final Map<String, List<SliceRetarget>> sliceRetargets;
+    private final Map<String, List<InPlaceRedirect>> inPlaceRedirects;
     private final Map<String, List<Bridge>> bridges;
     private final Map<String, List<Wrap>> wraps;
     private final Map<String, List<Appended>> appended;
@@ -252,6 +280,9 @@ final class HostPatchAdjustments {
     private HostPatchAdjustments(
             Set<String> mixins,
             Map<String, List<Retarget>> retargets,
+            Map<String, List<MethodRetarget>> methodRetargets,
+            Map<String, List<SliceRetarget>> sliceRetargets,
+            Map<String, List<InPlaceRedirect>> inPlaceRedirects,
             Map<String, List<Bridge>> bridges,
             Map<String, List<Wrap>> wraps,
             Map<String, List<Appended>> appended,
@@ -262,6 +293,9 @@ final class HostPatchAdjustments {
             HostRenamedLocals locals) {
         this.mixins = mixins;
         this.retargets = retargets;
+        this.methodRetargets = methodRetargets;
+        this.sliceRetargets = sliceRetargets;
+        this.inPlaceRedirects = inPlaceRedirects;
         this.bridges = bridges;
         this.wraps = wraps;
         this.appended = appended;
@@ -298,6 +332,9 @@ final class HostPatchAdjustments {
         Classes classes = new Classes(vanilla, patched);
         Set<String> mixins = new HashSet<>();
         Map<String, List<Retarget>> retargets = new HashMap<>();
+        Map<String, List<MethodRetarget>> methodRetargets = new HashMap<>();
+        Map<String, List<SliceRetarget>> sliceRetargets = new HashMap<>();
+        Map<String, List<InPlaceRedirect>> inPlaceRedirects = new HashMap<>();
         Map<String, List<Bridge>> bridges = new HashMap<>();
         Map<String, List<Wrap>> wraps = new HashMap<>();
         Map<String, List<Appended>> appended = new HashMap<>();
@@ -364,6 +401,21 @@ final class HostPatchAdjustments {
                             retargets
                                     .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.retarget());
+                        }
+                        if (injection.methodRetarget() != null) {
+                            methodRetargets
+                                    .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.methodRetarget());
+                        }
+                        if (injection.sliceRetarget() != null) {
+                            sliceRetargets
+                                    .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.sliceRetarget());
+                        }
+                        if (injection.inPlaceRedirect() != null) {
+                            inPlaceRedirects
+                                    .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.inPlaceRedirect());
                         }
                         if (injection.bridge() != null) {
                             bridges.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
@@ -438,6 +490,9 @@ final class HostPatchAdjustments {
         return new HostPatchAdjustments(
                 Set.copyOf(mixins),
                 Map.copyOf(retargets),
+                Map.copyOf(methodRetargets),
+                Map.copyOf(sliceRetargets),
+                Map.copyOf(inPlaceRedirects),
                 Map.copyOf(bridges),
                 Map.copyOf(wraps),
                 Map.copyOf(appended),
@@ -476,6 +531,9 @@ final class HostPatchAdjustments {
         }
         bytes = members.apply(internalName, bytes);
         List<Retarget> own = retargets.getOrDefault(internalName, List.of());
+        List<MethodRetarget> ownMethods = methodRetargets.getOrDefault(internalName, List.of());
+        List<SliceRetarget> ownSlices = sliceRetargets.getOrDefault(internalName, List.of());
+        List<InPlaceRedirect> ownRedirects = inPlaceRedirects.getOrDefault(internalName, List.of());
         List<Bridge> ownBridges = bridges.getOrDefault(internalName, List.of());
         List<Wrap> ownWraps = wraps.getOrDefault(internalName, List.of());
         List<Appended> ownAppended = appended.getOrDefault(internalName, List.of());
@@ -488,6 +546,18 @@ final class HostPatchAdjustments {
                         .filter(retarget -> method.methodName().equalsString(retarget.handler())
                                 && method.methodType().equalsString(retarget.descriptor()))
                         .toList();
+                List<MethodRetarget> methodHandlers = ownMethods.stream()
+                        .filter(retarget -> method.methodName().equalsString(retarget.handler())
+                                && method.methodType().equalsString(retarget.descriptor()))
+                        .toList();
+                List<SliceRetarget> sliceHandlers = ownSlices.stream()
+                        .filter(retarget -> method.methodName().equalsString(retarget.handler())
+                                && method.methodType().equalsString(retarget.descriptor()))
+                        .toList();
+                Optional<InPlaceRedirect> inPlaceRedirect = ownRedirects.stream()
+                        .filter(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()))
+                        .findFirst();
                 Optional<Bridge> bridge = ownBridges.stream()
                         .filter(candidate -> method.methodName().equalsString(candidate.handler())
                                 && method.methodType().equalsString(candidate.descriptor()))
@@ -511,8 +581,10 @@ final class HostPatchAdjustments {
                                 .filter(annotation -> !(withoutInject
                                                 && annotation.className().equalsString(INJECT))
                                         && !(moved.isPresent()
-                                                && annotation.className().equalsString(WRAP_OPERATION)))
-                                .map(annotation -> adjust(annotation, handlers))
+                                                && annotation.className().equalsString(WRAP_OPERATION))
+                                        && !(inPlaceRedirect.isPresent()
+                                                && annotation.className().equalsString(REDIRECT)))
+                                .map(annotation -> adjust(annotation, handlers, methodHandlers, sliceHandlers))
                                 .toList()));
                     } else {
                         methodBuilder.with(methodElement);
@@ -520,12 +592,20 @@ final class HostPatchAdjustments {
                 });
                 bridge.ifPresent(present -> {
                     Annotation inject = annotation(method.attributes(), INJECT).orElseThrow();
-                    bridgeMethod(builder, model, method, present, adjust(inject, handlers));
+                    bridgeMethod(
+                            builder, model, method, present, adjust(inject, handlers, methodHandlers, sliceHandlers));
                 });
                 wrap.ifPresent(present -> wrapMethod(builder, model, method, present));
                 guarded.ifPresent(present -> {
                     Annotation inject = annotation(method.attributes(), INJECT).orElseThrow();
-                    receiversMethod(builder, model, method, present, adjust(inject, handlers));
+                    receiversMethod(
+                            builder, model, method, present, adjust(inject, handlers, methodHandlers, sliceHandlers));
+                });
+                inPlaceRedirect.ifPresent(present -> {
+                    Annotation redirect =
+                            annotation(method.attributes(), REDIRECT).orElseThrow();
+                    inPlaceRedirectMethod(
+                            builder, model, method, present, adjust(redirect, handlers, methodHandlers, sliceHandlers));
                 });
                 moved.ifPresent(present -> {
                     Annotation wrapOperation =
@@ -541,7 +621,9 @@ final class HostPatchAdjustments {
                                             present.handler(),
                                             present.descriptor(),
                                             present.replaced(),
-                                            present.replacement()))));
+                                            present.replacement())),
+                                    methodHandlers,
+                                    sliceHandlers));
                 });
             } else {
                 builder.with(element);
@@ -959,6 +1041,8 @@ final class HostPatchAdjustments {
                                 AnnotationValue.ofArray(
                                         AnnotationValue.ofString(wrap.method() + wrap.methodDescriptor()))),
                         AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at)))),
+                List.of(),
+                List.of(),
                 List.of());
         builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
             method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
@@ -1105,11 +1189,66 @@ final class HostPatchAdjustments {
     }
 
     /**
-     * An injector with its moved {@code @At} targets; its {@code require} and local capture stay as the mod wrote them.
+     * Adds {@code redirect}'s {@code @ModifyArg(index = 0)} bridge for {@code handler}: it takes and returns the first
+     * argument of {@code redirect.replacement()} ({@code handler}'s parameter and return type), calls {@code handler}
+     * to mutate that argument in place, discards the copy {@code handler} returned, and returns the original argument.
      */
-    private static Annotation adjust(Annotation annotation, List<Retarget> retargets) {
+    private static void inPlaceRedirectMethod(
+            java.lang.classfile.ClassBuilder builder,
+            ClassModel mixin,
+            MethodModel handler,
+            InPlaceRedirect redirect,
+            Annotation original) {
+        MethodTypeDesc type = MethodTypeDesc.ofDescriptor(redirect.descriptor());
+        ClassDesc argumentType = type.parameterType(0);
+        int flags = handler.flags().flagsMask();
+        boolean isStatic = (flags & ClassFile.ACC_STATIC) != 0;
+        boolean isInterface = mixin.flags().has(AccessFlag.INTERFACE);
+        ClassDesc owner = mixin.thisClass().asSymbol();
+        List<AnnotationElement> elements = new ArrayList<>();
+        for (AnnotationElement element : original.elements()) {
+            if (!element.name().equalsString("index")) {
+                elements.add(element);
+            }
+        }
+        elements.add(AnnotationElement.ofInt("index", 0));
+        Annotation modifyArg = Annotation.of(ClassDesc.ofDescriptor(MODIFY_ARG), elements);
+        builder.withMethod(REDIRECT_PREFIX + handler.methodName().stringValue(), type, flags, method -> {
+            method.with(RuntimeVisibleAnnotationsAttribute.of(modifyArg));
+            method.withCode(code -> {
+                int argSlot = isStatic ? 0 : 1;
+                if (!isStatic) {
+                    code.aload(0);
+                }
+                code.loadLocal(TypeKind.from(argumentType), argSlot);
+                if (isStatic) {
+                    code.invokestatic(owner, handler.methodName().stringValue(), type, isInterface);
+                } else {
+                    code.invokespecial(owner, handler.methodName().stringValue(), type, isInterface);
+                }
+                if (TypeKind.from(type.returnType()).slotSize() == 2) {
+                    code.pop2();
+                } else {
+                    code.pop();
+                }
+                code.loadLocal(TypeKind.from(argumentType), argSlot);
+                code.return_(TypeKind.from(argumentType));
+            });
+        });
+    }
+
+    /**
+     * An injector with its moved {@code @At} targets, {@code method} selectors and {@code @Slice} boundaries; its
+     * {@code require} and local capture stay as the mod wrote them.
+     */
+    private static Annotation adjust(
+            Annotation annotation,
+            List<Retarget> retargets,
+            List<MethodRetarget> methodRetargets,
+            List<SliceRetarget> sliceRetargets) {
         String type = annotation.className().stringValue();
-        if (!INJECTORS.contains(type) || retargets.isEmpty()) {
+        if (!INJECTORS.contains(type)
+                || (retargets.isEmpty() && methodRetargets.isEmpty() && sliceRetargets.isEmpty())) {
             return annotation;
         }
         List<AnnotationElement> elements = new ArrayList<>();
@@ -1118,9 +1257,57 @@ final class HostPatchAdjustments {
             for (Retarget retarget : retargets) {
                 value = retarget(value, retarget.replaced(), retarget.replacement());
             }
+            if (element.name().equalsString("method")) {
+                for (MethodRetarget retarget : methodRetargets) {
+                    value = retargetMethod(value, retarget.selector(), retarget.replacement());
+                }
+            }
+            if (element.name().equalsString("slice")) {
+                for (SliceRetarget retarget : sliceRetargets) {
+                    value = retargetSlice(value, retarget.toField());
+                }
+            }
             elements.add(AnnotationElement.of(element.name().stringValue(), value));
         }
         return Annotation.of(annotation.classSymbol(), elements);
+    }
+
+    private static AnnotationValue retargetMethod(AnnotationValue value, String selector, String replacement) {
+        if (value instanceof AnnotationValue.OfArray array) {
+            return AnnotationValue.ofArray(array.values().stream()
+                    .map(item -> retargetMethod(item, selector, replacement))
+                    .toList());
+        }
+        if (value instanceof AnnotationValue.OfString text && text.stringValue().equals(selector)) {
+            return AnnotationValue.ofString(replacement);
+        }
+        return value;
+    }
+
+    private static AnnotationValue retargetSlice(AnnotationValue value, String toField) {
+        if (value instanceof AnnotationValue.OfArray array) {
+            return AnnotationValue.ofArray(array.values().stream()
+                    .map(item -> retargetSlice(item, toField))
+                    .toList());
+        }
+        if (value instanceof AnnotationValue.OfAnnotation nested
+                && nested.annotation().className().equalsString(SLICE)) {
+            Annotation toAt = Annotation.of(
+                    ClassDesc.ofDescriptor(AT),
+                    AnnotationElement.ofString("value", "FIELD"),
+                    AnnotationElement.ofString("target", toField),
+                    AnnotationElement.ofInt("opcode", Opcode.GETFIELD.bytecode()));
+            List<AnnotationElement> elements = new ArrayList<>();
+            for (AnnotationElement element : nested.annotation().elements()) {
+                if (!element.name().equalsString("from") && !element.name().equalsString("to")) {
+                    elements.add(element);
+                }
+            }
+            elements.add(AnnotationElement.ofAnnotation("to", toAt));
+            return AnnotationValue.ofAnnotation(
+                    Annotation.of(nested.annotation().classSymbol(), elements));
+        }
+        return value;
     }
 
     private static AnnotationValue retarget(AnnotationValue value, String replaced, String replacement) {
@@ -1260,23 +1447,50 @@ final class HostPatchAdjustments {
 
     /** An injection the patch changed: the reason, and where it moves or how it is changed, if at all. */
     private record Injection(
-            String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap, Appended appended) {
+            String reason,
+            Retarget retarget,
+            MethodRetarget methodRetarget,
+            SliceRetarget sliceRetarget,
+            InPlaceRedirect inPlaceRedirect,
+            Bridge bridge,
+            TakenOut takenOut,
+            Wrap wrap,
+            Appended appended) {
 
         Injection(String reason, Retarget retarget) {
-            this(reason, retarget, null, null, null, null);
+            this(reason, retarget, null, null, null, null, null, null, null);
+        }
+
+        static Injection methodRetarget(String reason, MethodRetarget methodRetarget) {
+            return new Injection(reason, null, methodRetarget, null, null, null, null, null, null);
+        }
+
+        static Injection sliceRetarget(String reason, SliceRetarget sliceRetarget) {
+            return new Injection(reason, null, null, sliceRetarget, null, null, null, null, null);
+        }
+
+        Injection(String reason, Retarget retarget, InPlaceRedirect inPlaceRedirect) {
+            this(reason, retarget, null, null, inPlaceRedirect, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut) {
-            this(reason, retarget, bridge, takenOut, null, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap) {
-            this(reason, retarget, bridge, takenOut, wrap, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, wrap, null);
+        }
+
+        Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap, Appended appended) {
+            this(reason, retarget, null, null, null, bridge, takenOut, wrap, appended);
         }
 
         /** Whether the injection does not run in the patched game (not moved, bridged or wrapped). */
         boolean doesNotRun() {
             return retarget == null
+                    && methodRetarget == null
+                    && sliceRetarget == null
+                    && inPlaceRedirect == null
                     && bridge == null
                     && wrap == null
                     && appended == null
@@ -1404,7 +1618,7 @@ final class HostPatchAdjustments {
                 }
             }
             // The boundaries are still there, but the patch may have moved the injection point out of the slice.
-            Optional<Injection> outOfSlice = outOfSlice(where, points, boundaries, before, after, host);
+            Optional<Injection> outOfSlice = outOfSlice(handler, where, points, boundaries, before, after, host);
             if (outOfSlice.isPresent()) {
                 return outOfSlice;
             }
@@ -1439,16 +1653,46 @@ final class HostPatchAdjustments {
                         continue;
                     }
                     if (replacement.placement() == InjectionPointReplacement.Placement.SAME_PLACE
-                            && after.stream().anyMatch(found -> contains(found, replacement.replacement()))
-                            && (type.equals(INJECT) || sameShape(point[1], replacement.replacement()))) {
-                        return Optional.of(new Injection(
-                                where + " at " + point[1] + ": " + host.hostName() + " patches that call to "
-                                        + replacement.replacement() + ", where it now applies",
-                                new Retarget(
-                                        handler.methodName().stringValue(),
-                                        handler.methodType().stringValue(),
-                                        point[1],
-                                        replacement.replacement())));
+                            && after.stream().anyMatch(found -> contains(found, replacement.replacement()))) {
+                        if (type.equals(INJECT) || sameShape(point[1], replacement.replacement())) {
+                            return Optional.of(new Injection(
+                                    where + " at " + point[1] + ": " + host.hostName() + " patches that call to "
+                                            + replacement.replacement() + ", where it now applies",
+                                    new Retarget(
+                                            handler.methodName().stringValue(),
+                                            handler.methodType().stringValue(),
+                                            point[1],
+                                            replacement.replacement())));
+                        }
+                        if (type.equals(REDIRECT) && inPlaceRedirect(handler, point[1], replacement.replacement())) {
+                            String handlerName = handler.methodName().stringValue();
+                            String handlerDescriptor = handler.methodType().stringValue();
+                            return Optional.of(new Injection(
+                                    where + " at " + point[1] + ": " + host.hostName()
+                                            + " captures the argument at " + replacement.replacement()
+                                            + " before copying; the redirect populates it through @ModifyArg there",
+                                    new Retarget(handlerName, handlerDescriptor, point[1], replacement.replacement()),
+                                    new InPlaceRedirect(handlerName, handlerDescriptor, replacement.replacement())));
+                        }
+                    }
+                    if (replacement.placement() == InjectionPointReplacement.Placement.IN_METHOD) {
+                        int paren = replacement.replacement().indexOf('(');
+                        String movedName = paren < 0
+                                ? replacement.replacement()
+                                : replacement.replacement().substring(0, paren);
+                        String movedDescriptor =
+                                paren < 0 ? null : replacement.replacement().substring(paren);
+                        if (methods(patched, movedName, movedDescriptor).stream()
+                                .anyMatch(found -> contains(found, point[1]))) {
+                            return Optional.of(Injection.methodRetarget(
+                                    where + " at " + point[1] + ": " + host.hostName() + " moved that call to "
+                                            + targetName + "." + replacement.replacement() + ", where it now applies",
+                                    new MethodRetarget(
+                                            handler.methodName().stringValue(),
+                                            handler.methodType().stringValue(),
+                                            selector,
+                                            replacement.replacement())));
+                        }
                     }
                     if (replacement.placement() == InjectionPointReplacement.Placement.AFTER_TRUE_RESULT
                             && points.size() == 1) {
@@ -2076,9 +2320,12 @@ final class HostPatchAdjustments {
     /**
      * An injection with one slice (at most one {@code from} and one {@code to}, without ordinals) whose point the vanilla
      * method has inside the slice and the patched method has only outside it: Mixin then finds nothing. As Mixin does,
-     * the slice starts at the first {@code from} instruction and ends at the last {@code to} instruction.
+     * the slice starts at the first {@code from} instruction and ends at the last {@code to} instruction. When the slice
+     * disambiguated two calls on two distinct {@code GETFIELD} receiver fields and the patch moved the sliced call before
+     * the other receiver field, the slice is retargeted to end at {@code GETFIELD} of that other field.
      */
     private static Optional<Injection> outOfSlice(
+            MethodModel handler,
             String where,
             List<String[]> points,
             List<String[]> boundaries,
@@ -2105,6 +2352,20 @@ final class HostPatchAdjustments {
             }
             if (before.stream().anyMatch(method -> inSlice(method, point[1], start, end))
                     && after.stream().noneMatch(method -> inSlice(method, point[1], start, end))) {
+                if (points.size() == 1 && before.size() == 1 && after.size() == 1) {
+                    Optional<String> toField =
+                            retargetedSliceToField(before.getFirst(), after.getFirst(), point[1], start, end);
+                    if (toField.isPresent()) {
+                        return Optional.of(Injection.sliceRetarget(
+                                where + " at " + point[0] + " " + point[1] + ": " + host.hostName()
+                                        + " moved that call before " + toField.get()
+                                        + "; the slice now ends at " + toField.get(),
+                                new SliceRetarget(
+                                        handler.methodName().stringValue(),
+                                        handler.methodType().stringValue(),
+                                        toField.get())));
+                    }
+                }
                 return Optional.of(new Injection(
                         where + " at " + point[0] + " " + point[1] + ": " + host.hostName()
                                 + "'s patch left no such " + point[0].toLowerCase(Locale.ROOT)
@@ -2114,6 +2375,125 @@ final class HostPatchAdjustments {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Whether {@code handler} is a unary {@code (P0)P0} {@code @Redirect} of {@code replaced} (also {@code (P0)P0}) and
+     * {@code replacement} is a {@code (P0, ...)V} call taking that {@code P0} first.
+     */
+    private static boolean inPlaceRedirect(MethodModel handler, String replaced, String replacement) {
+        String replacedShape = shape(replaced);
+        String replacementShape = shape(replacement);
+        if (!replacedShape.startsWith("(")
+                || !replacementShape.startsWith("(")
+                || !handler.methodType().equalsString(replacedShape)) {
+            return false;
+        }
+        MethodTypeDesc replacedType = MethodTypeDesc.ofDescriptor(replacedShape);
+        MethodTypeDesc replacementType = MethodTypeDesc.ofDescriptor(replacementShape);
+        return replacedType.parameterCount() == 1
+                && !replacedType.parameterType(0).isPrimitive()
+                && replacedType.returnType().equals(replacedType.parameterType(0))
+                && replacementType.returnType().equals(ConstantDescs.CD_void)
+                && replacementType.parameterCount() >= 1
+                && replacementType.parameterType(0).equals(replacedType.parameterType(0));
+    }
+
+    /**
+     * When {@code vanilla}'s slice {@code [start, end]} separates one {@code target} call on a {@code GETFIELD} receiver
+     * inside the slice from one {@code target} call on a different {@code GETFIELD} receiver outside it, and {@code
+     * patched} places the inside receiver's call before every {@code GETFIELD} of the outside receiver while keeping the
+     * outside receiver's call after it, returns the outside receiver field in Mixin target notation.
+     */
+    private static Optional<String> retargetedSliceToField(
+            MethodModel vanilla, MethodModel patched, String target, String start, String end) {
+        if (vanilla.code().isEmpty() || patched.code().isEmpty()) {
+            return Optional.empty();
+        }
+        List<CodeElement> vanillaCode = vanilla.code().get().elementList();
+        int first = start == null ? 0 : -1;
+        int last = end == null ? vanillaCode.size() - 1 : -1;
+        for (int index = 0; index < vanillaCode.size(); index++) {
+            if (start != null && first < 0 && matches(vanillaCode.get(index), start)) {
+                first = index;
+            }
+            if (end != null && matches(vanillaCode.get(index), end)) {
+                last = index;
+            }
+        }
+        if (first < 0 || last < 0) {
+            return Optional.empty();
+        }
+        List<String> insideFields = new ArrayList<>();
+        List<String> outsideFields = new ArrayList<>();
+        for (int index = 0; index < vanillaCode.size(); index++) {
+            if (matches(vanillaCode.get(index), target)) {
+                Optional<String> field = receiverField(vanillaCode, index);
+                if (field.isEmpty()) {
+                    return Optional.empty();
+                }
+                if (index >= first && index <= last) {
+                    insideFields.add(field.get());
+                } else {
+                    outsideFields.add(field.get());
+                }
+            }
+        }
+        if (insideFields.size() != 1
+                || outsideFields.size() != 1
+                || insideFields.getFirst().equals(outsideFields.getFirst())) {
+            return Optional.empty();
+        }
+        String wantedField = insideFields.getFirst();
+        String boundaryField = outsideFields.getFirst();
+        List<CodeElement> patchedCode = patched.code().get().elementList();
+        int boundaryIndex = -1;
+        List<Integer> wantedCalls = new ArrayList<>();
+        List<Integer> otherCalls = new ArrayList<>();
+        for (int index = 0; index < patchedCode.size(); index++) {
+            if (patchedCode.get(index) instanceof FieldInstruction field
+                    && field.opcode() == Opcode.GETFIELD
+                    && fieldTarget(field).equals(boundaryField)) {
+                boundaryIndex = index;
+            }
+            if (matches(patchedCode.get(index), target)) {
+                Optional<String> receiver = receiverField(patchedCode, index);
+                if (receiver.isEmpty()) {
+                    return Optional.empty();
+                }
+                if (receiver.get().equals(wantedField)) {
+                    wantedCalls.add(index);
+                } else {
+                    otherCalls.add(index);
+                }
+            }
+        }
+        int endBoundary = boundaryIndex;
+        if (endBoundary < 0
+                || wantedCalls.size() != 1
+                || otherCalls.isEmpty()
+                || wantedCalls.getFirst() >= endBoundary
+                || otherCalls.stream().anyMatch(callIndex -> callIndex <= endBoundary)) {
+            return Optional.empty();
+        }
+        return Optional.of(boundaryField);
+    }
+
+    private static Optional<String> receiverField(List<CodeElement> code, int callIndex) {
+        for (int index = callIndex - 1; index >= Math.max(0, callIndex - 6); index--) {
+            if (code.get(index) instanceof FieldInstruction field && field.opcode() == Opcode.GETFIELD) {
+                return Optional.of(fieldTarget(field));
+            }
+            if (code.get(index) instanceof InvokeInstruction) {
+                break;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static String fieldTarget(FieldInstruction field) {
+        return "L" + field.owner().asInternalName() + ";" + field.name().stringValue() + ":"
+                + field.type().stringValue();
     }
 
     /** Whether {@code method} has {@code target} after its first {@code start} and before its last {@code end}. */

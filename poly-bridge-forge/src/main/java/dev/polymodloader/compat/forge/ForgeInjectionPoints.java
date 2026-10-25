@@ -47,6 +47,14 @@ final class ForgeInjectionPoints {
                         "Lnet/minecraft/world/level/block/Block;destroy(Lnet/minecraft/world/level/LevelAccessor;"
                                 + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
                         "L" + GAME_MODE + ";removeBlock(Lnet/minecraft/core/BlockPos;Z)Z",
-                        InjectionPointReplacement.Placement.AFTER_TRUE_RESULT));
+                        InjectionPointReplacement.Placement.AFTER_TRUE_RESULT),
+                // Language.loadDefault: vanilla calls Map.copyOf(map) after loading the default translations, where
+                // Fabric API's LanguageMixin.create loads Fabric mods' server translations into map. Forge replaces
+                // Map.copyOf(map) with LanguageHook.captureLanguageMap(map) and keeps map mutable.
+                new InjectionPointReplacement(
+                        "net/minecraft/locale/Language",
+                        "loadDefault",
+                        "Ljava/util/Map;copyOf(Ljava/util/Map;)Ljava/util/Map;",
+                        "Lnet/minecraftforge/server/LanguageHook;captureLanguageMap(Ljava/util/Map;)V"));
     }
 }

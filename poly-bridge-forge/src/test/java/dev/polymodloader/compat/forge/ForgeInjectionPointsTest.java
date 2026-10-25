@@ -49,6 +49,41 @@ class ForgeInjectionPointsTest {
         assertEquals("destroyBlock", after.method());
         assertEquals("L" + GAME_MODE + ";removeBlock(Lnet/minecraft/core/BlockPos;Z)Z", after.replacement());
         assertEquals(Placement.AFTER_TRUE_RESULT, after.placement());
+
+        InjectionPointReplacement language = point(points, "Map;copyOf(");
+        assertEquals("net/minecraft/locale/Language", language.targetClass());
+        assertEquals("loadDefault", language.method());
+        assertEquals(
+                "Lnet/minecraftforge/server/LanguageHook;captureLanguageMap(Ljava/util/Map;)V", language.replacement());
+        assertEquals(Placement.SAME_PLACE, language.placement());
+    }
+
+    @Test
+    void neoForgePointsFollowLanguageAndConfigurationPatches() {
+        List<InjectionPointReplacement> points = NeoForgeInjectionPoints.all();
+
+        InjectionPointReplacement loadDefault = point(points, "Map;copyOf(");
+        assertEquals("net/minecraft/locale/Language", loadDefault.targetClass());
+        assertEquals("loadDefault", loadDefault.method());
+        assertEquals(
+                "Lnet/neoforged/neoforge/server/LanguageHook;captureLanguageMap(Ljava/util/Map;Ljava/util/Map;)V",
+                loadDefault.replacement());
+        assertEquals(Placement.SAME_PLACE, loadDefault.placement());
+
+        InjectionPointReplacement parseTranslations = point(points, "Class;getResourceAsStream(");
+        assertEquals("net/minecraft/locale/Language", parseTranslations.targetClass());
+        assertEquals("parseTranslations", parseTranslations.method());
+        assertEquals(
+                "parseTranslations(Ljava/util/function/BiConsumer;Ljava/util/function/BiConsumer;Ljava/lang/String;)V",
+                parseTranslations.replacement());
+        assertEquals(Placement.IN_METHOD, parseTranslations.placement());
+
+        InjectionPointReplacement startConfiguration = point(points, "SynchronizeRegistriesTask;<init>(");
+        assertEquals(
+                "net/minecraft/server/network/ServerConfigurationPacketListenerImpl", startConfiguration.targetClass());
+        assertEquals("startConfiguration", startConfiguration.method());
+        assertEquals("runConfiguration()V", startConfiguration.replacement());
+        assertEquals(Placement.IN_METHOD, startConfiguration.placement());
     }
 
     /**

@@ -6,6 +6,7 @@ import dev.polymodloader.compat.bridge.BridgeLaunchContext;
 import dev.polymodloader.compat.bridge.GameClassBytes;
 import dev.polymodloader.compat.bridge.GameHost;
 import dev.polymodloader.compat.bridge.GameModuleLayers;
+import dev.polymodloader.compat.bridge.InjectionPointReplacement;
 import dev.polymodloader.compat.bridge.SharedMixinConfig;
 import dev.polymodloader.internal.transform.TransformRuleDefinition;
 import java.io.IOException;
@@ -522,6 +523,12 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public List<SharedMixinConfig> sharedMixinConfigs() {
         return launch == null ? List.of() : launch.sharedMixinConfigs();
+    }
+
+    /** Where NeoForge's patch moved vanilla calls that Fabric mods inject at ({@link NeoForgeInjectionPoints}). */
+    @Override
+    public List<InjectionPointReplacement> injectionPointReplacements() {
+        return NeoForgeInjectionPoints.all();
     }
 
     /**
