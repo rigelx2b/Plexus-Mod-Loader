@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Highlights
+
+- The installer window has a language menu in its top right corner: switch between English and 한국어 (Korean) at any time; what you have entered stays. The window still opens in your system's language.
+
+### 주요 변경
+
+- 설치 프로그램 창 오른쪽 위에 언어 메뉴가 생겼습니다. English와 한국어를 언제든 바꿀 수 있고, 입력한 값은 그대로 남습니다. 창은 여전히 시스템 언어로 열립니다.
+
+### Installer
+
+- `InstallerWindow.Language`: the window starts in `Language.system()`; choosing another language rebuilds the window in place and carries over the target, Minecraft version, folders, memory sizes, check boxes, the Advanced section and the log. The menu is disabled while an install runs.
+
 ## 1.2.0 — 2026-10-25
 
 ### Highlights
