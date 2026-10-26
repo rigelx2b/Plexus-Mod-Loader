@@ -548,26 +548,19 @@ class HostPatchAdjustmentsTest {
                     code.aconst_null();
                     code.aconst_null();
                     code.invokestatic(
-                            bedBlock,
-                            "getBedOrientation",
-                            MethodTypeDesc.of(direction, blockGetter, blockPos));
+                            bedBlock, "getBedOrientation", MethodTypeDesc.of(direction, blockGetter, blockPos));
                     code.areturn();
                 });
             });
             builder.withMethod(
-                    "lambda$stopSleeping$0",
-                    MethodTypeDesc.of(CD_void, blockPos),
-                    ClassFile.ACC_PRIVATE,
-                    method -> {
+                    "lambda$stopSleeping$0", MethodTypeDesc.of(CD_void, blockPos), ClassFile.ACC_PRIVATE, method -> {
                         method.withCode(code -> {
                             code.aconst_null();
                             code.aconst_null();
                             code.aconst_null();
                             code.iconst_0();
                             code.invokevirtual(
-                                    level,
-                                    "setBlock",
-                                    MethodTypeDesc.of(CD_boolean, blockPos, blockState, CD_int));
+                                    level, "setBlock", MethodTypeDesc.of(CD_boolean, blockPos, blockState, CD_int));
                             code.pop();
                             code.return_();
                         });
@@ -581,17 +574,12 @@ class HostPatchAdjustmentsTest {
                     code.aconst_null();
                     code.aconst_null();
                     code.invokevirtual(
-                            blockState,
-                            "getBedDirection",
-                            MethodTypeDesc.of(direction, levelReader, blockPos));
+                            blockState, "getBedDirection", MethodTypeDesc.of(direction, levelReader, blockPos));
                     code.areturn();
                 });
             });
             builder.withMethod(
-                    "lambda$stopSleeping$0",
-                    MethodTypeDesc.of(CD_void, blockPos),
-                    ClassFile.ACC_PRIVATE,
-                    method -> {
+                    "lambda$stopSleeping$0", MethodTypeDesc.of(CD_void, blockPos), ClassFile.ACC_PRIVATE, method -> {
                         method.withCode(code -> {
                             code.aconst_null();
                             code.aconst_null();
@@ -612,12 +600,14 @@ class HostPatchAdjustmentsTest {
                 AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("getBedOrientation"))),
                 AnnotationElement.of(
                         "at",
-                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
-                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
-                                AnnotationElement.ofString("value", "INVOKE"),
-                                AnnotationElement.ofString(
-                                        "target",
-                                        "Lnet/minecraft/world/level/block/BedBlock;getBedOrientation(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;"))))));
+                        AnnotationValue.ofArray(
+                                AnnotationValue.ofAnnotation(
+                                        Annotation.of(
+                                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                                AnnotationElement.ofString("value", "INVOKE"),
+                                                AnnotationElement.ofString(
+                                                        "target",
+                                                        "Lnet/minecraft/world/level/block/BedBlock;getBedOrientation(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;"))))));
 
         Annotation redirectAnnotation = Annotation.of(
                 ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Redirect;"),
@@ -625,12 +615,14 @@ class HostPatchAdjustmentsTest {
                         "method", AnnotationValue.ofArray(AnnotationValue.ofString("lambda$stopSleeping$0"))),
                 AnnotationElement.of(
                         "at",
-                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
-                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
-                                AnnotationElement.ofString("value", "INVOKE"),
-                                AnnotationElement.ofString(
-                                        "target",
-                                        "Lnet/minecraft/world/level/Level;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z"))))));
+                        AnnotationValue.ofArray(
+                                AnnotationValue.ofAnnotation(
+                                        Annotation.of(
+                                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                                AnnotationElement.ofString("value", "INVOKE"),
+                                                AnnotationElement.ofString(
+                                                        "target",
+                                                        "Lnet/minecraft/world/level/Level;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z"))))));
 
         ClassDesc mixinDesc = ClassDesc.of("net.fabricmc.fabric.mixin.entity.event.LivingEntityMixin");
         byte[] mixinBytes = ClassFile.of().build(mixinDesc, builder -> {
@@ -733,8 +725,7 @@ class HostPatchAdjustmentsTest {
                 method.withCode(code -> {
                     code.aconst_null();
                     code.aconst_null();
-                    code.invokevirtual(
-                            fluidStateDesc, "is", MethodTypeDesc.of(CD_boolean, tagKeyDesc));
+                    code.invokevirtual(fluidStateDesc, "is", MethodTypeDesc.of(CD_boolean, tagKeyDesc));
                     code.ireturn();
                 });
             });
@@ -745,8 +736,7 @@ class HostPatchAdjustmentsTest {
                 method.withCode(code -> {
                     code.aconst_null();
                     code.aconst_null();
-                    code.invokevirtual(
-                            boatDesc, "canBoatInFluid", MethodTypeDesc.of(CD_boolean, fluidStateDesc));
+                    code.invokevirtual(boatDesc, "canBoatInFluid", MethodTypeDesc.of(CD_boolean, fluidStateDesc));
                     code.ireturn();
                 });
             });
@@ -757,12 +747,14 @@ class HostPatchAdjustmentsTest {
                 AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("checkInWater"))),
                 AnnotationElement.of(
                         "at",
-                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
-                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
-                                AnnotationElement.ofString("value", "INVOKE"),
-                                AnnotationElement.ofString(
-                                        "target",
-                                        "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z"))))));
+                        AnnotationValue.ofArray(
+                                AnnotationValue.ofAnnotation(
+                                        Annotation.of(
+                                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                                AnnotationElement.ofString("value", "INVOKE"),
+                                                AnnotationElement.ofString(
+                                                        "target",
+                                                        "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z"))))));
 
         ClassDesc mixinDesc = ClassDesc.of("net.fabricmc.fabric.mixin.content.registry.fluid.AbstractBoatMixin");
         byte[] mixinBytes = ClassFile.of().build(mixinDesc, builder -> {
@@ -792,11 +784,12 @@ class HostPatchAdjustmentsTest {
         HostedLaunch host = new HostedLaunch(
                 "MinecraftForge 26.2-65.1.5",
                 List.of(),
-                List.of(new InjectionPointReplacement(
-                        "net/minecraft/world/entity/vehicle/boat/AbstractBoat",
-                        "checkInWater",
-                        "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z",
-                        "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;canBoatInFluid(Lnet/minecraft/world/level/material/FluidState;)Z")),
+                List.of(
+                        new InjectionPointReplacement(
+                                "net/minecraft/world/entity/vehicle/boat/AbstractBoat",
+                                "checkInWater",
+                                "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z",
+                                "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;canBoatInFluid(Lnet/minecraft/world/level/material/FluidState;)Z")),
                 directory);
 
         HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
@@ -810,14 +803,18 @@ class HostPatchAdjustmentsTest {
                 new GameClassBytes() {
                     @Override
                     public Optional<byte[]> classBytes(String className) {
-                        return className.replace('.', '/').equals("net/minecraft/world/entity/vehicle/boat/AbstractBoat")
+                        return className
+                                        .replace('.', '/')
+                                        .equals("net/minecraft/world/entity/vehicle/boat/AbstractBoat")
                                 ? Optional.of(boatPatched)
                                 : Optional.empty();
                     }
 
                     @Override
                     public boolean isDefined(String className) {
-                        return className.replace('.', '/').equals("net/minecraft/world/entity/vehicle/boat/AbstractBoat");
+                        return className
+                                .replace('.', '/')
+                                .equals("net/minecraft/world/entity/vehicle/boat/AbstractBoat");
                     }
                 });
 
@@ -827,7 +824,8 @@ class HostPatchAdjustmentsTest {
         assertFalse(finding.incompatible());
         assertTrue(finding.reason().contains("@WrapOperation bridge"), finding.reason());
 
-        byte[] applied = adjustments.apply("net.fabricmc.fabric.mixin.content.registry.fluid.AbstractBoatMixin", mixinBytes);
+        byte[] applied =
+                adjustments.apply("net.fabricmc.fabric.mixin.content.registry.fluid.AbstractBoatMixin", mixinBytes);
         ClassModel appliedModel = ClassFile.of().parse(applied);
         List<String> methodNames = appliedModel.methods().stream()
                 .map(m -> m.methodName().stringValue())
@@ -1366,7 +1364,9 @@ class HostPatchAdjustmentsTest {
                 classes(Map.of("t/Target", patched, "h/HostApi", hostApi)));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
-        assertTrue(adjustments.findings().getFirst().incompatible(), adjustments.findings().toString());
+        assertTrue(
+                adjustments.findings().getFirst().incompatible(),
+                adjustments.findings().toString());
         assertTrue(adjustments.hasIncompatible());
     }
 
@@ -2163,8 +2163,7 @@ class HostPatchAdjustmentsTest {
                                 AnnotationElement.ofString("value", "INVOKE"),
                                 AnnotationElement.ofString("target", "Lt/Target;init(Ljava/util/List;Z)V")))));
         byte[] mixin = mixin("m.TagsMixin", List.of(new Handler("addReplaced", modifyArg)));
-        Path jar = jar(
-                Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"TagsMixin\"]}", "m/TagsMixin.class", mixin));
+        Path jar = jar(Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"TagsMixin\"]}", "m/TagsMixin.class", mixin));
         MethodTypeDesc two = MethodTypeDesc.of(CD_void, ClassDesc.of("java.util.List"), CD_boolean);
         MethodTypeDesc three =
                 MethodTypeDesc.of(CD_void, ClassDesc.of("java.util.List"), CD_boolean, ClassDesc.of("java.util.List"));

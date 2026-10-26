@@ -70,7 +70,8 @@ final class NeoForgeInjectionPoints {
                         "Lnet/minecraft/world/entity/EquipmentSlot;VALUES:Ljava/util/List;",
                         "canGlide(Z)Z",
                         InjectionPointReplacement.Placement.IN_METHOD),
-                // ServerPlayer.startSleepInBed: NeoForge moves the sleeping precondition checks into lambda$startSleepInBed$0.
+                // ServerPlayer.startSleepInBed: NeoForge moves the sleeping precondition checks into
+                // lambda$startSleepInBed$0.
                 // Fabric API's ServerPlayerMixin wraps getValue, setRespawnPosition and isEmpty there.
                 new InjectionPointReplacement(
                         "net/minecraft/server/level/ServerPlayer",
@@ -108,7 +109,8 @@ final class NeoForgeInjectionPoints {
                         "<init>",
                         "Lnet/minecraft/resources/Identifier;withDefaultNamespace(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",
                         "Lnet/minecraft/resources/Identifier;parse(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;"),
-                // Entity.spawnSprintParticle and LivingEntity.checkFallDamage: NeoForge adds BlockPos to BlockParticleOption constructor.
+                // Entity.spawnSprintParticle and LivingEntity.checkFallDamage: NeoForge adds BlockPos to
+                // BlockParticleOption constructor.
                 new InjectionPointReplacement(
                         "net/minecraft/world/entity/Entity",
                         "spawnSprintParticle",

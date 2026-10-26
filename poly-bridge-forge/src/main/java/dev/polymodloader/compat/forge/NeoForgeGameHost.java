@@ -612,6 +612,9 @@ final class NeoForgeGameHost implements GameHost {
         if (launch == null) {
             throw new IllegalStateException("NeoForge was not prepared");
         }
+        System.setProperty("neoforge.earlyprogresswindow", "false");
+        System.setProperty("fml.earlyprogresswindow", "false");
+        System.setProperty("forge.forceDisplay", "false");
         launch.launch(mainClass(request.launchTarget()));
     }
 

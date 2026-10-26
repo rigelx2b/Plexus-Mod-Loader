@@ -131,7 +131,8 @@ final class HostAddedMembers {
                                 && !own.flags().has(java.lang.reflect.AccessFlag.STATIC)
                                 && (accessor.isPresent()
                                         ? (isFieldAccessor(own, targetName, field(accessor.get(), name), method)
-                                                || isAttributeBuilderBridgeMethod(own, targetName, field(accessor.get(), name)))
+                                                || isAttributeBuilderBridgeMethod(
+                                                        own, targetName, field(accessor.get(), name)))
                                         : isInvoker(own, targetName, invoked(invoker.get(), name), method));
                         if (!same) {
                             // With @Overwrite required Mixin fails the whole mixin; otherwise it replaces the patched

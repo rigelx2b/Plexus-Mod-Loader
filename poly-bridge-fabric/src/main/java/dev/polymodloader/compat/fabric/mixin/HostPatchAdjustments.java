@@ -285,11 +285,7 @@ final class HostPatchAdjustments {
      * A dynamic registries lookup injection adapted for Forge's worldgen stream via {@code @WrapOperation}.
      */
     private record RegistrySyncWrap(
-            String handler,
-            String descriptor,
-            String targetMethod,
-            String targetMethodDescriptor,
-            String targetCall) {}
+            String handler, String descriptor, String targetMethod, String targetMethodDescriptor, String targetCall) {}
 
     private static final String BRIDGE_PREFIX = "poly$hostParameters$";
     private static final String APPENDED_PREFIX = "poly$hostArguments$";
@@ -518,15 +514,18 @@ final class HostPatchAdjustments {
                                     .add(injection.bedWrap());
                         }
                         if (injection.fluidWrap() != null) {
-                            fluidWraps.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                            fluidWraps
+                                    .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.fluidWrap());
                         }
                         if (injection.itemWrap() != null) {
-                            itemWraps.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                            itemWraps
+                                    .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.itemWrap());
                         }
                         if (injection.registrySyncWrap() != null) {
-                            registrySyncWraps.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                            registrySyncWraps
+                                    .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.registrySyncWrap());
                         }
                         findings.add(
@@ -547,8 +546,10 @@ final class HostPatchAdjustments {
                                     mixin.getValue(),
                                     "it adds an interface whose default method " + conflict.name()
                                             + conflict.descriptor() + " " + host.hostName() + "'s "
-                                            + conflict.hostInterface() + " gives " + String.join(", ", mixinTargets(model))
-                                            + " too; the class keeps " + conflict.hostInterface() + "'s (overrides still win)"));
+                                            + conflict.hostInterface() + " gives "
+                                            + String.join(", ", mixinTargets(model))
+                                            + " too; the class keeps " + conflict.hostInterface()
+                                            + "'s (overrides still win)"));
                         } else {
                             findings.add(Finding.incompatible(
                                     modId,
@@ -556,7 +557,8 @@ final class HostPatchAdjustments {
                                     mixin.getValue(),
                                     "it adds an interface whose default method " + conflict.name()
                                             + conflict.descriptor() + " " + host.hostName() + "'s "
-                                            + conflict.hostInterface() + " gives " + String.join(", ", mixinTargets(model))
+                                            + conflict.hostInterface() + " gives "
+                                            + String.join(", ", mixinTargets(model))
                                             + " too; the JVM refuses every call of two such defaults, and only one of them"
                                             + " can run",
                                     false));
@@ -721,14 +723,22 @@ final class HostPatchAdjustments {
                                                 && annotation.className().equalsString(REDIRECT))
                                         && !(bedWrap.isPresent()
                                                 && (annotation.className().equalsString(WRAP_OPERATION)
-                                                        || annotation.className().equalsString(REDIRECT)))
+                                                        || annotation
+                                                                .className()
+                                                                .equalsString(REDIRECT)))
                                         && !(fluidWrap.isPresent()
                                                 && (annotation.className().equalsString(WRAP_OPERATION)
-                                                        || annotation.className().equalsString(MODIFY_EXPRESSION_VALUE)
-                                                        || annotation.className().equalsString(MODIFY_ARG)))
+                                                        || annotation
+                                                                .className()
+                                                                .equalsString(MODIFY_EXPRESSION_VALUE)
+                                                        || annotation
+                                                                .className()
+                                                                .equalsString(MODIFY_ARG)))
                                         && !(itemWrap.isPresent()
                                                 && (annotation.className().equalsString(WRAP_OPERATION)
-                                                        || annotation.className().equalsString(REDIRECT)))
+                                                        || annotation
+                                                                .className()
+                                                                .equalsString(REDIRECT)))
                                         && !(registrySyncWrap.isPresent()
                                                 && annotation.className().equalsString(REDIRECT)))
                                 .map(annotation -> adjust(annotation, handlers, methodHandlers, sliceHandlers))
@@ -736,7 +746,10 @@ final class HostPatchAdjustments {
                     } else if (methodElement instanceof RuntimeInvisibleAnnotationsAttribute attribute) {
                         if (fluidWrap.isPresent()) {
                             List<Annotation> kept = attribute.annotations().stream()
-                                    .filter(annotation -> !annotation.className().stringValue().startsWith("Lcom/llamalad7/mixinextras/expression/"))
+                                    .filter(annotation -> !annotation
+                                            .className()
+                                            .stringValue()
+                                            .startsWith("Lcom/llamalad7/mixinextras/expression/"))
                                     .toList();
                             if (!kept.isEmpty()) {
                                 methodBuilder.with(RuntimeInvisibleAnnotationsAttribute.of(kept));
@@ -1280,10 +1293,7 @@ final class HostPatchAdjustments {
     }
 
     private static void bedWrapMethod(
-            java.lang.classfile.ClassBuilder builder,
-            ClassModel mixin,
-            MethodModel handler,
-            BedWrap bedWrap) {
+            java.lang.classfile.ClassBuilder builder, ClassModel mixin, MethodModel handler, BedWrap bedWrap) {
         int flags = handler.flags().flagsMask();
         Annotation at = Annotation.of(
                 ClassDesc.ofDescriptor(AT),
@@ -1423,10 +1433,7 @@ final class HostPatchAdjustments {
     }
 
     private static void fluidWrapMethod(
-            java.lang.classfile.ClassBuilder builder,
-            ClassModel mixin,
-            MethodModel handler,
-            FluidWrap fluidWrap) {
+            java.lang.classfile.ClassBuilder builder, ClassModel mixin, MethodModel handler, FluidWrap fluidWrap) {
         int flags = handler.flags().flagsMask();
         Annotation at = Annotation.of(
                 ClassDesc.ofDescriptor(AT),
@@ -1472,8 +1479,8 @@ final class HostPatchAdjustments {
                     ClassDesc.ofDescriptor(WRAP_OPERATION),
                     AnnotationElement.of(
                             "method",
-                            AnnotationValue.ofArray(
-                                    AnnotationValue.ofString(fluidWrap.targetMethod() + fluidWrap.targetMethodDescriptor()))),
+                            AnnotationValue.ofArray(AnnotationValue.ofString(
+                                    fluidWrap.targetMethod() + fluidWrap.targetMethodDescriptor()))),
                     AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
             MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
                     "(Lnet/minecraft/world/entity/Entity;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)Z");
@@ -1502,8 +1509,8 @@ final class HostPatchAdjustments {
                     ClassDesc.ofDescriptor(WRAP_OPERATION),
                     AnnotationElement.of(
                             "method",
-                            AnnotationValue.ofArray(
-                                    AnnotationValue.ofString(fluidWrap.targetMethod() + fluidWrap.targetMethodDescriptor()))),
+                            AnnotationValue.ofArray(AnnotationValue.ofString(
+                                    fluidWrap.targetMethod() + fluidWrap.targetMethodDescriptor()))),
                     AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
             MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
                     "(Lnet/minecraft/world/entity/LivingEntity;IILcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)V");
@@ -1546,8 +1553,8 @@ final class HostPatchAdjustments {
                     ClassDesc.ofDescriptor(WRAP_OPERATION),
                     AnnotationElement.of(
                             "method",
-                            AnnotationValue.ofArray(
-                                    AnnotationValue.ofString(fluidWrap.targetMethod() + fluidWrap.targetMethodDescriptor()))),
+                            AnnotationValue.ofArray(AnnotationValue.ofString(
+                                    fluidWrap.targetMethod() + fluidWrap.targetMethodDescriptor()))),
                     AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
             MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
                     "(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraftforge/fluids/FluidType;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)V");
@@ -1577,10 +1584,7 @@ final class HostPatchAdjustments {
     }
 
     private static void itemWrapMethod(
-            java.lang.classfile.ClassBuilder builder,
-            ClassModel mixin,
-            MethodModel handler,
-            ItemWrap itemWrap) {
+            java.lang.classfile.ClassBuilder builder, ClassModel mixin, MethodModel handler, ItemWrap itemWrap) {
         if (itemWrap.kind() == ItemWrap.Kind.CRAFTING_CAPTURE) {
             return;
         }
@@ -1626,8 +1630,7 @@ final class HostPatchAdjustments {
             builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
                 method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
                 method.withCode(code -> {
-                    ClassDesc enchantingContextDesc =
-                            ClassDesc.of("net.fabricmc.fabric.api.item.v1.EnchantingContext");
+                    ClassDesc enchantingContextDesc = ClassDesc.of("net.fabricmc.fabric.api.item.v1.EnchantingContext");
                     ClassDesc holderDesc = ClassDesc.of("net.minecraft.core.Holder");
                     ClassDesc itemStackDesc = ClassDesc.of("net.minecraft.world.item.ItemStack");
 
@@ -1683,8 +1686,8 @@ final class HostPatchAdjustments {
                 ClassDesc.ofDescriptor(WRAP_OPERATION),
                 AnnotationElement.of(
                         "method",
-                        AnnotationValue.ofArray(
-                                AnnotationValue.ofString(registrySyncWrap.targetMethod() + registrySyncWrap.targetMethodDescriptor()))),
+                        AnnotationValue.ofArray(AnnotationValue.ofString(
+                                registrySyncWrap.targetMethod() + registrySyncWrap.targetMethodDescriptor()))),
                 AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
 
         MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
@@ -1697,14 +1700,8 @@ final class HostPatchAdjustments {
                 ClassDesc listDesc = ClassDesc.of("java.util.List");
                 ClassDesc streamDesc = ClassDesc.of("java.util.stream.Stream");
 
-                code.invokestatic(
-                        dynamicRegistriesDesc,
-                        "getBootstrappingRegistries",
-                        MethodTypeDesc.of(listDesc));
-                code.invokeinterface(
-                        listDesc,
-                        "stream",
-                        MethodTypeDesc.of(streamDesc));
+                code.invokestatic(dynamicRegistriesDesc, "getBootstrappingRegistries", MethodTypeDesc.of(listDesc));
+                code.invokeinterface(listDesc, "stream", MethodTypeDesc.of(streamDesc));
                 code.areturn();
             });
         });
@@ -2067,16 +2064,18 @@ final class HostPatchAdjustments {
         }
 
         static Injection methodRetarget(String reason, MethodRetarget methodRetarget) {
-            return new Injection(reason, null, methodRetarget, null, null, null, null, null, null, null, null, null, null);
+            return new Injection(
+                    reason, null, methodRetarget, null, null, null, null, null, null, null, null, null, null);
         }
 
-        static Injection methodAndPointRetarget(
-                String reason, MethodRetarget methodRetarget, Retarget retarget) {
-            return new Injection(reason, retarget, methodRetarget, null, null, null, null, null, null, null, null, null, null);
+        static Injection methodAndPointRetarget(String reason, MethodRetarget methodRetarget, Retarget retarget) {
+            return new Injection(
+                    reason, retarget, methodRetarget, null, null, null, null, null, null, null, null, null, null);
         }
 
         static Injection sliceRetarget(String reason, SliceRetarget sliceRetarget) {
-            return new Injection(reason, null, null, sliceRetarget, null, null, null, null, null, null, null, null, null);
+            return new Injection(
+                    reason, null, null, sliceRetarget, null, null, null, null, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, InPlaceRedirect inPlaceRedirect) {
@@ -2108,7 +2107,8 @@ final class HostPatchAdjustments {
         }
 
         static Injection registrySyncWrap(String reason, RegistrySyncWrap registrySyncWrap) {
-            return new Injection(reason, null, null, null, null, null, null, null, null, null, null, null, registrySyncWrap);
+            return new Injection(
+                    reason, null, null, null, null, null, null, null, null, null, null, null, registrySyncWrap);
         }
 
         /** Whether the injection does not run in the patched game (not moved, bridged or wrapped). */
@@ -2511,11 +2511,8 @@ final class HostPatchAdjustments {
                         String newTarget = colon < 0 ? point[1] : rep.substring(colon + 1);
 
                         int paren = movedMethodSpec.indexOf('(');
-                        String movedName = paren < 0
-                                ? movedMethodSpec
-                                : movedMethodSpec.substring(0, paren);
-                        String movedDescriptor =
-                                paren < 0 ? null : movedMethodSpec.substring(paren);
+                        String movedName = paren < 0 ? movedMethodSpec : movedMethodSpec.substring(0, paren);
+                        String movedDescriptor = paren < 0 ? null : movedMethodSpec.substring(paren);
                         if (methods(patched, movedName, movedDescriptor).stream()
                                 .anyMatch(found -> contains(found, newTarget))) {
                             MethodRetarget methodRetarget = new MethodRetarget(

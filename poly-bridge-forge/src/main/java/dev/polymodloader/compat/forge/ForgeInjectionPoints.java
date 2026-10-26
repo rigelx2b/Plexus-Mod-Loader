@@ -106,14 +106,16 @@ final class ForgeInjectionPoints {
                         "isVisuallyCrawling",
                         "Lnet/minecraft/world/entity/Entity;isInWater()Z",
                         "Lnet/minecraft/world/entity/Entity;isInWaterOrSwimmable()Z"),
-                // LivingEntity.travelInFluid: vanilla calls travelInLava directly. Forge moves it to travelInFluid(Vec3, FluidState).
+                // LivingEntity.travelInFluid: vanilla calls travelInLava directly. Forge moves it to
+                // travelInFluid(Vec3, FluidState).
                 new InjectionPointReplacement(
                         "net/minecraft/world/entity/LivingEntity",
                         "travelInFluid",
                         "Lnet/minecraft/world/entity/LivingEntity;travelInLava(Lnet/minecraft/world/phys/Vec3;DZD)V",
                         "travelInFluid(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/level/material/FluidState;)V",
                         InjectionPointReplacement.Placement.IN_METHOD),
-                // AbstractBoat.checkInWater & isUnderwater: vanilla checks FluidState.is(TagKey). Forge calls canBoatInFluid(FluidState).
+                // AbstractBoat.checkInWater & isUnderwater: vanilla checks FluidState.is(TagKey). Forge calls
+                // canBoatInFluid(FluidState).
                 new InjectionPointReplacement(
                         "net/minecraft/world/entity/vehicle/boat/AbstractBoat",
                         "checkInWater",
@@ -130,31 +132,36 @@ final class ForgeInjectionPoints {
                         "updateSwimming",
                         "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z",
                         "Lnet/minecraft/world/entity/Entity;canStartSwimming()Z"),
-                // LivingEntity.baseTick: vanilla checks LivingEntity.isEyeInFluid(TagKey). Forge calls ForgeHooks.onLivingBreathe.
+                // LivingEntity.baseTick: vanilla checks LivingEntity.isEyeInFluid(TagKey). Forge calls
+                // ForgeHooks.onLivingBreathe.
                 new InjectionPointReplacement(
                         "net/minecraft/world/entity/LivingEntity",
                         "baseTick",
                         "Lnet/minecraft/world/entity/LivingEntity;isEyeInFluid(Lnet/minecraft/tags/TagKey;)Z",
                         "Lnet/minecraftforge/common/ForgeHooks;onLivingBreathe(Lnet/minecraft/world/entity/LivingEntity;II)V"),
-                // LivingEntity.aiStep: vanilla calls LivingEntity.jumpInLiquid(TagKey). Forge calls jumpInFluid(FluidType).
+                // LivingEntity.aiStep: vanilla calls LivingEntity.jumpInLiquid(TagKey). Forge calls
+                // jumpInFluid(FluidType).
                 new InjectionPointReplacement(
                         "net/minecraft/world/entity/LivingEntity",
                         "aiStep",
                         "Lnet/minecraft/world/entity/LivingEntity;jumpInLiquid(Lnet/minecraft/tags/TagKey;)V",
                         "Lnet/minecraft/world/entity/LivingEntity;jumpInFluid(Lnet/minecraftforge/fluids/FluidType;)V"),
-                // AbstractFurnaceBlockEntity.consumeFuel: vanilla calls Item.getCraftingRemainder(). Forge calls ItemStack.getCraftingRemainder().
+                // AbstractFurnaceBlockEntity.consumeFuel: vanilla calls Item.getCraftingRemainder(). Forge calls
+                // ItemStack.getCraftingRemainder().
                 new InjectionPointReplacement(
                         "net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity",
                         "consumeFuel",
                         "Lnet/minecraft/world/item/Item;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;",
                         "Lnet/minecraft/world/item/ItemStack;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;"),
-                // BrewingStandBlockEntity.doBrew: vanilla calls Item.getCraftingRemainder(). Forge calls ItemStack.getCraftingRemainder().
+                // BrewingStandBlockEntity.doBrew: vanilla calls Item.getCraftingRemainder(). Forge calls
+                // ItemStack.getCraftingRemainder().
                 new InjectionPointReplacement(
                         "net/minecraft/world/level/block/entity/BrewingStandBlockEntity",
                         "doBrew",
                         "Lnet/minecraft/world/item/Item;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;",
                         "Lnet/minecraft/world/item/ItemStack;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;"),
-                // CraftingRecipe.defaultCraftingReminder: vanilla calls ItemStack.getItem() and Item.getCraftingRemainder(). Forge calls ItemStack.getCraftingRemainder().
+                // CraftingRecipe.defaultCraftingReminder: vanilla calls ItemStack.getItem() and
+                // Item.getCraftingRemainder(). Forge calls ItemStack.getCraftingRemainder().
                 new InjectionPointReplacement(
                         "net/minecraft/world/item/crafting/CraftingRecipe",
                         "defaultCraftingReminder",
@@ -165,13 +172,15 @@ final class ForgeInjectionPoints {
                         "defaultCraftingReminder",
                         "Lnet/minecraft/world/item/Item;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;",
                         "Lnet/minecraft/world/item/ItemStack;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;"),
-                // EnchantmentHelper.lambda$getAvailableEnchantmentResults$0: vanilla calls Enchantment.isPrimaryItem(ItemStack). Forge calls ItemStack.canApplyAtEnchantingTable(Holder).
+                // EnchantmentHelper.lambda$getAvailableEnchantmentResults$0: vanilla calls
+                // Enchantment.isPrimaryItem(ItemStack). Forge calls ItemStack.canApplyAtEnchantingTable(Holder).
                 new InjectionPointReplacement(
                         "net/minecraft/world/item/enchantment/EnchantmentHelper",
                         "lambda$getAvailableEnchantmentResults$0",
                         "Lnet/minecraft/world/item/enchantment/Enchantment;isPrimaryItem(Lnet/minecraft/world/item/ItemStack;)Z",
                         "Lnet/minecraft/world/item/ItemStack;canApplyAtEnchantingTable(Lnet/minecraft/core/Holder;)Z"),
-                // RegistryPatchGenerator.lambda$createLookup$0: vanilla reads RegistryDataLoader.WORLDGEN_REGISTRIES. Forge calls RegistryDataLoader.getWorldGenAndDimensionStream().
+                // RegistryPatchGenerator.lambda$createLookup$0: vanilla reads RegistryDataLoader.WORLDGEN_REGISTRIES.
+                // Forge calls RegistryDataLoader.getWorldGenAndDimensionStream().
                 new InjectionPointReplacement(
                         "net/minecraft/data/registries/RegistryPatchGenerator",
                         "lambda$createLookup$0",
