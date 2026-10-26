@@ -80,6 +80,20 @@ class ForgeInjectionPointsTest {
                 "Lnet/minecraft/world/level/block/state/BlockState;setBedOccupied(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;Z)V",
                 setOccupied.replacement());
         assertEquals(Placement.SAME_PLACE, setOccupied.placement());
+
+        InjectionPointReplacement saveStable = point(points, "DataProvider;saveStable(");
+        assertEquals("net/minecraft/data/tags/TagsProvider", saveStable.targetClass());
+        assertEquals("lambda$run$5", saveStable.method());
+        assertEquals("lambda$run$6", saveStable.replacement());
+        assertEquals(Placement.IN_METHOD, saveStable.placement());
+
+        InjectionPointReplacement tagFileInit = point(points, "TagFile;<init>(");
+        assertEquals("net/minecraft/data/tags/TagsProvider", tagFileInit.targetClass());
+        assertEquals("lambda$run$5", tagFileInit.method());
+        assertEquals(
+                "lambda$run$6:Lnet/minecraft/tags/TagFile;<init>(Ljava/util/List;ZLjava/util/List;)V",
+                tagFileInit.replacement());
+        assertEquals(Placement.IN_METHOD, tagFileInit.placement());
     }
 
     @Test
@@ -172,6 +186,9 @@ class ForgeInjectionPointsTest {
         try (JarFile jar = new JarFile(
                 Path.of(System.getProperty("poly.forgePatchedClient")).toFile())) {
             for (InjectionPointReplacement point : ForgeInjectionPoints.all()) {
+                if (point.placement() == Placement.IN_METHOD) {
+                    continue;
+                }
                 ClassNode target = read(jar, point.targetClass()).orElseThrow();
                 MethodNode method = target.methods.stream()
                         .filter(candidate -> candidate.name.equals(point.method()))

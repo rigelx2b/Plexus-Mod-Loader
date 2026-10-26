@@ -1645,6 +1645,11 @@ final class HostPatchAdjustments {
             return new Injection(reason, null, methodRetarget, null, null, null, null, null, null, null);
         }
 
+        static Injection methodAndPointRetarget(
+                String reason, MethodRetarget methodRetarget, Retarget retarget) {
+            return new Injection(reason, retarget, methodRetarget, null, null, null, null, null, null, null);
+        }
+
         static Injection sliceRetarget(String reason, SliceRetarget sliceRetarget) {
             return new Injection(reason, null, null, sliceRetarget, null, null, null, null, null, null);
         }
@@ -1896,22 +1901,42 @@ final class HostPatchAdjustments {
                         }
                     }
                     if (replacement.placement() == InjectionPointReplacement.Placement.IN_METHOD) {
-                        int paren = replacement.replacement().indexOf('(');
+                        String rep = replacement.replacement();
+                        int colon = rep.indexOf(':');
+                        String movedMethodSpec = colon < 0 ? rep : rep.substring(0, colon);
+                        String newTarget = colon < 0 ? point[1] : rep.substring(colon + 1);
+
+                        int paren = movedMethodSpec.indexOf('(');
                         String movedName = paren < 0
-                                ? replacement.replacement()
-                                : replacement.replacement().substring(0, paren);
+                                ? movedMethodSpec
+                                : movedMethodSpec.substring(0, paren);
                         String movedDescriptor =
-                                paren < 0 ? null : replacement.replacement().substring(paren);
+                                paren < 0 ? null : movedMethodSpec.substring(paren);
                         if (methods(patched, movedName, movedDescriptor).stream()
-                                .anyMatch(found -> contains(found, point[1]))) {
-                            return Optional.of(Injection.methodRetarget(
-                                    where + " at " + point[1] + ": " + host.hostName() + " moved that call to "
-                                            + targetName + "." + replacement.replacement() + ", where it now applies",
-                                    new MethodRetarget(
-                                            handler.methodName().stringValue(),
-                                            handler.methodType().stringValue(),
-                                            selector,
-                                            replacement.replacement())));
+                                .anyMatch(found -> contains(found, newTarget))) {
+                            MethodRetarget methodRetarget = new MethodRetarget(
+                                    handler.methodName().stringValue(),
+                                    handler.methodType().stringValue(),
+                                    selector,
+                                    movedMethodSpec);
+                            if (colon < 0) {
+                                return Optional.of(Injection.methodRetarget(
+                                        where + " at " + point[1] + ": " + host.hostName() + " moved that call to "
+                                                + targetName + "." + movedMethodSpec + ", where it now applies",
+                                        methodRetarget));
+                            } else {
+                                Retarget retarget = new Retarget(
+                                        handler.methodName().stringValue(),
+                                        handler.methodType().stringValue(),
+                                        point[1],
+                                        newTarget);
+                                return Optional.of(Injection.methodAndPointRetarget(
+                                        where + " at " + point[1] + ": " + host.hostName() + " moved that call to "
+                                                + targetName + "." + movedMethodSpec + " as " + newTarget
+                                                + ", where it now applies",
+                                        methodRetarget,
+                                        retarget));
+                            }
                         }
                     }
                     if (replacement.placement() == InjectionPointReplacement.Placement.AFTER_TRUE_RESULT

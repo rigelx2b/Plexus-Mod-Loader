@@ -77,6 +77,22 @@ final class ForgeInjectionPoints {
                         "net/minecraft/world/entity/LivingEntity",
                         "lambda$stopSleeping$0",
                         "Lnet/minecraft/world/level/Level;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z",
-                        "Lnet/minecraft/world/level/block/state/BlockState;setBedOccupied(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;Z)V"));
+                        "Lnet/minecraft/world/level/block/state/BlockState;setBedOccupied(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;Z)V"),
+                // TagsProvider.lambda$run$5: vanilla saves stable JSON via DataProvider.saveStable.
+                // Forge moves this tag-saving lambda to lambda$run$6.
+                new InjectionPointReplacement(
+                        "net/minecraft/data/tags/TagsProvider",
+                        "lambda$run$5",
+                        "Lnet/minecraft/data/DataProvider;saveStable(Lnet/minecraft/data/CachedOutput;Lnet/minecraft/core/HolderLookup$Provider;Lcom/mojang/serialization/Codec;Ljava/lang/Object;Ljava/nio/file/Path;)Ljava/util/concurrent/CompletableFuture;",
+                        "lambda$run$6",
+                        InjectionPointReplacement.Placement.IN_METHOD),
+                // TagsProvider.lambda$run$5: vanilla creates TagFile with (List, boolean).
+                // Forge moves this to lambda$run$6 and widens TagFile.<init> to (List, boolean, List).
+                new InjectionPointReplacement(
+                        "net/minecraft/data/tags/TagsProvider",
+                        "lambda$run$5",
+                        "Lnet/minecraft/tags/TagFile;<init>(Ljava/util/List;Z)V",
+                        "lambda$run$6:Lnet/minecraft/tags/TagFile;<init>(Ljava/util/List;ZLjava/util/List;)V",
+                        InjectionPointReplacement.Placement.IN_METHOD));
     }
 }

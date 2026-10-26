@@ -2004,6 +2004,84 @@ class HostPatchAdjustmentsTest {
     }
 
     @Test
+    void aCallMovedToAnotherMethodWithReplacedTargetRetargetsBothMethodAndPoint() throws Exception {
+        Annotation modifyArg = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/ModifyArg;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("lambda$run$5"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString("target", "Lt/Target;init(Ljava/util/List;Z)V")))));
+        byte[] mixin = mixin("m.TagsMixin", List.of(new Handler("addReplaced", modifyArg)));
+        Path jar = jar(
+                Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"TagsMixin\"]}", "m/TagsMixin.class", mixin));
+        MethodTypeDesc two = MethodTypeDesc.of(CD_void, ClassDesc.of("java.util.List"), CD_boolean);
+        MethodTypeDesc three =
+                MethodTypeDesc.of(CD_void, ClassDesc.of("java.util.List"), CD_boolean, ClassDesc.of("java.util.List"));
+        byte[] vanilla = ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "lambda$run$5",
+                                MethodTypeDesc.of(CD_void),
+                                0,
+                                code -> code.aconst_null()
+                                        .iconst_0()
+                                        .invokestatic(TARGET, "init", two)
+                                        .return_()));
+        byte[] patched = ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                        "lambda$run$5",
+                                        MethodTypeDesc.of(CD_void),
+                                        0,
+                                        java.lang.classfile.CodeBuilder::return_)
+                                .withMethodBody(
+                                        "lambda$run$6",
+                                        MethodTypeDesc.of(CD_void),
+                                        0,
+                                        code -> code.aconst_null()
+                                                .iconst_0()
+                                                .aconst_null()
+                                                .invokestatic(TARGET, "init", three)
+                                                .return_()));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch(
+                        "Host 1",
+                        List.of(),
+                        List.of(new InjectionPointReplacement(
+                                "t/Target",
+                                "lambda$run$5",
+                                "Lt/Target;init(Ljava/util/List;Z)V",
+                                "lambda$run$6:Lt/Target;init(Ljava/util/List;ZLjava/util/List;)V",
+                                InjectionPointReplacement.Placement.IN_METHOD)),
+                        directory),
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(patched));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertFalse(
+                adjustments.findings().getFirst().incompatible(),
+                adjustments.findings().toString());
+
+        ClassModel rewritten = ClassFile.of().parse(adjustments.apply("m.TagsMixin", mixin));
+        MethodModel handler = rewritten.methods().stream()
+                .filter(method -> method.methodName().equalsString("addReplaced"))
+                .findFirst()
+                .orElseThrow();
+        String annotations = annotationsOf(handler);
+        assertTrue(annotations.contains("lambda$run$6"), annotations);
+        assertTrue(annotations.contains("Lt/Target;init(Ljava/util/List;ZLjava/util/List;)V"), annotations);
+    }
+
+    @Test
     void aUnaryRedirectWhoseCallTheHostReplacedWithAVoidCaptureBridgesThroughModifyArg() throws Exception {
         ClassDesc mapDesc = ClassDesc.of("java.util.Map");
         MethodTypeDesc copyDesc = MethodTypeDesc.of(mapDesc, mapDesc);
