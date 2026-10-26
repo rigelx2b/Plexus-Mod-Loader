@@ -107,6 +107,17 @@ final class NeoForgeInjectionPoints {
                         "net/minecraft/client/gui/screens/inventory/HangingSignEditScreen",
                         "<init>",
                         "Lnet/minecraft/resources/Identifier;withDefaultNamespace(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",
-                        "Lnet/minecraft/resources/Identifier;parse(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;"));
+                        "Lnet/minecraft/resources/Identifier;parse(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;"),
+                // Entity.spawnSprintParticle and LivingEntity.checkFallDamage: NeoForge adds BlockPos to BlockParticleOption constructor.
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/Entity",
+                        "spawnSprintParticle",
+                        "(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/core/particles/BlockParticleOption;",
+                        "(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/particles/BlockParticleOption;"),
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/LivingEntity",
+                        "checkFallDamage",
+                        "(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/core/particles/BlockParticleOption;",
+                        "(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/particles/BlockParticleOption;"));
     }
 }

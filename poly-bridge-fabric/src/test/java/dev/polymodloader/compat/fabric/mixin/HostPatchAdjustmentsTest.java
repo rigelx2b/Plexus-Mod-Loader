@@ -295,6 +295,24 @@ class HostPatchAdjustmentsTest {
         assertTrue(applied.methods().stream().anyMatch(m -> m.methodName().equalsString("helper")));
     }
 
+    @Test
+    void anUnmodifiableCollectionGetterThePatchAddedIsLeftToThePatchedMethod() throws Exception {
+        byte[] vanilla = memberTarget(false, CD_List);
+        byte[] patched = memberTarget(true, CD_List);
+        byte[] mixin = unmodifiableGetterMixin();
+        Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", mixin));
+
+        HostPatchAdjustments adjustments = plan(jar, vanilla, patched);
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertEquals("POLY-COMPAT-212", adjustments.findings().getFirst().code());
+        assertFalse(adjustments.findings().getFirst().incompatible());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.MemberAccessor", mixin));
+        assertTrue(
+                applied.methods().stream().noneMatch(m -> m.methodName().equalsString("getConnection")),
+                applied.methods().toString());
+    }
+
     /**
      * A method a Fabric mixin adds that the host's patch added with other code (Fabric's tag API and Forge both add
      * {@code TagFile.remove()}, each for its own list): one class cannot hold both, so the mod is incompatible. Poly Mod
@@ -1138,6 +1156,23 @@ class HostPatchAdjustmentsTest {
                             .ldc("x")
                             .invokevirtual(self, "describe", DESCRIBE)
                             .areturn());
+        });
+    }
+
+    private static byte[] unmodifiableGetterMixin() {
+        ClassDesc self = ClassDesc.of("m.MemberAccessor");
+        return ClassFile.of().build(self, builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withField("connection", CD_List, ClassFile.ACC_PRIVATE);
+            builder.withMethodBody("getConnection", MethodTypeDesc.of(CD_List), ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0)
+                        .getfield(self, "connection", CD_List)
+                        .invokestatic(
+                                ClassDesc.of("java.util.Collections"),
+                                "unmodifiableList",
+                                MethodTypeDesc.of(CD_List, CD_List))
+                        .areturn();
+            });
         });
     }
 

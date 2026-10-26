@@ -123,6 +123,26 @@ class ForgeInjectionPointsTest {
                 "Lnet/neoforged/neoforge/common/CommonHooks;canMobEffectBeApplied(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z",
                 canBeAffected.replacement());
         assertEquals(Placement.SAME_PLACE, canBeAffected.placement());
+
+        InjectionPointReplacement spawnSprint = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/entity/Entity")
+                        && p.method().equals("spawnSprintParticle"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/particles/BlockParticleOption;",
+                spawnSprint.replacement());
+        assertEquals(Placement.SAME_PLACE, spawnSprint.placement());
+
+        InjectionPointReplacement checkFall = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/entity/LivingEntity")
+                        && p.method().equals("checkFallDamage"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/particles/BlockParticleOption;",
+                checkFall.replacement());
+        assertEquals(Placement.SAME_PLACE, checkFall.placement());
     }
 
     /**

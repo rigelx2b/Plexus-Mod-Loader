@@ -105,6 +105,7 @@ final class HostPatchAdjustments {
     private static final String REDIRECT = "Lorg/spongepowered/asm/mixin/injection/Redirect;";
     private static final String MODIFY_ARG = "Lorg/spongepowered/asm/mixin/injection/ModifyArg;";
     private static final String MODIFY_ARGS = "Lorg/spongepowered/asm/mixin/injection/ModifyArgs;";
+    private static final String MODIFY_EXPRESSION_VALUE = "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;";
     private static final String AT = "Lorg/spongepowered/asm/mixin/injection/At;";
     private static final String SLICE = "Lorg/spongepowered/asm/mixin/injection/Slice;";
     static final Set<String> INJECTORS = Set.of(
@@ -117,7 +118,7 @@ final class HostPatchAdjustments {
             "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
             "Lcom/llamalad7/mixinextras/injector/WrapWithCondition;",
             "Lcom/llamalad7/mixinextras/injector/v2/WrapWithCondition;",
-            "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;",
+            MODIFY_EXPRESSION_VALUE,
             "Lcom/llamalad7/mixinextras/injector/ModifyReturnValue;",
             "Lcom/llamalad7/mixinextras/injector/ModifyReceiver;",
             "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;");
@@ -1654,7 +1655,10 @@ final class HostPatchAdjustments {
                     }
                     if (replacement.placement() == InjectionPointReplacement.Placement.SAME_PLACE
                             && after.stream().anyMatch(found -> contains(found, replacement.replacement()))) {
-                        if (type.equals(INJECT) || sameShape(point[1], replacement.replacement())) {
+                        if (type.equals(INJECT)
+                                || sameShape(point[1], replacement.replacement())
+                                || (type.equals(MODIFY_EXPRESSION_VALUE)
+                                        && sameReturnType(point[1], replacement.replacement()))) {
                             return Optional.of(new Injection(
                                     where + " at " + point[1] + ": " + host.hostName() + " patches that call to "
                                             + replacement.replacement() + ", where it now applies",
@@ -2111,6 +2115,17 @@ final class HostPatchAdjustments {
         int field = target.indexOf(':');
         int from = call >= 0 ? call : field;
         return from < 0 ? "" : target.substring(from);
+    }
+
+    private static boolean sameReturnType(String replaced, String replacement) {
+        String r1 = returnType(replaced);
+        String r2 = returnType(replacement);
+        return !r1.isEmpty() && r1.equals(r2);
+    }
+
+    private static String returnType(String target) {
+        int r = target.lastIndexOf(')');
+        return r >= 0 ? target.substring(r + 1) : "";
     }
 
     /**

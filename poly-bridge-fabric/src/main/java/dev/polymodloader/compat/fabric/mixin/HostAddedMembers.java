@@ -392,7 +392,7 @@ final class HostAddedMembers {
         List<Instruction> mixinCode = instructions(method);
         List<Instruction> ownCode = instructions(own);
         if (mixinCode.size() != ownCode.size()) {
-            return false;
+            return isEquivalentGetter(mixinCode, ownCode, mixinName, targetName);
         }
         for (int index = 0; index < mixinCode.size(); index++) {
             if (!sameInstruction(mixinCode.get(index), ownCode.get(index), mixinName, targetName)) {
@@ -458,6 +458,52 @@ final class HostAddedMembers {
 
     private static boolean sameOwner(String mixinOwner, String ownOwner, String mixinName, String targetName) {
         return (mixinOwner.equals(mixinName) ? targetName : mixinOwner).equals(ownOwner);
+    }
+
+    private static boolean isEquivalentGetter(
+            List<Instruction> a, List<Instruction> b, String aOwner, String bOwner) {
+        return isUnmodifiableCollectionGetter(a, b, aOwner, bOwner)
+                || isUnmodifiableCollectionGetter(b, a, bOwner, aOwner);
+    }
+
+    private static boolean isUnmodifiableCollectionGetter(
+            List<Instruction> wrapped, List<Instruction> direct, String wrappedOwner, String directOwner) {
+        if (wrapped.size() != 4 || direct.size() != 3) {
+            return false;
+        }
+        if (!(wrapped.get(0) instanceof LoadInstruction wl
+                && wl.slot() == 0
+                && direct.get(0) instanceof LoadInstruction dl
+                && dl.slot() == 0)) {
+            return false;
+        }
+        if (!(wrapped.get(1) instanceof FieldInstruction wf
+                && wf.opcode() == Opcode.GETFIELD
+                && direct.get(1) instanceof FieldInstruction df
+                && df.opcode() == Opcode.GETFIELD)) {
+            return false;
+        }
+        if (!sameInstruction(wf, df, wrappedOwner, directOwner)) {
+            return false;
+        }
+        if (!(wrapped.get(2) instanceof InvokeInstruction call && call.opcode() == Opcode.INVOKESTATIC)) {
+            return false;
+        }
+        String callOwner = call.owner().asInternalName();
+        String callName = call.name().stringValue();
+        boolean isUnmodifiableWrapper = (callOwner.equals("java/util/Collections")
+                        && (callName.equals("unmodifiableList")
+                                || callName.equals("unmodifiableSet")
+                                || callName.equals("unmodifiableMap")
+                                || callName.equals("unmodifiableCollection")))
+                || ((callOwner.equals("java/util/List")
+                                || callOwner.equals("java/util/Set")
+                                || callOwner.equals("java/util/Map"))
+                        && callName.equals("copyOf"));
+        if (!isUnmodifiableWrapper) {
+            return false;
+        }
+        return wrapped.get(3) instanceof ReturnInstruction && direct.get(2) instanceof ReturnInstruction;
     }
 
     private static List<Instruction> instructions(MethodModel method) {
