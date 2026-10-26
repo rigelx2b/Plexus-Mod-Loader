@@ -531,6 +531,197 @@ class HostPatchAdjustmentsTest {
         assertTrue(finding.reason().contains("AttributeBuilderBridge"), finding.reason());
     }
 
+    @Test
+    void bedSleepEventsInLivingEntityMixinAreAdaptedViaWrapOperation() throws Exception {
+        ClassDesc livingEntity = ClassDesc.of("net.minecraft.world.entity.LivingEntity");
+        ClassDesc bedBlock = ClassDesc.of("net.minecraft.world.level.block.BedBlock");
+        ClassDesc blockState = ClassDesc.of("net.minecraft.world.level.block.state.BlockState");
+        ClassDesc direction = ClassDesc.of("net.minecraft.core.Direction");
+        ClassDesc blockGetter = ClassDesc.of("net.minecraft.world.level.BlockGetter");
+        ClassDesc levelReader = ClassDesc.of("net.minecraft.world.level.LevelReader");
+        ClassDesc blockPos = ClassDesc.of("net.minecraft.core.BlockPos");
+        ClassDesc level = ClassDesc.of("net.minecraft.world.level.Level");
+
+        byte[] vanilla = ClassFile.of().build(livingEntity, builder -> {
+            builder.withMethod("getBedOrientation", MethodTypeDesc.of(direction), ClassFile.ACC_PUBLIC, method -> {
+                method.withCode(code -> {
+                    code.aconst_null();
+                    code.aconst_null();
+                    code.invokestatic(
+                            bedBlock,
+                            "getBedOrientation",
+                            MethodTypeDesc.of(direction, blockGetter, blockPos));
+                    code.areturn();
+                });
+            });
+            builder.withMethod(
+                    "lambda$stopSleeping$0",
+                    MethodTypeDesc.of(CD_void, blockPos),
+                    ClassFile.ACC_PRIVATE,
+                    method -> {
+                        method.withCode(code -> {
+                            code.aconst_null();
+                            code.aconst_null();
+                            code.aconst_null();
+                            code.iconst_0();
+                            code.invokevirtual(
+                                    level,
+                                    "setBlock",
+                                    MethodTypeDesc.of(CD_boolean, blockPos, blockState, CD_int));
+                            code.pop();
+                            code.return_();
+                        });
+                    });
+        });
+
+        byte[] patched = ClassFile.of().build(livingEntity, builder -> {
+            builder.withMethod("getBedOrientation", MethodTypeDesc.of(direction), ClassFile.ACC_PUBLIC, method -> {
+                method.withCode(code -> {
+                    code.aconst_null();
+                    code.aconst_null();
+                    code.aconst_null();
+                    code.invokevirtual(
+                            blockState,
+                            "getBedDirection",
+                            MethodTypeDesc.of(direction, levelReader, blockPos));
+                    code.areturn();
+                });
+            });
+            builder.withMethod(
+                    "lambda$stopSleeping$0",
+                    MethodTypeDesc.of(CD_void, blockPos),
+                    ClassFile.ACC_PRIVATE,
+                    method -> {
+                        method.withCode(code -> {
+                            code.aconst_null();
+                            code.aconst_null();
+                            code.aconst_null();
+                            code.aconst_null();
+                            code.iconst_0();
+                            code.invokevirtual(
+                                    blockState,
+                                    "setBedOccupied",
+                                    MethodTypeDesc.of(CD_void, level, blockPos, livingEntity, CD_boolean));
+                            code.return_();
+                        });
+                    });
+        });
+
+        Annotation wrapAnnotation = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("getBedOrientation"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString(
+                                        "target",
+                                        "Lnet/minecraft/world/level/block/BedBlock;getBedOrientation(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;"))))));
+
+        Annotation redirectAnnotation = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Redirect;"),
+                AnnotationElement.of(
+                        "method", AnnotationValue.ofArray(AnnotationValue.ofString("lambda$stopSleeping$0"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString(
+                                        "target",
+                                        "Lnet/minecraft/world/level/Level;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z"))))));
+
+        ClassDesc mixinDesc = ClassDesc.of("net.fabricmc.fabric.mixin.entity.event.LivingEntityMixin");
+        byte[] mixinBytes = ClassFile.of().build(mixinDesc, builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation(livingEntity)));
+            builder.withMethod(
+                    "onGetSleepingDirection",
+                    MethodTypeDesc.of(direction, blockGetter, blockPos, OPERATION),
+                    ClassFile.ACC_PRIVATE,
+                    method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(wrapAnnotation));
+                        method.withCode(code -> {
+                            code.aconst_null();
+                            code.areturn();
+                        });
+                    });
+            builder.withMethod(
+                    "setOccupiedState",
+                    MethodTypeDesc.of(CD_boolean, level, blockPos, blockState, CD_int),
+                    ClassFile.ACC_PRIVATE,
+                    method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(redirectAnnotation));
+                        method.withCode(code -> {
+                            code.iconst_1();
+                            code.ireturn();
+                        });
+                    });
+        });
+
+        String configText = """
+                {"required": true, "package": "net.fabricmc.fabric.mixin.entity.event", "compatibilityLevel": "JAVA_25", "mixins": ["LivingEntityMixin"]}
+                """;
+        Path jar = jar(Map.of(
+                MEMBER_CONFIG,
+                configText,
+                "net/fabricmc/fabric/mixin/entity/event/LivingEntityMixin.class",
+                mixinBytes));
+
+        HostedLaunch host = new HostedLaunch(
+                "MinecraftForge 26.2-65.1.5",
+                List.of(),
+                List.of(
+                        new InjectionPointReplacement(
+                                "net/minecraft/world/entity/LivingEntity",
+                                "getBedOrientation",
+                                "Lnet/minecraft/world/level/block/BedBlock;getBedOrientation(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;",
+                                "Lnet/minecraft/world/level/block/state/BlockState;getBedDirection(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;"),
+                        new InjectionPointReplacement(
+                                "net/minecraft/world/entity/LivingEntity",
+                                "lambda$stopSleeping$0",
+                                "Lnet/minecraft/world/level/Level;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z",
+                                "Lnet/minecraft/world/level/block/state/BlockState;setBedOccupied(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;Z)V")),
+                directory);
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(MEMBER_CONFIG, "fabric-entity-events-v1"),
+                Map.of("fabric-entity-events-v1", jar),
+                name -> name.equals("net/minecraft/world/entity/LivingEntity")
+                        ? Optional.of(vanilla)
+                        : Optional.empty(),
+                new GameClassBytes() {
+                    @Override
+                    public Optional<byte[]> classBytes(String className) {
+                        return className.replace('.', '/').equals("net/minecraft/world/entity/LivingEntity")
+                                ? Optional.of(patched)
+                                : Optional.empty();
+                    }
+
+                    @Override
+                    public boolean isDefined(String className) {
+                        return className.replace('.', '/').equals("net/minecraft/world/entity/LivingEntity");
+                    }
+                });
+
+        assertEquals(2, adjustments.findings().size(), adjustments.findings().toString());
+        for (HostPatchAdjustments.Finding finding : adjustments.findings()) {
+            assertEquals("POLY-COMPAT-226", finding.code());
+            assertFalse(finding.incompatible());
+            assertTrue(finding.reason().contains("@WrapOperation bridge"), finding.reason());
+        }
+
+        byte[] applied = adjustments.apply("net.fabricmc.fabric.mixin.entity.event.LivingEntityMixin", mixinBytes);
+        ClassModel appliedModel = ClassFile.of().parse(applied);
+        List<String> methodNames = appliedModel.methods().stream()
+                .map(m -> m.methodName().stringValue())
+                .toList();
+        assertTrue(methodNames.contains("poly$hostCall$onGetSleepingDirection"), methodNames.toString());
+        assertTrue(methodNames.contains("poly$hostCall$setOccupiedState"), methodNames.toString());
+    }
+
     private HostPatchAdjustments plan(Path jar, byte[] vanilla, byte[] patched) {
         return plan("t/Target", jar, vanilla, patched);
     }

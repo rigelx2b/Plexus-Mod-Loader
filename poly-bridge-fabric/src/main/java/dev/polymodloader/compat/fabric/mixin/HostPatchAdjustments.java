@@ -228,6 +228,22 @@ final class HostPatchAdjustments {
      */
     private record Receivers(String handler, String descriptor, List<String> excluded) {}
 
+    /**
+     * A bed sleep event injection in {@code LivingEntityMixin} adapted for Forge's bed patches via {@code @WrapOperation}.
+     */
+    private record BedWrap(
+            String handler,
+            String descriptor,
+            String targetMethod,
+            String targetMethodDescriptor,
+            String targetCall,
+            Kind kind) {
+        enum Kind {
+            DIRECTION,
+            OCCUPIED
+        }
+    }
+
     private static final String BRIDGE_PREFIX = "poly$hostParameters$";
     private static final String APPENDED_PREFIX = "poly$hostArguments$";
     private static final ClassDesc APPENDED_ARGUMENTS = ClassDesc.of(AppendedArguments.class.getName());
@@ -253,6 +269,7 @@ final class HostPatchAdjustments {
             Map.of(),
             Map.of(),
             Map.of(),
+            Map.of(),
             List.of(),
             HostAddedMembers.NONE,
             HostRenamedLocals.NONE);
@@ -269,6 +286,7 @@ final class HostPatchAdjustments {
     private final Map<String, List<Appended>> appended;
     private final Map<String, List<HostDefault>> hostDefaults;
     private final Map<String, List<Receivers>> receivers;
+    private final Map<String, List<BedWrap>> bedWraps;
 
     private final List<Finding> findings;
 
@@ -289,6 +307,7 @@ final class HostPatchAdjustments {
             Map<String, List<Appended>> appended,
             Map<String, List<HostDefault>> hostDefaults,
             Map<String, List<Receivers>> receivers,
+            Map<String, List<BedWrap>> bedWraps,
             List<Finding> findings,
             HostAddedMembers members,
             HostRenamedLocals locals) {
@@ -302,6 +321,7 @@ final class HostPatchAdjustments {
         this.appended = appended;
         this.hostDefaults = hostDefaults;
         this.receivers = receivers;
+        this.bedWraps = bedWraps;
         this.findings = findings;
         this.members = members;
         this.locals = locals;
@@ -341,6 +361,7 @@ final class HostPatchAdjustments {
         Map<String, List<Appended>> appended = new HashMap<>();
         Map<String, List<HostDefault>> hostDefaults = new HashMap<>();
         Map<String, List<Receivers>> receivers = new HashMap<>();
+        Map<String, List<BedWrap>> bedWraps = new HashMap<>();
         List<Finding> findings = new ArrayList<>();
         HostAddedMembers.Planner members = new HostAddedMembers.Planner(host, classes);
         HostRenamedLocals.Planner locals = new HostRenamedLocals.Planner(host, classes);
@@ -430,6 +451,10 @@ final class HostPatchAdjustments {
                             appended.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.appended());
                         }
+                        if (injection.bedWrap() != null) {
+                            bedWraps.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.bedWrap());
+                        }
                         findings.add(
                                 injection.doesNotRun()
                                         ? Finding.incompatible(
@@ -499,6 +524,7 @@ final class HostPatchAdjustments {
                 Map.copyOf(appended),
                 Map.copyOf(hostDefaults),
                 Map.copyOf(receivers),
+                Map.copyOf(bedWraps),
                 List.copyOf(findings),
                 members.build(),
                 locals.build());
@@ -539,6 +565,7 @@ final class HostPatchAdjustments {
         List<Wrap> ownWraps = wraps.getOrDefault(internalName, List.of());
         List<Appended> ownAppended = appended.getOrDefault(internalName, List.of());
         List<Receivers> ownReceivers = receivers.getOrDefault(internalName, List.of());
+        List<BedWrap> ownBedWraps = bedWraps.getOrDefault(internalName, List.of());
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(bytes);
         ClassTransform transform = (builder, element) -> {
@@ -575,6 +602,10 @@ final class HostPatchAdjustments {
                         .filter(candidate -> method.methodName().equalsString(candidate.handler())
                                 && method.methodType().equalsString(candidate.descriptor()))
                         .findFirst();
+                Optional<BedWrap> bedWrap = ownBedWraps.stream()
+                        .filter(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()))
+                        .findFirst();
                 boolean withoutInject = bridge.isPresent() || wrap.isPresent() || guarded.isPresent();
                 builder.transformMethod(method, (methodBuilder, methodElement) -> {
                     if (methodElement instanceof RuntimeVisibleAnnotationsAttribute attribute) {
@@ -584,7 +615,10 @@ final class HostPatchAdjustments {
                                         && !(moved.isPresent()
                                                 && annotation.className().equalsString(WRAP_OPERATION))
                                         && !(inPlaceRedirect.isPresent()
-                                                && annotation.className().equalsString(REDIRECT)))
+                                                && annotation.className().equalsString(REDIRECT))
+                                        && !(bedWrap.isPresent()
+                                                && (annotation.className().equalsString(WRAP_OPERATION)
+                                                        || annotation.className().equalsString(REDIRECT))))
                                 .map(annotation -> adjust(annotation, handlers, methodHandlers, sliceHandlers))
                                 .toList()));
                     } else {
@@ -626,6 +660,7 @@ final class HostPatchAdjustments {
                                     methodHandlers,
                                     sliceHandlers));
                 });
+                bedWrap.ifPresent(present -> bedWrapMethod(builder, model, method, present));
             } else {
                 builder.with(element);
             }
@@ -1110,6 +1145,149 @@ final class HostPatchAdjustments {
         });
     }
 
+    private static void bedWrapMethod(
+            java.lang.classfile.ClassBuilder builder,
+            ClassModel mixin,
+            MethodModel handler,
+            BedWrap bedWrap) {
+        int flags = handler.flags().flagsMask();
+        Annotation at = Annotation.of(
+                ClassDesc.ofDescriptor(AT),
+                AnnotationElement.ofString("value", "INVOKE"),
+                AnnotationElement.ofString("target", bedWrap.targetCall()));
+        Annotation wrapOperation = Annotation.of(
+                ClassDesc.ofDescriptor(WRAP_OPERATION),
+                AnnotationElement.of(
+                        "method",
+                        AnnotationValue.ofArray(
+                                AnnotationValue.ofString(bedWrap.targetMethod() + bedWrap.targetMethodDescriptor()))),
+                AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
+
+        if (bedWrap.kind() == BedWrap.Kind.DIRECTION) {
+            MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
+                    "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)Lnet/minecraft/core/Direction;");
+            builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
+                method.withCode(code -> {
+                    code.aload(4);
+                    code.iconst_3();
+                    code.anewarray(ConstantDescs.CD_Object);
+                    code.dup();
+                    code.iconst_0();
+                    code.aload(1);
+                    code.aastore();
+                    code.dup();
+                    code.iconst_1();
+                    code.aload(2);
+                    code.aastore();
+                    code.dup();
+                    code.iconst_2();
+                    code.aload(3);
+                    code.aastore();
+                    code.invokeinterface(
+                            OPERATION,
+                            "call",
+                            MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object.arrayType()));
+                    ClassDesc directionDesc = ClassDesc.of("net.minecraft.core.Direction");
+                    code.checkcast(directionDesc);
+                    code.astore(5);
+
+                    ClassDesc sleepEventsDesc =
+                            ClassDesc.of("net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents");
+                    ClassDesc eventDesc = ClassDesc.of("net.fabricmc.fabric.api.event.Event");
+                    ClassDesc modifySleepDesc = ClassDesc.of(
+                            "net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents$ModifySleepingDirection");
+                    ClassDesc livingEntityDesc = ClassDesc.of("net.minecraft.world.entity.LivingEntity");
+                    ClassDesc blockPosDesc = ClassDesc.of("net.minecraft.core.BlockPos");
+
+                    code.getstatic(sleepEventsDesc, "MODIFY_SLEEPING_DIRECTION", eventDesc);
+                    code.invokevirtual(eventDesc, "invoker", MethodTypeDesc.of(ConstantDescs.CD_Object));
+                    code.checkcast(modifySleepDesc);
+                    code.aload(0);
+                    code.checkcast(livingEntityDesc);
+                    code.aload(3);
+                    code.aload(5);
+                    code.invokeinterface(
+                            modifySleepDesc,
+                            "modifySleepDirection",
+                            MethodTypeDesc.of(directionDesc, livingEntityDesc, blockPosDesc, directionDesc));
+                    code.areturn();
+                });
+            });
+        } else if (bedWrap.kind() == BedWrap.Kind.OCCUPIED) {
+            MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
+                    "(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;ZLcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)V");
+            builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
+                method.withCode(code -> {
+                    ClassDesc sleepEventsDesc =
+                            ClassDesc.of("net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents");
+                    ClassDesc eventDesc = ClassDesc.of("net.fabricmc.fabric.api.event.Event");
+                    ClassDesc setOccupiedDesc = ClassDesc.of(
+                            "net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents$SetBedOccupationState");
+                    ClassDesc livingEntityDesc = ClassDesc.of("net.minecraft.world.entity.LivingEntity");
+                    ClassDesc blockPosDesc = ClassDesc.of("net.minecraft.core.BlockPos");
+                    ClassDesc blockStateDesc = ClassDesc.of("net.minecraft.world.level.block.state.BlockState");
+
+                    code.getstatic(sleepEventsDesc, "SET_BED_OCCUPATION_STATE", eventDesc);
+                    code.invokevirtual(eventDesc, "invoker", MethodTypeDesc.of(ConstantDescs.CD_Object));
+                    code.checkcast(setOccupiedDesc);
+                    code.aload(4);
+                    code.aload(3);
+                    code.aload(1);
+                    code.iload(5);
+                    code.invokeinterface(
+                            setOccupiedDesc,
+                            "setBedOccupationState",
+                            MethodTypeDesc.of(
+                                    ConstantDescs.CD_boolean,
+                                    livingEntityDesc,
+                                    blockPosDesc,
+                                    blockStateDesc,
+                                    ConstantDescs.CD_boolean));
+                    java.lang.classfile.Label defaultLogic = code.newLabel();
+                    code.ifeq(defaultLogic);
+                    code.return_();
+
+                    code.labelBinding(defaultLogic);
+                    code.aload(6);
+                    code.loadConstant(5);
+                    code.anewarray(ConstantDescs.CD_Object);
+                    code.dup();
+                    code.iconst_0();
+                    code.aload(1);
+                    code.aastore();
+                    code.dup();
+                    code.iconst_1();
+                    code.aload(2);
+                    code.aastore();
+                    code.dup();
+                    code.iconst_2();
+                    code.aload(3);
+                    code.aastore();
+                    code.dup();
+                    code.iconst_3();
+                    code.aload(4);
+                    code.aastore();
+                    code.dup();
+                    code.iconst_4();
+                    code.iload(5);
+                    code.invokestatic(
+                            ConstantDescs.CD_Boolean,
+                            "valueOf",
+                            MethodTypeDesc.of(ConstantDescs.CD_Boolean, ConstantDescs.CD_boolean));
+                    code.aastore();
+                    code.invokeinterface(
+                            OPERATION,
+                            "call",
+                            MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object.arrayType()));
+                    code.pop();
+                    code.return_();
+                });
+            });
+        }
+    }
+
     /**
      * {@code handler}'s parameter annotations for a method of {@code count} parameters where handler parameter {@code i}
      * is parameter {@code placement[i]}; empty when the handler has none of that kind.
@@ -1456,34 +1634,39 @@ final class HostPatchAdjustments {
             Bridge bridge,
             TakenOut takenOut,
             Wrap wrap,
-            Appended appended) {
+            Appended appended,
+            BedWrap bedWrap) {
 
         Injection(String reason, Retarget retarget) {
-            this(reason, retarget, null, null, null, null, null, null, null);
+            this(reason, retarget, null, null, null, null, null, null, null, null);
         }
 
         static Injection methodRetarget(String reason, MethodRetarget methodRetarget) {
-            return new Injection(reason, null, methodRetarget, null, null, null, null, null, null);
+            return new Injection(reason, null, methodRetarget, null, null, null, null, null, null, null);
         }
 
         static Injection sliceRetarget(String reason, SliceRetarget sliceRetarget) {
-            return new Injection(reason, null, null, sliceRetarget, null, null, null, null, null);
+            return new Injection(reason, null, null, sliceRetarget, null, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, InPlaceRedirect inPlaceRedirect) {
-            this(reason, retarget, null, null, inPlaceRedirect, null, null, null, null);
+            this(reason, retarget, null, null, inPlaceRedirect, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut) {
-            this(reason, retarget, null, null, null, bridge, takenOut, null, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap) {
-            this(reason, retarget, null, null, null, bridge, takenOut, wrap, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, wrap, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap, Appended appended) {
-            this(reason, retarget, null, null, null, bridge, takenOut, wrap, appended);
+            this(reason, retarget, null, null, null, bridge, takenOut, wrap, appended, null);
+        }
+
+        static Injection bedWrap(String reason, BedWrap bedWrap) {
+            return new Injection(reason, null, null, null, null, null, null, null, null, bedWrap);
         }
 
         /** Whether the injection does not run in the patched game (not moved, bridged or wrapped). */
@@ -1495,6 +1678,7 @@ final class HostPatchAdjustments {
                     && bridge == null
                     && wrap == null
                     && appended == null
+                    && bedWrap == null
                     && (takenOut != null || reason.endsWith("this injection does not run"));
         }
     }
@@ -1677,6 +1861,38 @@ final class HostPatchAdjustments {
                                             + " before copying; the redirect populates it through @ModifyArg there",
                                     new Retarget(handlerName, handlerDescriptor, point[1], replacement.replacement()),
                                     new InPlaceRedirect(handlerName, handlerDescriptor, replacement.replacement())));
+                        }
+                        if (targetName.equals("net/minecraft/world/entity/LivingEntity")) {
+                            if (method.equals("getBedOrientation")
+                                    && replacement.replaced().contains("BedBlock;getBedOrientation(")
+                                    && type.equals(WRAP_OPERATION)) {
+                                return Optional.of(Injection.bedWrap(
+                                        where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                                + replacement.replacement()
+                                                + " there; adapted via @WrapOperation bridge",
+                                        new BedWrap(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                "getBedOrientation",
+                                                "()Lnet/minecraft/core/Direction;",
+                                                replacement.replacement(),
+                                                BedWrap.Kind.DIRECTION)));
+                            }
+                            if (method.equals("lambda$stopSleeping$0")
+                                    && replacement.replaced().contains("Level;setBlock(")
+                                    && type.equals(REDIRECT)) {
+                                return Optional.of(Injection.bedWrap(
+                                        where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                                + replacement.replacement()
+                                                + " there; adapted via @WrapOperation bridge",
+                                        new BedWrap(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                "lambda$stopSleeping$0",
+                                                "(Lnet/minecraft/core/BlockPos;)V",
+                                                replacement.replacement(),
+                                                BedWrap.Kind.OCCUPIED)));
+                            }
                         }
                     }
                     if (replacement.placement() == InjectionPointReplacement.Placement.IN_METHOD) {

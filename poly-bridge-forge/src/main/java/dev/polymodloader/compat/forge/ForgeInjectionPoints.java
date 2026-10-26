@@ -63,6 +63,20 @@ final class ForgeInjectionPoints {
                         "net/minecraft/locale/Language",
                         "loadDefault",
                         "Ljava/util/Map;copyOf(Ljava/util/Map;)Ljava/util/Map;",
-                        "Lnet/minecraftforge/server/LanguageHook;captureLanguageMap(Ljava/util/Map;)V"));
+                        "Lnet/minecraftforge/server/LanguageHook;captureLanguageMap(Ljava/util/Map;)V"),
+                // LivingEntity.getBedOrientation: vanilla calls BedBlock.getBedOrientation(BlockGetter, BlockPos).
+                // Forge replaces it with BlockState.getBedDirection(LevelReader, BlockPos) for custom beds.
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/LivingEntity",
+                        "getBedOrientation",
+                        "Lnet/minecraft/world/level/block/BedBlock;getBedOrientation(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;",
+                        "Lnet/minecraft/world/level/block/state/BlockState;getBedDirection(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;"),
+                // LivingEntity.lambda$stopSleeping$0: vanilla calls Level.setBlock to clear OCCUPIED.
+                // Forge replaces it with BlockState.setBedOccupied for custom beds.
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/LivingEntity",
+                        "lambda$stopSleeping$0",
+                        "Lnet/minecraft/world/level/Level;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z",
+                        "Lnet/minecraft/world/level/block/state/BlockState;setBedOccupied(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;Z)V"));
     }
 }

@@ -64,6 +64,22 @@ class ForgeInjectionPointsTest {
                 "lambda$useOn$0(Lnet/minecraft/world/item/context/UseOnContext;Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
                 useOn.replacement());
         assertEquals(Placement.IN_METHOD, useOn.placement());
+
+        InjectionPointReplacement bedOrientation = point(points, "BedBlock;getBedOrientation(");
+        assertEquals("net/minecraft/world/entity/LivingEntity", bedOrientation.targetClass());
+        assertEquals("getBedOrientation", bedOrientation.method());
+        assertEquals(
+                "Lnet/minecraft/world/level/block/state/BlockState;getBedDirection(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;",
+                bedOrientation.replacement());
+        assertEquals(Placement.SAME_PLACE, bedOrientation.placement());
+
+        InjectionPointReplacement setOccupied = point(points, "Level;setBlock(");
+        assertEquals("net/minecraft/world/entity/LivingEntity", setOccupied.targetClass());
+        assertEquals("lambda$stopSleeping$0", setOccupied.method());
+        assertEquals(
+                "Lnet/minecraft/world/level/block/state/BlockState;setBedOccupied(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;Z)V",
+                setOccupied.replacement());
+        assertEquals(Placement.SAME_PLACE, setOccupied.placement());
     }
 
     @Test
