@@ -42,6 +42,71 @@ final class NeoForgeInjectionPoints {
                         "startConfiguration",
                         "Lnet/minecraft/server/network/config/SynchronizeRegistriesTask;<init>(Ljava/util/List;Lnet/minecraft/core/LayeredRegistryAccess;)V",
                         "runConfiguration()V",
-                        InjectionPointReplacement.Placement.IN_METHOD));
+                        InjectionPointReplacement.Placement.IN_METHOD),
+                // ItemStack.useOn: vanilla calls Item.useOn(UseOnContext) where Fabric API's ItemStackMixin wraps the
+                // call for ItemEvents.USE_ON. NeoForge moves the vanilla call into lambda$useOn$0.
+                new InjectionPointReplacement(
+                        "net/minecraft/world/item/ItemStack",
+                        "useOn",
+                        "Lnet/minecraft/world/item/Item;useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
+                        "lambda$useOn$0(Lnet/minecraft/world/item/context/UseOnContext;Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
+                        InjectionPointReplacement.Placement.IN_METHOD),
+                // ServerPlayerGameMode.destroyBlock: vanilla calls Block.destroy when removeBlock removed the block.
+                // NeoForge's removeBlock(BlockPos, BlockState, boolean, ItemStack) calls it when onDestroyedByPlayer
+                // returns true, exactly when Fabric API's PlayerBlockBreakEvents.AFTER runs.
+                new InjectionPointReplacement(
+                        "net/minecraft/server/level/ServerPlayerGameMode",
+                        "destroyBlock",
+                        "Lnet/minecraft/world/level/block/Block;destroy(Lnet/minecraft/world/level/LevelAccessor;"
+                                + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
+                        "Lnet/minecraft/server/level/ServerPlayerGameMode;removeBlock(Lnet/minecraft/core/BlockPos;"
+                                + "Lnet/minecraft/world/level/block/state/BlockState;ZLnet/minecraft/world/item/ItemStack;)Z",
+                        InjectionPointReplacement.Placement.AFTER_TRUE_RESULT),
+                // LivingEntity.canGlide: NeoForge moves the EquipmentSlot.VALUES iteration from canGlide() to its
+                // overload canGlide(boolean). Fabric API's LivingEntityMixin injects at EquipmentSlot.VALUES.
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/LivingEntity",
+                        "canGlide",
+                        "Lnet/minecraft/world/entity/EquipmentSlot;VALUES:Ljava/util/List;",
+                        "canGlide(Z)Z",
+                        InjectionPointReplacement.Placement.IN_METHOD),
+                // ServerPlayer.startSleepInBed: NeoForge moves the sleeping precondition checks into lambda$startSleepInBed$0.
+                // Fabric API's ServerPlayerMixin wraps getValue, setRespawnPosition and isEmpty there.
+                new InjectionPointReplacement(
+                        "net/minecraft/server/level/ServerPlayer",
+                        "startSleepInBed",
+                        "Lnet/minecraft/world/level/block/state/BlockState;getValue(Lnet/minecraft/world/level/block/state/properties/Property;)Ljava/lang/Comparable;",
+                        "lambda$startSleepInBed$0(Lnet/minecraft/core/BlockPos;)Lcom/mojang/datafixers/util/Either;",
+                        InjectionPointReplacement.Placement.IN_METHOD),
+                new InjectionPointReplacement(
+                        "net/minecraft/server/level/ServerPlayer",
+                        "startSleepInBed",
+                        "Lnet/minecraft/server/level/ServerPlayer;setRespawnPosition(Lnet/minecraft/server/level/ServerPlayer$RespawnConfig;Z)V",
+                        "lambda$startSleepInBed$0(Lnet/minecraft/core/BlockPos;)Lcom/mojang/datafixers/util/Either;",
+                        InjectionPointReplacement.Placement.IN_METHOD),
+                new InjectionPointReplacement(
+                        "net/minecraft/server/level/ServerPlayer",
+                        "startSleepInBed",
+                        "Ljava/util/List;isEmpty()Z",
+                        "lambda$startSleepInBed$0(Lnet/minecraft/core/BlockPos;)Lcom/mojang/datafixers/util/Either;",
+                        InjectionPointReplacement.Placement.IN_METHOD),
+                // LivingEntity.forceAddEffect: NeoForge replaces canBeAffected with CommonHooks.canMobEffectBeApplied.
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/LivingEntity",
+                        "forceAddEffect",
+                        "Lnet/minecraft/world/entity/LivingEntity;canBeAffected(Lnet/minecraft/world/effect/MobEffectInstance;)Z",
+                        "Lnet/neoforged/neoforge/common/CommonHooks;canMobEffectBeApplied(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z"),
+                // SignEditScreen and HangingSignEditScreen (<init>): NeoForge replaces Identifier.withDefaultNamespace
+                // with Identifier.parse for custom sign textures.
+                new InjectionPointReplacement(
+                        "net/minecraft/client/gui/screens/inventory/SignEditScreen",
+                        "<init>",
+                        "Lnet/minecraft/resources/Identifier;withDefaultNamespace(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",
+                        "Lnet/minecraft/resources/Identifier;parse(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;"),
+                new InjectionPointReplacement(
+                        "net/minecraft/client/gui/screens/inventory/HangingSignEditScreen",
+                        "<init>",
+                        "Lnet/minecraft/resources/Identifier;withDefaultNamespace(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",
+                        "Lnet/minecraft/resources/Identifier;parse(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;"));
     }
 }

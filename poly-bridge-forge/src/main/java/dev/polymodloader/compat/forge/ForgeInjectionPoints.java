@@ -48,6 +48,14 @@ final class ForgeInjectionPoints {
                                 + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
                         "L" + GAME_MODE + ";removeBlock(Lnet/minecraft/core/BlockPos;Z)Z",
                         InjectionPointReplacement.Placement.AFTER_TRUE_RESULT),
+                // ItemStack.useOn: vanilla calls Item.useOn(UseOnContext) where Fabric API's ItemStackMixin wraps the
+                // call for ItemEvents.USE_ON. Forge moves the vanilla call into lambda$useOn$0.
+                new InjectionPointReplacement(
+                        "net/minecraft/world/item/ItemStack",
+                        "useOn",
+                        "Lnet/minecraft/world/item/Item;useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
+                        "lambda$useOn$0(Lnet/minecraft/world/item/context/UseOnContext;Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
+                        InjectionPointReplacement.Placement.IN_METHOD),
                 // Language.loadDefault: vanilla calls Map.copyOf(map) after loading the default translations, where
                 // Fabric API's LanguageMixin.create loads Fabric mods' server translations into map. Forge replaces
                 // Map.copyOf(map) with LanguageHook.captureLanguageMap(map) and keeps map mutable.

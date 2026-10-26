@@ -56,6 +56,14 @@ class ForgeInjectionPointsTest {
         assertEquals(
                 "Lnet/minecraftforge/server/LanguageHook;captureLanguageMap(Ljava/util/Map;)V", language.replacement());
         assertEquals(Placement.SAME_PLACE, language.placement());
+
+        InjectionPointReplacement useOn = point(points, "Item;useOn(");
+        assertEquals("net/minecraft/world/item/ItemStack", useOn.targetClass());
+        assertEquals("useOn", useOn.method());
+        assertEquals(
+                "lambda$useOn$0(Lnet/minecraft/world/item/context/UseOnContext;Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
+                useOn.replacement());
+        assertEquals(Placement.IN_METHOD, useOn.placement());
     }
 
     @Test
@@ -84,6 +92,37 @@ class ForgeInjectionPointsTest {
         assertEquals("startConfiguration", startConfiguration.method());
         assertEquals("runConfiguration()V", startConfiguration.replacement());
         assertEquals(Placement.IN_METHOD, startConfiguration.placement());
+
+        InjectionPointReplacement useOn = point(points, "Item;useOn(");
+        assertEquals("net/minecraft/world/item/ItemStack", useOn.targetClass());
+        assertEquals("useOn", useOn.method());
+        assertEquals(
+                "lambda$useOn$0(Lnet/minecraft/world/item/context/UseOnContext;Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
+                useOn.replacement());
+        assertEquals(Placement.IN_METHOD, useOn.placement());
+
+        InjectionPointReplacement destroyBlock = point(points, "Block;destroy(");
+        assertEquals(GAME_MODE, destroyBlock.targetClass());
+        assertEquals("destroyBlock", destroyBlock.method());
+        assertEquals(
+                "L" + GAME_MODE + ";removeBlock(Lnet/minecraft/core/BlockPos;"
+                        + "Lnet/minecraft/world/level/block/state/BlockState;ZLnet/minecraft/world/item/ItemStack;)Z",
+                destroyBlock.replacement());
+        assertEquals(Placement.AFTER_TRUE_RESULT, destroyBlock.placement());
+
+        InjectionPointReplacement canGlide = point(points, "EquipmentSlot;VALUES:");
+        assertEquals("net/minecraft/world/entity/LivingEntity", canGlide.targetClass());
+        assertEquals("canGlide", canGlide.method());
+        assertEquals("canGlide(Z)Z", canGlide.replacement());
+        assertEquals(Placement.IN_METHOD, canGlide.placement());
+
+        InjectionPointReplacement canBeAffected = point(points, "canBeAffected(");
+        assertEquals("net/minecraft/world/entity/LivingEntity", canBeAffected.targetClass());
+        assertEquals("forceAddEffect", canBeAffected.method());
+        assertEquals(
+                "Lnet/neoforged/neoforge/common/CommonHooks;canMobEffectBeApplied(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z",
+                canBeAffected.replacement());
+        assertEquals(Placement.SAME_PLACE, canBeAffected.placement());
     }
 
     /**
