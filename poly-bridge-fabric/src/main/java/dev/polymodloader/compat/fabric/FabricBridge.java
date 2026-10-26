@@ -184,7 +184,7 @@ public final class FabricBridge implements ModLoaderBridge {
         Optional<HostInterfaceDefaults> hostDefaults = context.host().isHosted()
                 ? Optional.of(new HostInterfaceDefaults(classes, FabricBridge::reportHostDefault))
                 : Optional.empty();
-        return Optional.of(new FabricClassTransformer(stripper, injector, extender, mixin, hostDefaults));
+        return Optional.of(new FabricClassTransformer(classes, stripper, injector, extender, mixin, hostDefaults));
     }
 
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("Poly Mod Loader");

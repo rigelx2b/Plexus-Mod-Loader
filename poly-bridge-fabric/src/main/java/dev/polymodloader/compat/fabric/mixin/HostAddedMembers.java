@@ -166,14 +166,31 @@ final class HostAddedMembers {
                         Optional<String> patchedType = type.flatMap(
                                 accessed -> changedFieldType(vanilla.get(), patched.get(), field, accessed));
                         if (patchedType.isPresent()) {
-                            findings.add(Finding.incompatible(
-                                    modId,
-                                    config,
-                                    mixinName,
-                                    "its @Accessor " + member + " uses field " + field + " of " + targetName + " as "
-                                            + type.get() + ", which " + host.hostName() + "'s patch changed to "
-                                            + patchedType.get() + "; no accessor of that type can work on that game",
-                                    false));
+                            if (isAttributeSupplierBuilder(targetName, field, type.get(), patchedType.get())) {
+                                ownChanges.add(new Change(name, descriptor));
+                                findings.add(new Finding(
+                                        modId,
+                                        config,
+                                        mixinName,
+                                        "its @Accessor " + member + " uses field " + field + " of " + targetName
+                                                + " as "
+                                                + type.get() + ", which " + host.hostName() + "'s patch changed to "
+                                                + patchedType.get() + "; adapted via AttributeBuilderBridge",
+                                        false,
+                                        "POLY-COMPAT-212",
+                                        false));
+                            } else {
+                                findings.add(Finding.incompatible(
+                                        modId,
+                                        config,
+                                        mixinName,
+                                        "its @Accessor " + member + " uses field " + field + " of " + targetName
+                                                + " as "
+                                                + type.get() + ", which " + host.hostName() + "'s patch changed to "
+                                                + patchedType.get()
+                                                + "; no accessor of that type can work on that game",
+                                        false));
+                            }
                         }
                     }
                     continue;
@@ -460,8 +477,7 @@ final class HostAddedMembers {
         return (mixinOwner.equals(mixinName) ? targetName : mixinOwner).equals(ownOwner);
     }
 
-    private static boolean isEquivalentGetter(
-            List<Instruction> a, List<Instruction> b, String aOwner, String bOwner) {
+    private static boolean isEquivalentGetter(List<Instruction> a, List<Instruction> b, String aOwner, String bOwner) {
         return isUnmodifiableCollectionGetter(a, b, aOwner, bOwner)
                 || isUnmodifiableCollectionGetter(b, a, bOwner, aOwner);
     }
@@ -504,6 +520,16 @@ final class HostAddedMembers {
             return false;
         }
         return wrapped.get(3) instanceof ReturnInstruction && direct.get(2) instanceof ReturnInstruction;
+    }
+
+    private static boolean isAttributeSupplierBuilder(
+            String targetName, String field, String type, String patchedType) {
+        return (targetName.equals("net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder")
+                        || targetName.endsWith("/AttributeSupplier$Builder")
+                        || targetName.equals("AttributeSupplier$Builder"))
+                && field.equals("builder")
+                && type.contains("ImmutableMap$Builder")
+                && patchedType.equals("Ljava/util/Map;");
     }
 
     private static List<Instruction> instructions(MethodModel method) {

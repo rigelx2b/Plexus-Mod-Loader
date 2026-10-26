@@ -490,14 +490,75 @@ class HostPatchAdjustmentsTest {
     private static final ClassDesc CD_Map = ClassDesc.of("java.util.Map");
     private static final MethodTypeDesc DESCRIBE = MethodTypeDesc.of(CD_String, CD_String);
 
+    @Test
+    void anAccessorOfAttributeSupplierBuilderIsAdaptedViaBridge() throws Exception {
+        ClassDesc target = ClassDesc.of("net.minecraft.world.entity.ai.attributes.AttributeSupplier$Builder");
+        ClassDesc immutableMapBuilder = ClassDesc.of("com.google.common.collect.ImmutableMap$Builder");
+        byte[] vanilla = ClassFile.of().build(target, builder -> {
+            builder.withField("builder", immutableMapBuilder, ClassFile.ACC_PRIVATE);
+        });
+        byte[] patched = ClassFile.of().build(target, builder -> {
+            builder.withField("builder", CD_Map, ClassFile.ACC_PRIVATE);
+        });
+        byte[] mixin = ClassFile.of()
+                .build(
+                        ClassDesc.of("net.fabricmc.fabric.mixin.object.builder.AttributeSupplierBuilderAccessor"),
+                        builder -> {
+                            builder.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT);
+                            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation(target)));
+                            builder.withMethod(
+                                    "getBuilder",
+                                    MethodTypeDesc.of(immutableMapBuilder),
+                                    ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT,
+                                    method ->
+                                            method.with(RuntimeVisibleAnnotationsAttribute.of(generator("Accessor"))));
+                        });
+        String configText = """
+                {"required": true, "package": "net.fabricmc.fabric.mixin.object.builder", "compatibilityLevel": "JAVA_25", "mixins": ["AttributeSupplierBuilderAccessor"]}
+                """;
+        Path jar = jar(Map.of(
+                MEMBER_CONFIG,
+                configText,
+                "net/fabricmc/fabric/mixin/object/builder/AttributeSupplierBuilderAccessor.class",
+                mixin));
+
+        HostPatchAdjustments adjustments = plan(target, jar, vanilla, patched);
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertEquals("POLY-COMPAT-212", finding.code());
+        assertFalse(finding.incompatible());
+        assertTrue(finding.reason().contains("AttributeBuilderBridge"), finding.reason());
+    }
+
     private HostPatchAdjustments plan(Path jar, byte[] vanilla, byte[] patched) {
+        return plan("t/Target", jar, vanilla, patched);
+    }
+
+    private HostPatchAdjustments plan(ClassDesc target, Path jar, byte[] vanilla, byte[] patched) {
+        String desc = target.descriptorString();
+        return plan(desc.substring(1, desc.length() - 1), jar, vanilla, patched);
+    }
+
+    private HostPatchAdjustments plan(String targetName, Path jar, byte[] vanilla, byte[] patched) {
+        String internal = targetName.replace('.', '/');
         return HostPatchAdjustments.plan(
                 new HostedLaunch("Host 1", List.of(), List.of(), directory),
                 GameSide.DEDICATED_SERVER,
                 Map.of(MEMBER_CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
-                classes(patched));
+                name -> name.equals(internal) ? Optional.of(vanilla) : Optional.empty(),
+                new GameClassBytes() {
+                    @Override
+                    public Optional<byte[]> classBytes(String className) {
+                        return className.replace('.', '/').equals(internal) ? Optional.of(patched) : Optional.empty();
+                    }
+
+                    @Override
+                    public boolean isDefined(String className) {
+                        return false;
+                    }
+                });
     }
 
     /**
@@ -2239,9 +2300,13 @@ class HostPatchAdjustmentsTest {
     }
 
     private static Annotation mixinAnnotation() {
+        return mixinAnnotation(TARGET);
+    }
+
+    private static Annotation mixinAnnotation(ClassDesc target) {
         return Annotation.of(
                 ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/Mixin;"),
-                AnnotationElement.of("value", AnnotationValue.ofArray(AnnotationValue.ofClass(TARGET))));
+                AnnotationElement.of("value", AnnotationValue.ofArray(AnnotationValue.ofClass(target))));
     }
 
     private static GameClassBytes classes(byte[] patched) {
