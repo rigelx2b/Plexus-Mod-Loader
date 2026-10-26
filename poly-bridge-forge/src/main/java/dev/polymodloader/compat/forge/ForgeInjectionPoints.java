@@ -141,6 +141,41 @@ final class ForgeInjectionPoints {
                         "net/minecraft/world/entity/LivingEntity",
                         "aiStep",
                         "Lnet/minecraft/world/entity/LivingEntity;jumpInLiquid(Lnet/minecraft/tags/TagKey;)V",
-                        "Lnet/minecraft/world/entity/LivingEntity;jumpInFluid(Lnet/minecraftforge/fluids/FluidType;)V"));
+                        "Lnet/minecraft/world/entity/LivingEntity;jumpInFluid(Lnet/minecraftforge/fluids/FluidType;)V"),
+                // AbstractFurnaceBlockEntity.consumeFuel: vanilla calls Item.getCraftingRemainder(). Forge calls ItemStack.getCraftingRemainder().
+                new InjectionPointReplacement(
+                        "net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity",
+                        "consumeFuel",
+                        "Lnet/minecraft/world/item/Item;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;",
+                        "Lnet/minecraft/world/item/ItemStack;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;"),
+                // BrewingStandBlockEntity.doBrew: vanilla calls Item.getCraftingRemainder(). Forge calls ItemStack.getCraftingRemainder().
+                new InjectionPointReplacement(
+                        "net/minecraft/world/level/block/entity/BrewingStandBlockEntity",
+                        "doBrew",
+                        "Lnet/minecraft/world/item/Item;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;",
+                        "Lnet/minecraft/world/item/ItemStack;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;"),
+                // CraftingRecipe.defaultCraftingReminder: vanilla calls ItemStack.getItem() and Item.getCraftingRemainder(). Forge calls ItemStack.getCraftingRemainder().
+                new InjectionPointReplacement(
+                        "net/minecraft/world/item/crafting/CraftingRecipe",
+                        "defaultCraftingReminder",
+                        "Lnet/minecraft/world/item/ItemStack;getItem()Lnet/minecraft/world/item/Item;",
+                        "Lnet/minecraft/world/item/ItemStack;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;"),
+                new InjectionPointReplacement(
+                        "net/minecraft/world/item/crafting/CraftingRecipe",
+                        "defaultCraftingReminder",
+                        "Lnet/minecraft/world/item/Item;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;",
+                        "Lnet/minecraft/world/item/ItemStack;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;"),
+                // EnchantmentHelper.lambda$getAvailableEnchantmentResults$0: vanilla calls Enchantment.isPrimaryItem(ItemStack). Forge calls ItemStack.canApplyAtEnchantingTable(Holder).
+                new InjectionPointReplacement(
+                        "net/minecraft/world/item/enchantment/EnchantmentHelper",
+                        "lambda$getAvailableEnchantmentResults$0",
+                        "Lnet/minecraft/world/item/enchantment/Enchantment;isPrimaryItem(Lnet/minecraft/world/item/ItemStack;)Z",
+                        "Lnet/minecraft/world/item/ItemStack;canApplyAtEnchantingTable(Lnet/minecraft/core/Holder;)Z"),
+                // RegistryPatchGenerator.lambda$createLookup$0: vanilla reads RegistryDataLoader.WORLDGEN_REGISTRIES. Forge calls RegistryDataLoader.getWorldGenAndDimensionStream().
+                new InjectionPointReplacement(
+                        "net/minecraft/data/registries/RegistryPatchGenerator",
+                        "lambda$createLookup$0",
+                        "Lnet/minecraft/resources/RegistryDataLoader;WORLDGEN_REGISTRIES:Ljava/util/List;",
+                        "Lnet/minecraft/resources/RegistryDataLoader;getWorldGenAndDimensionStream()Ljava/util/stream/Stream;"));
     }
 }

@@ -1619,15 +1619,13 @@ val fabricApiEvents = if (minecraft == "26.2") {
             dependsOn(modCorpus)
             classpath(forgeClassPath)
             systemProperty("poly.forge", "always")
-            description = "Real Fabric API with MinecraftForge: the modules whose mixins do not fit Forge's patch are not loaded (ADR-0030)."
-            // fabric-api-events needs those modules, so it is not loaded either; the rest of the game runs.
+            description = "Real Fabric API with MinecraftForge: all 6 modules adapted and loaded."
+            expectedOutput.addAll(lines)
             expectedOutput.addAll(
-                "POLY-COMPAT-224 2 mod(s) are NOT loaded, because Poly Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: fabric-item-api-v1, fabric-registry-sync-v0",
                 "Fabric mod fabric_api_events 1.0.0 (fabric-api-events-",
                 "Forge mod loading, version 65.1.5",
-                "All 1 required tests passed",
             )
-            unexpectedOutput.addAll("[fabric_api_events] PlayerBlockBreakEvents", "POLY-COMPAT-225", "Critical injection failure")
+            unexpectedOutput.addAll("POLY-COMPAT-224", "POLY-COMPAT-225", "Critical injection failure")
         },
     )
 } else {

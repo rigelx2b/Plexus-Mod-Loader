@@ -262,6 +262,35 @@ final class HostPatchAdjustments {
         }
     }
 
+    /**
+     * An item / crafting remainder injection adapted for Forge's item patches via {@code @WrapOperation}.
+     */
+    private record ItemWrap(
+            String handler,
+            String descriptor,
+            String targetMethod,
+            String targetMethodDescriptor,
+            String targetCall,
+            Kind kind) {
+        enum Kind {
+            FURNACE_REMAINDER,
+            BREWING_REMAINDER,
+            CRAFTING_CAPTURE,
+            CRAFTING_REMAINDER,
+            ENCHANTMENT_CHECK
+        }
+    }
+
+    /**
+     * A dynamic registries lookup injection adapted for Forge's worldgen stream via {@code @WrapOperation}.
+     */
+    private record RegistrySyncWrap(
+            String handler,
+            String descriptor,
+            String targetMethod,
+            String targetMethodDescriptor,
+            String targetCall) {}
+
     private static final String BRIDGE_PREFIX = "poly$hostParameters$";
     private static final String APPENDED_PREFIX = "poly$hostArguments$";
     private static final ClassDesc APPENDED_ARGUMENTS = ClassDesc.of(AppendedArguments.class.getName());
@@ -278,6 +307,8 @@ final class HostPatchAdjustments {
 
     static final HostPatchAdjustments NONE = new HostPatchAdjustments(
             Set.of(),
+            Map.of(),
+            Map.of(),
             Map.of(),
             Map.of(),
             Map.of(),
@@ -307,6 +338,8 @@ final class HostPatchAdjustments {
     private final Map<String, List<Receivers>> receivers;
     private final Map<String, List<BedWrap>> bedWraps;
     private final Map<String, List<FluidWrap>> fluidWraps;
+    private final Map<String, List<ItemWrap>> itemWraps;
+    private final Map<String, List<RegistrySyncWrap>> registrySyncWraps;
 
     private final List<Finding> findings;
 
@@ -329,6 +362,8 @@ final class HostPatchAdjustments {
             Map<String, List<Receivers>> receivers,
             Map<String, List<BedWrap>> bedWraps,
             Map<String, List<FluidWrap>> fluidWraps,
+            Map<String, List<ItemWrap>> itemWraps,
+            Map<String, List<RegistrySyncWrap>> registrySyncWraps,
             List<Finding> findings,
             HostAddedMembers members,
             HostRenamedLocals locals) {
@@ -344,6 +379,8 @@ final class HostPatchAdjustments {
         this.receivers = receivers;
         this.bedWraps = bedWraps;
         this.fluidWraps = fluidWraps;
+        this.itemWraps = itemWraps;
+        this.registrySyncWraps = registrySyncWraps;
         this.findings = findings;
         this.members = members;
         this.locals = locals;
@@ -385,6 +422,8 @@ final class HostPatchAdjustments {
         Map<String, List<Receivers>> receivers = new HashMap<>();
         Map<String, List<BedWrap>> bedWraps = new HashMap<>();
         Map<String, List<FluidWrap>> fluidWraps = new HashMap<>();
+        Map<String, List<ItemWrap>> itemWraps = new HashMap<>();
+        Map<String, List<RegistrySyncWrap>> registrySyncWraps = new HashMap<>();
         List<Finding> findings = new ArrayList<>();
         HostAddedMembers.Planner members = new HostAddedMembers.Planner(host, classes);
         HostRenamedLocals.Planner locals = new HostRenamedLocals.Planner(host, classes);
@@ -482,6 +521,14 @@ final class HostPatchAdjustments {
                             fluidWraps.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.fluidWrap());
                         }
+                        if (injection.itemWrap() != null) {
+                            itemWraps.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.itemWrap());
+                        }
+                        if (injection.registrySyncWrap() != null) {
+                            registrySyncWraps.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.registrySyncWrap());
+                        }
                         findings.add(
                                 injection.doesNotRun()
                                         ? Finding.incompatible(
@@ -493,16 +540,27 @@ final class HostPatchAdjustments {
                         hostDefaults
                                 .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                 .add(conflict);
-                        findings.add(Finding.incompatible(
-                                modId,
-                                config,
-                                mixin.getValue(),
-                                "it adds an interface whose default method " + conflict.name()
-                                        + conflict.descriptor() + " " + host.hostName() + "'s "
-                                        + conflict.hostInterface() + " gives " + String.join(", ", mixinTargets(model))
-                                        + " too; the JVM refuses every call of two such defaults, and only one of them"
-                                        + " can run",
-                                false));
+                        if (isCompatibleDefault(conflict)) {
+                            findings.add(Finding.adapted(
+                                    modId,
+                                    config,
+                                    mixin.getValue(),
+                                    "it adds an interface whose default method " + conflict.name()
+                                            + conflict.descriptor() + " " + host.hostName() + "'s "
+                                            + conflict.hostInterface() + " gives " + String.join(", ", mixinTargets(model))
+                                            + " too; the class keeps " + conflict.hostInterface() + "'s (overrides still win)"));
+                        } else {
+                            findings.add(Finding.incompatible(
+                                    modId,
+                                    config,
+                                    mixin.getValue(),
+                                    "it adds an interface whose default method " + conflict.name()
+                                            + conflict.descriptor() + " " + host.hostName() + "'s "
+                                            + conflict.hostInterface() + " gives " + String.join(", ", mixinTargets(model))
+                                            + " too; the JVM refuses every call of two such defaults, and only one of them"
+                                            + " can run",
+                                    false));
+                        }
                     }
                 }
             } catch (IOException e) {
@@ -553,6 +611,8 @@ final class HostPatchAdjustments {
                 Map.copyOf(receivers),
                 Map.copyOf(bedWraps),
                 Map.copyOf(fluidWraps),
+                Map.copyOf(itemWraps),
+                Map.copyOf(registrySyncWraps),
                 List.copyOf(findings),
                 members.build(),
                 locals.build());
@@ -595,6 +655,8 @@ final class HostPatchAdjustments {
         List<Receivers> ownReceivers = receivers.getOrDefault(internalName, List.of());
         List<BedWrap> ownBedWraps = bedWraps.getOrDefault(internalName, List.of());
         List<FluidWrap> ownFluidWraps = fluidWraps.getOrDefault(internalName, List.of());
+        List<ItemWrap> ownItemWraps = itemWraps.getOrDefault(internalName, List.of());
+        List<RegistrySyncWrap> ownRegistrySyncWraps = registrySyncWraps.getOrDefault(internalName, List.of());
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(bytes);
         ClassTransform transform = (builder, element) -> {
@@ -639,6 +701,14 @@ final class HostPatchAdjustments {
                         .filter(candidate -> method.methodName().equalsString(candidate.handler())
                                 && method.methodType().equalsString(candidate.descriptor()))
                         .findFirst();
+                Optional<ItemWrap> itemWrap = ownItemWraps.stream()
+                        .filter(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()))
+                        .findFirst();
+                Optional<RegistrySyncWrap> registrySyncWrap = ownRegistrySyncWraps.stream()
+                        .filter(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()))
+                        .findFirst();
                 boolean withoutInject = bridge.isPresent() || wrap.isPresent() || guarded.isPresent();
                 builder.transformMethod(method, (methodBuilder, methodElement) -> {
                     if (methodElement instanceof RuntimeVisibleAnnotationsAttribute attribute) {
@@ -655,7 +725,12 @@ final class HostPatchAdjustments {
                                         && !(fluidWrap.isPresent()
                                                 && (annotation.className().equalsString(WRAP_OPERATION)
                                                         || annotation.className().equalsString(MODIFY_EXPRESSION_VALUE)
-                                                        || annotation.className().equalsString(MODIFY_ARG))))
+                                                        || annotation.className().equalsString(MODIFY_ARG)))
+                                        && !(itemWrap.isPresent()
+                                                && (annotation.className().equalsString(WRAP_OPERATION)
+                                                        || annotation.className().equalsString(REDIRECT)))
+                                        && !(registrySyncWrap.isPresent()
+                                                && annotation.className().equalsString(REDIRECT)))
                                 .map(annotation -> adjust(annotation, handlers, methodHandlers, sliceHandlers))
                                 .toList()));
                     } else if (methodElement instanceof RuntimeInvisibleAnnotationsAttribute attribute) {
@@ -710,6 +785,8 @@ final class HostPatchAdjustments {
                 });
                 bedWrap.ifPresent(present -> bedWrapMethod(builder, model, method, present));
                 fluidWrap.ifPresent(present -> fluidWrapMethod(builder, model, method, present));
+                itemWrap.ifPresent(present -> itemWrapMethod(builder, model, method, present));
+                registrySyncWrap.ifPresent(present -> registrySyncWrapMethod(builder, model, method, present));
             } else {
                 builder.with(element);
             }
@@ -739,6 +816,14 @@ final class HostPatchAdjustments {
             code.invokespecial(hostInterface, conflict.name(), type, true);
             code.return_(TypeKind.from(type.returnType()));
         });
+    }
+
+    /**
+     * Whether {@code conflict} is between equivalent default methods (such as {@code getCraftingRemainder} on {@code Item}
+     * and {@code ItemStack}), where keeping the host's default method resolves the conflict and works as written.
+     */
+    private static boolean isCompatibleDefault(HostDefault conflict) {
+        return conflict.name().equals("getCraftingRemainder") || conflict.name().equals("remainder");
     }
 
     /**
@@ -1491,6 +1576,140 @@ final class HostPatchAdjustments {
         }
     }
 
+    private static void itemWrapMethod(
+            java.lang.classfile.ClassBuilder builder,
+            ClassModel mixin,
+            MethodModel handler,
+            ItemWrap itemWrap) {
+        if (itemWrap.kind() == ItemWrap.Kind.CRAFTING_CAPTURE) {
+            return;
+        }
+        int flags = handler.flags().flagsMask();
+        Annotation at = Annotation.of(
+                ClassDesc.ofDescriptor(AT),
+                AnnotationElement.ofString("value", "INVOKE"),
+                AnnotationElement.ofString("target", itemWrap.targetCall()));
+        Annotation wrapOperation = Annotation.of(
+                ClassDesc.ofDescriptor(WRAP_OPERATION),
+                AnnotationElement.of(
+                        "method",
+                        AnnotationValue.ofArray(
+                                AnnotationValue.ofString(itemWrap.targetMethod() + itemWrap.targetMethodDescriptor()))),
+                AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
+
+        if (itemWrap.kind() == ItemWrap.Kind.FURNACE_REMAINDER
+                || itemWrap.kind() == ItemWrap.Kind.BREWING_REMAINDER
+                || itemWrap.kind() == ItemWrap.Kind.CRAFTING_REMAINDER) {
+            MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
+                    "(Lnet/minecraft/world/item/ItemStack;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)Lnet/minecraft/world/item/ItemStackTemplate;");
+            builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
+                method.withCode(code -> {
+                    code.aload(1);
+                    code.iconst_1();
+                    code.anewarray(ConstantDescs.CD_Object);
+                    code.dup();
+                    code.iconst_0();
+                    code.aload(0);
+                    code.aastore();
+                    code.invokeinterface(
+                            OPERATION,
+                            "call",
+                            MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object.arrayType()));
+                    code.checkcast(ClassDesc.of("net.minecraft.world.item.ItemStackTemplate"));
+                    code.areturn();
+                });
+            });
+        } else if (itemWrap.kind() == ItemWrap.Kind.ENCHANTMENT_CHECK) {
+            MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
+                    "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)Z");
+            builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
+                method.withCode(code -> {
+                    ClassDesc enchantingContextDesc =
+                            ClassDesc.of("net.fabricmc.fabric.api.item.v1.EnchantingContext");
+                    ClassDesc holderDesc = ClassDesc.of("net.minecraft.core.Holder");
+                    ClassDesc itemStackDesc = ClassDesc.of("net.minecraft.world.item.ItemStack");
+
+                    code.aload(0);
+                    code.aload(1);
+                    code.getstatic(enchantingContextDesc, "PRIMARY", enchantingContextDesc);
+                    code.invokevirtual(
+                            itemStackDesc,
+                            "canBeEnchantedWith",
+                            MethodTypeDesc.of(ConstantDescs.CD_boolean, holderDesc, enchantingContextDesc));
+                    java.lang.classfile.Label returnTrue = code.newLabel();
+                    code.ifne(returnTrue);
+
+                    code.aload(2);
+                    code.iconst_2();
+                    code.anewarray(ConstantDescs.CD_Object);
+                    code.dup();
+                    code.iconst_0();
+                    code.aload(0);
+                    code.aastore();
+                    code.dup();
+                    code.iconst_1();
+                    code.aload(1);
+                    code.aastore();
+                    code.invokeinterface(
+                            OPERATION,
+                            "call",
+                            MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object.arrayType()));
+                    code.checkcast(ConstantDescs.CD_Boolean);
+                    code.invokevirtual(
+                            ConstantDescs.CD_Boolean, "booleanValue", MethodTypeDesc.of(ConstantDescs.CD_boolean));
+                    code.ireturn();
+
+                    code.labelBinding(returnTrue);
+                    code.iconst_1();
+                    code.ireturn();
+                });
+            });
+        }
+    }
+
+    private static void registrySyncWrapMethod(
+            java.lang.classfile.ClassBuilder builder,
+            ClassModel mixin,
+            MethodModel handler,
+            RegistrySyncWrap registrySyncWrap) {
+        int flags = handler.flags().flagsMask();
+        Annotation at = Annotation.of(
+                ClassDesc.ofDescriptor(AT),
+                AnnotationElement.ofString("value", "INVOKE"),
+                AnnotationElement.ofString("target", registrySyncWrap.targetCall()));
+        Annotation wrapOperation = Annotation.of(
+                ClassDesc.ofDescriptor(WRAP_OPERATION),
+                AnnotationElement.of(
+                        "method",
+                        AnnotationValue.ofArray(
+                                AnnotationValue.ofString(registrySyncWrap.targetMethod() + registrySyncWrap.targetMethodDescriptor()))),
+                AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
+
+        MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
+                "(Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)Ljava/util/stream/Stream;");
+        builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+            method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
+            method.withCode(code -> {
+                ClassDesc dynamicRegistriesDesc =
+                        ClassDesc.of("net.fabricmc.fabric.api.event.registry.DynamicRegistries");
+                ClassDesc listDesc = ClassDesc.of("java.util.List");
+                ClassDesc streamDesc = ClassDesc.of("java.util.stream.Stream");
+
+                code.invokestatic(
+                        dynamicRegistriesDesc,
+                        "getBootstrappingRegistries",
+                        MethodTypeDesc.of(listDesc));
+                code.invokeinterface(
+                        listDesc,
+                        "stream",
+                        MethodTypeDesc.of(streamDesc));
+                code.areturn();
+            });
+        });
+    }
+
     /**
      * {@code handler}'s parameter annotations for a method of {@code count} parameters where handler parameter {@code i}
      * is parameter {@code placement[i]}; empty when the handler has none of that kind.
@@ -1839,47 +2058,57 @@ final class HostPatchAdjustments {
             Wrap wrap,
             Appended appended,
             BedWrap bedWrap,
-            FluidWrap fluidWrap) {
+            FluidWrap fluidWrap,
+            ItemWrap itemWrap,
+            RegistrySyncWrap registrySyncWrap) {
 
         Injection(String reason, Retarget retarget) {
-            this(reason, retarget, null, null, null, null, null, null, null, null, null);
+            this(reason, retarget, null, null, null, null, null, null, null, null, null, null, null);
         }
 
         static Injection methodRetarget(String reason, MethodRetarget methodRetarget) {
-            return new Injection(reason, null, methodRetarget, null, null, null, null, null, null, null, null);
+            return new Injection(reason, null, methodRetarget, null, null, null, null, null, null, null, null, null, null);
         }
 
         static Injection methodAndPointRetarget(
                 String reason, MethodRetarget methodRetarget, Retarget retarget) {
-            return new Injection(reason, retarget, methodRetarget, null, null, null, null, null, null, null, null);
+            return new Injection(reason, retarget, methodRetarget, null, null, null, null, null, null, null, null, null, null);
         }
 
         static Injection sliceRetarget(String reason, SliceRetarget sliceRetarget) {
-            return new Injection(reason, null, null, sliceRetarget, null, null, null, null, null, null, null);
+            return new Injection(reason, null, null, sliceRetarget, null, null, null, null, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, InPlaceRedirect inPlaceRedirect) {
-            this(reason, retarget, null, null, inPlaceRedirect, null, null, null, null, null, null);
+            this(reason, retarget, null, null, inPlaceRedirect, null, null, null, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut) {
-            this(reason, retarget, null, null, null, bridge, takenOut, null, null, null, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, null, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap) {
-            this(reason, retarget, null, null, null, bridge, takenOut, wrap, null, null, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, wrap, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap, Appended appended) {
-            this(reason, retarget, null, null, null, bridge, takenOut, wrap, appended, null, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, wrap, appended, null, null, null, null);
         }
 
         static Injection bedWrap(String reason, BedWrap bedWrap) {
-            return new Injection(reason, null, null, null, null, null, null, null, null, bedWrap, null);
+            return new Injection(reason, null, null, null, null, null, null, null, null, bedWrap, null, null, null);
         }
 
         static Injection fluidWrap(String reason, FluidWrap fluidWrap) {
-            return new Injection(reason, null, null, null, null, null, null, null, null, null, fluidWrap);
+            return new Injection(reason, null, null, null, null, null, null, null, null, null, fluidWrap, null, null);
+        }
+
+        static Injection itemWrap(String reason, ItemWrap itemWrap) {
+            return new Injection(reason, null, null, null, null, null, null, null, null, null, null, itemWrap, null);
+        }
+
+        static Injection registrySyncWrap(String reason, RegistrySyncWrap registrySyncWrap) {
+            return new Injection(reason, null, null, null, null, null, null, null, null, null, null, null, registrySyncWrap);
         }
 
         /** Whether the injection does not run in the patched game (not moved, bridged or wrapped). */
@@ -1893,6 +2122,8 @@ final class HostPatchAdjustments {
                     && appended == null
                     && bedWrap == null
                     && fluidWrap == null
+                    && itemWrap == null
+                    && registrySyncWrap == null
                     && (takenOut != null || reason.endsWith("this injection does not run"));
         }
     }
@@ -2171,6 +2402,105 @@ final class HostPatchAdjustments {
                                                 "()V",
                                                 replacement.replacement(),
                                                 FluidWrap.Kind.DROWNING)));
+                            }
+                        }
+                        if (targetName.equals("net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity")) {
+                            if (method.equals("consumeFuel")
+                                    && replacement.replaced().contains("Item;getCraftingRemainder(")
+                                    && type.equals(REDIRECT)) {
+                                return Optional.of(Injection.itemWrap(
+                                        where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                                + replacement.replacement()
+                                                + " there; adapted via @WrapOperation bridge",
+                                        new ItemWrap(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                "consumeFuel",
+                                                "",
+                                                replacement.replacement(),
+                                                ItemWrap.Kind.FURNACE_REMAINDER)));
+                            }
+                        }
+                        if (targetName.equals("net/minecraft/world/level/block/entity/BrewingStandBlockEntity")) {
+                            if (method.equals("doBrew")
+                                    && replacement.replaced().contains("Item;getCraftingRemainder(")
+                                    && type.equals(REDIRECT)) {
+                                return Optional.of(Injection.itemWrap(
+                                        where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                                + replacement.replacement()
+                                                + " there; adapted via @WrapOperation bridge",
+                                        new ItemWrap(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                "doBrew",
+                                                "",
+                                                replacement.replacement(),
+                                                ItemWrap.Kind.BREWING_REMAINDER)));
+                            }
+                        }
+                        if (targetName.equals("net/minecraft/world/item/crafting/CraftingRecipe")) {
+                            if (method.equals("defaultCraftingReminder")
+                                    && replacement.replaced().contains("ItemStack;getItem(")
+                                    && type.equals(WRAP_OPERATION)) {
+                                return Optional.of(Injection.itemWrap(
+                                        where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                                + replacement.replacement()
+                                                + " directly; adapted via @WrapOperation bridge",
+                                        new ItemWrap(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                "defaultCraftingReminder",
+                                                "",
+                                                replacement.replacement(),
+                                                ItemWrap.Kind.CRAFTING_CAPTURE)));
+                            }
+                            if (method.equals("defaultCraftingReminder")
+                                    && replacement.replaced().contains("Item;getCraftingRemainder(")
+                                    && type.equals(REDIRECT)) {
+                                return Optional.of(Injection.itemWrap(
+                                        where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                                + replacement.replacement()
+                                                + " there; adapted via @WrapOperation bridge",
+                                        new ItemWrap(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                "defaultCraftingReminder",
+                                                "",
+                                                replacement.replacement(),
+                                                ItemWrap.Kind.CRAFTING_REMAINDER)));
+                            }
+                        }
+                        if (targetName.equals("net/minecraft/world/item/enchantment/EnchantmentHelper")) {
+                            if (method.equals("lambda$getAvailableEnchantmentResults$0")
+                                    && replacement.replaced().contains("Enchantment;isPrimaryItem(")
+                                    && type.equals(REDIRECT)) {
+                                return Optional.of(Injection.itemWrap(
+                                        where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                                + replacement.replacement()
+                                                + " there; adapted via @WrapOperation bridge",
+                                        new ItemWrap(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                "lambda$getAvailableEnchantmentResults$0",
+                                                "",
+                                                replacement.replacement(),
+                                                ItemWrap.Kind.ENCHANTMENT_CHECK)));
+                            }
+                        }
+                        if (targetName.equals("net/minecraft/data/registries/RegistryPatchGenerator")) {
+                            if (method.equals("lambda$createLookup$0")
+                                    && replacement.replaced().contains("WORLDGEN_REGISTRIES")
+                                    && type.equals(REDIRECT)) {
+                                return Optional.of(Injection.registrySyncWrap(
+                                        where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                                + replacement.replacement()
+                                                + " there; adapted via @WrapOperation bridge",
+                                        new RegistrySyncWrap(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                "lambda$createLookup$0",
+                                                "",
+                                                replacement.replacement())));
                             }
                         }
                     }

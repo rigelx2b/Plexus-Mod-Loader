@@ -1322,6 +1322,8 @@ class HostPatchAdjustmentsTest {
                 classes(Map.of("t/Target", patched, "h/HostApi", hostApi)));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertFalse(adjustments.hasIncompatible(), adjustments.findings().toString());
+        assertFalse(adjustments.findings().getFirst().incompatible());
         String reason = adjustments.findings().getFirst().reason();
         assertTrue(reason.contains("remainder()Ljava/lang/String;") && reason.contains("h/HostApi"), reason);
         byte[] applied = adjustments.apply("m.StackMixin", mixin);
@@ -1333,6 +1335,39 @@ class HostPatchAdjustmentsTest {
                 .toList()
                 .toString();
         assertTrue(calls.contains("INVOKESPECIAL") && calls.contains("h/HostApi.remainder"), calls);
+    }
+
+    @Test
+    void anIncompatibleDefaultMethodConflictMakesModIncompatible() throws Exception {
+        MethodTypeDesc custom = MethodTypeDesc.of(CD_String);
+        byte[] hostApi = defaultInterface("h.HostApi", "customAction", custom);
+        byte[] modApi = defaultInterface("m.ModApi", "customAction", custom);
+        byte[] patched =
+                ClassFile.of().build(TARGET, builder -> builder.withInterfaceSymbols(ClassDesc.of("h.HostApi")));
+        byte[] vanilla = ClassFile.of().build(TARGET, builder -> {});
+        byte[] mixin = ClassFile.of().build(ClassDesc.of("m.StackMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withInterfaceSymbols(ClassDesc.of("m.ModApi"));
+        });
+        Path jar = jar(Map.of(
+                CONFIG,
+                "{\"package\":\"m\",\"mixins\":[\"StackMixin\"]}",
+                "m/StackMixin.class",
+                mixin,
+                "m/ModApi.class",
+                modApi));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                classes(Map.of("t/Target", patched, "h/HostApi", hostApi)));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertTrue(adjustments.findings().getFirst().incompatible(), adjustments.findings().toString());
+        assertTrue(adjustments.hasIncompatible());
     }
 
     /** No conflict when the class itself has the method: nothing is added. */

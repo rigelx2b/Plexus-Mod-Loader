@@ -165,6 +165,66 @@ class ForgeInjectionPointsTest {
                 "Lnet/minecraft/world/entity/LivingEntity;jumpInFluid(Lnet/minecraftforge/fluids/FluidType;)V",
                 jumpInFluid.replacement());
         assertEquals(Placement.SAME_PLACE, jumpInFluid.placement());
+
+        InjectionPointReplacement furnaceFuel = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity")
+                        && p.method().equals("consumeFuel"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "Lnet/minecraft/world/item/ItemStack;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;",
+                furnaceFuel.replacement());
+        assertEquals(Placement.SAME_PLACE, furnaceFuel.placement());
+
+        InjectionPointReplacement brewingRemainder = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/level/block/entity/BrewingStandBlockEntity")
+                        && p.method().equals("doBrew"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "Lnet/minecraft/world/item/ItemStack;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;",
+                brewingRemainder.replacement());
+        assertEquals(Placement.SAME_PLACE, brewingRemainder.placement());
+
+        InjectionPointReplacement craftingItem = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/item/crafting/CraftingRecipe")
+                        && p.replaced().contains("ItemStack;getItem()"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "Lnet/minecraft/world/item/ItemStack;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;",
+                craftingItem.replacement());
+        assertEquals(Placement.SAME_PLACE, craftingItem.placement());
+
+        InjectionPointReplacement craftingRemainder = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/item/crafting/CraftingRecipe")
+                        && p.replaced().contains("Item;getCraftingRemainder()"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "Lnet/minecraft/world/item/ItemStack;getCraftingRemainder()Lnet/minecraft/world/item/ItemStackTemplate;",
+                craftingRemainder.replacement());
+        assertEquals(Placement.SAME_PLACE, craftingRemainder.placement());
+
+        InjectionPointReplacement enchantmentCheck = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/item/enchantment/EnchantmentHelper")
+                        && p.method().equals("lambda$getAvailableEnchantmentResults$0"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "Lnet/minecraft/world/item/ItemStack;canApplyAtEnchantingTable(Lnet/minecraft/core/Holder;)Z",
+                enchantmentCheck.replacement());
+        assertEquals(Placement.SAME_PLACE, enchantmentCheck.placement());
+
+        InjectionPointReplacement dynamicRegistries = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/data/registries/RegistryPatchGenerator")
+                        && p.method().equals("lambda$createLookup$0"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "Lnet/minecraft/resources/RegistryDataLoader;getWorldGenAndDimensionStream()Ljava/util/stream/Stream;",
+                dynamicRegistries.replacement());
+        assertEquals(Placement.SAME_PLACE, dynamicRegistries.placement());
     }
 
     @Test

@@ -130,7 +130,8 @@ final class HostAddedMembers {
                         boolean same = own.flags().has(java.lang.reflect.AccessFlag.PUBLIC)
                                 && !own.flags().has(java.lang.reflect.AccessFlag.STATIC)
                                 && (accessor.isPresent()
-                                        ? isFieldAccessor(own, targetName, field(accessor.get(), name), method)
+                                        ? (isFieldAccessor(own, targetName, field(accessor.get(), name), method)
+                                                || isAttributeBuilderBridgeMethod(own, targetName, field(accessor.get(), name)))
                                         : isInvoker(own, targetName, invoked(invoker.get(), name), method));
                         if (!same) {
                             // With @Overwrite required Mixin fails the whole mixin; otherwise it replaces the patched
@@ -530,6 +531,22 @@ final class HostAddedMembers {
                 && field.equals("builder")
                 && type.contains("ImmutableMap$Builder")
                 && patchedType.equals("Ljava/util/Map;");
+    }
+
+    private static boolean isAttributeBuilderBridgeMethod(MethodModel method, String targetName, String field) {
+        if (!targetName.endsWith("AttributeSupplier$Builder") || !field.equals("builder")) {
+            return false;
+        }
+        List<Instruction> code = instructions(method);
+        return code.size() == 4
+                && isThis(code.get(0))
+                && code.get(1) instanceof FieldInstruction get
+                && get.opcode() == Opcode.GETFIELD
+                && get.name().stringValue().equals(field)
+                && code.get(2) instanceof InvokeInstruction call
+                && call.name().stringValue().equals("wrap")
+                && call.owner().asInternalName().endsWith("AttributeBuilderBridge")
+                && code.get(3) instanceof ReturnInstruction;
     }
 
     private static List<Instruction> instructions(MethodModel method) {
