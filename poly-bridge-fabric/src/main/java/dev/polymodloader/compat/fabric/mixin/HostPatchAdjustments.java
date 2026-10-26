@@ -244,6 +244,24 @@ final class HostPatchAdjustments {
         }
     }
 
+    /**
+     * A fluid interaction injection adapted for Forge's custom fluid patches via {@code @WrapOperation}.
+     */
+    private record FluidWrap(
+            String handler,
+            String descriptor,
+            String targetMethod,
+            String targetMethodDescriptor,
+            String targetCall,
+            Kind kind) {
+        enum Kind {
+            BOAT_SUPPORT,
+            SWIMMING,
+            DROWNING,
+            JUMP
+        }
+    }
+
     private static final String BRIDGE_PREFIX = "poly$hostParameters$";
     private static final String APPENDED_PREFIX = "poly$hostArguments$";
     private static final ClassDesc APPENDED_ARGUMENTS = ClassDesc.of(AppendedArguments.class.getName());
@@ -260,6 +278,7 @@ final class HostPatchAdjustments {
 
     static final HostPatchAdjustments NONE = new HostPatchAdjustments(
             Set.of(),
+            Map.of(),
             Map.of(),
             Map.of(),
             Map.of(),
@@ -287,6 +306,7 @@ final class HostPatchAdjustments {
     private final Map<String, List<HostDefault>> hostDefaults;
     private final Map<String, List<Receivers>> receivers;
     private final Map<String, List<BedWrap>> bedWraps;
+    private final Map<String, List<FluidWrap>> fluidWraps;
 
     private final List<Finding> findings;
 
@@ -308,6 +328,7 @@ final class HostPatchAdjustments {
             Map<String, List<HostDefault>> hostDefaults,
             Map<String, List<Receivers>> receivers,
             Map<String, List<BedWrap>> bedWraps,
+            Map<String, List<FluidWrap>> fluidWraps,
             List<Finding> findings,
             HostAddedMembers members,
             HostRenamedLocals locals) {
@@ -322,6 +343,7 @@ final class HostPatchAdjustments {
         this.hostDefaults = hostDefaults;
         this.receivers = receivers;
         this.bedWraps = bedWraps;
+        this.fluidWraps = fluidWraps;
         this.findings = findings;
         this.members = members;
         this.locals = locals;
@@ -362,6 +384,7 @@ final class HostPatchAdjustments {
         Map<String, List<HostDefault>> hostDefaults = new HashMap<>();
         Map<String, List<Receivers>> receivers = new HashMap<>();
         Map<String, List<BedWrap>> bedWraps = new HashMap<>();
+        Map<String, List<FluidWrap>> fluidWraps = new HashMap<>();
         List<Finding> findings = new ArrayList<>();
         HostAddedMembers.Planner members = new HostAddedMembers.Planner(host, classes);
         HostRenamedLocals.Planner locals = new HostRenamedLocals.Planner(host, classes);
@@ -455,6 +478,10 @@ final class HostPatchAdjustments {
                             bedWraps.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.bedWrap());
                         }
+                        if (injection.fluidWrap() != null) {
+                            fluidWraps.computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.fluidWrap());
+                        }
                         findings.add(
                                 injection.doesNotRun()
                                         ? Finding.incompatible(
@@ -525,6 +552,7 @@ final class HostPatchAdjustments {
                 Map.copyOf(hostDefaults),
                 Map.copyOf(receivers),
                 Map.copyOf(bedWraps),
+                Map.copyOf(fluidWraps),
                 List.copyOf(findings),
                 members.build(),
                 locals.build());
@@ -566,6 +594,7 @@ final class HostPatchAdjustments {
         List<Appended> ownAppended = appended.getOrDefault(internalName, List.of());
         List<Receivers> ownReceivers = receivers.getOrDefault(internalName, List.of());
         List<BedWrap> ownBedWraps = bedWraps.getOrDefault(internalName, List.of());
+        List<FluidWrap> ownFluidWraps = fluidWraps.getOrDefault(internalName, List.of());
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(bytes);
         ClassTransform transform = (builder, element) -> {
@@ -606,6 +635,10 @@ final class HostPatchAdjustments {
                         .filter(candidate -> method.methodName().equalsString(candidate.handler())
                                 && method.methodType().equalsString(candidate.descriptor()))
                         .findFirst();
+                Optional<FluidWrap> fluidWrap = ownFluidWraps.stream()
+                        .filter(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()))
+                        .findFirst();
                 boolean withoutInject = bridge.isPresent() || wrap.isPresent() || guarded.isPresent();
                 builder.transformMethod(method, (methodBuilder, methodElement) -> {
                     if (methodElement instanceof RuntimeVisibleAnnotationsAttribute attribute) {
@@ -618,9 +651,24 @@ final class HostPatchAdjustments {
                                                 && annotation.className().equalsString(REDIRECT))
                                         && !(bedWrap.isPresent()
                                                 && (annotation.className().equalsString(WRAP_OPERATION)
-                                                        || annotation.className().equalsString(REDIRECT))))
+                                                        || annotation.className().equalsString(REDIRECT)))
+                                        && !(fluidWrap.isPresent()
+                                                && (annotation.className().equalsString(WRAP_OPERATION)
+                                                        || annotation.className().equalsString(MODIFY_EXPRESSION_VALUE)
+                                                        || annotation.className().equalsString(MODIFY_ARG))))
                                 .map(annotation -> adjust(annotation, handlers, methodHandlers, sliceHandlers))
                                 .toList()));
+                    } else if (methodElement instanceof RuntimeInvisibleAnnotationsAttribute attribute) {
+                        if (fluidWrap.isPresent()) {
+                            List<Annotation> kept = attribute.annotations().stream()
+                                    .filter(annotation -> !annotation.className().stringValue().startsWith("Lcom/llamalad7/mixinextras/expression/"))
+                                    .toList();
+                            if (!kept.isEmpty()) {
+                                methodBuilder.with(RuntimeInvisibleAnnotationsAttribute.of(kept));
+                            }
+                        } else {
+                            methodBuilder.with(methodElement);
+                        }
                     } else {
                         methodBuilder.with(methodElement);
                     }
@@ -661,6 +709,7 @@ final class HostPatchAdjustments {
                                     sliceHandlers));
                 });
                 bedWrap.ifPresent(present -> bedWrapMethod(builder, model, method, present));
+                fluidWrap.ifPresent(present -> fluidWrapMethod(builder, model, method, present));
             } else {
                 builder.with(element);
             }
@@ -1288,6 +1337,160 @@ final class HostPatchAdjustments {
         }
     }
 
+    private static void fluidWrapMethod(
+            java.lang.classfile.ClassBuilder builder,
+            ClassModel mixin,
+            MethodModel handler,
+            FluidWrap fluidWrap) {
+        int flags = handler.flags().flagsMask();
+        Annotation at = Annotation.of(
+                ClassDesc.ofDescriptor(AT),
+                AnnotationElement.ofString("value", "INVOKE"),
+                AnnotationElement.ofString("target", fluidWrap.targetCall()));
+        if (fluidWrap.kind() == FluidWrap.Kind.BOAT_SUPPORT) {
+            Annotation wrapOperation = Annotation.of(
+                    ClassDesc.ofDescriptor(WRAP_OPERATION),
+                    AnnotationElement.of(
+                            "method",
+                            AnnotationValue.ofArray(
+                                    AnnotationValue.ofString("checkInWater()Z"),
+                                    AnnotationValue.ofString("isUnderwater()Z"))),
+                    AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
+            MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
+                    "(Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;Lnet/minecraft/world/level/material/FluidState;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)Z");
+            builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
+                method.withCode(code -> {
+                    code.aload(3);
+                    code.iconst_2();
+                    code.anewarray(ConstantDescs.CD_Object);
+                    code.dup();
+                    code.iconst_0();
+                    code.aload(1);
+                    code.aastore();
+                    code.dup();
+                    code.iconst_1();
+                    code.aload(2);
+                    code.aastore();
+                    code.invokeinterface(
+                            OPERATION,
+                            "call",
+                            MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object.arrayType()));
+                    code.checkcast(ConstantDescs.CD_Boolean);
+                    code.invokevirtual(
+                            ConstantDescs.CD_Boolean, "booleanValue", MethodTypeDesc.of(ConstantDescs.CD_boolean));
+                    code.ireturn();
+                });
+            });
+        } else if (fluidWrap.kind() == FluidWrap.Kind.SWIMMING) {
+            Annotation wrapOperation = Annotation.of(
+                    ClassDesc.ofDescriptor(WRAP_OPERATION),
+                    AnnotationElement.of(
+                            "method",
+                            AnnotationValue.ofArray(
+                                    AnnotationValue.ofString(fluidWrap.targetMethod() + fluidWrap.targetMethodDescriptor()))),
+                    AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
+            MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
+                    "(Lnet/minecraft/world/entity/Entity;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)Z");
+            builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
+                method.withCode(code -> {
+                    code.aload(2);
+                    code.iconst_1();
+                    code.anewarray(ConstantDescs.CD_Object);
+                    code.dup();
+                    code.iconst_0();
+                    code.aload(1);
+                    code.aastore();
+                    code.invokeinterface(
+                            OPERATION,
+                            "call",
+                            MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object.arrayType()));
+                    code.checkcast(ConstantDescs.CD_Boolean);
+                    code.invokevirtual(
+                            ConstantDescs.CD_Boolean, "booleanValue", MethodTypeDesc.of(ConstantDescs.CD_boolean));
+                    code.ireturn();
+                });
+            });
+        } else if (fluidWrap.kind() == FluidWrap.Kind.DROWNING) {
+            Annotation wrapOperation = Annotation.of(
+                    ClassDesc.ofDescriptor(WRAP_OPERATION),
+                    AnnotationElement.of(
+                            "method",
+                            AnnotationValue.ofArray(
+                                    AnnotationValue.ofString(fluidWrap.targetMethod() + fluidWrap.targetMethodDescriptor()))),
+                    AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
+            MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
+                    "(Lnet/minecraft/world/entity/LivingEntity;IILcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)V");
+            builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
+                method.withCode(code -> {
+                    code.aload(4);
+                    code.iconst_3();
+                    code.anewarray(ConstantDescs.CD_Object);
+                    code.dup();
+                    code.iconst_0();
+                    code.aload(1);
+                    code.aastore();
+                    code.dup();
+                    code.iconst_1();
+                    code.iload(2);
+                    code.invokestatic(
+                            ConstantDescs.CD_Integer,
+                            "valueOf",
+                            MethodTypeDesc.of(ConstantDescs.CD_Integer, ConstantDescs.CD_int));
+                    code.aastore();
+                    code.dup();
+                    code.iconst_2();
+                    code.iload(3);
+                    code.invokestatic(
+                            ConstantDescs.CD_Integer,
+                            "valueOf",
+                            MethodTypeDesc.of(ConstantDescs.CD_Integer, ConstantDescs.CD_int));
+                    code.aastore();
+                    code.invokeinterface(
+                            OPERATION,
+                            "call",
+                            MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object.arrayType()));
+                    code.pop();
+                    code.return_();
+                });
+            });
+        } else if (fluidWrap.kind() == FluidWrap.Kind.JUMP) {
+            Annotation wrapOperation = Annotation.of(
+                    ClassDesc.ofDescriptor(WRAP_OPERATION),
+                    AnnotationElement.of(
+                            "method",
+                            AnnotationValue.ofArray(
+                                    AnnotationValue.ofString(fluidWrap.targetMethod() + fluidWrap.targetMethodDescriptor()))),
+                    AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
+            MethodTypeDesc bridgeType = MethodTypeDesc.ofDescriptor(
+                    "(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraftforge/fluids/FluidType;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)V");
+            builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
+                method.withCode(code -> {
+                    code.aload(3);
+                    code.iconst_2();
+                    code.anewarray(ConstantDescs.CD_Object);
+                    code.dup();
+                    code.iconst_0();
+                    code.aload(1);
+                    code.aastore();
+                    code.dup();
+                    code.iconst_1();
+                    code.aload(2);
+                    code.aastore();
+                    code.invokeinterface(
+                            OPERATION,
+                            "call",
+                            MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object.arrayType()));
+                    code.pop();
+                    code.return_();
+                });
+            });
+        }
+    }
+
     /**
      * {@code handler}'s parameter annotations for a method of {@code count} parameters where handler parameter {@code i}
      * is parameter {@code placement[i]}; empty when the handler has none of that kind.
@@ -1635,43 +1838,48 @@ final class HostPatchAdjustments {
             TakenOut takenOut,
             Wrap wrap,
             Appended appended,
-            BedWrap bedWrap) {
+            BedWrap bedWrap,
+            FluidWrap fluidWrap) {
 
         Injection(String reason, Retarget retarget) {
-            this(reason, retarget, null, null, null, null, null, null, null, null);
+            this(reason, retarget, null, null, null, null, null, null, null, null, null);
         }
 
         static Injection methodRetarget(String reason, MethodRetarget methodRetarget) {
-            return new Injection(reason, null, methodRetarget, null, null, null, null, null, null, null);
+            return new Injection(reason, null, methodRetarget, null, null, null, null, null, null, null, null);
         }
 
         static Injection methodAndPointRetarget(
                 String reason, MethodRetarget methodRetarget, Retarget retarget) {
-            return new Injection(reason, retarget, methodRetarget, null, null, null, null, null, null, null);
+            return new Injection(reason, retarget, methodRetarget, null, null, null, null, null, null, null, null);
         }
 
         static Injection sliceRetarget(String reason, SliceRetarget sliceRetarget) {
-            return new Injection(reason, null, null, sliceRetarget, null, null, null, null, null, null);
+            return new Injection(reason, null, null, sliceRetarget, null, null, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, InPlaceRedirect inPlaceRedirect) {
-            this(reason, retarget, null, null, inPlaceRedirect, null, null, null, null, null);
+            this(reason, retarget, null, null, inPlaceRedirect, null, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut) {
-            this(reason, retarget, null, null, null, bridge, takenOut, null, null, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap) {
-            this(reason, retarget, null, null, null, bridge, takenOut, wrap, null, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, wrap, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap, Appended appended) {
-            this(reason, retarget, null, null, null, bridge, takenOut, wrap, appended, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, wrap, appended, null, null);
         }
 
         static Injection bedWrap(String reason, BedWrap bedWrap) {
-            return new Injection(reason, null, null, null, null, null, null, null, null, bedWrap);
+            return new Injection(reason, null, null, null, null, null, null, null, null, bedWrap, null);
+        }
+
+        static Injection fluidWrap(String reason, FluidWrap fluidWrap) {
+            return new Injection(reason, null, null, null, null, null, null, null, null, null, fluidWrap);
         }
 
         /** Whether the injection does not run in the patched game (not moved, bridged or wrapped). */
@@ -1684,6 +1892,7 @@ final class HostPatchAdjustments {
                     && wrap == null
                     && appended == null
                     && bedWrap == null
+                    && fluidWrap == null
                     && (takenOut != null || reason.endsWith("this injection does not run"));
         }
     }
@@ -1812,6 +2021,20 @@ final class HostPatchAdjustments {
             if (outOfSlice.isPresent()) {
                 return outOfSlice;
             }
+            if (targetName.equals("net/minecraft/world/entity/LivingEntity")
+                    && name.equals("aiStep")
+                    && handler.methodName().stringValue().equals("swapFluidTag")) {
+                return Optional.of(Injection.fluidWrap(
+                        where + " at MIXINEXTRAS:EXPRESSION this.jumpInLiquid(LAVA): " + host.hostName()
+                                + " replaced jumpInLiquid with jumpInFluid; adapted via @WrapOperation bridge",
+                        new FluidWrap(
+                                handler.methodName().stringValue(),
+                                handler.methodType().stringValue(),
+                                "aiStep",
+                                "()V",
+                                "Lnet/minecraft/world/entity/LivingEntity;jumpInFluid(Lnet/minecraftforge/fluids/FluidType;)V",
+                                FluidWrap.Kind.JUMP)));
+            }
             for (String[] point : points) {
                 if (point[1] == null || !CHECKED_POINTS.contains(point[0])) {
                     continue;
@@ -1897,6 +2120,57 @@ final class HostPatchAdjustments {
                                                 "(Lnet/minecraft/core/BlockPos;)V",
                                                 replacement.replacement(),
                                                 BedWrap.Kind.OCCUPIED)));
+                            }
+                        }
+                        if (targetName.equals("net/minecraft/world/entity/vehicle/boat/AbstractBoat")) {
+                            if ((method.equals("checkInWater") || method.equals("isUnderwater"))
+                                    && replacement.replaced().contains("FluidState;is(")
+                                    && type.equals(WRAP_OPERATION)) {
+                                return Optional.of(Injection.fluidWrap(
+                                        where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                                + replacement.replacement()
+                                                + " there; adapted via @WrapOperation bridge",
+                                        new FluidWrap(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                method,
+                                                "()Z",
+                                                replacement.replacement(),
+                                                FluidWrap.Kind.BOAT_SUPPORT)));
+                            }
+                        }
+                        if (targetName.equals("net/minecraft/world/entity/Entity")) {
+                            if (method.equals("updateSwimming")
+                                    && replacement.replaced().contains("FluidState;is(")
+                                    && type.equals(WRAP_OPERATION)) {
+                                return Optional.of(Injection.fluidWrap(
+                                        where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                                + replacement.replacement()
+                                                + " there; adapted via @WrapOperation bridge",
+                                        new FluidWrap(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                "updateSwimming",
+                                                "()V",
+                                                replacement.replacement(),
+                                                FluidWrap.Kind.SWIMMING)));
+                            }
+                        }
+                        if (targetName.equals("net/minecraft/world/entity/LivingEntity")) {
+                            if (method.equals("baseTick")
+                                    && replacement.replaced().contains("LivingEntity;isEyeInFluid(")
+                                    && type.equals(MODIFY_EXPRESSION_VALUE)) {
+                                return Optional.of(Injection.fluidWrap(
+                                        where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                                + replacement.replacement()
+                                                + " there; adapted via @WrapOperation bridge",
+                                        new FluidWrap(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                "baseTick",
+                                                "()V",
+                                                replacement.replacement(),
+                                                FluidWrap.Kind.DROWNING)));
                             }
                         }
                     }

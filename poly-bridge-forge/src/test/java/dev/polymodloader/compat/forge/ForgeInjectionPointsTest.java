@@ -94,6 +94,77 @@ class ForgeInjectionPointsTest {
                 "lambda$run$6:Lnet/minecraft/tags/TagFile;<init>(Ljava/util/List;ZLjava/util/List;)V",
                 tagFileInit.replacement());
         assertEquals(Placement.IN_METHOD, tagFileInit.placement());
+
+        InjectionPointReplacement updateSwimming = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/entity/Entity")
+                        && p.method().equals("updateSwimming")
+                        && p.replaced().contains("isInWater"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Lnet/minecraft/world/entity/Entity;isInWaterOrSwimmable()Z", updateSwimming.replacement());
+        assertEquals(Placement.SAME_PLACE, updateSwimming.placement());
+
+        InjectionPointReplacement isVisuallyCrawling = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/entity/Entity")
+                        && p.method().equals("isVisuallyCrawling")
+                        && p.replaced().contains("isInWater"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Lnet/minecraft/world/entity/Entity;isInWaterOrSwimmable()Z", isVisuallyCrawling.replacement());
+        assertEquals(Placement.SAME_PLACE, isVisuallyCrawling.placement());
+
+        InjectionPointReplacement travelInFluid = point(points, "LivingEntity;travelInLava(");
+        assertEquals("net/minecraft/world/entity/LivingEntity", travelInFluid.targetClass());
+        assertEquals("travelInFluid", travelInFluid.method());
+        assertEquals(
+                "travelInFluid(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/level/material/FluidState;)V",
+                travelInFluid.replacement());
+        assertEquals(Placement.IN_METHOD, travelInFluid.placement());
+
+        InjectionPointReplacement checkInWater = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/entity/vehicle/boat/AbstractBoat")
+                        && p.method().equals("checkInWater"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;canBoatInFluid(Lnet/minecraft/world/level/material/FluidState;)Z",
+                checkInWater.replacement());
+        assertEquals(Placement.SAME_PLACE, checkInWater.placement());
+
+        InjectionPointReplacement isUnderwater = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/entity/vehicle/boat/AbstractBoat")
+                        && p.method().equals("isUnderwater"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;canBoatInFluid(Lnet/minecraft/world/level/material/FluidState;)Z",
+                isUnderwater.replacement());
+        assertEquals(Placement.SAME_PLACE, isUnderwater.placement());
+
+        InjectionPointReplacement standingSwimming = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/world/entity/Entity")
+                        && p.method().equals("updateSwimming")
+                        && p.replaced().contains("FluidState;is("))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Lnet/minecraft/world/entity/Entity;canStartSwimming()Z", standingSwimming.replacement());
+        assertEquals(Placement.SAME_PLACE, standingSwimming.placement());
+
+        InjectionPointReplacement customDrowning = point(points, "LivingEntity;isEyeInFluid(");
+        assertEquals("net/minecraft/world/entity/LivingEntity", customDrowning.targetClass());
+        assertEquals("baseTick", customDrowning.method());
+        assertEquals(
+                "Lnet/minecraftforge/common/ForgeHooks;onLivingBreathe(Lnet/minecraft/world/entity/LivingEntity;II)V",
+                customDrowning.replacement());
+        assertEquals(Placement.SAME_PLACE, customDrowning.placement());
+
+        InjectionPointReplacement jumpInFluid = point(points, "LivingEntity;jumpInLiquid(");
+        assertEquals("net/minecraft/world/entity/LivingEntity", jumpInFluid.targetClass());
+        assertEquals("aiStep", jumpInFluid.method());
+        assertEquals(
+                "Lnet/minecraft/world/entity/LivingEntity;jumpInFluid(Lnet/minecraftforge/fluids/FluidType;)V",
+                jumpInFluid.replacement());
+        assertEquals(Placement.SAME_PLACE, jumpInFluid.placement());
     }
 
     @Test

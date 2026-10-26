@@ -93,6 +93,54 @@ final class ForgeInjectionPoints {
                         "lambda$run$5",
                         "Lnet/minecraft/tags/TagFile;<init>(Ljava/util/List;Z)V",
                         "lambda$run$6:Lnet/minecraft/tags/TagFile;<init>(Ljava/util/List;ZLjava/util/List;)V",
-                        InjectionPointReplacement.Placement.IN_METHOD));
+                        InjectionPointReplacement.Placement.IN_METHOD),
+                // Entity.updateSwimming: vanilla checks Entity.isInWater(). Forge widens to isInWaterOrSwimmable().
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/Entity",
+                        "updateSwimming",
+                        "Lnet/minecraft/world/entity/Entity;isInWater()Z",
+                        "Lnet/minecraft/world/entity/Entity;isInWaterOrSwimmable()Z"),
+                // Entity.isVisuallyCrawling: vanilla checks Entity.isInWater(). Forge widens to isInWaterOrSwimmable().
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/Entity",
+                        "isVisuallyCrawling",
+                        "Lnet/minecraft/world/entity/Entity;isInWater()Z",
+                        "Lnet/minecraft/world/entity/Entity;isInWaterOrSwimmable()Z"),
+                // LivingEntity.travelInFluid: vanilla calls travelInLava directly. Forge moves it to travelInFluid(Vec3, FluidState).
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/LivingEntity",
+                        "travelInFluid",
+                        "Lnet/minecraft/world/entity/LivingEntity;travelInLava(Lnet/minecraft/world/phys/Vec3;DZD)V",
+                        "travelInFluid(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/level/material/FluidState;)V",
+                        InjectionPointReplacement.Placement.IN_METHOD),
+                // AbstractBoat.checkInWater & isUnderwater: vanilla checks FluidState.is(TagKey). Forge calls canBoatInFluid(FluidState).
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/vehicle/boat/AbstractBoat",
+                        "checkInWater",
+                        "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z",
+                        "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;canBoatInFluid(Lnet/minecraft/world/level/material/FluidState;)Z"),
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/vehicle/boat/AbstractBoat",
+                        "isUnderwater",
+                        "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z",
+                        "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;canBoatInFluid(Lnet/minecraft/world/level/material/FluidState;)Z"),
+                // Entity.updateSwimming: vanilla checks standing FluidState.is(TagKey). Forge calls canStartSwimming().
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/Entity",
+                        "updateSwimming",
+                        "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z",
+                        "Lnet/minecraft/world/entity/Entity;canStartSwimming()Z"),
+                // LivingEntity.baseTick: vanilla checks LivingEntity.isEyeInFluid(TagKey). Forge calls ForgeHooks.onLivingBreathe.
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/LivingEntity",
+                        "baseTick",
+                        "Lnet/minecraft/world/entity/LivingEntity;isEyeInFluid(Lnet/minecraft/tags/TagKey;)Z",
+                        "Lnet/minecraftforge/common/ForgeHooks;onLivingBreathe(Lnet/minecraft/world/entity/LivingEntity;II)V"),
+                // LivingEntity.aiStep: vanilla calls LivingEntity.jumpInLiquid(TagKey). Forge calls jumpInFluid(FluidType).
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/LivingEntity",
+                        "aiStep",
+                        "Lnet/minecraft/world/entity/LivingEntity;jumpInLiquid(Lnet/minecraft/tags/TagKey;)V",
+                        "Lnet/minecraft/world/entity/LivingEntity;jumpInFluid(Lnet/minecraftforge/fluids/FluidType;)V"));
     }
 }

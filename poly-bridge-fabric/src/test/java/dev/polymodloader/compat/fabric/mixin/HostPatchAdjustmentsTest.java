@@ -722,6 +722,119 @@ class HostPatchAdjustmentsTest {
         assertTrue(methodNames.contains("poly$hostCall$setOccupiedState"), methodNames.toString());
     }
 
+    @Test
+    void fluidInteractionsAreAdaptedViaWrapOperation() throws Exception {
+        ClassDesc boatDesc = ClassDesc.of("net.minecraft.world.entity.vehicle.boat.AbstractBoat");
+        ClassDesc fluidStateDesc = ClassDesc.of("net.minecraft.world.level.material.FluidState");
+        ClassDesc tagKeyDesc = ClassDesc.of("net.minecraft.tags.TagKey");
+
+        byte[] boatVanilla = ClassFile.of().build(boatDesc, builder -> {
+            builder.withMethod("checkInWater", MethodTypeDesc.of(CD_boolean), ClassFile.ACC_PUBLIC, method -> {
+                method.withCode(code -> {
+                    code.aconst_null();
+                    code.aconst_null();
+                    code.invokevirtual(
+                            fluidStateDesc, "is", MethodTypeDesc.of(CD_boolean, tagKeyDesc));
+                    code.ireturn();
+                });
+            });
+        });
+
+        byte[] boatPatched = ClassFile.of().build(boatDesc, builder -> {
+            builder.withMethod("checkInWater", MethodTypeDesc.of(CD_boolean), ClassFile.ACC_PUBLIC, method -> {
+                method.withCode(code -> {
+                    code.aconst_null();
+                    code.aconst_null();
+                    code.invokevirtual(
+                            boatDesc, "canBoatInFluid", MethodTypeDesc.of(CD_boolean, fluidStateDesc));
+                    code.ireturn();
+                });
+            });
+        });
+
+        Annotation wrapAnnotation = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("checkInWater"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString(
+                                        "target",
+                                        "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z"))))));
+
+        ClassDesc mixinDesc = ClassDesc.of("net.fabricmc.fabric.mixin.content.registry.fluid.AbstractBoatMixin");
+        byte[] mixinBytes = ClassFile.of().build(mixinDesc, builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation(boatDesc)));
+            builder.withMethod(
+                    "customFluidSupport",
+                    MethodTypeDesc.of(CD_boolean, fluidStateDesc, tagKeyDesc, OPERATION),
+                    ClassFile.ACC_PRIVATE,
+                    method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(wrapAnnotation));
+                        method.withCode(code -> {
+                            code.iconst_1();
+                            code.ireturn();
+                        });
+                    });
+        });
+
+        String configText = """
+                {"required": true, "package": "net.fabricmc.fabric.mixin.content.registry.fluid", "compatibilityLevel": "JAVA_25", "mixins": ["AbstractBoatMixin"]}
+                """;
+        Path jar = jar(Map.of(
+                MEMBER_CONFIG,
+                configText,
+                "net/fabricmc/fabric/mixin/content/registry/fluid/AbstractBoatMixin.class",
+                mixinBytes));
+
+        HostedLaunch host = new HostedLaunch(
+                "MinecraftForge 26.2-65.1.5",
+                List.of(),
+                List.of(new InjectionPointReplacement(
+                        "net/minecraft/world/entity/vehicle/boat/AbstractBoat",
+                        "checkInWater",
+                        "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z",
+                        "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;canBoatInFluid(Lnet/minecraft/world/level/material/FluidState;)Z")),
+                directory);
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(MEMBER_CONFIG, "fabric-content-registries-v0"),
+                Map.of("fabric-content-registries-v0", jar),
+                name -> name.equals("net/minecraft/world/entity/vehicle/boat/AbstractBoat")
+                        ? Optional.of(boatVanilla)
+                        : Optional.empty(),
+                new GameClassBytes() {
+                    @Override
+                    public Optional<byte[]> classBytes(String className) {
+                        return className.replace('.', '/').equals("net/minecraft/world/entity/vehicle/boat/AbstractBoat")
+                                ? Optional.of(boatPatched)
+                                : Optional.empty();
+                    }
+
+                    @Override
+                    public boolean isDefined(String className) {
+                        return className.replace('.', '/').equals("net/minecraft/world/entity/vehicle/boat/AbstractBoat");
+                    }
+                });
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().get(0);
+        assertEquals("POLY-COMPAT-226", finding.code());
+        assertFalse(finding.incompatible());
+        assertTrue(finding.reason().contains("@WrapOperation bridge"), finding.reason());
+
+        byte[] applied = adjustments.apply("net.fabricmc.fabric.mixin.content.registry.fluid.AbstractBoatMixin", mixinBytes);
+        ClassModel appliedModel = ClassFile.of().parse(applied);
+        List<String> methodNames = appliedModel.methods().stream()
+                .map(m -> m.methodName().stringValue())
+                .toList();
+        assertTrue(methodNames.contains("poly$hostCall$customFluidSupport"), methodNames.toString());
+    }
+
     private HostPatchAdjustments plan(Path jar, byte[] vanilla, byte[] patched) {
         return plan("t/Target", jar, vanilla, patched);
     }
