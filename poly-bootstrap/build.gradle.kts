@@ -1016,13 +1016,15 @@ val brokenUnderForge = listOf(
 //   reach Sodium's classes (NoClassDefFoundError .../sodium/client/services/PlatformRuntimeInformation).
 // - ImmediatelyFast 1.16.5 (the 26.2 corpus) reads its configuration in its Mixin plugin with LWJGL's MathUtil when
 //   Mixin selects its configurations (NoClassDefFoundError org/lwjgl/system/MathUtil), before the game starts. Its 26.1
-//   build 1.15.3 does not, and runs on the server.
+//   build 1.15.3 does not, and runs on the server. Its 26.3 build 1.17.1 stops the same way under Poly Mod Loader
+//   (corpusNeoForge 26.3, 2026-10-27); a server has no LWJGL, so NeoForge's own server would too, but that was not run.
 val notOnNeoForgeServer = listOf(
     "sodium-neoforge-*.jar",
     "sodium-extra-neoforge-*.jar",
     "reeses-sodium-options-neoforge-*.jar",
     "iris-neoforge-*.jar",
     "ImmediatelyFast-NeoForge-1.16.5+26.2.jar",
+    "ImmediatelyFast-NeoForge-1.17.1+26.3.jar",
 )
 // NeoForge mods that construct client classes on a server: real NeoForge's server stops at mod construction (after the
 // dedicated server's EULA check). Zoomify's bootstrap needs KeyMapping$Category (NoClassDefFoundError).
