@@ -1530,7 +1530,9 @@ val quiltCorpusScenarios = listOf(
         expectedOutput.addAll(
             // Fabric API modules whose mixins do not fit Forge's patch are not loaded, nor the mods that need them
             // (ADR-0030).
-            corpusCounts("[Poly Mod Loader] Foreign mods: 35 loaded, 214 not loaded"),
+            // 2026-10-27: no Fabric API module is left out next to Forge any more; All Stacks Infinite (a redirect of a
+            // call Forge makes an instance call) and Dwarfs and Giants (a shadow field whose type Forge changed) are (224).
+            corpusCounts("[Poly Mod Loader] Foreign mods: 122 loaded, 127 not loaded"),
             // FusionFix (Quilt) needs Fusion; Forge's build of Fusion, mostly the same classes, stands in for the Fabric
             // build it leaves out (ADR-0026 37).
             corpusCounts("mods that need fusion use MinecraftForge 26.2-65.1.5's build fusion 1.3.16", "share Fabric's Mixin"),
@@ -1539,7 +1541,7 @@ val quiltCorpusScenarios = listOf(
                 "MinecraftForge 26.2-65.1.5: 41 of 47 Forge mod file(s) meet their requirements; 6 left out",
                 "MinecraftForge $minecraft-",
             ),
-            corpusCounts("[Poly Mod Loader] Loaded mods per loader: 0 Poly, 22 Fabric, 13 Quilt, 42 Forge", "[Poly Mod Loader] Loaded mods per loader: "),
+            corpusCounts("[Poly Mod Loader] Loaded mods per loader: 0 Poly, 51 Fabric, 71 Quilt, 42 Forge", "[Poly Mod Loader] Loaded mods per loader: "),
             corpusCounts("b-side-1.0.jar is built for several loaders (QUILT and Forge); MinecraftForge runs it", "share Fabric's Mixin"),
             corpusCounts("POLY-COMPAT-139 Quilt mod voicechat (voicechat-quilt-2.6.25+26.2.jar) is NOT loaded: MinecraftForge 26.2-65.1.5 loads its own build of voicechat", "share Fabric's Mixin"),
             "share Fabric's Mixin",
