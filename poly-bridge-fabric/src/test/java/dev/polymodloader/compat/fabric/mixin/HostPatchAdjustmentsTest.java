@@ -424,6 +424,177 @@ class HostPatchAdjustmentsTest {
                 adjustments.findings().toString());
     }
 
+    /**
+     * An {@code @Inject} that captures a local by type alone (MixinExtras' {@code @Local} without name, ordinal or
+     * index: the one local of that type) moves to the call the host's patch put in place of its point, where the
+     * patch also has another local of that type (Forge's {@code ServerPlayer.drop(boolean)}: {@code selected} beside
+     * vanilla's {@code removed} at {@code ForgeHooks.onPlayerTossEvent}, where Puzzles Lib's toss event runs). Mixin
+     * would find two candidates and fail; the {@code @Local} captures the vanilla local by its name.
+     */
+    @Test
+    void anImplicitLocalTheMovedPointMakesAmbiguousIsCapturedByItsVanillaName() throws Exception {
+        byte[] mixin = implicitLocalMixin();
+        HostPatchAdjustments adjustments =
+                implicitLocalPlan(mixin, implicitLocalTarget(false, "removed"), implicitLocalTarget(true, "removed"));
+
+        assertFalse(adjustments.hasIncompatible(), adjustments.findings().toString());
+        assertTrue(
+                adjustments.findings().stream()
+                        .anyMatch(finding -> finding.code().equals("POLY-COMPAT-212")
+                                && finding.reason().contains("removed")),
+                adjustments.findings().toString());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.MemberAccessor", mixin));
+        MethodModel handler = applied.methods().stream()
+                .filter(method -> method.methodName().equalsString("onRun"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                MethodTypeDesc.of(CD_void, CALLBACK_INFO, CD_Collection).descriptorString(),
+                handler.methodType().stringValue());
+        String parameters = handler.findAttribute(java.lang.classfile.Attributes.runtimeInvisibleParameterAnnotations())
+                .orElseThrow()
+                .parameterAnnotations()
+                .toString();
+        assertTrue(parameters.contains("name") && parameters.contains("constant=removed"), parameters);
+        String annotations = handler.findAttribute(java.lang.classfile.Attributes.runtimeVisibleAnnotations())
+                .orElseThrow()
+                .annotations()
+                .toString();
+        assertTrue(annotations.contains("replacement()V"), annotations);
+    }
+
+    /** The same, when no local of that type at the moved point has the vanilla one's name: the mod is incompatible. */
+    @Test
+    void anImplicitLocalTheMovedPointMakesAmbiguousWithoutTheVanillaNameIsReported() throws Exception {
+        byte[] mixin = implicitLocalMixin();
+        HostPatchAdjustments adjustments =
+                implicitLocalPlan(mixin, implicitLocalTarget(false, "removed"), implicitLocalTarget(true, "dropped"));
+
+        assertTrue(
+                adjustments.findings().stream()
+                        .anyMatch(finding -> finding.incompatible()
+                                && finding.code().equals("POLY-COMPAT-224")
+                                && finding.reason().contains("@Local")),
+                adjustments.findings().toString());
+    }
+
+    /**
+     * A local captured by name in a method whose body, with the injection point, the host's patch moved into another
+     * method ({@link InjectionPointReplacement.Placement#IN_METHOD}, Forge's {@code TagsProvider.lambda$run$5} to
+     * {@code lambda$run$6}, where Fabric's data generation API captures {@code builder}): the local is looked up where
+     * the injection moves, and is there.
+     */
+    @Test
+    void aNamedLocalIsLookedUpInTheMethodTheInjectionMovesTo() throws Exception {
+        byte[] vanilla = localTarget("values", CD_Collection, true);
+        byte[] patched = ClassFile.of().build(TARGET, builder -> {
+            builder.withMethodBody("run", MethodTypeDesc.of(CD_void), ClassFile.ACC_PUBLIC, code -> code.return_());
+            builder.withMethodBody("moved", MethodTypeDesc.of(CD_void), ClassFile.ACC_PUBLIC, code -> {
+                var start = code.newLabel();
+                var end = code.newLabel();
+                code.aconst_null().astore(1).labelBinding(start);
+                code.invokestatic(TARGET, "old", MethodTypeDesc.of(CD_void));
+                code.labelBinding(end).return_();
+                code.localVariable(1, "values", CD_Collection, start, end);
+            });
+        });
+        byte[] mixin = localMixin("Lt/Target;old()V");
+        Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", mixin));
+        HostedLaunch host = new HostedLaunch(
+                "Host 1",
+                List.of(),
+                List.of(new InjectionPointReplacement(
+                        "t/Target",
+                        "run",
+                        "Lt/Target;old()V",
+                        "moved()V",
+                        InjectionPointReplacement.Placement.IN_METHOD)),
+                directory);
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(MEMBER_CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", vanilla),
+                classes(patched));
+
+        assertFalse(adjustments.hasIncompatible(), adjustments.findings().toString());
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertTrue(
+                adjustments.findings().getFirst().reason().contains("moved()V"),
+                adjustments.findings().toString());
+    }
+
+    private HostPatchAdjustments implicitLocalPlan(byte[] mixin, byte[] vanilla, byte[] patched) throws IOException {
+        Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", mixin));
+        HostedLaunch host = new HostedLaunch(
+                "Host 1",
+                List.of(),
+                List.of(new InjectionPointReplacement(
+                        "t/Target", "run", "Lt/Target;old()V", "Lt/Target;replacement()V")),
+                directory);
+        return HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(MEMBER_CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", vanilla),
+                classes(patched));
+    }
+
+    /**
+     * {@code void run()} with a {@code Collection} local {@code name} at slot 2, in scope at a call of {@code old()}
+     * (vanilla) or, with {@code patched}, of {@code replacement()}, where another {@code Collection} local, {@code
+     * selected} at slot 1, is in scope too.
+     */
+    private static byte[] implicitLocalTarget(boolean patched, String name) {
+        return ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "run", MethodTypeDesc.of(CD_void), ClassFile.ACC_PUBLIC, code -> {
+                                    var selected = code.newLabel();
+                                    var start = code.newLabel();
+                                    var end = code.newLabel();
+                                    code.aconst_null().astore(1).labelBinding(selected);
+                                    code.aconst_null().astore(2).labelBinding(start);
+                                    code.invokestatic(
+                                            TARGET, patched ? "replacement" : "old", MethodTypeDesc.of(CD_void));
+                                    code.labelBinding(end).return_();
+                                    if (patched) {
+                                        code.localVariable(1, "selected", CD_Collection, selected, end);
+                                    }
+                                    code.localVariable(2, name, CD_Collection, start, end);
+                                }));
+    }
+
+    /** {@code @Inject(method = "run", at = @At(value = "INVOKE", target = "old()")) onRun(CallbackInfo, @Local Collection)}. */
+    private static byte[] implicitLocalMixin() {
+        Annotation at = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                AnnotationElement.ofString("value", "INVOKE"),
+                AnnotationElement.ofString("target", "Lt/Target;old()V"));
+        Annotation inject = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("run"))),
+                AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
+        Annotation local = Annotation.of(ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/sugar/Local;"));
+        return ClassFile.of().build(ClassDesc.of("m.MemberAccessor"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod(
+                    "onRun",
+                    MethodTypeDesc.of(CD_void, CALLBACK_INFO, CD_Collection),
+                    ClassFile.ACC_PRIVATE,
+                    method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                        method.with(java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute.of(
+                                List.of(List.of(), List.of(local))));
+                        method.withCode(code -> code.return_());
+                    });
+        });
+    }
+
     private static final ClassDesc CD_Collection = ClassDesc.of("java.util.Collection");
     private static final ClassDesc CD_ArrayList = ClassDesc.of("java.util.ArrayList");
 

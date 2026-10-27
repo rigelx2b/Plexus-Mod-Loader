@@ -470,9 +470,9 @@ final class HostPatchAdjustments {
                                 local.reason().substring(0, local.reason().indexOf(": "));
                         if (!local.incompatible()
                                 || injections.stream()
-                                        .noneMatch(
-                                                injection -> injection.reason().startsWith(where + " ")
-                                                        || injection.reason().startsWith(where + ":"))) {
+                                        .noneMatch(injection -> injection.doesNotRun()
+                                                && (injection.reason().startsWith(where + " ")
+                                                        || injection.reason().startsWith(where + ":")))) {
                             findings.add(local);
                         }
                     }
@@ -3381,13 +3381,13 @@ final class HostPatchAdjustments {
     }
 
     /** Whether one instruction is the one {@code target} names ({@link #contains}). */
-    private static boolean matches(CodeElement element, String target) {
+    static boolean matches(CodeElement element, String target) {
         return element instanceof java.lang.classfile.Instruction instruction
                 && containsInstruction(instruction, target);
     }
 
     /** {@code [value, target, another element's name or null]} of each {@code @At}. */
-    private static void points(AnnotationValue value, List<String[]> out) {
+    static void points(AnnotationValue value, List<String[]> out) {
         if (value instanceof AnnotationValue.OfArray array) {
             array.values().forEach(item -> points(item, out));
         } else if (value instanceof AnnotationValue.OfAnnotation at) {
