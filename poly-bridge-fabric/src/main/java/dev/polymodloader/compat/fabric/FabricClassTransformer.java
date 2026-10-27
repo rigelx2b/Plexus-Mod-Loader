@@ -113,6 +113,14 @@ final class FabricClassTransformer implements BridgeClassTransformer {
         }
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(bytes);
+        // Only a host's patch makes the field a Map (Forge, NeoForge); vanilla's ImmutableMap.Builder field is what
+        // Fabric's @Accessor reads, and a getBuilder() added here would make Mixin refuse that accessor.
+        boolean hostMapField = model.fields().stream()
+                .anyMatch(f ->
+                        f.fieldName().equalsString("builder") && f.fieldType().equalsString("Ljava/util/Map;"));
+        if (!hostMapField) {
+            return bytes;
+        }
         boolean hasGetBuilder = model.methods().stream()
                 .anyMatch(m -> m.methodName().equalsString("getBuilder")
                         && m.methodType().equalsString("()Lcom/google/common/collect/ImmutableMap$Builder;"));
