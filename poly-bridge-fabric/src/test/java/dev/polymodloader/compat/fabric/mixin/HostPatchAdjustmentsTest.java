@@ -287,6 +287,192 @@ class HostPatchAdjustmentsTest {
     }
 
     /**
+     * The host's patch changed the type of a field a mixin shadows (Forge's {@code RangedBowAttackGoal.mob} is a {@code
+     * Mob} where vanilla's is a {@code Monster}; Dwarfs and Giants shadows the {@code Monster}). Mixin finds a shadow
+     * field by name and type, so it fails the whole mixin: the mod is incompatible, found before the launch.
+     */
+    @Test
+    void aShadowFieldWhoseTypeThePatchChangedMakesTheModIncompatible() throws Exception {
+        ClassDesc monster = ClassDesc.of("t.Monster");
+        ClassDesc mob = ClassDesc.of("t.Mob");
+        Path jar = jar(Map.of(
+                CONFIG,
+                "{\"package\":\"m\",\"mixins\":[\"ShadowMixin\"]}",
+                "m/ShadowMixin.class",
+                shadowFieldMixin("mob", monster, List.of())));
+
+        HostPatchAdjustments adjustments = plan(
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", fieldTarget("mob", monster)),
+                classes(fieldTarget("mob", mob)));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertTrue(
+                finding.leftOut() && finding.incompatible() && finding.code().equals("POLY-COMPAT-224"),
+                finding.toString());
+        assertTrue(
+                finding.reason().contains("@Shadow field mob:Lt/Monster;")
+                        && finding.reason().contains("Lt/Mob;"),
+                finding.reason());
+        // The same type in both, or an alias Mixin finds in the patched class: nothing to report.
+        assertTrue(plan(
+                        GameSide.DEDICATED_SERVER,
+                        Map.of(CONFIG, "example"),
+                        Map.of("example", jar),
+                        vanillaOf("t/Target", fieldTarget("mob", monster)),
+                        classes(fieldTarget("mob", monster)))
+                .findings()
+                .isEmpty());
+        Path aliased = jar(Map.of(
+                CONFIG,
+                "{\"package\":\"m\",\"mixins\":[\"ShadowMixin\"]}",
+                "m/ShadowMixin.class",
+                shadowFieldMixin("mob", monster, List.of("monster"))));
+        assertTrue(plan(
+                        GameSide.DEDICATED_SERVER,
+                        Map.of(CONFIG, "example"),
+                        Map.of("example", aliased),
+                        vanillaOf("t/Target", fieldTarget("mob", monster)),
+                        classes(fieldTarget("monster", monster)))
+                .findings()
+                .isEmpty());
+    }
+
+    private static byte[] fieldTarget(String name, ClassDesc type) {
+        return ClassFile.of()
+                .build(TARGET, builder -> builder.withField(name, type, ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL));
+    }
+
+    private static byte[] shadowFieldMixin(String name, ClassDesc type, List<String> aliases) {
+        Annotation shadow = aliases.isEmpty()
+                ? Annotation.of(ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/Shadow;"))
+                : Annotation.of(
+                        ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/Shadow;"),
+                        AnnotationElement.of(
+                                "aliases",
+                                AnnotationValue.ofArray(aliases.stream()
+                                        .map(alias -> (AnnotationValue) AnnotationValue.ofString(alias))
+                                        .toList())));
+        return ClassFile.of().build(ClassDesc.of("m.ShadowMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withField(
+                    name,
+                    type,
+                    field ->
+                            field.withFlags(ClassFile.ACC_PRIVATE).with(RuntimeVisibleAnnotationsAttribute.of(shadow)));
+        });
+    }
+
+    /**
+     * The host's patch makes a static call an instance call (Forge turns {@code AbstractFurnaceBlockEntity.consumeFuel}
+     * from {@code private static} into {@code protected}, so {@code serverTick} calls it with {@code invokevirtual};
+     * All Stacks Infinite redirects it). A handler that takes the call's receiver ({@code @Redirect}, {@code
+     * @WrapOperation}, {@code @WrapWithCondition}) is written without one, and Mixin rejects its signature: the mod is
+     * incompatible. Injectors that only need the place ({@code @Inject}) or the arguments ({@code @ModifyArg}) still
+     * work. The reverse (an instance call made static) is the same.
+     */
+    @Test
+    void aCallBoundInjectionAtACallThePatchMadeAnInstanceCallMakesTheModIncompatible() throws Exception {
+        String call = "Lt/Target;fuel(I)V";
+        Annotation wrap = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("run"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString("target", call))))));
+        Annotation modifyArg = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/ModifyArg;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("run"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString("target", call)))));
+        byte[] mixin = mixin(
+                "m.CallMixin",
+                List.of(
+                        new Handler("redirectFuel", redirect(call)),
+                        new Handler("wrapFuel", wrap),
+                        inject("beforeFuel", call),
+                        new Handler("modifyFuel", modifyArg)));
+        Path jar = jar(Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"CallMixin\"]}", "m/CallMixin.class", mixin));
+
+        HostPatchAdjustments adjustments = plan(
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", callKindTarget(false)),
+                classes(callKindTarget(true)));
+
+        assertEquals(2, adjustments.findings().size(), adjustments.findings().toString());
+        assertTrue(adjustments.hasIncompatible());
+        for (String handler : List.of("@Redirect redirectFuel", "@WrapOperation wrapFuel")) {
+            assertTrue(
+                    adjustments.findings().stream()
+                            .anyMatch(finding -> finding.incompatible()
+                                    && finding.code().equals("POLY-COMPAT-224")
+                                    && finding.reason().startsWith(handler + " into t/Target.run")
+                                    && finding.reason().contains("invokevirtual")
+                                    && finding.reason().endsWith("this injection does not run")),
+                    adjustments.findings().toString());
+        }
+
+        // An instance call the patch made static.
+        HostPatchAdjustments reverse = plan(
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", callKindTarget(true)),
+                classes(callKindTarget(false)));
+        assertEquals(2, reverse.findings().size(), reverse.findings().toString());
+        assertTrue(
+                reverse.findings().stream()
+                        .allMatch(finding ->
+                                finding.incompatible() && finding.reason().contains("invokestatic")),
+                reverse.findings().toString());
+
+        // The same call in both: nothing to report.
+        assertTrue(plan(
+                        GameSide.DEDICATED_SERVER,
+                        Map.of(CONFIG, "example"),
+                        Map.of("example", jar),
+                        vanillaOf("t/Target", callKindTarget(false)),
+                        classes(callKindTarget(false)))
+                .findings()
+                .isEmpty());
+    }
+
+    /** {@code run()} calls {@code fuel(int)}: on {@code this} when {@code instanceCall}, else statically. */
+    private static byte[] callKindTarget(boolean instanceCall) {
+        MethodTypeDesc fuel = MethodTypeDesc.of(CD_void, CD_int);
+        return ClassFile.of().build(TARGET, builder -> {
+            builder.withMethodBody(
+                    "fuel",
+                    fuel,
+                    instanceCall ? ClassFile.ACC_PROTECTED : ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                    code -> code.return_());
+            builder.withMethodBody("run", MethodTypeDesc.of(CD_void), 0, code -> {
+                if (instanceCall) {
+                    code.aload(0);
+                    code.iconst_1();
+                    code.invokevirtual(TARGET, "fuel", fuel);
+                } else {
+                    code.iconst_1();
+                    code.invokestatic(TARGET, "fuel", fuel);
+                }
+                code.return_();
+            });
+        });
+    }
+
+    /**
      * A method a Fabric mixin adds that the host's patch added too, with the same code (Fabric's data generation API
      * and Forge both add {@code Advancement$Builder.save(Consumer, Identifier)}): the patched class keeps its own and the
      * rest of the mixin applies.

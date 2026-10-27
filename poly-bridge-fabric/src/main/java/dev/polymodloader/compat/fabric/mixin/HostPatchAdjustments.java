@@ -45,6 +45,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -129,6 +130,16 @@ final class HostPatchAdjustments {
             MODIFY_ARG,
             MODIFY_ARGS,
             "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;");
+    /**
+     * Injectors whose handler takes the receiver of the call or field access they target when it has one: their
+     * handler does not fit when the patch makes that call or access static, or makes a static one an instance one.
+     */
+    private static final Set<String> RECEIVER_INJECTORS = Set.of(
+            "Lorg/spongepowered/asm/mixin/injection/Redirect;",
+            "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+            "Lcom/llamalad7/mixinextras/injector/WrapWithCondition;",
+            "Lcom/llamalad7/mixinextras/injector/v2/WrapWithCondition;",
+            "Lcom/llamalad7/mixinextras/injector/ModifyReceiver;");
 
     /**
      * One difference between a mixin and the host's patched class: {@code code} is its error code, {@code leftOut}
@@ -1999,9 +2010,23 @@ final class HostPatchAdjustments {
                 continue;
             }
             for (FieldModel field : mixin.fields()) {
-                if (has(field.attributes(), SHADOW)) {
+                Optional<Annotation> shadow = annotation(field.attributes(), SHADOW);
+                if (shadow.isPresent()) {
+                    // Mixin finds a shadow field by its name or an alias, and its type.
                     String name = field.fieldName().stringValue();
-                    if (hasField(vanilla.get(), name) && !hasField(patched.get(), name)) {
+                    String type = field.fieldType().stringValue();
+                    List<String> names = new ArrayList<>(List.of(name));
+                    shadow.get().elements().stream()
+                            .filter(element -> element.name().equalsString("aliases"))
+                            .forEach(element -> strings(element.value(), names));
+                    if (names.stream().anyMatch(candidate -> hasField(vanilla.get(), candidate, type))
+                            && names.stream().noneMatch(candidate -> hasField(patched.get(), candidate, type))) {
+                        Optional<String> patchedType = fieldType(patched.get(), name);
+                        if (patchedType.isPresent()) {
+                            return Optional.of("its @Shadow field " + name + ":" + type + " of " + targetName
+                                    + " is a " + patchedType.get() + " in the game as " + host.hostName()
+                                    + " patches it, so this mixin is left out");
+                        }
                         return Optional.of(removed(host, targetName, "field " + name, "@Shadow"));
                     }
                 }
@@ -2272,6 +2297,17 @@ final class HostPatchAdjustments {
                 }
                 boolean inVanilla = before.stream().anyMatch(method -> contains(method, point[1]));
                 boolean inPatched = after.stream().anyMatch(method -> contains(method, point[1]));
+                if (inVanilla && inPatched && RECEIVER_INJECTORS.contains(type)) {
+                    Optional<String> changedKind = changedKind(point[1], before, after);
+                    if (changedKind.isPresent()) {
+                        return Optional.of(new Injection(
+                                where + " at " + point[0] + " " + point[1] + ": " + host.hostName()
+                                        + "'s patch makes that " + point[0].toLowerCase(Locale.ROOT) + " with "
+                                        + changedKind.get() + ", so the handler, written for the vanilla one, has a"
+                                        + " receiver too many or too few; this injection does not run",
+                                null));
+                    }
+                }
                 if (inVanilla && inPatched && before.size() == 1 && after.size() == 1 && point[0].equals("INVOKE")) {
                     Optional<Injection> replaced =
                             hostArgument(handler, type, injector, where, point[1], before, after, host, hostOwned);
@@ -2634,6 +2670,43 @@ final class HostPatchAdjustments {
         }
         return Optional.of(new Injection(
                 reason, null, null, null, null, new Appended(handlerName, handlerDescriptor, point[1], replacement)));
+    }
+
+    /**
+     * How the patch changed the kind of the instructions {@code target} names in the injection's methods, if it made a
+     * static one an instance one or the reverse: {@code "invokevirtual where vanilla has invokestatic"}. A handler that
+     * takes the receiver of an instance call or field ({@link #RECEIVER_INJECTORS}) has one parameter more than for a
+     * static one, so Mixin rejects it on the other kind. Only a kind the vanilla methods do not have counts: without an
+     * ordinal Mixin applies at every match.
+     */
+    private static Optional<String> changedKind(String target, List<MethodModel> before, List<MethodModel> after) {
+        Map<Boolean, String> vanilla = kinds(before, target);
+        Map<Boolean, String> patched = kinds(after, target);
+        return patched.entrySet().stream()
+                .filter(kind -> !vanilla.containsKey(kind.getKey()))
+                .findFirst()
+                .map(kind -> kind.getValue() + " where vanilla has " + String.join(" and ", vanilla.values()));
+    }
+
+    /** The calls and field accesses {@code target} names in {@code methods}: whether static, to an opcode's name. */
+    private static Map<Boolean, String> kinds(List<MethodModel> methods, String target) {
+        Map<Boolean, String> found = new TreeMap<>();
+        for (MethodModel method : methods) {
+            method.code().ifPresent(code -> {
+                for (CodeElement element : code) {
+                    if ((element instanceof InvokeInstruction || element instanceof FieldInstruction)
+                            && element instanceof java.lang.classfile.Instruction instruction
+                            && containsInstruction(instruction, target)) {
+                        Opcode opcode = instruction.opcode();
+                        boolean isStatic = opcode == Opcode.INVOKESTATIC
+                                || opcode == Opcode.GETSTATIC
+                                || opcode == Opcode.PUTSTATIC;
+                        found.putIfAbsent(isStatic, opcode.name().toLowerCase(Locale.ROOT));
+                    }
+                }
+            });
+        }
+        return found;
     }
 
     /** How many calls of {@code owner.name} each descriptor has in {@code methods}. */
@@ -3062,6 +3135,20 @@ final class HostPatchAdjustments {
 
     private static boolean hasField(ClassModel target, String name) {
         return target.fields().stream().anyMatch(field -> field.fieldName().equalsString(name));
+    }
+
+    private static boolean hasField(ClassModel target, String name, String descriptor) {
+        return target.fields().stream()
+                .anyMatch(field -> field.fieldName().equalsString(name)
+                        && field.fieldType().equalsString(descriptor));
+    }
+
+    /** The descriptor of {@code target}'s field {@code name}, if it has one. */
+    private static Optional<String> fieldType(ClassModel target, String name) {
+        return target.fields().stream()
+                .filter(field -> field.fieldName().equalsString(name))
+                .map(field -> field.fieldType().stringValue())
+                .findFirst();
     }
 
     private static boolean hasMethod(ClassModel target, String name, String descriptor) {
