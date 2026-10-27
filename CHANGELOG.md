@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 1.2.4 — 2026-10-27
+
+### Highlights
+
+- Fixes three bugs from 1.2.2: NeoForge mods such as JEI, Kotlin for Forge, Lithium and MoreCulling load again; a Fabric dedicated server with Fabric API starts again; and Fabric API's entity attributes work next to Forge and NeoForge.
+- Fabric and NeoForge mods together: JEI's MezzConfig no longer stops the server.
+- Minecraft 26.3: Fabric mods that use the renamed rendering classes (AppleSkin, Cloth Config, GeckoLib, YACL, ...) are no longer left out on servers.
+- The installer is now one `.jar` for every system (Java 17 or newer); the Windows `.exe` is gone.
+
+### 주요 변경
+
+- 1.2.2에서 생긴 버그 세 가지를 고쳤습니다. JEI, Kotlin for Forge, Lithium, MoreCulling 같은 NeoForge 모드가 다시 로드되고, Fabric API를 넣은 Fabric 전용 서버가 다시 시작되며, Forge·NeoForge와 함께일 때 Fabric API의 엔티티 속성 기능이 동작합니다.
+- Fabric 모드와 NeoForge 모드를 함께 쓸 때 JEI의 MezzConfig 때문에 서버가 멈추지 않습니다.
+- Minecraft 26.3: 이름이 바뀐 렌더링 클래스를 쓰는 Fabric 모드(AppleSkin, Cloth Config, GeckoLib, YACL 등)가 서버에서 더 이상 빠지지 않습니다.
+- 설치 프로그램은 이제 모든 시스템에서 `.jar` 하나입니다(Java 17 이상). Windows `.exe`는 없어졌습니다.
 
 ### Fixes
 
@@ -21,10 +35,6 @@
 
 - The installer is `PolyModLoader-<version>.jar` only, on every platform (Java 17 or newer). The Windows `.exe` and its Rust launcher are gone, and releases attach the jar and `SHA256SUMS.txt`. Releases up to 1.2.3 keep their `.exe`.
 - 설치 프로그램은 모든 시스템에서 `PolyModLoader-<버전>.jar` 하나입니다(Java 17 이상). Windows `.exe`와 그 Rust 실행기를 없앴고, 릴리스에는 jar와 `SHA256SUMS.txt`만 올립니다. 1.2.3까지의 릴리스에 있는 `.exe`는 그대로 둡니다.
-
-### Build
-
-- `poly-bootstrap`'s verification tasks and the `HostPatchAdjustments` tests share their wiring through helpers (public pull request #3 by yjsjs0987, finished in #4). A duplicate `java.26.3` entry in `gradle/minecraft-versions.properties` is removed.
 
 ## 1.2.3 — 2026-10-26
 
