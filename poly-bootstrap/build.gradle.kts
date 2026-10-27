@@ -1290,9 +1290,10 @@ val corpusScenarios = listOf(
         expectedOutput.addAll(
             "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
             "[fabric_network_probe] reached the configuration phase: true",
-            // Fabric API's registry sync, which registers the fabric: channels, does not fit NeoForge's patch and is not
-            // loaded (POLY-COMPAT-224, ADR-0030).
-            "[fabric_network_probe] the server registered Fabric channels: false",
+            // Fabric API's registry sync does not fit NeoForge's patch and is not loaded (POLY-COMPAT-224, ADR-0030), but
+            // other Fabric API modules register fabric: channels (fabric:custom_ingredient_sync, fabric:recipe_sync/...;
+            // measured true on 26.2 and 26.3, 2026-10-28).
+            "[fabric_network_probe] the server registered Fabric channels: true",
             "[fabric_network_probe] reached the play phase: true",
             "[fabric_network_probe] the server received Fabric echo \"hello\"",
             "[fabric_network_probe] the server answered Fabric's play payload: true",
