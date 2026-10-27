@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- With Forge, Puzzles Lib's Fabric build loads again (and with it the Fabric mods that need it): its injection into `ServerPlayer.drop` follows Forge's `ForgeHooks.onPlayerTossEvent`, and its `@Local` capture is matched by the vanilla local's name where Forge added a second local of the same type.
+- With Forge, Fabric injections into `PersistentEntitySectionManager.addEntity` move into Forge's `addEntityWithoutEvent`, which holds the vanilla body.
+- With NeoForge, Fabric API's registry sync `@Inject` at `Bootstrap.wrapStreams()` moves to `GameData.vanillaSnapshot()`, which NeoForge calls there instead. `fabric-registry-sync-v0` is still left out for other parts.
+- Forge의 `ForgeHooks.onPlayerTossEvent`를 따라 Puzzles Lib의 `ServerPlayer.drop` 주입을 옮기고, Forge가 같은 형의 지역 변수를 하나 더 만든 곳에서 `@Local`을 바닐라 변수 이름으로 찾습니다. 그래서 Forge와 함께 Puzzles Lib의 Fabric 판(과 그것이 필요한 Fabric 모드)이 다시 로드됩니다.
+- Forge와 함께일 때 `PersistentEntitySectionManager.addEntity`에 대한 Fabric 주입은 바닐라 본문을 가진 Forge의 `addEntityWithoutEvent`로 옮겨집니다.
+- NeoForge와 함께일 때 Fabric API 레지스트리 동기화의 `Bootstrap.wrapStreams()` 주입(`@Inject`)은 NeoForge가 그 자리에서 부르는 `GameData.vanillaSnapshot()`으로 옮겨집니다. `fabric-registry-sync-v0`는 다른 부분 때문에 여전히 빠집니다.
+
 ## 1.2.4 — 2026-10-27
 
 ### Highlights
