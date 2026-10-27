@@ -69,7 +69,9 @@ import java.util.zip.ZipEntry;
  *             moved the call into a helper that returns true exactly when it made it, a non-cancellable {@code
  *             @Inject} before it runs after each such helper call through a MixinExtras {@code @WrapOperation} bridge
  *             ({@link Wrap}). A call the patch makes with more arguments at the end keeps its injection ({@link
- *             Appended}).
+ *             Appended}). A {@code @WrapOperation} of a call whose {@code Either} result the patch reads with an
+ *             {@code Optional} on the left side (MinecraftForge's conditional registry elements) runs through a bridge
+ *             that hands the handler the vanilla value ({@link HostOptionalResults}).
  *         <li>An {@code @Inject} handler written for a method whose parameters the patch only added to, or reordered so
  *             that each type stands once, stays as a plain method, and a bridge with the patched parameters carries the
  *             injection and passes the original ones on ({@link Bridge}).
@@ -298,6 +300,13 @@ final class HostPatchAdjustments {
     private record RegistrySyncWrap(
             String handler, String descriptor, String targetMethod, String targetMethodDescriptor, String targetCall) {}
 
+    /**
+     * A {@code @WrapOperation} handler ({@code handler} {@code descriptor}) of a call whose {@code Either} result the
+     * patch reads with an {@code Optional} on the left side where vanilla has the value: a bridge hands the handler the
+     * value and wraps its result again ({@link HostOptionalResults}).
+     */
+    private record OptionalLeft(String handler, String descriptor) {}
+
     private static final String BRIDGE_PREFIX = "poly$hostParameters$";
     private static final String APPENDED_PREFIX = "poly$hostArguments$";
     private static final ClassDesc APPENDED_ARGUMENTS = ClassDesc.of(AppendedArguments.class.getName());
@@ -314,6 +323,7 @@ final class HostPatchAdjustments {
 
     static final HostPatchAdjustments NONE = new HostPatchAdjustments(
             Set.of(),
+            Map.of(),
             Map.of(),
             Map.of(),
             Map.of(),
@@ -347,6 +357,7 @@ final class HostPatchAdjustments {
     private final Map<String, List<FluidWrap>> fluidWraps;
     private final Map<String, List<ItemWrap>> itemWraps;
     private final Map<String, List<RegistrySyncWrap>> registrySyncWraps;
+    private final Map<String, List<OptionalLeft>> optionalLefts;
 
     private final List<Finding> findings;
 
@@ -371,6 +382,7 @@ final class HostPatchAdjustments {
             Map<String, List<FluidWrap>> fluidWraps,
             Map<String, List<ItemWrap>> itemWraps,
             Map<String, List<RegistrySyncWrap>> registrySyncWraps,
+            Map<String, List<OptionalLeft>> optionalLefts,
             List<Finding> findings,
             HostAddedMembers members,
             HostRenamedLocals locals) {
@@ -388,6 +400,7 @@ final class HostPatchAdjustments {
         this.fluidWraps = fluidWraps;
         this.itemWraps = itemWraps;
         this.registrySyncWraps = registrySyncWraps;
+        this.optionalLefts = optionalLefts;
         this.findings = findings;
         this.members = members;
         this.locals = locals;
@@ -431,6 +444,7 @@ final class HostPatchAdjustments {
         Map<String, List<FluidWrap>> fluidWraps = new HashMap<>();
         Map<String, List<ItemWrap>> itemWraps = new HashMap<>();
         Map<String, List<RegistrySyncWrap>> registrySyncWraps = new HashMap<>();
+        Map<String, List<OptionalLeft>> optionalLefts = new HashMap<>();
         List<Finding> findings = new ArrayList<>();
         HostAddedMembers.Planner members = new HostAddedMembers.Planner(host, classes);
         HostRenamedLocals.Planner locals = new HostRenamedLocals.Planner(host, classes);
@@ -539,6 +553,11 @@ final class HostPatchAdjustments {
                                     .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.registrySyncWrap());
                         }
+                        if (injection.optionalLeft() != null) {
+                            optionalLefts
+                                    .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.optionalLeft());
+                        }
                         findings.add(
                                 injection.doesNotRun()
                                         ? Finding.incompatible(
@@ -626,6 +645,7 @@ final class HostPatchAdjustments {
                 Map.copyOf(fluidWraps),
                 Map.copyOf(itemWraps),
                 Map.copyOf(registrySyncWraps),
+                Map.copyOf(optionalLefts),
                 List.copyOf(findings),
                 members.build(),
                 locals.build());
@@ -670,6 +690,7 @@ final class HostPatchAdjustments {
         List<FluidWrap> ownFluidWraps = fluidWraps.getOrDefault(internalName, List.of());
         List<ItemWrap> ownItemWraps = itemWraps.getOrDefault(internalName, List.of());
         List<RegistrySyncWrap> ownRegistrySyncWraps = registrySyncWraps.getOrDefault(internalName, List.of());
+        List<OptionalLeft> ownOptionalLefts = optionalLefts.getOrDefault(internalName, List.of());
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(bytes);
         ClassTransform transform = (builder, element) -> {
@@ -722,13 +743,17 @@ final class HostPatchAdjustments {
                         .filter(candidate -> method.methodName().equalsString(candidate.handler())
                                 && method.methodType().equalsString(candidate.descriptor()))
                         .findFirst();
+                Optional<OptionalLeft> optionalLeft = ownOptionalLefts.stream()
+                        .filter(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()))
+                        .findFirst();
                 boolean withoutInject = bridge.isPresent() || wrap.isPresent() || guarded.isPresent();
                 builder.transformMethod(method, (methodBuilder, methodElement) -> {
                     if (methodElement instanceof RuntimeVisibleAnnotationsAttribute attribute) {
                         methodBuilder.with(RuntimeVisibleAnnotationsAttribute.of(attribute.annotations().stream()
                                 .filter(annotation -> !(withoutInject
                                                 && annotation.className().equalsString(INJECT))
-                                        && !(moved.isPresent()
+                                        && !((moved.isPresent() || optionalLeft.isPresent())
                                                 && annotation.className().equalsString(WRAP_OPERATION))
                                         && !(inPlaceRedirect.isPresent()
                                                 && annotation.className().equalsString(REDIRECT))
@@ -811,6 +836,15 @@ final class HostPatchAdjustments {
                 fluidWrap.ifPresent(present -> fluidWrapMethod(builder, model, method, present));
                 itemWrap.ifPresent(present -> itemWrapMethod(builder, model, method, present));
                 registrySyncWrap.ifPresent(present -> registrySyncWrapMethod(builder, model, method, present));
+                optionalLeft.ifPresent(present -> HostOptionalResults.bridgeMethod(
+                        builder,
+                        model,
+                        method,
+                        adjust(
+                                annotation(method.attributes(), WRAP_OPERATION).orElseThrow(),
+                                handlers,
+                                methodHandlers,
+                                sliceHandlers)));
             } else {
                 builder.with(element);
             }
@@ -2082,58 +2116,67 @@ final class HostPatchAdjustments {
             BedWrap bedWrap,
             FluidWrap fluidWrap,
             ItemWrap itemWrap,
-            RegistrySyncWrap registrySyncWrap) {
+            RegistrySyncWrap registrySyncWrap,
+            OptionalLeft optionalLeft) {
 
         Injection(String reason, Retarget retarget) {
-            this(reason, retarget, null, null, null, null, null, null, null, null, null, null, null);
+            this(reason, retarget, null, null, null, null, null, null, null, null, null, null, null, null);
         }
 
         static Injection methodRetarget(String reason, MethodRetarget methodRetarget) {
             return new Injection(
-                    reason, null, methodRetarget, null, null, null, null, null, null, null, null, null, null);
+                    reason, null, methodRetarget, null, null, null, null, null, null, null, null, null, null, null);
         }
 
         static Injection methodAndPointRetarget(String reason, MethodRetarget methodRetarget, Retarget retarget) {
             return new Injection(
-                    reason, retarget, methodRetarget, null, null, null, null, null, null, null, null, null, null);
+                    reason, retarget, methodRetarget, null, null, null, null, null, null, null, null, null, null, null);
         }
 
         static Injection sliceRetarget(String reason, SliceRetarget sliceRetarget) {
             return new Injection(
-                    reason, null, null, sliceRetarget, null, null, null, null, null, null, null, null, null);
+                    reason, null, null, sliceRetarget, null, null, null, null, null, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, InPlaceRedirect inPlaceRedirect) {
-            this(reason, retarget, null, null, inPlaceRedirect, null, null, null, null, null, null, null, null);
+            this(reason, retarget, null, null, inPlaceRedirect, null, null, null, null, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut) {
-            this(reason, retarget, null, null, null, bridge, takenOut, null, null, null, null, null, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, null, null, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap) {
-            this(reason, retarget, null, null, null, bridge, takenOut, wrap, null, null, null, null, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, wrap, null, null, null, null, null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap, Appended appended) {
-            this(reason, retarget, null, null, null, bridge, takenOut, wrap, appended, null, null, null, null);
+            this(reason, retarget, null, null, null, bridge, takenOut, wrap, appended, null, null, null, null, null);
         }
 
         static Injection bedWrap(String reason, BedWrap bedWrap) {
-            return new Injection(reason, null, null, null, null, null, null, null, null, bedWrap, null, null, null);
+            return new Injection(
+                    reason, null, null, null, null, null, null, null, null, bedWrap, null, null, null, null);
         }
 
         static Injection fluidWrap(String reason, FluidWrap fluidWrap) {
-            return new Injection(reason, null, null, null, null, null, null, null, null, null, fluidWrap, null, null);
+            return new Injection(
+                    reason, null, null, null, null, null, null, null, null, null, fluidWrap, null, null, null);
         }
 
         static Injection itemWrap(String reason, ItemWrap itemWrap) {
-            return new Injection(reason, null, null, null, null, null, null, null, null, null, null, itemWrap, null);
+            return new Injection(
+                    reason, null, null, null, null, null, null, null, null, null, null, itemWrap, null, null);
         }
 
         static Injection registrySyncWrap(String reason, RegistrySyncWrap registrySyncWrap) {
             return new Injection(
-                    reason, null, null, null, null, null, null, null, null, null, null, null, registrySyncWrap);
+                    reason, null, null, null, null, null, null, null, null, null, null, null, registrySyncWrap, null);
+        }
+
+        static Injection optionalLeft(String reason, OptionalLeft optionalLeft) {
+            return new Injection(
+                    reason, null, null, null, null, null, null, null, null, null, null, null, null, optionalLeft);
         }
 
         /** Whether the injection does not run in the patched game (not moved, bridged or wrapped). */
@@ -2149,6 +2192,7 @@ final class HostPatchAdjustments {
                     && fluidWrap == null
                     && itemWrap == null
                     && registrySyncWrap == null
+                    && optionalLeft == null
                     && (takenOut != null || reason.endsWith("this injection does not run"));
         }
     }
@@ -2306,6 +2350,16 @@ final class HostPatchAdjustments {
                                         + changedKind.get() + ", so the handler, written for the vanilla one, has a"
                                         + " receiver too many or too few; this injection does not run",
                                 null));
+                    }
+                }
+                if (inVanilla
+                        && inPatched
+                        && point[0].equals("INVOKE")
+                        && HostOptionalResults.readsLeftAsOptional(after, point[1])
+                        && !HostOptionalResults.readsLeftAsOptional(before, point[1])) {
+                    Optional<Injection> optional = optionalLeft(handler, type, where, point[1], host);
+                    if (optional.isPresent()) {
+                        return optional;
                     }
                 }
                 if (inVanilla && inPatched && before.size() == 1 && after.size() == 1 && point[0].equals("INVOKE")) {
@@ -2604,6 +2658,39 @@ final class HostPatchAdjustments {
                                 + " there; this injection does not run",
                         null));
             }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * An injection at a call whose {@code Either} result the patch reads with an {@code Optional} of the vanilla value on
+     * the left side ({@link HostOptionalResults}): a {@code @WrapOperation} whose handler the bridge can carry runs
+     * through it; any other {@code @WrapOperation}, and a {@code @Redirect} or {@code @ModifyExpressionValue} (which
+     * would hand the patch the vanilla value), does not run. Injectors that do not see the result are left as they are.
+     */
+    private static Optional<Injection> optionalLeft(
+            MethodModel handler, String type, String where, String target, HostedLaunch host) {
+        String change = where + " at INVOKE " + target + ": " + host.hostName()
+                + "'s patch reads the left side of that call's " + HostOptionalResults.EITHER_NAME
+                + " as a java/util/Optional of the value the vanilla game gets";
+        if (type.equals(WRAP_OPERATION)) {
+            Optional<String> unsupported = HostOptionalResults.unsupportedHandler(handler, target);
+            if (unsupported.isEmpty()) {
+                return Optional.of(Injection.optionalLeft(
+                        change + "; the handler gets the value, its result goes back into an Optional, and an element"
+                                + " the patch skips (an empty Optional) does not reach it",
+                        new OptionalLeft(
+                                handler.methodName().stringValue(),
+                                handler.methodType().stringValue())));
+            }
+            return Optional.of(
+                    new Injection(change + ", and " + unsupported.get() + "; this injection does not run", null));
+        }
+        if (type.equals(REDIRECT) || type.equals(MODIFY_EXPRESSION_VALUE)) {
+            return Optional.of(new Injection(
+                    change + ", which the handler, written for the vanilla value, would replace; this injection"
+                            + " does not run",
+                    null));
         }
         return Optional.empty();
     }

@@ -25,6 +25,7 @@ import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
 import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.constant.ClassDesc;
+import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -1416,6 +1417,241 @@ class HostPatchAdjustmentsTest {
 
         assertEquals("result", result);
         assertEquals(List.of("types", 3, 7L), seen);
+    }
+
+    private static final ClassDesc EITHER = ClassDesc.of("com.mojang.datafixers.util.Either");
+    private static final ClassDesc CD_Optional = ClassDesc.of("java.util.Optional");
+    private static final String LOAD_CALL = "Lt/Loader;load(Ljava/lang/String;)Lcom/mojang/datafixers/util/Either;";
+    private static final MethodTypeDesc WRAP_LOAD = MethodTypeDesc.of(
+            EITHER, CD_String, ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;"));
+    private static final String WRAP_LOAD_CONFIG_TEXT = "{\"package\":\"m\",\"mixins\":[\"WrapLoadMixin\"]}";
+
+    /**
+     * MinecraftForge 26.3-66.1.0 wraps the registry element decoder in {@code ConditionCodec.wrap}: in {@code
+     * ResourceManagerRegistryLoadTask.lambda$load$2}, {@code PendingRegistration.loadFromResource} returns an {@code
+     * Either} whose left side is an {@code Optional} of the element, which the patch unwraps after the call. Fabric API
+     * 0.165's {@code ResourceManagerRegistryLoadTaskMixin.modifyLootTable} wraps that call and maps the left side as a
+     * {@code LootTable}; the game stopped with a {@code ClassCastException} ({@code corpusFabricForge} on 26.3). The
+     * handler runs through a bridge that hands it the unwrapped value and wraps the left side of its result again; an
+     * element the host's conditions skip does not reach it.
+     */
+    @Test
+    void aWrapOfACallWhoseEitherThePatchReadsAsAnOptionalRunsThroughABridge() throws Exception {
+        byte[] mixin = wrapLoadMixin(true);
+        HostPatchAdjustments adjustments = wrapLoadPlan(mixin);
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertEquals("POLY-COMPAT-226", finding.code(), finding.toString());
+        assertTrue(finding.reason().contains("java/util/Optional"), finding.reason());
+        byte[] applied = adjustments.apply("m.WrapLoadMixin", mixin);
+        ClassModel model = ClassFile.of().parse(applied);
+        assertFalse(annotationsOf(method(model, "wrapLoad", WRAP_LOAD)).contains("WrapOperation"));
+        String bridgeAnnotations = annotationsOf(method(model, "poly$hostOptional$wrapLoad", WRAP_LOAD));
+        assertTrue(
+                bridgeAnnotations.contains("WrapOperation") && bridgeAnnotations.contains(LOAD_CALL),
+                bridgeAnnotations);
+
+        // The bridge as the patched game runs it: a decoded value, an element the host skips, a decoding error.
+        ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> findClass(String name) throws ClassNotFoundException {
+                byte[] bytes = switch (name) {
+                    case "com.mojang.datafixers.util.Either" -> either();
+                    case "m.WrapLoadMixin" -> applied;
+                    default -> throw new ClassNotFoundException(name);
+                };
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        };
+        Class<?> either = loader.loadClass("com.mojang.datafixers.util.Either");
+        java.lang.reflect.Method left = either.getMethod("left", Object.class);
+        java.lang.reflect.Method right = either.getMethod("right", Object.class);
+        Class<?> mixinClass = loader.loadClass("m.WrapLoadMixin");
+        java.lang.reflect.Method bridge = mixinClass.getDeclaredMethod(
+                "poly$hostOptional$wrapLoad",
+                String.class,
+                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class);
+        bridge.setAccessible(true);
+        Object instance = mixinClass.getDeclaredConstructor().newInstance();
+        List<List<Object>> calls = new java.util.ArrayList<>();
+        Function<Object, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Object>> original =
+                result -> arguments -> {
+                    calls.add(List.of(arguments));
+                    return result;
+                };
+
+        Object decoded = bridge.invoke(instance, "id", original.apply(left.invoke(null, Optional.of("table"))));
+        Object skipped = left.invoke(null, Optional.empty());
+        Object notDecoded = bridge.invoke(instance, "id", original.apply(skipped));
+        Object failed = bridge.invoke(instance, "id", original.apply(right.invoke(null, "boom")));
+
+        assertEquals(
+                Optional.of(Optional.of("table+fabric")),
+                either.getMethod("left").invoke(decoded));
+        assertTrue(notDecoded == skipped, String.valueOf(notDecoded));
+        assertEquals(Optional.of("boom"), either.getMethod("right").invoke(failed));
+        assertEquals(List.of(List.of("id"), List.of("id"), List.of("id")), calls);
+    }
+
+    /**
+     * A wrap of such a call whose handler calls the original with arguments other than its own cannot be handed a
+     * result the bridge already has: the mod is not loaded ({@code POLY-COMPAT-224}) rather than crashing the game.
+     */
+    @Test
+    void aWrapOfACallWhoseEitherThePatchReadsAsAnOptionalWithOtherArgumentsMakesTheModIncompatible() throws Exception {
+        HostPatchAdjustments adjustments = wrapLoadPlan(wrapLoadMixin(false));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertTrue(finding.incompatible(), finding.toString());
+        assertTrue(finding.reason().contains("this injection does not run"), finding.reason());
+    }
+
+    private HostPatchAdjustments wrapLoadPlan(byte[] mixin) throws IOException {
+        Path jar = jar(Map.of(CONFIG, WRAP_LOAD_CONFIG_TEXT, "m/WrapLoadMixin.class", mixin));
+        return plan(
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", loadTarget(false)),
+                classes(loadTarget(true)));
+    }
+
+    /**
+     * {@code static Object lambda$load$2(String id)} returning {@code Loader.load(id)}; {@code patched}, it reads the
+     * left side of that {@code Either} as an {@code Optional} and returns its value, as Forge's patch does.
+     */
+    private static byte[] loadTarget(boolean patched) {
+        return ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "lambda$load$2",
+                                MethodTypeDesc.of(CD_Object, CD_String),
+                                ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                                code -> {
+                                    code.aload(0);
+                                    code.invokestatic(
+                                            ClassDesc.of("t.Loader"), "load", MethodTypeDesc.of(EITHER, CD_String));
+                                    if (patched) {
+                                        code.astore(1);
+                                        code.aload(1);
+                                        code.invokevirtual(EITHER, "left", MethodTypeDesc.of(CD_Optional));
+                                        code.invokevirtual(CD_Optional, "get", MethodTypeDesc.of(CD_Object));
+                                        code.checkcast(CD_Optional);
+                                        code.invokevirtual(CD_Optional, "get", MethodTypeDesc.of(CD_Object));
+                                    }
+                                    code.areturn();
+                                }));
+    }
+
+    /**
+     * A mixin like Fabric API's {@code modifyLootTable}: {@code wrapLoad(id, original)} calls {@code original} with
+     * {@code id} ({@code ownArguments}) or with another string, and appends {@code "+fabric"} to a decoded value.
+     */
+    private static byte[] wrapLoadMixin(boolean ownArguments) {
+        Annotation wrap = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("lambda$load$2"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString("target", LOAD_CALL))))));
+        return ClassFile.of().build(ClassDesc.of("m.WrapLoadMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethodBody(ConstantDescs.INIT_NAME, ConstantDescs.MTD_void, ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.invokespecial(CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void);
+                code.return_();
+            });
+            builder.withMethod("wrapLoad", WRAP_LOAD, ClassFile.ACC_PRIVATE, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(wrap));
+                method.withCode(code -> {
+                    java.lang.classfile.Label returnResult = code.newLabel();
+                    code.aload(2);
+                    code.iconst_1();
+                    code.anewarray(CD_Object);
+                    code.dup();
+                    code.iconst_0();
+                    if (ownArguments) {
+                        code.aload(1);
+                    } else {
+                        code.ldc("other");
+                    }
+                    code.aastore();
+                    code.invokeinterface(OPERATION, "call", MethodTypeDesc.of(CD_Object, CD_Object.arrayType()));
+                    code.checkcast(EITHER);
+                    code.astore(3);
+                    code.aload(3);
+                    code.invokevirtual(EITHER, "left", MethodTypeDesc.of(CD_Optional));
+                    code.invokevirtual(CD_Optional, "isPresent", MethodTypeDesc.of(CD_boolean));
+                    code.ifeq(returnResult);
+                    code.aload(3);
+                    code.invokevirtual(EITHER, "left", MethodTypeDesc.of(CD_Optional));
+                    code.invokevirtual(CD_Optional, "get", MethodTypeDesc.of(CD_Object));
+                    code.checkcast(CD_String);
+                    code.ldc("+fabric");
+                    code.invokevirtual(CD_String, "concat", MethodTypeDesc.of(CD_String, CD_String));
+                    code.invokestatic(EITHER, "left", MethodTypeDesc.of(EITHER, CD_Object));
+                    code.areturn();
+                    code.labelBinding(returnResult);
+                    code.aload(3);
+                    code.areturn();
+                });
+            });
+        });
+    }
+
+    /**
+     * A stand-in for DataFixerUpper's {@code Either} with the members the bridge uses: {@code static left(Object)},
+     * {@code static right(Object)}, {@code left()} and {@code right()}.
+     */
+    private static byte[] either() {
+        MethodTypeDesc constructor = MethodTypeDesc.of(CD_void, CD_Object, CD_Object);
+        return ClassFile.of().build(EITHER, builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
+            builder.withField("leftValue", CD_Object, ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL);
+            builder.withField("rightValue", CD_Object, ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL);
+            builder.withMethodBody(ConstantDescs.INIT_NAME, constructor, ClassFile.ACC_PRIVATE, code -> {
+                code.aload(0);
+                code.invokespecial(CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void);
+                code.aload(0);
+                code.aload(1);
+                code.putfield(EITHER, "leftValue", CD_Object);
+                code.aload(0);
+                code.aload(2);
+                code.putfield(EITHER, "rightValue", CD_Object);
+                code.return_();
+            });
+            for (String side : List.of("left", "right")) {
+                builder.withMethodBody(
+                        side,
+                        MethodTypeDesc.of(EITHER, CD_Object),
+                        ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                        code -> {
+                            code.new_(EITHER);
+                            code.dup();
+                            if (side.equals("left")) {
+                                code.aload(0);
+                                code.aconst_null();
+                            } else {
+                                code.aconst_null();
+                                code.aload(0);
+                            }
+                            code.invokespecial(EITHER, ConstantDescs.INIT_NAME, constructor);
+                            code.areturn();
+                        });
+                builder.withMethodBody(side, MethodTypeDesc.of(CD_Optional), ClassFile.ACC_PUBLIC, code -> {
+                    code.aload(0);
+                    code.getfield(EITHER, side + "Value", CD_Object);
+                    code.invokestatic(CD_Optional, "ofNullable", MethodTypeDesc.of(CD_Optional, CD_Object));
+                    code.areturn();
+                });
+            }
+        });
     }
 
     private static byte[] codecTarget(MethodTypeDesc codec) {
