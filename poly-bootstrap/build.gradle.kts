@@ -1214,11 +1214,11 @@ val corpusScenarios = listOf(
         expectedOutput.addAll(
             // The corpus mods, the harness and the probe below. Fabric mods whose mixins do not fit Forge's patch are
             // not loaded (ADR-0030), and with them the Fabric mods that need them.
-            // 2026-10-27: no Fabric API module is left out next to Forge any more; Architectury, Balm, Lithium and
-            // Puzzles Lib are.
-            corpusCounts("[Poly Mod Loader] Foreign mods: 87 loaded, 79 not loaded"),
+            // 2026-10-27: no Fabric API module is left out next to Forge any more; Architectury, Balm and Lithium are.
+            // Puzzles Lib runs since its item toss event follows Forge's ForgeHooks.onPlayerTossEvent (87 -> 88 loaded).
+            corpusCounts("[Poly Mod Loader] Foreign mods: 88 loaded, 78 not loaded"),
             corpusCounts(
-                "POLY-COMPAT-224 4 mod(s) are NOT loaded, because Poly Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury, balm, lithium, puzzleslib",
+                "POLY-COMPAT-224 3 mod(s) are NOT loaded, because Poly Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury, balm, lithium",
                 "mod(s) are NOT loaded, because Poly Mod Loader cannot run them as written on the game as MinecraftForge ",
             ),
             "share Fabric's Mixin",
