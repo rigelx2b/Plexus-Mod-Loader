@@ -317,6 +317,14 @@ class ForgeInjectionPointsTest {
                     openMenu.replacement());
             assertEquals(Placement.IN_METHOD, openMenu.placement());
         }
+
+        // NeoForge calls its registry snapshot where vanilla wrapped System.out and System.err, at the end of the
+        // bootstrap; Fabric API's BootstrapMixin (fabric-registry-sync-v0) injects there.
+        InjectionPointReplacement bootStrap = point(points, "Bootstrap;wrapStreams()V");
+        assertEquals("net/minecraft/server/Bootstrap", bootStrap.targetClass());
+        assertEquals("bootStrap", bootStrap.method());
+        assertEquals("Lnet/neoforged/neoforge/registries/GameData;vanillaSnapshot()V", bootStrap.replacement());
+        assertEquals(Placement.SAME_PLACE, bootStrap.placement());
         assertFalse(
                 points.stream()
                         .anyMatch(p -> p.targetClass().equals("net/minecraft/client/gui/Gui")
