@@ -1399,12 +1399,27 @@ val keepsTheServerJvmAlive = listOf("invsearch-storage-indexer-*.jar")
 //   (net.fabricmc:sponge-mixin:0.17.4+mixin.0.8.7). Found by mixinAuditQuiltClient, its only failure in the 26.2,
 //   26.1 and 26.1.2 Quilt corpora.
 val brokenOnQuiltClient = listOf("NeoFullbright-1.0+mc26.2-quilt.jar")
+// Quilt corpus data pack mods whose data the game cannot load, left out of the runs that load a world: PurpurPacks'
+// 26.3 builds (pack.mcmeta max_format 107.1; 26.3's data format is 121) still hold 26.2-format enchantments and
+// advancements, so 26.3's codecs stop the registry load ("No key type in MapLike[{"condition":"minecraft:match_tool"...",
+// then recipe_unlocked advancements). Fabric API's resource loader and the game's codecs read them, as under Quilt
+// Loader (corpusQuilt 26.3, 2026-10-27; with these five left out it passes).
+val quiltDataBrokenOnGame = when (minecraft) {
+    "26.3" -> listOf(
+        "enchant_infinity_on_crossbow_v2.12-quilt.jar",
+        "enchant_looting_on_shears_v1.13-quilt.jar",
+        "enchant_elytra_ignores_unbreaking_v2.12-quilt.jar",
+        "crafting_stonecutting_wood_doors_and_trapdoors_v1.12-quilt.jar",
+        "crafting_stonecutting_wood_slabs_and_stairs_v1.13-quilt.jar",
+    )
+    else -> listOf()
+}
 val quiltBrokenUnderNeoForge = listOf("more-beets-1.0-release.jar").filter { minecraft == "26.1" }
 fun quiltCorpus(gameTestServer: Boolean): FileCollection =
     files(corpusRoot.map {
         it.dir("quilt").asFileTree.matching {
             include("*.jar")
-            exclude(if (gameTestServer) notOnGameTestServer else keepsTheServerJvmAlive)
+            exclude(if (gameTestServer) notOnGameTestServer + quiltDataBrokenOnGame else keepsTheServerJvmAlive)
         }
     })
 // What no Quilt corpus run may show: a bridge that threw (002), and crashes.
@@ -1426,6 +1441,10 @@ val quiltDataPacks = when (minecraft) {
         "stewbeet_more_apples", "dwarfsandgiants", "gateway_of_doom",
     )
     "26.1.2" -> listOf("mr_magic_items", "stewbeet_lifestealfr", "stewbeet_more_apples", "dwarfsandgiants", "gateway_of_doom")
+    "26.3" -> listOf(
+        "beacon_base_amethyst", "crafting_re_dye_glass", "mr_magic_items", "stewbeet_lifestealfr",
+        "vintage_animal_paintings_pack", "dwarfsandgiants",
+    )
     else -> listOf()
 }
 val quiltCorpusScenarios = listOf(
