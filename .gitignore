@@ -40,3 +40,6 @@ Thumbs.db
 
 # Playwright MCP console logs and page snapshots (local only)
 /.playwright-mcp/
+
+# graphify knowledge graph of this repository (local only)
+/graphify-out/
