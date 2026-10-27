@@ -32,6 +32,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.Test;
@@ -49,6 +50,22 @@ class HostPatchAdjustmentsTest {
 
     @TempDir
     Path directory;
+
+    /** The one-class vanilla lookup most tests use: exactly one class exists, under {@code name}, with {@code bytes}. */
+    private static Function<String, Optional<byte[]>> vanillaOf(String name, byte[] bytes) {
+        return className -> className.equals(name) ? Optional.of(bytes) : Optional.empty();
+    }
+
+    /** plan() with the default hosted launch: "Host 1", no bridges, no injection point replacements. */
+    private HostPatchAdjustments plan(
+            GameSide side,
+            Map<String, String> configs,
+            Map<String, Path> jars,
+            Function<String, Optional<byte[]>> vanilla,
+            GameClassBytes patched) {
+        return HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory), side, configs, jars, vanilla, patched);
+    }
 
     @Test
     void injectionsAreMovedAndMixinsThatCannotWorkAsWrittenAreIncompatible() throws Exception {
@@ -70,7 +87,7 @@ class HostPatchAdjustmentsTest {
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(3, adjustments.findings().size(), adjustments.findings().toString());
@@ -120,12 +137,11 @@ class HostPatchAdjustmentsTest {
         MethodTypeDesc handlerType = MethodTypeDesc.of(CD_void, CD_String, CD_float, CALLBACK_INFO);
         Path jar = jar(Map.of(EXTRACT_CONFIG, EXTRACT_CONFIG_TEXT, "m/ExtractMixin.class", extractMixin(handlerType)));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.CLIENT,
                 Map.of(EXTRACT_CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -163,12 +179,11 @@ class HostPatchAdjustmentsTest {
         MethodTypeDesc handlerType = MethodTypeDesc.of(CD_void, CD_String, CD_float, CALLBACK_INFO);
         Path jar = jar(Map.of(EXTRACT_CONFIG, EXTRACT_CONFIG_TEXT, "m/ExtractMixin.class", extractMixin(handlerType)));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.CLIENT,
                 Map.of(EXTRACT_CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -681,9 +696,7 @@ class HostPatchAdjustmentsTest {
                 GameSide.DEDICATED_SERVER,
                 Map.of(MEMBER_CONFIG, "fabric-entity-events-v1"),
                 Map.of("fabric-entity-events-v1", jar),
-                name -> name.equals("net/minecraft/world/entity/LivingEntity")
-                        ? Optional.of(vanilla)
-                        : Optional.empty(),
+                vanillaOf("net/minecraft/world/entity/LivingEntity", vanilla),
                 new GameClassBytes() {
                     @Override
                     public Optional<byte[]> classBytes(String className) {
@@ -797,9 +810,7 @@ class HostPatchAdjustmentsTest {
                 GameSide.DEDICATED_SERVER,
                 Map.of(MEMBER_CONFIG, "fabric-content-registries-v0"),
                 Map.of("fabric-content-registries-v0", jar),
-                name -> name.equals("net/minecraft/world/entity/vehicle/boat/AbstractBoat")
-                        ? Optional.of(boatVanilla)
-                        : Optional.empty(),
+                vanillaOf("net/minecraft/world/entity/vehicle/boat/AbstractBoat", boatVanilla),
                 new GameClassBytes() {
                     @Override
                     public Optional<byte[]> classBytes(String className) {
@@ -844,12 +855,11 @@ class HostPatchAdjustmentsTest {
 
     private HostPatchAdjustments plan(String targetName, Path jar, byte[] vanilla, byte[] patched) {
         String internal = targetName.replace('.', '/');
-        return HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        return plan(
                 GameSide.DEDICATED_SERVER,
                 Map.of(MEMBER_CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals(internal) ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf(internal, vanilla),
                 new GameClassBytes() {
                     @Override
                     public Optional<byte[]> classBytes(String className) {
@@ -923,12 +933,11 @@ class HostPatchAdjustmentsTest {
         MethodTypeDesc handlerType = MethodTypeDesc.of(CD_void, CD_String, CD_float, CALLBACK_INFO);
         Path jar = jar(Map.of(EXTRACT_CONFIG, EXTRACT_CONFIG_TEXT, "m/ExtractMixin.class", extractMixin(handlerType)));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.CLIENT,
                 Map.of(EXTRACT_CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -960,12 +969,11 @@ class HostPatchAdjustmentsTest {
         byte[] mixin = extractMixinWithLocal(handlerType);
         Path jar = jar(Map.of(EXTRACT_CONFIG, EXTRACT_CONFIG_TEXT, "m/ExtractMixin.class", mixin));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.CLIENT,
                 Map.of(EXTRACT_CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         ClassModel applied = ClassFile.of().parse(adjustments.apply("m.ExtractMixin", mixin));
@@ -1005,12 +1013,11 @@ class HostPatchAdjustmentsTest {
         String configText = "{\"package\":\"m\",\"mixins\":[\"WrapCodecMixin\"]}";
         Path jar = jar(Map.of(CONFIG, configText, "m/WrapCodecMixin.class", wrapCodecMixin()));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -1156,12 +1163,11 @@ class HostPatchAdjustmentsTest {
         MethodTypeDesc handlerType = MethodTypeDesc.of(CD_void, CD_String, CD_float, CALLBACK_INFO);
         Path jar = jar(Map.of(EXTRACT_CONFIG, EXTRACT_CONFIG_TEXT, "m/ExtractMixin.class", extractMixin(handlerType)));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.CLIENT,
                 Map.of(EXTRACT_CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertTrue(
@@ -1195,7 +1201,7 @@ class HostPatchAdjustmentsTest {
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patchedWithReplacementTakingAnInt()));
 
         String findings = adjustments.findings().toString();
@@ -1222,7 +1228,7 @@ class HostPatchAdjustmentsTest {
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(helperTarget(true)) : Optional.empty(),
+                vanillaOf("t/Target", helperTarget(true)),
                 classes(helperTarget(false)));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -1273,7 +1279,7 @@ class HostPatchAdjustmentsTest {
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(helperTarget(true)) : Optional.empty(),
+                vanillaOf("t/Target", helperTarget(true)),
                 classes(helperTarget(false)));
 
         assertTrue(
@@ -1311,12 +1317,11 @@ class HostPatchAdjustmentsTest {
                 "m/ModApi.class",
                 modApi));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(Map.of("t/Target", patched, "h/HostApi", hostApi)));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -1355,12 +1360,11 @@ class HostPatchAdjustmentsTest {
                 "m/ModApi.class",
                 modApi));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(Map.of("t/Target", patched, "h/HostApi", hostApi)));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -1395,14 +1399,11 @@ class HostPatchAdjustmentsTest {
                 "m/ModApi.class",
                 modApi));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target")
-                        ? Optional.of(ClassFile.of().build(TARGET, builder -> {}))
-                        : Optional.empty(),
+                vanillaOf("t/Target", ClassFile.of().build(TARGET, builder -> {})),
                 classes(Map.of("t/Target", patched, "h/HostApi", hostApi)));
 
         assertEquals(List.of(), adjustments.findings());
@@ -1727,12 +1728,11 @@ class HostPatchAdjustmentsTest {
                 "m/UserMixin.class",
                 userMixin()));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.CLIENT,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertTrue(
@@ -1774,12 +1774,11 @@ class HostPatchAdjustmentsTest {
         String configText = "{\"package\":\"m\",\"client\":[\"WrapNewMixin\"]}";
         Path jar = jar(Map.of(CONFIG, configText, "m/WrapNewMixin.class", wrapNewMixin()));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.CLIENT,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -1817,12 +1816,11 @@ class HostPatchAdjustmentsTest {
         byte[] mixin = mixin("m.SliceMixin", List.of(new Handler("inSlice", inject)));
         Path jar = jar(Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"SliceMixin\"]}", "m/SliceMixin.class", mixin));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(target(true)) : Optional.empty(),
+                vanillaOf("t/Target", target(true)),
                 classes(target(false)));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -1885,12 +1883,11 @@ class HostPatchAdjustmentsTest {
                                         .invokestatic(TARGET, "old", MethodTypeDesc.of(CD_void))
                                         .return_()));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -1899,12 +1896,11 @@ class HostPatchAdjustmentsTest {
                 finding.incompatible() && finding.reason().contains("inside the injection's slice"),
                 finding.toString());
         // In the same order as vanilla nothing is reported.
-        assertTrue(HostPatchAdjustments.plan(
-                        new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        assertTrue(plan(
                         GameSide.DEDICATED_SERVER,
                         Map.of(CONFIG, "example"),
                         Map.of("example", jar),
-                        name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                        vanillaOf("t/Target", vanilla),
                         classes(vanilla))
                 .findings()
                 .isEmpty());
@@ -1959,12 +1955,11 @@ class HostPatchAdjustmentsTest {
                                         code -> code.invokestatic(TARGET, "old", MethodTypeDesc.of(CD_void))
                                                 .return_()));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -2054,12 +2049,11 @@ class HostPatchAdjustmentsTest {
             });
         });
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -2135,7 +2129,7 @@ class HostPatchAdjustmentsTest {
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -2210,7 +2204,7 @@ class HostPatchAdjustmentsTest {
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -2300,7 +2294,7 @@ class HostPatchAdjustmentsTest {
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -2357,12 +2351,11 @@ class HostPatchAdjustmentsTest {
         byte[] mixin = mixin("m.NewMixin", List.of(new Handler("modifySnippet", modify)));
         Path jar = jar(Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"NewMixin\"]}", "m/NewMixin.class", mixin));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.DEDICATED_SERVER,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
-                name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                vanillaOf("t/Target", vanilla),
                 classes(patched));
 
         assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
@@ -2370,12 +2363,11 @@ class HostPatchAdjustmentsTest {
                 adjustments.findings().getFirst().incompatible(),
                 adjustments.findings().toString());
         // The same constructor in both: nothing to report.
-        assertTrue(HostPatchAdjustments.plan(
-                        new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        assertTrue(plan(
                         GameSide.DEDICATED_SERVER,
                         Map.of(CONFIG, "example"),
                         Map.of("example", jar),
-                        name -> name.equals("t/Target") ? Optional.of(vanilla) : Optional.empty(),
+                        vanillaOf("t/Target", vanilla),
                         classes(vanilla))
                 .findings()
                 .isEmpty());
@@ -2547,8 +2539,7 @@ class HostPatchAdjustmentsTest {
                 "m/GameMixin.class",
                 handleMixin("m.GameMixin", GAME)));
 
-        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments adjustments = plan(
                 GameSide.CLIENT,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),
@@ -2591,8 +2582,7 @@ class HostPatchAdjustmentsTest {
                         "onHandle",
                         ON_HANDLE))
                 .contains("Inject"));
-        HostPatchAdjustments unchanged = HostPatchAdjustments.plan(
-                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+        HostPatchAdjustments unchanged = plan(
                 GameSide.CLIENT,
                 Map.of(CONFIG, "example"),
                 Map.of("example", jar),

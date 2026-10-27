@@ -1,7 +1,7 @@
 # poly-version-adapter-v26_3
 
 ## 이 모듈이 하는 일
-Minecraft 26.3 전용 지식을 담습니다. 클라이언트/서버 진입점과 브랜드 변환 규칙 2개가 있습니다.
+Minecraft 26.3 전용 지식을 담습니다. 클라이언트/서버 진입점과 내장 변환 규칙(브랜드, 타이틀 화면 모드 수, 레지스트리·페이로드 처리, Native API 이벤트 훅 등 수십 개)이 있습니다.
 
 ## 무엇을 소유하는가
 `dev.polymodloader.game.version.v26_3.Minecraft26_3Adapter`와 `META-INF/services` 등록
@@ -40,4 +40,4 @@ Minecraft 26.3 전용 지식을 담습니다. 클라이언트/서버 진입점�
 `BuiltInRulesTest`(게임 계층 모듈)가 모든 규칙을 26.3 jar에 적용해 봅니다. `gameVersions()`는 `26.3`뿐입니다. 핫픽스는 없습니다.
 
 ## 알려진 제한
-대상 jar SHA-1은 client `2dc72797…`, server bundler `823e2250…`입니다. 26.3 이상은 새 어댑터 모듈이 필요합니다.
+대상 jar SHA-1은 client `2dc72797…`, server bundler `823e2250…`입니다. 26.3보다 새 버전은 새 어댑터 모듈이 필요합니다.
