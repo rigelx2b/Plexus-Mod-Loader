@@ -1525,12 +1525,12 @@ val quiltCorpusScenarios = listOf(
         )
         if (minecraft == "26.2") {
             // The 26.2 Quilt corpus's Cloth Config is the Fabric build; NeoForge's build cloth_config runs instead and
-            // stands in for it (ADR-0026 37). Better Shulker Boxes, which needs it, also needs Fabric API modules that
-            // do not fit NeoForge's patch, so it is not loaded (ADR-0030).
+            // stands in for it (ADR-0026 37). Better Shulker Boxes, which needs it and Fabric API's interaction events
+            // (loaded since the wraps of calls NeoForge replaced run on its calls, 2026-10-28), runs on it.
             expectedOutput.addAll(
                 "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
                 "mods that need cloth-config or cloth-config2 use NeoForge ",
-                "bettershulker 1.5.1 (better-shulker-boxes-quilt-1.5.1.jar): BLOCKED",
+                "Fabric mod bettershulker 1.5.1 (better-shulker-boxes-quilt-1.5.1.jar): EXPERIMENTAL - loaded",
             )
         }
         unexpectedOutput.addAll(quiltCorpusUnexpected + "POLY-COMPAT-216")

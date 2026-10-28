@@ -149,6 +149,37 @@ final class NeoForgeInjectionPoints {
                         "net/minecraft/server/Bootstrap",
                         "bootStrap",
                         "Lnet/minecraft/server/Bootstrap;wrapStreams()V",
-                        "Lnet/neoforged/neoforge/registries/GameData;vanillaSnapshot()V"));
+                        "Lnet/neoforged/neoforge/registries/GameData;vanillaSnapshot()V"),
+                // Checked with javap on NeoForge 26.2.0.93 and 26.3.0.98 against vanilla 26.2 and 26.3:
+                // FishingHook.shouldStopFishing asks ItemStack.canPerformAction(ItemAbilities.FISHING_ROD_CAST) where
+                // vanilla asks ItemStack.is(Items.FISHING_ROD); Fabric API's allowModdedRods wraps the vanilla check.
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/projectile/FishingHook",
+                        "shouldStopFishing",
+                        "Lnet/minecraft/world/item/ItemStack;is(Ljava/lang/Object;)Z",
+                        "Lnet/minecraft/world/item/ItemStack;canPerformAction(Lnet/neoforged/neoforge/common/ItemAbility;)Z"),
+                // ServerGamePacketListenerImpl.handlePickItemFromBlock asks NeoForge's
+                // BlockState.getCloneItemStack(BlockPos, LevelReader, boolean, Player) where vanilla asks
+                // getCloneItemStack(LevelReader, BlockPos, boolean); Fabric API's onPickItemFromBlock wraps it.
+                new InjectionPointReplacement(
+                        "net/minecraft/server/network/ServerGamePacketListenerImpl",
+                        "handlePickItemFromBlock",
+                        "Lnet/minecraft/world/level/block/state/BlockState;getCloneItemStack(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Z)Lnet/minecraft/world/item/ItemStack;",
+                        "Lnet/minecraft/world/level/block/state/BlockState;getCloneItemStack(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/LevelReader;ZLnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/item/ItemStack;"),
+                // BaseContainerBlockEntity.setItem(int, ItemStack) and SimpleContainer.setItem(int, ItemStack) call
+                // NeoForge's setItem(int, ItemStack, boolean), which holds the vanilla body with its setChanged()
+                // (Fabric API's transfer API wraps that call).
+                new InjectionPointReplacement(
+                        "net/minecraft/world/level/block/entity/BaseContainerBlockEntity",
+                        "setItem",
+                        "Lnet/minecraft/world/level/block/entity/BaseContainerBlockEntity;setChanged()V",
+                        "setItem(ILnet/minecraft/world/item/ItemStack;Z)V",
+                        InjectionPointReplacement.Placement.IN_METHOD),
+                new InjectionPointReplacement(
+                        "net/minecraft/world/SimpleContainer",
+                        "setItem",
+                        "Lnet/minecraft/world/SimpleContainer;setChanged()V",
+                        "setItem(ILnet/minecraft/world/item/ItemStack;Z)V",
+                        InjectionPointReplacement.Placement.IN_METHOD));
     }
 }

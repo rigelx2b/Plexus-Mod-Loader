@@ -1818,6 +1818,186 @@ class HostPatchAdjustmentsTest {
         assertEquals(2, calls.size());
     }
 
+    private static final ClassDesc PICK_ITEM = ClassDesc.of("t.Item");
+    private static final ClassDesc PICK_LEVEL = ClassDesc.of("t.Level");
+    private static final ClassDesc PICK_POS = ClassDesc.of("t.Pos");
+    private static final ClassDesc PICK_PLAYER = ClassDesc.of("t.Player");
+    private static final String VANILLA_PICK = "Lt/Stack;pick(Lt/Level;Lt/Pos;Z)Lt/Item;";
+    private static final String HOST_PICK = "Lt/Stack;pick(Lt/Pos;Lt/Level;ZLt/Player;)Lt/Item;";
+    private static final ClassDesc PICK_OPERATION =
+            ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;");
+    private static final MethodTypeDesc WRAP_PICK =
+            MethodTypeDesc.of(PICK_ITEM, STACK, PICK_LEVEL, PICK_POS, CD_boolean, PICK_OPERATION, CD_String);
+
+    /**
+     * NeoForge asks {@code getCloneItemStack(BlockPos, LevelReader, boolean, Player)} where vanilla asks {@code
+     * getCloneItemStack(LevelReader, BlockPos, boolean)}, and Fabric API's {@code onPickItemFromBlock} wraps the
+     * vanilla call and takes the packet after its {@code Operation} with {@code @Local(argsOnly = true)}. The bridge
+     * takes the host's arguments in the host's order, gives the handler each by its type, and keeps the packet's
+     * annotation on its own last parameter.
+     */
+    @Test
+    void aWrapOfACallWhoseArgumentsTheHostReorderedRunsOnTheHostsCall() throws Exception {
+        byte[] mixin = wrapPickMixin();
+        Path jar = jar(
+                Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"WrapPickMixin\"]}", "m/WrapPickMixin.class", mixin));
+        HostedLaunch host = new HostedLaunch(
+                "Host 1",
+                List.of(),
+                List.of(new InjectionPointReplacement("t/Target", "pick", VANILLA_PICK, HOST_PICK)),
+                directory);
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", pickTarget(false)),
+                classes(pickTarget(true)));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertEquals("POLY-COMPAT-226", adjustments.findings().getFirst().code());
+        byte[] applied = adjustments.apply("m.WrapPickMixin", mixin);
+        ClassModel model = ClassFile.of().parse(applied);
+        MethodTypeDesc bridgeType = MethodTypeDesc.of(
+                PICK_ITEM, STACK, PICK_POS, PICK_LEVEL, CD_boolean, PICK_PLAYER, OPERATION, CD_String);
+        MethodModel bridgeModel = method(model, "poly$hostCall$onPick", bridgeType);
+        assertTrue(annotationsOf(bridgeModel).contains(HOST_PICK), annotationsOf(bridgeModel));
+        List<List<Annotation>> parameters = bridgeModel
+                .findAttribute(java.lang.classfile.Attributes.runtimeInvisibleParameterAnnotations())
+                .orElseThrow()
+                .parameterAnnotations();
+        assertEquals(7, parameters.size());
+        assertTrue(parameters.subList(0, 6).stream().allMatch(List::isEmpty), parameters.toString());
+        assertTrue(parameters.get(6).toString().contains("Local"), parameters.toString());
+
+        ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> findClass(String name) throws ClassNotFoundException {
+                byte[] bytes = switch (name) {
+                    case "m.WrapPickMixin" -> applied;
+                    case "t.Stack", "t.Item", "t.Level", "t.Pos", "t.Player" ->
+                        ClassFile.of().build(ClassDesc.of(name), builder -> {
+                            builder.withFlags(ClassFile.ACC_PUBLIC);
+                            builder.withMethodBody(
+                                    ConstantDescs.INIT_NAME,
+                                    ConstantDescs.MTD_void,
+                                    ClassFile.ACC_PUBLIC,
+                                    code -> code.aload(0)
+                                            .invokespecial(CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void)
+                                            .return_());
+                        });
+                    default -> throw new ClassNotFoundException(name);
+                };
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        };
+        Class<?> mixinClass = loader.loadClass("m.WrapPickMixin");
+        java.lang.reflect.Method bridge = mixinClass.getDeclaredMethod(
+                "poly$hostCall$onPick",
+                loader.loadClass("t.Stack"),
+                loader.loadClass("t.Pos"),
+                loader.loadClass("t.Level"),
+                boolean.class,
+                loader.loadClass("t.Player"),
+                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class,
+                String.class);
+        bridge.setAccessible(true);
+        Object item = loader.loadClass("t.Item").getConstructor().newInstance();
+        List<List<Object>> calls = new java.util.ArrayList<>();
+        com.llamalad7.mixinextras.injector.wrapoperation.Operation<Object> original = arguments -> {
+            calls.add(java.util.Arrays.asList(arguments));
+            return item;
+        };
+        Object pos = loader.loadClass("t.Pos").getConstructor().newInstance();
+        Object level = loader.loadClass("t.Level").getConstructor().newInstance();
+
+        Object result = bridge.invoke(
+                mixinClass.getDeclaredConstructor().newInstance(), null, pos, level, true, null, original, "packet");
+
+        org.junit.jupiter.api.Assertions.assertSame(item, result);
+        assertEquals(List.of(java.util.Arrays.asList(null, pos, level, true, null)), calls);
+    }
+
+    /** {@code Item pick(Stack stack, Level level, Pos pos)}: vanilla's call, or the host's with the player null. */
+    private static byte[] pickTarget(boolean host) {
+        return ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "pick",
+                                MethodTypeDesc.of(PICK_ITEM, STACK, PICK_LEVEL, PICK_POS),
+                                ClassFile.ACC_PUBLIC,
+                                code -> {
+                                    code.aload(1);
+                                    if (host) {
+                                        code.aload(3).aload(2).iconst_1().aconst_null();
+                                        code.invokevirtual(
+                                                STACK,
+                                                "pick",
+                                                MethodTypeDesc.of(
+                                                        PICK_ITEM, PICK_POS, PICK_LEVEL, CD_boolean, PICK_PLAYER));
+                                    } else {
+                                        code.aload(2).aload(3).iconst_1();
+                                        code.invokevirtual(
+                                                STACK,
+                                                "pick",
+                                                MethodTypeDesc.of(PICK_ITEM, PICK_LEVEL, PICK_POS, CD_boolean));
+                                    }
+                                    code.areturn();
+                                }));
+    }
+
+    /**
+     * Like Fabric API's {@code onPickItemFromBlock}: {@code @WrapOperation} of {@code Stack.pick(Level, Pos, boolean)}
+     * by {@code onPick(stack, level, pos, flag, original, @Local(argsOnly = true) String packet)}, which returns {@code
+     * original.call(stack, level, pos, flag)}.
+     */
+    private static byte[] wrapPickMixin() {
+        Annotation wrap = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("pick"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString("target", VANILLA_PICK))))));
+        Annotation local = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/sugar/Local;"),
+                AnnotationElement.ofBoolean("argsOnly", true));
+        return ClassFile.of().build(ClassDesc.of("m.WrapPickMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethodBody(ConstantDescs.INIT_NAME, ConstantDescs.MTD_void, ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.invokespecial(CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void);
+                code.return_();
+            });
+            builder.withMethod("onPick", WRAP_PICK, ClassFile.ACC_PUBLIC, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(wrap));
+                method.with(java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute.of(
+                        List.of(List.of(), List.of(), List.of(), List.of(), List.of(), List.of(local))));
+                method.withCode(code -> {
+                    code.aload(5);
+                    code.iconst_4();
+                    code.anewarray(CD_Object);
+                    code.dup().iconst_0().aload(1).aastore();
+                    code.dup().iconst_1().aload(2).aastore();
+                    code.dup().iconst_2().aload(3).aastore();
+                    code.dup().iconst_3().iload(4);
+                    code.invokestatic(
+                            ClassDesc.of("java.lang.Boolean"),
+                            "valueOf",
+                            MethodTypeDesc.of(ClassDesc.of("java.lang.Boolean"), CD_boolean));
+                    code.aastore();
+                    code.invokeinterface(OPERATION, "call", MethodTypeDesc.of(CD_Object, CD_Object.arrayType()));
+                    code.checkcast(PICK_ITEM);
+                    code.areturn();
+                });
+            });
+        });
+    }
+
     /** {@code boolean shouldStop(Stack stack)} returning {@code stack.<check>(null)}. */
     private static byte[] checkTarget(String check) {
         String owner = check.substring(1, check.indexOf(';'));
