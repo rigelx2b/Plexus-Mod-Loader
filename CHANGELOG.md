@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- Minecraft 26.1 and 26.1.2, with Forge: Fabric API no longer stops the game with `POLY-COMPAT-225` (`MinecraftServerMixin.onUnloadWorldAtShutdown`). Forge renamed the local `level` to `levelx` only where the server closes its worlds, and the check before launch looked for the name in the whole method; it now looks in scope at the injection point, and the `@Local` captures the renamed local (`POLY-COMPAT-212`). `corpusFabricForge`: 76 foreign mods load on 26.1, 83 on 26.1.2.
+- With Forge, an injection at `Mob.setTarget`'s `asValidTarget` call moves to the target of Forge's `LivingChangeTargetEvent`, which Forge assigns there instead (Puzzles Lib's change-target event on 26.3). Puzzles Lib 26.3 is still left out next to Forge, for Fabric API modules it needs.
+- Minecraft 26.1 and 26.1.2, Forge와 함께: Fabric API가 더는 `POLY-COMPAT-225`로 게임을 멈추지 않습니다(`MinecraftServerMixin.onUnloadWorldAtShutdown`). Forge는 서버가 월드를 닫는 자리에서만 지역 변수 `level`을 `levelx`로 바꿨는데, 시작 전 검사는 메서드 전체에서 이름을 찾았습니다. 이제 주입 지점에서 보이는 범위에서 찾고, `@Local`이 바뀐 이름을 따라갑니다(`POLY-COMPAT-212`). `corpusFabricForge`: 26.1에서 외부 모드 76개, 26.1.2에서 83개가 로드됩니다.
+- Forge와 함께일 때 `Mob.setTarget`의 `asValidTarget` 호출에 대한 주입은 Forge가 그 자리에서 대입하는 `LivingChangeTargetEvent`의 대상으로 옮겨집니다(26.3의 Puzzles Lib 대상 변경 이벤트). 26.3의 Puzzles Lib은 필요한 Fabric API 모듈 때문에 Forge 옆에서 아직 빠집니다.
+
 ## 1.2.5 — 2026-10-28
 
 ### Highlights
