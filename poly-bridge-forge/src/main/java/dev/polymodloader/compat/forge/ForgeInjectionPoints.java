@@ -12,6 +12,10 @@ import java.util.List;
 final class ForgeInjectionPoints {
 
     private static final String GAME_MODE = "net/minecraft/server/level/ServerPlayerGameMode";
+    private static final String WORLD_REGISTRIES =
+            "Lnet/minecraft/resources/RegistryDataLoader;WORLD_REGISTRIES:Ljava/util/List;";
+    private static final String WORLD_AND_DIMENSION_REGISTRIES =
+            "Lnet/minecraft/resources/RegistryDataLoader;getWorldAndDimensionRegistries()Ljava/util/List;";
 
     private ForgeInjectionPoints() {}
 
@@ -210,6 +214,23 @@ final class ForgeInjectionPoints {
                         "net/minecraft/data/registries/RegistryPatchGenerator",
                         "lambda$createLookup$0",
                         "Lnet/minecraft/resources/RegistryDataLoader;WORLDGEN_REGISTRIES:Ljava/util/List;",
-                        "Lnet/minecraft/resources/RegistryDataLoader;getWorldGenAndDimensionStream()Ljava/util/stream/Stream;"));
+                        "Lnet/minecraft/resources/RegistryDataLoader;getWorldGenAndDimensionStream()Ljava/util/stream/Stream;"),
+                // Forge 26.3-66.1.0 only: RegistriesDatapackGenerator.forWorldLayer and
+                // RegistryPatchGenerator.lambda$createWorldLookup$0 read RegistryDataLoader.WORLD_REGISTRIES in
+                // vanilla;
+                // Forge calls getWorldAndDimensionRegistries(), which returns WORLD_REGISTRIES followed by
+                // DIMENSION_REGISTRIES. Fabric API's registry sync redirects both reads to its own world registries.
+                new InjectionPointReplacement(
+                        "net/minecraft/data/registries/RegistriesDatapackGenerator",
+                        "forWorldLayer",
+                        WORLD_REGISTRIES,
+                        WORLD_AND_DIMENSION_REGISTRIES,
+                        InjectionPointReplacement.Placement.FIELD_THEN_HOST_ENTRIES),
+                new InjectionPointReplacement(
+                        "net/minecraft/data/registries/RegistryPatchGenerator",
+                        "lambda$createWorldLookup$0",
+                        WORLD_REGISTRIES,
+                        WORLD_AND_DIMENSION_REGISTRIES,
+                        InjectionPointReplacement.Placement.FIELD_THEN_HOST_ENTRIES));
     }
 }

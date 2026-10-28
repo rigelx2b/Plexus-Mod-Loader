@@ -1508,6 +1508,166 @@ class HostPatchAdjustmentsTest {
         assertTrue(finding.reason().contains("this injection does not run"), finding.reason());
     }
 
+    private static final ClassDesc LIST_LOADER = ClassDesc.of("t.Loader");
+    private static final String WORLD_FIELD = "Lt/Loader;WORLD:Ljava/util/List;";
+    private static final String WORLD_AND_HOST_CALL = "Lt/Loader;worldAndHost()Ljava/util/List;";
+    private static final MethodTypeDesc LIST_RESULT = MethodTypeDesc.of(CD_List);
+    private static final String HOST_LIST_CONFIG_TEXT = "{\"package\":\"m\",\"mixins\":[\"HostListMixin\"]}";
+
+    /**
+     * MinecraftForge 26.3-66.1.0 reads {@code RegistryDataLoader.getWorldAndDimensionRegistries()} ({@code
+     * WORLD_REGISTRIES} followed by {@code DIMENSION_REGISTRIES}) where the vanilla data generators read {@code
+     * WORLD_REGISTRIES}, which Fabric API's registry sync redirects to its own list; {@code fabric-registry-sync-v0}
+     * was not loaded ({@code POLY-COMPAT-224}). The redirect moves to the host's call through a bridge that returns the
+     * handler's list followed by the host's own entries.
+     */
+    @Test
+    void aRedirectOfAListFieldTheHostExtendsReturnsTheModsListWithTheHostsEntries() throws Exception {
+        byte[] mixin = hostListMixin();
+        HostPatchAdjustments adjustments = hostListPlan(mixin, listLoader(true));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertEquals("POLY-COMPAT-226", finding.code(), finding.toString());
+        assertTrue(finding.reason().contains(WORLD_AND_HOST_CALL), finding.reason());
+        byte[] applied = adjustments.apply("m.HostListMixin", mixin);
+        ClassModel model = ClassFile.of().parse(applied);
+        assertFalse(annotationsOf(method(model, "worldRegistries", LIST_RESULT)).contains("Redirect"));
+        String bridgeAnnotations = annotationsOf(method(model, "poly$hostList$worldRegistries", LIST_RESULT));
+        assertTrue(
+                bridgeAnnotations.contains("Redirect")
+                        && bridgeAnnotations.contains(WORLD_AND_HOST_CALL)
+                        && bridgeAnnotations.contains("INVOKE")
+                        && !bridgeAnnotations.contains(WORLD_FIELD),
+                bridgeAnnotations);
+
+        // The bridge as the patched game runs it.
+        byte[] loaderBytes = listLoader(true);
+        ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> findClass(String name) throws ClassNotFoundException {
+                byte[] bytes = switch (name) {
+                    case "t.Loader" -> loaderBytes;
+                    case "m.HostListMixin" -> applied;
+                    default -> throw new ClassNotFoundException(name);
+                };
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        };
+        Class<?> loaderClass = loader.loadClass("t.Loader");
+        loaderClass.getField("WORLD").set(null, List.of("world"));
+        loaderClass.getField("HOST").set(null, List.of("world", "dimension"));
+        java.lang.reflect.Method bridge =
+                loader.loadClass("m.HostListMixin").getDeclaredMethod("poly$hostList$worldRegistries");
+        bridge.setAccessible(true);
+
+        assertEquals(List.of("world", "fabric", "dimension"), bridge.invoke(null));
+
+        loaderClass.getField("HOST").set(null, List.of("other", "dimension"));
+        java.lang.reflect.InvocationTargetException mismatch = org.junit.jupiter.api.Assertions.assertThrows(
+                java.lang.reflect.InvocationTargetException.class, () -> bridge.invoke(null));
+        assertTrue(
+                mismatch.getCause() instanceof IllegalStateException
+                        && mismatch.getCause().getMessage().startsWith("POLY-COMPAT-225"),
+                String.valueOf(mismatch.getCause()));
+    }
+
+    /** A host method that does not read the field is not known to extend it: the mod is not loaded. */
+    @Test
+    void aRedirectOfAListFieldWhoseHostCallDoesNotReadItMakesTheModIncompatible() throws Exception {
+        HostPatchAdjustments adjustments = hostListPlan(hostListMixin(), listLoader(false));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertTrue(finding.incompatible(), finding.toString());
+        assertTrue(finding.reason().contains("this injection does not run"), finding.reason());
+    }
+
+    private HostPatchAdjustments hostListPlan(byte[] mixin, byte[] loader) throws IOException {
+        Path jar = jar(Map.of(CONFIG, HOST_LIST_CONFIG_TEXT, "m/HostListMixin.class", mixin));
+        HostedLaunch host = new HostedLaunch(
+                "Host 1",
+                List.of(),
+                List.of(new InjectionPointReplacement(
+                        "t/Target",
+                        "forWorldLayer",
+                        WORLD_FIELD,
+                        WORLD_AND_HOST_CALL,
+                        InjectionPointReplacement.Placement.FIELD_THEN_HOST_ENTRIES)),
+                directory);
+        return HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", listTarget(false)),
+                classes(Map.of("t/Target", listTarget(true), "t/Loader", loader)));
+    }
+
+    /** {@code static List forWorldLayer()} returning {@code Loader.WORLD}, or {@code Loader.worldAndHost()} patched. */
+    private static byte[] listTarget(boolean patched) {
+        return ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "forWorldLayer", LIST_RESULT, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, code -> {
+                                    if (patched) {
+                                        code.invokestatic(LIST_LOADER, "worldAndHost", LIST_RESULT);
+                                    } else {
+                                        code.getstatic(LIST_LOADER, "WORLD", CD_List);
+                                    }
+                                    code.areturn();
+                                }));
+    }
+
+    /**
+     * The host's {@code t.Loader} with the public static fields {@code WORLD} and {@code HOST}; {@code worldAndHost()}
+     * returns {@code HOST}, after reading {@code WORLD} when {@code readsWorld}.
+     */
+    private static byte[] listLoader(boolean readsWorld) {
+        return ClassFile.of().build(LIST_LOADER, builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC);
+            builder.withField("WORLD", CD_List, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC);
+            builder.withField("HOST", CD_List, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC);
+            builder.withMethodBody("worldAndHost", LIST_RESULT, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, code -> {
+                if (readsWorld) {
+                    code.getstatic(LIST_LOADER, "WORLD", CD_List);
+                    code.pop();
+                }
+                code.getstatic(LIST_LOADER, "HOST", CD_List);
+                code.areturn();
+            });
+        });
+    }
+
+    /**
+     * A mixin like Fabric API's {@code RegistriesDatapackGeneratorMixin}: {@code @Redirect} of {@code Loader.WORLD} in
+     * {@code forWorldLayer} by {@code static List worldRegistries()}, which returns {@code ["world", "fabric"]}.
+     */
+    private static byte[] hostListMixin() {
+        Annotation redirect = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Redirect;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("forWorldLayer"))),
+                AnnotationElement.ofAnnotation(
+                        "at",
+                        Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "FIELD"),
+                                AnnotationElement.ofString("target", WORLD_FIELD))));
+        return ClassFile.of().build(ClassDesc.of("m.HostListMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod("worldRegistries", LIST_RESULT, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(redirect));
+                method.withCode(code -> {
+                    code.ldc("world");
+                    code.ldc("fabric");
+                    code.invokestatic(CD_List, "of", MethodTypeDesc.of(CD_List, CD_Object, CD_Object), true);
+                    code.areturn();
+                });
+            });
+        });
+    }
+
     private HostPatchAdjustments wrapLoadPlan(byte[] mixin) throws IOException {
         Path jar = jar(Map.of(CONFIG, WRAP_LOAD_CONFIG_TEXT, "m/WrapLoadMixin.class", mixin));
         return plan(

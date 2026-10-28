@@ -255,6 +255,33 @@ class ForgeInjectionPointsTest {
         assertEquals(Placement.IN_METHOD, addEntity.placement());
     }
 
+    /**
+     * Forge 26.3-66.1.0's data generators read {@code RegistryDataLoader.getWorldAndDimensionRegistries()} ({@code
+     * WORLD_REGISTRIES} followed by {@code DIMENSION_REGISTRIES}) where vanilla reads {@code WORLD_REGISTRIES}, which
+     * Fabric API's registry sync redirects in both places.
+     */
+    @Test
+    void worldRegistryReadsFollowForgesWorldAndDimensionList() {
+        List<InjectionPointReplacement> points = ForgeInjectionPoints.all().stream()
+                .filter(point -> point.replaced()
+                        .equals("Lnet/minecraft/resources/RegistryDataLoader;WORLD_REGISTRIES:Ljava/util/List;"))
+                .toList();
+
+        assertEquals(
+                List.of(
+                        "net/minecraft/data/registries/RegistriesDatapackGenerator.forWorldLayer",
+                        "net/minecraft/data/registries/RegistryPatchGenerator.lambda$createWorldLookup$0"),
+                points.stream()
+                        .map(point -> point.targetClass() + "." + point.method())
+                        .toList());
+        for (InjectionPointReplacement point : points) {
+            assertEquals(
+                    "Lnet/minecraft/resources/RegistryDataLoader;getWorldAndDimensionRegistries()Ljava/util/List;",
+                    point.replacement());
+            assertEquals(Placement.FIELD_THEN_HOST_ENTRIES, point.placement());
+        }
+    }
+
     @Test
     void neoForgePointsFollowLanguageAndConfigurationPatches() {
         List<InjectionPointReplacement> points = NeoForgeInjectionPoints.all();
@@ -383,6 +410,13 @@ class ForgeInjectionPointsTest {
                         .filter(candidate ->
                                 candidate.name.equals(point.method()) && (moved == null || !isMethod(candidate, moved)))
                         .toList();
+                if (point.placement() == Placement.FIELD_THEN_HOST_ENTRIES
+                        && methods.stream().noneMatch(method -> makes(method, point.replacement()))
+                        && (methods.isEmpty()
+                                || methods.stream().anyMatch(method -> makes(method, point.replaced())))) {
+                    // A release without this change: forWorldLayer and getWorldAndDimensionRegistries are 26.3's.
+                    continue;
+                }
                 assertFalse(methods.isEmpty(), "no " + point.targetClass() + "." + point.method());
                 assertTrue(
                         methods.stream().noneMatch(method -> makes(method, point.replaced())),

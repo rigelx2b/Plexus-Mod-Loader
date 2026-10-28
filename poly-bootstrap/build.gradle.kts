@@ -1227,13 +1227,8 @@ val corpusScenarios = listOf(
             // Forge's own getConnection() serves Fabric's accessor; the rest of that accessor mixin applies (212).
             "[poly_host_patch_probe] fabric-networking-api-v1: ServerCommonPacketListenerImpl implements ServerCommonPacketListenerImplAccessor: true; getConnection() is the listener's connection: true; getServer() is the listener's server: true",
             // Forge changed the field Fabric's attribute builder accessor reads to a Map: getBuilder() wraps it, through
-            // the game class loader's own copy of AttributeBuilderBridge (linked to Forge's Guava). On 26.3 the module
-            // is not loaded: it needs fabric-registry-sync-v0, which Forge 66.1.0 leaves out (POLY-COMPAT-224: Forge
-            // reads RegistryDataLoader.getWorldAndDimensionRegistries() where Fabric redirects WORLD_REGISTRIES,
-            // 2026-10-28).
-            *(if (minecraft == "26.2") arrayOf(
-                "[poly_host_patch_probe] fabric-object-builder-api-v1: AttributeSupplier\$Builder implements AttributeSupplierBuilderAccessor: true; getBuilder() returns dev.polymodloader.compat.fabric.mixin.AttributeBuilderBridge\$ForwardingBuilder",
-            ) else arrayOf()),
+            // the game class loader's own copy of AttributeBuilderBridge (linked to Forge's Guava).
+            "[poly_host_patch_probe] fabric-object-builder-api-v1: AttributeSupplier\$Builder implements AttributeSupplierBuilderAccessor: true; getBuilder() returns dev.polymodloader.compat.fabric.mixin.AttributeBuilderBridge\$ForwardingBuilder",
             "All 1 required tests passed",
             worldsSavedLine,
         )
