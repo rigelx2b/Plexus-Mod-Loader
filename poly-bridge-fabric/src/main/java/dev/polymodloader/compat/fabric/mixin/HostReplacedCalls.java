@@ -7,11 +7,20 @@ import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
+import java.lang.classfile.CodeElement;
+import java.lang.classfile.Instruction;
 import java.lang.classfile.MethodModel;
+import java.lang.classfile.Opcode;
 import java.lang.classfile.TypeKind;
 import java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute;
 import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.lang.classfile.attribute.RuntimeVisibleParameterAnnotationsAttribute;
+import java.lang.classfile.instruction.ConstantInstruction;
+import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.LoadInstruction;
+import java.lang.classfile.instruction.NewReferenceArrayInstruction;
+import java.lang.classfile.instruction.StackInstruction;
+import java.lang.classfile.instruction.StoreInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
@@ -74,7 +83,8 @@ final class HostReplacedCalls {
      * Whether a {@code @WrapOperation} handler {@code handler} of the instance call {@code replaced} can run through
      * the bridge at {@code replacement}: both on the same owner with the same result, and the handler taking the
      * receiver, one parameter per vanilla argument that takes one of the host's arguments ({@link #mapping}), the
-     * {@code Operation}, and maybe the target method's parameters after it.
+     * {@code Operation}, and maybe the target method's parameters after it; and the handler making the wrapped call once,
+     * as given ({@link #callsOnceWithOwnArguments}).
      */
     static boolean fits(MethodModel handler, String type, String replaced, String replacement) {
         if (!type.equals(WRAP_OPERATION)) {
@@ -104,7 +114,84 @@ final class HostReplacedCalls {
                 || !handlerType.parameterType(arguments + 1).equals(OPERATION)) {
             return false;
         }
-        return mapping(handlerType, vanilla.get().type(), host.get().type()).isPresent();
+        return mapping(handlerType, vanilla.get().type(), host.get().type()).isPresent()
+                && callsOnceWithOwnArguments(handler, arguments + 1);
+    }
+
+    /**
+     * Whether {@code handler} calls its {@code Operation} (the parameter after its first {@code callArguments}: the
+     * receiver and the vanilla arguments) at one place only, with an array of those parameters in order (each boxed if
+     * primitive), and never stores into them. The bridge makes the host's call before the handler runs, so it carries
+     * only a handler that makes the call it wraps as given, as {@link HostOptionalResults} does.
+     */
+    static boolean callsOnceWithOwnArguments(MethodModel handler, int callArguments) {
+        MethodTypeDesc type = handler.methodTypeSymbol();
+        boolean isStatic = handler.flags().has(AccessFlag.STATIC);
+        int[] slots = new int[callArguments + 1];
+        int slot = isStatic ? 0 : 1;
+        for (int index = 0; index <= callArguments; index++) {
+            slots[index] = slot;
+            slot += TypeKind.from(type.parameterType(index)).slotSize();
+        }
+        List<Instruction> code = new ArrayList<>();
+        handler.code().ifPresent(body -> {
+            for (CodeElement element : body) {
+                if (element instanceof Instruction instruction) {
+                    code.add(instruction);
+                }
+            }
+        });
+        int call = -1;
+        for (int index = 0; index < code.size(); index++) {
+            Instruction instruction = code.get(index);
+            if (instruction instanceof StoreInstruction store && store.slot() < slot) {
+                return false;
+            }
+            if (instruction instanceof InvokeInstruction invoke
+                    && invoke.owner().asSymbol().equals(OPERATION)
+                    && invoke.name().equalsString("call")) {
+                if (call >= 0) {
+                    return false;
+                }
+                call = index;
+            }
+        }
+        if (call < 0) {
+            return false;
+        }
+        // Backwards from the call: per argument "dup, <index>, load <slot>, [box,] aastore", after "aload <operation>,
+        // <count>, anewarray Object".
+        int at = call - 1;
+        for (int index = callArguments - 1; index >= 0; index--) {
+            if (at < 0 || code.get(at).opcode() != Opcode.AASTORE) {
+                return false;
+            }
+            at--;
+            if (type.parameterType(index).isPrimitive()) {
+                if (!(code.get(at) instanceof InvokeInstruction box)
+                        || !box.name().equalsString("valueOf")) {
+                    return false;
+                }
+                at--;
+            }
+            if (at < 2
+                    || !(code.get(at) instanceof LoadInstruction load)
+                    || load.slot() != slots[index]
+                    || !(code.get(at - 1) instanceof ConstantInstruction position)
+                    || !Integer.valueOf(index).equals(position.constantValue())
+                    || !(code.get(at - 2) instanceof StackInstruction dup)
+                    || dup.opcode() != Opcode.DUP) {
+                return false;
+            }
+            at -= 3;
+        }
+        return at >= 2
+                && code.get(at) instanceof NewReferenceArrayInstruction array
+                && array.componentType().asSymbol().equals(ConstantDescs.CD_Object)
+                && code.get(at - 1) instanceof ConstantInstruction size
+                && Integer.valueOf(callArguments).equals(size.constantValue())
+                && code.get(at - 2) instanceof LoadInstruction operation
+                && operation.slot() == slots[callArguments];
     }
 
     /** Whether one of {@code handler}'s first {@code count} parameters has an annotation. */
@@ -304,7 +391,7 @@ final class HostReplacedCalls {
     }
 
     /** {@code annotation} with its {@code @At} targets {@code replaced} naming {@code replacement}. */
-    private static Annotation retargeted(Annotation annotation, String replaced, String replacement) {
+    static Annotation retargeted(Annotation annotation, String replaced, String replacement) {
         List<AnnotationElement> elements = new ArrayList<>();
         for (AnnotationElement element : annotation.elements()) {
             elements.add(AnnotationElement.of(

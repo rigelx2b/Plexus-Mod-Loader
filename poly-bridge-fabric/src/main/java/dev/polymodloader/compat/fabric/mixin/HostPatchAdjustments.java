@@ -802,6 +802,8 @@ final class HostPatchAdjustments {
                                                 && annotation.className().equalsString(INJECT))
                                         && !((moved.isPresent() || optionalLeft.isPresent() || replacedCall.isPresent())
                                                 && annotation.className().equalsString(WRAP_OPERATION))
+                                        && !(replacedCall.isPresent()
+                                                && annotation.className().equalsString(INJECT))
                                         && !((inPlaceRedirect.isPresent() || hostList.isPresent())
                                                 && annotation.className().equalsString(REDIRECT))
                                         && !(bedWrap.isPresent()
@@ -903,17 +905,33 @@ final class HostPatchAdjustments {
                                 sliceHandlers),
                         present.replaced(),
                         present.replacement()));
-                replacedCall.ifPresent(present -> HostReplacedCalls.bridgeMethod(
-                        builder,
-                        model,
-                        method,
-                        adjust(
-                                annotation(method.attributes(), WRAP_OPERATION).orElseThrow(),
-                                handlers,
-                                methodHandlers,
-                                sliceHandlers),
-                        present.replaced(),
-                        present.replacement()));
+                replacedCall.ifPresent(present -> {
+                    if (HostHopperTransfer.covers(present.replaced(), present.replacement())) {
+                        HostHopperTransfer.bridgeMethod(
+                                builder,
+                                model,
+                                method,
+                                adjust(
+                                        annotation(method.attributes(), INJECT).orElseThrow(),
+                                        handlers,
+                                        methodHandlers,
+                                        sliceHandlers),
+                                present.replaced(),
+                                present.replacement());
+                        return;
+                    }
+                    Annotation wrapOperation = adjust(
+                            annotation(method.attributes(), WRAP_OPERATION).orElseThrow(),
+                            handlers,
+                            methodHandlers,
+                            sliceHandlers);
+                    if (HostEffectRemoval.covers(present.replaced(), present.replacement())) {
+                        HostEffectRemoval.bridgeMethod(builder, model, method, wrapOperation);
+                    } else {
+                        HostReplacedCalls.bridgeMethod(
+                                builder, model, method, wrapOperation, present.replaced(), present.replacement());
+                    }
+                });
             } else {
                 builder.with(element);
             }
@@ -2589,6 +2607,21 @@ final class HostPatchAdjustments {
                     }
                     if (replacement.placement() == InjectionPointReplacement.Placement.SAME_PLACE
                             && after.stream().anyMatch(found -> contains(found, replacement.replacement()))) {
+                        if (HostHopperTransfer.covers(point[1], replacement.replacement())) {
+                            if (HostHopperTransfer.fits(handler, type, point[0], point[1], replacement.replacement())) {
+                                return Optional.of(Injection.replacedCall(
+                                        where + " at " + point[1] + ": " + host.hostName() + " looks up its"
+                                                + " container or item handler with " + replacement.replacement()
+                                                + " there; the injection runs after it with the container it found,"
+                                                + " unless it found its own item handler",
+                                        new ReplacedCall(
+                                                handler.methodName().stringValue(),
+                                                handler.methodType().stringValue(),
+                                                point[1],
+                                                replacement.replacement())));
+                            }
+                            continue;
+                        }
                         if (type.equals(INJECT)
                                 || sameShape(point[1], replacement.replacement())
                                 || (type.equals(MODIFY_EXPRESSION_VALUE)
@@ -2607,6 +2640,18 @@ final class HostPatchAdjustments {
                                     where + " at " + point[1] + ": " + host.hostName() + " calls "
                                             + replacement.replacement() + " there; the wrap runs on that call with the"
                                             + " host's arguments and result",
+                                    new ReplacedCall(
+                                            handler.methodName().stringValue(),
+                                            handler.methodType().stringValue(),
+                                            point[1],
+                                            replacement.replacement())));
+                        }
+                        if (HostEffectRemoval.fits(
+                                handler, type, targetName, method, point[1], replacement.replacement())) {
+                            return Optional.of(Injection.replacedCall(
+                                    where + " at " + point[1] + ": " + host.hostName() + " removes the effects its"
+                                            + " event lets go with " + replacement.replacement() + " there; the wrap"
+                                            + " runs on that removal and puts back what Fabric's listeners keep",
                                     new ReplacedCall(
                                             handler.methodName().stringValue(),
                                             handler.methodType().stringValue(),
@@ -2828,8 +2873,17 @@ final class HostPatchAdjustments {
                         int paren = movedMethodSpec.indexOf('(');
                         String movedName = paren < 0 ? movedMethodSpec : movedMethodSpec.substring(0, paren);
                         String movedDescriptor = paren < 0 ? null : movedMethodSpec.substring(paren);
-                        if (methods(patched, movedName, movedDescriptor).stream()
-                                .anyMatch(found -> contains(found, newTarget))) {
+                        List<MethodModel> movedMethods = methods(patched, movedName, movedDescriptor);
+                        if (movedMethods.stream().anyMatch(found -> contains(found, newTarget))
+                                && !capturedArgumentsFit(handler, type, before, movedMethods)) {
+                            return Optional.of(new Injection(
+                                    where + " at " + point[1] + ": " + host.hostName() + " moved that call to "
+                                            + targetName + "." + movedMethodSpec + ", whose parameters do not start"
+                                            + " with the target method's parameters the handler takes; this injection"
+                                            + " does not run",
+                                    null));
+                        }
+                        if (movedMethods.stream().anyMatch(found -> contains(found, newTarget))) {
                             MethodRetarget methodRetarget = new MethodRetarget(
                                     handler.methodName().stringValue(),
                                     handler.methodType().stringValue(),
@@ -3436,6 +3490,76 @@ final class HostPatchAdjustments {
                 helperStatic,
                 callbackAt > 0,
                 handlerType.parameterType(callbackAt).descriptorString()));
+    }
+
+    /**
+     * Whether the target method's parameters that {@code handler} takes are the first parameters of each of {@code
+     * moved}, the methods a patch moved the injection point to. Mixin hands an injector handler a prefix of the target
+     * method's parameters after its own (after the {@code CallbackInfo} of an {@code @Inject}, the {@code Operation} of
+     * a {@code @WrapOperation}, the call's receiver and arguments of a {@code @Redirect}, the value of the others), and
+     * before MixinExtras sugar parameters. For an {@code @Inject} or {@code @WrapOperation}, those are the parameters
+     * between its own and the sugar ones, when they start {@code vanilla}'s parameters (else they are captured locals,
+     * which this does not judge); for the others, the longest run before the sugar ones that starts {@code vanilla}'s
+     * parameters. NeoForge 26.3.0.98's {@code lambda$startSleepInBed$0} takes {@code (BlockState, BedRule, BlockPos,
+     * boolean)} where vanilla's {@code startSleepInBed} takes {@code (AbstractBedBlock, BlockState, BlockPos)}.
+     */
+    static boolean capturedArgumentsFit(
+            MethodModel handler, String type, List<MethodModel> vanilla, List<MethodModel> moved) {
+        List<ClassDesc> parameters = handler.methodTypeSymbol().parameterList();
+        List<List<Annotation>> annotations = new ArrayList<>();
+        handler.findAttribute(java.lang.classfile.Attributes.runtimeInvisibleParameterAnnotations())
+                .ifPresent(attribute -> annotations.addAll(attribute.parameterAnnotations()));
+        int end = parameters.size();
+        for (int index = 0; index < annotations.size() && index < parameters.size(); index++) {
+            if (annotations.get(index).stream()
+                    .anyMatch(annotation -> annotation.className().stringValue().startsWith(SUGAR_PACKAGE))) {
+                end = index;
+                break;
+            }
+        }
+        int start = -1;
+        for (int index = 0; index < end; index++) {
+            String descriptor = parameters.get(index).descriptorString();
+            if ((type.equals(INJECT) && CALLBACK_INFOS.contains(descriptor))
+                    || (type.equals(WRAP_OPERATION) && parameters.get(index).equals(OPERATION))) {
+                start = index + 1;
+                break;
+            }
+        }
+        if ((type.equals(INJECT) || type.equals(WRAP_OPERATION)) && start < 0) {
+            return true;
+        }
+        for (MethodModel method : vanilla) {
+            List<ClassDesc> targetParameters = method.methodTypeSymbol().parameterList();
+            List<ClassDesc> captured;
+            if (start >= 0) {
+                captured = parameters.subList(start, end);
+                if (!startsWith(targetParameters, captured)) {
+                    return true;
+                }
+            } else {
+                captured = List.of();
+                for (int count = Math.min(end, targetParameters.size()); count > 0; count--) {
+                    if (parameters.subList(end - count, end).equals(targetParameters.subList(0, count))) {
+                        captured = parameters.subList(end - count, end);
+                        break;
+                    }
+                }
+            }
+            if (captured.isEmpty()) {
+                continue;
+            }
+            List<ClassDesc> taken = captured;
+            if (moved.stream()
+                    .anyMatch(found -> !startsWith(found.methodTypeSymbol().parameterList(), taken))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean startsWith(List<ClassDesc> list, List<ClassDesc> prefix) {
+        return list.size() >= prefix.size() && list.subList(0, prefix.size()).equals(prefix);
     }
 
     static List<MethodModel> methods(ClassModel target, String name, String descriptor) {

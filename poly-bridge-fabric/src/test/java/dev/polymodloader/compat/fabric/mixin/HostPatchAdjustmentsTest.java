@@ -781,6 +781,52 @@ class HostPatchAdjustmentsTest {
                 adjustments.findings().toString());
     }
 
+    /**
+     * A handler that takes the target method's parameters can only move to a method whose parameters start with them:
+     * NeoForge 26.3.0.98 moves startSleepInBed's checks to a lambda taking {@code (BlockState, BedRule, BlockPos,
+     * boolean)}, and Fabric API's redirect there takes vanilla's {@code (AbstractBedBlock, ...)}.
+     */
+    @Test
+    void aHandlerTakingTheTargetsParametersMovesOnlyWhereTheyComeFirst() {
+        MethodTypeDesc wrap = MethodTypeDesc.of(CD_boolean, CD_Object, OPERATION, CD_String, CD_int);
+        MethodTypeDesc redirect = MethodTypeDesc.of(CD_boolean, CD_Object, CD_String, CD_int);
+        ClassModel model = ClassFile.of().parse(ClassFile.of().build(TARGET, builder -> {
+            for (String name : List.of("wrap", "redirect")) {
+                builder.withMethodBody(
+                        name,
+                        name.equals("wrap") ? wrap : redirect,
+                        ClassFile.ACC_PRIVATE,
+                        code -> code.iconst_0().ireturn());
+            }
+            builder.withMethodBody(
+                    "run", MethodTypeDesc.of(CD_void, CD_String, CD_int), ClassFile.ACC_PUBLIC, code -> code.return_());
+            builder.withMethodBody(
+                    "same",
+                    MethodTypeDesc.of(CD_void, CD_String, CD_int, CD_boolean),
+                    ClassFile.ACC_PUBLIC,
+                    code -> code.return_());
+            builder.withMethodBody(
+                    "other",
+                    MethodTypeDesc.of(CD_void, CD_int, CD_String),
+                    ClassFile.ACC_PUBLIC,
+                    code -> code.return_());
+        }));
+        MethodModel vanilla = method(model, "run", MethodTypeDesc.of(CD_void, CD_String, CD_int));
+        MethodModel same = method(model, "same", MethodTypeDesc.of(CD_void, CD_String, CD_int, CD_boolean));
+        MethodModel other = method(model, "other", MethodTypeDesc.of(CD_void, CD_int, CD_String));
+        String wrapOperation = "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;";
+        String redirectType = "Lorg/spongepowered/asm/mixin/injection/Redirect;";
+
+        assertTrue(HostPatchAdjustments.capturedArgumentsFit(
+                method(model, "wrap", wrap), wrapOperation, List.of(vanilla), List.of(same)));
+        assertFalse(HostPatchAdjustments.capturedArgumentsFit(
+                method(model, "wrap", wrap), wrapOperation, List.of(vanilla), List.of(other)));
+        assertTrue(HostPatchAdjustments.capturedArgumentsFit(
+                method(model, "redirect", redirect), redirectType, List.of(vanilla), List.of(same)));
+        assertFalse(HostPatchAdjustments.capturedArgumentsFit(
+                method(model, "redirect", redirect), redirectType, List.of(vanilla), List.of(other)));
+    }
+
     private HostPatchAdjustments implicitLocalPlan(byte[] mixin, byte[] vanilla, byte[] patched) throws IOException {
         Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", mixin));
         HostedLaunch host = new HostedLaunch(
@@ -1818,6 +1864,439 @@ class HostPatchAdjustmentsTest {
         assertEquals(2, calls.size());
     }
 
+    /**
+     * The bridge makes the host's call before the handler runs, so a handler that makes the call it wraps with other
+     * arguments (or more than once, or not at all) does not get one: the mod is left out as before.
+     */
+    @Test
+    void aWrapThatChangesTheArgumentsOfACallTheHostReplacedMakesTheModIncompatible() throws Exception {
+        byte[] mixin = wrapCheckMixin(true);
+        Path jar = jar(
+                Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"WrapCheckMixin\"]}", "m/WrapCheckMixin.class", mixin));
+        HostedLaunch host = new HostedLaunch(
+                "Host 1",
+                List.of(),
+                List.of(new InjectionPointReplacement("t/Target", "shouldStop", VANILLA_CHECK, HOST_CHECK)),
+                directory);
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", checkTarget(VANILLA_CHECK)),
+                classes(checkTarget(HOST_CHECK)));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertEquals("POLY-COMPAT-224", adjustments.findings().getFirst().code());
+    }
+
+    private static final ClassDesc LIVING = ClassDesc.of("net.minecraft.world.entity.LivingEntity");
+    private static final ClassDesc MAP = ClassDesc.of("java.util.Map");
+    private static final ClassDesc HASH_MAP = ClassDesc.of("java.util.HashMap");
+    private static final ClassDesc SET = ClassDesc.of("java.util.Set");
+    private static final ClassDesc CONSUMER = ClassDesc.of("java.util.function.Consumer");
+
+    /**
+     * NeoForge removes the effects its event lets go with {@code removed.keySet().forEach(activeEffects::remove)} where
+     * vanilla's {@code removeAllEffects} clears the map, and Fabric API's {@code allowRemoveAllEffects} wraps the clear
+     * to put back what its listeners keep. The bridge wraps NeoForge's removal and hands the handler the entity's map
+     * and an {@code Operation} that makes that removal; the handler then puts its effect back.
+     */
+    @Test
+    void aWrapOfTheEffectClearRunsOnNeoForgesRemoval() throws Exception {
+        byte[] mixin = effectsMixin();
+        Path jar =
+                jar(Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"EffectsMixin\"]}", "m/EffectsMixin.class", mixin));
+        HostedLaunch host = new HostedLaunch(
+                "Host 1",
+                List.of(),
+                List.of(new InjectionPointReplacement(
+                        "net/minecraft/world/entity/LivingEntity",
+                        "removeAllEffects",
+                        "Ljava/util/Map;clear()V",
+                        "Ljava/util/Set;forEach(Ljava/util/function/Consumer;)V")),
+                directory);
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("net/minecraft/world/entity/LivingEntity", livingEntity(false)),
+                classes(Map.of("net/minecraft/world/entity/LivingEntity", livingEntity(true))));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertEquals("POLY-COMPAT-226", adjustments.findings().getFirst().code());
+        byte[] applied = adjustments.apply("m.EffectsMixin", mixin);
+        ClassModel model = ClassFile.of().parse(applied);
+        MethodModel bridgeModel =
+                method(model, "poly$hostCall$allowRemoveAll", MethodTypeDesc.of(CD_void, SET, CONSUMER, OPERATION));
+        assertTrue(annotationsOf(bridgeModel).contains("Ljava/util/Set;forEach"), annotationsOf(bridgeModel));
+
+        ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> findClass(String name) throws ClassNotFoundException {
+                byte[] bytes = switch (name) {
+                    case "m.EffectsMixin" -> applied;
+                    case "net.minecraft.world.entity.LivingEntity" -> runtimeLivingEntity();
+                    default -> throw new ClassNotFoundException(name);
+                };
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        };
+        Class<?> mixinClass = loader.loadClass("m.EffectsMixin");
+        Object entity = mixinClass.getDeclaredConstructor().newInstance();
+        @SuppressWarnings("unchecked")
+        Map<Object, Object> effects = (Map<Object, Object>)
+                mixinClass.getMethod("getActiveEffectsMap").invoke(entity);
+        effects.put("kept", 1);
+        effects.put("gone", 2);
+        effects.put("neoforge", 3);
+        java.lang.reflect.Method bridge = mixinClass.getDeclaredMethod(
+                "poly$hostCall$allowRemoveAll",
+                java.util.Set.class,
+                java.util.function.Consumer.class,
+                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class);
+        bridge.setAccessible(true);
+        // NeoForge's removal: the keys its event let go ("neoforge" stays), each removed from the map.
+        com.llamalad7.mixinextras.injector.wrapoperation.Operation<Object> removal = arguments -> {
+            @SuppressWarnings("unchecked")
+            java.util.Set<Object> keys = (java.util.Set<Object>) arguments[0];
+            @SuppressWarnings("unchecked")
+            java.util.function.Consumer<Object> remove = (java.util.function.Consumer<Object>) arguments[1];
+            keys.forEach(remove);
+            return null;
+        };
+
+        bridge.invoke(
+                entity,
+                java.util.Set.of("kept", "gone"),
+                (java.util.function.Consumer<Object>) effects::remove,
+                removal);
+
+        assertEquals(Map.of("kept", 1, "neoforge", 3), effects);
+    }
+
+    /** A handler that calls its clear with another map is not bridged: the mod is left out. */
+    @Test
+    void aWrapOfTheEffectClearThatClearsAnotherMapMakesTheModIncompatible() throws Exception {
+        byte[] mixin = effectsMixin(true);
+        Path jar =
+                jar(Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"EffectsMixin\"]}", "m/EffectsMixin.class", mixin));
+        HostedLaunch host = new HostedLaunch(
+                "Host 1",
+                List.of(),
+                List.of(new InjectionPointReplacement(
+                        "net/minecraft/world/entity/LivingEntity",
+                        "removeAllEffects",
+                        "Ljava/util/Map;clear()V",
+                        "Ljava/util/Set;forEach(Ljava/util/function/Consumer;)V")),
+                directory);
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("net/minecraft/world/entity/LivingEntity", livingEntity(false)),
+                classes(Map.of("net/minecraft/world/entity/LivingEntity", livingEntity(true))));
+
+        assertEquals("POLY-COMPAT-224", adjustments.findings().getFirst().code());
+    }
+
+    /** {@code removeAllEffects()} clearing {@code activeEffects} (vanilla) or removing a key set from it (NeoForge). */
+    private static byte[] livingEntity(boolean neoForge) {
+        return ClassFile.of().build(LIVING, builder -> {
+            builder.withField("activeEffects", MAP, ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL);
+            builder.withMethodBody("removeAllEffects", MethodTypeDesc.of(CD_boolean), ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.getfield(LIVING, "activeEffects", MAP);
+                if (neoForge) {
+                    code.invokeinterface(MAP, "keySet", MethodTypeDesc.of(SET));
+                    code.aconst_null();
+                    code.invokeinterface(SET, "forEach", MethodTypeDesc.of(CD_void, CONSUMER));
+                } else {
+                    code.invokeinterface(MAP, "clear", MethodTypeDesc.of(CD_void));
+                }
+                code.iconst_1();
+                code.ireturn();
+            });
+        });
+    }
+
+    /** A loadable {@code LivingEntity} with an effect map and {@code getActiveEffectsMap()}. */
+    private static byte[] runtimeLivingEntity() {
+        return ClassFile.of().build(LIVING, builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC);
+            builder.withField("activeEffects", MAP, ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL);
+            builder.withMethodBody(ConstantDescs.INIT_NAME, ConstantDescs.MTD_void, ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.invokespecial(CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void);
+                code.aload(0);
+                code.new_(HASH_MAP);
+                code.dup();
+                code.invokespecial(HASH_MAP, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void);
+                code.putfield(LIVING, "activeEffects", MAP);
+                code.return_();
+            });
+            builder.withMethodBody("getActiveEffectsMap", MethodTypeDesc.of(MAP), ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.getfield(LIVING, "activeEffects", MAP);
+                code.areturn();
+            });
+        });
+    }
+
+    private static byte[] effectsMixin() {
+        return effectsMixin(false);
+    }
+
+    /**
+     * {@code allowRemoveAll(Map effects, Operation clear)}: copies the map, makes the clear and puts {@code "kept"}
+     * back; with {@code otherMap}, it clears its copy instead.
+     */
+    private static byte[] effectsMixin(boolean otherMap) {
+        Annotation wrap = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("removeAllEffects"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString("target", "Ljava/util/Map;clear()V"))))));
+        return ClassFile.of().build(ClassDesc.of("m.EffectsMixin"), builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC);
+            builder.withSuperclass(LIVING);
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation(LIVING)));
+            builder.withMethodBody(ConstantDescs.INIT_NAME, ConstantDescs.MTD_void, ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.invokespecial(LIVING, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void);
+                code.return_();
+            });
+            builder.withMethod(
+                    "allowRemoveAll", MethodTypeDesc.of(CD_void, MAP, OPERATION), ClassFile.ACC_PRIVATE, method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(wrap));
+                        method.withCode(code -> {
+                            code.new_(HASH_MAP);
+                            code.dup();
+                            code.aload(1);
+                            code.invokespecial(HASH_MAP, ConstantDescs.INIT_NAME, MethodTypeDesc.of(CD_void, MAP));
+                            code.astore(3);
+                            code.aload(2);
+                            code.iconst_1();
+                            code.anewarray(CD_Object);
+                            code.dup();
+                            code.iconst_0();
+                            code.aload(otherMap ? 3 : 1);
+                            code.aastore();
+                            code.invokeinterface(
+                                    OPERATION, "call", MethodTypeDesc.of(CD_Object, CD_Object.arrayType()));
+                            code.pop();
+                            code.aload(1);
+                            code.ldc("kept");
+                            code.aload(3);
+                            code.ldc("kept");
+                            code.invokeinterface(MAP, "get", MethodTypeDesc.of(CD_Object, CD_Object));
+                            code.invokeinterface(MAP, "put", MethodTypeDesc.of(CD_Object, CD_Object, CD_Object));
+                            code.pop();
+                            code.return_();
+                        });
+                    });
+        });
+    }
+
+    private static final ClassDesc HOPPER_CONTAINER = ClassDesc.of("net.minecraft.world.Container");
+    private static final ClassDesc HOPPER_LOOKUP_RESULT =
+            ClassDesc.of("net.neoforged.neoforge.transfer.item.ContainerOrHandler");
+    private static final ClassDesc HOPPER_HANDLER = ClassDesc.of("net.neoforged.neoforge.transfer.ResourceHandler");
+    private static final String VANILLA_LOOKUP = "Lt/Target;lookup()Lnet/minecraft/world/Container;";
+    private static final String HOST_LOOKUP =
+            "Lt/Target;lookupOrHandler()Lnet/neoforged/neoforge/transfer/item/ContainerOrHandler;";
+    private static final MethodTypeDesc HOPPER_HOOK = MethodTypeDesc.of(
+            CD_void,
+            ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;"),
+            HOPPER_CONTAINER);
+
+    /**
+     * NeoForge's hopper looks up a {@code ContainerOrHandler} where vanilla's looks up a {@code Container}, and Fabric
+     * API's transfer API injects after the vanilla lookup with the container as an {@code @Local}. The bridge injects
+     * after NeoForge's lookup and calls the handler with the container NeoForge found, or none, unless NeoForge found
+     * its own item handler.
+     */
+    @Test
+    void aHopperHookRunsAfterNeoForgesLookupUnlessNeoForgeFoundItsHandler() throws Exception {
+        byte[] mixin = hopperMixin();
+        Path jar =
+                jar(Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"HopperMixin\"]}", "m/HopperMixin.class", mixin));
+        HostedLaunch host = new HostedLaunch(
+                "Host 1",
+                List.of(),
+                List.of(new InjectionPointReplacement("t/Target", "eject", VANILLA_LOOKUP, HOST_LOOKUP)),
+                directory);
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", hopperTarget(false)),
+                classes(hopperTarget(true)));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertEquals("POLY-COMPAT-226", adjustments.findings().getFirst().code());
+        byte[] applied = adjustments.apply("m.HopperMixin", mixin);
+        ClassModel model = ClassFile.of().parse(applied);
+        assertFalse(annotationsOf(method(model, "hook", HOPPER_HOOK)).contains("Inject"));
+        MethodModel bridgeModel =
+                method(model, "poly$hostCall$hook", HOPPER_HOOK.changeParameterType(1, HOPPER_LOOKUP_RESULT));
+        assertTrue(annotationsOf(bridgeModel).contains(HOST_LOOKUP), annotationsOf(bridgeModel));
+        assertTrue(
+                bridgeModel
+                        .findAttribute(java.lang.classfile.Attributes.runtimeInvisibleParameterAnnotations())
+                        .orElseThrow()
+                        .parameterAnnotations()
+                        .get(1)
+                        .toString()
+                        .contains("Local"),
+                "the lookup's result is captured by type");
+
+        ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> findClass(String name) throws ClassNotFoundException {
+                byte[] bytes = switch (name) {
+                    case "m.HopperMixin" -> applied;
+                    case "net.minecraft.world.Container", "net.neoforged.neoforge.transfer.ResourceHandler" ->
+                        ClassFile.of()
+                                .build(
+                                        ClassDesc.of(name),
+                                        builder -> builder.withFlags(ClassFile.ACC_PUBLIC
+                                                | ClassFile.ACC_INTERFACE
+                                                | ClassFile.ACC_ABSTRACT));
+                    case "net.neoforged.neoforge.transfer.item.ContainerOrHandler" -> lookupResult();
+                    default -> throw new ClassNotFoundException(name);
+                };
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        };
+        Class<?> mixinClass = loader.loadClass("m.HopperMixin");
+        Class<?> container = loader.loadClass("net.minecraft.world.Container");
+        Class<?> handler = loader.loadClass("net.neoforged.neoforge.transfer.ResourceHandler");
+        Class<?> result = loader.loadClass("net.neoforged.neoforge.transfer.item.ContainerOrHandler");
+        java.lang.reflect.Constructor<?> lookup = result.getConstructor(container, handler);
+        java.lang.reflect.Method bridge = mixinClass.getDeclaredMethod(
+                "poly$hostCall$hook",
+                org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable.class,
+                result);
+        bridge.setAccessible(true);
+        java.lang.reflect.Field seen = mixinClass.getDeclaredField("seen");
+        java.lang.reflect.Field calls = mixinClass.getDeclaredField("calls");
+        seen.setAccessible(true);
+        calls.setAccessible(true);
+        Object vanillaContainer =
+                java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[] {container}, (proxy, m, a) -> null);
+        Object neoForgeHandler =
+                java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[] {handler}, (proxy, m, a) -> null);
+
+        bridge.invoke(null, null, lookup.newInstance(vanillaContainer, null));
+        org.junit.jupiter.api.Assertions.assertSame(vanillaContainer, seen.get(null));
+        bridge.invoke(null, null, lookup.newInstance(null, null));
+        assertEquals(null, seen.get(null));
+        bridge.invoke(null, null, lookup.newInstance(null, neoForgeHandler));
+        assertEquals(2, calls.get(null));
+    }
+
+    /** {@code void eject()} looking up its container: vanilla's {@code lookup()} or the host's {@code lookupOrHandler()}. */
+    private static byte[] hopperTarget(boolean host) {
+        return ClassFile.of().build(TARGET, builder -> {
+            builder.withMethodBody(
+                    "eject", MethodTypeDesc.of(CD_void), ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, code -> {
+                        if (host) {
+                            code.invokestatic(TARGET, "lookupOrHandler", MethodTypeDesc.of(HOPPER_LOOKUP_RESULT));
+                        } else {
+                            code.invokestatic(TARGET, "lookup", MethodTypeDesc.of(HOPPER_CONTAINER));
+                        }
+                        code.astore(0);
+                        code.return_();
+                    });
+        });
+    }
+
+    /** {@code record ContainerOrHandler(Container container, ResourceHandler itemHandler)}, as far as the bridge uses it. */
+    private static byte[] lookupResult() {
+        return ClassFile.of().build(HOPPER_LOOKUP_RESULT, builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
+            builder.withField("container", HOPPER_CONTAINER, ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL);
+            builder.withField("itemHandler", HOPPER_HANDLER, ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL);
+            builder.withMethodBody(
+                    ConstantDescs.INIT_NAME,
+                    MethodTypeDesc.of(CD_void, HOPPER_CONTAINER, HOPPER_HANDLER),
+                    ClassFile.ACC_PUBLIC,
+                    code -> {
+                        code.aload(0);
+                        code.invokespecial(CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void);
+                        code.aload(0);
+                        code.aload(1);
+                        code.putfield(HOPPER_LOOKUP_RESULT, "container", HOPPER_CONTAINER);
+                        code.aload(0);
+                        code.aload(2);
+                        code.putfield(HOPPER_LOOKUP_RESULT, "itemHandler", HOPPER_HANDLER);
+                        code.return_();
+                    });
+            builder.withMethodBody("container", MethodTypeDesc.of(HOPPER_CONTAINER), ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.getfield(HOPPER_LOOKUP_RESULT, "container", HOPPER_CONTAINER);
+                code.areturn();
+            });
+            builder.withMethodBody("itemHandler", MethodTypeDesc.of(HOPPER_HANDLER), ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.getfield(HOPPER_LOOKUP_RESULT, "itemHandler", HOPPER_HANDLER);
+                code.areturn();
+            });
+        });
+    }
+
+    /**
+     * {@code @Inject(method = "eject", at = @At(value = "INVOKE_ASSIGN", target = lookup()))} {@code static void
+     * hook(CallbackInfoReturnable, @Local(name = "container") Container)}, which records the container and counts calls.
+     */
+    private static byte[] hopperMixin() {
+        ClassDesc self = ClassDesc.of("m.HopperMixin");
+        Annotation inject = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("eject"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE_ASSIGN"),
+                                AnnotationElement.ofString("target", VANILLA_LOOKUP))))),
+                AnnotationElement.ofBoolean("cancellable", true));
+        Annotation local = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/sugar/Local;"),
+                AnnotationElement.of("name", AnnotationValue.ofArray(AnnotationValue.ofString("container"))));
+        return ClassFile.of().build(self, builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withField("seen", CD_Object, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC);
+            builder.withField("calls", CD_int, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC);
+            builder.withMethod("hook", HOPPER_HOOK, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                method.with(java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute.of(
+                        List.of(List.of(), List.of(local))));
+                method.withCode(code -> {
+                    code.aload(1);
+                    code.putstatic(self, "seen", CD_Object);
+                    code.getstatic(self, "calls", CD_int);
+                    code.iconst_1();
+                    code.iadd();
+                    code.putstatic(self, "calls", CD_int);
+                    code.return_();
+                });
+            });
+        });
+    }
+
     private static final ClassDesc PICK_ITEM = ClassDesc.of("t.Item");
     private static final ClassDesc PICK_LEVEL = ClassDesc.of("t.Level");
     private static final ClassDesc PICK_POS = ClassDesc.of("t.Pos");
@@ -2020,6 +2499,11 @@ class HostPatchAdjustmentsTest {
      * shouldStop} by {@code allowOther(stack, item, original)}, which returns {@code original.call(stack, item)}.
      */
     private static byte[] wrapCheckMixin() {
+        return wrapCheckMixin(false);
+    }
+
+    /** With {@code swapped}, the handler calls its {@code Operation} with the receiver and the argument swapped. */
+    private static byte[] wrapCheckMixin(boolean swapped) {
         Annotation wrap = Annotation.of(
                 ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
                 AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("shouldStop"))),
@@ -2044,11 +2528,11 @@ class HostPatchAdjustmentsTest {
                     code.anewarray(CD_Object);
                     code.dup();
                     code.iconst_0();
-                    code.aload(1);
+                    code.aload(swapped ? 2 : 1);
                     code.aastore();
                     code.dup();
                     code.iconst_1();
-                    code.aload(2);
+                    code.aload(swapped ? 1 : 2);
                     code.aastore();
                     code.invokeinterface(OPERATION, "call", MethodTypeDesc.of(CD_Object, CD_Object.arrayType()));
                     code.checkcast(ClassDesc.of("java.lang.Boolean"));
