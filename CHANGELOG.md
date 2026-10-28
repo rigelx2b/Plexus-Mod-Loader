@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Loading screen
+
+- The loading screens are Poly Mod Loader's with every loader, and keep the game's look. MinecraftForge's and NeoForge's early loading window shows Poly Mod Loader's spinning gold cube in place of Forge's anvil and logo and NeoForge's running fox (and NeoForge's window icon and label), and the game's own loading screen that follows keeps the Mojang logo, background and progress bar, with the same cube and name at the bottom right and the mods each loader runs under the bar. Before, Forge and NeoForge showed their own early window, and the game's screen turned into a dark Poly Mod Loader screen. The three system properties that were meant to turn the early window off (`neoforge.earlyprogresswindow`, `fml.earlyprogresswindow`, `forge.forceDisplay`) were never read by FML and are gone.
+- The game window's title is `Minecraft* Poly <Minecraft version>` with every loader (`Minecraft* Forge 26.2` and `Minecraft NeoForge* 26.3` before), from the early window on.
+- 로딩 화면이 어느 로더에서든 Poly 모드 로더의 것이 되고, 게임의 모습은 그대로 둡니다. MinecraftForge·NeoForge의 초기 로딩 창은 Forge의 모루·로고와 NeoForge의 달리는 여우(NeoForge는 창 아이콘과 글자도) 자리에 회전하는 Poly 금색 큐브를 보여 주고, 이어지는 게임의 로딩 화면은 Mojang 로고·배경·진행 막대를 그대로 두고 오른쪽 아래에 같은 큐브와 이름을, 막대 아래에 로더별 모드 수를 덧그립니다. 전에는 Forge·NeoForge가 자기 초기 창을 띄웠고, 게임 화면은 어두운 Poly 화면으로 바뀌었습니다. 초기 창을 끄려던 시스템 속성 세 개(`neoforge.earlyprogresswindow`, `fml.earlyprogresswindow`, `forge.forceDisplay`)는 FML이 읽지 않는 것이라 지웠습니다.
+- 게임 창 제목이 로더와 상관없이 초기 창부터 `Minecraft* Poly <Minecraft 버전>`입니다(전에는 `Minecraft* Forge 26.2`, `Minecraft NeoForge* 26.3`).
+
 ### Fixes
 
 - Minecraft 26.1 and 26.1.2, with Forge: Fabric API no longer stops the game with `POLY-COMPAT-225` (`MinecraftServerMixin.onUnloadWorldAtShutdown`). Forge renamed the local `level` to `levelx` only where the server closes its worlds, and the check before launch looked for the name in the whole method; it now looks in scope at the injection point, and the `@Local` captures the renamed local (`POLY-COMPAT-212`). `corpusFabricForge`: 76 foreign mods load on 26.1, 83 on 26.1.2.
