@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- Minecraft 26.3, with Forge: Fabric API's entity events and item modules load again, and with them the Fabric mods that need them. Fabric API's bed occupation hook follows Forge's `BlockState.setBedOccupied`, which 26.3 calls where vanilla now calls `Level.setBlockAndUpdate`; its fishing rod check (`allowModdedRods`) runs on Forge's `canPerformAction(FISHING_ROD_CAST)` with Forge's answer. `corpusFabricForge` on 26.3: 86 foreign mods loaded (was 80); `corpusQuiltForge`: 99 (was 95).
+- Minecraft 26.3, Forge와 함께: Fabric API의 entity events·item 모듈과 그것이 필요한 Fabric 모드가 다시 로드됩니다. 침대 사용 훅은 26.3 바닐라가 `Level.setBlockAndUpdate`를 부르는 자리의 Forge `BlockState.setBedOccupied`를 따르고, 낚싯대 확인(`allowModdedRods`)은 Forge의 `canPerformAction(FISHING_ROD_CAST)` 결과를 받아 실행됩니다. 26.3 `corpusFabricForge`는 외부 모드 86개(전에는 80개), `corpusQuiltForge`는 99개(전에는 95개)를 로드합니다.
+
 ## 1.3.0 — 2026-10-28
 
 ### Highlights

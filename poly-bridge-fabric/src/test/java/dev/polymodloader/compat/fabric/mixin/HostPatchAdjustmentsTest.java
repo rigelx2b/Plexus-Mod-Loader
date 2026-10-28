@@ -1736,6 +1736,150 @@ class HostPatchAdjustmentsTest {
         });
     }
 
+    private static final ClassDesc STACK = ClassDesc.of("t.Stack");
+    private static final ClassDesc ACTION = ClassDesc.of("t.Action");
+    private static final String VANILLA_CHECK = "Lt/Stack;is(Ljava/lang/Object;)Z";
+    private static final String HOST_CHECK = "Lt/Stack;canPerform(Lt/Action;)Z";
+    private static final MethodTypeDesc WRAP_CHECK = MethodTypeDesc.of(
+            CD_boolean,
+            STACK,
+            CD_Object,
+            ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;"));
+
+    /**
+     * MinecraftForge asks {@code ItemStack.canPerformAction(ToolActions.FISHING_ROD_CAST)} where vanilla's {@code
+     * FishingHook.shouldStopFishing} asks {@code ItemStack.is(Items.FISHING_ROD)}, and Fabric API's {@code
+     * allowModdedRods} wraps the vanilla check ({@code fabric-item-api-v1} was left out on 26.3). The wrap moves to the
+     * host's call through a bridge that makes it and hands the handler its arguments and result.
+     */
+    @Test
+    void aWrapOfACallTheHostReplacedRunsOnTheHostsCall() throws Exception {
+        byte[] mixin = wrapCheckMixin();
+        Path jar = jar(
+                Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"WrapCheckMixin\"]}", "m/WrapCheckMixin.class", mixin));
+        HostedLaunch host = new HostedLaunch(
+                "Host 1",
+                List.of(),
+                List.of(new InjectionPointReplacement("t/Target", "shouldStop", VANILLA_CHECK, HOST_CHECK)),
+                directory);
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", checkTarget(VANILLA_CHECK)),
+                classes(checkTarget(HOST_CHECK)));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertEquals("POLY-COMPAT-226", adjustments.findings().getFirst().code());
+        byte[] applied = adjustments.apply("m.WrapCheckMixin", mixin);
+        ClassModel model = ClassFile.of().parse(applied);
+        assertFalse(annotationsOf(method(model, "allowOther", WRAP_CHECK)).contains("WrapOperation"));
+        MethodTypeDesc bridgeType = MethodTypeDesc.of(
+                CD_boolean,
+                STACK,
+                ACTION,
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;"));
+        String bridgeAnnotations = annotationsOf(method(model, "poly$hostCall$allowOther", bridgeType));
+        assertTrue(
+                bridgeAnnotations.contains(HOST_CHECK) && !bridgeAnnotations.contains(VANILLA_CHECK),
+                bridgeAnnotations);
+
+        // The bridge as the patched game runs it: the host's answer reaches the handler, which may still say yes.
+        ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> findClass(String name) throws ClassNotFoundException {
+                byte[] bytes = switch (name) {
+                    case "m.WrapCheckMixin" -> applied;
+                    case "t.Stack" -> ClassFile.of().build(STACK, builder -> builder.withFlags(ClassFile.ACC_PUBLIC));
+                    case "t.Action" -> ClassFile.of().build(ACTION, builder -> builder.withFlags(ClassFile.ACC_PUBLIC));
+                    default -> throw new ClassNotFoundException(name);
+                };
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        };
+        Class<?> mixinClass = loader.loadClass("m.WrapCheckMixin");
+        java.lang.reflect.Method bridge = mixinClass.getDeclaredMethod(
+                "poly$hostCall$allowOther",
+                loader.loadClass("t.Stack"),
+                loader.loadClass("t.Action"),
+                com.llamalad7.mixinextras.injector.wrapoperation.Operation.class);
+        bridge.setAccessible(true);
+        Object instance = mixinClass.getDeclaredConstructor().newInstance();
+        List<List<Object>> calls = new java.util.ArrayList<>();
+        Function<Boolean, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Object>> original =
+                result -> arguments -> {
+                    calls.add(java.util.Arrays.asList(arguments));
+                    return result;
+                };
+        assertEquals(true, bridge.invoke(instance, null, null, original.apply(true)));
+        assertEquals(false, bridge.invoke(instance, null, null, original.apply(false)));
+        assertEquals(2, calls.size());
+    }
+
+    /** {@code boolean shouldStop(Stack stack)} returning {@code stack.<check>(null)}. */
+    private static byte[] checkTarget(String check) {
+        String owner = check.substring(1, check.indexOf(';'));
+        String name = check.substring(check.indexOf(';') + 1, check.indexOf('('));
+        MethodTypeDesc type = MethodTypeDesc.ofDescriptor(check.substring(check.indexOf('(')));
+        return ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "shouldStop", MethodTypeDesc.of(CD_boolean, STACK), ClassFile.ACC_PUBLIC, code -> {
+                                    code.aload(1);
+                                    code.aconst_null();
+                                    code.invokevirtual(ClassDesc.ofInternalName(owner), name, type);
+                                    code.ireturn();
+                                }));
+    }
+
+    /**
+     * Like Fabric API's {@code allowModdedRods}: {@code @WrapOperation} of {@code Stack.is(Object)} in {@code
+     * shouldStop} by {@code allowOther(stack, item, original)}, which returns {@code original.call(stack, item)}.
+     */
+    private static byte[] wrapCheckMixin() {
+        Annotation wrap = Annotation.of(
+                ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("shouldStop"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString("target", VANILLA_CHECK))))));
+        return ClassFile.of().build(ClassDesc.of("m.WrapCheckMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethodBody(ConstantDescs.INIT_NAME, ConstantDescs.MTD_void, ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.invokespecial(CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void);
+                code.return_();
+            });
+            builder.withMethod("allowOther", WRAP_CHECK, ClassFile.ACC_PRIVATE, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(wrap));
+                method.withCode(code -> {
+                    code.aload(3);
+                    code.iconst_2();
+                    code.anewarray(CD_Object);
+                    code.dup();
+                    code.iconst_0();
+                    code.aload(1);
+                    code.aastore();
+                    code.dup();
+                    code.iconst_1();
+                    code.aload(2);
+                    code.aastore();
+                    code.invokeinterface(OPERATION, "call", MethodTypeDesc.of(CD_Object, CD_Object.arrayType()));
+                    code.checkcast(ClassDesc.of("java.lang.Boolean"));
+                    code.invokevirtual(
+                            ClassDesc.of("java.lang.Boolean"), "booleanValue", MethodTypeDesc.of(CD_boolean));
+                    code.ireturn();
+                });
+            });
+        });
+    }
+
     private HostPatchAdjustments wrapLoadPlan(byte[] mixin) throws IOException {
         Path jar = jar(Map.of(CONFIG, WRAP_LOAD_CONFIG_TEXT, "m/WrapLoadMixin.class", mixin));
         return plan(

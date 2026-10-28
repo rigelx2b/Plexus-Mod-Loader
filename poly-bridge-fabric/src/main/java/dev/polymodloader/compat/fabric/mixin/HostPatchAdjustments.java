@@ -315,6 +315,13 @@ final class HostPatchAdjustments {
      */
     private record HostList(String handler, String descriptor, String replaced, String replacement) {}
 
+    /**
+     * A {@code @WrapOperation} handler ({@code handler} {@code descriptor}) of a call {@code replaced} that the patch
+     * replaced at the same place with {@code replacement} on the same receiver: a bridge at {@code replacement} hands the
+     * handler the host's arguments and result ({@link HostReplacedCalls}).
+     */
+    private record ReplacedCall(String handler, String descriptor, String replaced, String replacement) {}
+
     private static final String BRIDGE_PREFIX = "poly$hostParameters$";
     private static final String APPENDED_PREFIX = "poly$hostArguments$";
     private static final ClassDesc APPENDED_ARGUMENTS = ClassDesc.of(AppendedArguments.class.getName());
@@ -331,6 +338,7 @@ final class HostPatchAdjustments {
 
     static final HostPatchAdjustments NONE = new HostPatchAdjustments(
             Set.of(),
+            Map.of(),
             Map.of(),
             Map.of(),
             Map.of(),
@@ -368,6 +376,7 @@ final class HostPatchAdjustments {
     private final Map<String, List<RegistrySyncWrap>> registrySyncWraps;
     private final Map<String, List<OptionalLeft>> optionalLefts;
     private final Map<String, List<HostList>> hostLists;
+    private final Map<String, List<ReplacedCall>> replacedCalls;
 
     private final List<Finding> findings;
 
@@ -394,6 +403,7 @@ final class HostPatchAdjustments {
             Map<String, List<RegistrySyncWrap>> registrySyncWraps,
             Map<String, List<OptionalLeft>> optionalLefts,
             Map<String, List<HostList>> hostLists,
+            Map<String, List<ReplacedCall>> replacedCalls,
             List<Finding> findings,
             HostAddedMembers members,
             HostRenamedLocals locals) {
@@ -413,6 +423,7 @@ final class HostPatchAdjustments {
         this.registrySyncWraps = registrySyncWraps;
         this.optionalLefts = optionalLefts;
         this.hostLists = hostLists;
+        this.replacedCalls = replacedCalls;
         this.findings = findings;
         this.members = members;
         this.locals = locals;
@@ -458,6 +469,7 @@ final class HostPatchAdjustments {
         Map<String, List<RegistrySyncWrap>> registrySyncWraps = new HashMap<>();
         Map<String, List<OptionalLeft>> optionalLefts = new HashMap<>();
         Map<String, List<HostList>> hostLists = new HashMap<>();
+        Map<String, List<ReplacedCall>> replacedCalls = new HashMap<>();
         List<Finding> findings = new ArrayList<>();
         HostAddedMembers.Planner members = new HostAddedMembers.Planner(host, classes);
         HostRenamedLocals.Planner locals = new HostRenamedLocals.Planner(host, classes);
@@ -576,6 +588,11 @@ final class HostPatchAdjustments {
                                     .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.hostList());
                         }
+                        if (injection.replacedCall() != null) {
+                            replacedCalls
+                                    .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
+                                    .add(injection.replacedCall());
+                        }
                         findings.add(
                                 injection.doesNotRun()
                                         ? Finding.incompatible(
@@ -665,6 +682,7 @@ final class HostPatchAdjustments {
                 Map.copyOf(registrySyncWraps),
                 Map.copyOf(optionalLefts),
                 Map.copyOf(hostLists),
+                Map.copyOf(replacedCalls),
                 List.copyOf(findings),
                 members.build(),
                 locals.build());
@@ -711,6 +729,7 @@ final class HostPatchAdjustments {
         List<RegistrySyncWrap> ownRegistrySyncWraps = registrySyncWraps.getOrDefault(internalName, List.of());
         List<OptionalLeft> ownOptionalLefts = optionalLefts.getOrDefault(internalName, List.of());
         List<HostList> ownHostLists = hostLists.getOrDefault(internalName, List.of());
+        List<ReplacedCall> ownReplacedCalls = replacedCalls.getOrDefault(internalName, List.of());
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(bytes);
         ClassTransform transform = (builder, element) -> {
@@ -771,13 +790,17 @@ final class HostPatchAdjustments {
                         .filter(candidate -> method.methodName().equalsString(candidate.handler())
                                 && method.methodType().equalsString(candidate.descriptor()))
                         .findFirst();
+                Optional<ReplacedCall> replacedCall = ownReplacedCalls.stream()
+                        .filter(candidate -> method.methodName().equalsString(candidate.handler())
+                                && method.methodType().equalsString(candidate.descriptor()))
+                        .findFirst();
                 boolean withoutInject = bridge.isPresent() || wrap.isPresent() || guarded.isPresent();
                 builder.transformMethod(method, (methodBuilder, methodElement) -> {
                     if (methodElement instanceof RuntimeVisibleAnnotationsAttribute attribute) {
                         methodBuilder.with(RuntimeVisibleAnnotationsAttribute.of(attribute.annotations().stream()
                                 .filter(annotation -> !(withoutInject
                                                 && annotation.className().equalsString(INJECT))
-                                        && !((moved.isPresent() || optionalLeft.isPresent())
+                                        && !((moved.isPresent() || optionalLeft.isPresent() || replacedCall.isPresent())
                                                 && annotation.className().equalsString(WRAP_OPERATION))
                                         && !((inPlaceRedirect.isPresent() || hostList.isPresent())
                                                 && annotation.className().equalsString(REDIRECT))
@@ -875,6 +898,17 @@ final class HostPatchAdjustments {
                         method,
                         adjust(
                                 annotation(method.attributes(), REDIRECT).orElseThrow(),
+                                handlers,
+                                methodHandlers,
+                                sliceHandlers),
+                        present.replaced(),
+                        present.replacement()));
+                replacedCall.ifPresent(present -> HostReplacedCalls.bridgeMethod(
+                        builder,
+                        model,
+                        method,
+                        adjust(
+                                annotation(method.attributes(), WRAP_OPERATION).orElseThrow(),
                                 handlers,
                                 methodHandlers,
                                 sliceHandlers),
@@ -2153,10 +2187,11 @@ final class HostPatchAdjustments {
             ItemWrap itemWrap,
             RegistrySyncWrap registrySyncWrap,
             OptionalLeft optionalLeft,
-            HostList hostList) {
+            HostList hostList,
+            ReplacedCall replacedCall) {
 
         Injection(String reason, Retarget retarget) {
-            this(reason, retarget, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            this(reason, retarget, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
         }
 
         static Injection methodRetarget(String reason, MethodRetarget methodRetarget) {
@@ -2164,6 +2199,7 @@ final class HostPatchAdjustments {
                     reason,
                     null,
                     methodRetarget,
+                    null,
                     null,
                     null,
                     null,
@@ -2194,6 +2230,7 @@ final class HostPatchAdjustments {
                     null,
                     null,
                     null,
+                    null,
                     null);
         }
 
@@ -2203,6 +2240,7 @@ final class HostPatchAdjustments {
                     null,
                     null,
                     sliceRetarget,
+                    null,
                     null,
                     null,
                     null,
@@ -2232,36 +2270,44 @@ final class HostPatchAdjustments {
                     null,
                     null,
                     null,
+                    null,
                     null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut) {
-            this(reason, retarget, null, null, null, bridge, takenOut, null, null, null, null, null, null, null, null);
+            this(
+                    reason, retarget, null, null, null, bridge, takenOut, null, null, null, null, null, null, null,
+                    null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap) {
-            this(reason, retarget, null, null, null, bridge, takenOut, wrap, null, null, null, null, null, null, null);
+            this(
+                    reason, retarget, null, null, null, bridge, takenOut, wrap, null, null, null, null, null, null,
+                    null, null);
         }
 
         Injection(String reason, Retarget retarget, Bridge bridge, TakenOut takenOut, Wrap wrap, Appended appended) {
             this(
                     reason, retarget, null, null, null, bridge, takenOut, wrap, appended, null, null, null, null, null,
-                    null);
+                    null, null);
         }
 
         static Injection bedWrap(String reason, BedWrap bedWrap) {
             return new Injection(
-                    reason, null, null, null, null, null, null, null, null, bedWrap, null, null, null, null, null);
+                    reason, null, null, null, null, null, null, null, null, bedWrap, null, null, null, null, null,
+                    null);
         }
 
         static Injection fluidWrap(String reason, FluidWrap fluidWrap) {
             return new Injection(
-                    reason, null, null, null, null, null, null, null, null, null, fluidWrap, null, null, null, null);
+                    reason, null, null, null, null, null, null, null, null, null, fluidWrap, null, null, null, null,
+                    null);
         }
 
         static Injection itemWrap(String reason, ItemWrap itemWrap) {
             return new Injection(
-                    reason, null, null, null, null, null, null, null, null, null, null, itemWrap, null, null, null);
+                    reason, null, null, null, null, null, null, null, null, null, null, itemWrap, null, null, null,
+                    null);
         }
 
         static Injection registrySyncWrap(String reason, RegistrySyncWrap registrySyncWrap) {
@@ -2280,17 +2326,54 @@ final class HostPatchAdjustments {
                     null,
                     registrySyncWrap,
                     null,
+                    null,
                     null);
         }
 
         static Injection optionalLeft(String reason, OptionalLeft optionalLeft) {
             return new Injection(
-                    reason, null, null, null, null, null, null, null, null, null, null, null, null, optionalLeft, null);
+                    reason,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    optionalLeft,
+                    null,
+                    null);
         }
 
         static Injection hostList(String reason, HostList hostList) {
             return new Injection(
-                    reason, null, null, null, null, null, null, null, null, null, null, null, null, null, hostList);
+                    reason, null, null, null, null, null, null, null, null, null, null, null, null, null, hostList,
+                    null);
+        }
+
+        static Injection replacedCall(String reason, ReplacedCall replacedCall) {
+            return new Injection(
+                    reason,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    replacedCall);
         }
 
         /** Whether the injection does not run in the patched game (not moved, bridged or wrapped). */
@@ -2308,6 +2391,7 @@ final class HostPatchAdjustments {
                     && registrySyncWrap == null
                     && optionalLeft == null
                     && hostList == null
+                    && replacedCall == null
                     && (takenOut != null || reason.endsWith("this injection does not run"));
         }
     }
@@ -2518,6 +2602,17 @@ final class HostPatchAdjustments {
                                             point[1],
                                             replacement.replacement())));
                         }
+                        if (HostReplacedCalls.fits(handler, type, point[1], replacement.replacement())) {
+                            return Optional.of(Injection.replacedCall(
+                                    where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                            + replacement.replacement() + " there; the wrap runs on that call with the"
+                                            + " host's arguments and result",
+                                    new ReplacedCall(
+                                            handler.methodName().stringValue(),
+                                            handler.methodType().stringValue(),
+                                            point[1],
+                                            replacement.replacement())));
+                        }
                         if (type.equals(REDIRECT) && inPlaceRedirect(handler, point[1], replacement.replacement())) {
                             String handlerName = handler.methodName().stringValue();
                             String handlerDescriptor = handler.methodType().stringValue();
@@ -2545,7 +2640,8 @@ final class HostPatchAdjustments {
                                                 BedWrap.Kind.DIRECTION)));
                             }
                             if (method.equals("lambda$stopSleeping$0")
-                                    && replacement.replaced().contains("Level;setBlock(")
+                                    && (replacement.replaced().contains("Level;setBlock(")
+                                            || replacement.replaced().contains("Level;setBlockAndUpdate("))
                                     && type.equals(REDIRECT)) {
                                 return Optional.of(Injection.bedWrap(
                                         where + " at " + point[1] + ": " + host.hostName() + " calls "
