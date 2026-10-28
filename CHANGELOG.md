@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Loading screen
+
+- Every loader now shares one early loading window on the client that opens as Poly Mod Loader starts and looks exactly like the game's loading screen before its first frame: the Mojang red background (or black with the monochrome logo option), the Mojang Studios logo, and the progress bar, plus Poly Mod Loader's spinning gold cube and name at the bottom right, mods per loader under the bar, and launch steps at the bottom left. MinecraftForge and NeoForge no longer open FML's early window, and the window closes 0.3 seconds after the game's window draws its first loading screen frame, 20 seconds after the game names its window, or at the latest 3 minutes after launch. The window is not yet supported on macOS and can be turned off with `-Dpoly.earlyWindow=off`, verified by `clientWorldReloadTest` on 26.2 and 26.3, `neoForgeClient` and `forgeClient` on 26.2, and headless checks (`check`, `worldCreateSaveTest`, `compatibilityMatrix`, `forgeGameTest`, `neoForgeWorldTest`).
+- 클라이언트에서 모든 로더가 Poly 모드 로더 시작 시점부터 게임의 첫 프레임 이전 로딩 화면과 완전히 똑같이 생긴 하나의 초기 로딩 창을 띄웁니다: Mojang 빨간색 배경(단색 로고 옵션 시 검은색), Mojang Studios 로고, 진행 막대, 오른쪽 아래의 회전하는 금색 Poly 큐브와 이름, 막대 아래의 로더별 모드 수, 왼쪽 아래의 부팅 진행 상태를 보여 줍니다. MinecraftForge와 NeoForge는 더 이상 FML 자체 초기 창을 열지 않으며, 창은 게임 창이 첫 로딩 화면 프레임을 그리고 0.3초 뒤, 게임이 창 이름을 지정하고 20초 뒤, 또는 시작 후 최대 3분 뒤에 닫힙니다. macOS는 아직 지원하지 않으며 `-Dpoly.earlyWindow=off`로 끌 수 있고, 26.2와 26.3의 `clientWorldReloadTest`, 26.2의 `neoForgeClient`와 `forgeClient`, 헤드리스 검증 작업(`check`, `worldCreateSaveTest`, `compatibilityMatrix`, `forgeGameTest`, `neoForgeWorldTest`)으로 확인했습니다.
+
 ### Fixes
 
 - Minecraft 26.3, with Forge: Fabric API's entity events and item modules load again, and with them the Fabric mods that need them. Fabric API's bed occupation hook follows Forge's `BlockState.setBedOccupied`, which 26.3 calls where vanilla now calls `Level.setBlockAndUpdate`; its fishing rod check (`allowModdedRods`) runs on Forge's `canPerformAction(FISHING_ROD_CAST)` with Forge's answer. `corpusFabricForge` on 26.3: 86 foreign mods loaded (was 80); `corpusQuiltForge`: 99 (was 95).

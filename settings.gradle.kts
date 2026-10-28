@@ -64,6 +64,7 @@ includeIfPresent(
     "poly-transform-api",
     "poly-transform-engine",
     "poly-version-adapter-api",
+    "poly-early-window",
     "poly-runtime-impl",
     "poly-bridge-api",
     "poly-bridge-fabric",

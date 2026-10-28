@@ -156,7 +156,11 @@ tasks.named<dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("wo
 tasks.named<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest") {
     // The showcase leaves the world after its demo, so leaving is checked too.
     systemProperties.add("native_showcase.leaveAfterDemo=true")
+    // Poly Mod Loader's early loading window (no host loader here): opened, drawn, closed when the game's window shows.
+    systemProperties.add("poly.earlyWindow.snapshots=.poly")
     expectedOutput.addAll(
+        "[Poly Mod Loader] Early loading window opened",
+        "[Poly Mod Loader] Early loading window closed",
         "[Poly Mod Loader] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
         "[minimal_native_mod] Client entrypoint called",
         "[Poly Mod Loader] poly:game_brand reported 'poly/example' to Minecraft (CLIENT)",
@@ -1748,6 +1752,11 @@ clientWorldReload("forgeClient") {
     expectedOutput.addAll(
         "[Poly Mod Loader] MinecraftForge 26.2-65.1.5 loads 3 Forge mod(s) itself on Poly Mod Loader's game class loader",
         "Forge mod loading, version 65.1.5",
+        // Poly Mod Loader's early loading window in place of Forge's (ForgeEarlyWindowOff), closed when the game's shows.
+        "[Poly Mod Loader] Early loading window opened",
+        "Early loading window: disabled net.minecraftforge.earlydisplay providing net.minecraftforge.fml.loading.ImmediateWindowProvider",
+        "ImmediateWindowProvider fmlearlywindow, disabling",
+        "[Poly Mod Loader] Early loading window closed",
         "[forge_hello] Common setup: item forge_hello:hello_item is registered",
         "[forge_at] Mth.SIN has 65536 entries",
         "joined the game",
@@ -1845,7 +1854,7 @@ clientWorldReload("corpusForgeClient") {
 }
 
 // NeoForge on the client (ADR-0026, N7; opens a window, run it alone after the headless checks): FML's client startup with
-// its early window, the NeoForge test mod, a Poly Mod, and neoforge-client-session, a NeoForge mod that plays 200 ticks in
+// Poly Mod Loader's early window in place of its own, the NeoForge test mod, a Poly Mod, and neoforge-client-session, a NeoForge mod that plays 200 ticks in
 // the world worldCreateSaveTest saved, then saves, quits to the title screen and stops the client.
 if (minecraft == "26.2") {
     clientWorldReload("neoForgeClient") {
@@ -1856,6 +1865,10 @@ if (minecraft == "26.2") {
         runDirectory.set(layout.buildDirectory.dir("poly/neoforge-client-$minecraft"))
         timeoutSeconds.set(300)
         expectedOutput.addAll(
+            // Poly Mod Loader's early loading window; FML opens none (headless start).
+            "[Poly Mod Loader] Early loading window opened",
+            "Not loading early display in headless mode",
+            "[Poly Mod Loader] Early loading window closed",
             "[Poly Mod Loader] NeoForge 26.2.0.93 loads 2 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
             "[Poly Mod Loader] Loaded mods per loader: 2 Poly, 0 Fabric, 0 Quilt, 0 Forge, 2 NeoForge",
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
