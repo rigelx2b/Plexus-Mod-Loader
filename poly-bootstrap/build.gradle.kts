@@ -1232,7 +1232,9 @@ val corpusScenarios = listOf(
             // Puzzles Lib runs since its item toss event follows Forge's ForgeHooks.onPlayerTossEvent (87 -> 88 loaded).
             // 2026-10-29: fabric-content-registries-v0 is left out (Forge moved drowning and fluid jumping into
             // FluidType hooks), and Puzzles Lib, which uses its classes, with it (88 -> 86 loaded).
-            corpusCounts("[Poly Mod Loader] Foreign mods: 86 loaded, 80 not loaded"),
+            // 2026-10-29: the link check reads Forge's patched game first (ADR-0031), and fabric-biome-api-v1 writes
+            // ChunkGenerator.featuresPerStep as a Supplier, which Forge made a ClearableLazy (86 -> 85 loaded).
+            corpusCounts("[Poly Mod Loader] Foreign mods: 85 loaded, 81 not loaded"),
             corpusCounts(
                 "POLY-COMPAT-224 4 mod(s) are NOT loaded, because Poly Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury, balm, fabric-content-registries-v0, lithium",
                 "mod(s) are NOT loaded, because Poly Mod Loader cannot run them as written on the game as MinecraftForge ",
@@ -1656,6 +1658,8 @@ val fabricApiEvents = if (minecraft == "26.2") {
         "[fabric_api_events] PlayerBlockBreakEvents.BEFORE minecraft:dirt, block entity none",
         "[fabric_api_events] PlayerBlockBreakEvents.AFTER minecraft:dirt, block entity none",
         "[fabric_api_events] creative destroyBlock(minecraft:dirt) = true, block left: minecraft:air",
+        "[fabric_api_events] FabricBlockState.getAppearance(minecraft:stone) = minecraft:stone",
+        "[fabric_api_events] FabricBlockState.getProvidedEnchantmentPower(minecraft:bookshelf) = 1.0",
         "[fabric_api_events] recipe behind a met Fabric condition loaded: true",
         "[fabric_api_events] recipe behind an unmet Fabric condition loaded: false",
         "[fabric_api_events] crafting remainder of a lava bucket: minecraft:bucket",
@@ -1696,6 +1700,8 @@ val fabricApiEvents = if (minecraft == "26.2") {
                 "Fabric mod fabric_api_events 1.0.0 (fabric-api-events-",
                 "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
                 "@Inject skipData into net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener",
+                // The block module runs as Poly Mod Loader's build on NeoForge's hooks (ADR-0031).
+                "runs its build on the host's hooks instead (ADR-0031): fabric-block-api-v1-3.1.0+poly.neoforge.26.2.jar",
             )
             unexpectedOutput.addAll("POLY-COMPAT-225", "Critical injection failure")
         },

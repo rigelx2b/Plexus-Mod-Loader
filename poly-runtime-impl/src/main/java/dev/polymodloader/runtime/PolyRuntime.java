@@ -39,6 +39,7 @@ import dev.polymodloader.runtime.diagnostics.StartupReport;
 import dev.polymodloader.runtime.diagnostics.TransformationReport;
 import dev.polymodloader.runtime.discovery.DiscoveredModFile;
 import dev.polymodloader.runtime.discovery.ForeignModResolver;
+import dev.polymodloader.runtime.discovery.HostModules;
 import dev.polymodloader.runtime.discovery.ModFileKind;
 import dev.polymodloader.runtime.discovery.ModFileScanner;
 import dev.polymodloader.runtime.discovery.NestedJarExtractor;
@@ -249,6 +250,31 @@ public final class PolyRuntime {
                     PolyRuntime.class.getClassLoader(),
                     foreignMods.bridges(),
                     assessedForeignMods);
+            // A left-out Fabric API module runs as Poly Mod Loader's build on the host's hooks, when there is one for
+            // this host release (ADR-0031); that build must fit the patch too.
+            HostModules.Result hostModules = HostModules.replaceLeftOut(
+                    host.get().name(),
+                    assessedForeignMods,
+                    foreignMods,
+                    configuration.side(),
+                    configuration.reportDirectory().resolve("host-modules"),
+                    PolyRuntime.class.getClassLoader());
+            for (Path[] replaced : hostModules.replaced()) {
+                LOGGER.info(
+                        "[Poly Mod Loader] {} {} {}",
+                        replaced[0].getFileName(),
+                        "does not fit the host's patch (POLY-COMPAT-224); Poly Mod Loader runs its build on the host's hooks instead (ADR-0031):",
+                        replaced[1].getFileName());
+            }
+            if (!hostModules.replaced().isEmpty()) {
+                assessedForeignMods = HostPatchCheck.apply(
+                        configuration.side(),
+                        hostedLaunch(host.get(), configuration.gameJar()),
+                        patchedJars.stream().distinct().toList(),
+                        PolyRuntime.class.getClassLoader(),
+                        foreignMods.bridges(),
+                        hostModules.mods());
+            }
         }
         for (NestedJarExtractor.NestedFile file : nestedJars.otherFiles()) {
             blockedFiles.add(new StartupReport.BlockedFile(
@@ -309,8 +335,17 @@ public final class PolyRuntime {
                 }
             }
         }
+        // With a host the mods run on its patched game and its loader's classes, which come first (ADR-0031: a host
+        // module calls what the patch adds); the vanilla jar stays for what the host jars do not hold.
+        List<Path> linkGameJars = new ArrayList<>();
+        host.ifPresent(found -> {
+            linkGameJars.add(found.gameJar());
+            linkGameJars.addAll(found.classBytesJars());
+            linkGameJars.addAll(found.resourceJars());
+        });
+        linkGameJars.add(configuration.gameJar());
         try (ModLinkVerifier linkVerifier = new ModLinkVerifier(
-                List.of(configuration.gameJar()), PolyRuntime.class.getClassLoader(), configuration.side())) {
+                linkGameJars.stream().distinct().toList(), PolyRuntime.class.getClassLoader(), configuration.side())) {
             // Classes in the host loader's packages come from the host, not from copies mods carry (ADR-0014).
             host.ifPresent(found -> linkVerifier.hostLoaderJars(found.loaderJars()));
             linkVerifier.absentOnThisSide(assessedForeignMods.stream()

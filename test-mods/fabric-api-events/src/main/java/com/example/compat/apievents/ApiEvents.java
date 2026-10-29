@@ -3,9 +3,11 @@ package com.example.compat.apievents;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.block.v1.FabricBlockState;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -58,6 +60,15 @@ public final class ApiEvents implements ModInitializer {
         player.setGameMode(GameType.CREATIVE);
         breakBlock(level, player, pos, Blocks.DIRT);
         level.removeBlock(pos, false);
+
+        // Fabric API's block module: the state's appearance and a bookshelf's enchanting power (one, as a bookshelf).
+        BlockState stone = Blocks.STONE.defaultBlockState();
+        BlockState appearance = ((FabricBlockState) (Object) stone).getAppearance(level, pos, Direction.UP, null, null);
+        System.out.println(PREFIX + "FabricBlockState.getAppearance(minecraft:stone) = "
+                + BuiltInRegistries.BLOCK.getKey(appearance.getBlock()));
+        System.out.println(PREFIX + "FabricBlockState.getProvidedEnchantmentPower(minecraft:bookshelf) = "
+                + ((FabricBlockState) (Object) Blocks.BOOKSHELF.defaultBlockState())
+                        .getProvidedEnchantmentPower(level, pos));
 
         System.out.println(PREFIX + "recipe behind a met Fabric condition loaded: "
                 + server.getRecipeManager().byKey(recipe("condition_met")).isPresent());
