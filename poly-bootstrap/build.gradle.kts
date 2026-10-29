@@ -1683,6 +1683,22 @@ val fabricApiEvents = if (minecraft == "26.2") {
             )
             unexpectedOutput.addAll("POLY-COMPAT-225", "Critical injection failure")
         },
+        // The same lines next to NeoForge, whose patch moved the code Fabric API hooks (ADR-0026 30): resource
+        // conditions through NeoForge's conditional codec, block break events through events-interaction. The item
+        // module is left out there (224); the remainder line then comes from NeoForge's own stack call.
+        // NeoForge starts only with a NeoForge mod file in the game; the harness is one.
+        scenarios.gameTest("neoForgeFabricApiGameTest", mods + modJars(":test-mods:neoforge-gametest-harness")) {
+            dependsOn(modCorpus)
+            runsNeoForge()
+            description = "Real Fabric API's block break events, resource conditions and crafting remainders next to NeoForge."
+            expectedOutput.addAll(lines)
+            expectedOutput.addAll(
+                "Fabric mod fabric_api_events 1.0.0 (fabric-api-events-",
+                "[Poly Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+                "@Inject skipData into net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener",
+            )
+            unexpectedOutput.addAll("POLY-COMPAT-225", "Critical injection failure")
+        },
     )
 } else {
     emptyList()

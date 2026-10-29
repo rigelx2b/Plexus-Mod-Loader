@@ -101,6 +101,14 @@ final class NeoForgeInjectionPoints {
                         "Ljava/util/List;isEmpty()Z",
                         SLEEP_CHECKS,
                         InjectionPointReplacement.Placement.IN_METHOD),
+                // RegistryLoadTask$PendingRegistration.loadFromResource (26.2.0.93): NeoForge parses the same JSON
+                // element with its conditional codec (ConditionalOps.createConditionalCodec) where vanilla calls
+                // Decoder.parse; an injection before the call sees the same locals.
+                new InjectionPointReplacement(
+                        "net/minecraft/resources/RegistryLoadTask$PendingRegistration",
+                        "loadFromResource",
+                        "Lcom/mojang/serialization/Decoder;parse(Lcom/mojang/serialization/DynamicOps;Ljava/lang/Object;)Lcom/mojang/serialization/DataResult;",
+                        "Lcom/mojang/serialization/Codec;parse(Lcom/mojang/serialization/DynamicOps;Ljava/lang/Object;)Lcom/mojang/serialization/DataResult;"),
                 // LivingEntity.forceAddEffect: NeoForge replaces canBeAffected with CommonHooks.canMobEffectBeApplied.
                 new InjectionPointReplacement(
                         "net/minecraft/world/entity/LivingEntity",

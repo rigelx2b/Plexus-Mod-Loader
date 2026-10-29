@@ -626,6 +626,19 @@ final class HostPatchAdjustments {
                             replacedCalls
                                     .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                     .add(injection.replacedCall());
+                            ReplacedCall dropped = injection.replacedCall();
+                            if (dropped.replaced().equals(HostConditionalSkip.SKIP)) {
+                                String companion = dropped.replacement();
+                                int open = companion.indexOf('(');
+                                int hash = companion.lastIndexOf('#');
+                                replacedCalls
+                                        .get(mixin.getValue())
+                                        .add(new ReplacedCall(
+                                                companion.substring(0, open),
+                                                companion.substring(open, hash),
+                                                HostConditionalSkip.COMPANION,
+                                                companion.substring(hash + 1)));
+                            }
                         }
                         findings.add(
                                 injection.doesNotRun()
@@ -922,6 +935,23 @@ final class HostPatchAdjustments {
                         present.replaced(),
                         present.replacement()));
                 replacedCall.ifPresent(present -> {
+                    if (present.replaced().equals(HostConditionalSkip.SKIP)) {
+                        return;
+                    }
+                    if (present.replaced().equals(HostConditionalSkip.COMPANION)) {
+                        HostConditionalSkip.companionBridge(
+                                builder,
+                                model,
+                                method,
+                                adjust(
+                                        annotation(method.attributes(), WRAP_OPERATION)
+                                                .orElseThrow(),
+                                        handlers,
+                                        methodHandlers,
+                                        sliceHandlers),
+                                present.replacement());
+                        return;
+                    }
                     if (HostThreadDump.covers(present.replaced(), present.replacement())) {
                         HostThreadDump.bridgeMethod(builder, model, method);
                         return;
@@ -2598,6 +2628,7 @@ final class HostPatchAdjustments {
                     String type = injector.className().stringValue();
                     if (INJECTORS.contains(type)) {
                         injection(
+                                        mixin,
                                         handler,
                                         type,
                                         injector,
@@ -2624,6 +2655,7 @@ final class HostPatchAdjustments {
     }
 
     private static Optional<Injection> injection(
+            ClassModel mixin,
             MethodModel handler,
             String type,
             Annotation injector,
@@ -2666,6 +2698,22 @@ final class HostPatchAdjustments {
                         null));
             }
             if (type.equals(INJECT) && descriptor == null && before.size() == 1 && after.size() == 1) {
+                Optional<HostConditionalSkip.Companion> companion = HostConditionalSkip.companion(
+                        mixin, handler, type, targetName, before.getFirst(), after.getFirst(), patched);
+                if (companion.isPresent()) {
+                    return Optional.of(Injection.replacedCall(
+                            where + ": " + host.hostName()
+                                    + " parses with ConditionalOps.createConditionalCodec, with bridge turning fabric skip marker into empty Optional skipped by store lambda",
+                            new ReplacedCall(
+                                    handler.methodName().stringValue(),
+                                    handler.methodType().stringValue(),
+                                    HostConditionalSkip.SKIP,
+                                    companion.get().name() + companion.get().descriptor() + "#"
+                                            + companion.get().marker()
+                                            + (companion.get().withModifier()
+                                                    ? HostConditionalSkip.MODIFIER_FLAG
+                                                    : ""))));
+                }
                 Optional<Injection> changed =
                         changedParameters(handler, where, before.getFirst(), after.getFirst(), host);
                 if (changed.isPresent()) {

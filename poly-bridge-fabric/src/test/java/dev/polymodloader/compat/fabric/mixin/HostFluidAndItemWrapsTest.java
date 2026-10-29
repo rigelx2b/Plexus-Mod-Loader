@@ -447,6 +447,161 @@ class HostFluidAndItemWrapsTest {
         return plan(WATCHDOG, vanilla, patched, "m/WatchdogMixin", mixin, List.of());
     }
 
+    private static final ClassDesc RELOAD_LISTENER =
+            ClassDesc.of("net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener");
+    private static final ClassDesc CODEC = ClassDesc.of("com.mojang.serialization.Codec");
+    private static final ClassDesc DYNAMIC_OPS = ClassDesc.of("com.mojang.serialization.DynamicOps");
+    private static final ClassDesc DATA_RESULT = ClassDesc.of("com.mojang.serialization.DataResult");
+    private static final ClassDesc IDENTIFIER = ClassDesc.of("net.minecraft.resources.Identifier");
+    private static final ClassDesc CALLBACK_INFO =
+            ClassDesc.of("org.spongepowered.asm.mixin.injection.callback.CallbackInfo");
+    private static final ClassDesc OPTIONAL = ClassDesc.of("java.util.Optional");
+    private static final ClassDesc MAP = ClassDesc.of("java.util.Map");
+    private static final String CODEC_PARSE =
+            "Lcom/mojang/serialization/Codec;parse(Lcom/mojang/serialization/DynamicOps;"
+                    + "Ljava/lang/Object;)Lcom/mojang/serialization/DataResult;";
+
+    @Test
+    void resourceConditionSkipBecomesNeoForgesEmptyOptional() throws IOException {
+        byte[] mixin = conditionsMixin(true);
+        HostPatchAdjustments adjustments = conditionsPlan(mixin);
+
+        HostPatchAdjustments.Finding finding = single(adjustments);
+        assertEquals("POLY-COMPAT-226", finding.code(), finding.reason());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.ConditionsMixin", mixin));
+        assertFalse(hasAnnotation(method(applied, "skipData"), "Lorg/spongepowered/asm/mixin/injection/Inject;"));
+        assertFalse(hasAnnotation(method(applied, "applyResourceConditions"), WRAP_OPERATION));
+        MethodModel bridge = method(applied, "poly$hostCall$applyResourceConditions");
+        assertTrue(hasAnnotation(bridge, WRAP_OPERATION));
+        assertEquals(
+                method(applied, "applyResourceConditions").methodType().stringValue(),
+                bridge.methodType().stringValue());
+        assertEquals(
+                List.of(
+                        "m/ConditionsMixin.applyResourceConditions",
+                        "com/mojang/serialization/DataResult.result",
+                        "java/util/Optional.orElse",
+                        "java/util/Optional.empty",
+                        "com/mojang/serialization/DataResult.success"),
+                calls(bridge));
+    }
+
+    @Test
+    void resourceConditionHeadHandlerThatDoesMoreThanSkipDoesNotRun() throws IOException {
+        HostPatchAdjustments.Finding finding = single(conditionsPlan(conditionsMixin(false)));
+        assertEquals("POLY-COMPAT-224", finding.code(), finding.reason());
+    }
+
+    /** Fabric API's two handlers; {@code onlySkip} false gives the head handler a second call. */
+    private static byte[] conditionsMixin(boolean onlySkip) {
+        ClassDesc self = ClassDesc.of("m.ConditionsMixin");
+        Annotation inject = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                AnnotationElement.of(
+                        "method", AnnotationValue.ofArray(AnnotationValue.ofString("lambda$scanDirectory$0"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "HEAD"))))));
+        return mixin("m/ConditionsMixin", RELOAD_LISTENER, builder -> {
+            builder.withField(
+                    "SKIP_DATA_MARKER", CD_Object, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC | ClassFile.ACC_FINAL);
+            builder.withMethod(
+                    "applyResourceConditions",
+                    MethodTypeDesc.of(DATA_RESULT, CODEC, DYNAMIC_OPS, CD_Object, OPERATION),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                    method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(
+                                injector(WRAP_OPERATION, "scanDirectory", CODEC_PARSE)));
+                        method.withCode(code -> {
+                            java.lang.classfile.Label parse = code.newLabel();
+                            code.aload(2).ifnonnull(parse);
+                            code.getstatic(self, "SKIP_DATA_MARKER", CD_Object)
+                                    .invokestatic(
+                                            DATA_RESULT, "success", MethodTypeDesc.of(DATA_RESULT, CD_Object), true)
+                                    .areturn();
+                            code.labelBinding(parse);
+                            code.aload(3)
+                                    .iconst_1()
+                                    .anewarray(CD_Object)
+                                    .invokeinterface(
+                                            OPERATION, "call", MethodTypeDesc.of(CD_Object, CD_Object.arrayType()))
+                                    .checkcast(DATA_RESULT)
+                                    .areturn();
+                        });
+                    });
+            builder.withMethod(
+                    "skipData",
+                    MethodTypeDesc.of(CD_void, MAP, IDENTIFIER, CD_Object, CALLBACK_INFO),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                    method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                        method.withCode(code -> {
+                            java.lang.classfile.Label end = code.newLabel();
+                            if (!onlySkip) {
+                                code.aload(0).invokeinterface(MAP, "clear", MethodTypeDesc.of(CD_void));
+                            }
+                            code.aload(2)
+                                    .getstatic(self, "SKIP_DATA_MARKER", CD_Object)
+                                    .if_acmpne(end)
+                                    .aload(3)
+                                    .invokevirtual(CALLBACK_INFO, "cancel", MethodTypeDesc.of(CD_void));
+                            code.labelBinding(end);
+                            code.return_();
+                        });
+                    });
+        });
+    }
+
+    /** Vanilla's store lambda and parse; NeoForge's conditional codec and Optional lambda. */
+    private HostPatchAdjustments conditionsPlan(byte[] mixin) throws IOException {
+        int flags = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC;
+        MethodTypeDesc scan = MethodTypeDesc.of(CD_void, CODEC);
+        byte[] vanilla = ClassFile.of().build(RELOAD_LISTENER, builder -> {
+            builder.withMethodBody(
+                    "scanDirectory",
+                    scan,
+                    flags,
+                    code -> code.aload(0)
+                            .aconst_null()
+                            .aconst_null()
+                            .invokeinterface(CODEC, "parse", MethodTypeDesc.of(DATA_RESULT, DYNAMIC_OPS, CD_Object))
+                            .pop()
+                            .return_());
+            builder.withMethodBody(
+                    "lambda$scanDirectory$0",
+                    MethodTypeDesc.of(CD_void, MAP, IDENTIFIER, CD_Object),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                    code -> code.return_());
+        });
+        byte[] patched = ClassFile.of().build(RELOAD_LISTENER, builder -> {
+            builder.withMethodBody(
+                    "scanDirectory",
+                    scan,
+                    flags,
+                    code -> code.aload(0)
+                            .invokestatic(
+                                    ClassDesc.of("net.neoforged.neoforge.common.conditions.ConditionalOps"),
+                                    "createConditionalCodec",
+                                    MethodTypeDesc.of(CODEC, CODEC))
+                            .aconst_null()
+                            .aconst_null()
+                            .invokeinterface(CODEC, "parse", MethodTypeDesc.of(DATA_RESULT, DYNAMIC_OPS, CD_Object))
+                            .pop()
+                            .return_());
+            builder.withMethodBody(
+                    "lambda$scanDirectory$0",
+                    MethodTypeDesc.of(CD_void, IDENTIFIER, IDENTIFIER, MAP, OPTIONAL),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                    code -> code.aload(3)
+                            .invokevirtual(OPTIONAL, "isEmpty", MethodTypeDesc.of(CD_boolean))
+                            .pop()
+                            .return_());
+        });
+        return plan(RELOAD_LISTENER, vanilla, patched, "m/ConditionsMixin", mixin, List.of());
+    }
+
     private byte[] remainderMixin(Consumer<CodeBuilder> body) {
         ClassDesc recipe = ClassDesc.of("net.minecraft.world.item.crafting.CraftingRecipe");
         return mixin(
