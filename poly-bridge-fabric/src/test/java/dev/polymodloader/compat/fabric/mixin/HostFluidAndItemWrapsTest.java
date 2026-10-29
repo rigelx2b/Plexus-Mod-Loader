@@ -2,8 +2,10 @@ package dev.polymodloader.compat.fabric.mixin;
 
 import static java.lang.constant.ConstantDescs.CD_Boolean;
 import static java.lang.constant.ConstantDescs.CD_Object;
+import static java.lang.constant.ConstantDescs.CD_String;
 import static java.lang.constant.ConstantDescs.CD_boolean;
 import static java.lang.constant.ConstantDescs.CD_int;
+import static java.lang.constant.ConstantDescs.CD_long;
 import static java.lang.constant.ConstantDescs.CD_void;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -332,6 +334,119 @@ class HostFluidAndItemWrapsTest {
                 calls);
     }
 
+    private static final ClassDesc WATCHDOG = ClassDesc.of("net.minecraft.server.dedicated.ServerWatchdog");
+    private static final ClassDesc CRASH_REPORT = ClassDesc.of("net.minecraft.CrashReport");
+    private static final ClassDesc STRING_BUILDER = ClassDesc.of("java.lang.StringBuilder");
+    private static final ClassDesc THREAD_INFO = ClassDesc.of("java.lang.management.ThreadInfo");
+    private static final MethodTypeDesc REPORT = MethodTypeDesc.of(CRASH_REPORT, CD_String, CD_long);
+    private static final MethodTypeDesc HOST_REPORT = MethodTypeDesc.of(CRASH_REPORT, CD_String, CD_long, CD_String);
+
+    @Test
+    void watchdogThreadDumpRunsOnNeoForgesWholeStackCall() throws IOException {
+        HostPatchAdjustments adjustments =
+                watchdogPlan(watchdogMixin("net.fabricmc.fabric.impl.crash.report.info.ThreadPrinting"));
+
+        HostPatchAdjustments.Finding finding = single(adjustments);
+        assertEquals("POLY-COMPAT-226", finding.code(), finding.reason());
+        byte[] mixin = watchdogMixin("net.fabricmc.fabric.impl.crash.report.info.ThreadPrinting");
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.WatchdogMixin", mixin));
+        MethodModel bridge = method(applied, "poly$hostCall$printEntireThreadDump");
+        assertEquals(
+                "(Ljava/lang/management/ThreadInfo;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)"
+                        + "Ljava/lang/String;",
+                bridge.methodType().stringValue());
+        assertEquals(
+                List.of(
+                        "m/WatchdogMixin.printEntireThreadDump",
+                        "com/llamalad7/mixinextras/injector/wrapoperation/Operation.call"),
+                calls(bridge));
+        assertTrue(hasAnnotation(bridge, WRAP_OPERATION));
+        assertFalse(hasAnnotation(
+                method(applied, "printEntireThreadDump"), "Lorg/spongepowered/asm/mixin/injection/ModifyArg;"));
+    }
+
+    @Test
+    void watchdogHandlerThatCallsSomethingElseDoesNotRun() throws IOException {
+        HostPatchAdjustments.Finding finding = single(watchdogPlan(watchdogMixin("m.OtherPrinting")));
+        assertEquals("POLY-COMPAT-224", finding.code(), finding.reason());
+    }
+
+    /** Fabric API's handler shape: a ThreadInfo becomes {@code printing.fullThreadInfoToString(info)}. */
+    private static byte[] watchdogMixin(String printing) {
+        Annotation modifyArg = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/ModifyArg;"),
+                AnnotationElement.of(
+                        "method",
+                        AnnotationValue.ofArray(AnnotationValue.ofString(
+                                "createWatchdogCrashReport(Ljava/lang/String;J)Lnet/minecraft/CrashReport;"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofAnnotation(at(
+                                "Ljava/lang/StringBuilder;append(Ljava/lang/Object;)" + "Ljava/lang/StringBuilder;"))));
+        return mixin(
+                "m/WatchdogMixin",
+                WATCHDOG,
+                builder -> builder.withMethod(
+                        "printEntireThreadDump",
+                        MethodTypeDesc.of(CD_Object, CD_Object),
+                        ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                        method -> {
+                            method.with(RuntimeVisibleAnnotationsAttribute.of(modifyArg));
+                            method.withCode(code -> code.aload(0)
+                                    .checkcast(THREAD_INFO)
+                                    .invokestatic(
+                                            ClassDesc.of(printing),
+                                            "fullThreadInfoToString",
+                                            MethodTypeDesc.of(CD_String, THREAD_INFO))
+                                    .areturn());
+                        }));
+    }
+
+    /** Vanilla appends the ThreadInfo; NeoForge delegates to a three-argument overload that appends the whole stack. */
+    private HostPatchAdjustments watchdogPlan(byte[] mixin) throws IOException {
+        int flags = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC;
+        byte[] vanilla = ClassFile.of()
+                .build(
+                        WATCHDOG,
+                        builder -> builder.withMethodBody(
+                                "createWatchdogCrashReport",
+                                REPORT,
+                                flags,
+                                code -> code.new_(STRING_BUILDER)
+                                        .dup()
+                                        .invokespecial(STRING_BUILDER, "<init>", MethodTypeDesc.of(CD_void))
+                                        .aconst_null()
+                                        .invokevirtual(
+                                                STRING_BUILDER, "append", MethodTypeDesc.of(STRING_BUILDER, CD_Object))
+                                        .pop()
+                                        .aconst_null()
+                                        .areturn()));
+        byte[] patched = ClassFile.of().build(WATCHDOG, builder -> {
+            builder.withMethodBody(
+                    "createWatchdogCrashReport",
+                    REPORT,
+                    flags,
+                    code -> code.aload(0)
+                            .lload(1)
+                            .aconst_null()
+                            .invokestatic(WATCHDOG, "createWatchdogCrashReport", HOST_REPORT)
+                            .areturn());
+            builder.withMethodBody(
+                    "createWatchdogCrashReport",
+                    HOST_REPORT,
+                    flags,
+                    code -> code.aconst_null()
+                            .invokestatic(
+                                    ClassDesc.of("net.neoforged.neoforge.logging.ThreadInfoUtil"),
+                                    "getEntireStacktrace",
+                                    MethodTypeDesc.of(CD_String, THREAD_INFO))
+                            .pop()
+                            .aconst_null()
+                            .areturn());
+        });
+        return plan(WATCHDOG, vanilla, patched, "m/WatchdogMixin", mixin, List.of());
+    }
+
     private byte[] remainderMixin(Consumer<CodeBuilder> body) {
         ClassDesc recipe = ClassDesc.of("net.minecraft.world.item.crafting.CraftingRecipe");
         return mixin(
@@ -473,6 +588,17 @@ class HostFluidAndItemWrapsTest {
                 .build(target, builder -> builder.withMethod(method, type, flags, body -> body.withCode(vanilla)));
         byte[] patchedClass = ClassFile.of()
                 .build(target, builder -> builder.withMethod(method, type, flags, body -> body.withCode(patched)));
+        return plan(target, vanillaClass, patchedClass, mixinName, mixin, List.of(replacement));
+    }
+
+    private HostPatchAdjustments plan(
+            ClassDesc target,
+            byte[] vanillaClass,
+            byte[] patchedClass,
+            String mixinName,
+            byte[] mixin,
+            List<InjectionPointReplacement> replacements)
+            throws IOException {
         String targetName =
                 target.descriptorString().substring(1, target.descriptorString().length() - 1);
         String simpleName = mixinName.substring(mixinName.lastIndexOf('/') + 1);
@@ -487,7 +613,7 @@ class HostFluidAndItemWrapsTest {
             out.write(mixin);
             out.closeEntry();
         }
-        HostedLaunch host = new HostedLaunch("MinecraftForge 26.2-65.1.5", List.of(), List.of(replacement), directory);
+        HostedLaunch host = new HostedLaunch("MinecraftForge 26.2-65.1.5", List.of(), replacements, directory);
         return HostPatchAdjustments.plan(
                 host,
                 GameSide.DEDICATED_SERVER,

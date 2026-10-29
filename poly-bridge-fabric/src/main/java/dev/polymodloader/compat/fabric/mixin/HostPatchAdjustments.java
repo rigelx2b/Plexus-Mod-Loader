@@ -838,6 +838,8 @@ final class HostPatchAdjustments {
                                                 && annotation.className().equalsString(WRAP_OPERATION))
                                         && !(replacedCall.isPresent()
                                                 && annotation.className().equalsString(INJECT))
+                                        && !(replacedCall.isPresent()
+                                                && annotation.className().equalsString(MODIFY_ARG))
                                         && !((inPlaceRedirect.isPresent() || hostList.isPresent())
                                                 && annotation.className().equalsString(REDIRECT))
                                         && !(bedWrap.isPresent()
@@ -920,6 +922,10 @@ final class HostPatchAdjustments {
                         present.replaced(),
                         present.replacement()));
                 replacedCall.ifPresent(present -> {
+                    if (HostThreadDump.covers(present.replaced(), present.replacement())) {
+                        HostThreadDump.bridgeMethod(builder, model, method);
+                        return;
+                    }
                     if (HostHopperTransfer.covers(present.replaced(), present.replacement())) {
                         HostHopperTransfer.bridgeMethod(
                                 builder,
@@ -3081,6 +3087,16 @@ final class HostPatchAdjustments {
                         appendedArguments(handler, type, injector, where, point, points, before, after, host);
                 if (moved.isPresent()) {
                     return moved;
+                }
+                if (HostThreadDump.fits(handler, type, targetName, name, point[1], patched)) {
+                    return Optional.of(Injection.replacedCall(
+                            where + " at " + point[1] + ": " + host.hostName()
+                                    + " moved the watchdog crash report body into createWatchdogCrashReport(String, long, String), where a generated @WrapOperation bridge on ThreadInfoUtil.getEntireStacktrace runs the handler",
+                            new ReplacedCall(
+                                    handler.methodName().stringValue(),
+                                    handler.methodType().stringValue(),
+                                    HostThreadDump.REPLACED,
+                                    HostThreadDump.REPLACEMENT)));
                 }
                 return Optional.of(new Injection(
                         where + " at " + point[0] + " " + point[1] + ": " + host.hostName()
