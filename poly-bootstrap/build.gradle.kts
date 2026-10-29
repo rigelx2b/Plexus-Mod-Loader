@@ -1230,9 +1230,11 @@ val corpusScenarios = listOf(
             // not loaded (ADR-0030), and with them the Fabric mods that need them.
             // 2026-10-27: no Fabric API module is left out next to Forge any more; Architectury, Balm and Lithium are.
             // Puzzles Lib runs since its item toss event follows Forge's ForgeHooks.onPlayerTossEvent (87 -> 88 loaded).
-            corpusCounts("[Poly Mod Loader] Foreign mods: 88 loaded, 78 not loaded"),
+            // 2026-10-29: fabric-content-registries-v0 is left out (Forge moved drowning and fluid jumping into
+            // FluidType hooks), and Puzzles Lib, which uses its classes, with it (88 -> 86 loaded).
+            corpusCounts("[Poly Mod Loader] Foreign mods: 86 loaded, 80 not loaded"),
             corpusCounts(
-                "POLY-COMPAT-224 3 mod(s) are NOT loaded, because Poly Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury, balm, lithium",
+                "POLY-COMPAT-224 4 mod(s) are NOT loaded, because Poly Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury, balm, fabric-content-registries-v0, lithium",
                 "mod(s) are NOT loaded, because Poly Mod Loader cannot run them as written on the game as MinecraftForge ",
             ),
             "share Fabric's Mixin",
@@ -1669,13 +1671,17 @@ val fabricApiEvents = if (minecraft == "26.2") {
             dependsOn(modCorpus)
             classpath(forgeClassPath)
             systemProperty("poly.forge", "always")
-            description = "Real Fabric API with MinecraftForge: all 6 modules adapted and loaded."
+            description = "Real Fabric API with MinecraftForge: every module but fabric-content-registries-v0 loaded."
             expectedOutput.addAll(lines)
             expectedOutput.addAll(
                 "Fabric mod fabric_api_events 1.0.0 (fabric-api-events-",
                 "Forge mod loading, version 65.1.5",
+                // Forge moved the air supply and fluid jump code into FluidType hooks; ADR-0030 leaves the module out.
+                "POLY-COMPAT-224 1 mod(s) are NOT loaded",
+                "MinecraftForge 26.2-65.1.5 patches it: fabric-content-registries-v0.",
+                "useCustomEnchantingChecks into net/minecraft/world/item/enchantment/EnchantmentHelper",
             )
-            unexpectedOutput.addAll("POLY-COMPAT-224", "POLY-COMPAT-225", "Critical injection failure")
+            unexpectedOutput.addAll("POLY-COMPAT-225", "Critical injection failure")
         },
     )
 } else {

@@ -1250,10 +1250,22 @@ class HostPatchAdjustmentsTest {
                     ClassFile.ACC_PRIVATE,
                     method -> {
                         method.with(RuntimeVisibleAnnotationsAttribute.of(wrapAnnotation));
-                        method.withCode(code -> {
-                            code.iconst_1();
-                            code.ireturn();
-                        });
+                        // Fabric API's shape: the wrapped call made once, with the handler's own arguments.
+                        method.withCode(code -> code.aload(3)
+                                .iconst_2()
+                                .anewarray(CD_Object)
+                                .dup()
+                                .iconst_0()
+                                .aload(1)
+                                .aastore()
+                                .dup()
+                                .iconst_1()
+                                .aload(2)
+                                .aastore()
+                                .invokeinterface(OPERATION, "call", MethodTypeDesc.of(CD_Object, CD_Object.arrayType()))
+                                .checkcast(ConstantDescs.CD_Boolean)
+                                .invokevirtual(ConstantDescs.CD_Boolean, "booleanValue", MethodTypeDesc.of(CD_boolean))
+                                .ireturn());
                     });
         });
 

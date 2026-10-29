@@ -195,7 +195,7 @@ final class HostReplacedCalls {
     }
 
     /** Whether one of {@code handler}'s first {@code count} parameters has an annotation. */
-    private static boolean annotatedBefore(MethodModel handler, int count) {
+    static boolean annotatedBefore(MethodModel handler, int count) {
         List<List<Annotation>> visible = handler.findAttribute(Attributes.runtimeVisibleParameterAnnotations())
                 .map(attribute -> attribute.parameterAnnotations())
                 .orElse(List.of());
