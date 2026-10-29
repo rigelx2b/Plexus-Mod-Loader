@@ -522,7 +522,7 @@ if (minecraft == "26.2") {
         expectedOutput.addAll(
             "NeoForge mod file(s) and 7 Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
             "[Poly Mod Loader] NeoForge 26.2.0.93 loads 5 NeoForge mod file(s) itself on Poly Mod Loader's game class loader",
-            "FML's Mixin: [createClassProcessorSet: MixinFacade.getClassProcessor() -> PolyFml.mixinClassProcessor] (ADR-0026 30)",
+            "FML's Mixin: [createClassProcessorSet: MixinFacade.getClassProcessor() -> PolyFml.mixinClassProcessor, loadPlugins: its plugin files through PolyFml.withoutForeignFabricLoader] (ADR-0026 30)",
             "is left out of the game layer: NeoForge's mods use the MixinExtras of the Mixin that Fabric mods share (ADR-0026 30)",
             "Mixin configuration(s) of NeoForge's mods and libraries for the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0026 30)",
             "share Fabric's Mixin",
