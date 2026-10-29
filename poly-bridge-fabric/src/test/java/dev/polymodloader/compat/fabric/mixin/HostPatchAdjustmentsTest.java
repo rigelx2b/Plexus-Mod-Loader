@@ -3080,6 +3080,47 @@ class HostPatchAdjustmentsTest {
     }
 
     /**
+     * A mod interface that extends the host's interface and overrides its default (Forgified Fabric API's
+     * FabricItemStack extends NeoForge's IItemStackExtension): the JVM selects the mod's, the more specific default, so
+     * there is no conflict.
+     */
+    @Test
+    void aModInterfaceThatExtendsTheHostsOverridesItsDefault() throws Exception {
+        byte[] hostApi = defaultInterface("h.HostApi", "remainder", MethodTypeDesc.of(CD_String));
+        byte[] modApi = ClassFile.of().build(ClassDesc.of("m.ModApi"), builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT);
+            builder.withInterfaceSymbols(ClassDesc.of("h.HostApi"));
+            builder.withMethodBody("remainder", MethodTypeDesc.of(CD_String), ClassFile.ACC_PUBLIC, code -> {
+                code.ldc("mod");
+                code.areturn();
+            });
+        });
+        byte[] patched =
+                ClassFile.of().build(TARGET, builder -> builder.withInterfaceSymbols(ClassDesc.of("h.HostApi")));
+        byte[] vanilla = ClassFile.of().build(TARGET, builder -> {});
+        byte[] mixin = ClassFile.of().build(ClassDesc.of("m.StackMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withInterfaceSymbols(ClassDesc.of("m.ModApi"));
+        });
+        Path jar = jar(Map.of(
+                CONFIG,
+                "{\"package\":\"m\",\"mixins\":[\"StackMixin\"]}",
+                "m/StackMixin.class",
+                mixin,
+                "m/ModApi.class",
+                modApi));
+
+        HostPatchAdjustments adjustments = plan(
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", vanilla),
+                classes(Map.of("t/Target", patched, "h/HostApi", hostApi)));
+
+        assertEquals(List.of(), adjustments.findings());
+    }
+
+    /**
      * NeoForge's shape: the host's patch makes a vanilla interface of the class ({@code v.Instance}) extend its own
      * ({@code h.InstanceExtension}), whose default the mod's interface also gives, with other code. The check sees
      * past the vanilla interface, and the mod cannot run as written.

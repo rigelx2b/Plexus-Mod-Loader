@@ -1148,7 +1148,13 @@ final class HostPatchAdjustments {
                 for (Map.Entry<String, String> hostDefault : hostDefaults.entrySet()) {
                     String method = hostDefault.getKey();
                     String mine = added.get(method);
-                    if (mine != null && !mine.equals(hostDefault.getValue()) && !declared.contains(method)) {
+                    // A mod interface that extends the host's interface overrides its default: the JVM selects the
+                    // mod's, the more specific one (Forgified Fabric API's FabricItemStack extends
+                    // IItemStackExtension).
+                    if (mine != null
+                            && !mine.equals(hostDefault.getValue())
+                            && !declared.contains(method)
+                            && !extendsInterface(mine, hostDefault.getValue(), modClass, classes, new HashSet<>())) {
                         int split = method.indexOf('(');
                         conflicts.add(new HostDefault(
                                 method.substring(0, split),
@@ -1163,6 +1169,29 @@ final class HostPatchAdjustments {
             }
         }
         return conflicts;
+    }
+
+    /** Whether interface {@code name} (a mod's or the game's) extends {@code ancestor}, directly or further up. */
+    private static boolean extendsInterface(
+            String name,
+            String ancestor,
+            Function<String, Optional<ClassModel>> modClass,
+            Classes classes,
+            Set<String> seen) {
+        if (!seen.add(name)) {
+            return false;
+        }
+        Optional<ClassModel> model = modClass.apply(name).or(() -> classes.patched(name));
+        if (model.isEmpty()) {
+            return false;
+        }
+        for (var parent : model.get().interfaces()) {
+            String parentName = parent.asInternalName();
+            if (parentName.equals(ancestor) || extendsInterface(parentName, ancestor, modClass, classes, seen)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The default methods of interface {@code name} and its superinterfaces: name and descriptor, to the declaring one. */

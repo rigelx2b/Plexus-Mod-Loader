@@ -2,12 +2,18 @@ package com.example.compat.apievents;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
+import java.util.stream.Stream;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.block.v1.FabricBlockState;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.item.v1.DefaultItemComponentEvents;
+import net.fabricmc.fabric.api.item.v1.EnchantmentEvents;
+import net.fabricmc.fabric.api.util.TriState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -15,10 +21,14 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -46,6 +56,15 @@ public final class ApiEvents implements ModInitializer {
                 System.out.println(PREFIX + "PlayerBlockBreakEvents.AFTER " + describe(state, blockEntity)));
         PlayerBlockBreakEvents.CANCELED.register((level, player, pos, state, blockEntity) ->
                 System.out.println(PREFIX + "PlayerBlockBreakEvents.CANCELED " + describe(state, blockEntity)));
+        // Fabric API's item module: a listener refuses sharpness on diamond swords at the enchanting table, and sticks
+        // stack to 16 by default.
+        EnchantmentEvents.ALLOW_ENCHANTING.register((enchantment, target, context) ->
+                target.is(Items.DIAMOND_SWORD) && enchantment.is(Enchantments.SHARPNESS)
+                        ? TriState.FALSE
+                        : TriState.DEFAULT);
+        DefaultItemComponentEvents.MODIFY.register(context -> context.modify(
+                item -> item == Items.STICK,
+                (builder, lookup, item) -> builder.set(DataComponents.MAX_STACK_SIZE, 16)));
         ServerLifecycleEvents.SERVER_STARTED.register(ApiEvents::onServerStarted);
     }
 
@@ -69,6 +88,19 @@ public final class ApiEvents implements ModInitializer {
         System.out.println(PREFIX + "FabricBlockState.getProvidedEnchantmentPower(minecraft:bookshelf) = "
                 + ((FabricBlockState) (Object) Blocks.BOOKSHELF.defaultBlockState())
                         .getProvidedEnchantmentPower(level, pos));
+
+        Holder<Enchantment> sharpness =
+                server.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS);
+        for (Item sword : List.of(Items.DIAMOND_SWORD, Items.IRON_SWORD)) {
+            boolean offered =
+                    EnchantmentHelper.getAvailableEnchantmentResults(30, new ItemStack(sword), Stream.of(sharpness))
+                            .stream()
+                            .anyMatch(offer -> offer.enchantment().is(Enchantments.SHARPNESS));
+            System.out.println(PREFIX + "enchanting table offers minecraft:sharpness for "
+                    + BuiltInRegistries.ITEM.getKey(sword) + ": " + offered);
+        }
+        System.out.println(
+                PREFIX + "default max stack size of minecraft:stick: " + new ItemStack(Items.STICK).getMaxStackSize());
 
         System.out.println(PREFIX + "recipe behind a met Fabric condition loaded: "
                 + server.getRecipeManager().byKey(recipe("condition_met")).isPresent());

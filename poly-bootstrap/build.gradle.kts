@@ -1660,6 +1660,9 @@ val fabricApiEvents = if (minecraft == "26.2") {
         "[fabric_api_events] creative destroyBlock(minecraft:dirt) = true, block left: minecraft:air",
         "[fabric_api_events] FabricBlockState.getAppearance(minecraft:stone) = minecraft:stone",
         "[fabric_api_events] FabricBlockState.getProvidedEnchantmentPower(minecraft:bookshelf) = 1.0",
+        "[fabric_api_events] enchanting table offers minecraft:sharpness for minecraft:diamond_sword: false",
+        "[fabric_api_events] enchanting table offers minecraft:sharpness for minecraft:iron_sword: true",
+        "[fabric_api_events] default max stack size of minecraft:stick: 16",
         "[fabric_api_events] recipe behind a met Fabric condition loaded: true",
         "[fabric_api_events] recipe behind an unmet Fabric condition loaded: false",
         "[fabric_api_events] crafting remainder of a lava bucket: minecraft:bucket",
@@ -1702,6 +1705,7 @@ val fabricApiEvents = if (minecraft == "26.2") {
                 "@Inject skipData into net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener",
                 // The block module runs as Poly Mod Loader's build on NeoForge's hooks (ADR-0031).
                 "runs its build on the host's hooks instead (ADR-0031): fabric-block-api-v1-3.1.0+poly.neoforge.26.2.jar",
+                "runs its build on the host's hooks instead (ADR-0031): fabric-item-api-v1-14.5.0+poly.neoforge.26.2.jar",
             )
             unexpectedOutput.addAll("POLY-COMPAT-225", "Critical injection failure")
         },
