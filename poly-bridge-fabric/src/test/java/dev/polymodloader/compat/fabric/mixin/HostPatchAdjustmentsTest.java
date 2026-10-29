@@ -2941,8 +2941,9 @@ class HostPatchAdjustmentsTest {
     @Test
     void aDefaultMethodBothTheHostsAndAModsInterfaceGiveTheClassCallsTheHostOne() throws Exception {
         MethodTypeDesc remainder = MethodTypeDesc.of(CD_String);
-        byte[] hostApi = defaultInterface("h.HostApi", "remainder", remainder);
-        byte[] modApi = defaultInterface("m.ModApi", "remainder", remainder);
+        // The same call on the class: Fabric API's interface casts this, Forge's asks its self().
+        byte[] hostApi = receiverInterface("h.HostApi", "remainder", true);
+        byte[] modApi = receiverInterface("m.ModApi", "remainder", false);
         byte[] patched =
                 ClassFile.of().build(TARGET, builder -> builder.withInterfaceSymbols(ClassDesc.of("h.HostApi")));
         byte[] vanilla = ClassFile.of().build(TARGET, builder -> {});
@@ -3048,6 +3049,80 @@ class HostPatchAdjustmentsTest {
                 classes(Map.of("t/Target", patched, "h/HostApi", hostApi)));
 
         assertEquals(List.of(), adjustments.findings());
+    }
+
+    /**
+     * An interface whose default {@code method()} returns {@code t.Target.base()} on this: through {@code self()} (as
+     * Forge's and NeoForge's extension interfaces do) or a cast (as Fabric API's interfaces do).
+     */
+    private static byte[] receiverInterface(String name, String method, boolean viaSelf) {
+        ClassDesc type = ClassDesc.of(name);
+        return ClassFile.of().build(type, builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT);
+            if (viaSelf) {
+                builder.withMethod(
+                        "self",
+                        MethodTypeDesc.of(TARGET),
+                        ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT,
+                        abstractMethod -> {});
+            }
+            builder.withMethodBody(method, MethodTypeDesc.of(CD_String), ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                if (viaSelf) {
+                    code.invokeinterface(type, "self", MethodTypeDesc.of(TARGET));
+                } else {
+                    code.checkcast(TARGET);
+                }
+                code.invokevirtual(TARGET, "base", MethodTypeDesc.of(CD_String));
+                code.areturn();
+            });
+        });
+    }
+
+    /**
+     * NeoForge's shape: the host's patch makes a vanilla interface of the class ({@code v.Instance}) extend its own
+     * ({@code h.InstanceExtension}), whose default the mod's interface also gives, with other code. The check sees
+     * past the vanilla interface, and the mod cannot run as written.
+     */
+    @Test
+    void aDefaultThePatchAddsUnderAVanillaInterfaceConflictsWithTheModsDefault() throws Exception {
+        ClassDesc instance = ClassDesc.of("v.Instance");
+        byte[] extension = defaultInterface("h.InstanceExtension", "remainder", MethodTypeDesc.of(CD_String));
+        byte[] vanillaInstance = ClassFile.of()
+                .build(
+                        instance,
+                        builder -> builder.withFlags(
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT));
+        byte[] patchedInstance = ClassFile.of().build(instance, builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT);
+            builder.withInterfaceSymbols(ClassDesc.of("h.InstanceExtension"));
+        });
+        byte[] target = ClassFile.of().build(TARGET, builder -> builder.withInterfaceSymbols(instance));
+        byte[] modApi = receiverInterface("m.ModApi", "remainder", false);
+        byte[] mixin = ClassFile.of().build(ClassDesc.of("m.StackMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withInterfaceSymbols(ClassDesc.of("m.ModApi"));
+        });
+        Path jar = jar(Map.of(
+                CONFIG,
+                "{\"package\":\"m\",\"mixins\":[\"StackMixin\"]}",
+                "m/StackMixin.class",
+                mixin,
+                "m/ModApi.class",
+                modApi));
+        Map<String, byte[]> vanilla = Map.of("t/Target", target, "v/Instance", vanillaInstance);
+
+        HostPatchAdjustments adjustments = plan(
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                name -> Optional.ofNullable(vanilla.get(name)),
+                classes(Map.of("t/Target", target, "v/Instance", patchedInstance, "h/InstanceExtension", extension)));
+
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        HostPatchAdjustments.Finding finding = adjustments.findings().getFirst();
+        assertEquals("POLY-COMPAT-224", finding.code(), finding.reason());
+        assertTrue(finding.reason().contains("remainder()Ljava/lang/String;"), finding.reason());
     }
 
     private static byte[] defaultInterface(String name, String method, MethodTypeDesc type) {

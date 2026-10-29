@@ -34,10 +34,14 @@ import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.lang.classfile.attribute.RuntimeVisibleParameterAnnotationsAttribute;
 import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.classfile.instruction.BranchInstruction;
+import java.lang.classfile.instruction.ConstantInstruction;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LoadInstruction;
+import java.lang.classfile.instruction.LookupSwitchInstruction;
 import java.lang.classfile.instruction.NewObjectInstruction;
+import java.lang.classfile.instruction.StoreInstruction;
+import java.lang.classfile.instruction.TableSwitchInstruction;
 import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
@@ -241,7 +245,7 @@ final class HostPatchAdjustments {
      * {@code hostInterface} (a direct interface of the target class) give the target class, which does not declare it:
      * the mixin gets a public method that calls {@code hostInterface}'s.
      */
-    private record HostDefault(String name, String descriptor, String hostInterface) {}
+    private record HostDefault(String name, String descriptor, String hostInterface, boolean sameCode) {}
 
     /**
      * An {@code @Inject} handler ({@code handler} {@code descriptor}) into a method that the patched overrides in {@code
@@ -634,7 +638,7 @@ final class HostPatchAdjustments {
                         hostDefaults
                                 .computeIfAbsent(mixin.getValue(), name -> new ArrayList<>())
                                 .add(conflict);
-                        if (isCompatibleDefault(conflict)) {
+                        if (conflict.sameCode()) {
                             findings.add(Finding.adapted(
                                     modId,
                                     config,
@@ -974,11 +978,77 @@ final class HostPatchAdjustments {
     }
 
     /**
-     * Whether {@code conflict} is between equivalent default methods (such as {@code getCraftingRemainder} on {@code Item}
-     * and {@code ItemStack}), where keeping the host's default method resolves the conflict and works as written.
+     * Whether two default methods make the same calls in the same order on the same receiver ({@link #normalized}):
+     * keeping the host's then runs the mod's code as written (MinecraftForge's and Fabric API's {@code
+     * getCraftingRemainder} on {@code Item} and {@code ItemStack}).
      */
-    private static boolean isCompatibleDefault(HostDefault conflict) {
-        return conflict.name().equals("getCraftingRemainder") || conflict.name().equals("remainder");
+    static boolean sameCode(Optional<MethodModel> mine, Optional<MethodModel> host) {
+        if (mine.isEmpty() || host.isEmpty()) {
+            return false;
+        }
+        Optional<List<String>> left = normalized(mine.get());
+        return left.isPresent() && left.equals(normalized(host.get()));
+    }
+
+    /**
+     * A straight-line default method's instructions as text, with the interface's own receiver ({@code this} cast to the
+     * class, or the extension interfaces' {@code self()}) as {@code this}; empty for code with a branch or a switch.
+     */
+    private static Optional<List<String>> normalized(MethodModel method) {
+        List<Instruction> code = instructions(method);
+        List<String> text = new ArrayList<>();
+        for (int index = 0; index < code.size(); index++) {
+            Instruction instruction = code.get(index);
+            Instruction next = index + 1 < code.size() ? code.get(index + 1) : null;
+            if (instruction instanceof LoadInstruction load && load.slot() == 0) {
+                if (next instanceof TypeCheckInstruction check && check.opcode() == Opcode.CHECKCAST) {
+                    text.add("this " + check.type().asSymbol().descriptorString());
+                    index++;
+                    continue;
+                }
+                if (next instanceof InvokeInstruction self
+                        && self.opcode() == Opcode.INVOKEINTERFACE
+                        && self.name().equalsString("self")
+                        && self.typeSymbol().parameterCount() == 0) {
+                    text.add("this " + self.typeSymbol().returnType().descriptorString());
+                    index++;
+                    continue;
+                }
+            }
+            if (instruction instanceof BranchInstruction
+                    || instruction instanceof TableSwitchInstruction
+                    || instruction instanceof LookupSwitchInstruction) {
+                return Optional.empty();
+            }
+            text.add(
+                    switch (instruction) {
+                        case InvokeInstruction invoke ->
+                            invoke.opcode() + " " + invoke.owner().asInternalName() + "."
+                                    + invoke.name().stringValue()
+                                    + invoke.typeSymbol().descriptorString();
+                        case FieldInstruction field ->
+                            field.opcode() + " " + field.owner().asInternalName() + "."
+                                    + field.name().stringValue();
+                        case TypeCheckInstruction check ->
+                            check.opcode() + " " + check.type().asInternalName();
+                        case LoadInstruction load -> load.opcode() + " " + load.slot();
+                        case StoreInstruction store -> store.opcode() + " " + store.slot();
+                        case ConstantInstruction constant -> constant.opcode() + " " + constant.constantValue();
+                        default -> instruction.opcode().toString();
+                    });
+        }
+        return Optional.of(text);
+    }
+
+    /** The method {@code method} (name and descriptor) that {@code owner} declares in {@code classes}, if any. */
+    private static Optional<MethodModel> declaredMethod(
+            Function<String, Optional<ClassModel>> classes, String owner, String method) {
+        return classes.apply(owner)
+                .flatMap(model -> model.methods().stream()
+                        .filter(candidate ->
+                                method.equals(candidate.methodName().stringValue()
+                                        + candidate.methodType().stringValue()))
+                        .findFirst());
     }
 
     /**
@@ -1028,16 +1098,29 @@ final class HostPatchAdjustments {
                             vanilla.interfaces().forEach(face -> vanillaInterfaces.add(face.asInternalName())));
             for (var hostInterface : target.get().interfaces()) {
                 String hostName = hostInterface.asInternalName();
-                if (added.containsValue(hostName) || vanillaInterfaces.contains(hostName)) {
+                if (added.containsValue(hostName)) {
                     continue;
                 }
-                for (Map.Entry<String, String> hostDefault :
-                        defaults(hostName, classes::patched, new HashSet<>()).entrySet()) {
+                Map<String, String> hostDefaults = defaults(hostName, classes::patched, new HashSet<>());
+                if (vanillaInterfaces.contains(hostName)) {
+                    // A vanilla interface: only the defaults the patch added to it or its superinterfaces (NeoForge's
+                    // ItemInstanceExtension under ItemInstance).
+                    defaults(hostName, classes::vanilla, new HashSet<>())
+                            .keySet()
+                            .forEach(hostDefaults::remove);
+                }
+                for (Map.Entry<String, String> hostDefault : hostDefaults.entrySet()) {
                     String method = hostDefault.getKey();
                     String mine = added.get(method);
                     if (mine != null && !mine.equals(hostDefault.getValue()) && !declared.contains(method)) {
                         int split = method.indexOf('(');
-                        conflicts.add(new HostDefault(method.substring(0, split), method.substring(split), hostName));
+                        conflicts.add(new HostDefault(
+                                method.substring(0, split),
+                                method.substring(split),
+                                hostName,
+                                sameCode(
+                                        declaredMethod(modClass, mine, method),
+                                        declaredMethod(classes::patched, hostDefault.getValue(), method))));
                         declared.add(method);
                     }
                 }
