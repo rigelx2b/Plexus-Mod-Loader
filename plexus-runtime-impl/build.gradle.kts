@@ -17,6 +17,8 @@ dependencies {
     implementation(libs.slf4j.api)
     implementation(libs.gson)
 
+    implementation(libs.asm)
+    implementation(libs.asm.commons)
     testImplementation(libs.asm)
 }
 
