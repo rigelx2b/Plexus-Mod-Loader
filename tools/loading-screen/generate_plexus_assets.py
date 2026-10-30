@@ -5,14 +5,14 @@ Run from the repository root with Pillow installed:
     python -I tools/loading-screen/generate_poly_assets.py
 
 It writes, all original artwork of this repository:
-  - poly-bridge-forge/src/main/resources/dev/polymodloader/compat/forge/earlyscreen/
+  - poly-bridge-forge/src/main/resources/dev/plexusmodloader/compat/forge/earlyscreen/
       neoforge_spinner.png  151 x 3584: 28 frames of 151 x 128, in place of NeoForge's running fox
       neoforge_icon.png     100 x 100: the early window's icon
       forge_spinner.png     128 x 4096: 32 frames of 128 x 128, in place of Forge's anvil
       forge_logo.png        589 x 94: the cube and POLY, in place of Forge's logo
-  - poly-game-v26_*/src/main/resources/dev/polymodloader/game/layer/v26_*/client/poly_cube.png
+  - poly-game-v26_*/src/main/resources/dev/plexusmodloader/game/layer/v26_*/client/poly_cube.png
       32 x 768: 24 frames of 32 x 32 for the in-game loading overlay
-  - poly-early-window/src/main/resources/dev/polymodloader/earlywindow/
+  - poly-early-window/src/main/resources/dev/plexusmodloader/earlywindow/
       poly_cube.png         the same sheet, for Poly Mod Loader's own early loading window
       poly_icon.png         100 x 100: that window's icon (the same as neoforge_icon.png)
 
@@ -26,9 +26,9 @@ import sys
 from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-EARLY = ROOT / "poly-bridge-forge/src/main/resources/dev/polymodloader/compat/forge/earlyscreen"
+EARLY = ROOT / "poly-bridge-forge/src/main/resources/dev/plexusmodloader/compat/forge/earlyscreen"
 LAYER_VERSIONS = ["v26_1", "v26_2", "v26_3"]
-EARLY_WINDOW = ROOT / "poly-early-window/src/main/resources/dev/polymodloader/earlywindow"
+EARLY_WINDOW = ROOT / "poly-early-window/src/main/resources/dev/plexusmodloader/earlywindow"
 
 # The Poly logo's golds (site/static/img/logo.svg).
 EDGE_FRONT = (255, 193, 7, 255)
@@ -155,7 +155,7 @@ def main():
 
     overlay = sheet(frames(32, 24), 32, 32, 1)
     for version in LAYER_VERSIONS:
-        target = ROOT / f"poly-game-{version}/src/main/resources/dev/polymodloader/game/layer/{version}/client"
+        target = ROOT / f"poly-game-{version}/src/main/resources/dev/plexusmodloader/game/layer/{version}/client"
         target.mkdir(parents=True, exist_ok=True)
         overlay.save(target / "poly_cube.png", optimize=True)
     EARLY_WINDOW.mkdir(parents=True, exist_ok=True)

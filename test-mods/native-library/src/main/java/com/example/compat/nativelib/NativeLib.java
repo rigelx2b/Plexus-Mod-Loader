@@ -1,7 +1,7 @@
 package com.example.compat.nativelib;
 
-import dev.polymodloader.api.lifecycle.CommonModInitializer;
-import dev.polymodloader.api.lifecycle.ModContext;
+import dev.plexusmodloader.api.lifecycle.CommonModInitializer;
+import dev.plexusmodloader.api.lifecycle.ModContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

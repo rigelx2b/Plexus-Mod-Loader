@@ -1,7 +1,7 @@
 package com.example.poly.minimal;
 
-import dev.polymodloader.api.lifecycle.ClientModInitializer;
-import dev.polymodloader.api.lifecycle.ModContext;
+import dev.plexusmodloader.api.lifecycle.ClientModInitializer;
+import dev.plexusmodloader.api.lifecycle.ModContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

@@ -1,15 +1,15 @@
 package com.example.poly.showcase;
 
-import dev.polymodloader.api.content.EntityDataKey;
-import dev.polymodloader.api.content.EntityDataOptions;
-import dev.polymodloader.api.event.player.PlayerEvents;
-import dev.polymodloader.api.event.world.WorldEvents;
-import dev.polymodloader.api.lifecycle.ModContext;
-import dev.polymodloader.api.permission.PermissionNode;
-import dev.polymodloader.api.permission.PermissionResult;
-import dev.polymodloader.api.resource.ResourceId;
-import dev.polymodloader.api.world.StorageOptions;
-import dev.polymodloader.api.world.StoredData;
+import dev.plexusmodloader.api.content.EntityDataKey;
+import dev.plexusmodloader.api.content.EntityDataOptions;
+import dev.plexusmodloader.api.event.player.PlayerEvents;
+import dev.plexusmodloader.api.event.world.WorldEvents;
+import dev.plexusmodloader.api.lifecycle.ModContext;
+import dev.plexusmodloader.api.permission.PermissionNode;
+import dev.plexusmodloader.api.permission.PermissionResult;
+import dev.plexusmodloader.api.resource.ResourceId;
+import dev.plexusmodloader.api.world.StorageOptions;
+import dev.plexusmodloader.api.world.StoredData;
 import java.util.Map;
 import java.util.Optional;
 

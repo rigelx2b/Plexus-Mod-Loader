@@ -1,9 +1,9 @@
 package com.example.crystalgarden;
 
-import dev.polymodloader.api.command.CommandArgumentType;
-import dev.polymodloader.api.command.CommandNode;
-import dev.polymodloader.api.command.CommandRegistrar;
-import dev.polymodloader.api.world.StoredData;
+import dev.plexusmodloader.api.command.CommandArgumentType;
+import dev.plexusmodloader.api.command.CommandNode;
+import dev.plexusmodloader.api.command.CommandRegistrar;
+import dev.plexusmodloader.api.world.StoredData;
 
 /**
  * {@code /garden stats} for everyone, {@code /garden grow <pos>} for players with the

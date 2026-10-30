@@ -1,9 +1,9 @@
 package com.example.compat.nativeaddon;
 
 import com.example.compat.fabriclib.FabricLib;
-import dev.polymodloader.api.event.lifecycle.LifecycleEvents;
-import dev.polymodloader.api.lifecycle.CommonModInitializer;
-import dev.polymodloader.api.lifecycle.ModContext;
+import dev.plexusmodloader.api.event.lifecycle.LifecycleEvents;
+import dev.plexusmodloader.api.lifecycle.CommonModInitializer;
+import dev.plexusmodloader.api.lifecycle.ModContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

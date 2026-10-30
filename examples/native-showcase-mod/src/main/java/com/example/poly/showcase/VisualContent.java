@@ -1,13 +1,13 @@
 package com.example.poly.showcase;
 
-import dev.polymodloader.api.content.ContentRegistrar;
-import dev.polymodloader.api.content.CreativeTab;
-import dev.polymodloader.api.content.entity.EntityDefinition;
-import dev.polymodloader.api.content.entity.model.EntityModelDefinition;
-import dev.polymodloader.api.content.entity.model.KeyframeAnimation;
-import dev.polymodloader.api.content.entity.model.PartAnimation;
-import dev.polymodloader.api.content.particle.ParticleDefinition;
-import dev.polymodloader.api.resource.ResourceId;
+import dev.plexusmodloader.api.content.ContentRegistrar;
+import dev.plexusmodloader.api.content.CreativeTab;
+import dev.plexusmodloader.api.content.entity.EntityDefinition;
+import dev.plexusmodloader.api.content.entity.model.EntityModelDefinition;
+import dev.plexusmodloader.api.content.entity.model.KeyframeAnimation;
+import dev.plexusmodloader.api.content.entity.model.PartAnimation;
+import dev.plexusmodloader.api.content.particle.ParticleDefinition;
+import dev.plexusmodloader.api.resource.ResourceId;
 
 /** Visual content: a flying mob with its own box model and keyframe animations, and a particle type. */
 final class VisualContent {

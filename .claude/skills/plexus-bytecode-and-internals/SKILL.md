@@ -15,7 +15,7 @@ description: Poly 모드 로더에서 Minecraft 내부 클래스·필드·메서
 
 ## 코드 위치
 
-- 규칙 선언: `poly-transform-api`의 `TransformRuleDefinition`, 오류 코드 `TransformProblemCode`(`PLEXUS-TRANSFORM-*`), 패키지 `dev.polymodloader.internal.transform`
+- 규칙 선언: `poly-transform-api`의 `TransformRuleDefinition`, 오류 코드 `TransformProblemCode`(`PLEXUS-TRANSFORM-*`), 패키지 `dev.plexusmodloader.internal.transform`
 - 실행: `poly-transform-engine`(ASM). 모드는 ASM에 직접 의존하지 않는다
 - 버전별 내장 규칙: `poly-version-adapter-v<id>`의 어댑터(예: `Minecraft26_2Adapter`)가 제공하고, 실제 게임 jar에 적용되는지는 `poly-game-v<id>`의 `BuiltInRulesTest`가 검사한다. 규칙을 고치면 지원 버전 모두에 반영한다
 - 다른 로더 변환: Fabric Mixin·class tweaker는 `poly-bridge-fabric`, Forge 쪽은 `poly-bridge-forge`의 `ModLoaderBridge.classTransformer` 단계
@@ -71,7 +71,7 @@ descriptor가 다르거나 오버로드가 추가돼 정확히 해석되지 않�
 
 ## 경계
 
-- 버전별 내부 코드는 `dev.polymodloader.game.version.*`/`game.layer.*` 밖으로 누출하지 않는다.
+- 버전별 내부 코드는 `dev.plexusmodloader.game.version.*`/`game.layer.*` 밖으로 누출하지 않는다.
 - Minecraft 업데이트는 자동 호환이 아니다. 새 버전에서는 내장 규칙과 게임 계층이 쓰는 멤버를 다시 검증한다(핫픽스 허용 조건: ADR-0011 4항).
 - Minecraft나 다른 로더의 코드를 복사하지 않는다(예: ModLauncher는 LGPL — 공개 API 계약만 따라 새로 쓴다, ADR-0021).
 

@@ -17,7 +17,7 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.jar {
     manifest {
-        attributes("Premain-Class" to "dev.polymodloader.tools.tickprobe.TickProbeAgent")
+        attributes("Premain-Class" to "dev.plexusmodloader.tools.tickprobe.TickProbeAgent")
     }
 }
 

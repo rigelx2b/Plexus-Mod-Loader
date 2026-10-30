@@ -1,20 +1,20 @@
 package com.example.poly.showcase;
 
-import dev.polymodloader.api.content.ContentRegistrar;
-import dev.polymodloader.api.content.block.BlockDefinition;
-import dev.polymodloader.api.content.block.BlockShape;
-import dev.polymodloader.api.content.block.BlockSound;
-import dev.polymodloader.api.content.entity.EntityDefinition;
-import dev.polymodloader.api.content.entity.MobCategory;
-import dev.polymodloader.api.content.entity.model.EntityModelDefinition;
-import dev.polymodloader.api.content.entity.model.KeyframeAnimation;
-import dev.polymodloader.api.devtools.gametest.GameTestContext;
-import dev.polymodloader.api.devtools.gametest.GameTestRegistrar;
-import dev.polymodloader.api.devtools.gametest.TestArea;
-import dev.polymodloader.api.entity.EntityView;
-import dev.polymodloader.api.entity.MobView;
-import dev.polymodloader.api.resource.ResourceId;
-import dev.polymodloader.api.world.BlockPos;
+import dev.plexusmodloader.api.content.ContentRegistrar;
+import dev.plexusmodloader.api.content.block.BlockDefinition;
+import dev.plexusmodloader.api.content.block.BlockShape;
+import dev.plexusmodloader.api.content.block.BlockSound;
+import dev.plexusmodloader.api.content.entity.EntityDefinition;
+import dev.plexusmodloader.api.content.entity.MobCategory;
+import dev.plexusmodloader.api.content.entity.model.EntityModelDefinition;
+import dev.plexusmodloader.api.content.entity.model.KeyframeAnimation;
+import dev.plexusmodloader.api.devtools.gametest.GameTestContext;
+import dev.plexusmodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.plexusmodloader.api.devtools.gametest.TestArea;
+import dev.plexusmodloader.api.entity.EntityView;
+import dev.plexusmodloader.api.entity.MobView;
+import dev.plexusmodloader.api.resource.ResourceId;
+import dev.plexusmodloader.api.world.BlockPos;
 
 /** Block shapes, flying and swimming mobs, and keyframe animations, with their in-game tests. */
 final class MovementContent {

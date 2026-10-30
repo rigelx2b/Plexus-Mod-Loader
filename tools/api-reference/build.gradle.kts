@@ -31,7 +31,7 @@ tasks.register<JavaExec>("apiReference") {
     inputs.files(sources)
     localeOutputs.values.forEach { outputs.dir(it) }
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass = "dev.polymodloader.tools.apireference.ApiReferenceMain"
+    mainClass = "dev.plexusmodloader.tools.apireference.ApiReferenceMain"
     args(localeOutputs.map { (locale, dir) -> "$locale=${dir.asFile.path}" } + sources.map { it.asFile.path })
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
@@ -45,7 +45,7 @@ tasks.register<JavaExec>("apiSince") {
     outputs.file(apiSinceFile)
     outputs.upToDateWhen { false }
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass = "dev.polymodloader.tools.apireference.ApiSinceMain"
+    mainClass = "dev.plexusmodloader.tools.apireference.ApiSinceMain"
     args(listOf(rootProject.layout.projectDirectory.asFile.path, apiSinceFile.asFile.path) + apiModules)
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }

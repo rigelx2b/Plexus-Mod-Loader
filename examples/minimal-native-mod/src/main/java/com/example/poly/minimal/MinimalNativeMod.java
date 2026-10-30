@@ -1,8 +1,8 @@
 package com.example.poly.minimal;
 
-import dev.polymodloader.api.event.server.ServerEvents;
-import dev.polymodloader.api.lifecycle.CommonModInitializer;
-import dev.polymodloader.api.lifecycle.ModContext;
+import dev.plexusmodloader.api.event.server.ServerEvents;
+import dev.plexusmodloader.api.lifecycle.CommonModInitializer;
+import dev.plexusmodloader.api.lifecycle.ModContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

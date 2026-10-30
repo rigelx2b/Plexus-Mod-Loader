@@ -1,9 +1,9 @@
 package com.example.poly.showcase;
 
-import dev.polymodloader.api.client.HudCanvas;
-import dev.polymodloader.api.client.ModScreen;
-import dev.polymodloader.api.client.ScreenBuilder;
-import dev.polymodloader.api.client.TextInput;
+import dev.plexusmodloader.api.client.HudCanvas;
+import dev.plexusmodloader.api.client.ModScreen;
+import dev.plexusmodloader.api.client.ScreenBuilder;
+import dev.plexusmodloader.api.client.TextInput;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** A small mod screen: a greeting label, a name input, and a close button. */

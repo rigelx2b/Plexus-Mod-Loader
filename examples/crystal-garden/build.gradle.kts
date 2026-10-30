@@ -20,12 +20,12 @@ polyResources {
     }
 }
 
-tasks.named<dev.polymodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("worldCreateSaveTest") {
+tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("worldCreateSaveTest") {
     expectedOutput.add("[crystal_garden] Planting Crystal Garden 0.1.0")
 }
 
 // Opens the saved world in the client: the join check must let the player in.
-tasks.named<dev.polymodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest") {
+tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest") {
     expectedOutput.add("[crystal_garden] Handshake with")
     expectedOutput.add("Configuration exchange crystal_garden:handshake with")
 }

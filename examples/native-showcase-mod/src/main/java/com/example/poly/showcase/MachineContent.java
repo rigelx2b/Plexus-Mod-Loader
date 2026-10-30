@@ -1,16 +1,16 @@
 package com.example.poly.showcase;
 
-import dev.polymodloader.api.content.ContentRegistrar;
-import dev.polymodloader.api.content.CreativeTab;
-import dev.polymodloader.api.content.block.BlockBehavior;
-import dev.polymodloader.api.content.block.BlockDefinition;
-import dev.polymodloader.api.content.block.BlockSound;
-import dev.polymodloader.api.content.block.BlockUse;
-import dev.polymodloader.api.content.block.entity.BlockEntityDefinition;
-import dev.polymodloader.api.content.block.state.BlockProperty;
-import dev.polymodloader.api.content.item.ItemDefinition;
-import dev.polymodloader.api.resource.ResourceId;
-import dev.polymodloader.api.world.InteractionResult;
+import dev.plexusmodloader.api.content.ContentRegistrar;
+import dev.plexusmodloader.api.content.CreativeTab;
+import dev.plexusmodloader.api.content.block.BlockBehavior;
+import dev.plexusmodloader.api.content.block.BlockDefinition;
+import dev.plexusmodloader.api.content.block.BlockSound;
+import dev.plexusmodloader.api.content.block.BlockUse;
+import dev.plexusmodloader.api.content.block.entity.BlockEntityDefinition;
+import dev.plexusmodloader.api.content.block.state.BlockProperty;
+import dev.plexusmodloader.api.content.item.ItemDefinition;
+import dev.plexusmodloader.api.resource.ResourceId;
+import dev.plexusmodloader.api.world.InteractionResult;
 
 /**
  * Block states and block entities: a machine that faces the player, toggles {@code powered} when

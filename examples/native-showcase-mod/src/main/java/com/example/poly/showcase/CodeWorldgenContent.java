@@ -1,17 +1,17 @@
 package com.example.poly.showcase;
 
-import dev.polymodloader.api.devtools.gametest.GameTestContext;
-import dev.polymodloader.api.devtools.gametest.GameTestRegistrar;
-import dev.polymodloader.api.devtools.gametest.TestArea;
-import dev.polymodloader.api.resource.ResourceId;
-import dev.polymodloader.api.world.BlockPos;
-import dev.polymodloader.api.world.WorldView;
-import dev.polymodloader.api.worldgen.BiomeSelector;
-import dev.polymodloader.api.worldgen.FeatureContext;
-import dev.polymodloader.api.worldgen.FeaturePlacement;
-import dev.polymodloader.api.worldgen.StructureDefinition;
-import dev.polymodloader.api.worldgen.StructurePieceContext;
-import dev.polymodloader.api.worldgen.WorldgenRegistrar;
+import dev.plexusmodloader.api.devtools.gametest.GameTestContext;
+import dev.plexusmodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.plexusmodloader.api.devtools.gametest.TestArea;
+import dev.plexusmodloader.api.resource.ResourceId;
+import dev.plexusmodloader.api.world.BlockPos;
+import dev.plexusmodloader.api.world.WorldView;
+import dev.plexusmodloader.api.worldgen.BiomeSelector;
+import dev.plexusmodloader.api.worldgen.FeatureContext;
+import dev.plexusmodloader.api.worldgen.FeaturePlacement;
+import dev.plexusmodloader.api.worldgen.StructureDefinition;
+import dev.plexusmodloader.api.worldgen.StructurePieceContext;
+import dev.plexusmodloader.api.worldgen.WorldgenRegistrar;
 
 /**
  * World generation in code: a boulder feature, a density function shaping the game's noise terrain

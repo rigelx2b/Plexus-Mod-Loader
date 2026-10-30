@@ -1,8 +1,8 @@
 package com.example.poly.brand;
 
-import dev.polymodloader.api.system.SystemContext;
-import dev.polymodloader.api.system.SystemProvider;
-import dev.polymodloader.api.system.brand.GameBrandSystem;
+import dev.plexusmodloader.api.system.SystemContext;
+import dev.plexusmodloader.api.system.SystemProvider;
+import dev.plexusmodloader.api.system.brand.GameBrandSystem;
 
 /**
  * Replaces Poly Mod Loader's {@code poly:game_brand} system. Minecraft then reports {@code poly/example} as its

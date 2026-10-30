@@ -23,7 +23,7 @@ dependencies {
 tasks.processResources {
     val runtimeVersion = project.version.toString()
     inputs.property("runtimeVersion", runtimeVersion)
-    filesMatching("dev/polymodloader/runtime/poly-runtime.properties") {
+    filesMatching("dev/plexusmodloader/runtime/poly-runtime.properties") {
         expand("runtimeVersion" to runtimeVersion)
     }
 }

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "quilt_loader": {
-    "group": "dev.polymodloader.test",
+    "group": "dev.plexusmodloader.test",
     "id": "quilt_qsl_resource",
     "version": "1.0.0",
     "intermediate_mappings": "net.fabricmc:intermediary",

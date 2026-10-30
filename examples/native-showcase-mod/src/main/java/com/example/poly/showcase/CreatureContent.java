@@ -1,19 +1,19 @@
 package com.example.poly.showcase;
 
-import dev.polymodloader.api.content.ContentRegistrar;
-import dev.polymodloader.api.content.CreativeTab;
-import dev.polymodloader.api.content.effect.EffectCategory;
-import dev.polymodloader.api.content.effect.EffectDefinition;
-import dev.polymodloader.api.content.entity.EntityBehavior;
-import dev.polymodloader.api.content.entity.EntityDefinition;
-import dev.polymodloader.api.content.entity.EntityInteraction;
-import dev.polymodloader.api.content.rule.GameRuleCategory;
-import dev.polymodloader.api.content.rule.GameRuleKey;
-import dev.polymodloader.api.event.EventRegistry;
-import dev.polymodloader.api.event.entity.EntityEvents;
-import dev.polymodloader.api.resource.ResourceId;
-import dev.polymodloader.api.world.InteractionResult;
-import dev.polymodloader.api.worldgen.BiomeSelector;
+import dev.plexusmodloader.api.content.ContentRegistrar;
+import dev.plexusmodloader.api.content.CreativeTab;
+import dev.plexusmodloader.api.content.effect.EffectCategory;
+import dev.plexusmodloader.api.content.effect.EffectDefinition;
+import dev.plexusmodloader.api.content.entity.EntityBehavior;
+import dev.plexusmodloader.api.content.entity.EntityDefinition;
+import dev.plexusmodloader.api.content.entity.EntityInteraction;
+import dev.plexusmodloader.api.content.rule.GameRuleCategory;
+import dev.plexusmodloader.api.content.rule.GameRuleKey;
+import dev.plexusmodloader.api.event.EventRegistry;
+import dev.plexusmodloader.api.event.entity.EntityEvents;
+import dev.plexusmodloader.api.resource.ResourceId;
+import dev.plexusmodloader.api.world.InteractionResult;
+import dev.plexusmodloader.api.worldgen.BiomeSelector;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**

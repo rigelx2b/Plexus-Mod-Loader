@@ -24,11 +24,11 @@ Poly 모드 로더 코드는 이름만 보아도 역할, 소유 시스템, 의�
 
 | 계층 | 모듈 | 패키지 |
 |---|---|---|
-| 공개 API (Minecraft 타입 금지) | `poly-runtime-api`, `poly-lifecycle-api`, `poly-event-api`, `poly-game-api`, `poly-system-api` | `dev.polymodloader.api.*` |
-| 런타임 구현 | `poly-runtime-impl`, `poly-system-registry`, `poly-mod-metadata` | `dev.polymodloader.runtime.*` 등 |
-| 변환 | `poly-transform-api`(규칙 선언), `poly-transform-engine`(실행) | `dev.polymodloader.internal.transform` |
-| 버전별 (Minecraft 이름은 여기에만) | `poly-version-adapter-api`, `poly-version-adapter-v<id>`, `poly-game-v<id>` | `dev.polymodloader.game.version.*`, `dev.polymodloader.game.layer.*` |
-| 다른 로더 | `poly-bridge-api`(SPI), `poly-bridge-fabric`, `poly-bridge-forge` | `dev.polymodloader.compat.*` |
+| 공개 API (Minecraft 타입 금지) | `poly-runtime-api`, `poly-lifecycle-api`, `poly-event-api`, `poly-game-api`, `poly-system-api` | `dev.plexusmodloader.api.*` |
+| 런타임 구현 | `poly-runtime-impl`, `poly-system-registry`, `poly-mod-metadata` | `dev.plexusmodloader.runtime.*` 등 |
+| 변환 | `poly-transform-api`(규칙 선언), `poly-transform-engine`(실행) | `dev.plexusmodloader.internal.transform` |
+| 버전별 (Minecraft 이름은 여기에만) | `poly-version-adapter-api`, `poly-version-adapter-v<id>`, `poly-game-v<id>` | `dev.plexusmodloader.game.version.*`, `dev.plexusmodloader.game.layer.*` |
+| 다른 로더 | `poly-bridge-api`(SPI), `poly-bridge-fabric`, `poly-bridge-forge` | `dev.plexusmodloader.compat.*` |
 | 실행·배포 | `poly-bootstrap`, `poly-installer` | |
 | 그 밖 | `examples/`, `test-mods/`, `templates/`, `build-logic/`, `site/` | |
 

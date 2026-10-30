@@ -1,21 +1,21 @@
 package com.example.poly.showcase;
 
-import dev.polymodloader.api.content.block.state.BlockProperty;
-import dev.polymodloader.api.content.block.state.BlockStateView;
-import dev.polymodloader.api.devtools.gametest.GameTestRegistrar;
-import dev.polymodloader.api.devtools.gametest.TestArea;
-import dev.polymodloader.api.entity.EntityView;
-import dev.polymodloader.api.entity.LivingEntityView;
-import dev.polymodloader.api.entity.MobView;
-import dev.polymodloader.api.entity.PlayerView;
-import dev.polymodloader.api.inventory.InventoryView;
-import dev.polymodloader.api.inventory.ItemStackRef;
-import dev.polymodloader.api.resource.ResourceId;
-import dev.polymodloader.api.world.BlockPos;
-import dev.polymodloader.api.world.Direction;
-import dev.polymodloader.api.world.StorageOptions;
-import dev.polymodloader.api.world.StoredData;
-import dev.polymodloader.api.world.WorldView;
+import dev.plexusmodloader.api.content.block.state.BlockProperty;
+import dev.plexusmodloader.api.content.block.state.BlockStateView;
+import dev.plexusmodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.plexusmodloader.api.devtools.gametest.TestArea;
+import dev.plexusmodloader.api.entity.EntityView;
+import dev.plexusmodloader.api.entity.LivingEntityView;
+import dev.plexusmodloader.api.entity.MobView;
+import dev.plexusmodloader.api.entity.PlayerView;
+import dev.plexusmodloader.api.inventory.InventoryView;
+import dev.plexusmodloader.api.inventory.ItemStackRef;
+import dev.plexusmodloader.api.resource.ResourceId;
+import dev.plexusmodloader.api.world.BlockPos;
+import dev.plexusmodloader.api.world.Direction;
+import dev.plexusmodloader.api.world.StorageOptions;
+import dev.plexusmodloader.api.world.StoredData;
+import dev.plexusmodloader.api.world.WorldView;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,7 +33,7 @@ final class ShowcaseGameTests {
 
     /** Checks {@code condition} every 5 ticks and runs {@code then} once it holds; the test times out otherwise. */
     private static void poll(
-            dev.polymodloader.api.devtools.gametest.GameTestContext test,
+            dev.plexusmodloader.api.devtools.gametest.GameTestContext test,
             java.util.function.BooleanSupplier condition,
             Runnable then) {
         test.runAfter(5, () -> {
@@ -389,7 +389,7 @@ final class ShowcaseGameTests {
             BlockPos at = test.absolute(ABOVE_ORIGIN);
             ResourceId biome = test.world().biomeAt(at);
             List<ResourceId> creatures =
-                    test.world().naturalSpawns(at, dev.polymodloader.api.content.entity.MobCategory.CREATURE);
+                    test.world().naturalSpawns(at, dev.plexusmodloader.api.content.entity.MobCategory.CREATURE);
             test.assertTrue(creatures.contains(CreatureContent.GOLEM), biome + " creatures: " + creatures);
             ResourceId gameCreature = biome.equals(ResourceId.minecraft("desert"))
                     ? ResourceId.minecraft("camel")
