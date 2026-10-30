@@ -9,7 +9,7 @@
 |---|---|---|---|
 | `fabric-entrypoint-only` | Fabric | 엔트리포인트만 쓰는 모드 | 로드 (`Experimental`) |
 | `neoforge-blocked` | NeoForge | Mixin을 쓰는 FML 모드 | NeoForge가 실행되지 않는 실행(Java agent 없음: `216`)에서 차단 (`201`, `202`), 다른 모드는 계속 |
-| `transform-conflict` | Native | 내장 규칙과 같은 메서드를 고치는 변환 | 두 규칙 모두 거부 (`POLY-TRANSFORM-004`) |
+| `transform-conflict` | Native | 내장 규칙과 같은 메서드를 고치는 변환 | 두 규칙 모두 거부 (`PLEXUS-TRANSFORM-004`) |
 | `native-library` | Native | 다른 로더의 모드가 의존하는 Native 라이브러리 | 로드 |
 | `fabric-library` | Fabric | 다른 로더의 모드가 의존하는 Fabric 라이브러리(`provides` 별칭 포함) | 로드 |
 | `native-addon` | Native | Fabric 모드에 의존하는 Poly 모드 | 로드. Poly 모드는 게임 시작 전, Fabric 모드는 Minecraft 안 초기화 지점에서 초기화되므로(ADR-0020) Fabric 라이브러리의 클래스는 보지만 초기화 전 값(`not ready`)을 봄 |
@@ -60,7 +60,7 @@
 | `fabric-gametest-harness` | Fabric | 실제 모드 묶음을 Mojang 게임 테스트 서버에서 돌릴 때만 쓰는 하네스. Fabric API가 `net.minecraft.server.Main`에서 하는 레지스트리 동결을 게임 테스트 시작에서도 함 | 로드. Poly 모드 로더 기능이 아님 |
 | `fabric-mixin-audit` | Fabric | `-Dpoly.mixinAudit=true`일 때 `preLaunch`에서 이 쪽의 모든 Mixin 설정이 겨냥하는 클래스를 초기화 없이 로드해 Mixin을 모두 적용해 보고, 실패한 클래스를 알린 뒤 게임 시작 전에 JVM을 멈춤(클라이언트도 창이 열리지 않음). 진단용 | `mixinAuditQuiltClient`·`mixinAuditQuiltServer`. Poly 모드 로더 기능이 아님 |
 
-깨진 jar(`POLY-DISCOVERY-003`)는 `poly-bootstrap`의 `corruptTestJar` 작업이 만듭니다.
+깨진 jar(`PLEXUS-DISCOVERY-003`)는 `poly-bootstrap`의 `corruptTestJar` 작업이 만듭니다.
 
 ## 무엇을 하지 않는가
 실제 배포 모드의 호환성을 대신하지 않습니다. 실제 모드는 `:poly-bootstrap:compatibilityCorpus`가 Modrinth에서 받아 검증합니다.

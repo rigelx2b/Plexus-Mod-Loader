@@ -10,5 +10,5 @@ dependencies {
     compileOnly(project(":test-mods:fabric-library"))
     compileOnly(project(":test-mods:native-library"))
     // NativeLib implements a Poly Mod Loader interface, so compiling against it needs that interface too.
-    compileOnly(project(":poly-lifecycle-api"))
+    compileOnly(project(":plexus-lifecycle-api"))
 }

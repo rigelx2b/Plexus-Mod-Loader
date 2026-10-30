@@ -9,7 +9,7 @@ dependencies {
     compileOnly(libs.slf4j.api)
 }
 
-// The project's own jar is the mod with only QSL's init entrypoint (quilt_init_only, loaded, POLY-COMPAT-303).
+// The project's own jar is the mod with only QSL's init entrypoint (quilt_init_only, loaded, PLEXUS-COMPAT-303).
 tasks.jar {
     archiveBaseName.set("quilt-init-only")
 }

@@ -35,4 +35,4 @@ SLF4J(`compileOnly`). 권한 `internal.bytecode.transform`, `internal.callsite.i
 
 ## 알려진 제한
 - 대상 메서드가 바뀌면 규칙은 비활성화됩니다(`disable_rule`). 접근 확대는 `skip`입니다.
-- 대상은 Minecraft 26.2에 고정돼 있습니다. 다른 버전에서는 `POLY-TRANSFORM-006`으로 건너뜁니다.
+- 대상은 Minecraft 26.2에 고정돼 있습니다. 다른 버전에서는 `PLEXUS-TRANSFORM-006`으로 건너뜁니다.

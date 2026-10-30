@@ -10,7 +10,7 @@
       </option>
       <option name="taskNames">
         <list>
-          <option value=":poly-bootstrap:runServer" />
+          <option value=":plexus-bootstrap:runServer" />
         </list>
       </option>
       <option name="vmOptions" />

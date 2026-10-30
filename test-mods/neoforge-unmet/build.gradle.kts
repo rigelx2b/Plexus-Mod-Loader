@@ -2,4 +2,4 @@ plugins {
     id("poly.java-conventions")
 }
 
-description = "NeoForge mods whose neoforge.mods.toml requirements fail; left out before FML starts (POLY-COMPAT-217)."
+description = "NeoForge mods whose neoforge.mods.toml requirements fail; left out before FML starts (PLEXUS-COMPAT-217)."

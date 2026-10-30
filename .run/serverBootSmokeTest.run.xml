@@ -10,7 +10,7 @@
       </option>
       <option name="taskNames">
         <list>
-          <option value=":poly-bootstrap:serverBootSmokeTest" />
+          <option value=":plexus-bootstrap:serverBootSmokeTest" />
         </list>
       </option>
       <option name="vmOptions" />
