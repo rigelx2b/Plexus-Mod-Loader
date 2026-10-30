@@ -1,6 +1,6 @@
 ---
 name: poly-loader-compatibility
-description: Poly 모드 로더에서 Fabric 모드·Forge/NeoForge 모드·Quilt 모드·Poly(Native) 모드의 로딩과 혼합 실행, 로더를 넘는 의존·차단 연쇄, 로더 브리지(poly-bridge-fabric/forge, ModLoaderBridge) 설계, Fabric Loader API·Mixin·중첩 jar·class tweaker 지원, Forge를 Poly 모드 로더로 실행(ADR-0021), 특정 모드가 왜 로드되지 않는지(PLEXUS-COMPAT-* 코드) 조사, 실제 모드 묶음(compatibilityCorpus)·호환성 행렬(compatibilityMatrix) 실행과 결과 해석, test-mods 추가, docs/COMPATIBILITY.md 갱신을 다룰 때 사용한다. "이 모드 돌아가?", "Sodium/Lithium/JEI 같은 모드 지원해 줘", "모드끼리 크래시 안 나게 해 줘" 같은 요청이면 쓴다.
+description: Poly 모드 로더에서 Fabric 모드·Forge/NeoForge 모드·Quilt 모드·Poly(Native) 모드의 로딩과 혼합 실행, 로더를 넘는 의존·차단 연쇄, 로더 브리지(plexus-bridge-fabric/forge, ModLoaderBridge) 설계, Fabric Loader API·Mixin·중첩 jar·class tweaker 지원, Forge를 Poly 모드 로더로 실행(ADR-0021), 특정 모드가 왜 로드되지 않는지(PLEXUS-COMPAT-* 코드) 조사, 실제 모드 묶음(compatibilityCorpus)·호환성 행렬(compatibilityMatrix) 실행과 결과 해석, test-mods 추가, docs/COMPATIBILITY.md 갱신을 다룰 때 사용한다. "이 모드 돌아가?", "Sodium/Lithium/JEI 같은 모드 지원해 줘", "모드끼리 크래시 안 나게 해 줘" 같은 요청이면 쓴다.
 ---
 
 # Poly 모드 로더 로더 호환성
@@ -35,7 +35,7 @@ jar가 로드됐다는 사실만으로 호환된다고 쓰지 않는다. 호환�
 
 모든 모드는 게임 코드가 돌기 전에 **로드하거나, 이유(오류 코드)와 함께 제외**한다. 판정 흐름은 `docs/ARCHITECTURE.md`의 시작 단계 설명에 있다.
 
-- 브리지(`ModLoaderBridge`, `poly-bridge-api`)가 메타데이터와 기능을 보고 판정한다. 브리지는 판정만 한다.
+- 브리지(`ModLoaderBridge`, `plexus-bridge-api`)가 메타데이터와 기능을 보고 판정한다. 브리지는 판정만 한다.
 - `CrossLoaderModResolver`가 로더를 넘는 필수 의존·버전·`breaks`·ID 중복을 정하고, `ModLinkVerifier`가 이 게임 버전에 없는 클래스·멤버 참조를 막는다(`PLEXUS-COMPAT-111..119` 등). 막힌 모드에 의존하는 모드는 연쇄로 막히고 모든 이유를 받는다(`114`).
 - Poly 모드가 막힌 외부 모드에 의존하면 시작을 멈추고 알린다(`PLEXUS-DEPENDENCY-009`).
 - 새 판정에는 새 오류 코드를 쓴다. 기존 코드의 의미를 바꾸지 않고, 폐기 번호는 다시 쓰지 않는다(예: `104`).
@@ -43,7 +43,7 @@ jar가 로드됐다는 사실만으로 호환된다고 쓰지 않는다. 호환�
 ## 모드 하나를 조사할 때
 
 1. **메타데이터:** 로더 종류(`fabric.mod.json` / `META-INF/mods.toml`·`neoforge.mods.toml` / `quilt.mod.json` / `poly.mod.json`), ID·버전, 대상 Minecraft·Java, 의존성(중첩 jar 포함), 진입점.
-2. **판정 결과 확인:** 실행 로그나 corpus 결과의 오류 코드를 읽고 막힌 이유를 찾는다. 실제 모드 묶음에 있는 모드면 `poly-bootstrap/compat/mod-corpus-<버전>.json`과 마지막 결과를 본다.
+2. **판정 결과 확인:** 실행 로그나 corpus 결과의 오류 코드를 읽고 막힌 이유를 찾는다. 실제 모드 묶음에 있는 모드면 `plexus-bootstrap/compat/mod-corpus-<버전>.json`과 마지막 결과를 본다.
 3. **기능 축별로 평가** — 한 줄 판정 금지: 메타데이터 · 초기화/생명주기 · API 호출 · 이벤트 · 레지스트리 · 리소스 · 클래스 변환(Mixin, access widener/class tweaker, coremod/AT) · 네트워크 · 저장/월드 · 클라이언트 전용 코드.
 4. **알려진 위험**(설계서 §13.3)을 확인한다: 같은 클래스를 다른 단계에서 변환, 매핑 체계 차이, 이벤트 순서·등록 수명 차이, 로더 내부 구현 가정, 클라이언트 전용 클래스의 서버 로딩.
 5. **출처:** 로더 동작은 해당 버전의 공식 문서·소스(Fabric Loader 0.19.x, Forge/FML 소스 jar)로 확인한다. 기억으로 단정하지 않는다.
@@ -67,8 +67,8 @@ jar가 로드됐다는 사실만으로 호환된다고 쓰지 않는다. 호환�
 | 목적 | 방법 |
 |---|---|
 | 한 가지 경우 재현 | `test-mods/<이름>` 작은 모드 + `settings.gradle.kts` include + `test-mods/README.md` 표 + `compatibilityMatrix` 시나리오 |
-| 혼합 행렬·의존 연쇄·회귀 | `:poly-bootstrap:compatibilityMatrix` (헤드리스) |
-| 실제 모드 | `:poly-bootstrap:compatibilityCorpus` (Modrinth, 네트워크), 클라이언트까지는 `corpusFabricClient`(창) |
+| 혼합 행렬·의존 연쇄·회귀 | `:plexus-bootstrap:compatibilityMatrix` (헤드리스) |
+| 실제 모드 | `:plexus-bootstrap:compatibilityCorpus` (Modrinth, 네트워크), 클라이언트까지는 `corpusFabricClient`(창) |
 | Forge 실행 | `forgeGameTest`, `forgeServerBoot` (26.2, 첫 실행 네트워크), 실제 Forge 모드 묶음 `corpusForge`·`corpusForgeServer`·`corpusForgeClient`(창) |
 | Fabric + Forge 함께 | `corpusFabricForge`, `forgeFabricGameTest` |
 

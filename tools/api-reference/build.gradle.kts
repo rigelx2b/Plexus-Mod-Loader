@@ -17,7 +17,7 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 // The modules mods compile against.
-val apiModules = listOf("poly-runtime-api", "poly-system-api", "poly-event-api", "poly-game-api", "poly-lifecycle-api")
+val apiModules = listOf("plexus-runtime-api", "plexus-system-api", "plexus-event-api", "plexus-game-api", "plexus-lifecycle-api")
 
 tasks.register<JavaExec>("apiReference") {
     group = "documentation"

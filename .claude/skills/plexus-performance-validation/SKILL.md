@@ -19,10 +19,10 @@ description: Poly 모드 로더에서 FPS·프레임 시간·서버 틱(TPS/MSPT
 
 | 대상 | 작업 / 도구 |
 |---|---|
-| 바닐라 대 Poly 모드 로더 시작 시간 | `:poly-bootstrap:startupBenchmark` |
-| 서버 틱 시간·힙·GC | `:poly-bootstrap:tickBenchmark` (헤드리스, 약 7분). 메모리 비교는 `-PtickBenchmarkHeap=2g`로 힙 고정. 반복·길이 `-PtickBenchmarkRuns`, `-PtickBenchmarkTicks` |
+| 바닐라 대 Poly 모드 로더 시작 시간 | `:plexus-bootstrap:startupBenchmark` |
+| 서버 틱 시간·힙·GC | `:plexus-bootstrap:tickBenchmark` (헤드리스, 약 7분). 메모리 비교는 `-PtickBenchmarkHeap=2g`로 힙 고정. 반복·길이 `-PtickBenchmarkRuns`, `-PtickBenchmarkTicks` |
 | 실제 Fabric 모드를 넣은 Poly 모드 로더 | `startupBenchmarkFabric`, `tickBenchmarkFabric` — **Fabric Loader와의 비교가 아님** |
-| 클라이언트 프레임 시간 | `:poly-bootstrap:frameBenchmark` (창 12번, `-PframeBenchmarkRuns`·`Seconds`·`Cooldown`) |
+| 클라이언트 프레임 시간 | `:plexus-bootstrap:frameBenchmark` (창 12번, `-PframeBenchmarkRuns`·`Seconds`·`Cooldown`) |
 | 분리된 로직(이벤트 디스패치, 변환 계획) | JMH — 아직 없음. 추가하면 게임 전체 성능을 대신하지 않는다 |
 | 실제 JVM의 CPU·할당·GC | JFR(`jfr`, `jcmd`는 JDK 25 `bin`) |
 

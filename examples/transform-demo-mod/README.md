@@ -21,7 +21,7 @@ SLF4J(`compileOnly`). 권한 `internal.bytecode.transform`, `internal.callsite.i
 
 ## 빌드·테스트
 ```powershell
-.\gradlew.bat :poly-bootstrap:worldCreateSaveTest
+.\gradlew.bat :plexus-bootstrap:worldCreateSaveTest
 ```
 
 게임 테스트 서버 로그에서 다음을 확인합니다. 두 번째 실행부터는 `from cache`가 붙습니다.

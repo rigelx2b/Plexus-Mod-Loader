@@ -18,7 +18,7 @@ description: Poly 모드 로더에서 버그를 고칠 때(NullPointerException 
 | 작은 로직(메타데이터 파싱, 의존성 그래프, 버전 범위, 캐시 무효화) | 모듈의 `src/test` 단위 테스트 (JUnit 6, `check`) |
 | 공개 API 계약, 시스템 등록·교체·충돌 규칙 | 계약 테스트 |
 | 바이트코드 변환 | 변환 테스트 → `poly-bytecode-and-internals` |
-| 게임 안 동작(Native API, 월드, 등록) | Mojang 게임 테스트: 모드의 테스트를 `gameTests "-PpolyTests=<mod>:*"`로, Native API는 `:poly-bootstrap:nativeApiGameTests` |
+| 게임 안 동작(Native API, 월드, 등록) | Mojang 게임 테스트: 모드의 테스트를 `gameTests "-PpolyTests=<mod>:*"`로, Native API는 `:plexus-bootstrap:nativeApiGameTests` |
 | 시작·월드 생성·저장·재열기 | `worldCreateSaveTest`, `serverBootSmokeTest`, `clientWorldReloadTest`(창) |
 | 다른 로더 모드와 공존 | `test-mods/` 픽스처 + `compatibilityMatrix` → `poly-loader-compatibility` |
 | build-logic 작업 | `build-logic/src/test` + `-p build-logic check` |

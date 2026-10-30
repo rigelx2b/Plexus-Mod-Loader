@@ -18,7 +18,7 @@ Poly 모드 로더 Native API의 모든 영역을 한 모드에서 사용하는 
 | 게임 테스트 | 9개(`ShowcaseGameTests`) |
 
 ```powershell
-.\gradlew.bat :poly-bootstrap:nativeApiGameTests      # 게임 테스트 9개 (헤드리스)
-.\gradlew.bat :poly-bootstrap:clientWorldReloadTest   # 클라이언트: 키 바인딩·HUD·네트워크 왕복 (창이 열림)
-.\gradlew.bat :poly-bootstrap:runClient               # 직접 플레이
+.\gradlew.bat :plexus-bootstrap:nativeApiGameTests      # 게임 테스트 9개 (헤드리스)
+.\gradlew.bat :plexus-bootstrap:clientWorldReloadTest   # 클라이언트: 키 바인딩·HUD·네트워크 왕복 (창이 열림)
+.\gradlew.bat :plexus-bootstrap:runClient               # 직접 플레이
 ```

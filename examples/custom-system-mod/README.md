@@ -10,14 +10,14 @@
 Minecraft 클래스를 참조하지 않습니다.
 
 ## 의존성
-`poly-system-api`(compileOnly)
+`plexus-system-api`(compileOnly)
 
 ## 주요 진입점
 `ExampleBrandProvider`(`replacesSystems`에 선언, 권한 `system.provider.replace`)
 
 ## 빌드·테스트
 ```powershell
-.\gradlew.bat :poly-bootstrap:clientWorldReloadTest
+.\gradlew.bat :plexus-bootstrap:clientWorldReloadTest
 ```
 
 클라이언트 로그 `poly:game_brand reported 'poly/example' to Minecraft (CLIENT)`를 확인합니다.

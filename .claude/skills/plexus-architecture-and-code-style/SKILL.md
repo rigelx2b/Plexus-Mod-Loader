@@ -24,16 +24,16 @@ Poly 모드 로더 코드는 이름만 보아도 역할, 소유 시스템, 의�
 
 | 계층 | 모듈 | 패키지 |
 |---|---|---|
-| 공개 API (Minecraft 타입 금지) | `poly-runtime-api`, `poly-lifecycle-api`, `poly-event-api`, `poly-game-api`, `poly-system-api` | `dev.plexusmodloader.api.*` |
-| 런타임 구현 | `poly-runtime-impl`, `poly-system-registry`, `poly-mod-metadata` | `dev.plexusmodloader.runtime.*` 등 |
-| 변환 | `poly-transform-api`(규칙 선언), `poly-transform-engine`(실행) | `dev.plexusmodloader.internal.transform` |
-| 버전별 (Minecraft 이름은 여기에만) | `poly-version-adapter-api`, `poly-version-adapter-v<id>`, `poly-game-v<id>` | `dev.plexusmodloader.game.version.*`, `dev.plexusmodloader.game.layer.*` |
-| 다른 로더 | `poly-bridge-api`(SPI), `poly-bridge-fabric`, `poly-bridge-forge` | `dev.plexusmodloader.compat.*` |
-| 실행·배포 | `poly-bootstrap`, `poly-installer` | |
+| 공개 API (Minecraft 타입 금지) | `plexus-runtime-api`, `plexus-lifecycle-api`, `plexus-event-api`, `plexus-game-api`, `plexus-system-api` | `dev.plexusmodloader.api.*` |
+| 런타임 구현 | `plexus-runtime-impl`, `plexus-system-registry`, `plexus-mod-metadata` | `dev.plexusmodloader.runtime.*` 등 |
+| 변환 | `plexus-transform-api`(규칙 선언), `plexus-transform-engine`(실행) | `dev.plexusmodloader.internal.transform` |
+| 버전별 (Minecraft 이름은 여기에만) | `plexus-version-adapter-api`, `plexus-version-adapter-v<id>`, `plexus-game-v<id>` | `dev.plexusmodloader.game.version.*`, `dev.plexusmodloader.game.layer.*` |
+| 다른 로더 | `plexus-bridge-api`(SPI), `plexus-bridge-fabric`, `plexus-bridge-forge` | `dev.plexusmodloader.compat.*` |
+| 실행·배포 | `plexus-bootstrap`, `plexus-installer` | |
 | 그 밖 | `examples/`, `test-mods/`, `templates/`, `build-logic/`, `site/` | |
 
 - 의존 방향(설계서 §8.1): API → 구현 의존 금지, Minecraft 참조는 버전별 모듈 밖으로 누출 금지, Fabric/Forge 타입은 Native 공개 API의 필수 타입이 되지 않음, 순환 금지.
-- `poly-game-v<id>`를 고치면 다른 지원 버전의 같은 코드에도 반영한다(ADR-0010, ADR-0011). 새 버전 모듈은 `newMinecraftVersion` 작업으로 만든다.
+- `plexus-game-v<id>`를 고치면 다른 지원 버전의 같은 코드에도 반영한다(ADR-0010, ADR-0011). 새 버전 모듈은 `newMinecraftVersion` 작업으로 만든다.
 - 새 모듈은 실제 책임 경계가 생길 때만 만든다. 설계서 §8의 목표 모듈 목록을 빈 껍데기로 미리 만들지 않는다.
 
 ## 변경 전 조사

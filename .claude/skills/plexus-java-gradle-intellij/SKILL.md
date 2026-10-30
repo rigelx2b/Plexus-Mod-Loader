@@ -41,7 +41,7 @@ description: Poly 모드 로더 저장소에서 Gradle 빌드 스크립트·buil
 | 설치 프로그램 | `serverInstallTest`, 그다음 `launcherProfileTest`(창) |
 | 모드 SDK·템플릿 | `publishSdk`, `newPolyMod`로 만든 프로젝트 빌드 |
 
-프로젝트가 정한 검증을 줄이지 않는다. 결과 보고에는 실행한 명령, 성공/실패, 테스트 수(성공/실패/스킵)를 적는다. Gradle 작업 이름이 확실하지 않으면 `.\gradlew.bat :poly-bootstrap:tasks --all`로 확인한다.
+프로젝트가 정한 검증을 줄이지 않는다. 결과 보고에는 실행한 명령, 성공/실패, 테스트 수(성공/실패/스킵)를 적는다. Gradle 작업 이름이 확실하지 않으면 `.\gradlew.bat :plexus-bootstrap:tasks --all`로 확인한다.
 
 ## IntelliJ (설계서 §6.3)
 

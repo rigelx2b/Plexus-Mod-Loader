@@ -29,8 +29,8 @@ JDK 25 표준 라이브러리만 씁니다(`java.instrument`, `java.lang.classfi
 ## 빌드·테스트
 ```powershell
 .\gradlew.bat :tools:tick-probe:test
-.\gradlew.bat :poly-bootstrap:tickBenchmark    # 실제 측정 (약 7분, 창 없음; -PtickBenchmarkHeap=2g로 힙 고정)
-.\gradlew.bat :poly-bootstrap:frameBenchmark   # 클라이언트 프레임 측정 (게임 창이 12번 열림)
+.\gradlew.bat :plexus-bootstrap:tickBenchmark    # 실제 측정 (약 7분, 창 없음; -PtickBenchmarkHeap=2g로 힙 고정)
+.\gradlew.bat :plexus-bootstrap:frameBenchmark   # 클라이언트 프레임 측정 (게임 창이 12번 열림)
 ```
 `TickWrapperTest`는 javac로 컴파일한 클래스를 감싸 로드·실행합니다. 원래 본문이 실행되는지, 호출마다 기록되는지, 접근 제어자가 유지되는지, long 인자와 반환값이 그대로 전달되는지, `mark` 뒤의 호출만 파일에 쓰이는지, `jfr=true`일 때 이벤트가 기록된 시간을 그대로 담는지 확인합니다.
 

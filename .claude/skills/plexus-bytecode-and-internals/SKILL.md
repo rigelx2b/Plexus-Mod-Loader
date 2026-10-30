@@ -15,16 +15,16 @@ description: Poly 모드 로더에서 Minecraft 내부 클래스·필드·메서
 
 ## 코드 위치
 
-- 규칙 선언: `poly-transform-api`의 `TransformRuleDefinition`, 오류 코드 `TransformProblemCode`(`PLEXUS-TRANSFORM-*`), 패키지 `dev.plexusmodloader.internal.transform`
-- 실행: `poly-transform-engine`(ASM). 모드는 ASM에 직접 의존하지 않는다
-- 버전별 내장 규칙: `poly-version-adapter-v<id>`의 어댑터(예: `Minecraft26_2Adapter`)가 제공하고, 실제 게임 jar에 적용되는지는 `poly-game-v<id>`의 `BuiltInRulesTest`가 검사한다. 규칙을 고치면 지원 버전 모두에 반영한다
-- 다른 로더 변환: Fabric Mixin·class tweaker는 `poly-bridge-fabric`, Forge 쪽은 `poly-bridge-forge`의 `ModLoaderBridge.classTransformer` 단계
+- 규칙 선언: `plexus-transform-api`의 `TransformRuleDefinition`, 오류 코드 `TransformProblemCode`(`PLEXUS-TRANSFORM-*`), 패키지 `dev.plexusmodloader.internal.transform`
+- 실행: `plexus-transform-engine`(ASM). 모드는 ASM에 직접 의존하지 않는다
+- 버전별 내장 규칙: `plexus-version-adapter-v<id>`의 어댑터(예: `Minecraft26_2Adapter`)가 제공하고, 실제 게임 jar에 적용되는지는 `plexus-game-v<id>`의 `BuiltInRulesTest`가 검사한다. 규칙을 고치면 지원 버전 모두에 반영한다
+- 다른 로더 변환: Fabric Mixin·class tweaker는 `plexus-bridge-fabric`, Forge 쪽은 `plexus-bridge-forge`의 `ModLoaderBridge.classTransformer` 단계
 - 예제와 픽스처: `examples/transform-demo-mod`, `test-mods/transform-conflict`(충돌 시 양쪽 거부, `PLEXUS-TRANSFORM-004`)
 
 ## 먼저 덜 취약한 수단을 검토
 
 1. 공식 Poly 모드 로더 API / 이벤트 / 시스템 교체 계약(`SystemProvider`)
-2. 게임 계층(`poly-game-v<id>`)의 facade, 인터페이스 위임
+2. 게임 계층(`plexus-game-v<id>`)의 facade, 인터페이스 위임
 3. `MethodHandle`/`VarHandle`/명시적 accessor (직접 reflection은 `INTERNAL`/`UNSAFE`)
 4. 바이트코드 변환 — 필요한 영역에만
 

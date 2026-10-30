@@ -10,14 +10,14 @@
 게임 내용(블록·아이템 등)을 추가하지 않습니다. 해당 API가 아직 없습니다.
 
 ## 의존성
-`poly-lifecycle-api`, slf4j-api(둘 다 compileOnly. 실행할 때는 Poly 모드 로더와 Minecraft가 제공)
+`plexus-lifecycle-api`, slf4j-api(둘 다 compileOnly. 실행할 때는 Poly 모드 로더와 Minecraft가 제공)
 
 ## 주요 진입점
 `MinimalNativeMod`(common), `MinimalNativeModClient`(client)
 
 ## 빌드·테스트
 ```powershell
-.\gradlew.bat :poly-bootstrap:serverBootSmokeTest
+.\gradlew.bat :plexus-bootstrap:serverBootSmokeTest
 ```
 
 스모크 테스트가 `Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER` 로그를 확인합니다.

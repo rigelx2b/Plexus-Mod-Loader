@@ -1,7 +1,7 @@
 # test-mods
 
 ## 이 모듈들이 하는 일
-호환성 시나리오(`:poly-bootstrap:compatibilityMatrix`)에 넣는 작은 모드들입니다. 하나하나가 Poly 모드 로더가 다뤄야 하는 경우를 하나씩 재현합니다. 배포용 모드가 아닙니다.
+호환성 시나리오(`:plexus-bootstrap:compatibilityMatrix`)에 넣는 작은 모드들입니다. 하나하나가 Poly 모드 로더가 다뤄야 하는 경우를 하나씩 재현합니다. 배포용 모드가 아닙니다.
 
 ## 무엇을 소유하는가
 
@@ -60,21 +60,21 @@
 | `fabric-gametest-harness` | Fabric | 실제 모드 묶음을 Mojang 게임 테스트 서버에서 돌릴 때만 쓰는 하네스. Fabric API가 `net.minecraft.server.Main`에서 하는 레지스트리 동결을 게임 테스트 시작에서도 함 | 로드. Poly 모드 로더 기능이 아님 |
 | `fabric-mixin-audit` | Fabric | `-Dpoly.mixinAudit=true`일 때 `preLaunch`에서 이 쪽의 모든 Mixin 설정이 겨냥하는 클래스를 초기화 없이 로드해 Mixin을 모두 적용해 보고, 실패한 클래스를 알린 뒤 게임 시작 전에 JVM을 멈춤(클라이언트도 창이 열리지 않음). 진단용 | `mixinAuditQuiltClient`·`mixinAuditQuiltServer`. Poly 모드 로더 기능이 아님 |
 
-깨진 jar(`PLEXUS-DISCOVERY-003`)는 `poly-bootstrap`의 `corruptTestJar` 작업이 만듭니다.
+깨진 jar(`PLEXUS-DISCOVERY-003`)는 `plexus-bootstrap`의 `corruptTestJar` 작업이 만듭니다.
 
 ## 무엇을 하지 않는가
-실제 배포 모드의 호환성을 대신하지 않습니다. 실제 모드는 `:poly-bootstrap:compatibilityCorpus`가 Modrinth에서 받아 검증합니다.
+실제 배포 모드의 호환성을 대신하지 않습니다. 실제 모드는 `:plexus-bootstrap:compatibilityCorpus`가 Modrinth에서 받아 검증합니다.
 
 ## 의존성
-`poly-lifecycle-api`(Native), `net.fabricmc:fabric-loader`(Fabric, `compileOnly`, 비전이), `org.quiltmc:quilt-loader`(Quilt, `compileOnly`, 비전이; Fabric Loader보다 뒤에 둠 — Quilt Loader jar에 Fabric Loader 클래스의 사본이 있음), slf4j-api
+`plexus-lifecycle-api`(Native), `net.fabricmc:fabric-loader`(Fabric, `compileOnly`, 비전이), `org.quiltmc:quilt-loader`(Quilt, `compileOnly`, 비전이; Fabric Loader보다 뒤에 둠 — Quilt Loader jar에 Fabric Loader 클래스의 사본이 있음), slf4j-api
 
 ## 빌드·테스트
 ```powershell
-.\gradlew.bat :poly-bootstrap:compatibilityMatrix
+.\gradlew.bat :plexus-bootstrap:compatibilityMatrix
 ```
 
 ## 대표 흐름
-`poly-bootstrap/build.gradle.kts`의 시나리오가 모드 묶음과 기대 로그 줄을 정합니다. 시나리오마다 새 게임 테스트 서버를 띄워 확인합니다.
+`plexus-bootstrap/build.gradle.kts`의 시나리오가 모드 묶음과 기대 로그 줄을 정합니다. 시나리오마다 새 게임 테스트 서버를 띄워 확인합니다.
 
 ## 알려진 제한
 모두 전용 게임 테스트 서버에서만 실행합니다. 클라이언트 쪽 판정은 `corpusAssessment`가 게임을 띄우지 않고 확인합니다.

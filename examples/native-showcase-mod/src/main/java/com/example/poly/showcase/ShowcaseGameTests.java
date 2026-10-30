@@ -22,7 +22,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * In-game tests for the showcase. Run them with {@code gradlew :poly-bootstrap:nativeApiGameTests}
+ * In-game tests for the showcase. Run them with {@code gradlew :plexus-bootstrap:nativeApiGameTests}
  * (the game test server) or {@code /test runmultiple native_showcase:*} in a world.
  */
 final class ShowcaseGameTests {
