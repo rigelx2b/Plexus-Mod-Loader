@@ -1858,6 +1858,58 @@ val fabricApiEvents = if (minecraft == "26.2") {
     emptyList()
 }
 
+// Real Fabric API data generation (-Dfabric-api.datagen): the dedicated server start runs fabric-datagen-run's
+// fabric-datagen entrypoint instead of the server. Its providers write an item tag, a chest loot table, an English
+// translation and a shapeless recipe with its advancement; the task reads the files back. Not next to NeoForge: its
+// patched net.minecraft.server.Main checks the EULA before it creates DedicatedServerSettings, where Fabric API starts
+// data generation, and Plexus Mod Loader never accepts the EULA.
+if (minecraft == "26.2" || minecraft == "26.3") {
+    val datagenMods = files(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } }) +
+        modJars(":test-mods:fabric-datagen-run")
+    val name = "fabricDatagenRun"
+    val output = layout.buildDirectory.dir("plexus/datagen-run/$minecraft")
+    run {
+        scenarios.gameTest(name, datagenMods) {
+            dependsOn(modCorpus)
+            description = "Runs real Fabric API's data generation (fabric-api.datagen) at a dedicated server start."
+            launchTarget.set("dedicated_server")
+            gameArgumentOverrides.set(listOf<String>())
+            val outputPath = output.get().asFile
+            systemProperty("fabric-api.datagen", "true")
+            systemProperty("fabric-api.datagen.output-dir", outputPath.absolutePath)
+            systemProperty("fabric-api.datagen.modid", "fabric_datagen_run")
+            doFirst { outputPath.deleteRecursively() }
+            expectedOutput.set(listOf("[fabric_datagen_run] onInitializeDataGenerator"))
+            unexpectedOutput.addAll(
+                "PLEXUS-COMPAT-225",
+                "Failed to run data generation",
+                "You need to agree to the EULA",
+                "Critical injection failure",
+            )
+            doLast {
+                val generated = outputPath.walkTopDown().filter { it.isFile }
+                    .associate { it.relativeTo(outputPath).invariantSeparatorsPath to it.readText() }
+                generated.keys.sorted().forEach { println("$name: generated $it") }
+                val wanted = mapOf(
+                    "data/fabric_datagen_run/tags/item/sample.json" to "minecraft:stick",
+                    "data/fabric_datagen_run/loot_table/chests/sample.json" to "minecraft:diamond",
+                    "assets/fabric_datagen_run/lang/en_us.json" to "\"fabric_datagen_run.sample\": \"Sample\"",
+                    "data/fabric_datagen_run/recipe/ladder.json" to "minecraft:ladder",
+                    "data/fabric_datagen_run/advancement/recipes/misc/ladder.json" to "has_stick",
+                )
+                for ((path, text) in wanted) {
+                    val content = generated[path]
+                        ?: throw GradleException("$name: data generation did not write $path (wrote ${generated.keys.sorted()})")
+                    if (text !in content) {
+                        throw GradleException("$name: $path does not hold $text:\n$content")
+                    }
+                }
+                println("$name: data generation wrote the tag, loot table, translation, recipe and advancement")
+            }
+        }
+    }
+}
+
 // Diagnosis aid, not part of any check: the game test server with every jar of -PmodProbeDir=<folder>, such as a
 // subset of the corpus while looking for the mod that breaks a run.
 // -PmodProbeTarget=dedicated_server starts net.minecraft.server.Main instead, which stops at the EULA check.
