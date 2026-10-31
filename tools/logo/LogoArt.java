@@ -24,15 +24,17 @@ import javax.imageio.ImageIO;
 
 /**
  * Generates every raster of the Plexus Mod Loader logo from its two sources: {@code logo.svg} (the logo, no
- * background) and {@code site/static/img/favicon.svg} (the logo on its dark tile, for browsers and app icons). The
- * drawing below is those SVGs' shapes in their 512 x 512 coordinates.
+ * background) and {@code tools/logo/logo-tile.svg} (the logo on its dark tile, for the launcher profile and the home
+ * screen icon). The drawing below is those SVGs' shapes in their 512 x 512 coordinates.
  *
  * <p>Run from the repository root (Java 25, no dependencies): {@code java tools/logo/LogoArt.java}. It writes:
  *
  * <ul>
- *   <li>{@code site/static/img/logo.svg} (a copy of {@code logo.svg}), {@code favicon.png} and {@code favicon-48x48.png}
- *       (48), {@code favicon-192x192.png}, {@code apple-touch-icon.png} (180) and {@code site/static/favicon.ico} (16, 32,
- *       48), all from the tile, and {@code social-card.png} (1200 x 630);
+ *   <li>the website's icons, the logo without a background as the navbar's: {@code site/static/img/logo.svg} and {@code
+ *       favicon.svg} (copies of {@code logo.svg}), {@code favicon.png} and {@code favicon-48x48.png} (48), {@code
+ *       favicon-192x192.png} and {@code site/static/favicon.ico} (16, 32, 48); {@code apple-touch-icon.png} (180) is the
+ *       tile, as iOS fills a home screen icon's transparent pixels with black; and {@code social-card.png} (1200 x
+ *       630);
  *   <li>the loading marks: {@code plexus_cube.png} (120 frames of 32 x 32, in a 32 x 3840 sheet) for the game layers
  *       and the early window, where the chevrons turn once per loop around the still core, on a ring clear of it (the
  *       game layers and the early window show a frame every 60 ms, so one turn takes 7.2 seconds); Forge's
@@ -59,11 +61,12 @@ public final class LogoArt {
 
     public static void main(String[] args) throws IOException {
         Files.copy(Path.of("logo.svg"), SITE_IMG.resolve("logo.svg"), StandardCopyOption.REPLACE_EXISTING);
-        write(tile(48), SITE_IMG.resolve("favicon.png"));
-        write(tile(48), SITE_IMG.resolve("favicon-48x48.png"));
-        write(tile(192), SITE_IMG.resolve("favicon-192x192.png"));
+        Files.copy(Path.of("logo.svg"), SITE_IMG.resolve("favicon.svg"), StandardCopyOption.REPLACE_EXISTING);
+        write(icon(48), SITE_IMG.resolve("favicon.png"));
+        write(icon(48), SITE_IMG.resolve("favicon-48x48.png"));
+        write(icon(192), SITE_IMG.resolve("favicon-192x192.png"));
         write(tile(180), SITE_IMG.resolve("apple-touch-icon.png"));
-        Files.write(Path.of("site/static/favicon.ico"), ico(tile(16), tile(32), tile(48)));
+        Files.write(Path.of("site/static/favicon.ico"), ico(icon(16), icon(32), icon(48)));
         write(socialCard(), SITE_IMG.resolve("social-card.png"));
 
         BufferedImage overlay = sheet(120, 32, 32, 32);
@@ -83,7 +86,7 @@ public final class LogoArt {
 
     /**
      * The logo on its tile, {@code size} pixels square: the logo fills the tile but for 4% each side, as {@code
-     * favicon.svg}'s {@code translate(-93.48, -110.55) scale(1.3652)}.
+     * logo-tile.svg}'s {@code translate(-93.48, -110.55) scale(1.3652)}.
      */
     static BufferedImage tile(int size) {
         BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
@@ -97,7 +100,7 @@ public final class LogoArt {
         return image;
     }
 
-    /** The logo without a background, as large as fits {@code size} pixels square: the window icons. */
+    /** The logo without a background, as large as fits {@code size} pixels square: the window and website icons. */
     static BufferedImage icon(int size) {
         BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = graphics(image);

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The website's browser icon (`favicon.svg`, `favicon.ico` and the PNG icons) is the logo without a background, as in its navbar. The logo on a dark tile stays the Minecraft Launcher profile icon and the home screen icon (`apple-touch-icon.png`, as iOS fills transparent pixels with black); its source moved to `tools/logo/logo-tile.svg`.
+
 ## 1.7.1 — 2026-11-01
 
 ### Highlights
