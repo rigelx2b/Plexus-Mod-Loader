@@ -2327,7 +2327,6 @@ clientWorldReload("neoForgeFabricClientProbe") {
         "[neoforge_client_session] 200 client ticks in the world; save and quit",
         "[neoforge_client_session] left the saved world; stopping the client",
     )
-    unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure")
 }
 
 // The same installation with Forge mods (ADR-0024; opens a window, run it alone after the headless checks): the
