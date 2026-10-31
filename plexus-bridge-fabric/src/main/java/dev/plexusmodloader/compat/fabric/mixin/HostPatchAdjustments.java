@@ -190,9 +190,17 @@ final class HostPatchAdjustments {
     /**
      * A {@code @Slice} in one handler's injector whose target call on a receiver field the patch moved before the
      * other call's receiver field {@code toField}: the slice's boundary becomes {@code to = @At(value = "FIELD",
-     * target = toField, opcode = GETFIELD)}.
+     * target = toField, opcode = GETFIELD)}. Or, when {@code toField} is {@code null}, a slice boundary call {@code
+     * boundary} that the patch gave more trailing parameters: the boundary becomes {@code replacement}, the same call
+     * with the patched descriptor.
      */
-    private record SliceRetarget(String handler, String descriptor, String toField) {}
+    private record SliceRetarget(
+            String handler, String descriptor, String toField, String boundary, String replacement) {
+
+        SliceRetarget(String handler, String descriptor, String toField) {
+            this(handler, descriptor, toField, null, null);
+        }
+    }
 
     /**
      * A {@code @Redirect} handler ({@code handler} {@code descriptor}) of a unary call {@code (P0)P0} that mutates its
@@ -2231,7 +2239,9 @@ final class HostPatchAdjustments {
             }
             if (element.name().equalsString("slice")) {
                 for (SliceRetarget retarget : sliceRetargets) {
-                    value = retargetSlice(value, retarget.toField());
+                    value = retarget.toField() != null
+                            ? retargetSlice(value, retarget.toField())
+                            : retarget(value, retarget.boundary(), retarget.replacement());
                 }
             }
             elements.add(AnnotationElement.of(element.name().stringValue(), value));
@@ -2783,6 +2793,30 @@ final class HostPatchAdjustments {
                         && CHECKED_POINTS.contains(boundary[0])
                         && before.stream().anyMatch(method -> contains(method, boundary[1]))
                         && after.stream().noneMatch(method -> contains(method, boundary[1]))) {
+                    // NeoForge's ClientPacketListener.handleRespawn calls its startWaitingForNewLevel overload with
+                    // two more trailing parameters where vanilla calls the three-parameter one.
+                    Optional<String> extended = boundary[0].startsWith("INVOKE")
+                                    && boundary[2] == null
+                                    && before.size() == 1
+                                    && after.size() == 1
+                            ? extendedCall(before.getFirst(), after.getFirst(), boundary[1])
+                            : Optional.empty();
+                    if (extended.isPresent()) {
+                        return sliceWithExtendedBoundary(
+                                mixin,
+                                handler,
+                                type,
+                                injector,
+                                targetName,
+                                vanilla,
+                                patched,
+                                host,
+                                hostOwned,
+                                patchedClasses,
+                                where,
+                                boundary,
+                                extended.get());
+                    }
                     return Optional.of(new Injection(
                             where + " in a slice bounded at " + boundary[0] + " " + boundary[1] + ": "
                                     + host.hostName() + "'s patch removed that "
@@ -3993,6 +4027,123 @@ final class HostPatchAdjustments {
                 }
             }
         }
+    }
+
+    /**
+     * The call the patched method makes in place of the slice boundary call {@code target} of the vanilla method: the
+     * same owner and name with the vanilla parameters followed by more, the only such call, where the vanilla method
+     * makes {@code target} once.
+     */
+    private static Optional<String> extendedCall(MethodModel vanilla, MethodModel patched, String target) {
+        if (!target.startsWith("L")
+                || target.indexOf(';') < 0
+                || vanilla.code().isEmpty()
+                || patched.code().isEmpty()) {
+            return Optional.empty();
+        }
+        String owner = target.substring(1, target.indexOf(';'));
+        String rest = target.substring(target.indexOf(';') + 1);
+        int open = rest.indexOf('(');
+        int close = rest.indexOf(')');
+        if (open <= 0 || close < open) {
+            return Optional.empty();
+        }
+        String name = rest.substring(0, open);
+        String parameters = rest.substring(open + 1, close);
+        String returned = rest.substring(close + 1);
+        long inVanilla = vanilla.code().get().elementList().stream()
+                .filter(element -> matches(element, target))
+                .count();
+        List<String> candidates = patched.code().get().elementList().stream()
+                .filter(element -> element instanceof InvokeInstruction)
+                .map(element -> (InvokeInstruction) element)
+                .filter(call -> call.owner().asInternalName().equals(owner)
+                        && call.name().equalsString(name))
+                .map(call -> call.typeSymbol().descriptorString())
+                .filter(descriptor -> descriptor.endsWith(")" + returned)
+                        && descriptor.startsWith("(" + parameters)
+                        && descriptor.indexOf(')') > parameters.length() + 1)
+                .toList();
+        if (inVanilla != 1 || candidates.size() != 1) {
+            return Optional.empty();
+        }
+        return Optional.of("L" + owner + ";" + name + candidates.getFirst());
+    }
+
+    /**
+     * An injection whose slice boundary call the patch replaced with the same call taking more trailing parameters
+     * ({@link #extendedCall}): its slice moves to the patched call when the injection points are inside the moved slice
+     * of the patched method and the injection fits otherwise.
+     */
+    private static Optional<Injection> sliceWithExtendedBoundary(
+            ClassModel mixin,
+            MethodModel handler,
+            String type,
+            Annotation injector,
+            String targetName,
+            ClassModel vanilla,
+            ClassModel patched,
+            HostedLaunch host,
+            Predicate<String> hostOwned,
+            Function<String, Optional<ClassModel>> patchedClasses,
+            String where,
+            String[] boundary,
+            String replacement) {
+        SliceRetarget retarget = new SliceRetarget(
+                handler.methodName().stringValue(), handler.methodType().stringValue(), null, boundary[1], replacement);
+        Annotation moved = adjust(injector, List.of(), List.of(), List.of(retarget));
+        List<String[]> points = new ArrayList<>();
+        List<String[]> boundaries = new ArrayList<>();
+        List<String> selectors = new ArrayList<>();
+        for (AnnotationElement element : moved.elements()) {
+            if (element.name().equalsString("at")) {
+                points(element.value(), points);
+            } else if (element.name().equalsString("slice")) {
+                slicePoints(element.value(), boundaries);
+            } else if (element.name().equalsString("method")) {
+                strings(element.value(), selectors);
+            }
+        }
+        String start = boundaries.stream()
+                .filter(bound -> bound[3].equals("from"))
+                .map(bound -> bound[1])
+                .findFirst()
+                .orElse(null);
+        String end = boundaries.stream()
+                .filter(bound -> bound[3].equals("to"))
+                .map(bound -> bound[1])
+                .findFirst()
+                .orElse(null);
+        String name = selectors.size() == 1 ? selectors.getFirst().replaceFirst("^L[^;]+;", "") : null;
+        String descriptor = name != null && name.contains("(") ? name.substring(name.indexOf('(')) : null;
+        name = name == null || descriptor == null ? name : name.substring(0, name.indexOf('('));
+        List<MethodModel> after = name == null ? List.of() : methods(patched, name, descriptor);
+        boolean pointsInside = after.size() == 1
+                && boundaries.size() <= 2
+                && points.stream()
+                        .filter(point -> point[1] != null && CHECKED_POINTS.contains(point[0]))
+                        .allMatch(point -> inSlice(after.getFirst(), point[1], start, end));
+        String reason = where + " in a slice bounded at " + boundary[0] + " " + boundary[1] + ": " + host.hostName()
+                + " calls " + replacement + " there, the same call with more trailing parameters";
+        if (!pointsInside) {
+            return Optional.of(new Injection(
+                    reason + ", but the injection point is not inside the slice it bounds; this injection does not run",
+                    null));
+        }
+        Optional<Injection> rest =
+                injection(mixin, handler, type, moved, targetName, vanilla, patched, host, hostOwned, patchedClasses);
+        if (rest.isEmpty()) {
+            return Optional.of(Injection.sliceRetarget(
+                    reason + "; the slice " + (boundary[3].equals("from") ? "starts" : "ends") + " at it", retarget));
+        }
+        if (rest.get().doesNotRun()) {
+            return rest;
+        }
+        return Optional.of(new Injection(
+                reason + ", and the injection needs another change ("
+                        + rest.get().reason()
+                        + ") that Plexus Mod Loader does not combine with it; this injection does not run",
+                null));
     }
 
     /**

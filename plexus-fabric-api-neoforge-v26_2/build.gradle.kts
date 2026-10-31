@@ -104,6 +104,12 @@ val hostModules = listOf(
     // NeoForge's ServerPlayer.openMenu(MenuProvider) hands the vanilla body to openMenu(MenuProvider, Consumer), where
     // Fabric API's mixins do not fit; Forgified Fabric API opens extended menus through NeoForge's menu data instead.
     HostModule("fabric-menu-api-v1", "fabricMenuApiV1", "2.0.17+plexus.neoforge.26.2"),
+    // Client modules: NeoForge draws screens through ClientHooks.extractScreen and its ScreenEvent, loads sound streams
+    // through SoundInstance.getStream, and replaces FluidRenderer's HalfTransparentBlock check with
+    // BlockState.shouldDisplayFluidOverlay; Forgified Fabric API's modules run on those.
+    HostModule("fabric-screen-api-v1", "fabricScreenApiV1", "5.2.1+plexus.neoforge.26.2"),
+    HostModule("fabric-sound-api-v1", "fabricSoundApiV1", "2.0.5+plexus.neoforge.26.2"),
+    HostModule("fabric-rendering-fluids-v1", "fabricRenderingFluidsV1", "6.0.4+plexus.neoforge.26.2"),
 )
 
 val hostModuleJars = hostModules.map { module ->

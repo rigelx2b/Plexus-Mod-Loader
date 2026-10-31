@@ -124,6 +124,12 @@ val hostModules = listOf(
     // NeoForge 26.3 moves startSleepInBed's checks into a lambda whose parameters differ from the method's, which Fabric
     // API 26.3's sleep injections take.
     HostModule("fabric-entity-events-v1", "fabricEntityEventsV1", "6.0.4+plexus.neoforge.26.3"),
+    // Client modules, as on 26.2: NeoForge draws screens through ClientHooks.extractScreen and its ScreenEvent, loads
+    // sound streams through SoundInstance.getStream, and replaces FluidRenderer's HalfTransparentBlock check with
+    // BlockState.shouldDisplayFluidOverlay; Forgified Fabric API's modules run on those.
+    HostModule("fabric-screen-api-v1", "fabricScreenApiV1", "5.2.4+plexus.neoforge.26.3"),
+    HostModule("fabric-sound-api-v1", "fabricSoundApiV1", "2.0.7+plexus.neoforge.26.3"),
+    HostModule("fabric-rendering-fluids-v1", "fabricRenderingFluidsV1", "6.0.6+plexus.neoforge.26.3"),
 )
 
 val hostModuleJars = hostModules.map { module ->
