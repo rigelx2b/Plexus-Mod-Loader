@@ -12,6 +12,7 @@ dependencies {
     compileOnly(variantOf(libs.neoforge.universal) { classifier("universal") }) { isTransitive = false }
     compileOnly(libs.fabric.api.base) { isTransitive = false }
     compileOnly(libs.fabric.resource.loader.v1) { isTransitive = false }
+    compileOnly(libs.fabric.lifecycle.events.v1) { isTransitive = false }
     compileOnly(libs.jspecify)
     compileOnly(libs.jetbrains.annotations)
     // NeoForge's event bus and FML (ModList, ModContainer) and their Dist, for the modules that use NeoForge's events.
@@ -46,10 +47,11 @@ val patchedGame = files(installNeoForgeClient.map {
 // lint), which -Werror would turn into errors.
 tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Xlint:-classfile")
-    // The adapted Fabric API code calls game methods the game marks deprecated and casts generics unchecked, as Fabric
-    // API does (it builds without -Werror); its code is kept as it is.
+    // The adapted Fabric API code calls game methods the game marks deprecated, casts generics unchecked and uses raw
+    // types, as Fabric API does (it builds without -Werror); its code is kept as it is.
     options.compilerArgs.add("-Xlint:-deprecation")
     options.compilerArgs.add("-Xlint:-unchecked")
+    options.compilerArgs.add("-Xlint:-rawtypes")
 }
 
 // What Plexus Mod Loader's Fabric bridge carries (HostModules in plexus-runtime-impl): each jar under the host's key, and an
@@ -85,6 +87,7 @@ val hostModules = listOf(
         always = true,
         dependsOn = listOf("fabricRegistrySyncV0"),
     ),
+    HostModule("fabric-content-registries-v0", "fabricContentRegistriesV0", "11.3.2+plexus.neoforge.26.2"),
 )
 
 val hostModuleJars = hostModules.map { module ->

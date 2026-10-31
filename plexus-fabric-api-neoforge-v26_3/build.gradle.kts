@@ -12,6 +12,7 @@ dependencies {
     compileOnly(variantOf(libs.neoforge263.universal) { classifier("universal") }) { isTransitive = false }
     compileOnly(libs.fabric.api.base) { isTransitive = false }
     compileOnly(libs.fabric.resource.loader.v1) { isTransitive = false }
+    compileOnly(libs.fabric.lifecycle.events.v1) { isTransitive = false }
     compileOnly(libs.jspecify)
     compileOnly(libs.jetbrains.annotations)
     // NeoForge's event bus and FML (ModList, ModContainer) and their Dist, for the modules that use NeoForge's events.
@@ -85,6 +86,13 @@ val hostModules = listOf(
         "24.1.12+plexus.neoforge.26.3",
         always = true,
         dependsOn = listOf("fabricRegistrySyncV0"),
+    ),
+    // Fabric API 26.3's oxidizable blocks register their scraping with the item module's block transformers.
+    HostModule(
+        "fabric-content-registries-v0",
+        "fabricContentRegistriesV0",
+        "15.0.6+plexus.neoforge.26.3",
+        dependsOn = listOf("fabricItemApiV1"),
     ),
 )
 

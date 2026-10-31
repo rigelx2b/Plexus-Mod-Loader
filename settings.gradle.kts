@@ -145,6 +145,8 @@ includeIfPresent(
     "test-mods:fabric-dynamic-registry",
     "test-mods:fabric-object-builder",
     "test-mods:fabric-block-item",
+    "test-mods:fabric-content-registries",
+    "test-mods:fabric-oxidizable-blocks",
     "tools:api-reference",
     "tools:tick-probe",
 )
