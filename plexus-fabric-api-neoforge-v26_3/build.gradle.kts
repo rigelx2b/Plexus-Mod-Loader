@@ -116,6 +116,9 @@ val hostModules = listOf(
         "27.4.2+plexus.neoforge.26.3",
         dependsOn = listOf("fabricRegistrySyncV0", "fabricResourceConditionsApiV1"),
     ),
+    // As on 26.2: NeoForge's ServerPlayer.openMenu(MenuProvider) hands the vanilla body to openMenu(MenuProvider,
+    // Consumer); extended menus open through NeoForge's menu data.
+    HostModule("fabric-menu-api-v1", "fabricMenuApiV1", "2.0.30+plexus.neoforge.26.3"),
 )
 
 val hostModuleJars = hostModules.map { module ->
