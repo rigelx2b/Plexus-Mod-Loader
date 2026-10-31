@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric_client_probe",
+  "version": "1.0.0",
+  "environment": "client",
+  "entrypoints": {
+    "main": [
+      "com.example.compat.clientprobe.ClientProbeMod"
+    ],
+    "client": [
+      "com.example.compat.clientprobe.ClientProbeClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": ">=26.2",
+    "fabric-item-api-v1": "*",
+    "fabric-screen-api-v1": "*",
+    "fabric-menu-api-v1": "*",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-rendering-fluids-v1": "*",
+    "fabric-sound-api-v1": "*"
+  }
+}

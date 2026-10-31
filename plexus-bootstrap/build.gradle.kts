@@ -2278,6 +2278,58 @@ clientWorldReload("corpusFabricNeoForgeClient") {
     )
 }
 
+// Fabric API's client hooks in a client world with fabric-client-probe (opens a window, run it alone after the headless
+// checks): an item tooltip line, screen init and extract events, an extended menu that the integrated server opens for
+// the player with its opening data and screen, the water fluid render handler and a streamed sound's audio stream.
+// Alone (fabricClientProbe) and next to NeoForge (neoForgeFabricClientProbe), where Plexus Mod Loader runs its builds of
+// the item, menu, screen, sound and fluid rendering modules (ADR-0031); both print the same lines.
+val fabricApiJar = corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } }
+val clientProbeLines = listOf(
+    "[fabric_client_probe] tooltip of minecraft:stick has the probe's line: true",
+    "[fabric_client_probe] FluidRenderingRegistry has a handler for minecraft:water: true",
+    "[fabric_client_probe] client made the extended menu with opening data 42 and opened its screen: true",
+    "[fabric_client_probe] ScreenEvents.AFTER_INIT ran: true, afterExtract ran: true",
+    "[fabric_client_probe] streamed sound asked FabricSoundInstance.getAudioStream: true",
+)
+clientWorldReload("fabricClientProbe") {
+    description = "Checks Fabric API's client hooks in a client world with real Fabric API (opens a window)."
+    dependsOn(modCorpus)
+    devModJars.from(modJars(":test-mods:fabric-client-probe", ":test-mods:fabric-client-session"))
+    devModJars.from(fabricApiJar)
+    worldName.set("plexus_fabric_client_probe")
+    runDirectory.set(layout.buildDirectory.dir("plexus/fabric-client-probe-$minecraft"))
+    timeoutSeconds.set(300)
+    expectedOutput.addAll(clientProbeLines)
+    expectedOutput.addAll(
+        "joined the game",
+        "[fabric_client_session] 200 client ticks in the world; save and quit",
+        "[fabric_client_session] left the saved world; stopping the client",
+    )
+}
+clientWorldReload("neoForgeFabricClientProbe") {
+    description = "Checks Fabric API's client hooks in a NeoForge client world with real Fabric API (opens a window)."
+    dependsOn(modCorpus)
+    javaAgents.from(plexusAgentJar)
+    devModJars.from(modJars(":test-mods:fabric-client-probe", ":test-mods:neoforge-client-session"))
+    devModJars.from(fabricApiJar)
+    worldName.set("plexus_neoforge_fabric_client_probe")
+    runDirectory.set(layout.buildDirectory.dir("plexus/neoforge-fabric-client-probe-$minecraft"))
+    timeoutSeconds.set(400)
+    expectedOutput.addAll(clientProbeLines)
+    expectedOutput.addAll(
+        "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+        "runs its build on the host's hooks instead (ADR-0031): fabric-screen-api-v1-",
+        "runs its build on the host's hooks instead (ADR-0031): fabric-sound-api-v1-",
+        "runs its build on the host's hooks instead (ADR-0031): fabric-rendering-fluids-v1-",
+        "runs its build on the host's hooks instead (ADR-0031): fabric-menu-api-v1-",
+        "runs its build on the host's hooks instead (ADR-0031): fabric-item-api-v1-",
+        "joined the game",
+        "[neoforge_client_session] 200 client ticks in the world; save and quit",
+        "[neoforge_client_session] left the saved world; stopping the client",
+    )
+    unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure")
+}
+
 // The same installation with Forge mods (ADR-0024; opens a window, run it alone after the headless checks): the
 // profile's -javaagent puts Forge's file systems on the class path, and Forge's client runs Forge mods with
 // fabric-client-session, which plays 200 ticks in the saved world and then saves and quits (as forgeClient does in
