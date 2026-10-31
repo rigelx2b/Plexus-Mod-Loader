@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.7.1 — 2026-11-01
+
+### Highlights
+
+- With MinecraftForge, the game no longer stops on its first start with mods that read their settings while the loading screen is drawn, such as Shoulder Surfing Reloaded.
+
+### 주요 변경
+
+- MinecraftForge에서 Shoulder Surfing Reloaded처럼 로딩 화면을 그리는 동안 설정을 읽는 모드가 있으면 처음 시작할 때 게임이 멈추던 문제를 고쳤습니다.
 
 ### Fixed
 
