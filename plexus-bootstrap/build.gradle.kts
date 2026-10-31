@@ -2223,7 +2223,10 @@ clientWorldReload("corpusQuiltClient") {
     dependsOn(modCorpusQuilt)
     devModJars.from(modJars(":test-mods:fabric-client-session", ":test-mods:quilt-hello"))
     devModJars.from(corpusRoot.map {
-        it.dir("quilt").asFileTree.matching { include("*.jar"); exclude(brokenOnQuiltClient) }
+        // The world this opens cannot load the data of quiltDataBrokenOnGame's mods either.
+        it.dir("quilt").asFileTree.matching {
+            include("*.jar"); exclude(brokenOnQuiltClient); exclude(quiltDataBrokenOnGame)
+        }
     })
     worldName.set("plexus_quilt_corpus")
     // One folder per Minecraft version, so each version's client log stays after the next version's run.
