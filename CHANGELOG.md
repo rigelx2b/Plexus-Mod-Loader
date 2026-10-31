@@ -6,6 +6,10 @@
 
 - Next to NeoForge 26.2.0.93 and 26.3.0.98, Fabric API's `fabric-content-registries-v0` runs as Plexus Mod Loader's own build on NeoForge's hooks (ADR-0031), from Forgified Fabric API's code: compostables, fuel values, axe stripping and hoe tilling (26.2), oxidation stages and waxable blocks (both) now reach the game there. NeoForge 26.3 reads oxidation stages and waxed blocks from its data maps only, so the 26.3 build hands Fabric mods' registrations to those lookups. Like Forgified Fabric API, swimming, drowning, fluid jumping and boats in Fabric-registered fluids follow NeoForge's fluid types.
 
+### Fixed
+
+- Next to NeoForge, when several mods nest copies of a Fabric API module that Plexus Mod Loader runs as its own build (ADR-0031), every copy was replaced on its own and all of them were then left out as duplicates (`PLEXUS-COMPAT-117`), together with the mods that need them. One build now stands for every copy: in the Quilt mod set next to NeoForge 26.2, 120 foreign mods load instead of 109.
+
 ## 1.6.0 — 2026-10-31
 
 ### Highlights
