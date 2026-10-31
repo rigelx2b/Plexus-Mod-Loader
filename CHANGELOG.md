@@ -5,6 +5,7 @@
 ### Added
 
 - Next to NeoForge 26.2.0.93 and 26.3.0.98, Fabric API's `fabric-content-registries-v0` runs as Plexus Mod Loader's own build on NeoForge's hooks (ADR-0031), from Forgified Fabric API's code: compostables, fuel values, axe stripping and hoe tilling (26.2), oxidation stages and waxable blocks (both) now reach the game there. NeoForge 26.3 reads oxidation stages and waxed blocks from its data maps only, so the 26.3 build hands Fabric mods' registrations to those lookups. Like Forgified Fabric API, swimming, drowning, fluid jumping and boats in Fabric-registered fluids follow NeoForge's fluid types.
+- Next to NeoForge 26.2.0.93, Fabric API's `fabric-data-generation-api-v1` runs as Plexus Mod Loader's own build on NeoForge's hooks (ADR-0031), from Forgified Fabric API's code: Fabric mods that need it (such as Fusion) load there, and Fabric tag providers write replacement, forced tags and removals. Removing several entries or a tag no longer fails with "Implemented via mixin" as it does in Forgified Fabric API.
 
 ### Fixed
 

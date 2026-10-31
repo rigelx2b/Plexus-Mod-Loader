@@ -13,6 +13,10 @@ dependencies {
     compileOnly(libs.fabric.api.base) { isTransitive = false }
     compileOnly(libs.fabric.resource.loader.v1) { isTransitive = false }
     compileOnly(libs.fabric.lifecycle.events.v1) { isTransitive = false }
+    compileOnly(libs.fabric.tag.api.v1) { isTransitive = false }
+    compileOnly(libs.fabric.convention.tags.v2) { isTransitive = false }
+    compileOnly(libs.fabric.recipe.api.v1) { isTransitive = false }
+    compileOnly(libs.fabric.resource.conditions.api.v1) { isTransitive = false }
     compileOnly(libs.jspecify)
     compileOnly(libs.jetbrains.annotations)
     // NeoForge's event bus and FML (ModList, ModContainer) and their Dist, for the modules that use NeoForge's events.
@@ -47,10 +51,13 @@ val patchedGame = files(installNeoForgeClient.map {
 // lint), which -Werror would turn into errors.
 tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Xlint:-classfile")
-    // The adapted Fabric API code calls game methods the game marks deprecated and casts generics unchecked, as Fabric
-    // API does (it builds without -Werror); its code is kept as it is.
+    // The adapted Fabric API code calls game methods the game marks deprecated (some for removal), casts generics
+    // unchecked and overloads a game method ambiguously, as Fabric API does (it builds without -Werror); its code is
+    // kept as it is.
     options.compilerArgs.add("-Xlint:-deprecation")
+    options.compilerArgs.add("-Xlint:-removal")
     options.compilerArgs.add("-Xlint:-unchecked")
+    options.compilerArgs.add("-Xlint:-overloads")
     // Fabric API 0.165.0+26.3's MinecraftServerMixin takes a raw Optional, as upstream wrote it.
     options.compilerArgs.add("-Xlint:-rawtypes")
 }
@@ -93,6 +100,15 @@ val hostModules = listOf(
         "fabricContentRegistriesV0",
         "15.0.6+plexus.neoforge.26.3",
         dependsOn = listOf("fabricItemApiV1"),
+    ),
+    // Not shipped yet: it needs fabric-resource-conditions-api-v1, which is still left out next to NeoForge 26.3 (224),
+    // so it cannot be checked there.
+    HostModule(
+        "fabric-data-generation-api-v1",
+        "fabricDataGenerationApiV1",
+        "27.4.2+plexus.neoforge.26.3",
+        shipped = false,
+        dependsOn = listOf("fabricRegistrySyncV0"),
     ),
 )
 

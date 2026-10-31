@@ -1678,9 +1678,19 @@ val fabricApiEvents = if (minecraft == "26.2") {
         "[fabric_object_builder] entity data serializer fabric_object_builder:counter registered: true",
         "[fabric_object_builder] mob attributes built in onInitialize, max health: 20.0",
     )
-    // fabric-content-registries-v0, which MinecraftForge's patch leaves out (224): alone and next to NeoForge only.
-    val contentRegistriesMods = modJars(":test-mods:fabric-content-registries", ":test-mods:fabric-oxidizable-blocks")
+    // fabric-content-registries-v0, which MinecraftForge's patch leaves out (224), and fabric-data-generation-api-v1,
+    // whose tag removals do not reach the generated file next to MinecraftForge (fabric-tag-api-v1's TagFile keeps
+    // Forge's remove()): alone and next to NeoForge only.
+    val contentRegistriesMods = modJars(
+        ":test-mods:fabric-content-registries",
+        ":test-mods:fabric-oxidizable-blocks",
+        ":test-mods:fabric-data-generation",
+    )
     val contentRegistriesLines = listOf(
+        "[fabric_data_generation] tags provider wrote data/fabric_data_generation/tags/item/sample.json",
+        "[fabric_data_generation] replace: true",
+        "[fabric_data_generation] values: [\"minecraft:stick\",\"#minecraft:planks\"]",
+        "[fabric_data_generation] minecraft:apple is listed for removal: true",
         "[fabric_content_registries] composter level after a stick: 1",
         "[fabric_content_registries] burn duration of minecraft:bone: 1600",
         "[fabric_content_registries] iron axe on minecraft:bone_block leaves minecraft:basalt",
@@ -1741,6 +1751,7 @@ val fabricApiEvents = if (minecraft == "26.2") {
                 "runs its build on the host's hooks instead (ADR-0031): fabric-item-api-v1-14.5.0+plexus.neoforge.26.2.jar",
                 "runs its build on the host's hooks instead (ADR-0031): fabric-registry-sync-v0-7.1.1+plexus.neoforge.26.2.jar",
                 "runs its build on the host's hooks instead (ADR-0031): fabric-content-registries-v0-11.3.2+plexus.neoforge.26.2.jar",
+                "runs its build on the host's hooks instead (ADR-0031): fabric-data-generation-api-v1-25.6.0+plexus.neoforge.26.2.jar",
                 // The original object builder loads there, but its attribute modifications do not reach the game.
                 "loads next to the host but does not work there as it does under Fabric Loader; Plexus Mod Loader runs"
                     + " its build on the host's hooks instead (ADR-0031): fabric-object-builder-api-v1-24.1.1+plexus.neoforge.26.2.jar",
@@ -1760,6 +1771,14 @@ val fabricApiEvents = if (minecraft == "26.2") {
             ":test-mods:fabric-oxidizable-blocks",
             gameTestHarness,
         )
+    // fabric-data-generation-api-v1 alone only: next to NeoForge 26.3 it waits for fabric-resource-conditions-api-v1.
+    val dataGenerationMods = modJars(":test-mods:fabric-data-generation")
+    val dataGenerationLines = listOf(
+        "[fabric_data_generation] tags provider wrote data/fabric_data_generation/tags/item/sample.json",
+        "[fabric_data_generation] replace: true",
+        "[fabric_data_generation] values: [\"minecraft:stick\",\"#minecraft:planks\"]",
+        "[fabric_data_generation] minecraft:apple is listed for removal: true",
+    )
     val lines = listOf(
         "[fabric_block_item] FabricBlockState.getAppearance(minecraft:stone) = minecraft:stone",
         "[fabric_block_item] FabricBlockState.getProvidedEnchantmentPower(minecraft:bookshelf) = 1.0",
@@ -1780,10 +1799,11 @@ val fabricApiEvents = if (minecraft == "26.2") {
         "All 1 required tests passed",
     )
     listOf(
-        scenarios.gameTest("fabricApiGameTest", mods) {
+        scenarios.gameTest("fabricApiGameTest", mods + dataGenerationMods) {
             dependsOn(modCorpus)
             description = "Real Fabric API's block, item, registry sync, object builder and content registries modules on the vanilla game."
             expectedOutput.addAll(lines)
+            expectedOutput.addAll(dataGenerationLines)
         },
         scenarios.gameTest("neoForgeFabricApiGameTest", mods + modJars(":test-mods:neoforge-gametest-harness")) {
             dependsOn(modCorpus)
