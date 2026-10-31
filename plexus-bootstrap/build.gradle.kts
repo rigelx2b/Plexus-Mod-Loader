@@ -1668,12 +1668,14 @@ val fabricApiEvents = if (minecraft == "26.2") {
         "[fabric_api_events] crafting remainder of a lava bucket: minecraft:bucket",
         "All 1 required tests passed",
     )
-    // fabric-registry-sync-v0's dynamic registry, where the module loads (not yet next to NeoForge, whose run leaves the
-    // registry test mod out).
-    val registrySyncMods = mods + modJars(":test-mods:fabric-dynamic-registry")
+    // fabric-registry-sync-v0's dynamic registry and fabric-object-builder-api-v1's builders, on all three setups.
+    val registrySyncMods = mods + modJars(":test-mods:fabric-dynamic-registry", ":test-mods:fabric-object-builder")
     val registrySyncLines = listOf(
         "[fabric_dynamic_registry] DynamicRegistrySetupCallback sees fabric_dynamic_registry:demo: true",
         "[fabric_dynamic_registry] fabric_dynamic_registry:demo has fabric_dynamic_registry:sample = hello",
+        "[fabric_object_builder] default max health of minecraft:zombie: 42.0",
+        "[fabric_object_builder] minecraft:furnace block entity type accepts minecraft:smoker: true",
+        "[fabric_object_builder] entity data serializer fabric_object_builder:counter registered: true",
     )
     listOf(
         scenarios.gameTest("fabricApiGameTest", registrySyncMods) {
@@ -1705,18 +1707,26 @@ val fabricApiEvents = if (minecraft == "26.2") {
         // conditions through NeoForge's conditional codec, block break events through events-interaction. The item
         // module is left out there (224); the remainder line then comes from NeoForge's own stack call.
         // NeoForge starts only with a NeoForge mod file in the game; the harness is one.
-        scenarios.gameTest("neoForgeFabricApiGameTest", mods + modJars(":test-mods:neoforge-gametest-harness")) {
+        scenarios.gameTest(
+            "neoForgeFabricApiGameTest",
+            registrySyncMods + modJars(":test-mods:neoforge-gametest-harness"),
+        ) {
             dependsOn(modCorpus)
             runsNeoForge()
             description = "Real Fabric API's block break events, resource conditions and crafting remainders next to NeoForge."
             expectedOutput.addAll(lines)
+            expectedOutput.addAll(registrySyncLines)
             expectedOutput.addAll(
                 "Fabric mod fabric_api_events 1.0.0 (fabric-api-events-",
                 "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
                 "@Inject skipData into net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener",
-                // The block module runs as Plexus Mod Loader's build on NeoForge's hooks (ADR-0031).
+                // These modules run as Plexus Mod Loader's builds on NeoForge's hooks (ADR-0031).
                 "runs its build on the host's hooks instead (ADR-0031): fabric-block-api-v1-3.1.0+plexus.neoforge.26.2.jar",
                 "runs its build on the host's hooks instead (ADR-0031): fabric-item-api-v1-14.5.0+plexus.neoforge.26.2.jar",
+                "runs its build on the host's hooks instead (ADR-0031): fabric-registry-sync-v0-7.1.1+plexus.neoforge.26.2.jar",
+                // The original object builder loads there, but its attribute modifications do not reach the game.
+                "loads next to the host but does not work there as it does under Fabric Loader; Plexus Mod Loader runs"
+                    + " its build on the host's hooks instead (ADR-0031): fabric-object-builder-api-v1-24.1.1+plexus.neoforge.26.2.jar",
             )
             unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure")
         },

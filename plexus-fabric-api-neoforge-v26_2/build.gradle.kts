@@ -57,18 +57,34 @@ tasks.withType<JavaCompile>().configureEach {
 val hostKey = "neoforge-$neoForgeRelease"
 
 /**
- * One host module: its mod ID, the source set (src/<sourceSet>), the version its jar carries, and whether the Fabric
- * bridge carries it (a module that is not shipped is only compiled).
+ * One host module: its mod ID, the source set (src/<sourceSet>), the version its jar carries, whether the Fabric bridge
+ * carries it (a module that is not shipped is only compiled), whether it replaces the original even when the original
+ * fits NeoForge's patch (one that loads there but does not do what it does under Fabric Loader), and the source sets of
+ * the host modules it depends on (listed before it).
  */
-data class HostModule(val modId: String, val sourceSet: String, val version: String, val shipped: Boolean = true)
+data class HostModule(
+    val modId: String,
+    val sourceSet: String,
+    val version: String,
+    val shipped: Boolean = true,
+    val always: Boolean = false,
+    val dependsOn: List<String> = emptyList(),
+)
 
 // Fabric API 0.161.0+26.2's module versions these jars stand in for (ADR-0031: same public API as that version).
 val hostModules = listOf(
     HostModule("fabric-block-api-v1", "fabricBlockApiV1", "3.1.0+plexus.neoforge.26.2"),
     HostModule("fabric-item-api-v1", "fabricItemApiV1", "14.5.0+plexus.neoforge.26.2"),
-    // Not shipped yet: with it, Fabric API's original fabric-object-builder-api-v1 loads next to NeoForge too and
-    // freezes the game's registries before the game test server fills them (docs/plans/FABRIC_API_ON_HOST.md).
-    HostModule("fabric-registry-sync-v0", "fabricRegistrySyncV0", "7.1.1+plexus.neoforge.26.2", shipped = false),
+    HostModule("fabric-registry-sync-v0", "fabricRegistrySyncV0", "7.1.1+plexus.neoforge.26.2"),
+    // The original loads next to NeoForge, but its attribute modifications run before Fabric mods add them, into a map
+    // NeoForge's own attributes hide (fabric-object-builder test mod: zombie max health 20.0, not 42.0).
+    HostModule(
+        "fabric-object-builder-api-v1",
+        "fabricObjectBuilderApiV1",
+        "24.1.1+plexus.neoforge.26.2",
+        always = true,
+        dependsOn = listOf("fabricRegistrySyncV0"),
+    ),
 )
 
 val hostModuleJars = hostModules.map { module ->
@@ -85,6 +101,9 @@ val hostModuleJars = hostModules.map { module ->
         outputJar = layout.buildDirectory.file("compile-game/${module.sourceSet}.jar")
     }
     sourceSet.compileClasspath = files(tweaked.flatMap { it.outputJar }) + sourceSet.compileClasspath
+    for (dependency in module.dependsOn) {
+        sourceSet.compileClasspath += sourceSets.getByName(dependency).output
+    }
     module to tasks.register<Jar>("${module.sourceSet}Jar") {
         description = "Packs Plexus Mod Loader's ${module.modId} for NeoForge $neoForgeRelease."
         archiveBaseName = module.modId
@@ -100,6 +119,9 @@ val hostModuleIndex = tasks.register<WriteProperties>("hostModuleIndex") {
             "$hostKey.${module.modId}",
             jar.flatMap { it.archiveFileName.map { name -> "META-INF/plexusmodloader/host-modules/$hostKey/$name" } },
         )
+        if (module.always) {
+            property("$hostKey.${module.modId}.always", "true")
+        }
     }
 }
 val hostModuleResources = tasks.register<Sync>("hostModuleResources") {

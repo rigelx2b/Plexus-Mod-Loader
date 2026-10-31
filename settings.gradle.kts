@@ -142,6 +142,7 @@ includeIfPresent(
     // Real Fabric API's events and data under MinecraftForge's patch (forgeFabricApiGameTest, ADR-0021 G8).
     "test-mods:fabric-api-events",
     "test-mods:fabric-dynamic-registry",
+    "test-mods:fabric-object-builder",
     "tools:api-reference",
     "tools:tick-probe",
 )

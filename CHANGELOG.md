@@ -2,7 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Next to NeoForge 26.2.0.93, Fabric API's `fabric-registry-sync-v0` and `fabric-object-builder-api-v1` run as Plexus Mod Loader's own builds on NeoForge's hooks (ADR-0031): Fabric mods can register dynamic registries, default entity attributes, block entity valid blocks and entity data serializers there, with the same results as under Fabric Loader.
+
 ### Fixed
+
+- Next to NeoForge, Fabric API's default attribute modifications (`FabricDefaultAttributeRegistry.MODIFY`) were silently lost: the original object builder module loads there but applies them too early, into a map NeoForge's attributes hide. A host module may now replace an original module that loads but behaves differently next to the host (ADR-0031, `always`).
 
 - Next to MinecraftForge, a Fabric mod that registers a dynamic registry (Fabric API's `DynamicRegistries`) no longer stops the server with `Missing registry: forge:biome_modifier`: Forge's own data pack registries stay in the list Fabric API hands the world loader.
 - Next to NeoForge, a Fabric mixin `@Inject` that takes the target method's parameters is no longer moved to a method with other parameters (Fabric API's `fabric-menu-api-v1` on `ServerPlayer.openMenu`); the mod is left out with `PLEXUS-COMPAT-224` instead of crashing the game.

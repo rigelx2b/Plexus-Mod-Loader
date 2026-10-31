@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@code net.minecraft.server.Main} ({@code MainMixin.afterModInit}). Mojang's game test server starts from
  * {@code GameTestMainUtil} instead, which Fabric API does not hook, so the registries would stay unfrozen there under
  * Fabric Loader too. This does the same three calls at the same point of the game test start, only when Fabric API's
- * registry sync is loaded.
+ * own registry sync is loaded (not Plexus Mod Loader's host module build of it, which leaves freezing to the host).
  */
 @Mixin(GameTestMainUtil.class)
 public abstract class GameTestMainUtilMixin {
@@ -25,7 +25,12 @@ public abstract class GameTestMainUtilMixin {
             method = "runGameTestServer",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Util;startTimerHackThread()V"))
     private static void plexusHarness$freezeLikeServerMain(CallbackInfo callback) {
-        if (!FabricLoader.getInstance().isModLoaded("fabric-registry-sync-v0")) {
+        // A host module build of registry sync (ADR-0031) leaves freezing to the host loader, which already did it.
+        boolean fabricApiFreezesLate = FabricLoader.getInstance()
+                .getModContainer("fabric-registry-sync-v0")
+                .map(mod -> !mod.getMetadata().containsCustomValue("plexusmodloader:host-module"))
+                .orElse(false);
+        if (!fabricApiFreezesLate) {
             return;
         }
         BuiltInRegistries.bootStrap();
