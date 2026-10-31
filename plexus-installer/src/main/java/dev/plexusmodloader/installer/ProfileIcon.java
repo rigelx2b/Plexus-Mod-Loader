@@ -18,8 +18,8 @@ import javax.imageio.ImageIO;
 
 /**
  * The Plexus Mod Loader logo on its dark tile (the website's favicon, {@code site/static/img/favicon.svg}) drawn for the
- * launcher profile, and the logo alone for the installer's window ({@link #mark}): three chevrons around a cut
- * hexagonal core, in the logo's 512 x 512 coordinates.
+ * launcher profile and the installer's window and tray icons, and the logo alone beside the installer's title
+ * ({@link #mark}): three chevrons around a cut hexagonal core, in the logo's 512 x 512 coordinates.
  */
 final class ProfileIcon {
 
@@ -37,16 +37,16 @@ final class ProfileIcon {
             g.scale(size / 512.0, size / 512.0);
             g.setColor(TILE);
             g.fill(new RoundRectangle2D.Double(0, 0, 512, 512, 230, 230));
-            // The favicon's translate(-62.39, -77.93) scale(1.2437): the logo fills the tile but for 8% each side.
-            g.translate(41, 41);
-            fitted(g, 430);
+            // The favicon's translate(-93.48, -110.55) scale(1.3652): the logo fills the tile but for 4% each side.
+            g.translate(20, 20);
+            fitted(g, 472);
         } finally {
             g.dispose();
         }
         return image;
     }
 
-    /** The logo without its tile, as large as fits {@code size} pixels square: the installer's window and tray icons. */
+    /** The logo without its tile, as large as fits {@code size} pixels square: the mark beside the installer's title. */
     static BufferedImage mark(int size) {
         BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = image.createGraphics();

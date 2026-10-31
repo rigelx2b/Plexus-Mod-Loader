@@ -34,11 +34,12 @@ import javax.imageio.ImageIO;
  *       (48), {@code favicon-192x192.png}, {@code apple-touch-icon.png} (180) and {@code site/static/favicon.ico} (16, 32,
  *       48), all from the tile, and {@code social-card.png} (1200 x 630);
  *   <li>the loading marks: {@code plexus_cube.png} (24 frames of 32 x 32, in a 32 x 768 sheet) for the game layers and
- *       the early window, where the core turns once per loop inside the still chevrons; Forge's and NeoForge's early
+ *       the early window, where the chevrons turn once per loop around the still core, on a ring clear of it; Forge's
+ *       and NeoForge's early
  *       screens: {@code forge_spinner.png} (32 frames of 128 x 128), {@code neoforge_spinner.png} (28 frames of 151 x
  *       128), {@code forge_logo.png} (589 x 94, the logo and PLEXUS);
- *   <li>the window icons {@code plexus_icon.png} and {@code neoforge_icon.png} (100 x 100, the logo without a tile,
- *       filling the icon as other apps' icons do).
+ *   <li>the window icons {@code plexus_icon.png} (256 x 256) and {@code neoforge_icon.png} (100 x 100): the tile, which
+ *       fills the icon as other apps' icons do.
  * </ul>
  *
  * <p>Every raster draws the logo as large as fits its box ({@link #fitted}); the logo leaves a wide margin in its own
@@ -72,16 +73,16 @@ public final class LogoArt {
                             + "/client/plexus_cube.png"));
         }
         write(overlay, EARLY_WINDOW.resolve("plexus_cube.png"));
-        write(icon(100), EARLY_WINDOW.resolve("plexus_icon.png"));
-        write(icon(100), EARLY_SCREEN.resolve("neoforge_icon.png"));
+        write(tile(256), EARLY_WINDOW.resolve("plexus_icon.png"));
+        write(tile(100), EARLY_SCREEN.resolve("neoforge_icon.png"));
         write(sheet(32, 128, 128, 96), EARLY_SCREEN.resolve("forge_spinner.png"));
         write(sheet(28, 151, 128, 96), EARLY_SCREEN.resolve("neoforge_spinner.png"));
         write(forgeLogo(), EARLY_SCREEN.resolve("forge_logo.png"));
     }
 
     /**
-     * The logo on its tile, {@code size} pixels square: the logo fills the tile but for 8% each side, as {@code
-     * favicon.svg}'s {@code translate(-62.39, -77.93) scale(1.2437)}.
+     * The logo on its tile, {@code size} pixels square: the logo fills the tile but for 4% each side, as {@code
+     * favicon.svg}'s {@code translate(-93.48, -110.55) scale(1.3652)}.
      */
     static BufferedImage tile(int size) {
         BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
@@ -89,17 +90,8 @@ public final class LogoArt {
         g.scale(size / 512.0, size / 512.0);
         g.setColor(new Color(0x0B0F19));
         g.fill(new RoundRectangle2D.Double(0, 0, 512, 512, 230, 230));
-        g.translate(41, 41);
-        fitted(g, 430, 0);
-        g.dispose();
-        return image;
-    }
-
-    /** The logo without a tile, as large as fits {@code size} pixels square: the window icons. */
-    static BufferedImage icon(int size) {
-        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = graphics(image);
-        fitted(g, size, 0);
+        g.translate(20, 20);
+        fitted(g, 472, 0);
         g.dispose();
         return image;
     }
@@ -111,20 +103,37 @@ public final class LogoArt {
     private static final double LOGO_HEIGHT = 325;
 
     /** Draws the logo centred in a square of {@code size} at the origin, as large as fits with 3% to spare each side. */
-    static void fitted(Graphics2D g, double size, double coreTurn) {
+    static void fitted(Graphics2D g, double size, double wingTurn) {
         double scale = size * 0.94 / LOGO_HEIGHT;
         Graphics2D fit = (Graphics2D) g.create();
         fit.translate(
                 (size - LOGO_WIDTH * scale) / 2 - LOGO_X * scale, (size - LOGO_HEIGHT * scale) / 2 - LOGO_Y * scale);
         fit.scale(scale, scale);
-        logo(fit, coreTurn);
+        logo(fit, wingTurn);
+        fit.dispose();
+    }
+
+    // The chevrons' outer edge as they turn: their centreline is a hexagon of radius 150 around (256, 256), 50 wide.
+    private static final double TURN_RADIUS = 175;
+
+    /**
+     * Draws the logo centred in a square of {@code size} at the origin, as large as the circle the turning chevrons
+     * sweep fits with 1% to spare each side, so no frame cuts a chevron off.
+     */
+    static void turning(Graphics2D g, double size, double wingTurn) {
+        double scale = size * 0.98 / (2 * TURN_RADIUS);
+        Graphics2D fit = (Graphics2D) g.create();
+        fit.translate(size / 2 - 256 * scale, size / 2 - 256 * scale);
+        fit.scale(scale, scale);
+        logo(fit, wingTurn);
         fit.dispose();
     }
 
     /**
      * A sheet of {@code count} frames of {@code width} x {@code height}, top to bottom, with the logo {@code logoSize}
-     * pixels square in the middle of each; the core turns a full circle over the sheet, so the last frame leads into
-     * the first.
+     * pixels square in the middle of each; the chevrons turn a full circle around the still core over the sheet, so the
+     * last frame leads into the first. They keep to the ring between radius 105 and 175 and the core within radius 84,
+     * so they never cross it.
      */
     static BufferedImage sheet(int count, int width, int height, int logoSize) {
         BufferedImage image = new BufferedImage(width, height * count, BufferedImage.TYPE_INT_ARGB);
@@ -132,7 +141,7 @@ public final class LogoArt {
         for (int i = 0; i < count; i++) {
             Graphics2D frame = (Graphics2D) g.create();
             frame.translate((width - logoSize) / 2.0, height * i + (height - logoSize) / 2.0);
-            fitted(frame, logoSize, 2 * Math.PI * i / count);
+            turning(frame, logoSize, 2 * Math.PI * i / count);
             frame.dispose();
         }
         g.dispose();
@@ -204,14 +213,16 @@ public final class LogoArt {
         return new Font(Font.SANS_SERIF, style, size);
     }
 
-    /** The logo in 512 x 512 coordinates; the core is turned by {@code coreTurn} radians around the centre. */
-    static void logo(Graphics2D g, double coreTurn) {
-        g.setStroke(new BasicStroke(50, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        wing(g, new double[] {212.7, 131, 126.1, 181, 126.1, 281}, 212.7, 106, 126.1, 281, 0x22D3EE, 0x0284C7);
-        wing(g, new double[] {299.3, 131, 385.9, 181, 385.9, 281}, 299.3, 106, 385.9, 281, 0xC084FC, 0x6366F1);
-        wing(g, new double[] {169.4, 356, 256, 406, 342.6, 356}, 169.4, 356, 342.6, 406, 0x818CF8, 0x4F46E5);
+    /** The logo in 512 x 512 coordinates; the chevrons are turned by {@code wingTurn} radians around the core. */
+    static void logo(Graphics2D g, double wingTurn) {
+        Graphics2D wings = (Graphics2D) g.create();
+        wings.rotate(wingTurn, 256, 256);
+        wings.setStroke(new BasicStroke(50, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        wing(wings, new double[] {212.7, 131, 126.1, 181, 126.1, 281}, 212.7, 106, 126.1, 281, 0x22D3EE, 0x0284C7);
+        wing(wings, new double[] {299.3, 131, 385.9, 181, 385.9, 281}, 299.3, 106, 385.9, 281, 0xC084FC, 0x6366F1);
+        wing(wings, new double[] {169.4, 356, 256, 406, 342.6, 356}, 169.4, 356, 342.6, 406, 0x818CF8, 0x4F46E5);
+        wings.dispose();
         Graphics2D core = (Graphics2D) g.create();
-        core.rotate(coreTurn, 256, 256);
         Path2D hexagon = polygon(256, 176, 325, 216, 325, 296, 256, 336, 187, 296, 187, 216);
         core.setPaint(new LinearGradientPaint(
                 new Point2D.Double(187, 176),

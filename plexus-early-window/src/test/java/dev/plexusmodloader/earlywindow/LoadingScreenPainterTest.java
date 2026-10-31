@@ -21,7 +21,10 @@ class LoadingScreenPainterTest {
         List<BufferedImage> cube = EarlyWindowArt.cube();
         assertEquals(24, cube.size());
         assertEquals(32, cube.getFirst().getWidth());
-        assertTrue(EarlyWindowArt.icon().isPresent());
+        List<BufferedImage> icons = EarlyWindowArt.icons();
+        assertEquals(9, icons.size());
+        assertEquals(16, icons.getFirst().getWidth());
+        assertEquals(256, icons.getLast().getWidth());
         assertTrue(EarlyWindowArt.logo(Optional.empty(), Optional.empty()).isEmpty());
     }
 

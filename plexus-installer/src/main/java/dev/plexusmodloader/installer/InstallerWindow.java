@@ -97,7 +97,12 @@ final class InstallerWindow {
         this.text = language == Language.KOREAN ? KOREAN : ENGLISH;
         frame = new JFrame(text("title").formatted(payload.plexusVersion()));
         frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        frame.setIconImage(ProfileIcon.mark(64));
+        frame.setIconImages(List.of(
+                ProfileIcon.image(16),
+                ProfileIcon.image(32),
+                ProfileIcon.image(48),
+                ProfileIcon.image(64),
+                ProfileIcon.image(256)));
 
         JLabel header = new JLabel(
                 "Plexus Mod Loader " + payload.plexusVersion(), new ImageIcon(ProfileIcon.mark(40)), JLabel.LEADING);
