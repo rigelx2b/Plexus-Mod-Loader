@@ -10,6 +10,10 @@
 - Next to NeoForge 26.2.0.93 and 26.3.0.98, Fabric API's `fabric-menu-api-v1` runs as Plexus Mod Loader's own build on NeoForge's hooks (ADR-0031), from Forgified Fabric API's code: extended menus open through NeoForge's menu data, and Fabric mods that need the module are no longer left out for it. The client then needs NeoForge too, since the opening data travels in NeoForge's open-screen payload instead of Fabric API's.
 - Next to NeoForge 26.3.0.98, Fabric API's `fabric-entity-events-v1` runs as Plexus Mod Loader's own build on NeoForge's hooks (ADR-0031): Fabric API 26.3's build with its sleep direction and nearby-monster checks moved into the lambda where NeoForge 26.3 runs `startSleepInBed`'s checks. No Fabric API module is left out next to NeoForge 26.2 or 26.3 on the server any more.
 
+### Changed
+
+- New Plexus Mod Loader logo: three chevrons around a cut hexagonal core. The logo without a background (`logo.svg`) is on the website, in the README and in the loading screens, where its core turns in place of the spinning gold cube (the game's loading screen, Plexus Mod Loader's early window, and Forge's and NeoForge's early screens); the logo on a dark tile (`site/static/img/favicon.svg`) is the browser icon, the website's other icons and the Minecraft Launcher profile icon, and the window icons (the game's early window, NeoForge's early screen, the installer) are the logo alone. Every icon draws the logo as large as fits, with a small margin, so it is not smaller than other apps' icons. The website's link card shows the new logo and name. `tools/logo/LogoArt.java` draws every raster from the same shapes; it replaces `tools/loading-screen/generate_plexus_assets.py`.
+
 ### Fixed
 
 - With MinecraftForge: Fabric mobs and players no longer stop the server when they tick (`AbstractMethodError` on `IForgeLivingEntity.self()`). Fabric API's entity events add a private `self()` to `LivingEntity` with the signature of Forge's default method, which hid that default from Forge's own calls; the private method now takes a name of its own (`PLEXUS-COMPAT-212`).
