@@ -17,8 +17,10 @@ Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실�
 - 각 파일의 헤더에 소스 파일과 커밋, Plexus Mod Loader의 변경 내용이 명시되어 있습니다.
 - 라이선스는 `Apache License 2.0`이며, jar는 `LICENSE_fabric-api`를 담습니다(두 프로젝트의 텍스트가 같으며 `NOTICE` 파일은 없음).
 
+- 컴파일만 하고 배포하지 않는 모듈: `fabric-registry-sync-v0`(`7.1.1+plexus.neoforge.26.2`, `src/fabricRegistrySyncV0`). FFAPI의 같은 모듈에서 `FabricRegistryInit`의 NeoForge 모드 버스 리스너를 빼고, 새 `RegistryManagerMixin`이 NeoForge `RegistryManager.postNewRegistryEvent` 안에서 `DataPackRegistryEvent.NewRegistry.process()`와 `ModifyRegistriesEvent` 게시를 감쌉니다. 원본 `fabric-object-builder-api-v1`이 NeoForge 옆에서 동작하기 전까지 배포하지 않습니다(`docs/plans/FABRIC_API_ON_HOST.md`).
+
 ## 무엇을 소유하는가
-- 소스 세트 구조: `src/fabricBlockApiV1`, `src/fabricItemApiV1`.
+- 소스 세트 구조: `src/fabricBlockApiV1`, `src/fabricItemApiV1`, `src/fabricRegistrySyncV0`(배포 안 함).
 - Fabric 모드 jar: 각 모듈의 `fabric.mod.json`, Mixin 설정(`fabric-block-api-v1.mixins.json`, `fabric-item-api-v1.mixins.json`, `fabric-item-api-v1.client.mixins.json`), 클래스 트위커(`fabric-block-api-v1.classtweaker`, `fabric-item-api-v1.classtweaker`).
 - `fabric.mod.json`의 `custom` 필드 `plexusmodloader:host-module` (`host` `neoforge`, `minecraft` `26.2`, `replaces` 각 모듈 버전).
 - NeoForge 훅에 맞춘 구현 소스 코드: `fabric-block-api-v1` 및 `fabric-item-api-v1` 구현 코드(`net.fabricmc.fabric.api.block.v1.*`, `net.fabricmc.fabric.api.item.v1.*`, `net.fabricmc.fabric.api.client.item.v1.*`, `net.fabricmc.fabric.impl.*`, `net.fabricmc.fabric.mixin.*`).

@@ -56,13 +56,19 @@ tasks.withType<JavaCompile>().configureEach {
 // index entry <host key>.<mod id> for it. The host key is HostModules.hostKey of the host's name ("NeoForge 26.2.0.93").
 val hostKey = "neoforge-$neoForgeRelease"
 
-/** One host module: its mod ID, the source set (src/<sourceSet>) and the version its jar carries. */
-data class HostModule(val modId: String, val sourceSet: String, val version: String)
+/**
+ * One host module: its mod ID, the source set (src/<sourceSet>), the version its jar carries, and whether the Fabric
+ * bridge carries it (a module that is not shipped is only compiled).
+ */
+data class HostModule(val modId: String, val sourceSet: String, val version: String, val shipped: Boolean = true)
 
 // Fabric API 0.161.0+26.2's module versions these jars stand in for (ADR-0031: same public API as that version).
 val hostModules = listOf(
     HostModule("fabric-block-api-v1", "fabricBlockApiV1", "3.1.0+plexus.neoforge.26.2"),
     HostModule("fabric-item-api-v1", "fabricItemApiV1", "14.5.0+plexus.neoforge.26.2"),
+    // Not shipped yet: with it, Fabric API's original fabric-object-builder-api-v1 loads next to NeoForge too and
+    // freezes the game's registries before the game test server fills them (docs/plans/FABRIC_API_ON_HOST.md).
+    HostModule("fabric-registry-sync-v0", "fabricRegistrySyncV0", "7.1.1+plexus.neoforge.26.2", shipped = false),
 )
 
 val hostModuleJars = hostModules.map { module ->
@@ -89,7 +95,7 @@ val hostModuleJars = hostModules.map { module ->
 
 val hostModuleIndex = tasks.register<WriteProperties>("hostModuleIndex") {
     destinationFile = layout.buildDirectory.file("host-module-index/META-INF/plexusmodloader/host-modules.properties")
-    for ((module, jar) in hostModuleJars) {
+    for ((module, jar) in hostModuleJars.filter { it.first.shipped }) {
         property(
             "$hostKey.${module.modId}",
             jar.flatMap { it.archiveFileName.map { name -> "META-INF/plexusmodloader/host-modules/$hostKey/$name" } },
@@ -98,8 +104,12 @@ val hostModuleIndex = tasks.register<WriteProperties>("hostModuleIndex") {
 }
 val hostModuleResources = tasks.register<Sync>("hostModuleResources") {
     into(layout.buildDirectory.dir("host-module-resources"))
-    for ((_, jar) in hostModuleJars) {
-        from(jar) { into("META-INF/plexusmodloader/host-modules/$hostKey") }
+    for ((module, jar) in hostModuleJars) {
+        if (module.shipped) {
+            from(jar) { into("META-INF/plexusmodloader/host-modules/$hostKey") }
+        } else {
+            dependsOn(jar)
+        }
     }
     from(hostModuleIndex.flatMap { it.destinationFile }) { into("META-INF/plexusmodloader") }
 }

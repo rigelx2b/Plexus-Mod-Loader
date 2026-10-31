@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Next to MinecraftForge, a Fabric mod that registers a dynamic registry (Fabric API's `DynamicRegistries`) no longer stops the server with `Missing registry: forge:biome_modifier`: Forge's own data pack registries stay in the list Fabric API hands the world loader.
+- Next to NeoForge, a Fabric mixin `@Inject` that takes the target method's parameters is no longer moved to a method with other parameters (Fabric API's `fabric-menu-api-v1` on `ServerPlayer.openMenu`); the mod is left out with `PLEXUS-COMPAT-224` instead of crashing the game.
+
 ## 1.5.0 — 2026-10-31
 
 ### Highlights

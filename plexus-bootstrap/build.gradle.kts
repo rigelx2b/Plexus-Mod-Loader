@@ -1668,18 +1668,29 @@ val fabricApiEvents = if (minecraft == "26.2") {
         "[fabric_api_events] crafting remainder of a lava bucket: minecraft:bucket",
         "All 1 required tests passed",
     )
+    // fabric-registry-sync-v0's dynamic registry, where the module loads (not yet next to NeoForge, whose run leaves the
+    // registry test mod out).
+    val registrySyncMods = mods + modJars(":test-mods:fabric-dynamic-registry")
+    val registrySyncLines = listOf(
+        "[fabric_dynamic_registry] DynamicRegistrySetupCallback sees fabric_dynamic_registry:demo: true",
+        "[fabric_dynamic_registry] fabric_dynamic_registry:demo has fabric_dynamic_registry:sample = hello",
+    )
     listOf(
-        scenarios.gameTest("fabricApiGameTest", mods) {
+        scenarios.gameTest("fabricApiGameTest", registrySyncMods) {
             dependsOn(modCorpus)
             description = "Real Fabric API's block break events, resource conditions and crafting remainders on the vanilla game."
             expectedOutput.addAll(lines)
+            expectedOutput.addAll(registrySyncLines)
         },
-        scenarios.gameTest("forgeFabricApiGameTest", mods) {
+        scenarios.gameTest("forgeFabricApiGameTest", registrySyncMods) {
             dependsOn(modCorpus)
             classpath(forgeClassPath)
             systemProperty("plexus.forge", "always")
             description = "Real Fabric API with MinecraftForge: every module but fabric-content-registries-v0 loaded."
             expectedOutput.addAll(lines)
+            expectedOutput.addAll(registrySyncLines)
+            // Forge fills RegistryDataLoader.WORLDGEN_REGISTRIES after Fabric API copied it; a bridge keeps Forge's.
+            expectedOutput.add("fills Lnet/minecraft/resources/RegistryDataLoader;WORLDGEN_REGISTRIES")
             expectedOutput.addAll(
                 "Fabric mod fabric_api_events 1.0.0 (fabric-api-events-",
                 "Forge mod loading, version 65.1.5",
