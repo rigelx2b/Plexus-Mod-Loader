@@ -9,6 +9,8 @@ dependencies {
     compileOnly(libs.fabric.loader) { isTransitive = false }
     compileOnly(libs.sponge.mixin) { isTransitive = false }
     compileOnly(libs.mixinextras.common) { isTransitive = false }
+    // Mixin annotations name ASM's opcodes (fabric-entity-events-v1's elytra mixin).
+    compileOnly(libs.asm)
     compileOnly(variantOf(libs.neoforge263.universal) { classifier("universal") }) { isTransitive = false }
     compileOnly(libs.fabric.api.base) { isTransitive = false }
     compileOnly(libs.fabric.resource.loader.v1) { isTransitive = false }
@@ -119,6 +121,9 @@ val hostModules = listOf(
     // As on 26.2: NeoForge's ServerPlayer.openMenu(MenuProvider) hands the vanilla body to openMenu(MenuProvider,
     // Consumer); extended menus open through NeoForge's menu data.
     HostModule("fabric-menu-api-v1", "fabricMenuApiV1", "2.0.30+plexus.neoforge.26.3"),
+    // NeoForge 26.3 moves startSleepInBed's checks into a lambda whose parameters differ from the method's, which Fabric
+    // API 26.3's sleep injections take.
+    HostModule("fabric-entity-events-v1", "fabricEntityEventsV1", "6.0.4+plexus.neoforge.26.3"),
 )
 
 val hostModuleJars = hostModules.map { module ->

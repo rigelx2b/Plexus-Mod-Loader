@@ -1570,7 +1570,10 @@ val quiltCorpusScenarios = listOf(
             // (ADR-0030).
             // 2026-10-27: no Fabric API module is left out next to Forge any more; All Stacks Infinite (a redirect of a
             // call Forge makes an instance call) and Dwarfs and Giants (a shadow field whose type Forge changed) are (224).
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 127 not loaded"),
+            // 2026-11-01: as with corpusFabricForge, fabric-content-registries-v0 (224, Forge's fluid hooks) and
+            // fabric-biome-api-v1 (112, Forge's ChunkGenerator.featuresPerStep, link check against the patched game
+            // since 2026-10-29) are left out; the expected counts had not followed.
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 120 loaded, 129 not loaded"),
             // FusionFix (Quilt) needs Fusion; Forge's build of Fusion, mostly the same classes, stands in for the Fabric
             // build it leaves out (ADR-0026 37).
             corpusCounts("mods that need fusion use MinecraftForge 26.2-65.1.5's build fusion 1.3.16", "share Fabric's Mixin"),
@@ -1579,7 +1582,7 @@ val quiltCorpusScenarios = listOf(
                 "MinecraftForge 26.2-65.1.5: 41 of 47 Forge mod file(s) meet their requirements; 6 left out",
                 "MinecraftForge $minecraft-",
             ),
-            corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 51 Fabric, 71 Quilt, 42 Forge", "[Plexus Mod Loader] Loaded mods per loader: "),
+            corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 49 Fabric, 71 Quilt, 42 Forge", "[Plexus Mod Loader] Loaded mods per loader: "),
             corpusCounts("b-side-1.0.jar is built for several loaders (QUILT and Forge); MinecraftForge runs it", "share Fabric's Mixin"),
             corpusCounts("PLEXUS-COMPAT-139 Quilt mod voicechat (voicechat-quilt-2.6.25+26.2.jar) is NOT loaded: MinecraftForge 26.2-65.1.5 loads its own build of voicechat", "share Fabric's Mixin"),
             "share Fabric's Mixin",
@@ -1668,14 +1671,29 @@ val fabricApiEvents = if (minecraft == "26.2") {
         "[fabric_api_events] crafting remainder of a lava bucket: minecraft:bucket",
         "All 1 required tests passed",
     )
-    // fabric-registry-sync-v0's dynamic registry, fabric-object-builder-api-v1's builders and
-    // fabric-resource-conditions-api-v1 on a mod's own JSON reload listener, on all three setups.
+    // fabric-registry-sync-v0's dynamic registry, fabric-object-builder-api-v1's builders,
+    // fabric-resource-conditions-api-v1 on a mod's own JSON reload listener, fabric-entity-events-v1's sleep events,
+    // fabric-data-generation-api-v1's tags provider and fabric-menu-api-v1's extended menus, on all three setups.
     val registrySyncMods = mods + modJars(
         ":test-mods:fabric-dynamic-registry",
         ":test-mods:fabric-object-builder",
         ":test-mods:fabric-resource-conditions",
+        ":test-mods:fabric-entity-events",
+        ":test-mods:fabric-data-generation",
+        ":test-mods:fabric-menu",
     )
     val registrySyncLines = listOf(
+        "[fabric_menu] openMenu with an ExtendedMenuProvider opened fabric_menu:sample: true",
+        "[fabric_menu] screen opening data requests: 1",
+        "[fabric_menu] screen opening data requests with a SimpleMenuProvider around it: 2",
+        "[fabric_data_generation] tags provider wrote data/fabric_data_generation/tags/item/sample.json",
+        "[fabric_data_generation] replace: true",
+        "[fabric_data_generation] values: [\"minecraft:stick\",\"#minecraft:planks\"]",
+        "[fabric_data_generation] minecraft:apple is listed for removal: true",
+        "[fabric_entity_events] MODIFY_SLEEPING_DIRECTION at the bed: north",
+        "[fabric_entity_events] ALLOW_SETTING_SPAWN at the bed",
+        "[fabric_entity_events] ALLOW_NEARBY_MONSTERS at the bed, vanilla result: false",
+        "[fabric_entity_events] ALLOW_SLEEPING at the bed",
         "[fabric_resource_conditions] reload listener loaded: {fabric_resource_conditions:met=met, fabric_resource_conditions:plain=plain}",
         "[fabric_resource_conditions] recipe behind a met Fabric condition loaded: true",
         "[fabric_resource_conditions] recipe behind an unmet Fabric condition loaded: false",
@@ -1686,24 +1704,12 @@ val fabricApiEvents = if (minecraft == "26.2") {
         "[fabric_object_builder] entity data serializer fabric_object_builder:counter registered: true",
         "[fabric_object_builder] mob attributes built in onInitialize, max health: 20.0",
     )
-    // fabric-content-registries-v0, which MinecraftForge's patch leaves out (224), fabric-data-generation-api-v1,
-    // whose tag removals do not reach the generated file next to MinecraftForge (fabric-tag-api-v1's TagFile keeps
-    // Forge's remove()), and fabric-menu-api-v1, whose extended menu codecs are not registered next to MinecraftForge
-    // (opening one stops the server): alone and next to NeoForge only.
+    // fabric-content-registries-v0, which MinecraftForge's patch leaves out (224): alone and next to NeoForge only.
     val contentRegistriesMods = modJars(
         ":test-mods:fabric-content-registries",
         ":test-mods:fabric-oxidizable-blocks",
-        ":test-mods:fabric-data-generation",
-        ":test-mods:fabric-menu",
     )
     val contentRegistriesLines = listOf(
-        "[fabric_menu] openMenu with an ExtendedMenuProvider opened fabric_menu:sample: true",
-        "[fabric_menu] screen opening data requests: 1",
-        "[fabric_menu] screen opening data requests with a SimpleMenuProvider around it: 2",
-        "[fabric_data_generation] tags provider wrote data/fabric_data_generation/tags/item/sample.json",
-        "[fabric_data_generation] replace: true",
-        "[fabric_data_generation] values: [\"minecraft:stick\",\"#minecraft:planks\"]",
-        "[fabric_data_generation] minecraft:apple is listed for removal: true",
         "[fabric_content_registries] composter level after a stick: 1",
         "[fabric_content_registries] burn duration of minecraft:bone: 1600",
         "[fabric_content_registries] iron axe on minecraft:bone_block leaves minecraft:basalt",
@@ -1775,9 +1781,8 @@ val fabricApiEvents = if (minecraft == "26.2") {
     )
 } else if (minecraft == "26.3") {
     // On 26.3, Fabric API's block, item, registry sync, object builder, content registries, resource conditions and
-    // data generation and menu modules alone and next to NeoForge, where Plexus Mod Loader's builds of them run
-    // (ADR-0031).
-    // fabric-api-events is not used: next to NeoForge 26.3 the entity events module it needs is still left out (224).
+    // data generation, menu and entity events modules alone and next to NeoForge, where Plexus Mod Loader's builds of
+    // them run (ADR-0031). fabric-api-events, written for 26.2, is not used.
     val mods = files(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } }) +
         modJars(
             ":test-mods:fabric-block-item",
@@ -1787,9 +1792,14 @@ val fabricApiEvents = if (minecraft == "26.2") {
             ":test-mods:fabric-resource-conditions",
             ":test-mods:fabric-data-generation",
             ":test-mods:fabric-menu",
+            ":test-mods:fabric-entity-events",
             gameTestHarness,
         )
     val lines = listOf(
+        "[fabric_entity_events] MODIFY_SLEEPING_DIRECTION at the bed: north",
+        "[fabric_entity_events] ALLOW_SETTING_SPAWN at the bed",
+        "[fabric_entity_events] ALLOW_NEARBY_MONSTERS at the bed, vanilla result: false",
+        "[fabric_entity_events] ALLOW_SLEEPING at the bed",
         "[fabric_menu] openMenu with an ExtendedMenuProvider opened fabric_menu:sample: true",
         "[fabric_menu] screen opening data requests: 1",
         "[fabric_menu] screen opening data requests with a SimpleMenuProvider around it: 2",
@@ -1821,13 +1831,13 @@ val fabricApiEvents = if (minecraft == "26.2") {
     listOf(
         scenarios.gameTest("fabricApiGameTest", mods) {
             dependsOn(modCorpus)
-            description = "Real Fabric API's block, item, registry sync, object builder, content registries, resource conditions, data generation and menu modules on the vanilla game."
+            description = "Real Fabric API's block, item, registry sync, object builder, content registries, resource conditions, data generation, menu and entity events modules on the vanilla game."
             expectedOutput.addAll(lines)
         },
         scenarios.gameTest("neoForgeFabricApiGameTest", mods + modJars(":test-mods:neoforge-gametest-harness")) {
             dependsOn(modCorpus)
             runsNeoForge()
-            description = "Real Fabric API's block, item, registry sync, object builder, content registries, resource conditions, data generation and menu modules next to NeoForge."
+            description = "Real Fabric API's block, item, registry sync, object builder, content registries, resource conditions, data generation, menu and entity events modules next to NeoForge."
             expectedOutput.addAll(lines)
             expectedOutput.addAll(
                 "runs its build on the host's hooks instead (ADR-0031): fabric-block-api-v1-3.1.0+plexus.neoforge.26.3.jar",
@@ -1837,6 +1847,7 @@ val fabricApiEvents = if (minecraft == "26.2") {
                 "runs its build on the host's hooks instead (ADR-0031): fabric-resource-conditions-api-v1-6.2.0+plexus.neoforge.26.3.jar",
                 "runs its build on the host's hooks instead (ADR-0031): fabric-data-generation-api-v1-27.4.2+plexus.neoforge.26.3.jar",
                 "runs its build on the host's hooks instead (ADR-0031): fabric-menu-api-v1-2.0.30+plexus.neoforge.26.3.jar",
+                "runs its build on the host's hooks instead (ADR-0031): fabric-entity-events-v1-6.0.4+plexus.neoforge.26.3.jar",
                 "loads next to the host but does not work there as it does under Fabric Loader; Plexus Mod Loader runs"
                     + " its build on the host's hooks instead (ADR-0031): fabric-object-builder-api-v1-24.1.12+plexus.neoforge.26.3.jar",
             )

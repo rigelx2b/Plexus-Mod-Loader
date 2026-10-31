@@ -150,6 +150,7 @@ includeIfPresent(
     "test-mods:fabric-oxidizable-blocks",
     "test-mods:fabric-resource-conditions",
     "test-mods:fabric-menu",
+    "test-mods:fabric-entity-events",
     "tools:api-reference",
     "tools:tick-probe",
 )
