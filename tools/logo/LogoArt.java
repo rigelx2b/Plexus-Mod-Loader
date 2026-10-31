@@ -33,13 +33,14 @@ import javax.imageio.ImageIO;
  *   <li>{@code site/static/img/logo.svg} (a copy of {@code logo.svg}), {@code favicon.png} and {@code favicon-48x48.png}
  *       (48), {@code favicon-192x192.png}, {@code apple-touch-icon.png} (180) and {@code site/static/favicon.ico} (16, 32,
  *       48), all from the tile, and {@code social-card.png} (1200 x 630);
- *   <li>the loading marks: {@code plexus_cube.png} (24 frames of 32 x 32, in a 32 x 768 sheet) for the game layers and
- *       the early window, where the chevrons turn once per loop around the still core, on a ring clear of it; Forge's
+ *   <li>the loading marks: {@code plexus_cube.png} (120 frames of 32 x 32, in a 32 x 3840 sheet) for the game layers
+ *       and the early window, where the chevrons turn once per loop around the still core, on a ring clear of it (the
+ *       game layers and the early window show a frame every 60 ms, so one turn takes 7.2 seconds); Forge's
  *       and NeoForge's early
  *       screens: {@code forge_spinner.png} (32 frames of 128 x 128), {@code neoforge_spinner.png} (28 frames of 151 x
  *       128), {@code forge_logo.png} (589 x 94, the logo and PLEXUS);
- *   <li>the window icons {@code plexus_icon.png} (256 x 256) and {@code neoforge_icon.png} (100 x 100): the tile, which
- *       fills the icon as other apps' icons do.
+ *   <li>the window icons {@code plexus_icon.png} (256 x 256) and {@code neoforge_icon.png} (100 x 100): the logo
+ *       without a background, as large as fits the icon.
  * </ul>
  *
  * <p>Every raster draws the logo as large as fits its box ({@link #fitted}); the logo leaves a wide margin in its own
@@ -65,7 +66,7 @@ public final class LogoArt {
         Files.write(Path.of("site/static/favicon.ico"), ico(tile(16), tile(32), tile(48)));
         write(socialCard(), SITE_IMG.resolve("social-card.png"));
 
-        BufferedImage overlay = sheet(24, 32, 32, 32);
+        BufferedImage overlay = sheet(120, 32, 32, 32);
         for (String version : LAYER_VERSIONS) {
             write(
                     overlay,
@@ -73,8 +74,8 @@ public final class LogoArt {
                             + "/client/plexus_cube.png"));
         }
         write(overlay, EARLY_WINDOW.resolve("plexus_cube.png"));
-        write(tile(256), EARLY_WINDOW.resolve("plexus_icon.png"));
-        write(tile(100), EARLY_SCREEN.resolve("neoforge_icon.png"));
+        write(icon(256), EARLY_WINDOW.resolve("plexus_icon.png"));
+        write(icon(100), EARLY_SCREEN.resolve("neoforge_icon.png"));
         write(sheet(32, 128, 128, 96), EARLY_SCREEN.resolve("forge_spinner.png"));
         write(sheet(28, 151, 128, 96), EARLY_SCREEN.resolve("neoforge_spinner.png"));
         write(forgeLogo(), EARLY_SCREEN.resolve("forge_logo.png"));
@@ -92,6 +93,15 @@ public final class LogoArt {
         g.fill(new RoundRectangle2D.Double(0, 0, 512, 512, 230, 230));
         g.translate(20, 20);
         fitted(g, 472, 0);
+        g.dispose();
+        return image;
+    }
+
+    /** The logo without a background, as large as fits {@code size} pixels square: the window icons. */
+    static BufferedImage icon(int size) {
+        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = graphics(image);
+        fitted(g, size, 0);
         g.dispose();
         return image;
     }
