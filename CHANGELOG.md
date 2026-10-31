@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The default Minecraft version is now 26.3 (`gradle/minecraft-versions.properties`): mod projects that do not set `plexusMinecraft`, `runClient`/`runServer` and the verification tasks run on 26.3. 26.2 stays supported; pick it with `plexusMinecraft=26.2` (or `-PplexusMinecraft=26.2`).
+
 ### Added
 
 - Next to NeoForge 26.2.0.93, Fabric API's `fabric-registry-sync-v0` and `fabric-object-builder-api-v1` run as Plexus Mod Loader's own builds on NeoForge's hooks (ADR-0031): Fabric mods can register dynamic registries, default entity attributes, block entity valid blocks and entity data serializers there, with the same results as under Fabric Loader.
