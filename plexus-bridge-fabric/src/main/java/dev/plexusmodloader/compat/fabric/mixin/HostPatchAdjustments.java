@@ -398,7 +398,8 @@ final class HostPatchAdjustments {
             Map.of(),
             List.of(),
             HostAddedMembers.NONE,
-            HostRenamedLocals.NONE);
+            HostRenamedLocals.NONE,
+            HostRenumberedClasses.NONE);
 
     /** Every mixin class of the checked configurations (internal names). */
     private final Set<String> mixins;
@@ -428,6 +429,9 @@ final class HostPatchAdjustments {
     /** {@code @Local} captures of locals the patch renamed ({@link HostRenamedLocals}). */
     private final HostRenamedLocals locals;
 
+    /** Mixin targets the patch renumbered ({@link HostRenumberedClasses}). */
+    private final HostRenumberedClasses renumbered;
+
     private HostPatchAdjustments(
             Set<String> mixins,
             Map<String, List<Retarget>> retargets,
@@ -448,7 +452,8 @@ final class HostPatchAdjustments {
             Map<String, List<ReplacedCall>> replacedCalls,
             List<Finding> findings,
             HostAddedMembers members,
-            HostRenamedLocals locals) {
+            HostRenamedLocals locals,
+            HostRenumberedClasses renumbered) {
         this.mixins = mixins;
         this.retargets = retargets;
         this.methodRetargets = methodRetargets;
@@ -469,6 +474,7 @@ final class HostPatchAdjustments {
         this.findings = findings;
         this.members = members;
         this.locals = locals;
+        this.renumbered = renumbered;
     }
 
     List<Finding> findings() {
@@ -515,6 +521,7 @@ final class HostPatchAdjustments {
         List<Finding> findings = new ArrayList<>();
         HostAddedMembers.Planner members = new HostAddedMembers.Planner(host, classes);
         HostRenamedLocals.Planner locals = new HostRenamedLocals.Planner(host, classes);
+        HostRenumberedClasses.Planner renumbering = new HostRenumberedClasses.Planner(classes);
         // Types that left-out mixins would have given the game (their interfaces; accessor mixins themselves), and the
         // mixins that stay, for the injections that use those types (ADR-0026 39) and for coupled state (ADR-0026 32).
         Map<String, String> leftOutTypes = new LinkedHashMap<>();
@@ -537,6 +544,20 @@ final class HostPatchAdjustments {
                     }
                     mixins.add(mixin.getValue());
                     ClassModel model = ClassFile.of().parse(bytes);
+                    Map<String, String> renumbered = renumbering.check(model);
+                    if (!renumbered.isEmpty()) {
+                        model = ClassFile.of().parse(HostRenumberedClasses.retarget(bytes, renumbered));
+                        for (Map.Entry<String, String> target : renumbered.entrySet()) {
+                            findings.add(Finding.adapted(
+                                    modId,
+                                    config,
+                                    mixin.getValue(),
+                                    "it targets " + target.getKey() + ", which " + host.hostName()
+                                            + "'s patch names " + target.getValue()
+                                            + " (it adds an anonymous class before it); the mixin applies to "
+                                            + target.getValue() + ", the same class as vanilla's " + target.getKey()));
+                        }
+                    }
                     targets.addAll(mixinTargets(model));
                     Optional<String> missing = missingMember(model, host, classes);
                     if (missing.isPresent()) {
@@ -740,7 +761,8 @@ final class HostPatchAdjustments {
                 Map.copyOf(replacedCalls),
                 List.copyOf(findings),
                 members.build(),
-                locals.build());
+                locals.build(),
+                renumbering.build());
     }
 
     /** A mixin that stays in its configuration, with the injections already known not to run. */
@@ -769,6 +791,7 @@ final class HostPatchAdjustments {
         if (!mixins.contains(internalName)) {
             return bytes;
         }
+        bytes = renumbered.apply(internalName, bytes);
         bytes = members.apply(internalName, bytes);
         List<Retarget> own = retargets.getOrDefault(internalName, List.of());
         List<MethodRetarget> ownMethods = methodRetargets.getOrDefault(internalName, List.of());
@@ -982,6 +1005,10 @@ final class HostPatchAdjustments {
                                 present.replacement());
                         return;
                     }
+                    if (HostBlockChangeNotify.covers(present.replaced(), present.replacement())) {
+                        HostBlockChangeNotify.bridgeMethod(builder, model, method);
+                        return;
+                    }
                     if (HostThreadDump.covers(present.replaced(), present.replacement())) {
                         HostThreadDump.bridgeMethod(builder, model, method);
                         return;
@@ -1005,7 +1032,9 @@ final class HostPatchAdjustments {
                             handlers,
                             methodHandlers,
                             sliceHandlers);
-                    if (HostEffectRemoval.covers(present.replaced(), present.replacement())) {
+                    if (HostFertileSoil.covers(present.replaced(), present.replacement())) {
+                        HostFertileSoil.bridgeMethod(builder, model, method, wrapOperation);
+                    } else if (HostEffectRemoval.covers(present.replaced(), present.replacement())) {
                         HostEffectRemoval.bridgeMethod(builder, model, method, wrapOperation);
                     } else {
                         HostReplacedCalls.bridgeMethod(
@@ -2932,6 +2961,19 @@ final class HostPatchAdjustments {
                                             point[1],
                                             replacement.replacement())));
                         }
+                        if (HostFertileSoil.fits(
+                                handler, type, targetName, method, point[1], replacement.replacement())) {
+                            return Optional.of(Injection.replacedCall(
+                                    where + " at " + point[1] + ": " + host.hostName() + " asks "
+                                            + replacement.replacement() + " there (by default, farmland with moisture"
+                                            + " above 0); the wrap runs on that call with 1 or 0 as the moisture and"
+                                            + " decides by its result above 0, as vanilla does",
+                                    new ReplacedCall(
+                                            handler.methodName().stringValue(),
+                                            handler.methodType().stringValue(),
+                                            point[1],
+                                            replacement.replacement())));
+                        }
                         if (HostEffectRemoval.fits(
                                 handler, type, targetName, method, point[1], replacement.replacement())) {
                             return Optional.of(Injection.replacedCall(
@@ -3219,6 +3261,18 @@ final class HostPatchAdjustments {
                         appendedArguments(handler, type, injector, where, point, points, before, after, host);
                 if (moved.isPresent()) {
                     return moved;
+                }
+                if (HostBlockChangeNotify.fits(handler, type, injector, targetName, name, point[1], vanilla, patched)) {
+                    return Optional.of(Injection.replacedCall(
+                            where + " at " + point[1] + ": " + host.hostName() + " moved the part of setBlock after"
+                                    + " LevelChunk.setBlockState, unchanged, into " + HostBlockChangeNotify.REPLACEMENT
+                                    + ", which setBlock calls with its chunk, the old state and its own parameters; a"
+                                    + " generated @Inject at that call there runs the handler with the same values",
+                            new ReplacedCall(
+                                    handler.methodName().stringValue(),
+                                    handler.methodType().stringValue(),
+                                    HostBlockChangeNotify.REPLACED,
+                                    HostBlockChangeNotify.REPLACEMENT)));
                 }
                 if (HostThreadDump.fits(handler, type, targetName, name, point[1], patched)) {
                     return Optional.of(Injection.replacedCall(
@@ -4466,10 +4520,25 @@ final class HostPatchAdjustments {
             this.patchedBytes = patchedBytes;
         }
 
+        /** Patched names of anonymous classes the patch numbered differently, to vanilla's ({@link HostRenumberedClasses}). */
+        private final Map<String, String> renumbered = new HashMap<>();
+
+        /** The vanilla class that stands for {@code name} in the patched game: vanilla's class of that name, or the one
+         * the patch renumbered to it. */
         Optional<ClassModel> vanilla(String name) {
+            return vanillaAsNamed(renumbered.getOrDefault(name, name));
+        }
+
+        /** Vanilla's class of exactly that name. */
+        Optional<ClassModel> vanillaAsNamed(String name) {
             return vanilla.computeIfAbsent(
                     name,
                     key -> vanillaBytes.apply(key).map(bytes -> ClassFile.of().parse(bytes)));
+        }
+
+        /** From now on, {@link #vanilla} answers for patched class {@code patchedName} with vanilla's {@code vanillaName}. */
+        void renumber(String patchedName, String vanillaName) {
+            renumbered.put(patchedName, vanillaName);
         }
 
         Optional<ClassModel> patched(String name) {

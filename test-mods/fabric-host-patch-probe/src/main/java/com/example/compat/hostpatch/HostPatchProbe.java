@@ -24,7 +24,9 @@ import java.util.function.Consumer;
  *   <li>{@code fabric-object-builder-api-v1}: casts {@code AttributeSupplier.builder()} to {@code
  *       AttributeSupplierBuilderAccessor} and calls {@code getBuilder()}, whose field Forge changed to another type.
  *   <li>{@code fabric-data-generation-api-v1}: whether {@code Advancement$Builder} implements {@code
- *       FabricAdvancementBuilder}.
+ *       FabricAdvancementBuilder}; and (Fabric API 26.3) removes apples from a new {@code TagBuilder} through {@code
+ *       FabricTagBuilder.removeElement}, then reads Fabric's {@code getRemovals()} and the host's own removal list
+ *       ({@code getRemoveEntries()}, which Forge 26.3 adds with its {@code remove(TagEntry)}).
  * </ul>
  */
 public final class HostPatchProbe {
@@ -40,6 +42,7 @@ public final class HostPatchProbe {
         check("fabric-tag-api-v1", () -> tags(loader));
         check("fabric-object-builder-api-v1", () -> attributes(loader));
         check("fabric-data-generation-api-v1", () -> advancements(loader));
+        check("fabric-data-generation-api-v1", () -> tagRemovals(loader));
     }
 
     private interface Check {
@@ -130,6 +133,28 @@ public final class HostPatchProbe {
         return "Advancement$Builder implements FabricAdvancementBuilder: " + fabric.isAssignableFrom(builder)
                 + "; save(Consumer, Identifier) is declared by "
                 + resolved.getDeclaringClass().getSimpleName();
+    }
+
+    private static String tagRemovals(ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> tagBuilder = Class.forName("net.minecraft.tags.TagBuilder", true, loader);
+        Class<?> fabric = Class.forName("net.fabricmc.fabric.api.datagen.v1.provider.FabricTagBuilder", false, loader);
+        Class<?> identifier = Class.forName("net.minecraft.resources.Identifier", false, loader);
+        Object builder = tagBuilder.getMethod("create").invoke(null);
+        Object apple = identifier.getMethod("parse", String.class).invoke(null, "minecraft:apple");
+        fabric.getMethod("removeElement", identifier).invoke(builder, apple);
+        Object removals = fabric.getMethod("getRemovals").invoke(builder);
+        String host;
+        try {
+            Method entries = tagBuilder.getMethod("getRemoveEntries");
+            List<String> listed = new ArrayList<>();
+            ((java.util.stream.Stream<?>) entries.invoke(builder)).forEach(entry -> listed.add(String.valueOf(entry)));
+            host = listed.toString();
+        } catch (NoSuchMethodException e) {
+            host = "none";
+        }
+        return "TagBuilder implements FabricTagBuilder: " + fabric.isAssignableFrom(tagBuilder)
+                + "; after removeElement(minecraft:apple), getRemovals() = " + removals
+                + " and the host's removal list = " + host;
     }
 
     private static Object allocate(Class<?> type) throws ReflectiveOperationException {

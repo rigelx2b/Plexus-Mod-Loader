@@ -1234,9 +1234,12 @@ val corpusScenarios = listOf(
             // FluidType hooks), and Puzzles Lib, which uses its classes, with it (88 -> 86 loaded).
             // 2026-10-29: the link check reads Forge's patched game first (ADR-0031), and fabric-biome-api-v1 writes
             // ChunkGenerator.featuresPerStep as a Supplier, which Forge made a ClearableLazy (86 -> 85 loaded).
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 85 loaded, 81 not loaded"),
+            // 2026-11-01: Lithium runs: its CompoundTag$1 mixin applies to CompoundTag$2 (Forge adds an anonymous class
+            // before vanilla's) and its Level.setBlock injection runs in Forge's markAndNotifyBlock (85 -> 86 loaded).
+            // Balm's crop moisture wrap runs on Forge's isFertile, but Balm still needs fabric-biome-api-v1 (111).
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 86 loaded, 80 not loaded"),
             corpusCounts(
-                "PLEXUS-COMPAT-224 4 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury, balm, fabric-content-registries-v0, lithium",
+                "PLEXUS-COMPAT-224 2 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury, fabric-content-registries-v0",
                 "mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge ",
             ),
             "share Fabric's Mixin",
@@ -1250,6 +1253,13 @@ val corpusScenarios = listOf(
             "All 1 required tests passed",
             worldsSavedLine,
         )
+        if (minecraft == "26.3") {
+            // Fabric API 26.3's TagBuilder.remove(TagEntry) and Forge 26.3's have the same code on their own lists: Forge's
+            // stays, and Fabric's getRemovals() reads Forge's removeEntries, so both see the removal (212).
+            expectedOutput.add(
+                "[plexus_host_patch_probe] fabric-data-generation-api-v1: TagBuilder implements FabricTagBuilder: true; after removeElement(minecraft:apple), getRemovals() = [minecraft:apple] and the host's removal list = [minecraft:apple]",
+            )
+        }
         // Nothing runs half-applied: a mixin failure in the game would be one the check before the launch missed.
         unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure")
     },
