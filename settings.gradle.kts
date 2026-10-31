@@ -148,6 +148,7 @@ includeIfPresent(
     "test-mods:fabric-content-registries",
     "test-mods:fabric-data-generation",
     "test-mods:fabric-oxidizable-blocks",
+    "test-mods:fabric-resource-conditions",
     "tools:api-reference",
     "tools:tick-probe",
 )

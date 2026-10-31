@@ -18,34 +18,14 @@
 // (Fabric API's
 // file as Forgified Fabric API has it).
 // Merged with Fabric API 0.165.0+26.3's version of the file (FabricMC/fabric, tag 0.165.0+26.3).
-// Plexus Mod Loader (ADR-0031): reformatted; no other change.
+// Plexus Mod Loader (ADR-0031): reformatted; without Fabric API 26.3's onlyVanillaBlocks (Forgified Fabric API's
+// body): NeoForge 26.3's run iterates getKnownBlocks, which VanillaBlockLoot already limits to the minecraft
+// namespace's blocks.
 package net.fabricmc.fabric.mixin.datagen.loot;
 
-import com.google.common.collect.Iterators;
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import java.util.Iterator;
 import net.fabricmc.fabric.api.datagen.v1.loot.FabricBlockLootSubProvider;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.loot.BlockLootSubProvider;
-import net.minecraft.data.loot.packs.VanillaBlockLoot;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.level.block.Block;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(BlockLootSubProvider.class)
-public class BlockLootSubProviderMixin implements FabricBlockLootSubProvider {
-    @ModifyExpressionValue(
-            method = "run",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/core/DefaultedRegistry;iterator()Ljava/util/Iterator;"))
-    private Iterator<Block> onlyVanillaBlocks(Iterator<Block> blocks) {
-        if ((Object) this instanceof VanillaBlockLoot) {
-            return Iterators.filter(
-                    blocks,
-                    block ->
-                            BuiltInRegistries.BLOCK.getKey(block).getNamespace().equals(Identifier.DEFAULT_NAMESPACE));
-        }
-
-        return blocks;
-    }
-}
+public class BlockLootSubProviderMixin implements FabricBlockLootSubProvider {}

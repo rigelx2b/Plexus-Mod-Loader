@@ -1668,9 +1668,17 @@ val fabricApiEvents = if (minecraft == "26.2") {
         "[fabric_api_events] crafting remainder of a lava bucket: minecraft:bucket",
         "All 1 required tests passed",
     )
-    // fabric-registry-sync-v0's dynamic registry and fabric-object-builder-api-v1's builders, on all three setups.
-    val registrySyncMods = mods + modJars(":test-mods:fabric-dynamic-registry", ":test-mods:fabric-object-builder")
+    // fabric-registry-sync-v0's dynamic registry, fabric-object-builder-api-v1's builders and
+    // fabric-resource-conditions-api-v1 on a mod's own JSON reload listener, on all three setups.
+    val registrySyncMods = mods + modJars(
+        ":test-mods:fabric-dynamic-registry",
+        ":test-mods:fabric-object-builder",
+        ":test-mods:fabric-resource-conditions",
+    )
     val registrySyncLines = listOf(
+        "[fabric_resource_conditions] reload listener loaded: {fabric_resource_conditions:met=met, fabric_resource_conditions:plain=plain}",
+        "[fabric_resource_conditions] recipe behind a met Fabric condition loaded: true",
+        "[fabric_resource_conditions] recipe behind an unmet Fabric condition loaded: false",
         "[fabric_dynamic_registry] DynamicRegistrySetupCallback sees fabric_dynamic_registry:demo: true",
         "[fabric_dynamic_registry] fabric_dynamic_registry:demo has fabric_dynamic_registry:sample = hello",
         "[fabric_object_builder] default max health of minecraft:zombie: 42.0",
@@ -1760,26 +1768,27 @@ val fabricApiEvents = if (minecraft == "26.2") {
         },
     )
 } else if (minecraft == "26.3") {
-    // On 26.3, Fabric API's block, item, registry sync, object builder and content registries modules alone and next
-    // to NeoForge, where Plexus Mod Loader's builds of them run (ADR-0031). fabric-api-events is not used: next to
-    // NeoForge 26.3 the resource conditions and entity events modules it needs are still left out (224).
+    // On 26.3, Fabric API's block, item, registry sync, object builder, content registries, resource conditions and
+    // data generation modules alone and next to NeoForge, where Plexus Mod Loader's builds of them run (ADR-0031).
+    // fabric-api-events is not used: next to NeoForge 26.3 the entity events module it needs is still left out (224).
     val mods = files(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } }) +
         modJars(
             ":test-mods:fabric-block-item",
             ":test-mods:fabric-dynamic-registry",
             ":test-mods:fabric-object-builder",
             ":test-mods:fabric-oxidizable-blocks",
+            ":test-mods:fabric-resource-conditions",
+            ":test-mods:fabric-data-generation",
             gameTestHarness,
         )
-    // fabric-data-generation-api-v1 alone only: next to NeoForge 26.3 it waits for fabric-resource-conditions-api-v1.
-    val dataGenerationMods = modJars(":test-mods:fabric-data-generation")
-    val dataGenerationLines = listOf(
+    val lines = listOf(
+        "[fabric_resource_conditions] reload listener loaded: {fabric_resource_conditions:met=met, fabric_resource_conditions:plain=plain}",
+        "[fabric_resource_conditions] recipe behind a met Fabric condition loaded: true",
+        "[fabric_resource_conditions] recipe behind an unmet Fabric condition loaded: false",
         "[fabric_data_generation] tags provider wrote data/fabric_data_generation/tags/item/sample.json",
         "[fabric_data_generation] replace: true",
         "[fabric_data_generation] values: [\"minecraft:stick\",\"#minecraft:planks\"]",
         "[fabric_data_generation] minecraft:apple is listed for removal: true",
-    )
-    val lines = listOf(
         "[fabric_block_item] FabricBlockState.getAppearance(minecraft:stone) = minecraft:stone",
         "[fabric_block_item] FabricBlockState.getProvidedEnchantmentPower(minecraft:bookshelf) = 1.0",
         "[fabric_block_item] enchanting table offers minecraft:sharpness for minecraft:diamond_sword: false",
@@ -1799,22 +1808,23 @@ val fabricApiEvents = if (minecraft == "26.2") {
         "All 1 required tests passed",
     )
     listOf(
-        scenarios.gameTest("fabricApiGameTest", mods + dataGenerationMods) {
+        scenarios.gameTest("fabricApiGameTest", mods) {
             dependsOn(modCorpus)
-            description = "Real Fabric API's block, item, registry sync, object builder and content registries modules on the vanilla game."
+            description = "Real Fabric API's block, item, registry sync, object builder, content registries, resource conditions and data generation modules on the vanilla game."
             expectedOutput.addAll(lines)
-            expectedOutput.addAll(dataGenerationLines)
         },
         scenarios.gameTest("neoForgeFabricApiGameTest", mods + modJars(":test-mods:neoforge-gametest-harness")) {
             dependsOn(modCorpus)
             runsNeoForge()
-            description = "Real Fabric API's block, item, registry sync, object builder and content registries modules next to NeoForge."
+            description = "Real Fabric API's block, item, registry sync, object builder, content registries, resource conditions and data generation modules next to NeoForge."
             expectedOutput.addAll(lines)
             expectedOutput.addAll(
                 "runs its build on the host's hooks instead (ADR-0031): fabric-block-api-v1-3.1.0+plexus.neoforge.26.3.jar",
                 "runs its build on the host's hooks instead (ADR-0031): fabric-item-api-v1-14.8.0+plexus.neoforge.26.3.jar",
                 "runs its build on the host's hooks instead (ADR-0031): fabric-registry-sync-v0-8.0.4+plexus.neoforge.26.3.jar",
                 "runs its build on the host's hooks instead (ADR-0031): fabric-content-registries-v0-15.0.6+plexus.neoforge.26.3.jar",
+                "runs its build on the host's hooks instead (ADR-0031): fabric-resource-conditions-api-v1-6.2.0+plexus.neoforge.26.3.jar",
+                "runs its build on the host's hooks instead (ADR-0031): fabric-data-generation-api-v1-27.4.2+plexus.neoforge.26.3.jar",
                 "loads next to the host but does not work there as it does under Fabric Loader; Plexus Mod Loader runs"
                     + " its build on the host's hooks instead (ADR-0031): fabric-object-builder-api-v1-24.1.12+plexus.neoforge.26.3.jar",
             )

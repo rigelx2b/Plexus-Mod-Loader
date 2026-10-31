@@ -18,36 +18,14 @@
 // (Fabric API's
 // file as Forgified Fabric API has it).
 // Merged with Fabric API 0.165.0+26.3's version of the file (FabricMC/fabric, tag 0.165.0+26.3).
-// Plexus Mod Loader (ADR-0031): reformatted; no other change.
+// Plexus Mod Loader (ADR-0031): reformatted; without Fabric API 26.3's onlyVanillaEntities (Forgified Fabric API's
+// body): NeoForge 26.3's run iterates getKnownEntityTypes, which VanillaEntityLoot already limits to the
+// minecraft namespace's entities.
 package net.fabricmc.fabric.mixin.datagen.loot;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import java.util.stream.Stream;
 import net.fabricmc.fabric.api.datagen.v1.loot.FabricEntityLootSubProvider;
-import net.minecraft.core.Holder;
 import net.minecraft.data.loot.EntityLootSubProvider;
-import net.minecraft.data.loot.packs.VanillaEntityLoot;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.EntityType;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(EntityLootSubProvider.class)
-public class EntityLootSubProviderMixin implements FabricEntityLootSubProvider {
-    @ModifyExpressionValue(
-            method = "run",
-            at =
-                    @At(
-                            value = "INVOKE",
-                            target =
-                                    "Lnet/minecraft/data/loot/LootTableSubProvider$Context;listContextElements(Lnet/minecraft/resources/ResourceKey;)Ljava/util/stream/Stream;"))
-    private Stream<Holder.Reference<EntityType<?>>> onlyVanillaEntities(
-            Stream<Holder.Reference<EntityType<?>>> entities) {
-        if ((Object) this instanceof VanillaEntityLoot) {
-            return entities.filter(
-                    entity -> entity.key().identifier().getNamespace().equals(Identifier.DEFAULT_NAMESPACE));
-        }
-
-        return entities;
-    }
-}
+public class EntityLootSubProviderMixin implements FabricEntityLootSubProvider {}

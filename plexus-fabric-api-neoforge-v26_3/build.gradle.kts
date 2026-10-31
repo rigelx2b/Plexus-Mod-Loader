@@ -60,6 +60,8 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Xlint:-overloads")
     // Fabric API 0.165.0+26.3's MinecraftServerMixin takes a raw Optional, as upstream wrote it.
     options.compilerArgs.add("-Xlint:-rawtypes")
+    // Fabric API 0.165.0+26.3's resource conditions pass generic varargs on, as upstream wrote them.
+    options.compilerArgs.add("-Xlint:-varargs")
 }
 
 // What Plexus Mod Loader's Fabric bridge carries (HostModules in plexus-runtime-impl): each jar under the host's key, and an
@@ -101,14 +103,18 @@ val hostModules = listOf(
         "15.0.6+plexus.neoforge.26.3",
         dependsOn = listOf("fabricItemApiV1"),
     ),
-    // Not shipped yet: it needs fabric-resource-conditions-api-v1, which is still left out next to NeoForge 26.3 (224),
-    // so it cannot be checked there.
+    // Fabric API 26.3 checks the conditions of JSON data in SimpleJsonResourceReloadListener.prepare, where NeoForge
+    // 26.3 calls its own scanDirectory instead.
+    HostModule(
+        "fabric-resource-conditions-api-v1",
+        "fabricResourceConditionsApiV1",
+        "6.2.0+plexus.neoforge.26.3",
+    ),
     HostModule(
         "fabric-data-generation-api-v1",
         "fabricDataGenerationApiV1",
         "27.4.2+plexus.neoforge.26.3",
-        shipped = false,
-        dependsOn = listOf("fabricRegistrySyncV0"),
+        dependsOn = listOf("fabricRegistrySyncV0", "fabricResourceConditionsApiV1"),
     ),
 )
 
