@@ -1732,6 +1732,52 @@ val fabricApiEvents = if (minecraft == "26.2") {
             unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure")
         },
     )
+} else if (minecraft == "26.3") {
+    // On 26.3, Fabric API's block, item, registry sync and object builder modules alone and next to NeoForge, where
+    // Plexus Mod Loader's builds of them run (ADR-0031). fabric-api-events is not used: next to NeoForge 26.3 the
+    // resource conditions and entity events modules it needs are still left out (224).
+    val mods = files(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } }) +
+        modJars(
+            ":test-mods:fabric-block-item",
+            ":test-mods:fabric-dynamic-registry",
+            ":test-mods:fabric-object-builder",
+            gameTestHarness,
+        )
+    val lines = listOf(
+        "[fabric_block_item] FabricBlockState.getAppearance(minecraft:stone) = minecraft:stone",
+        "[fabric_block_item] FabricBlockState.getProvidedEnchantmentPower(minecraft:bookshelf) = 1.0",
+        "[fabric_block_item] enchanting table offers minecraft:sharpness for minecraft:diamond_sword: false",
+        "[fabric_block_item] enchanting table offers minecraft:sharpness for minecraft:iron_sword: true",
+        "[fabric_block_item] default max stack size of minecraft:stick: 16",
+        "[fabric_dynamic_registry] DynamicRegistrySetupCallback sees fabric_dynamic_registry:demo: true",
+        "[fabric_dynamic_registry] fabric_dynamic_registry:demo has fabric_dynamic_registry:sample = hello",
+        "[fabric_object_builder] default max health of minecraft:zombie: 42.0",
+        "[fabric_object_builder] minecraft:furnace block entity type accepts minecraft:smoker: true",
+        "[fabric_object_builder] entity data serializer fabric_object_builder:counter registered: true",
+        "[fabric_object_builder] mob attributes built in onInitialize, max health: 20.0",
+        "All 1 required tests passed",
+    )
+    listOf(
+        scenarios.gameTest("fabricApiGameTest", mods) {
+            dependsOn(modCorpus)
+            description = "Real Fabric API's block, item, registry sync and object builder modules on the vanilla game."
+            expectedOutput.addAll(lines)
+        },
+        scenarios.gameTest("neoForgeFabricApiGameTest", mods + modJars(":test-mods:neoforge-gametest-harness")) {
+            dependsOn(modCorpus)
+            runsNeoForge()
+            description = "Real Fabric API's block, item, registry sync and object builder modules next to NeoForge."
+            expectedOutput.addAll(lines)
+            expectedOutput.addAll(
+                "runs its build on the host's hooks instead (ADR-0031): fabric-block-api-v1-3.1.0+plexus.neoforge.26.3.jar",
+                "runs its build on the host's hooks instead (ADR-0031): fabric-item-api-v1-14.8.0+plexus.neoforge.26.3.jar",
+                "runs its build on the host's hooks instead (ADR-0031): fabric-registry-sync-v0-8.0.4+plexus.neoforge.26.3.jar",
+                "loads next to the host but does not work there as it does under Fabric Loader; Plexus Mod Loader runs"
+                    + " its build on the host's hooks instead (ADR-0031): fabric-object-builder-api-v1-24.1.12+plexus.neoforge.26.3.jar",
+            )
+            unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure")
+        },
+    )
 } else {
     emptyList()
 }
