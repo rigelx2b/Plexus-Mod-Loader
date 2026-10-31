@@ -2174,14 +2174,15 @@ scenarios.gameTest(
         "Mixin audit: ",
         " Mixin configuration(s) loaded through FML's class loader, 0 failed",
     ))
-    if (minecraft == "26.2") {
-        // Mixins that a left-out or failing mixin would take down with it (ADR-0026 39): Fabric API's guiRendererReady
-        // casts to the interface of GuiRendererMixin, which NeoForge's GuiRenderer cannot take, and its wrap of
-        // RenderPipeline.Snippet's constructor, which NeoForge gave another parameter, would make Mixin drop Iris's
-        // PipelineBuilderMixin on the same class. The audit fails on code that casts to a missing mixin type.
+    // Fabric API's client rendering modules run as Plexus Mod Loader's builds on NeoForge's hooks (ADR-0031): the
+    // originals' mixins do not fit NeoForge's patch (its GUI layers, picture-in-picture renderers, block model
+    // extensions), and Indigo, which renders every block of the level, would miss NeoForge's block extensions.
+    if (minecraft == "26.2" || minecraft == "26.3") {
         expectedOutput.addAll(
-            "its handler guiRendererReady uses net/fabricmc/fabric/impl/client/rendering/GuiRendererExtensions",
-            "at NEW Lcom/mojang/blaze3d/pipeline/RenderPipeline\$Snippet;: NeoForge 26.2.0.93's patch calls the constructor",
+            "does not fit the host's patch (PLEXUS-COMPAT-224); Plexus Mod Loader runs its build on the host's hooks instead (ADR-0031): fabric-rendering-v1-",
+            "does not fit the host's patch (PLEXUS-COMPAT-224); Plexus Mod Loader runs its build on the host's hooks instead (ADR-0031): fabric-renderer-api-v1-",
+            "does not fit the host's patch (PLEXUS-COMPAT-224); Plexus Mod Loader runs its build on the host's hooks instead (ADR-0031): fabric-model-loading-api-v1-",
+            "loads next to the host but does not work there as it does under Fabric Loader; Plexus Mod Loader runs its build on the host's hooks instead (ADR-0031): fabric-renderer-indigo-",
         )
     }
 }
