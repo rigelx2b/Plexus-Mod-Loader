@@ -13,7 +13,7 @@ public final class MixinUser implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        String changed = SharedConstantsInvoker.callPrefixDebugFlagName("POLY_MIXIN");
+        String changed = SharedConstantsInvoker.callPrefixDebugFlagName("PLEXUS_MIXIN");
         String unchanged = SharedConstantsInvoker.callPrefixDebugFlagName("PLAIN");
         System.out.println("[fabric_mixin] @Invoker and @Inject on SharedConstants: " + changed + ", " + unchanged);
         // Lithium's sine_lut mixin drops the table (under Fabric Loader too), so it may be null next to Lithium.
@@ -23,8 +23,8 @@ public final class MixinUser implements ModInitializer {
         System.out.println("[fabric_mixin] @ModifyArg on a mod class: sum = " + Calculator.sum()
                 + "; MixinExtras @WrapOperation: product = " + Calculator.product());
         // Looked up by name: this test mod compiles against a few game stubs, not the game.
-        java.lang.reflect.Field stub = enumConstant("net.minecraft.world.Difficulty", "POLY_MIXIN_TEST");
-        System.out.println("[fabric_mixin] extend-enum: Difficulty.POLY_MIXIN_TEST "
+        java.lang.reflect.Field stub = enumConstant("net.minecraft.world.Difficulty", "PLEXUS_MIXIN_TEST");
+        System.out.println("[fabric_mixin] extend-enum: Difficulty.PLEXUS_MIXIN_TEST "
                 + (stub == null ? "is missing" : "is an enum constant: " + stub.isEnumConstant()));
         System.out.println("[fabric_mixin] mixinextras is loaded: "
                 + FabricLoader.getInstance().isModLoaded("mixinextras"));

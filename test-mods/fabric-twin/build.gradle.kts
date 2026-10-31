@@ -1,6 +1,6 @@
 plugins {
-    id("poly.java-conventions")
-    id("poly.minecraft-compile")
+    id("plexus.java-conventions")
+    id("plexus.minecraft-compile")
 }
 
 description = "Fabric build of a mod that neoforge-twin builds for NeoForge under another ID (twin-mod, twin_mod) with the same shared class."

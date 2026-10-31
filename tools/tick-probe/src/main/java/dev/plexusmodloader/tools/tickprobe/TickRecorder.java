@@ -12,7 +12,7 @@ import java.util.Arrays;
  * Collects the duration of every timed call. Wrapped methods call {@link #record(long)}; the agent
  * writes the durations since the last {@link #mark()}, one nanosecond value per line, when it is told
  * to or when the JVM exits. The agent puts this class on the boot class path so every class loader,
- * Poly Mod Loader's game class loader included, sees the same one. With {@link #recordEvents()}, every call is also
+ * Plexus Mod Loader's game class loader included, sees the same one. With {@link #recordEvents()}, every call is also
  * committed as a {@link TimedCallEvent} for a Java Flight Recorder profile.
  */
 public final class TickRecorder {

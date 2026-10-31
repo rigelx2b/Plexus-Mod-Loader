@@ -73,7 +73,7 @@ public final class NetworkProbe {
     private static final long PLAY_SECONDS = 3;
     private static final long GIVE_UP_SECONDS = 40;
     private static final String PREFIX = "[fabric_network_probe] ";
-    private static final String NAME = "PolyNetProbe";
+    private static final String NAME = "PlexusNetProbe";
     private static final String NEOFORGE_ECHO = "neoforge_network_probe:echo";
 
     private static final List<String> PAYLOADS = new CopyOnWriteArrayList<>();

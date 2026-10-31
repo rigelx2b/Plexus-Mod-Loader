@@ -2,7 +2,7 @@
 //   ./gradlew apiReference   ->   site/docs/api-reference/<package>.md (English, the site's default)
 //                                 site/i18n/ko/docusaurus-plugin-content-docs/current/api-reference/ (Korean)
 // The Javadoc text is English in both; only the surrounding words differ.
-// A build tool only; not published and not part of Poly Mod Loader.
+// A build tool only; not published and not part of Plexus Mod Loader.
 plugins {
     java
 }
@@ -51,5 +51,5 @@ tasks.register<JavaExec>("apiSince") {
 }
 tasks.named<JavaExec>("apiReference") {
     inputs.file(apiSinceFile).optional()
-    systemProperty("poly.apiReference.since", apiSinceFile.asFile.path)
+    systemProperty("plexus.apiReference.since", apiSinceFile.asFile.path)
 }

@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.MixinEnvironment;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfig;
 
 /**
- * Diagnosis harness, not a Poly Mod Loader feature (Quilt full support Q6). With {@code -Dpoly.mixinAudit=true} it
+ * Diagnosis harness, not a Plexus Mod Loader feature (Quilt full support Q6). With {@code -Dplexus.mixinAudit=true} it
  * loads, without initialising, every class a Mixin configuration of this side targets, so Mixin applies every mixin of
  * every installed mod there, and reports each class Mixin fails; then it stops the JVM before the game's main class
  * runs, so a client audit opens no window. Without the property it does nothing.
@@ -20,7 +20,7 @@ public final class MixinAudit implements PreLaunchEntrypoint {
 
     @Override
     public void onPreLaunch() {
-        if (!Boolean.getBoolean("poly.mixinAudit")) {
+        if (!Boolean.getBoolean("plexus.mixinAudit")) {
             return;
         }
         ClassLoader game = Thread.currentThread().getContextClassLoader();
@@ -28,7 +28,7 @@ public final class MixinAudit implements PreLaunchEntrypoint {
             // The first game class Mixin transforms makes it select and prepare the configurations of this phase.
             Class.forName("net.minecraft.SharedConstants", false, game);
         } catch (ReflectiveOperationException | LinkageError e) {
-            System.out.println("[poly_mixin_audit] could not load net.minecraft.SharedConstants: " + e);
+            System.out.println("[plexus_mixin_audit] could not load net.minecraft.SharedConstants: " + e);
         }
         Map<String, List<String>> targets = new TreeMap<>();
         int configs = 0;
@@ -49,7 +49,7 @@ public final class MixinAudit implements PreLaunchEntrypoint {
             } catch (Throwable e) {
                 if (isMixinFailure(e)) {
                     failed++;
-                    System.out.println("[poly_mixin_audit] FAILED " + target.getKey() + " (configurations "
+                    System.out.println("[plexus_mixin_audit] FAILED " + target.getKey() + " (configurations "
                             + new TreeSet<>(target.getValue()) + "): " + rootMessage(e));
                 } else {
                     // A target whose own superclass or interface is absent (an optional integration) never loads in
@@ -58,7 +58,7 @@ public final class MixinAudit implements PreLaunchEntrypoint {
                 }
             }
         }
-        System.out.println("[poly_mixin_audit] audited " + targets.size() + " target class(es) of " + configs
+        System.out.println("[plexus_mixin_audit] audited " + targets.size() + " target class(es) of " + configs
                 + " Mixin configuration(s): " + failed + " failed, " + absent + " not present");
         System.out.flush();
         Runtime.getRuntime().halt(0);

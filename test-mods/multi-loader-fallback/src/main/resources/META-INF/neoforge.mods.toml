@@ -6,7 +6,7 @@ license = "MIT"
 modId = "multi_loader_fallback"
 version = "1.0.0"
 displayName = "Multi-loader Fallback"
-description = "Poly Mod Loader test mod: its NeoForge side requires a NeoForge release that does not exist."
+description = "Plexus Mod Loader test mod: its NeoForge side requires a NeoForge release that does not exist."
 
 [[dependencies.multi_loader_fallback]]
 modId = "neoforge"

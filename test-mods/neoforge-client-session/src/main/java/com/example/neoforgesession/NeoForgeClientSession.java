@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Test mod, the NeoForge counterpart of {@code fabric-client-session} (NeoForge mods do not run together with Fabric
  * mods, ADR-0026): plays {@value #TICKS} client ticks in the world, then leaves it with "Save and Quit to Title", stays
- * on the title screen for {@value #TITLE_TICKS} ticks (so runs also draw the title screen, where Poly Mod Loader shows
+ * on the title screen for {@value #TITLE_TICKS} ticks (so runs also draw the title screen, where Plexus Mod Loader shows
  * the mod counts per loader) and stops the client. Written with NeoForge's own events only.
  *
  * <p>If opening the world asks for a backup first (a world with mod data packs on Minecraft 26.1), it answers as a

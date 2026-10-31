@@ -10,7 +10,7 @@ import javax.lang.model.util.Types;
 
 /**
  * Names of public API elements that stay the same across releases, for {@link ApiSinceMain}: a type by its binary name,
- * a member by its type, name and erased parameter types. Releases before the rename to Poly Mod Loader (ADR-0023) used
+ * a member by its type, name and erased parameter types. Releases before the rename to Plexus Mod Loader (ADR-0023) used
  * the package {@code dev.polyloader}; their names are read as {@code dev.plexusmodloader}.
  */
 final class ApiKeys {

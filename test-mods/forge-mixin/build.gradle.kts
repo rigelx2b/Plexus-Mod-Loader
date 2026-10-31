@@ -1,6 +1,6 @@
 plugins {
-    id("poly.java-conventions")
-    id("poly.minecraft-compile")
+    id("plexus.java-conventions")
+    id("plexus.minecraft-compile")
 }
 
 description = "MinecraftForge mod whose Mixin configuration (manifest MixinConfigs) changes real 26.2 classes, as Forge's Mixin applies it."

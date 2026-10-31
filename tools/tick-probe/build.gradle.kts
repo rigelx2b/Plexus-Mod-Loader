@@ -1,7 +1,7 @@
 // A Java agent that times one tick method, for the tickBenchmark task (design doc §14.4):
 //   java -javaagent:tick-probe.jar=out=<file>,target=<owner>.<method><descriptor> ...
-// It is attached the same way to vanilla and to Poly Mod Loader runs, so both pay the same cost.
-// A measurement tool only; not published and not part of Poly Mod Loader.
+// It is attached the same way to vanilla and to Plexus Mod Loader runs, so both pay the same cost.
+// A measurement tool only; not published and not part of Plexus Mod Loader.
 plugins {
     java
 }

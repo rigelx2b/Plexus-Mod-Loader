@@ -67,7 +67,7 @@ record ReferenceLabels(
             "next release",
             "API additions by release",
             "Additions by release",
-            "The public types and members each Poly Mod Loader release added, newest first, generated from the release"
+            "The public types and members each Plexus Mod Loader release added, newest first, generated from the release"
                     + " tags by `./gradlew :tools:api-reference:apiSince` and `./gradlew apiReference`. Each type and"
                     + " member on the package pages shows the same release next to **Since**.",
             "These releases added no public API: %s.",
@@ -108,7 +108,7 @@ record ReferenceLabels(
             "다음 릴리스",
             "릴리스별 추가 API",
             "릴리스별 추가 API",
-            "Poly 모드 로더 릴리스마다 새로 생긴 공개 형식과 멤버입니다. 최신 릴리스가 위에 있습니다. 릴리스 태그에서"
+            "Plexus 모드 로더 릴리스마다 새로 생긴 공개 형식과 멤버입니다. 최신 릴리스가 위에 있습니다. 릴리스 태그에서"
                     + " `./gradlew :tools:api-reference:apiSince`와 `./gradlew apiReference`로 만듭니다. 패키지 페이지의 각"
                     + " 형식과 멤버에도 **추가된 버전**으로 같은 릴리스가 표시됩니다.",
             "다음 릴리스에는 추가된 공개 API가 없습니다: %s.",

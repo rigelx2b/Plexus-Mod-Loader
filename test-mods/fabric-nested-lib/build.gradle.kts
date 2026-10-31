@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "Fabric library nested inside fabric-bundle; it nests fabric-nested-deep."

@@ -1,6 +1,6 @@
 plugins {
-    id("poly.java-conventions")
-    id("poly.minecraft-compile")
+    id("plexus.java-conventions")
+    id("plexus.minecraft-compile")
 }
 
 description = "Fabric mod that uses real Fabric API events and data (block breaking, resource conditions, crafting remainders) on the game test server."

@@ -7,9 +7,9 @@
     "intermediate_mappings": "net.fabricmc:intermediary",
     "metadata": {
       "name": "Quilt Hello",
-      "description": "Quilt test mod of Poly Mod Loader's compatibility matrix.",
+      "description": "Quilt test mod of Plexus Mod Loader's compatibility matrix.",
       "contributors": {
-        "PolyDev": "Owner",
+        "PlexusDev": "Owner",
         "Helper": "Tester"
       },
       "contact": {

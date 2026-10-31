@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "Fabric mod that ships its libraries as nested jars (jar-in-jar)."

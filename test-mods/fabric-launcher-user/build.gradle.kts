@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "Fabric mod that unpacks a jar it carries and adds it with Fabric Loader's internal FabricLauncher, as CustomSkinLoader does."

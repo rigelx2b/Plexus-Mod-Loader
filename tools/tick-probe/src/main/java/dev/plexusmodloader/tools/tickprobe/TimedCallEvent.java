@@ -13,9 +13,9 @@ import jdk.jfr.Timespan;
  * from the others: the call started {@link #callNanos} before the event's start time. Only with the agent argument
  * {@code jfr=true}; the agent puts this class on the boot class path with {@link TickRecorder}.
  */
-@Name("poly.TickProbe.Call")
+@Name("plexus.TickProbe.Call")
 @Label("Timed call")
-@Category("Poly Mod Loader tick probe")
+@Category("Plexus Mod Loader tick probe")
 @Description("A call of the method the tick probe times; it began callNanos before this event's start time")
 @StackTrace(false)
 final class TimedCallEvent extends Event {

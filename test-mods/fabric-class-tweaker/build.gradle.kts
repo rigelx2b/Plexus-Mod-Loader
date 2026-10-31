@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "Fabric mod with a class tweaker that widens real 26.2 members and uses them from its entrypoint."

@@ -1,6 +1,6 @@
 plugins {
-    id("poly.java-conventions")
-    id("poly.minecraft-compile")
+    id("plexus.java-conventions")
+    id("plexus.minecraft-compile")
 }
 
 description = "Test harness for Mojang's game test server under NeoForge in production: ticks the game tests NeoForge ticks only in development."

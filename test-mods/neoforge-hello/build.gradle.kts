@@ -1,6 +1,6 @@
 plugins {
-    id("poly.java-conventions")
-    id("poly.minecraft-compile")
+    id("plexus.java-conventions")
+    id("plexus.minecraft-compile")
 }
 
 description = "NeoForge mod written as for NeoForge: @Mod, the mod event bus, FMLCommonSetupEvent and a DeferredRegister item."

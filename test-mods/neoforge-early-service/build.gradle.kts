@@ -1,6 +1,6 @@
 plugins {
-    id("poly.java-conventions")
-    id("poly.minecraft-compile")
+    id("plexus.java-conventions")
+    id("plexus.minecraft-compile")
 }
 
 description = "NeoForge mod laid out as Sodium's NeoForge build: an FML library jar with an early service, the mod itself nested in it."

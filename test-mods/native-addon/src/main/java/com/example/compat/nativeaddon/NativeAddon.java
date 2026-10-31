@@ -8,7 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Reads the Fabric library it requires. Poly Mods initialise before the game starts and Fabric mods where Fabric Loader
+ * Reads the Fabric library it requires. Plexus Mods initialise before the game starts and Fabric mods where Fabric Loader
  * initialises them, after Minecraft's bootstrap (ADR-0020), so this sees the library's classes but "not ready". Once
  * every mod is initialised ({@link LifecycleEvents#MODS_INITIALIZED}, ADR-0022) it sees the library ready.
  */

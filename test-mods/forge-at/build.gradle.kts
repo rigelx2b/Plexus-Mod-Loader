@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "MinecraftForge mod whose access transformer widens real 26.2 members and uses them from its constructor."

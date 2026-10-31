@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "Quilt library nested inside quilt-hello, load_type if_required (the default); quilt_hello requires it."

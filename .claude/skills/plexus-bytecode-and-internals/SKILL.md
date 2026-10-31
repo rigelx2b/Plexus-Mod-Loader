@@ -1,11 +1,11 @@
 ---
-name: poly-bytecode-and-internals
-description: Poly 모드 로더에서 Minecraft 내부 클래스·필드·메서드에 접근하거나(이름·descriptor를 javap로 확인하는 일 포함), 클래스/메서드 바이트코드 변환(TransformRuleDefinition, ASM, 내장 변환 규칙, call-site 변경, 접근 확대, final 해제, Mixin·access widener·class tweaker·access transformer 적용)을 설계·구현·리뷰하거나, 변환 충돌·VerifyError·NoSuchMethodError·IllegalAccessError·재귀 클래스 로딩·descriptor 불일치·변환 캐시 문제를 다룰 때 사용한다. 게임 클래스로더나 새 Minecraft 버전에서 깨진 변환을 고칠 때도 쓴다.
+name: plexus-bytecode-and-internals
+description: Plexus 모드 로더에서 Minecraft 내부 클래스·필드·메서드에 접근하거나(이름·descriptor를 javap로 확인하는 일 포함), 클래스/메서드 바이트코드 변환(TransformRuleDefinition, ASM, 내장 변환 규칙, call-site 변경, 접근 확대, final 해제, Mixin·access widener·class tweaker·access transformer 적용)을 설계·구현·리뷰하거나, 변환 충돌·VerifyError·NoSuchMethodError·IllegalAccessError·재귀 클래스 로딩·descriptor 불일치·변환 캐시 문제를 다룰 때 사용한다. 게임 클래스로더나 새 Minecraft 버전에서 깨진 변환을 고칠 때도 쓴다.
 ---
 
-# Poly 모드 로더 바이트코드 변환과 내부 접근
+# Plexus 모드 로더 바이트코드 변환과 내부 접근
 
-**공통 기준:** `poly-architecture-and-code-style`.
+**공통 기준:** `plexus-architecture-and-code-style`.
 
 ## 개요
 
@@ -23,7 +23,7 @@ description: Poly 모드 로더에서 Minecraft 내부 클래스·필드·메서
 
 ## 먼저 덜 취약한 수단을 검토
 
-1. 공식 Poly 모드 로더 API / 이벤트 / 시스템 교체 계약(`SystemProvider`)
+1. 공식 Plexus 모드 로더 API / 이벤트 / 시스템 교체 계약(`SystemProvider`)
 2. 게임 계층(`plexus-game-v<id>`)의 facade, 인터페이스 위임
 3. `MethodHandle`/`VarHandle`/명시적 accessor (직접 reflection은 `INTERNAL`/`UNSAFE`)
 4. 바이트코드 변환 — 필요한 영역에만
@@ -39,7 +39,7 @@ $env:JAVA_HOME="C:\Program Files\Java\jdk-25.0.3"
 & "$env:JAVA_HOME\bin\javap.exe" -p -c -classpath <게임 jar> net.minecraft.server.MinecraftServer
 ```
 
-게임 jar는 `prepareMinecraftServer`/`prepareMinecraftClient`가 Gradle 캐시(`~/.gradle/caches/poly-minecraft`)에 준비한다. 26.1과 26.2는 서로 다를 수 있으니 버전마다 확인한다. Minecraft jar나 그 일부를 저장소에 커밋하지 않는다.
+게임 jar는 `prepareMinecraftServer`/`prepareMinecraftClient`가 Gradle 캐시(`~/.gradle/caches/plexus-minecraft`)에 준비한다. 26.1과 26.2는 서로 다를 수 있으니 버전마다 확인한다. Minecraft jar나 그 일부를 저장소에 커밋하지 않는다.
 
 ## 변환 규칙이 선언할 것 (설계서 §5.7, §12.3)
 
@@ -57,7 +57,7 @@ descriptor가 다르거나 오버로드가 추가돼 정확히 해석되지 않�
 - 변환 중 대상 클래스나 변환 대상 계열을 재귀적으로 로드하지 않는다. `COMPUTE_FRAMES`가 공통 상위 타입을 찾느라 클래스를 로드하는 것도 포함한다.
 - 입력 바이트 배열을 바꾸지 않고 새 결과를 반환한다.
 - 진단: 변환 전/후 해시, 적용 규칙과 순서, 적용 모드, 실패 원인. 개발 모드 클래스 덤프는 별도 디렉터리.
-- 변환 캐시 키에 Minecraft·Java·Poly 모드 로더·모드·규칙 버전을 모두 넣는다(ADR-0007).
+- 변환 캐시 키에 Minecraft·Java·Plexus 모드 로더·모드·규칙 버전을 모두 넣는다(ADR-0007).
 
 ## 실패 정책
 

@@ -1,14 +1,14 @@
 # transform-demo-mod
 
 ## 이 모듈이 하는 일
-`poly.mod.json`의 선언으로 Minecraft 26.2를 변환합니다.
+`plexus.mod.json`의 선언으로 Minecraft 26.2를 변환합니다.
 
-- `transform_demo_mod:storage_format_name`: `LevelStorageSource.getName()` 반환값을 `"Anvil"`에서 `"Anvil (Poly 모드 로더 transform demo)"`로 바꿉니다. Java 코드 없이 선언만으로 동작합니다.
-- `transform_demo_mod:tick_start_nanos`: `MinecraftServer.tickServer`의 첫 `Util.getNanos()` 호출을 `TickHooks.tickStartNanos()`로 바꿉니다(`redirect_call`). Poly 모드 로더 내장 규칙 `poly:server_tick_events`가 같은 메서드에 시작 훅을 걸기 때문에 `"after": ["poly:server_tick_events"]`로 순서를 선언합니다.
+- `transform_demo_mod:storage_format_name`: `LevelStorageSource.getName()` 반환값을 `"Anvil"`에서 `"Anvil (Plexus 모드 로더 transform demo)"`로 바꿉니다. Java 코드 없이 선언만으로 동작합니다.
+- `transform_demo_mod:tick_start_nanos`: `MinecraftServer.tickServer`의 첫 `Util.getNanos()` 호출을 `TickHooks.tickStartNanos()`로 바꿉니다(`redirect_call`). Plexus 모드 로더 내장 규칙 `plexus:server_tick_events`가 같은 메서드에 시작 훅을 걸기 때문에 `"after": ["plexus:server_tick_events"]`로 순서를 선언합니다.
 - 접근 확대: `MinecraftServer.tickCount`(private 필드)를 public으로 만듭니다(`accessWidenings`). 훅이 처음 불릴 때 리플렉션으로 확인해 기록합니다.
 
 ## 무엇을 소유하는가
-`poly.mod.json`(변환 규칙 둘, 접근 확대 하나), `TickHooks`(호출 바꾸기 훅)
+`plexus.mod.json`(변환 규칙 둘, 접근 확대 하나), `TickHooks`(호출 바꾸기 훅)
 
 ## 무엇을 하지 않는가
 게임 진행에 영향을 주지 않습니다. 저장 형식 이름은 표시용 문자열입니다. 훅은 원래와 같은 시계(`System.nanoTime`)를 돌려줍니다.
@@ -27,7 +27,7 @@ SLF4J(`compileOnly`). 권한 `internal.bytecode.transform`, `internal.callsite.i
 게임 테스트 서버 로그에서 다음을 확인합니다. 두 번째 실행부터는 `from cache`가 붙습니다.
 
 - `Transformed net/minecraft/world/level/storage/LevelStorageSource with [transform_demo_mod:storage_format_name]`
-- `Transformed net/minecraft/server/MinecraftServer with [poly:server_brand, poly:server_tick_events, transform_demo_mod:tick_start_nanos, …, access widening by transform_demo_mod]`
+- `Transformed net/minecraft/server/MinecraftServer with [plexus:server_brand, plexus:server_tick_events, transform_demo_mod:tick_start_nanos, …, access widening by transform_demo_mod]`
 - `[transform_demo_mod] tickServer start time comes from the mod hook; MinecraftServer.tickCount is public: true`
 
 ## 대표 흐름

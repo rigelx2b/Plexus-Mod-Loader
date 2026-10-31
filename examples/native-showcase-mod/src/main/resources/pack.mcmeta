@@ -7,12 +7,12 @@
   "overlays": {
     "entries": [
       {
-        "directory": "poly_26_3",
+        "directory": "plexus_26_3",
         "min_format": 121,
         "max_format": 121
       },
       {
-        "directory": "poly_26_3_assets",
+        "directory": "plexus_26_3_assets",
         "min_format": 97,
         "max_format": 97
       }

@@ -6,7 +6,7 @@ license = "MIT"
 modId = "forge_hello"
 version = "1.0.0"
 displayName = "Forge Hello"
-description = "Poly Mod Loader test mod: a Forge mod written as for Forge."
+description = "Plexus Mod Loader test mod: a Forge mod written as for Forge."
 
 [[dependencies.forge_hello]]
 modId = "forge"

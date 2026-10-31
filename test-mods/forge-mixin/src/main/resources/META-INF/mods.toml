@@ -6,7 +6,7 @@ license = "MIT"
 modId = "forge_mixin"
 version = "1.0.0"
 displayName = "Forge Mixin"
-description = "Poly Mod Loader test mod: Mixin injections into real game classes."
+description = "Plexus Mod Loader test mod: Mixin injections into real game classes."
 
 [[dependencies.forge_mixin]]
 modId = "forge"

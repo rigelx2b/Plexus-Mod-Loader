@@ -10,7 +10,7 @@ import net.minecraft.world.item.Item;
 
 /**
  * Registers an item straight into the game's registry from {@code onInitialize}, as Fabric mods do. Under NeoForge and
- * Forge the registries are open only while their own registration runs; Poly Mod Loader opens them for Fabric mods'
+ * Forge the registries are open only while their own registration runs; Plexus Mod Loader opens them for Fabric mods'
  * initialization (ADR-0026 31, ADR-0021 G8).
  */
 public final class FabricRegistry implements ModInitializer {

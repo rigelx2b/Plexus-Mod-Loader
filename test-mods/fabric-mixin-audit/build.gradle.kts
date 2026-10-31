@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "Diagnosis harness: applies every installed mod's mixins for this side to their targets and stops before the game starts."

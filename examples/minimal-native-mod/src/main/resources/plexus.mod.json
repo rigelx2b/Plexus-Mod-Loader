@@ -8,11 +8,11 @@
     "26.*"
   ],
   "entrypoints": {
-    "common": ["com.example.poly.minimal.MinimalNativeMod"],
-    "client": ["com.example.poly.minimal.MinimalNativeModClient"]
+    "common": ["com.example.plexus.minimal.MinimalNativeMod"],
+    "client": ["com.example.plexus.minimal.MinimalNativeModClient"]
   },
   "depends": {
-    "poly": ">=1.0.0 <2.0.0"
+    "plexus": ">=1.0.0 <2.0.0"
   },
   "conflicts": []
 }

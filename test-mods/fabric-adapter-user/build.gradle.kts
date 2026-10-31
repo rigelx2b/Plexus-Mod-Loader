@@ -1,8 +1,8 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
-description = "Fabric mod whose main entrypoint is created by the 'poly_test' language adapter."
+description = "Fabric mod whose main entrypoint is created by the 'plexus_test' language adapter."
 
 dependencies {
     compileOnly(libs.fabric.loader) { isTransitive = false }

@@ -6,7 +6,7 @@ license = "MIT"
 modId = "neoforge_network_probe"
 version = "1.0.0"
 displayName = "NeoForge Network Probe"
-description = "Poly Mod Loader test harness: a NeoForge play-phase payload sent to each player who joins and echoed back."
+description = "Plexus Mod Loader test harness: a NeoForge play-phase payload sent to each player who joins and echoed back."
 
 [[dependencies.neoforge_network_probe]]
 modId = "neoforge"

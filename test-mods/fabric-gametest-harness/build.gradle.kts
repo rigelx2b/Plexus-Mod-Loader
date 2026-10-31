@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "Test harness for corpus runs: freezes registries on Mojang's game test server where Fabric API does it on the dedicated server."

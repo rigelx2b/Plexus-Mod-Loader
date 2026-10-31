@@ -27,7 +27,7 @@ public final class ApiUser implements ModInitializer {
                         .getFriendlyString());
         ModContainer nativeLib = loader.getModContainer("native_lib").orElseThrow();
         LOGGER.info(
-                "[fabric_api_user] Poly Mod native_lib {} is loaded: {}",
+                "[fabric_api_user] Plexus Mod native_lib {} is loaded: {}",
                 nativeLib.getMetadata().getVersion().getFriendlyString(),
                 loader.isModLoaded("native_lib"));
         // A Forge mod in the same game (when Forge runs, ADR-0025): visible to Fabric mods as Fabric Loader's mod.

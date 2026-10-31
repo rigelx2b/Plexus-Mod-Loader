@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Harness glue for headless corpus runs, not a Poly Mod Loader feature. Fabric API's registry sync keeps Minecraft's
+ * Harness glue for headless corpus runs, not a Plexus Mod Loader feature. Fabric API's registry sync keeps Minecraft's
  * bootstrap from freezing the built-in registries and freezes them after mod initialisation with a mixin on
  * {@code net.minecraft.server.Main} ({@code MainMixin.afterModInit}). Mojang's game test server starts from
  * {@code GameTestMainUtil} instead, which Fabric API does not hook, so the registries would stay unfrozen there under
@@ -24,7 +24,7 @@ public abstract class GameTestMainUtilMixin {
     @Inject(
             method = "runGameTestServer",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Util;startTimerHackThread()V"))
-    private static void polyHarness$freezeLikeServerMain(CallbackInfo callback) {
+    private static void plexusHarness$freezeLikeServerMain(CallbackInfo callback) {
         if (!FabricLoader.getInstance().isModLoaded("fabric-registry-sync-v0")) {
             return;
         }
@@ -42,7 +42,7 @@ public abstract class GameTestMainUtilMixin {
             throw new IllegalStateException("Fabric API's registry sync has no BlockInitTracker.postFreeze", e);
         }
         CreativeModeTabs.validate();
-        System.out.println("[poly_gametest_harness] froze registries after mod initialisation, as Fabric API does"
+        System.out.println("[plexus_gametest_harness] froze registries after mod initialisation, as Fabric API does"
                 + " on the dedicated server");
     }
 }

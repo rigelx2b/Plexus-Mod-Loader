@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Plays {@value #TICKS} client ticks in the world, then leaves it with "Save and Quit to Title", stays on the title
- * screen for {@value #TITLE_TICKS} ticks (so runs also draw the title screen, where Poly Mod Loader shows the mod counts
+ * screen for {@value #TITLE_TICKS} ticks (so runs also draw the title screen, where Plexus Mod Loader shows the mod counts
  * per loader) and stops the client, so a run with many mods shows the world ticking, saving and closing, not just
  * opening.
  *

@@ -6,7 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The entrypoint {@code fabric.mod.json} names: the one that runs, since Poly Mod Loader runs a jar with both files as
+ * The entrypoint {@code fabric.mod.json} names: the one that runs, since Plexus Mod Loader runs a jar with both files as
  * a Fabric mod (ADR-0027 decision 2). As a Fabric mod it also looks at the Quilt mod {@code quilt_hello}.
  */
 public final class DualFabric implements ModInitializer {

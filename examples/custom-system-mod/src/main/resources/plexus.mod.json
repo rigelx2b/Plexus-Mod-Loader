@@ -8,10 +8,10 @@
     "26.*"
   ],
   "depends": {
-    "poly": ">=1.0.0 <2.0.0"
+    "plexus": ">=1.0.0 <2.0.0"
   },
   "capabilities": ["system.provider.replace"],
   "replacesSystems": [
-    { "system": "poly:game_brand", "provider": "com.example.poly.brand.ExampleBrandProvider" }
+    { "system": "plexus:game_brand", "provider": "com.example.plexus.brand.ExampleBrandProvider" }
   ]
 }

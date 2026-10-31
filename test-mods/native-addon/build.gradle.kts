@@ -1,8 +1,8 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
-description = "Poly Mod that requires a Fabric library."
+description = "Plexus Mod that requires a Fabric library."
 
 dependencies {
     compileOnly(project(":plexus-lifecycle-api"))

@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Crystal Garden: plant a crystal sprout, watch it grow, harvest crystals. Runs on both sides; listed under
- * {@code entrypoints.common} in poly.mod.json.
+ * {@code entrypoints.common} in plexus.mod.json.
  */
 public final class CrystalGardenMod implements CommonModInitializer {
 
@@ -48,7 +48,7 @@ public final class CrystalGardenMod implements CommonModInitializer {
     public void onInitializeCommon(ModContext mod) {
         LOGGER.info("[{}] Planting Crystal Garden {}", MOD_ID, mod.modVersion());
 
-        // 1. Content. Models, names and drops of the item and the block come from polyResources in
+        // 1. Content. Models, names and drops of the item and the block come from plexusResources in
         //    build.gradle.kts; the sprout's growth stages use the block state file in src/main/resources.
         mod.content()
                 .item(
@@ -91,7 +91,7 @@ public final class CrystalGardenMod implements CommonModInitializer {
                             : Optional.of("Install Crystal Garden on your client to join this server.");
                 });
 
-        // 5. In-game tests: ./gradlew gameTests "-PpolyTests=crystal_garden:*"
+        // 5. In-game tests: ./gradlew gameTests "-PplexusTests=crystal_garden:*"
         GardenTests.register(mod.gameTests());
     }
 }

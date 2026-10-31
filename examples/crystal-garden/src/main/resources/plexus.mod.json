@@ -12,6 +12,6 @@
     "client": ["com.example.crystalgarden.CrystalGardenClient"]
   },
   "depends": {
-    "poly": ">=1.0.0 <2.0.0"
+    "plexus": ">=1.0.0 <2.0.0"
   }
 }

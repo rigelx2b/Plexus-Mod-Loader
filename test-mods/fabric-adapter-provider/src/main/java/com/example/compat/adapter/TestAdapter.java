@@ -13,7 +13,7 @@ public final class TestAdapter implements LanguageAdapter {
             Class<?> owner = Class.forName(value, true, TestAdapter.class.getClassLoader());
             return type.cast(owner.getMethod("create").invoke(null));
         } catch (ReflectiveOperationException | ClassCastException e) {
-            throw new LanguageAdapterException("poly_test adapter cannot create " + value, e);
+            throw new LanguageAdapterException("plexus_test adapter cannot create " + value, e);
         }
     }
 }

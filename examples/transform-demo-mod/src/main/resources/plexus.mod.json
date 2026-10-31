@@ -6,7 +6,7 @@
   "environment": "both",
   "minecraft": ["26.2"],
   "depends": {
-    "poly": ">=1.0.0 <2.0.0"
+    "plexus": ">=1.0.0 <2.0.0"
   },
   "capabilities": ["internal.bytecode.transform", "internal.callsite.intercept", "internal.member.access"],
   "transforms": [
@@ -22,7 +22,7 @@
       "action": {
         "type": "replace_returned_string_constant",
         "expected": "Anvil",
-        "replacement": "Anvil (Poly Mod Loader transform demo)"
+        "replacement": "Anvil (Plexus Mod Loader transform demo)"
       },
       "onFailure": "disable_rule"
     },
@@ -41,10 +41,10 @@
         "invokedName": "getNanos",
         "invokedDescriptor": "()J",
         "ordinal": 0,
-        "hookOwner": "com.example.poly.transformdemo.TickHooks",
+        "hookOwner": "com.example.plexus.transformdemo.TickHooks",
         "hookMethod": "tickStartNanos"
       },
-      "after": ["poly:server_tick_events"],
+      "after": ["plexus:server_tick_events"],
       "onFailure": "disable_rule"
     }
   ],

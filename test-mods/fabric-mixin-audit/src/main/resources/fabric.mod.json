@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "id": "poly_mixin_audit",
+  "id": "plexus_mixin_audit",
   "version": "1.0.0",
   "environment": "*",
   "entrypoints": {

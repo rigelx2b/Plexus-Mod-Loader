@@ -6,7 +6,7 @@ license = "MIT"
 modId = "neoforge_hello"
 version = "1.0.0"
 displayName = "NeoForge Hello"
-description = "Poly Mod Loader test mod: a NeoForge mod written as for NeoForge."
+description = "Plexus Mod Loader test mod: a NeoForge mod written as for NeoForge."
 
 [[dependencies.neoforge_hello]]
 modId = "neoforge"

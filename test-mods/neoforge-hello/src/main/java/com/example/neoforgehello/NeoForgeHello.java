@@ -38,17 +38,17 @@ public final class NeoForgeHello {
         LOGGER.info(
                 "[neoforge_hello] ModList.isLoaded(\"neoforge\") = {}",
                 ModList.get().isLoaded("neoforge"));
-        // How NeoForge mods ask whether another mod is installed. With Poly Mods and other loaders' mods in the same
+        // How NeoForge mods ask whether another mod is installed. With Plexus Mods and other loaders' mods in the same
         // game, FML's mod list answers for them too (ADR-0025); a mod container stays FML's own.
-        IModFileInfo polyMod = ModList.get().getModFileById("native_lib");
+        IModFileInfo plexusMod = ModList.get().getModFileById("native_lib");
         LOGGER.info(
-                "[neoforge_hello] Poly Mod native_lib: isLoaded = {}; getModFileById = {}; getModContainerById present"
+                "[neoforge_hello] Plexus Mod native_lib: isLoaded = {}; getModFileById = {}; getModContainerById present"
                         + " = {}",
                 ModList.get().isLoaded("native_lib"),
-                polyMod == null
+                plexusMod == null
                         ? "null"
-                        : polyMod.getMods().getFirst().getDisplayName() + " " + polyMod.versionString() + " (mod "
-                                + polyMod.getMods().getFirst().getModId() + ")",
+                        : plexusMod.getMods().getFirst().getDisplayName() + " " + plexusMod.versionString() + " (mod "
+                                + plexusMod.getMods().getFirst().getModId() + ")",
                 ModList.get().getModContainerById("native_lib").isPresent());
         // How mods read files of their own jar (Yumi's mod file system, which Lambda Dynamic Lights finds its default
         // configuration through, visits the mod file's contents).

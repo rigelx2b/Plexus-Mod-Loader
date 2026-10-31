@@ -3,7 +3,7 @@
   "id": "fabric_registry",
   "version": "1.0.0",
   "name": "Fabric Registry",
-  "description": "Poly Mod Loader test mod: registers an item from onInitialize and changes a patched class with Mixin.",
+  "description": "Plexus Mod Loader test mod: registers an item from onInitialize and changes a patched class with Mixin.",
   "environment": "*",
   "entrypoints": {
     "main": [

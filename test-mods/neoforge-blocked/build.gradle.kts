@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
-description = "NeoForge metadata only; Poly Mod Loader must diagnose and block it without stopping other mods."
+description = "NeoForge metadata only; Plexus Mod Loader must diagnose and block it without stopping other mods."

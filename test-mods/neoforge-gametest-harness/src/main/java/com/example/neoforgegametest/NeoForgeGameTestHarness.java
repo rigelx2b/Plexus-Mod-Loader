@@ -10,7 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Test harness, not a Poly Mod Loader feature: NeoForge 26.2.0.93 patches {@code MinecraftServer.tickChildren} to tick
+ * Test harness, not a Plexus Mod Loader feature: NeoForge 26.2.0.93 patches {@code MinecraftServer.tickChildren} to tick
  * Mojang's {@code GameTestTicker} only when {@code GameTestHooks.isGametestEnabled()}, which is false whenever FML runs
  * in production (an installed NeoForge, under NeoForge's own launcher too). Mojang's game test server then never starts
  * a test. On the game test server, and only while NeoForge does not tick the tests itself, this mod ticks them at the

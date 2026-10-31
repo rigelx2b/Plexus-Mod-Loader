@@ -18,7 +18,7 @@ import java.util.function.Consumer;
  * <ul>
  *   <li>{@code fabric-networking-api-v1}: casts a server packet listener to {@code ServerCommonPacketListenerImplAccessor}
  *       and calls {@code getConnection()} (Forge added that method) and {@code getServer()} (Mixin generates it).
- *   <li>{@code fabric-tag-api-v1}: the item tag {@code poly_host_patch_probe:removals} lists stone, dirt and sand,
+ *   <li>{@code fabric-tag-api-v1}: the item tag {@code plexus_host_patch_probe:removals} lists stone, dirt and sand,
  *       removes sand with Forge's {@code "remove"} and dirt with Fabric's {@code "fabric:remove"}; only stone stays when
  *       both work.
  *   <li>{@code fabric-object-builder-api-v1}: casts {@code AttributeSupplier.builder()} to {@code
@@ -29,7 +29,7 @@ import java.util.function.Consumer;
  */
 public final class HostPatchProbe {
 
-    private static final String PREFIX = "[poly_host_patch_probe] ";
+    private static final String PREFIX = "[plexus_host_patch_probe] ";
 
     private HostPatchProbe() {}
 
@@ -87,7 +87,7 @@ public final class HostPatchProbe {
         Object itemsKey = Class.forName("net.minecraft.core.registries.Registries", true, loader)
                 .getField("ITEM")
                 .get(null);
-        Object id = identifier.getMethod("parse", String.class).invoke(null, "poly_host_patch_probe:removals");
+        Object id = identifier.getMethod("parse", String.class).invoke(null, "plexus_host_patch_probe:removals");
         Object key = tagKey.getMethod("create", resourceKey, identifier).invoke(null, itemsKey, id);
         List<String> entries = new ArrayList<>();
         for (Object entry :
@@ -97,7 +97,7 @@ public final class HostPatchProbe {
                     String.valueOf(registry.getMethod("getKey", Object.class).invoke(items, item)));
         }
         entries.sort(null);
-        return "tag poly_host_patch_probe:removals = " + entries;
+        return "tag plexus_host_patch_probe:removals = " + entries;
     }
 
     private static String attributes(ClassLoader loader) throws ReflectiveOperationException {

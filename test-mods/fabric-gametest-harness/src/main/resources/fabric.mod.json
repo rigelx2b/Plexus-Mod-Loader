@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "id": "poly_gametest_harness",
+  "id": "plexus_gametest_harness",
   "version": "1.0.0",
   "environment": "*",
   "mixins": [

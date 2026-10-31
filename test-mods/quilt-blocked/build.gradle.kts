@@ -1,8 +1,8 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
-description = "Quilt mods Poly Mod Loader leaves out or runs only in part: a loader plugin, a quilt.mod.json Quilt Loader refuses, a client-only mod, a mod with only QSL's init entrypoint."
+description = "Quilt mods Plexus Mod Loader leaves out or runs only in part: a loader plugin, a quilt.mod.json Quilt Loader refuses, a client-only mod, a mod with only QSL's init entrypoint."
 
 dependencies {
     compileOnly(libs.fabric.loader) { isTransitive = false }

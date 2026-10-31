@@ -1,14 +1,14 @@
 plugins {
-    id("dev.polymodloader.mod") version "0.1.0-alpha.10"
+    id("dev.plexusmodloader.mod") version "1.5.0"
 }
 
 group = "com.example"
 version = "0.1.0"
 
-// Standard resource files, generated at build time (generatePolyResources). The textures are borrowed
+// Standard resource files, generated at build time (generatePlexusResources). The textures are borrowed
 // from vanilla amethyst, so the mod works without drawing any. A file under src/main/resources wins:
 // the crystal sprout's block state and item files are written by hand for its four growth stages.
-polyResources {
+plexusResources {
     item("crystal") { texture = "minecraft:item/amethyst_shard" }
     block("crystal_block") {
         texture = "minecraft:block/amethyst_block"

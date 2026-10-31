@@ -70,7 +70,7 @@ class TickWrapperTest {
     void eventsCarryEachCallsDurationWhenTurnedOn(@TempDir Path directory) throws Exception {
         Path dump = directory.resolve("calls.jfr");
         try (Recording recording = new Recording()) {
-            recording.enable("poly.TickProbe.Call");
+            recording.enable("plexus.TickProbe.Call");
             recording.start();
             TickRecorder.recordEvents();
             TickRecorder.record(System.nanoTime() - 5_000_000L);

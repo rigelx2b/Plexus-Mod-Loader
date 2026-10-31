@@ -10,8 +10,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Two injections into a class Forge patches and Poly Mod Loader transforms: {@code tickServer} carries Poly Mod Loader's
- * {@code poly:server_tick_events}, and Forge changes {@code getServerModName}.
+ * Two injections into a class Forge patches and Plexus Mod Loader transforms: {@code tickServer} carries Plexus Mod Loader's
+ * {@code plexus:server_tick_events}, and Forge changes {@code getServerModName}.
  */
 @Mixin(MinecraftServer.class)
 public abstract class MinecraftServerMixin {

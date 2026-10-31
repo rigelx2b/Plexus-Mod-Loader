@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "Entrypoint-only Fabric library that Fabric and Native test mods depend on."

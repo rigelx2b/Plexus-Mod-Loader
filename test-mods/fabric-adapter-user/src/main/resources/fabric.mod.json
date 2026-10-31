@@ -6,7 +6,7 @@
   "entrypoints": {
     "main": [
       {
-        "adapter": "poly_test",
+        "adapter": "plexus_test",
         "value": "com.example.compat.adapteruser.AdapterUser"
       }
     ]

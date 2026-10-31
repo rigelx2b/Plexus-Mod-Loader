@@ -6,7 +6,7 @@ license = "MIT"
 modId = "neoforge_mixin"
 version = "1.0.0"
 displayName = "NeoForge Mixin"
-description = "Poly Mod Loader test mod: Mixin injections into real game classes from a NeoForge mod."
+description = "Plexus Mod Loader test mod: Mixin injections into real game classes from a NeoForge mod."
 
 [[mixins]]
 config = "neoforge_mixin.mixins.json"

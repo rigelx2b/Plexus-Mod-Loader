@@ -60,13 +60,13 @@ import jdk.javadoc.doclet.Reporter;
 public final class MarkdownDoclet implements Doclet {
 
     /** System property naming the output directory. */
-    public static final String OUTPUT_PROPERTY = "poly.apiReference.output";
+    public static final String OUTPUT_PROPERTY = "plexus.apiReference.output";
 
     /** System property naming the site locale of the generated pages. */
-    public static final String LOCALE_PROPERTY = "poly.apiReference.locale";
+    public static final String LOCALE_PROPERTY = "plexus.apiReference.locale";
 
     /** System property naming {@code api-since.json} ({@link ApiSinceMain}); without it no release is shown. */
-    public static final String SINCE_PROPERTY = "poly.apiReference.since";
+    public static final String SINCE_PROPERTY = "plexus.apiReference.since";
 
     /** A {@code "key": "release"} or {@code "key": null} line of {@code api-since.json}. */
     private static final Pattern SINCE_LINE = Pattern.compile("^\\s*\"(.+)\": (?:\"([^\"]+)\"|null),?$");
@@ -118,7 +118,7 @@ public final class MarkdownDoclet implements Doclet {
 
     @Override
     public String getName() {
-        return "PolyMarkdown";
+        return "PlexusMarkdown";
     }
 
     @Override

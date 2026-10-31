@@ -3,7 +3,7 @@
   "id": "twin_user",
   "version": "1.0.0",
   "name": "Twin User",
-  "description": "Poly Mod Loader test mod: requires twin-mod, whose NeoForge build has the ID twin_mod.",
+  "description": "Plexus Mod Loader test mod: requires twin-mod, whose NeoForge build has the ID twin_mod.",
   "environment": "*",
   "entrypoints": {
     "main": [

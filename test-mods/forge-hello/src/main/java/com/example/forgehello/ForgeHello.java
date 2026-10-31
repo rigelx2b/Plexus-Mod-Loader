@@ -51,7 +51,7 @@ public final class ForgeHello {
                 "[forge_hello] ModList.getModFileById(\"fabric_lib_alias\") = {}",
                 alias == null ? "null" : "mod " + alias.getMods().getFirst().getModId());
         LOGGER.info(
-                "[forge_hello] Poly mod minimal_native_mod: isLoaded = {}; getModContainerById(\"fabric_lib\") present"
+                "[forge_hello] Plexus mod minimal_native_mod: isLoaded = {}; getModContainerById(\"fabric_lib\") present"
                         + " = {}",
                 ModList.isLoaded("minimal_native_mod"),
                 ModList.getModContainerById("fabric_lib").isPresent());

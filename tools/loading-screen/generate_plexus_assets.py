@@ -1,20 +1,20 @@
-"""Generates Poly Mod Loader's loading screen pixel art (the spinning gold cube of the Poly logo).
+"""Generates Plexus Mod Loader's loading screen pixel art (the spinning gold cube of the Plexus logo).
 
 Run from the repository root with Pillow installed:
 
-    python -I tools/loading-screen/generate_poly_assets.py
+    python -I tools/loading-screen/generate_plexus_assets.py
 
 It writes, all original artwork of this repository:
   - plexus-bridge-forge/src/main/resources/dev/plexusmodloader/compat/forge/earlyscreen/
       neoforge_spinner.png  151 x 3584: 28 frames of 151 x 128, in place of NeoForge's running fox
       neoforge_icon.png     100 x 100: the early window's icon
       forge_spinner.png     128 x 4096: 32 frames of 128 x 128, in place of Forge's anvil
-      forge_logo.png        589 x 94: the cube and POLY, in place of Forge's logo
-  - poly-game-v26_*/src/main/resources/dev/plexusmodloader/game/layer/v26_*/client/poly_cube.png
+      forge_logo.png        589 x 94: the cube and PLEXUS, in place of Forge's logo
+  - plexus-game-v26_*/src/main/resources/dev/plexusmodloader/game/layer/v26_*/client/plexus_cube.png
       32 x 768: 24 frames of 32 x 32 for the in-game loading overlay
   - plexus-early-window/src/main/resources/dev/plexusmodloader/earlywindow/
-      poly_cube.png         the same sheet, for Poly Mod Loader's own early loading window
-      poly_icon.png         100 x 100: that window's icon (the same as neoforge_icon.png)
+      plexus_cube.png         the same sheet, for Plexus Mod Loader's own early loading window
+      plexus_icon.png         100 x 100: that window's icon (the same as neoforge_icon.png)
 
 The cube turns a quarter around its vertical axis per loop, so the last frame leads into the first.
 """
@@ -30,7 +30,7 @@ EARLY = ROOT / "plexus-bridge-forge/src/main/resources/dev/plexusmodloader/compa
 LAYER_VERSIONS = ["v26_1", "v26_2", "v26_3"]
 EARLY_WINDOW = ROOT / "plexus-early-window/src/main/resources/dev/plexusmodloader/earlywindow"
 
-# The Poly logo's golds (site/static/img/logo.svg).
+# The Plexus logo's golds (site/static/img/logo.svg).
 EDGE_FRONT = (255, 193, 7, 255)
 EDGE_TOP = (255, 224, 130, 255)
 EDGE_BACK = (176, 120, 0, 150)
@@ -103,7 +103,7 @@ def sheet(cells, cell_width, cell_height, factor):
     return out
 
 
-# A 5 x 7 pixel font for the letters of POLY.
+# A 5 x 7 pixel font for the letters of PLEXUS.
 GLYPHS = {
     "P": ["1111.", "1...1", "1...1", "1111.", "1....", "1....", "1...."],
     "O": [".111.", "1...1", "1...1", "1...1", "1...1", "1...1", ".111."],
@@ -146,7 +146,7 @@ def main():
 
     logo = Image.new("RGBA", (589, 94), (0, 0, 0, 0))
     cube = scaled(cube_frame(47, math.radians(45), 0.28), 2)
-    text = word("POLY", 11, (255, 255, 255, 255), (120, 20, 26, 255))
+    text = word("PLEXUS", 11, (255, 255, 255, 255), (120, 20, 26, 255))
     total = cube.width + 24 + text.width
     x = (logo.width - total) // 2
     logo.alpha_composite(cube, (x, (logo.height - cube.height) // 2))
@@ -155,12 +155,12 @@ def main():
 
     overlay = sheet(frames(32, 24), 32, 32, 1)
     for version in LAYER_VERSIONS:
-        target = ROOT / f"poly-game-{version}/src/main/resources/dev/plexusmodloader/game/layer/{version}/client"
+        target = ROOT / f"plexus-game-{version}/src/main/resources/dev/plexusmodloader/game/layer/{version}/client"
         target.mkdir(parents=True, exist_ok=True)
-        overlay.save(target / "poly_cube.png", optimize=True)
+        overlay.save(target / "plexus_cube.png", optimize=True)
     EARLY_WINDOW.mkdir(parents=True, exist_ok=True)
-    overlay.save(EARLY_WINDOW / "poly_cube.png", optimize=True)
-    icon(100).save(EARLY_WINDOW / "poly_icon.png", optimize=True)
+    overlay.save(EARLY_WINDOW / "plexus_cube.png", optimize=True)
+    icon(100).save(EARLY_WINDOW / "plexus_icon.png", optimize=True)
 
     if len(sys.argv) > 1:
         preview = pathlib.Path(sys.argv[1])

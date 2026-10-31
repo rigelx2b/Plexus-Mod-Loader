@@ -1,13 +1,13 @@
 plugins {
-    id("poly.java-conventions")
-    id("poly.minecraft-compile")
+    id("plexus.java-conventions")
+    id("plexus.minecraft-compile")
 }
 
 description = "Fabric mod that registers an item from onInitialize and changes a class NeoForge and Forge patch with Mixin."
 
 dependencies {
     compileOnly(libs.fabric.loader) { isTransitive = false }
-    // Mixin comes from Poly Mod Loader's class path at run time, as from Fabric Loader's.
+    // Mixin comes from Plexus Mod Loader's class path at run time, as from Fabric Loader's.
     compileOnly(libs.sponge.mixin) { isTransitive = false }
 }
 

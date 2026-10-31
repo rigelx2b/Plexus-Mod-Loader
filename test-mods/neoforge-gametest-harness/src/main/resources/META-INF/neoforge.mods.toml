@@ -6,7 +6,7 @@ license = "MIT"
 modId = "neoforge_gametest_harness"
 version = "1.0.0"
 displayName = "NeoForge GameTest Harness"
-description = "Poly Mod Loader test harness: ticks Mojang's game tests on the game test server, where NeoForge in production does not."
+description = "Plexus Mod Loader test harness: ticks Mojang's game tests on the game test server, where NeoForge in production does not."
 
 [[dependencies.neoforge_gametest_harness]]
 modId = "neoforge"

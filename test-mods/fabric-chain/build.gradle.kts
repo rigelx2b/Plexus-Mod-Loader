@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "Fabric mod whose dependencies are blocked or absent; it must be blocked with the reasons."

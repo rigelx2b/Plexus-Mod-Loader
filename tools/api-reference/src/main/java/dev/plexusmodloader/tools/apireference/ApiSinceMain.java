@@ -43,7 +43,7 @@ public final class ApiSinceMain {
         List<String> tags = git(repository, "tag", "--list", "v*", "--sort=v:refname").lines()
                 .filter(tag -> !tag.isBlank())
                 .toList();
-        Path work = Files.createTempDirectory("poly-api-since");
+        Path work = Files.createTempDirectory("plexus-api-since");
         Map<String, String> since = new LinkedHashMap<>();
         List<String> releases = new ArrayList<>();
         try {

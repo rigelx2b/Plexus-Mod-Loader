@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "Quilt mod with only quilt.mod.json that uses Quilt Loader's API, Mixin, access wideners and nested jars."
@@ -8,7 +8,7 @@ dependencies {
     // Fabric Loader first: Quilt Loader's jar carries its own copies of Fabric Loader's classes.
     compileOnly(libs.fabric.loader) { isTransitive = false }
     compileOnly(libs.quilt.loader) { isTransitive = false }
-    // Mixin comes from Poly Mod Loader's class path at run time, as from Quilt Loader's.
+    // Mixin comes from Plexus Mod Loader's class path at run time, as from Quilt Loader's.
     compileOnly(libs.sponge.mixin) { isTransitive = false }
     compileOnly(libs.slf4j.api)
     compileOnly(project(":test-mods:quilt-nested-lib"))

@@ -1,6 +1,6 @@
 plugins {
-    id("poly.java-conventions")
-    id("poly.minecraft-compile")
+    id("plexus.java-conventions")
+    id("plexus.minecraft-compile")
 }
 
 description = "NeoForge test mod that reports what multi-loader libraries see: which loader APIs exist, and what Yumi finds in a mod's own jar."

@@ -6,7 +6,7 @@ import dev.plexusmodloader.api.world.BlockPos;
 
 /**
  * In-game tests on Mojang's game test server. Run them with
- * {@code ./gradlew gameTests "-PpolyTests=crystal_garden:*"}.
+ * {@code ./gradlew gameTests "-PplexusTests=crystal_garden:*"}.
  */
 final class GardenTests {
 
@@ -61,7 +61,7 @@ final class GardenTests {
                     !player.hasPermission(CrystalGardenMod.growPermission), "a new player may not ripen sprouts");
             test.succeed();
         });
-        // The crystal block drops itself (the loot table polyResources generates) and is mined with a pickaxe.
+        // The crystal block drops itself (the loot table plexusResources generates) and is mined with a pickaxe.
         tests.register("crystal_block_resources", test -> {
             test.setBlock(ABOVE_FLOOR, CrystalGardenMod.CRYSTAL_BLOCK);
             int matches = test.runCommand("execute if block ~ ~1 ~ #minecraft:mineable/pickaxe");

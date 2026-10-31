@@ -9,14 +9,14 @@
   ],
   "entrypoints": {
     "common": [
-      "com.example.poly.showcase.NativeShowcaseMod"
+      "com.example.plexus.showcase.NativeShowcaseMod"
     ],
     "client": [
-      "com.example.poly.showcase.NativeShowcaseClient"
+      "com.example.plexus.showcase.NativeShowcaseClient"
     ]
   },
   "depends": {
-    "poly": ">=1.0.0 <2.0.0"
+    "plexus": ">=1.0.0 <2.0.0"
   },
   "conflicts": []
 }

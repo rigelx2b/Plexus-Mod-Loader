@@ -1,6 +1,6 @@
 plugins {
-    id("poly.java-conventions")
-    id("poly.minecraft-compile")
+    id("plexus.java-conventions")
+    id("plexus.minecraft-compile")
 }
 
 description = "MinecraftForge mod written as for Forge: @Mod, the mod event bus, FMLCommonSetupEvent and a DeferredRegister item."

@@ -12,7 +12,7 @@ public abstract class SharedConstantsMixin {
 
     @Inject(method = "prefixDebugFlagName", at = @At("HEAD"), cancellable = true)
     private static void fabricMixin$prefix(String name, CallbackInfoReturnable<String> result) {
-        if (name.equals("POLY_MIXIN")) {
+        if (name.equals("PLEXUS_MIXIN")) {
             result.setReturnValue("mixin-was-here");
         }
     }

@@ -1,5 +1,5 @@
 plugins {
-    id("poly.java-conventions")
+    id("plexus.java-conventions")
 }
 
 description = "Fabric mod whose code references Minecraft members 26.2 lacks; the link check must block it."

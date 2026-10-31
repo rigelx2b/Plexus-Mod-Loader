@@ -28,7 +28,7 @@ import jdk.javadoc.doclet.Reporter;
 public final class ApiSurfaceDoclet implements Doclet {
 
     /** System property naming the output file. */
-    public static final String OUTPUT_PROPERTY = "poly.apiSurface.output";
+    public static final String OUTPUT_PROPERTY = "plexus.apiSurface.output";
 
     private Reporter reporter;
 
@@ -39,7 +39,7 @@ public final class ApiSurfaceDoclet implements Doclet {
 
     @Override
     public String getName() {
-        return "PolyApiSurface";
+        return "PlexusApiSurface";
     }
 
     @Override
