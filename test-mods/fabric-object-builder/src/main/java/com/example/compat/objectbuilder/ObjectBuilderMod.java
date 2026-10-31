@@ -9,6 +9,8 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.syncher.EntityDataSerializer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.level.block.Blocks;
@@ -31,6 +33,8 @@ public final class ObjectBuilderMod implements ModInitializer {
                 context.modify(EntityTypes.ZOMBIE, (type, builder) -> builder.add(Attributes.MAX_HEALTH, 42.0)));
         ((FabricBlockEntityType) BlockEntityTypes.FURNACE).addValidBlock(Blocks.SMOKER);
         FabricEntityDataRegistry.register(SERIALIZER_ID, SERIALIZER);
+        // As a mod adding a mob does for FabricDefaultAttributeRegistry.register: built during initialisation.
+        AttributeSupplier mobAttributes = Mob.createMobAttributes().build();
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             System.out.println(PREFIX + "default max health of minecraft:zombie: "
                     + DefaultAttributes.getSupplier(EntityTypes.ZOMBIE).getBaseValue(Attributes.MAX_HEALTH));
@@ -38,6 +42,8 @@ public final class ObjectBuilderMod implements ModInitializer {
                     + BlockEntityTypes.FURNACE.isValid(Blocks.SMOKER.defaultBlockState()));
             System.out.println(PREFIX + "entity data serializer fabric_object_builder:counter registered: "
                     + (FabricEntityDataRegistry.get(SERIALIZER_ID) == SERIALIZER));
+            System.out.println(PREFIX + "mob attributes built in onInitialize, max health: "
+                    + mobAttributes.getBaseValue(Attributes.MAX_HEALTH));
         });
     }
 }

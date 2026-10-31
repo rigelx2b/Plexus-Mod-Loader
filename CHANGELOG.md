@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Next to NeoForge on a dedicated or game test server, Fabric mods initialise after NeoForge's registration, as on a client: a Fabric mod that builds mob attributes in `onInitialize` (`Mob.createMobAttributes()`) no longer fails on NeoForge's unbound attributes, and a registry created with Fabric's registry builder after NeoForge's registry event is no longer refused.
 - Next to NeoForge, Fabric API's default attribute modifications (`FabricDefaultAttributeRegistry.MODIFY`) were silently lost: the original object builder module loads there but applies them too early, into a map NeoForge's attributes hide. A host module may now replace an original module that loads but behaves differently next to the host (ADR-0031, `always`).
 
 - Next to MinecraftForge, a Fabric mod that registers a dynamic registry (Fabric API's `DynamicRegistries`) no longer stops the server with `Missing registry: forge:biome_modifier`: Forge's own data pack registries stay in the list Fabric API hands the world loader.

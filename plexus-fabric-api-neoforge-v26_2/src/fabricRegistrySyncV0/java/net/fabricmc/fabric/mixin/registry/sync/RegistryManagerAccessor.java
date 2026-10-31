@@ -16,18 +16,26 @@
 // Source: Sinytra Forgified Fabric API, branch 26.2.x, commit 40f8ce0,
 // fabric-registry-sync-v0/src/main/java/net/fabricmc/fabric/mixin/registry/sync/RegistryManagerAccessor.java (written
 // in Forgified Fabric API).
-// Plexus Mod Loader (ADR-0031): reformatted; no other change.
+// Plexus Mod Loader (ADR-0031): reformatted; adds the pendingModdedRegistries accessor, for FabricRegistryInit.
 package net.fabricmc.fabric.mixin.registry.sync;
 
+import java.util.Set;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.registries.RegistryManager;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(RegistryManager.class)
 public interface RegistryManagerAccessor {
     @Invoker
     static void invokeTrackModdedRegistry(Identifier registry) {
+        throw new UnsupportedOperationException();
+    }
+
+    // null once NeoForge's NewRegistryEvent has been posted.
+    @Accessor("pendingModdedRegistries")
+    static Set<Identifier> getPendingModdedRegistries() {
         throw new UnsupportedOperationException();
     }
 }

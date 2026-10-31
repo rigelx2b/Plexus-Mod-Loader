@@ -17,7 +17,8 @@
 // fabric-registry-sync-v0/src/main/java/net/fabricmc/fabric/impl/registry/sync/FabricRegistryInit.java (Fabric API's
 // file as Forgified Fabric API has it).
 // Plexus Mod Loader (ADR-0031): reformatted; no longer a ModInitializer listening on a NeoForge mod bus (this module
-// has none); RegistryManagerMixin calls injectCallbacks.
+// has none); RegistryManagerMixin calls injectCallbacks; addRegistry tracks a registry with NeoForge only before its
+// NewRegistryEvent (Fabric mods may add registries after it).
 package net.fabricmc.fabric.impl.registry.sync;
 
 import java.util.HashMap;
@@ -77,7 +78,12 @@ public class FabricRegistryInit {
     }
 
     public static void addRegistry(Registry<?> registry) {
-        RegistryManagerAccessor.invokeTrackModdedRegistry(registry.key().identifier());
+        // NeoForge tracks a modded registry only until its NewRegistryEvent has checked that each one got registered;
+        // Fabric mods initialise after that event when NeoForge registers first (ADR-0026 31), and this method
+        // registers the registry right away.
+        if (RegistryManagerAccessor.getPendingModdedRegistries() != null) {
+            RegistryManagerAccessor.invokeTrackModdedRegistry(registry.key().identifier());
+        }
 
         boolean frozen = ((MappedRegistryAccessor) BuiltInRegistries.REGISTRY).getFrozen();
         if (frozen) {

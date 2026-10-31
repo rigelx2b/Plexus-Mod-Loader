@@ -770,7 +770,10 @@ public final class PlexusRuntime {
             }
             events.publish(LifecycleEvents.MODS_INITIALIZED, ModsInitializedListener::onModsInitialized);
         };
-        if (adapter.bindModInitialization(configuration.target(), modInitialization)) {
+        // A host whose mods register after Minecraft's mod initialization point on this side may run it later.
+        Runnable atModInitializationPoint = () ->
+                host.ifPresentOrElse(found -> found.atModInitializationPoint(modInitialization), modInitialization);
+        if (adapter.bindModInitialization(configuration.target(), atModInitializationPoint)) {
             if (!foreignInOrder.isEmpty()) {
                 LOGGER.info(
                         "[Plexus Mod Loader] {} foreign mod(s) are initialised when Minecraft reaches its mod initialization"

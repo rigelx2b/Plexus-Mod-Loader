@@ -1676,6 +1676,7 @@ val fabricApiEvents = if (minecraft == "26.2") {
         "[fabric_object_builder] default max health of minecraft:zombie: 42.0",
         "[fabric_object_builder] minecraft:furnace block entity type accepts minecraft:smoker: true",
         "[fabric_object_builder] entity data serializer fabric_object_builder:counter registered: true",
+        "[fabric_object_builder] mob attributes built in onInitialize, max health: 20.0",
     )
     listOf(
         scenarios.gameTest("fabricApiGameTest", registrySyncMods) {

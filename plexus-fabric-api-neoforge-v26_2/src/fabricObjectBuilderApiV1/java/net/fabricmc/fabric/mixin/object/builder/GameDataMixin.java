@@ -13,14 +13,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 // Plexus Mod Loader (ADR-0031), in place of Forgified Fabric API's FabricObjectBuilderImpl listeners on its NeoForge
 // mod bus (FMLCommonSetupEvent, EntityAttributeModificationEvent). Fabric API applies attribute modifications and added
-// valid blocks when the registries freeze after mod initialisation. Next to NeoForge that is the GameData.freezeData
-// after both NeoForge's registration (postRegisterEvents, whose CommonHooks.modifyAttributes builds the attributes
-// DefaultAttributes reads first) and the Fabric mods' initialisation (with the registries reopened, then frozen again
-// with freezeData: NeoForgeRegistryOpening). The order differs by side: on a server Fabric mods initialise first
-// (Minecraft's mod initialisation point comes before ServerModLoader.load), on a client NeoForge registers first
-// (ClientModLoader.begin runs before Minecraft's constructor). The freezeData before NeoForge's registration is left
-// out: NeoForge's attributes are not bound then. A freezeData after it but before the Fabric mods' initialisation finds
-// no listener and no added block.
+// valid blocks when the registries freeze after mod initialisation. Next to NeoForge, Fabric mods initialise after
+// NeoForge's registration (postRegisterEvents, whose CommonHooks.modifyAttributes builds the attributes
+// DefaultAttributes
+// reads first) on both sides (ADR-0026 31), with the registries reopened and then frozen again with freezeData
+// (NeoForgeRegistryOpening): that freezeData is the point. NeoForge's own freezeData right after its registration finds
+// no listener and no added block yet. A freezeData before NeoForge's registration is left out: NeoForge's attributes
+// are
+// not bound then.
 @Mixin(GameData.class)
 abstract class GameDataMixin {
     @Unique
