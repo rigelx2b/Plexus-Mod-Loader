@@ -1,9 +1,12 @@
 package com.example.neoforgesession;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import java.lang.reflect.Field;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.BackupConfirmScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
@@ -23,6 +26,10 @@ import org.slf4j.LoggerFactory;
  * <p>If opening the world asks for a backup first (a world with mod data packs on Minecraft 26.1), it answers as a
  * player who joins without one. If NeoForge shows its mod loading screen with warnings only (no errors), it logs them and
  * proceeds, as a player clicks "Proceed"; with errors it leaves the screen, as NeoForge offers no way on.
+ *
+ * <p>With {@code -Dneoforge_client_session.titleScreenshot=true} it saves {@code screenshots/title.png} back on the title
+ * screen (or whatever screen is over it, such as Plexus Mod Loader's notice of mods not loaded). That notice it closes
+ * a little later, as a player presses its button, so the title screen shows before the client stops.
  */
 @Mod(value = NeoForgeClientSession.MOD_ID, dist = Dist.CLIENT)
 public final class NeoForgeClientSession {
@@ -31,6 +38,7 @@ public final class NeoForgeClientSession {
     private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     private static final int TICKS = 200;
     private static final int TITLE_TICKS = 40;
+    private static final boolean TITLE_SCREENSHOT = Boolean.getBoolean("neoforge_client_session.titleScreenshot");
 
     private int ticks;
     private boolean leaving;
@@ -38,6 +46,7 @@ public final class NeoForgeClientSession {
     private boolean stopped;
     private boolean answeredBackup;
     private boolean answeredWarnings;
+    private Screen notice;
 
     public NeoForgeClientSession() {
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> tick());
@@ -54,14 +63,48 @@ public final class NeoForgeClientSession {
                 // The pause menu's "Save and Quit to Title": saves the integrated server, then opens the title screen.
                 minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
             }
-        } else if (!stopped && minecraft.level == null && ++titleTicks == TITLE_TICKS) {
+        } else if (!stopped && minecraft.level == null && ++titleTicks == TITLE_TICKS / 2 && TITLE_SCREENSHOT) {
+            screenshot(minecraft, "title.png");
+        } else if (!stopped && minecraft.level == null && titleTicks == TITLE_TICKS / 2 + 5 && notice != null) {
+            LOGGER.info("[{}] closing Plexus Mod Loader's notice of mods not loaded, as a player would", MOD_ID);
+            notice.onClose();
+            notice = null;
+        } else if (!stopped && minecraft.level == null && titleTicks == TITLE_TICKS) {
             stopped = true;
             LOGGER.info("[{}] left the saved world; stopping the client", MOD_ID);
             minecraft.stop();
         }
     }
 
+    private static void screenshot(Minecraft minecraft, String name) {
+        Screenshot.grab(minecraft.gameDirectory, name, renderTarget(minecraft), 1, message -> {});
+        LOGGER.info("[{}] screenshot {}", MOD_ID, name);
+    }
+
+    /** The game's main render target: a method of Minecraft on 26.2, of its game renderer on 26.3. */
+    private static RenderTarget renderTarget(Minecraft minecraft) {
+        try {
+            return (RenderTarget)
+                    Minecraft.class.getMethod("getMainRenderTarget").invoke(minecraft);
+        } catch (NoSuchMethodException e) {
+            try {
+                return (RenderTarget) minecraft
+                        .gameRenderer
+                        .getClass()
+                        .getMethod("mainRenderTarget")
+                        .invoke(minecraft.gameRenderer);
+            } catch (ReflectiveOperationException inner) {
+                throw new IllegalStateException("no main render target on this Minecraft version", inner);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot read the main render target", e);
+        }
+    }
+
     private void screenOpened(ScreenEvent.Init.Post event) {
+        if (event.getScreen().getClass().getSimpleName().equals("NotLoadedModsScreen")) {
+            notice = event.getScreen();
+        }
         if (!answeredWarnings && event.getScreen() instanceof LoadingErrorScreen loading) {
             answeredWarnings = true;
             proceedPastWarnings(loading);
