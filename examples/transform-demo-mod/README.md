@@ -1,38 +1,40 @@
+[English](README.md) | [한국어](README.ko.md)
+
 # transform-demo-mod
 
-## 이 모듈이 하는 일
-`plexus.mod.json`의 선언으로 Minecraft 26.2를 변환합니다.
+## What this module does
+Transforms Minecraft 26.2 through declarations in `plexus.mod.json`.
 
-- `transform_demo_mod:storage_format_name`: `LevelStorageSource.getName()` 반환값을 `"Anvil"`에서 `"Anvil (Plexus 모드 로더 transform demo)"`로 바꿉니다. Java 코드 없이 선언만으로 동작합니다.
-- `transform_demo_mod:tick_start_nanos`: `MinecraftServer.tickServer`의 첫 `Util.getNanos()` 호출을 `TickHooks.tickStartNanos()`로 바꿉니다(`redirect_call`). Plexus 모드 로더 내장 규칙 `plexus:server_tick_events`가 같은 메서드에 시작 훅을 걸기 때문에 `"after": ["plexus:server_tick_events"]`로 순서를 선언합니다.
-- 접근 확대: `MinecraftServer.tickCount`(private 필드)를 public으로 만듭니다(`accessWidenings`). 훅이 처음 불릴 때 리플렉션으로 확인해 기록합니다.
+- `transform_demo_mod:storage_format_name`: Changes the return value of `LevelStorageSource.getName()` from `"Anvil"` to `"Anvil (Plexus Mod Loader transform demo)"`. Works through declarations alone without Java code.
+- `transform_demo_mod:tick_start_nanos`: Replaces the first `Util.getNanos()` call in `MinecraftServer.tickServer` with `TickHooks.tickStartNanos()` (`redirect_call`). Because the Plexus Mod Loader built-in rule `plexus:server_tick_events` hooks the start of the same method, ordering is declared with `"after": ["plexus:server_tick_events"]`.
+- Access widening: Makes `MinecraftServer.tickCount` (a private field) public (`accessWidenings`). Verified and logged via reflection when the hook is first called.
 
-## 무엇을 소유하는가
-`plexus.mod.json`(변환 규칙 둘, 접근 확대 하나), `TickHooks`(호출 바꾸기 훅)
+## What it owns
+`plexus.mod.json` (two transform rules, one access widening), `TickHooks` (call-redirect hook)
 
-## 무엇을 하지 않는가
-게임 진행에 영향을 주지 않습니다. 저장 형식 이름은 표시용 문자열입니다. 훅은 원래와 같은 시계(`System.nanoTime`)를 돌려줍니다.
+## What it does not do
+Does not affect gameplay. The storage format name is a display string. The hook returns the same clock (`System.nanoTime`) as the original.
 
-## 의존성
-SLF4J(`compileOnly`). 권한 `internal.bytecode.transform`, `internal.callsite.intercept`, `internal.member.access`를 선언합니다. Minecraft jar에 대고 컴파일하지 않으므로, 훅 시그니처에 게임 타입이 없는 호출(`()J`)을 골랐습니다.
+## Dependencies
+SLF4J (`compileOnly`). Declares permissions `internal.bytecode.transform`, `internal.callsite.intercept`, and `internal.member.access`. Because it does not compile against the Minecraft jar, a call without game types in the hook signature (`()J`) was chosen.
 
-## 주요 진입점
-없음(선언형 규칙과 훅 클래스만 있음)
+## Main entry points
+None (only declarative rules and a hook class)
 
-## 빌드·테스트
+## Build and test
 ```powershell
 .\gradlew.bat :plexus-bootstrap:worldCreateSaveTest
 ```
 
-게임 테스트 서버 로그에서 다음을 확인합니다. 두 번째 실행부터는 `from cache`가 붙습니다.
+Verify the following in the game test server log. Starting from the second run, `from cache` is appended.
 
 - `Transformed net/minecraft/world/level/storage/LevelStorageSource with [transform_demo_mod:storage_format_name]`
 - `Transformed net/minecraft/server/MinecraftServer with [plexus:server_brand, plexus:server_tick_events, transform_demo_mod:tick_start_nanos, …, access widening by transform_demo_mod]`
 - `[transform_demo_mod] tickServer start time comes from the mod hook; MinecraftServer.tickCount is public: true`
 
-## 대표 흐름
-메타데이터 검증(권한·이름 공간·동작·순서) → `ModTransformRules`가 엔진 규칙·접근 확대로 변환 → 계획 단계에서 실제 바이트코드와 대조하고 같은 메서드의 규칙 순서를 정함 → 클래스 로드 시 적용, 또는 캐시에서 재사용
+## Representative flow
+Metadata validation (permissions, namespace, action, order) → `ModTransformRules` converts them into engine rules and access widenings → Matched against actual bytecode during the planning phase and orders rules for the same method → Applied at class load time, or reused from cache
 
-## 알려진 제한
-- 대상 메서드가 바뀌면 규칙은 비활성화됩니다(`disable_rule`). 접근 확대는 `skip`입니다.
-- 대상은 Minecraft 26.2에 고정돼 있습니다. 다른 버전에서는 `PLEXUS-TRANSFORM-006`으로 건너뜁니다.
+## Known limitations
+- If the target method changes, the rule is disabled (`disable_rule`). Access widening is `skip`.
+- The target is locked to Minecraft 26.2. On other versions, it is skipped with `PLEXUS-TRANSFORM-006`.

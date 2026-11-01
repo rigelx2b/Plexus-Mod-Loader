@@ -1,41 +1,43 @@
+[English](README.md) | [한국어](README.ko.md)
+
 # Crystal Garden
 
-웹 문서의 튜토리얼 [첫 Plexus 모드 만들기](https://www.plexusmc.net/ko/docs/getting-started/first-mod/)에서 만드는 Plexus 모드입니다. 크리스털 새싹을 심으면 4단계로 자라고, 다 자란 새싹을 쓰면 크리스털을 얻습니다.
+This is the Plexus Mod created in the web documentation tutorial [Creating Your First Plexus Mod](https://www.plexusmc.net/ko/docs/getting-started/first-mod/). Planting a crystal sprout grows it through 4 stages, and using a fully grown sprout yields crystals.
 
-이 폴더는 Plexus 모드 로더 저장소의 빌드에 포함되지 않는 **독립 Gradle 프로젝트**입니다. 모드 제작자가 쓰는 방식(모드 플러그인 `dev.plexusmodloader.mod`, 웹사이트의 Maven 저장소) 그대로 빌드합니다. `newPlexusMod`로 만든 뒤 튜토리얼대로 코드를 채웠습니다.
+This folder is a **standalone Gradle project** that is not included in the Plexus Mod Loader repository build. It builds in the exact manner used by mod developers (mod plugin `dev.plexusmodloader.mod`, website Maven repository). It was created with `newPlexusMod`, and its code was populated according to the tutorial.
 
-## 보여 주는 Native API
+## Demonstrated Native APIs
 
-| 기능 | 파일 |
+| Feature | File |
 |---|---|
-| 아이템·블록 선언, `plexusResources`로 리소스 자동 생성 | `CrystalGardenMod.java`, `build.gradle.kts` |
-| 블록 상태 속성, 상태별 모양·밝기, 매 틱 도는 블록 엔티티, 블록 동작 | `CrystalSprout.java` |
-| 엔티티 데이터(소유자 동기화), 월드 저장소(클라이언트 동기화) | `CrystalSprout.harvest` |
-| 명령어, 권한 노드 | `GardenCommands.java` |
-| 접속 준비 단계 교환(모드 없는 클라이언트 안내) | `CrystalGardenMod.java`, `CrystalGardenClient.java` |
-| 블록 엔티티 그리기, HUD 레이어, 키 바인딩 | `CrystalGardenClient.java` |
-| 게임 내 테스트 4개 | `GardenTests.java` |
+| Item and block declarations, automatic resource generation via `plexusResources` | `CrystalGardenMod.java`, `build.gradle.kts` |
+| Block state properties, per-state shape and brightness, ticking block entity, block behavior | `CrystalSprout.java` |
+| Entity data (owner synchronization), world storage (client synchronization) | `CrystalSprout.harvest` |
+| Commands, permission nodes | `GardenCommands.java` |
+| Connection preparation phase exchange (guidance for clients without the mod) | `CrystalGardenMod.java`, `CrystalGardenClient.java` |
+| Block entity rendering, HUD layer, key bindings | `CrystalGardenClient.java` |
+| 4 in-game tests | `GardenTests.java` |
 
-## 빌드와 테스트
+## Building and Testing
 
-Plexus 모드 로더는 웹사이트의 Maven 저장소(`https://www.plexusmc.net/maven/`)에서 받습니다. Plexus 모드 로더를 고친 뒤 이 모드로 시험하려면 Plexus 모드 로더 저장소에서 로컬에 게시하고, 아래 명령에 `-PplexusLocalSdk`를 붙여 Maven Local을 먼저 보게 합니다.
+Plexus Mod Loader is retrieved from the website's Maven repository (`https://www.plexusmc.net/maven/`). To test with this mod after modifying Plexus Mod Loader, publish locally from the Plexus Mod Loader repository and append `-PplexusLocalSdk` to the commands below so Maven Local is checked first.
 
 ```powershell
 .\gradlew.bat publishToMavenLocal
 .\gradlew.bat -p build-logic publishToMavenLocal
 ```
 
-이 폴더에서:
+In this folder:
 
 ```powershell
-.\gradlew.bat build                                       # 컴파일 + plexus.mod.json 검증 + 리소스 생성·검사
-.\gradlew.bat gameTests "-PplexusTests=crystal_garden:*"    # 게임 내 테스트 4개 (헤드리스)
-.\gradlew.bat worldCreateSaveTest                         # 월드 생성·저장과 로그 확인 (헤드리스)
-.\gradlew.bat clientWorldReloadTest                       # 클라이언트로 월드 열기, 접속 확인 통과 확인 (창이 뜸)
-.\gradlew.bat runClient                                   # 직접 해 보기
+.\gradlew.bat build                                       # Compile + plexus.mod.json validation + resource generation and verification
+.\gradlew.bat gameTests "-PplexusTests=crystal_garden:*"    # 4 in-game tests (headless)
+.\gradlew.bat worldCreateSaveTest                         # World creation/saving and log verification (headless)
+.\gradlew.bat clientWorldReloadTest                       # Open world with client, verify connection check passes (a window opens)
+.\gradlew.bat runClient                                   # Try it out manually
 ```
 
-## 제한
+## Limitations
 
-- 텍스처와 새싹 모델은 바닐라 자수정 것을 빌려 씁니다.
-- 성장 표시와 HUD는 `clientWorldReloadTest`로 클라이언트가 오류 없이 접속하는 것까지만 자동 확인합니다. 그림 자체는 `runClient`로 눈으로 확인합니다.
+- Textures and sprout models are borrowed from vanilla amethyst.
+- Growth indicators and the HUD are only automatically verified up to the client connecting without errors via `clientWorldReloadTest`. The rendering itself is inspected visually with `runClient`.
