@@ -301,7 +301,8 @@ final class HostPatchAdjustments {
      * An item injection at a call Forge replaced. The remainder kinds are kept only when the handler makes no call but
      * {@code ItemStack.getCraftingRemainder()} on the stack Forge calls it on ({@link #onlyStackRemainder}), which is
      * Forge's own call; ENCHANTMENT_CHECK only when the handler is Fabric's {@code canBeEnchantedWith} check
-     * ({@link #onlyFabricEnchantingCheck}).
+     * ({@link #onlyFabricEnchantingCheck}); BLOCK_BREAK_RESET for a {@code @Redirect} of vanilla's "same item" check that
+     * Forge turned into the opposite question ({@link #blockBreakResetMethod}).
      */
     private record ItemWrap(
             String handler,
@@ -315,7 +316,8 @@ final class HostPatchAdjustments {
             BREWING_REMAINDER,
             CRAFTING_CAPTURE,
             CRAFTING_REMAINDER,
-            ENCHANTMENT_CHECK
+            ENCHANTMENT_CHECK,
+            BLOCK_BREAK_RESET
         }
     }
 
@@ -370,6 +372,7 @@ final class HostPatchAdjustments {
     private static final ClassDesc PRECOMPUTED_CALL = ClassDesc.of(PrecomputedCall.class.getName());
     private static final String REDIRECT_PREFIX = "plexus$hostRedirect$";
     private static final String RECEIVERS_PREFIX = "plexus$receivers$";
+    private static final String BOAT_STATUS = "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat$Status;";
     private static final String WRAP_OPERATION = "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;";
     private static final ClassDesc OPERATION =
             ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;");
@@ -948,7 +951,13 @@ final class HostPatchAdjustments {
                 });
                 bedWrap.ifPresent(present -> bedWrapMethod(builder, model, method, present));
                 fluidWrap.ifPresent(present -> fluidWrapMethod(builder, model, method, present));
-                itemWrap.ifPresent(present -> itemWrapMethod(builder, method, present));
+                itemWrap.ifPresent(present -> {
+                    if (present.kind() == ItemWrap.Kind.BLOCK_BREAK_RESET) {
+                        blockBreakResetMethod(builder, model, method, present);
+                    } else {
+                        itemWrapMethod(builder, method, present);
+                    }
+                });
                 registrySyncWrap.ifPresent(present -> registrySyncWrapMethod(builder, model, method, present));
                 optionalLeft.ifPresent(present -> HostOptionalResults.bridgeMethod(
                         builder,
@@ -1902,7 +1911,9 @@ final class HostPatchAdjustments {
     private static void fluidWrapMethod(
             ClassBuilder builder, ClassModel mixin, MethodModel handler, FluidWrap fluidWrap) {
         List<String> methods = fluidWrap.kind() == FluidWrap.Kind.BOAT_SUPPORT
-                ? List.of("checkInWater()Z", "isUnderwater()Z")
+                // Both methods Forge's patch makes call canBoatInFluid: isUnderwater returns the boat's status, not a
+                // boolean, and a selector with the wrong descriptor matches nothing, which left submerged boats afloat.
+                ? List.of("checkInWater()Z", "isUnderwater()" + BOAT_STATUS)
                 : List.of(fluidWrap.targetMethod() + fluidWrap.targetMethodDescriptor());
         Annotation at = Annotation.of(
                 ClassDesc.ofDescriptor(AT),
@@ -2010,6 +2021,87 @@ final class HostPatchAdjustments {
             }
         }
         return placed;
+    }
+
+    /**
+     * The bridge of a {@code @Redirect} of {@code ItemStack.isSameItemSameComponents(mainHand, destroyingItem)} in
+     * {@code MultiPlayerGameMode.sameDestroyTarget}, which MinecraftForge (javap, 26.2-65.1.5 and 26.3-66.1.0) replaced
+     * with {@code !destroyingItem.shouldCauseBlockBreakReset(mainHand)}: the opposite question, on the other stack. The
+     * bridge wraps Forge's call and resets the breaking only when Forge's answer resets it and the handler (Fabric API's
+     * {@code allowContinuingBlockBreaking}) does not let it go on, so a Forge item's and a Fabric item's wish to keep
+     * breaking both count.
+     */
+    private static void blockBreakResetMethod(
+            ClassBuilder builder, ClassModel mixin, MethodModel handler, ItemWrap itemWrap) {
+        int flags = handler.flags().flagsMask();
+        boolean isStatic = (flags & ClassFile.ACC_STATIC) != 0;
+        boolean isInterface = mixin.flags().has(AccessFlag.INTERFACE);
+        Annotation at = Annotation.of(
+                ClassDesc.ofDescriptor(AT),
+                AnnotationElement.ofString("value", "INVOKE"),
+                AnnotationElement.ofString("target", itemWrap.targetCall()));
+        Annotation wrapOperation = Annotation.of(
+                ClassDesc.ofDescriptor(WRAP_OPERATION),
+                AnnotationElement.of(
+                        "method",
+                        AnnotationValue.ofArray(
+                                AnnotationValue.ofString(itemWrap.targetMethod() + itemWrap.targetMethodDescriptor()))),
+                AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
+        MethodTypeDesc bridgeType = MethodTypeDesc.of(ConstantDescs.CD_boolean, ITEM_STACK, ITEM_STACK, OPERATION);
+        int destroying = isStatic ? 0 : 1;
+        int mainHand = destroying + 1;
+        int operation = destroying + 2;
+        builder.withMethod(WRAP_PREFIX + handler.methodName().stringValue(), bridgeType, flags, method -> {
+            method.with(RuntimeVisibleAnnotationsAttribute.of(wrapOperation));
+            method.withCode(code -> {
+                Label keep = code.newLabel();
+                // Forge's call: destroyingItem.shouldCauseBlockBreakReset(mainHand).
+                code.aload(operation);
+                code.iconst_2();
+                code.anewarray(ConstantDescs.CD_Object);
+                code.dup();
+                code.iconst_0();
+                code.aload(destroying);
+                code.aastore();
+                code.dup();
+                code.iconst_1();
+                code.aload(mainHand);
+                code.aastore();
+                code.invokeinterface(
+                        OPERATION,
+                        "call",
+                        MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object.arrayType()));
+                code.checkcast(ConstantDescs.CD_Boolean);
+                code.invokevirtual(
+                        ConstantDescs.CD_Boolean, "booleanValue", MethodTypeDesc.of(ConstantDescs.CD_boolean));
+                code.ifeq(keep);
+                // The handler answers vanilla's question, isSameItemSameComponents(mainHand, destroyingItem).
+                if (!isStatic) {
+                    code.aload(0);
+                }
+                code.aload(mainHand);
+                code.aload(destroying);
+                if (isStatic) {
+                    code.invokestatic(
+                            mixin.thisClass().asSymbol(),
+                            handler.methodName().stringValue(),
+                            handler.methodTypeSymbol(),
+                            isInterface);
+                } else {
+                    code.invokespecial(
+                            mixin.thisClass().asSymbol(),
+                            handler.methodName().stringValue(),
+                            handler.methodTypeSymbol(),
+                            isInterface);
+                }
+                code.ifne(keep);
+                code.iconst_1();
+                code.ireturn();
+                code.labelBinding(keep);
+                code.iconst_0();
+                code.ireturn();
+            });
+        });
     }
 
     /**
@@ -3187,6 +3279,27 @@ final class HostPatchAdjustments {
                                                 replacement.replacement(),
                                                 ItemWrap.Kind.ENCHANTMENT_CHECK)));
                             }
+                        }
+                        if (targetName.equals("net/minecraft/client/multiplayer/MultiPlayerGameMode")
+                                && method.equals("sameDestroyTarget")
+                                && replacement.replaced().contains("ItemStack;isSameItemSameComponents(")
+                                && replacement.replacement().contains("ItemStack;shouldCauseBlockBreakReset(")
+                                && type.equals(REDIRECT)
+                                && handler.methodTypeSymbol()
+                                        .equals(MethodTypeDesc.of(ConstantDescs.CD_boolean, ITEM_STACK, ITEM_STACK))) {
+                            return Optional.of(Injection.itemWrap(
+                                    where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                            + replacement.replacement()
+                                            + " there, the opposite question; a generated @WrapOperation bridge resets"
+                                            + " the breaking only when Forge's answer does and the handler does not"
+                                            + " let it go on",
+                                    new ItemWrap(
+                                            handler.methodName().stringValue(),
+                                            handler.methodType().stringValue(),
+                                            "sameDestroyTarget",
+                                            "(Lnet/minecraft/core/BlockPos;)Z",
+                                            replacement.replacement(),
+                                            ItemWrap.Kind.BLOCK_BREAK_RESET)));
                         }
                         if (targetName.equals("net/minecraft/data/registries/RegistryPatchGenerator")) {
                             if (method.equals("lambda$createLookup$0")

@@ -126,6 +126,69 @@ class HostFluidAndItemWrapsTest {
         assertTrue(calls.contains(PrecomputedCall.class.getName().replace('.', '/') + ".<init>"), calls.toString());
         assertTrue(calls.contains("m/BoatMixin.customFluidSupport"), calls.toString());
         assertFalse(hasAnnotation(method(applied, "customFluidSupport"), WRAP_OPERATION));
+        // Both of Forge's methods, each with its own descriptor: isUnderwater returns the boat's status.
+        String annotations = bridge.findAttribute(java.lang.classfile.Attributes.runtimeVisibleAnnotations())
+                .orElseThrow()
+                .annotations()
+                .toString();
+        assertTrue(annotations.contains("checkInWater()Z"), annotations);
+        assertTrue(
+                annotations.contains("isUnderwater()Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat$Status;"),
+                annotations);
+    }
+
+    /**
+     * fabric-item-api-v1's client MultiPlayerGameModeMixin redirects vanilla's same-item check in sameDestroyTarget, which
+     * Forge turned into {@code !destroyingItem.shouldCauseBlockBreakReset(mainHand)}: the bridge wraps Forge's call and
+     * calls the handler with vanilla's arguments.
+     */
+    @Test
+    void blockBreakResetBridgeAnswersForgesOppositeQuestion() throws IOException {
+        ClassDesc gameMode = ClassDesc.of("net.minecraft.client.multiplayer.MultiPlayerGameMode");
+        String same = "Lnet/minecraft/world/item/ItemStack;isSameItemSameComponents("
+                + "Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z";
+        String reset = "Lnet/minecraft/world/item/ItemStack;shouldCauseBlockBreakReset("
+                + "Lnet/minecraft/world/item/ItemStack;)Z";
+        MethodTypeDesc stacks = MethodTypeDesc.of(CD_boolean, ITEM_STACK, ITEM_STACK);
+        byte[] mixin = mixin(
+                "m/GameModeMixin",
+                gameMode,
+                builder -> builder.withMethod(
+                        "fabricItemContinueBlockBreakingInject", stacks, ClassFile.ACC_PRIVATE, method -> {
+                            method.with(RuntimeVisibleAnnotationsAttribute.of(
+                                    injector(REDIRECT, "sameDestroyTarget", same)));
+                            method.withCode(code -> code.iconst_1().ireturn());
+                        }));
+        HostPatchAdjustments adjustments = plan(
+                gameMode,
+                "sameDestroyTarget",
+                MethodTypeDesc.of(CD_boolean, ClassDesc.of("net.minecraft.core.BlockPos")),
+                code -> code.aconst_null()
+                        .aconst_null()
+                        .invokestatic(ITEM_STACK, "isSameItemSameComponents", stacks)
+                        .ireturn(),
+                code -> code.aconst_null()
+                        .aconst_null()
+                        .invokevirtual(
+                                ITEM_STACK, "shouldCauseBlockBreakReset", MethodTypeDesc.of(CD_boolean, ITEM_STACK))
+                        .ireturn(),
+                "m/GameModeMixin",
+                mixin,
+                new InjectionPointReplacement(
+                        "net/minecraft/client/multiplayer/MultiPlayerGameMode", "sameDestroyTarget", same, reset));
+
+        HostPatchAdjustments.Finding finding = single(adjustments);
+        assertEquals("PLEXUS-COMPAT-226", finding.code(), finding.reason());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.GameModeMixin", mixin));
+        MethodModel bridge = method(applied, "plexus$hostCall$fabricItemContinueBlockBreakingInject");
+        assertEquals(
+                "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;"
+                        + "Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)Z",
+                bridge.methodType().stringValue());
+        List<String> calls = calls(bridge);
+        assertTrue(calls.contains("com/llamalad7/mixinextras/injector/wrapoperation/Operation.call"), calls.toString());
+        assertTrue(calls.contains("m/GameModeMixin.fabricItemContinueBlockBreakingInject"), calls.toString());
+        assertFalse(hasAnnotation(method(applied, "fabricItemContinueBlockBreakingInject"), REDIRECT));
     }
 
     @Test

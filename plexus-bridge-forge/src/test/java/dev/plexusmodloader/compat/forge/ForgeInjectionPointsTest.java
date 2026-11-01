@@ -113,6 +113,16 @@ class ForgeInjectionPointsTest {
         assertEquals("Lnet/minecraft/world/entity/Entity;isInWaterOrSwimmable()Z", isVisuallyCrawling.replacement());
         assertEquals(Placement.SAME_PLACE, isVisuallyCrawling.placement());
 
+        InjectionPointReplacement stopSwimSprinting = points.stream()
+                .filter(p -> p.targetClass().equals("net/minecraft/client/player/LocalPlayer")
+                        && p.method().equals("shouldStopSwimSprinting"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Lnet/minecraft/client/player/LocalPlayer;isInWater()Z", stopSwimSprinting.replaced());
+        assertEquals(
+                "Lnet/minecraft/client/player/LocalPlayer;isInWaterOrSwimmable()Z", stopSwimSprinting.replacement());
+        assertEquals(Placement.SAME_PLACE, stopSwimSprinting.placement());
+
         InjectionPointReplacement travelInFluid = point(points, "LivingEntity;travelInLava(");
         assertEquals("net/minecraft/world/entity/LivingEntity", travelInFluid.targetClass());
         assertEquals("travelInFluid", travelInFluid.method());

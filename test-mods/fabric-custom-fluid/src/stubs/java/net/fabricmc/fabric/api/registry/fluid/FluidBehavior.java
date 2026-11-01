@@ -12,6 +12,10 @@ public interface FluidBehavior {
 
         Builder makeMobsFloat(boolean value);
 
+        Builder allowSwimming(boolean value);
+
+        Builder allowBoats(boolean value);
+
         FluidBehavior build();
     }
 }

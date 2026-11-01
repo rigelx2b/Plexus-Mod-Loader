@@ -117,6 +117,25 @@ final class ForgeInjectionPoints {
                         "isVisuallyCrawling",
                         "Lnet/minecraft/world/entity/Entity;isInWater()Z",
                         "Lnet/minecraft/world/entity/Entity;isInWaterOrSwimmable()Z"),
+                // MultiPlayerGameMode.sameDestroyTarget: vanilla asks ItemStack.isSameItemSameComponents(mainHand,
+                // destroyingItem); Forge asks !destroyingItem.shouldCauseBlockBreakReset(mainHand) (javap, 26.2-65.1.5
+                // and 26.3-66.1.0). fabric-item-api-v1's client MultiPlayerGameModeMixin redirects the vanilla call;
+                // the
+                // bridge answers Forge's opposite question (HostPatchAdjustments' block break reset item wrap).
+                new InjectionPointReplacement(
+                        "net/minecraft/client/multiplayer/MultiPlayerGameMode",
+                        "sameDestroyTarget",
+                        "Lnet/minecraft/world/item/ItemStack;isSameItemSameComponents(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z",
+                        "Lnet/minecraft/world/item/ItemStack;shouldCauseBlockBreakReset(Lnet/minecraft/world/item/ItemStack;)Z"),
+                // LocalPlayer.shouldStopSwimSprinting: vanilla checks isInWater(); Forge widens it to
+                // isInWaterOrSwimmable()
+                // (javap, 26.2-65.1.5 and 26.3-66.1.0). fabric-content-registries-v0's LocalPlayerMixin keeps a player
+                // sprint-swimming in a custom fluid there, and without this the module did not load on the client.
+                new InjectionPointReplacement(
+                        "net/minecraft/client/player/LocalPlayer",
+                        "shouldStopSwimSprinting",
+                        "Lnet/minecraft/client/player/LocalPlayer;isInWater()Z",
+                        "Lnet/minecraft/client/player/LocalPlayer;isInWaterOrSwimmable()Z"),
                 // LivingEntity.travelInFluid: vanilla calls travelInLava directly. Forge moves it to
                 // travelInFluid(Vec3, FluidState).
                 new InjectionPointReplacement(

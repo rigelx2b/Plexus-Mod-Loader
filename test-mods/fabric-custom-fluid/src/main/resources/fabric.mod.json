@@ -6,6 +6,9 @@
   "entrypoints": {
     "main": [
       "com.example.compat.customfluid.CustomFluidMod"
+    ],
+    "client": [
+      "com.example.compat.customfluid.CustomFluidClient"
     ]
   },
   "depends": {
