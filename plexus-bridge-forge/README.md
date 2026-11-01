@@ -22,6 +22,7 @@ Forge와 NeoForge는 고유한 클래스로더 구조(ModLauncher 및 FML 모듈
 - **호스트 패치 동적 적응 (`HostPatchAdjustments` & `NeoForgeInjectionPoints`):**
   - Forge나 NeoForge가 바닐라 클래스를 바이너리 패치하여 기존 Mixin의 인젝션 지점(Method Call, Field Access 등)이 이동한 경우, 런타임에 바이트코드 주입 대상을 올바른 대체 메서드로 리타겟합니다.
   - `fabric-content-registries-v0` 등 일부 Fabric API 모듈의 주입점은 이렇게 옮겨 그대로 동작합니다. 옮길 수 없는 믹스인이 남은 모듈은 `PLEXUS-COMPAT-224`로 제외됩니다(26.2 마지막 측정: Forge 옆 10개, NeoForge 옆 16개).
+  - `ForgeInjectionPoints`에는 호출을 옮기는 규칙 외에 `HOST_COVERS`(호스트의 자기 코드가 처리기 하나의 일을 이미 하면 그 처리기만 덜어냄)와 `HOST_NEUTRAL_ARGUMENT`(호스트가 인자를 더한 호출의 `@Redirect`를 중립 값일 때만 실행) 규칙이 있습니다(ADR-0032). `HOST_COVERS`는 처리기마다 읽고 손으로 쓴 규칙에만 쓰며, Forge 옆에서 위치별 파티클·벽 안 스프라이트를 고르는 Fabric 렌더러 모델은 기본 스프라이트를 보이고 Fabric 데이터 생성은 블록 아이템 모델을 자동으로 만들지 않습니다.
 
 ### 3) 상호 모드 인식 (Cross-Loader Mod Visibility)
 - **`ForeignModList` / `ForeignModIndex`:**

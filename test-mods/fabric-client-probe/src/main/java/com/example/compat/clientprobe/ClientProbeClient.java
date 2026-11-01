@@ -1,5 +1,6 @@
 package com.example.compat.clientprobe;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -14,10 +15,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MenuAccess;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.resources.sounds.AbstractSoundInstance;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.client.sounds.AudioStream;
 import net.minecraft.client.sounds.SoundBufferLibrary;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,8 +40,9 @@ import net.minecraft.world.level.material.Fluids;
  * (where Plexus Mod Loader runs its host modules, ADR-0031) can be compared: an item tooltip line ({@code
  * ItemTooltipCallback}), screen init and extract events ({@code ScreenEvents}), an extended menu the server opens for the
  * player with its opening data and its screen ({@code ExtendedMenuType}, {@code MenuScreens.register} as Fabric mods
- * call it), the water fluid render handler ({@code FluidRenderingRegistry}) and a streamed sound's audio stream ({@code
- * FabricSoundInstance.getAudioStream}).
+ * call it), the water fluid render handler ({@code FluidRenderingRegistry}), a streamed sound's audio stream ({@code
+ * FabricSoundInstance.getAudioStream}) and whether block breaking goes on when the held stack of a tool that allows it
+ * changes ({@code FabricItem.allowContinuingBlockBreaking}, asked through the game mode's {@code sameDestroyTarget}).
  */
 public final class ClientProbeClient implements ClientModInitializer {
 
@@ -93,7 +98,50 @@ public final class ClientProbeClient implements ClientModInitializer {
                 System.out.println(ClientProbeMod.PREFIX + "streamed sound asked FabricSoundInstance.getAudioStream: "
                         + (audioStreams.get() > 0));
             }
+            case 90 -> {
+                System.out.println(ClientProbeMod.PREFIX + "breaking goes on when the held probe tool changes: "
+                        + breakingGoesOn(minecraft, new ItemStack(ClientProbeMod.tool)));
+                System.out.println(ClientProbeMod.PREFIX + "breaking goes on when a held wooden pickaxe changes: "
+                        + breakingGoesOn(minecraft, new ItemStack(Items.WOODEN_PICKAXE)));
+            }
             default -> {}
+        }
+    }
+
+    /**
+     * Whether the client's game mode keeps breaking a block that it started with {@code started} in hand when the hand
+     * then holds the same item with another name: {@code MultiPlayerGameMode.sameDestroyTarget}, read through reflection
+     * with the breaking state set as {@code startDestroyBlock} leaves it. The hand and the state are restored.
+     */
+    private static boolean breakingGoesOn(Minecraft minecraft, ItemStack started) {
+        MultiPlayerGameMode gameMode = minecraft.gameMode;
+        Inventory inventory = minecraft.player.getInventory();
+        int slot = inventory.getSelectedSlot();
+        ItemStack held = inventory.getItem(slot);
+        BlockPos pos = minecraft.player.blockPosition().below();
+        try {
+            Field destroyBlockPos = MultiPlayerGameMode.class.getDeclaredField("destroyBlockPos");
+            Field destroyingItem = MultiPlayerGameMode.class.getDeclaredField("destroyingItem");
+            Method sameDestroyTarget = MultiPlayerGameMode.class.getDeclaredMethod("sameDestroyTarget", BlockPos.class);
+            destroyBlockPos.setAccessible(true);
+            destroyingItem.setAccessible(true);
+            sameDestroyTarget.setAccessible(true);
+            Object oldPos = destroyBlockPos.get(gameMode);
+            Object oldItem = destroyingItem.get(gameMode);
+            ItemStack changed = started.copy();
+            changed.set(DataComponents.CUSTOM_NAME, Component.literal("changed"));
+            inventory.setItem(slot, changed);
+            destroyBlockPos.set(gameMode, pos);
+            destroyingItem.set(gameMode, started);
+            try {
+                return (boolean) sameDestroyTarget.invoke(gameMode, pos);
+            } finally {
+                destroyBlockPos.set(gameMode, oldPos);
+                destroyingItem.set(gameMode, oldItem);
+                inventory.setItem(slot, held);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("MultiPlayerGameMode's breaking state cannot be read", e);
         }
     }
 

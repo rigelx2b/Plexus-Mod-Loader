@@ -2105,7 +2105,7 @@ clientWorldReload("forgeClient") {
 // injects with the vanilla parameters; without the bridge (HostPatchAdjustments) Mixin rejected that handler and took
 // Fabric API's mixins on the same class with it, and the first frame failed with a ClassCastException
 // (LevelRendererExtensions). Opens a window; run it alone after the headless checks.
-if (minecraft == "26.2") {
+if (minecraft == "26.2" || minecraft == "26.3") {
     clientWorldReload("forgeSodiumClient") {
         description = "Opens the saved world in a MinecraftForge client with Sodium (Fabric) and Physics Mod (Forge) (opens a window)."
         dependsOn(modCorpus)
@@ -2119,10 +2119,14 @@ if (minecraft == "26.2") {
         expectedOutput.addAll(
             "LevelExtractorMixin",
             "the injection runs with the patched parameters",
-            "Forge mod loading, version 65.1.5",
+            if (minecraft == "26.2") "Forge mod loading, version 65.1.5" else "Forge mod loading, version 66.1.0",
             "joined the game",
             "[fabric_client_session] 200 client ticks in the world; save and quit",
             "[fabric_client_session] left the saved world; stopping the client",
+        )
+        unexpectedOutput.addAll(
+            "are NOT loaded, because Plexus Mod Loader cannot run them as written",
+            "PLEXUS-COMPAT-225",
         )
     }
 }
@@ -2420,9 +2424,11 @@ if (minecraft == "26.2" || minecraft == "26.3") {
 
 // Fabric API's client hooks in a client world with fabric-client-probe (opens a window, run it alone after the headless
 // checks): an item tooltip line, screen init and extract events, an extended menu that the integrated server opens for
-// the player with its opening data and screen, the water fluid render handler and a streamed sound's audio stream.
-// Alone (fabricClientProbe) and next to NeoForge (neoForgeFabricClientProbe), where Plexus Mod Loader runs its builds of
-// the item, menu, screen, sound and fluid rendering modules (ADR-0031); both print the same lines.
+// the player with its opening data and screen, the water fluid render handler, a streamed sound's audio stream, and
+// whether block breaking goes on when the held stack of a tool that allows it changes (a plain pickaxe does not).
+// Alone (fabricClientProbe), next to NeoForge (neoForgeFabricClientProbe), where Plexus Mod Loader runs its builds of
+// the item, menu, screen, sound and fluid rendering modules (ADR-0031), and next to MinecraftForge
+// (forgeFabricClientProbe), where the original modules run through Mixin bridges; all print the same lines.
 val fabricApiJar = corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } }
 val clientProbeLines = listOf(
     "[fabric_client_probe] tooltip of minecraft:stick has the probe's line: true",
@@ -2430,6 +2436,8 @@ val clientProbeLines = listOf(
     "[fabric_client_probe] client made the extended menu with opening data 42 and opened its screen: true",
     "[fabric_client_probe] ScreenEvents.AFTER_INIT ran: true, afterExtract ran: true",
     "[fabric_client_probe] streamed sound asked FabricSoundInstance.getAudioStream: true",
+    "[fabric_client_probe] breaking goes on when the held probe tool changes: true",
+    "[fabric_client_probe] breaking goes on when a held wooden pickaxe changes: false",
 )
 clientWorldReload("fabricClientProbe") {
     description = "Checks Fabric API's client hooks in a client world with real Fabric API (opens a window)."
@@ -2468,6 +2476,32 @@ clientWorldReload("neoForgeFabricClientProbe") {
         "joined the game",
         "[neoforge_client_session] 200 client ticks in the world; save and quit",
         "[neoforge_client_session] left the saved world; stopping the client",
+    )
+}
+
+clientWorldReload("forgeFabricClientProbe") {
+    description = "Checks Fabric API's client hooks in a MinecraftForge client world with real Fabric API (opens a window)."
+    dependsOn(modCorpus)
+    classpath.from(forgeClassPath)
+    systemProperties.add("plexus.forge=always")
+    devModJars.from(modJars(":test-mods:fabric-client-probe", ":test-mods:fabric-client-session"))
+    devModJars.from(fabricApiJar)
+    worldName.set("plexus_forge_fabric_client_probe")
+    runDirectory.set(layout.buildDirectory.dir("plexus/forge-fabric-client-probe-$minecraft"))
+    timeoutSeconds.set(400)
+    expectedOutput.addAll(clientProbeLines)
+    expectedOutput.addAll(
+        // Forge draws the screen through its own drawScreen and posts its screen input events around the vanilla calls;
+        // Fabric's screen events run on those (HostTargetCalls, HostStaticCalls). Forge asks shouldCauseBlockBreakReset
+        // where vanilla asks isSameItemSameComponents (the block break reset bridge).
+        "PLEXUS-COMPAT-226 Fabric mod fabric-screen-api-v1 (fabric-screen-api-v1.mixins.json, GuiMixin): @WrapOperation onExtractGui",
+        "joined the game",
+        "[fabric_client_session] 200 client ticks in the world; save and quit",
+        "[fabric_client_session] left the saved world; stopping the client",
+    )
+    unexpectedOutput.addAll(
+        "are NOT loaded, because Plexus Mod Loader cannot run them as written",
+        "PLEXUS-COMPAT-225",
     )
 }
 
@@ -2514,6 +2548,13 @@ clientWorldReload("forgeFluidClient") {
         // Forge's channel list on minecraft:register is written with Forge's codec: the join broke before.
         "joined the game",
         "[fabric_client_session] left the saved world; stopping the client",
+    )
+    // All of Fabric API loads next to Forge on the client: screen, object builder, renderer and data generation
+    // modules through Mixin bridges, the hanging sign, particle and data generation injections that Forge does itself
+    // taken out (PLEXUS-COMPAT-226).
+    unexpectedOutput.addAll(
+        "are NOT loaded, because Plexus Mod Loader cannot run them as written",
+        "PLEXUS-COMPAT-225",
     )
 }
 clientWorldReload("neoForgeFluidClient") {

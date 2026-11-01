@@ -350,6 +350,14 @@ final class HostPatchAdjustments {
     private record ReplacedCall(String handler, String descriptor, String replaced, String replacement) {}
 
     private static final String BRIDGE_PREFIX = "plexus$hostParameters$";
+
+    /**
+     * The {@link ReplacedCall#replaced} of an injection the host does itself ({@link
+     * InjectionPointReplacement.Placement#HOST_COVERS}): its injector annotations are taken out, the handler stays as a
+     * plain method, and no bridge is made.
+     */
+    static final String HOST_COVERS = "plexus:host-covers";
+
     private static final String APPENDED_PREFIX = "plexus$hostArguments$";
     private static final ClassDesc APPENDED_ARGUMENTS = ClassDesc.of(AppendedArguments.class.getName());
     private static final String WRAP_PREFIX = "plexus$hostCall$";
@@ -586,7 +594,12 @@ final class HostPatchAdjustments {
                                 local.reason().substring(0, local.reason().indexOf(": "));
                         if (!local.incompatible()
                                 || injections.stream()
-                                        .noneMatch(injection -> injection.doesNotRun()
+                                        .noneMatch(injection -> (injection.doesNotRun()
+                                                        || (injection.replacedCall() != null
+                                                                && injection
+                                                                        .replacedCall()
+                                                                        .replaced()
+                                                                        .equals(HOST_COVERS)))
                                                 && (injection.reason().startsWith(where + " ")
                                                         || injection.reason().startsWith(where + ":")))) {
                             findings.add(local);
@@ -876,10 +889,32 @@ final class HostPatchAdjustments {
                                 && method.methodType().equalsString(candidate.descriptor()))
                         .findFirst();
                 boolean withoutInject = bridge.isPresent() || wrap.isPresent() || guarded.isPresent();
+                boolean covered = replacedCall
+                        .filter(present -> present.replaced().equals(HOST_COVERS))
+                        .isPresent();
+                boolean neutralArgument = replacedCall
+                        .filter(present -> HostNeutralArguments.covers(present.replaced(), present.replacement()))
+                        .isPresent();
                 builder.transformMethod(method, (methodBuilder, methodElement) -> {
-                    if (methodElement instanceof RuntimeVisibleAnnotationsAttribute attribute) {
+                    if (covered && methodElement instanceof RuntimeInvisibleAnnotationsAttribute invisible) {
+                        // MixinExtras' expression annotations make it look for the injector a taken-out handler lost.
+                        List<Annotation> kept = invisible.annotations().stream()
+                                .filter(annotation -> !annotation
+                                        .className()
+                                        .stringValue()
+                                        .startsWith("Lcom/llamalad7/mixinextras/expression/"))
+                                .toList();
+                        if (!kept.isEmpty()) {
+                            methodBuilder.with(RuntimeInvisibleAnnotationsAttribute.of(kept));
+                        }
+                    } else if (methodElement instanceof RuntimeVisibleAnnotationsAttribute attribute) {
                         methodBuilder.with(RuntimeVisibleAnnotationsAttribute.of(attribute.annotations().stream()
-                                .filter(annotation -> !(withoutInject
+                                .filter(annotation -> !(covered
+                                                && INJECTORS.contains(
+                                                        annotation.className().stringValue()))
+                                        && !(neutralArgument
+                                                && annotation.className().equalsString(REDIRECT))
+                                        && !(withoutInject
                                                 && annotation.className().equalsString(INJECT))
                                         && !((moved.isPresent() || optionalLeft.isPresent() || replacedCall.isPresent())
                                                 && annotation.className().equalsString(WRAP_OPERATION))
@@ -997,7 +1032,8 @@ final class HostPatchAdjustments {
                     }
                 });
                 replacedCall.ifPresent(present -> {
-                    if (present.replaced().equals(HostConditionalSkip.SKIP)) {
+                    if (present.replaced().equals(HostConditionalSkip.SKIP)
+                            || present.replaced().equals(HOST_COVERS)) {
                         return;
                     }
                     if (present.replaced().equals(HostConditionalSkip.COMPANION)) {
@@ -1011,6 +1047,16 @@ final class HostPatchAdjustments {
                                         handlers,
                                         methodHandlers,
                                         sliceHandlers),
+                                present.replacement());
+                        return;
+                    }
+                    if (HostNeutralArguments.covers(present.replaced(), present.replacement())) {
+                        HostNeutralArguments.bridgeMethod(
+                                builder,
+                                model,
+                                method,
+                                annotation(method.attributes(), REDIRECT).orElseThrow(),
+                                present.replaced(),
                                 present.replacement());
                         return;
                     }
@@ -1045,6 +1091,9 @@ final class HostPatchAdjustments {
                         HostFertileSoil.bridgeMethod(builder, model, method, wrapOperation);
                     } else if (HostEffectRemoval.covers(present.replaced(), present.replacement())) {
                         HostEffectRemoval.bridgeMethod(builder, model, method, wrapOperation);
+                    } else if (HostTargetCalls.covers(present.replacement())) {
+                        HostTargetCalls.bridgeMethod(
+                                builder, model, method, wrapOperation, present.replaced(), present.replacement());
                     } else if (HostStaticCalls.covers(present.replaced(), present.replacement())) {
                         HostStaticCalls.bridgeMethod(
                                 builder, model, method, wrapOperation, present.replaced(), present.replacement());
@@ -2426,7 +2475,7 @@ final class HostPatchAdjustments {
             if (at.className().equalsString(AT)
                     && element.name().equalsString("target")
                     && element.value() instanceof AnnotationValue.OfString target
-                    && target.stringValue().equals(replaced)) {
+                    && targetNotation(target.stringValue()).equals(replaced)) {
                 elements.add(AnnotationElement.ofString("target", replacement));
             } else {
                 elements.add(AnnotationElement.of(
@@ -2808,6 +2857,12 @@ final class HostPatchAdjustments {
                 continue;
             }
             for (MethodModel handler : mixin.methods()) {
+                Optional<Injection> coveredByHost = coveredByHost(mixin, handler, targetName, host);
+                if (coveredByHost.isPresent()) {
+                    found.add(coveredByHost.get());
+                    adjusted.add(CoupledInjections.key(handler));
+                    continue;
+                }
                 for (Annotation injector : annotations(handler.attributes())) {
                     String type = injector.className().stringValue();
                     if (INJECTORS.contains(type)) {
@@ -2836,6 +2891,41 @@ final class HostPatchAdjustments {
             }
         }
         return found;
+    }
+
+    /**
+     * The injection of {@code handler} when a rule of {@code host} says the host's patch does its job in {@code
+     * targetName} ({@link InjectionPointReplacement.Placement#HOST_COVERS}, {@code replaced} {@code
+     * <mixin>#<handler name>}, or with the handler's descriptor after the name where a mixin overloads it): it is taken
+     * out ({@link #HOST_COVERS}) and the mod runs.
+     */
+    private static Optional<Injection> coveredByHost(
+            ClassModel mixin, MethodModel handler, String targetName, HostedLaunch host) {
+        String key =
+                mixin.thisClass().asInternalName() + "#" + handler.methodName().stringValue();
+        String keyWithDescriptor = key + handler.methodType().stringValue();
+        Optional<Annotation> injector = annotations(handler.attributes()).stream()
+                .filter(annotation -> INJECTORS.contains(annotation.className().stringValue()))
+                .findFirst();
+        if (injector.isEmpty()) {
+            return Optional.empty();
+        }
+        String type = injector.get().className().stringValue();
+        String simple = type.substring(type.lastIndexOf('/') + 1, type.length() - 1);
+        return host.injectionPointReplacements().stream()
+                .filter(rule -> rule.placement() == InjectionPointReplacement.Placement.HOST_COVERS
+                        && rule.targetClass().equals(targetName)
+                        && (rule.replaced().equals(key) || rule.replaced().equals(keyWithDescriptor)))
+                .findFirst()
+                .map(rule -> Injection.replacedCall(
+                        "@" + simple + " " + handler.methodName().stringValue() + " into " + targetName + "."
+                                + rule.method() + ": " + host.hostName() + "'s patch does that job there itself with "
+                                + rule.replacement() + "; the injection is taken out and the mod runs",
+                        new ReplacedCall(
+                                handler.methodName().stringValue(),
+                                handler.methodType().stringValue(),
+                                HOST_COVERS,
+                                rule.replacement())));
     }
 
     private static Optional<Injection> injection(
@@ -3022,6 +3112,33 @@ final class HostPatchAdjustments {
                             || !replacement.replaced().equals(point[1])) {
                         continue;
                     }
+                    if (replacement.placement() == InjectionPointReplacement.Placement.HOST_NEUTRAL_ARGUMENT) {
+                        if (HostNeutralArguments.fits(handler, type, point[1], replacement.replacement())
+                                && after.stream()
+                                        .anyMatch(found -> contains(
+                                                found,
+                                                HostNeutralArguments.Rule.parse(point[1], replacement.replacement())
+                                                        .orElseThrow()
+                                                        .hostCall()))) {
+                            return Optional.of(Injection.replacedCall(
+                                    where + " at " + point[1] + ": " + host.hostName() + " calls the overload "
+                                            + replacement
+                                                    .replacement()
+                                                    .substring(
+                                                            0,
+                                                            replacement
+                                                                    .replacement()
+                                                                    .lastIndexOf('#'))
+                                            + " there; the redirect runs when the host passes its neutral value"
+                                            + " for the added argument, otherwise the host's call runs as it is",
+                                    new ReplacedCall(
+                                            handler.methodName().stringValue(),
+                                            handler.methodType().stringValue(),
+                                            point[1],
+                                            replacement.replacement())));
+                        }
+                        continue;
+                    }
                     if (replacement.placement() == InjectionPointReplacement.Placement.SAME_PLACE
                             && after.stream().anyMatch(found -> contains(found, replacement.replacement()))) {
                         if (HostHopperTransfer.covers(point[1], replacement.replacement())) {
@@ -3067,13 +3184,28 @@ final class HostPatchAdjustments {
                             return Optional.of(Injection.replacedCall(
                                     where + " at " + point[1] + ": " + host.hostName() + " calls "
                                             + replacement.replacement() + " there, with the receiver, arguments of its"
-                                            + " own and the vanilla ones; the wrap runs on that call and makes it when"
-                                            + " the handler makes the wrapped call",
+                                            + " own if any and the vanilla ones; the wrap runs on that call and makes"
+                                            + " it when the handler makes the wrapped call",
                                     new ReplacedCall(
                                             handler.methodName().stringValue(),
                                             handler.methodType().stringValue(),
                                             point[1],
                                             replacement.replacement())));
+                        }
+                        Optional<String> receiverGetter =
+                                HostTargetCalls.receiverGetter(patched, point[1], replacement.replacement());
+                        if (receiverGetter.isPresent() && HostTargetCalls.fits(handler, type, point[1])) {
+                            return Optional.of(Injection.replacedCall(
+                                    where + " at " + point[1] + ": " + host.hostName() + " calls "
+                                            + replacement.replacement() + " on the " + targetName + " itself there,"
+                                            + " which makes that call; the wrap runs on it with the receiver from "
+                                            + receiverGetter.get() + "() and makes it when the handler makes the"
+                                            + " wrapped call",
+                                    new ReplacedCall(
+                                            handler.methodName().stringValue(),
+                                            handler.methodType().stringValue(),
+                                            point[1],
+                                            HostTargetCalls.encode(replacement.replacement(), receiverGetter.get()))));
                         }
                         if (HostFertileSoil.fits(
                                 handler, type, targetName, method, point[1], replacement.replacement())) {
@@ -4723,6 +4855,30 @@ final class HostPatchAdjustments {
                 && containsInstruction(instruction, target);
     }
 
+    /**
+     * {@code target} in the notation the checks use: Mixin also takes a member as {@code owner.name(descriptor)} or
+     * {@code owner.name:descriptor} with a slashed owner and no {@code L...;} around it (Fabric API's renderer API
+     * writes {@code net/minecraft/client/renderer/block/ModelBlockRenderer.tesselateBlock(...)V}); that becomes {@code
+     * Lowner;name(descriptor)}. Other notations are returned as they are.
+     */
+    static String targetNotation(String target) {
+        if (target == null || target.startsWith("(")) {
+            return target;
+        }
+        int member = target.indexOf('(');
+        int field = target.indexOf(':');
+        int end = member < 0 ? field : field < 0 ? member : Math.min(member, field);
+        int semicolon = target.indexOf(';');
+        if (target.startsWith("L") && semicolon > 0 && (end < 0 || semicolon < end)) {
+            return target;
+        }
+        int dot = end < 0 ? -1 : target.lastIndexOf('.', end);
+        if (dot <= 0 || target.indexOf('/') < 0 || target.indexOf('/') > dot) {
+            return target;
+        }
+        return "L" + target.substring(0, dot) + ";" + target.substring(dot + 1);
+    }
+
     /** {@code [value, target, another element's name or null]} of each {@code @At}. */
     static void points(AnnotationValue value, List<String[]> out) {
         if (value instanceof AnnotationValue.OfArray array) {
@@ -4737,7 +4893,7 @@ final class HostPatchAdjustments {
                     kind = text.stringValue();
                 } else if (element.value() instanceof AnnotationValue.OfString text
                         && element.name().equalsString("target")) {
-                    target = text.stringValue();
+                    target = targetNotation(text.stringValue());
                 } else {
                     other = element.name().stringValue();
                 }
