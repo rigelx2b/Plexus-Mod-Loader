@@ -5,6 +5,10 @@
   "name": "Minimal Native Mod",
   "environment": "both",
   "minecraft": [
+    "1.20.1",
+    "1.20.4",
+    "1.21.1",
+    "1.21.11",
     "26.*"
   ],
   "entrypoints": {
@@ -12,7 +16,7 @@
     "client": ["com.example.plexus.minimal.MinimalNativeModClient"]
   },
   "depends": {
-    "plexus": ">=1.0.0 <2.0.0"
+    "plexus": ">=2.0.0 <3.0.0"
   },
   "conflicts": []
 }

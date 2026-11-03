@@ -147,11 +147,18 @@ public final class ModDependencyResolver {
                     continue;
                 }
                 if (!range.contains(available)) {
+                    boolean loaderItself =
+                            dependencyId.equals(RUNTIME_MOD_ID) || dependencyId.equals(LEGACY_RUNTIME_MOD_ID);
                     problems.add(new DependencyProblem(
                             DependencyProblemCode.DEPENDENCY_VERSION_MISMATCH,
                             id,
                             "requires '" + dependencyId + "' " + range + " but version " + available
-                                    + " is installed"));
+                                    + " is installed"
+                                    + (loaderItself
+                                            ? "; the mod was built for another Plexus Mod Loader version, so"
+                                                    + " install a build of it that declares a range containing "
+                                                    + available
+                                            : "")));
                 }
             }
             for (String conflict : mod.conflicts()) {

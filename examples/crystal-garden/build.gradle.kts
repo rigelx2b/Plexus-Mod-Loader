@@ -1,5 +1,5 @@
 plugins {
-    id("dev.plexusmodloader.mod") version "1.5.0"
+    id("dev.plexusmodloader.mod") version "2.0.0"
 }
 
 group = "com.example"

@@ -6,7 +6,7 @@
   "environment": "both",
   "minecraft": ["26.2"],
   "depends": {
-    "plexus": ">=1.0.0 <2.0.0"
+    "plexus": ">=2.0.0 <3.0.0"
   },
   "capabilities": ["internal.bytecode.transform", "internal.callsite.intercept", "internal.member.access"],
   "transforms": [
@@ -44,7 +44,7 @@
         "hookOwner": "com.example.plexus.transformdemo.TickHooks",
         "hookMethod": "tickStartNanos"
       },
-      "after": ["plexus:server_tick_events"],
+      "after": ["plexus:server_tick_end"],
       "onFailure": "disable_rule"
     }
   ],

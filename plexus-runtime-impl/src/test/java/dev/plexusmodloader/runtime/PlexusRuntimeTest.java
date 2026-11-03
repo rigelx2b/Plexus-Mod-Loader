@@ -48,7 +48,7 @@ class PlexusRuntimeTest {
     @Test
     void launchesTheGameThroughTheTransformingClassLoaderAfterRunningModEntrypoints() throws Throwable {
         Path gameJar = gameJar();
-        Path modJar = modJar(">=1.0.0 <2.0.0", "test-1");
+        Path modJar = modJar(">=2.0.0 <3.0.0", "test-1");
 
         try (LaunchedGame game = new PlexusRuntime().launch(configuration(gameJar, modJar), new String[0])) {
             assertEquals("test-1", game.gameVersion());
@@ -61,6 +61,22 @@ class PlexusRuntimeTest {
                 System.getProperty("plexus.test.loader"),
                 "game classes come from the Plexus Mod Loader loader");
         assertEquals("test_mod", System.getProperty("plexus.test.mod"), "mod entrypoint ran with its context");
+    }
+
+    @Test
+    void aModBuiltForTheOlderLoaderRangeIsBlockedBeforeItsCodeRuns() throws Exception {
+        Path gameJar = gameJar();
+        Path modJar = modJar(">=1.0.0 <2.0.0", "test-1");
+
+        PlexusLaunchException failure = assertThrows(
+                PlexusLaunchException.class,
+                () -> new PlexusRuntime().launch(configuration(gameJar, modJar), new String[0]));
+
+        assertEquals("DEPENDENCY_RESOLUTION", failure.phase());
+        String problem = failure.problems().getFirst();
+        assertTrue(problem.startsWith("PLEXUS-DEPENDENCY-003 mod=test_mod: requires 'plexus' >=1.0.0 <2.0.0"), problem);
+        assertTrue(problem.contains("built for another Plexus Mod Loader version"), problem);
+        assertNull(System.getProperty("plexus.test.mod"), "the mod's code must not run");
     }
 
     @Test

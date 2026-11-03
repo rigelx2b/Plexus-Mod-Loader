@@ -9,7 +9,7 @@ dependencies {
     compileOnly(libs.slf4j.api)
 }
 
-// The project's own jar is the mod with only QSL's init entrypoint (quilt_init_only, loaded, PLEXUS-COMPAT-303).
+// The project's own jar is the mod with only QSL's init entrypoint (quilt_init_only, loaded, run as Fabric main: PLEXUS-COMPAT-311).
 tasks.jar {
     archiveBaseName.set("quilt-init-only")
 }
@@ -22,4 +22,10 @@ for (name in listOf("plugin", "malformed", "client-only")) {
         from(layout.projectDirectory.dir("src/jars/$name"))
     }
     artifacts.add("runtimeElements", jar)
+}
+
+// A test fixture is never published. Its four jars would also make the Maven publication of the root-wide
+// publishToMavenLocal fail ("multiple artifacts with the identical extension and classifier").
+tasks.withType<org.gradle.api.publish.maven.tasks.AbstractPublishToMaven>().configureEach {
+    enabled = false
 }
