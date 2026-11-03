@@ -1,7 +1,7 @@
 package com.example.compat.mixin;
 
+import com.example.compat.mixin.mixins.AmbientOcclusionFixInvoker;
 import com.example.compat.mixin.mixins.MthAccessor;
-import com.example.compat.mixin.mixins.SharedConstantsInvoker;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -13,9 +13,10 @@ public final class MixinUser implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        String changed = SharedConstantsInvoker.callPrefixDebugFlagName("PLEXUS_MIXIN");
-        String unchanged = SharedConstantsInvoker.callPrefixDebugFlagName("PLAIN");
-        System.out.println("[fabric_mixin] @Invoker and @Inject on SharedConstants: " + changed + ", " + unchanged);
+        String changed = AmbientOcclusionFixInvoker.callUpdateValue("PLEXUS_MIXIN");
+        String unchanged = AmbientOcclusionFixInvoker.callUpdateValue("2");
+        System.out.println(
+                "[fabric_mixin] @Invoker and @Inject on OptionsAmbientOcclusionFix: " + changed + ", " + unchanged);
         // Lithium's sine_lut mixin drops the table (under Fabric Loader too), so it may be null next to Lithium.
         float[] sin = MthAccessor.getSin();
         System.out.println("[fabric_mixin] @Accessor: Mth.SIN "

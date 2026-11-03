@@ -1,18 +1,18 @@
 package com.example.compat.mixin.mixins;
 
-import net.minecraft.SharedConstants;
+import net.minecraft.util.datafix.fixes.OptionsAmbientOcclusionFix;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** {@code @Inject} at the head of a private static 26.2 method, cancelling it for one argument. */
-@Mixin(SharedConstants.class)
-public abstract class SharedConstantsMixin {
+/** {@code @Inject} at the head of a private static method every supported version has, cancelling it for one argument. */
+@Mixin(OptionsAmbientOcclusionFix.class)
+public abstract class AmbientOcclusionFixMixin {
 
-    @Inject(method = "prefixDebugFlagName", at = @At("HEAD"), cancellable = true)
-    private static void fabricMixin$prefix(String name, CallbackInfoReturnable<String> result) {
-        if (name.equals("PLEXUS_MIXIN")) {
+    @Inject(method = "updateValue", at = @At("HEAD"), cancellable = true)
+    private static void fabricMixin$update(String value, CallbackInfoReturnable<String> result) {
+        if (value.equals("PLEXUS_MIXIN")) {
             result.setReturnValue("mixin-was-here");
         }
     }

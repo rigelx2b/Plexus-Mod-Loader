@@ -6,7 +6,7 @@
 `plexus.mod.json`의 선언으로 Minecraft 26.2를 변환합니다.
 
 - `transform_demo_mod:storage_format_name`: `LevelStorageSource.getName()` 반환값을 `"Anvil"`에서 `"Anvil (Plexus 모드 로더 transform demo)"`로 바꿉니다. Java 코드 없이 선언만으로 동작합니다.
-- `transform_demo_mod:tick_start_nanos`: `MinecraftServer.tickServer`의 첫 `Util.getNanos()` 호출을 `TickHooks.tickStartNanos()`로 바꿉니다(`redirect_call`). Plexus 모드 로더 내장 규칙 `plexus:server_tick_events`가 같은 메서드에 시작 훅을 걸기 때문에 `"after": ["plexus:server_tick_events"]`로 순서를 선언합니다.
+- `transform_demo_mod:tick_start_nanos`: `MinecraftServer.tickServer`의 첫 `Util.getNanos()` 호출을 `TickHooks.tickStartNanos()`로 바꿉니다(`redirect_call`). Plexus 모드 로더 내장 규칙 `plexus:server_tick_events`와 `plexus:server_tick_end`가 같은 메서드의 시작과 끝 훅을 걸기 때문에 `"after": ["plexus:server_tick_end"]`로 순서를 선언합니다.
 - 접근 확대: `MinecraftServer.tickCount`(private 필드)를 public으로 만듭니다(`accessWidenings`). 훅이 처음 불릴 때 리플렉션으로 확인해 기록합니다.
 
 ## 무엇을 소유하는가

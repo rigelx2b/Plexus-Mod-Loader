@@ -6,7 +6,7 @@
 Transforms Minecraft 26.2 through declarations in `plexus.mod.json`.
 
 - `transform_demo_mod:storage_format_name`: Changes the return value of `LevelStorageSource.getName()` from `"Anvil"` to `"Anvil (Plexus Mod Loader transform demo)"`. Works through declarations alone without Java code.
-- `transform_demo_mod:tick_start_nanos`: Replaces the first `Util.getNanos()` call in `MinecraftServer.tickServer` with `TickHooks.tickStartNanos()` (`redirect_call`). Because the Plexus Mod Loader built-in rule `plexus:server_tick_events` hooks the start of the same method, ordering is declared with `"after": ["plexus:server_tick_events"]`.
+- `transform_demo_mod:tick_start_nanos`: Replaces the first `Util.getNanos()` call in `MinecraftServer.tickServer` with `TickHooks.tickStartNanos()` (`redirect_call`). Because the Plexus Mod Loader built-in rules `plexus:server_tick_events` and `plexus:server_tick_end` hook the start and end of the same method, ordering is declared with `"after": ["plexus:server_tick_end"]`.
 - Access widening: Makes `MinecraftServer.tickCount` (a private field) public (`accessWidenings`). Verified and logged via reflection when the hook is first called.
 
 ## What it owns

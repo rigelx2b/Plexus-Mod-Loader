@@ -46,7 +46,7 @@
 | `fabric-nested-lib` | Fabric | `fabric-bundle` 안의 라이브러리. 자신도 `fabric-nested-deep`을 담음 | 로드, 바깥 모드보다 먼저 실행 |
 | `fabric-nested-deep` | Fabric | 두 겹 안쪽 중첩 jar | 로드 |
 | `fabric-nested-mixin` | Fabric | 더 새 Mixin(9.0)이 필요한 `required` Mixin 설정을 가진 중첩 모드 | 이것만 차단 (`132`) |
-| `fabric-class-tweaker` | Fabric | class tweaker로 26.2의 private 필드(`Mth.SIN`, accessible·mutable)와 private 메서드(`SharedConstants.prefixDebugFlagName`)를 넓히고 진입점에서 씀(컴파일용 스텁 `src/stubs`, jar에는 없음) | 로드, 두 멤버 모두 동작 |
+| `fabric-class-tweaker` | Fabric | class tweaker로 26.2의 private 필드(`Mth.SIN`, accessible·mutable)와 private 메서드(`OptionsAmbientOcclusionFix.updateValue`)를 넓히고 진입점에서 씀(컴파일용 스텁 `src/stubs`, jar에는 없음) | 로드, 두 멤버 모두 동작 |
 | `fabric-class-tweaker-stale` | Fabric | 26.2에 없는 필드·클래스를 넓히는 class tweaker | 로드, 그 줄은 적용하지 않음 (`137`, 줄 번호 포함). Fabric Loader도 그런 줄은 아무것에도 적용하지 않음 |
 | `fabric-mixin` | Fabric | Mixin(`@Inject`·`@Invoker`·`@Accessor`·`@ModifyArg`)·MixinExtras(`@WrapOperation`)·설정 플러그인·클라이언트 전용 설정으로 26.2 클래스와 자기 클래스를 바꾸고, class tweaker로 일반·중첩·제네릭 인터페이스를 `MinecraftServer`에 주입(컴파일용 스텁 `src/stubs`) | 로드, 모두 동작. Plexus 모드 로더가 이미 변환한 메서드 위에 Mixin이 쌓임 |
 | `fabric-client-session` | Fabric | 클라이언트 Mixin으로 월드에서 200틱을 보낸 뒤 "저장 후 타이틀로"처럼 나가고 클라이언트를 끔(실제 클라이언트 jar로 컴파일). `corpusFabricClient`에서 실제 모드와 함께 | 로드, 틱·저장·종료까지 |
@@ -69,6 +69,8 @@
 | `quilt-hello` | Quilt | `quilt.mod.json`만 든 Quilt 모드(ADR-0027 Q3): Quilt Loader API(`QuiltLoader`, `MinecraftQuiltLoader`, 모드 조회·소스 종류·그룹, 자기 메타데이터와 사용자 값, `getModContainer(Class)`, 사용자 진입점 `quilt_hello:custom`), 진입점 `pre_launch`·`preLaunch`·`main`·`client`·QSL `init`, `provides`(버전 있는 것 포함), Quilt 뜻의 `depends`(`optional`, `unless`, ANY 배열, `versions` 객체, 연산자 없는 `1.0.0` = `^1.0.0`)와 `breaks`(ALL 배열), 중첩 jar 셋(`fabric-nested-lib`, `quilt-nested-lib`, `quilt-nested-unused`), `mixin`(`MinecraftServer`에 `@Inject`), `access_widener` 배열(파일 둘), `@ClientOnly`·`@DedicatedServerOnly`·`@Requires` 제거 | 로드, 모두 동작. `pre_launch` → `preLaunch` → `main` 순서, `init`은 실행하지 않음(`303`), 사용자 키 `304` (`quiltOnly`, `quiltFabricPlexus`, `quiltBlocked`) |
 | `quilt-nested-lib` | Quilt | `quilt-hello` 안의 Quilt 라이브러리, `load_type` 기본값(`if_required`). `quilt_hello`가 필요로 함 | 로드, 소스 경로가 `[[바깥 jar, 안의 경로]]` |
 | `quilt-nested-unused` | Quilt | `quilt-hello` 안의 Quilt 모드, `load_type` 기본값, 아무도 필요로 하지 않음 | 로드하지 않음 (`307`), 바깥 모드의 `124`에 세지 않음 |
+| `quilt-adapter-provider` | Quilt | `quilt_loader.language_adapters`로 어댑터 `quilt_test` 제공 | 로드 |
+| `quilt-adapter-user` | Quilt | 진입점을 `quilt_test` 어댑터로 생성 | 로드, 어댑터가 진입점을 만듦 |
 | `fabric-quilt-dual` | Fabric, Quilt | `fabric.mod.json`과 `quilt.mod.json`을 다 든 jar(같은 ID, 다른 진입점). Fabric 진입점이 `FabricLoader`로 `quilt_hello`를 봄 | Fabric 모드로 로드(`310`), Fabric 쪽 진입점만 실행 (`quiltFabricPlexus`) |
 | `quilt-qsl-resource` | Quilt | 클래스 없이 리소스만 있고 QSL의 `quilt_resource_loader`가 필요한 모드(26.x Quilt 전용 판 대부분과 같음) | 차단 (`114` + `308`), 나머지는 실행 (`quiltBlocked`) |
 | `quilt-blocked` | Quilt | jar 넷을 만드는 한 프로젝트: `quilt-plugin`(`experimental_quilt_loader_plugin`), `quilt-malformed`(`intermediate_mappings` 없음), `quilt-client-only`(`minecraft.environment: client`), `quilt-init-only`(QSL `init`만 있음) | 차단 `301`, `300`, 서버에서 `305`. `quilt_init_only`는 로드되고 `303` (`quiltBlocked`) |

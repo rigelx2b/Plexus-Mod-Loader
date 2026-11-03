@@ -1,15 +1,15 @@
 package com.example.compat.mixin.mixins;
 
-import net.minecraft.SharedConstants;
+import net.minecraft.util.datafix.fixes.OptionsAmbientOcclusionFix;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-/** {@code @Invoker} for a private static 26.2 method. */
-@Mixin(SharedConstants.class)
-public interface SharedConstantsInvoker {
+/** {@code @Invoker} for a private static method every supported version has. */
+@Mixin(OptionsAmbientOcclusionFix.class)
+public interface AmbientOcclusionFixInvoker {
 
-    @Invoker("prefixDebugFlagName")
-    static String callPrefixDebugFlagName(String name) {
+    @Invoker("updateValue")
+    static String callUpdateValue(String value) {
         throw new AssertionError("Mixin did not implement the invoker");
     }
 }

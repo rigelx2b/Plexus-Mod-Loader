@@ -9,8 +9,8 @@
     "CalculatorMixin",
     "MinecraftServerMixin",
     "MthAccessor",
-    "SharedConstantsInvoker",
-    "SharedConstantsMixin"
+    "AmbientOcclusionFixInvoker",
+    "AmbientOcclusionFixMixin"
   ],
   "injectors": {
     "defaultRequire": 1
