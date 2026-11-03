@@ -14,8 +14,10 @@ import dev.plexusmodloader.api.resource.ResourceId;
 import dev.plexusmodloader.api.world.BlockPos;
 import dev.plexusmodloader.api.world.StoredData;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -41,6 +43,14 @@ final class LifecycleContent {
     /** How many entities of each type joined a world since the game started; for the tests. */
     static final Map<ResourceId, AtomicInteger> JOINED_WORLD = new ConcurrentHashMap<>();
 
+    private static final AtomicInteger SERVER_TICK_STARTS = new AtomicInteger();
+    private static final AtomicInteger SERVER_TICK_ENDS = new AtomicInteger();
+    private static final AtomicInteger WORLD_TICK_STARTS = new AtomicInteger();
+    private static final AtomicInteger WORLD_TICK_ENDS = new AtomicInteger();
+    private static final AtomicBoolean WORLD_TICKS_ALTERNATING = new AtomicBoolean(true);
+    private static final Set<ResourceId> TICKING_WORLDS = ConcurrentHashMap.newKeySet();
+    private static final AtomicBoolean TICK_LIFECYCLE_REPORTED = new AtomicBoolean();
+
     static EntityDataKey respawns;
 
     private LifecycleContent() {}
@@ -57,6 +67,32 @@ final class LifecycleContent {
                 ServerEvents.STARTING,
                 server -> NativeShowcaseMod.LOGGER.info(
                         "[{}] Server starting (dedicated={})", NativeShowcaseMod.MOD_ID, server.dedicated()));
+        events.register(ServerEvents.TICK, server -> SERVER_TICK_STARTS.incrementAndGet());
+        events.register(ServerEvents.TICK_END, server -> {
+            int ends = SERVER_TICK_ENDS.incrementAndGet();
+            if (ends == 10 && TICK_LIFECYCLE_REPORTED.compareAndSet(false, true)) {
+                boolean alternating = WORLD_TICKS_ALTERNATING.get()
+                        && WORLD_TICK_STARTS.get() >= 10
+                        && WORLD_TICK_ENDS.get() >= 10
+                        && TICKING_WORLDS.isEmpty();
+                NativeShowcaseMod.LOGGER.info(
+                        "[{}] Tick lifecycle verified: 10 server ticks, alternating world ticks: {}",
+                        NativeShowcaseMod.MOD_ID,
+                        alternating);
+            }
+        });
+        events.register(WorldEvents.TICK_START, world -> {
+            WORLD_TICK_STARTS.incrementAndGet();
+            if (!TICKING_WORLDS.add(world.dimension())) {
+                WORLD_TICKS_ALTERNATING.set(false);
+            }
+        });
+        events.register(WorldEvents.TICK_END, world -> {
+            WORLD_TICK_ENDS.incrementAndGet();
+            if (!TICKING_WORLDS.remove(world.dimension())) {
+                WORLD_TICKS_ALTERNATING.set(false);
+            }
+        });
         events.register(
                 ServerEvents.STOPPED,
                 server -> NativeShowcaseMod.LOGGER.info(

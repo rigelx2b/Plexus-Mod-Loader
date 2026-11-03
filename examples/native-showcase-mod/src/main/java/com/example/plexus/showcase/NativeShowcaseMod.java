@@ -191,6 +191,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         InteractionContent.declare(mod.content(), mod.events());
         LifecycleContent.declare(mod.content(), mod.events());
         TagContent.declare(mod.content());
+        AttributeContent.declare(mod.content(), mod.events());
         // A tab of the mod's own, on an extra page of the creative screen; its title is
         // itemGroup.native_showcase.showcase in the language files.
         showcaseTab = mod.content()
@@ -222,6 +223,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         LifecycleContent.registerTests(mod.gameTests());
         TagContent.registerTests(mod.gameTests());
         CodeWorldgenContent.registerTests(mod.gameTests());
+        AttributeContent.registerTests(mod.gameTests());
         try {
             java.nio.file.Path config = mod.configDirectory().resolve("showcase.properties");
             if (!java.nio.file.Files.exists(config)) {

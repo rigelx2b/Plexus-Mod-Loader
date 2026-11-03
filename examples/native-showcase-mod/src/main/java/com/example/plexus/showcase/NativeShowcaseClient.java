@@ -4,8 +4,10 @@ import dev.plexusmodloader.api.client.CameraPerspective;
 import dev.plexusmodloader.api.client.ClientEvents;
 import dev.plexusmodloader.api.client.ClientRegistrar;
 import dev.plexusmodloader.api.client.DynamicTexture;
+import dev.plexusmodloader.api.client.KeyAction;
 import dev.plexusmodloader.api.client.KeyBinding;
 import dev.plexusmodloader.api.client.KeyCodes;
+import dev.plexusmodloader.api.client.MouseButtons;
 import dev.plexusmodloader.api.client.ShaderPipeline;
 import dev.plexusmodloader.api.client.ShaderPipelineDefinition;
 import dev.plexusmodloader.api.client.ShaderUniform;
@@ -155,6 +157,21 @@ public final class NativeShowcaseClient implements ClientModInitializer {
                                                 "[{}] Client sees golem mood: {}", NativeShowcaseMod.MOD_ID, mood);
                                     });
                         }));
+        // The server adds 2 to every joining player's spark affinity (default 1, synchronised to clients).
+        AtomicBoolean affinityReported = new AtomicBoolean();
+        mod.events()
+                .register(
+                        ClientEvents.TICK,
+                        view -> view.player().ifPresent(player -> {
+                            double affinity = player.attribute(AttributeContent.SPARK_AFFINITY)
+                                    .orElse(-1);
+                            if (affinity == 3.0 && affinityReported.compareAndSet(false, true)) {
+                                NativeShowcaseMod.LOGGER.info(
+                                        "[{}] Client sees synchronised spark affinity {}",
+                                        NativeShowcaseMod.MOD_ID,
+                                        affinity);
+                            }
+                        }));
         mod.resources()
                 .onAssetReload(
                         "native_showcase_tips",
@@ -171,6 +188,35 @@ public final class NativeShowcaseClient implements ClientModInitializer {
                 .register(
                         ClientEvents.LEFT_WORLD,
                         view -> NativeShowcaseMod.LOGGER.info("[{}] Client left the world", NativeShowcaseMod.MOD_ID));
+        // Raw input, before the game handles it: key codes are KeyCodes values and buttons are MouseButtons values
+        // on every Minecraft version. Each listener reports only its first event so the log stays short.
+        AtomicBoolean keyReported = new AtomicBoolean();
+        AtomicBoolean buttonReported = new AtomicBoolean();
+        AtomicBoolean scrollReported = new AtomicBoolean();
+        mod.events().register(ClientEvents.KEY_INPUT, (view, key, action) -> {
+            if (action == KeyAction.PRESS && keyReported.compareAndSet(false, true)) {
+                NativeShowcaseMod.LOGGER.info(
+                        "[{}] First key press: code {} (K is {})", NativeShowcaseMod.MOD_ID, key, KeyCodes.K);
+            }
+        });
+        mod.events().register(ClientEvents.MOUSE_BUTTON, (view, button, action) -> {
+            if (action == KeyAction.PRESS && buttonReported.compareAndSet(false, true)) {
+                NativeShowcaseMod.LOGGER.info(
+                        "[{}] First mouse press: button {} (left is {})",
+                        NativeShowcaseMod.MOD_ID,
+                        button,
+                        MouseButtons.LEFT);
+            }
+        });
+        mod.events().register(ClientEvents.MOUSE_SCROLL, (view, horizontal, vertical) -> {
+            if (scrollReported.compareAndSet(false, true)) {
+                NativeShowcaseMod.LOGGER.info(
+                        "[{}] First scroll: horizontal {}, vertical {}",
+                        NativeShowcaseMod.MOD_ID,
+                        horizontal,
+                        vertical);
+            }
+        });
         mod.events().register(ClientEvents.TICK, view -> {
             view.player().ifPresent(player -> {
                 int count = player.data(OperationsContent.visits).data().getInt("count", 0);
