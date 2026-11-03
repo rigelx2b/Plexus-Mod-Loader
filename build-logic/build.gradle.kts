@@ -30,6 +30,14 @@ tasks.test {
     useJUnitPlatform()
 }
 
+// Like every other published jar (plexus.java-conventions), the plugin jar carries the license and the third-party
+// notices, which say where the source is (MPL 2.0 section 3.2); verifySdkRepository checks it.
+tasks.jar {
+    from(files("../LICENSE", "../THIRD_PARTY_NOTICES.md")) {
+        into("META-INF")
+    }
+}
+
 tasks.processResources {
     val values = mapOf(
         "plexus" to project.version.toString(),

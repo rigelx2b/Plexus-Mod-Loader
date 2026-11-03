@@ -29,15 +29,27 @@ import org.xml.sax.SAXException;
 /**
  * Checks a Maven repository written by {@code publishSdk} (ADR-0008): every expected artifact of the version
  * is there and listed in its {@code maven-metadata.xml}, JavaDoc only where expected, no other Plexus Mod Loader
- * artifact of that version, every Plexus Mod Loader dependency of a POM inside the repository, and, for every
- * version in the repository, no {@code -sources.jar} and no {@code .java} file inside any archive.
+ * artifact of that version, the license and third-party notices inside every jar of that version, every Plexus Mod
+ * Loader dependency of a POM inside the repository, and, for every version in the repository, no {@code -sources.jar}
+ * and no {@code .java} file inside any archive.
  */
 public final class SdkRepositoryCheck {
 
     /** The group of Plexus Mod Loader's own artifacts; dependencies in it must be in the repository. */
     public static final String GROUP = "dev.plexusmodloader";
 
+    /** What every published jar carries: the license and the third-party notices (see {@code plexus.java-conventions}). */
+    private static final List<String> LICENSE_ENTRIES = List.of("META-INF/LICENSE", "META-INF/THIRD_PARTY_NOTICES.md");
+
     private SdkRepositoryCheck() {}
+
+    private static boolean hasEntry(Path archive, String entry) {
+        try (ZipFile zip = new ZipFile(archive.toFile())) {
+            return zip.getEntry(entry) != null;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     /**
      * An artifact {@code publishSdk} publishes.
@@ -84,6 +96,15 @@ public final class SdkRepositoryCheck {
         if (!artifact.packaging().equals("pom")
                 && !Files.isRegularFile(versionDirectory.resolve(base + "." + artifact.packaging()))) {
             problems.add(coordinates + ": no " + base + "." + artifact.packaging());
+        }
+        Path jar = versionDirectory.resolve(base + ".jar");
+        if (artifact.packaging().equals("jar") && Files.isRegularFile(jar)) {
+            for (String notice : LICENSE_ENTRIES) {
+                if (!hasEntry(jar, notice)) {
+                    problems.add(coordinates + ": " + base + ".jar has no " + notice
+                            + ", which every jar carries (MPL 2.0 section 3.2)");
+                }
+            }
         }
         boolean javadoc = Files.isRegularFile(versionDirectory.resolve(base + "-javadoc.jar"));
         if (javadoc != artifact.javadoc()) {

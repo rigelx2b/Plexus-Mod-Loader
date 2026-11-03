@@ -53,6 +53,19 @@ class SdkRepositoryCheckTest {
     }
 
     @Test
+    void aJarWithoutTheLicenseAndNoticesIsReported() throws IOException {
+        publish("plexus-api", List.of(), true, "dev/plexusmodloader/Api.class");
+        publish("plexus-impl", List.of("plexus-api"), false, "dev/plexusmodloader/Impl.class");
+        archive(dir("plexus-impl").resolve("plexus-impl-" + VERSION + ".jar"), "dev/plexusmodloader/Impl.class");
+
+        List<String> problems = SdkRepositoryCheck.problems(repository, VERSION, EXPECTED);
+
+        assertEquals(2, problems.size(), problems.toString());
+        assertTrue(problems.get(0).contains("plexus-impl-1.0.0.jar has no META-INF/LICENSE"), problems.toString());
+        assertTrue(problems.get(1).contains("has no META-INF/THIRD_PARTY_NOTICES.md"), problems.toString());
+    }
+
+    @Test
     void artifactsOfTheFormerGroupAreLeftAlone() throws IOException {
         publish("plexus-api", List.of(), true, "dev/plexusmodloader/Api.class");
         publish("plexus-impl", List.of("plexus-api"), false, "dev/plexusmodloader/Impl.class");
@@ -96,11 +109,17 @@ class SdkRepositoryCheckTest {
     }
 
     private static void jar(Path file, String entry) throws IOException {
+        archive(file, entry, "META-INF/LICENSE", "META-INF/THIRD_PARTY_NOTICES.md");
+    }
+
+    private static void archive(Path file, String... entries) throws IOException {
         try (OutputStream output = Files.newOutputStream(file);
                 ZipOutputStream zip = new ZipOutputStream(output)) {
-            zip.putNextEntry(new ZipEntry(entry));
-            zip.write(1);
-            zip.closeEntry();
+            for (String entry : entries) {
+                zip.putNextEntry(new ZipEntry(entry));
+                zip.write(1);
+                zip.closeEntry();
+            }
         }
     }
 }
