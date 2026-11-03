@@ -1,14 +1,47 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 — 2026-11-04
 
 ### Summary
 
-Reworded the in-game messages displayed to players when mods are not loaded across English and Korean localizations.
+Promotes Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 to supported versions with client-side Mojang remapping, advances the Plexus Mod Loader major release to 2.0.0 requiring the '>=2.0.0 <3.0.0' dependency range, introduces tick, attribute, and client input events to the Native API, expands Quilt mod compatibility, and adds initial loader comparison benchmark tasks.
+
+### What's New
+
+- Supported Minecraft Versions: Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 are now supported versions (ADR-0033, ADR-0035), executed via client-side on-demand remapping to Mojang official names (ADR-0019) without redistributing remapped jars.
+- Version Compatibility Boundaries: On pre-26.1 obfuscated versions (1.20.1, 1.20.4, 1.21.1, 1.21.11), Forge and NeoForge mods are excluded with `PLEXUS-COMPAT-216` under the proposed boundaries of ADR-0034 while Native and Fabric/Quilt mods are targeted.
+- Native API: Added `ServerEvents.TICK_END`, `WorldEvents.TICK_START`, and `WorldEvents.TICK_END` firing at the end of each server tick and at the start and end of each level dimension tick.
+- Native API: Added custom attribute definitions via `ContentRegistrar.attribute` and `AttributeDefinition`, as well as runtime attribute queries and modifications through `LivingEntityView`.
+- Native API: Added `ClientEvents.KEY_INPUT`, `ClientEvents.MOUSE_BUTTON`, and `ClientEvents.MOUSE_SCROLL` observing keyboard and mouse inputs across all versions.
+- Quilt Compatibility: Runs Quilt mods whose QSL entrypoints implement Fabric initializer interfaces (`PLEXUS-COMPAT-311`), treating dependencies on `quilt_base` as met.
+- Quilt Compatibility: Runs Quilt mods requiring external language adapters when provided by loaded mods, rejecting missing adapters with `PLEXUS-COMPAT-312`.
+- Windowing: The early loading window now opens as a background UI element on macOS.
+- Benchmarks: Added `frameBenchmarkPureFabric` comparing client frame times against vanilla and pure Fabric Loader KnotClient, and added `startupBenchmarkPureNeoForge` and `tickBenchmarkPureNeoForge` (Minecraft 26.2) comparing against standalone NeoForge dedicated servers.
+- Architecture Decisions: Proposed ADR-0034 to define NeoForge mod boundaries on pre-26.1 versions and accepted ADR-0035 promoting early versions with client-side remapping.
 
 ### Improvements & Fixes
 
-- The title screen line, notice dialog, and loading screen now say "Not yet supported by Plexus Mod Loader" instead of "can't run them yet", alongside refreshed Korean wording.
+- Build & Verification: Refined `serverBootSmokeTest` transformation rule count assertions per version family, expecting 52 rules on 1.21.11 and 54 on 26.x.
+- Benchmarks: Excluded 26.2-format enchantment data pack mods from `startupBenchmarkQuilt` and `tickBenchmarkQuilt` to prevent world loading issues on 26.3.
+- SDK: The `plexus-gradle-plugin` jar now bundles `META-INF/LICENSE` and `META-INF/THIRD_PARTY_NOTICES.md`, verified by `verifySdkRepository`.
+- Discovery: Nested jar entries prefixed with dots are safely extracted to `nested.jar` within their hash directory instead of failing mod discovery.
+- UI: Refreshed dialog and loading screen notices to clearly state "Not yet supported by Plexus Mod Loader" alongside updated Korean translations.
+
+### 주요 변경
+
+- Minecraft 1.20.1, 1.20.4, 1.21.1, 1.21.11을 정식 지원 버전으로 승격했습니다(ADR-0033, ADR-0035). 플레이어 PC에서 Mojang 공식 매핑을 받아 게임 jar를 온디맨드로 다시 매핑하여 실행하며, 매핑과 결과 jar는 재배포하지 않습니다.
+- 26.1 이전 난독화 버전(1.20.1, 1.20.4, 1.21.1, 1.21.11)의 경우 Forge 및 NeoForge 모드는 ADR-0034 제안 경계에 따라 지원 대상에서 제외되며 감지 시 `PLEXUS-COMPAT-216`으로 차단됩니다.
+- Native API 대규모 확장:
+  - 서버 및 차원별 틱 이벤트(`ServerEvents.TICK_END`, `WorldEvents.TICK_START`, `WorldEvents.TICK_END`) 추가.
+  - 엔티티 속성 등록 및 변경(`ContentRegistrar.attribute`, `AttributeDefinition`, `LivingEntityView`).
+  - 클라이언트 키보드 및 마우스 입력 관찰 이벤트(`ClientEvents.KEY_INPUT`, `MOUSE_BUTTON`, `MOUSE_SCROLL`).
+- Quilt 호환성 개선: Fabric 초기화자 인터페이스를 구현한 QSL 진입점 실행(`PLEXUS-COMPAT-311`) 및 언어 어댑터 제공 시 진입점 지원(`PLEXUS-COMPAT-312`).
+- macOS 초기 로딩 창 지원 추가.
+- 순수 단일 로더(Fabric Loader, NeoForge)와의 1:1 비교 벤치마크 작업(`frameBenchmarkPureFabric`, `startupBenchmarkPureNeoForge`, `tickBenchmarkPureNeoForge`) 추가 (`docs/PERFORMANCE.md` 측정 11은 측정 전 기록).
+- SDK 및 빌드 개선: `plexus-gradle-plugin` 라이선스 파일 포함, 중첩 jar 추출 경로 처리, 로드되지 않은 모드 안내 문구 개선.
+- 모드 개발자 안내:
+  - 2.0.0 릴리스부터 Plexus 모드의 `"plexus"` 의존성 버전 범위가 `">=2.0.0 <3.0.0"`으로 변경되었습니다.
+  - 기존 `"<2.0.0"` 범위를 선언한 모드는 2.0.0에서 로드되지 않으므로, 메타데이터의 범위를 수정한 뒤 다시 빌드해야 합니다.
 
 ## 1.10.0 — 2026-11-01
 
