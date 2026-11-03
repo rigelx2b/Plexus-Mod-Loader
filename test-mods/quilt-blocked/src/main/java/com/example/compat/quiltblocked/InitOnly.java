@@ -5,8 +5,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Declared under QSL's {@code init} key only. Without QSL nothing runs it, under Quilt Loader too (PLEXUS-COMPAT-303).
- * It is a Fabric initializer only so that running it by mistake would show in the log.
+ * Declared under QSL's {@code init} key only. QSL has no release for Minecraft 26.x; because this class is a Fabric
+ * initializer, Plexus Mod Loader runs it as Fabric main instead (PLEXUS-COMPAT-311), which the log shows.
  */
 public final class InitOnly implements ModInitializer {
 

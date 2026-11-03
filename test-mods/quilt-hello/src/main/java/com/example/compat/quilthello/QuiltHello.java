@@ -108,8 +108,8 @@ public final class QuiltHello implements ModInitializer {
                 hasField("requiresAbsentMod"),
                 hasField("requiresQuiltLoader"));
         LOGGER.info(
-                "[quilt_hello] access wideners: SharedConstants.prefixDebugFlagName public = {}, Mth.SIN public = {}",
-                isPublic("net.minecraft.SharedConstants", "prefixDebugFlagName"),
+                "[quilt_hello] access wideners: OptionsAmbientOcclusionFix.updateValue public = {}, Mth.SIN public = {}",
+                isPublic("net.minecraft.util.datafix.fixes.OptionsAmbientOcclusionFix", "updateValue"),
                 isPublic("net.minecraft.util.Mth", "SIN"));
         LOGGER.info("[quilt_hello] nested quilt_nested_lib is {}", QuiltNestedLib.status());
     }

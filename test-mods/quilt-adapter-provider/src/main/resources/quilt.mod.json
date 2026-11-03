@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "quilt_loader": {
+    "group": "com.example.compat",
+    "id": "quilt_adapter_provider",
+    "version": "1.0.0",
+    "intermediate_mappings": "net.fabricmc:intermediary",
+    "metadata": {
+      "name": "Quilt Adapter Provider"
+    },
+    "language_adapters": {
+      "quilt_test": "com.example.compat.quiltadapter.QuiltTestAdapter"
+    }
+  }
+}

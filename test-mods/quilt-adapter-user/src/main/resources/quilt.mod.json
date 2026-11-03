@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "quilt_loader": {
+    "group": "com.example.compat",
+    "id": "quilt_adapter_user",
+    "version": "1.0.0",
+    "intermediate_mappings": "net.fabricmc:intermediary",
+    "metadata": {
+      "name": "Quilt Adapter User"
+    },
+    "entrypoints": {
+      "main": [
+        {
+          "adapter": "quilt_test",
+          "value": "com.example.compat.quiltadapteruser.QuiltAdapterUser"
+        }
+      ]
+    },
+    "depends": [
+      "quilt_adapter_provider"
+    ]
+  }
+}
