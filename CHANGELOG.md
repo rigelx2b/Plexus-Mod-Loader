@@ -4,7 +4,7 @@
 
 ### Summary
 
-Promotes Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 to supported versions with client-side Mojang remapping, advances the Plexus Mod Loader major release to 2.0.0 requiring the '>=2.0.0 <3.0.0' dependency range, introduces tick, attribute, and client input events to the Native API, expands Quilt mod compatibility, and adds initial loader comparison benchmark tasks.
+Promotes Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 to supported versions with client-side Mojang remapping, advances the Plexus Mod Loader major release to 2.0.0 requiring the '>=2.0.0 <3.0.0' dependency range, introduces tick, attribute, and client input events to the Native API, expands Quilt mod compatibility, drops legacy 'poly' compatibility layers (ADR-0036), and adds initial loader comparison benchmark tasks.
 
 ### What's New
 
@@ -17,10 +17,14 @@ Promotes Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 to supported versions wit
 - Quilt Compatibility: Runs Quilt mods requiring external language adapters when provided by loaded mods, rejecting missing adapters with `PLEXUS-COMPAT-312`.
 - Windowing: The early loading window now opens as a background UI element on macOS.
 - Benchmarks: Added `frameBenchmarkPureFabric` comparing client frame times against vanilla and pure Fabric Loader KnotClient, and added `startupBenchmarkPureNeoForge` and `tickBenchmarkPureNeoForge` (Minecraft 26.2) comparing against standalone NeoForge dedicated servers.
-- Architecture Decisions: Proposed ADR-0034 to define NeoForge mod boundaries on pre-26.1 versions and accepted ADR-0035 promoting early versions with client-side remapping.
+- Architecture Decisions: Proposed ADR-0034 to define NeoForge mod boundaries on pre-26.1 versions, accepted ADR-0035 promoting early versions with client-side remapping, and accepted ADR-0036 dropping legacy 'poly' compatibility layers.
 
 ### Improvements & Fixes
 
+- Breaking Changes (Mod Developers): Dropped legacy 'poly' compatibility fallbacks; 'poly.mod.json' is no longer discovered or parsed (jars containing only 'poly.mod.json' fail mod discovery with `PLEXUS-DISCOVERY-002`), runtime bytecode remapping for legacy package 'dev.polymodloader.*' is removed, loader dependency ID 'poly' is removed, system/Gradle properties 'poly.*'/'poly<Name>' are ignored, and Gradle plugin ID marker 'dev.polymodloader.mod' is removed (ADR-0036).
+- Breaking Changes (Mod Developers): Native mods must use 'plexus.mod.json', apply Gradle plugin 'dev.plexusmodloader.mod', and declare the 'plexus' dependency range as '>=2.0.0 <3.0.0'.
+- Breaking Changes (Runtime & System): Dropped reading 'config/poly/backups.properties' and legacy backup directory names, renamed system replacement 'poly:game_brand' to 'plexus:game_brand', renamed worldgen structure piece to 'plexus:code_structure_piece', and removed installer legacy 'polymodloader-<version>' launcher profile handling.
+- Game Layer: Added GameTest entrypoints for Minecraft 1.20.1 and 1.20.4.
 - Build & Verification: Refined `serverBootSmokeTest` transformation rule count assertions per version family, expecting 52 rules on 1.21.11 and 54 on 26.x.
 - Benchmarks: Excluded 26.2-format enchantment data pack mods from `startupBenchmarkQuilt` and `tickBenchmarkQuilt` to prevent world loading issues on 26.3.
 - SDK: The `plexus-gradle-plugin` jar now bundles `META-INF/LICENSE` and `META-INF/THIRD_PARTY_NOTICES.md`, verified by `verifySdkRepository`.
@@ -39,9 +43,19 @@ Promotes Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 to supported versions wit
 - macOS 초기 로딩 창 지원 추가.
 - 순수 단일 로더(Fabric Loader, NeoForge)와의 1:1 비교 벤치마크 작업(`frameBenchmarkPureFabric`, `startupBenchmarkPureNeoForge`, `tickBenchmarkPureNeoForge`) 추가 (`docs/PERFORMANCE.md` 측정 11은 측정 전 기록).
 - SDK 및 빌드 개선: `plexus-gradle-plugin` 라이선스 파일 포함, 중첩 jar 추출 경로 처리, 로드되지 않은 모드 안내 문구 개선.
-- 모드 개발자 안내:
-  - 2.0.0 릴리스부터 Plexus 모드의 `"plexus"` 의존성 버전 범위가 `">=2.0.0 <3.0.0"`으로 변경되었습니다.
-  - 기존 `"<2.0.0"` 범위를 선언한 모드는 2.0.0에서 로드되지 않으므로, 메타데이터의 범위를 수정한 뒤 다시 빌드해야 합니다.
+- 1.20.1 및 1.20.4 GameTest 진입점 추가.
+- 모드 개발자 안내 및 레거시 "poly" 호환 해제(Breaking Changes, ADR-0036):
+  - 2.0.0 릴리스부터 Plexus 모드의 `"plexus"` 의존성 버전 범위가 `">=2.0.0 <3.0.0"`으로 변경되었습니다. 기존 `"<2.0.0"` 범위를 선언한 모드는 2.0.0에서 로드되지 않으므로 메타데이터 범위를 수정하여 다시 빌드해야 합니다.
+  - 과거 리브랜딩 과정에서 임시 유지되었던 옛 이름 "poly" 호환 계층이 완전히 제거되었습니다.
+  - `poly.mod.json` 메타데이터 탐색이 중단되며, 해당 파일만 있는 jar는 `PLEXUS-DISCOVERY-002`로 로드되지 않습니다(`plexus.mod.json` 필수).
+  - 옛 패키지 `dev.polymodloader.*`를 참조하는 모드의 런타임 바이트코드 리매핑이 제거되었습니다(`dev.plexusmodloader.*` 패키지로 재컴파일 필요).
+  - 의존성 ID `"poly"`가 제거되었습니다(`"plexus"` 필수).
+  - `poly.*` 시스템 속성 및 `poly<Name>` Gradle 속성을 더 이상 읽지 않습니다.
+  - 레거시 플러그인 ID `dev.polymodloader.mod` 마커가 제거되었습니다(`dev.plexusmodloader.mod` 사용).
+  - 시스템 ID `poly:game_brand`가 제거되었습니다(`plexus:game_brand` 사용).
+  - `config/poly/backups.properties` 및 옛 백업 폴더명을 더 이상 읽지 않습니다(디스크의 기존 파일은 삭제되지 않음).
+  - CodeWorldgen 구조 조각 ID가 `poly:code_structure_piece`에서 `plexus:code_structure_piece`로 변경되었습니다.
+  - 설치기의 옛 `polymodloader-<버전>` 프로필 처리 로직이 제거되었습니다.
 
 ## 1.10.0 — 2026-11-01
 
