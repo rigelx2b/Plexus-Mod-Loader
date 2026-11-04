@@ -9,7 +9,7 @@ Promotes Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 to supported versions wit
 ### What's New
 
 - Supported Minecraft Versions: Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 are now supported versions (ADR-0033, ADR-0035), executed via client-side on-demand remapping to Mojang official names (ADR-0019) without redistributing remapped jars.
-- Version Compatibility Boundaries: On pre-26.1 obfuscated versions (1.20.1, 1.20.4, 1.21.1, 1.21.11), Forge and NeoForge mods are left out with `PLEXUS-COMPAT-216` (ADR-0033, ADR-0035). Plexus mods run there. Fabric's intermediary names are not translated yet, so a Fabric or Quilt mod runs only if it needs none of them: most released mods for these versions are left out with `PLEXUS-COMPAT-112` or `PLEXUS-COMPAT-126` (real mod sets: 2 of 10 Fabric mods on 1.20.1, 16 or 17 of 42 on the others). ADR-0034, which covers NeoForge on 1.20.1, 1.20.4, and 1.21.1, is still proposed.
+- Version Compatibility Boundaries: On pre-26.1 obfuscated versions (1.20.1, 1.20.4, 1.21.1, 1.21.11), Forge and NeoForge mods are left out (Forge `PLEXUS-COMPAT-206`, NeoForge `PLEXUS-COMPAT-216`; ADR-0033, ADR-0035). Plexus mods run there. Fabric's intermediary names are not translated yet, so a Fabric or Quilt mod runs only if it needs none of them: most released mods for these versions are left out with `PLEXUS-COMPAT-112` or `PLEXUS-COMPAT-126` (real mod sets: 2 of 10 Fabric mods on 1.20.1, 16 or 17 of 42 on the others). ADR-0034, which covers NeoForge on 1.20.1, 1.20.4, and 1.21.1, is still proposed.
 - Native API: Added `ServerEvents.TICK_END`, `WorldEvents.TICK_START`, and `WorldEvents.TICK_END` firing at the end of each server tick and at the start and end of each level dimension tick.
 - Native API: Added custom attribute definitions via `ContentRegistrar.attribute` and `AttributeDefinition`, as well as runtime attribute queries and modifications through `LivingEntityView`.
 - Native API: Added `ClientEvents.KEY_INPUT`, `ClientEvents.MOUSE_BUTTON`, and `ClientEvents.MOUSE_SCROLL` observing keyboard and mouse inputs.
@@ -37,7 +37,7 @@ Promotes Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 to supported versions wit
 ### 주요 변경
 
 - Minecraft 1.20.1, 1.20.4, 1.21.1, 1.21.11을 정식 지원 버전으로 승격했습니다(ADR-0033, ADR-0035). 플레이어 PC에서 Mojang 공식 매핑을 받아 게임 jar를 온디맨드로 다시 매핑하여 실행하며, 매핑과 결과 jar는 재배포하지 않습니다.
-- 26.1 이전 난독화 버전(1.20.1, 1.20.4, 1.21.1, 1.21.11)에서는 Forge 및 NeoForge 모드를 지원하지 않으며 감지 시 `PLEXUS-COMPAT-216`으로 빠집니다(ADR-0033, ADR-0035). Plexus 모드는 실행됩니다. Fabric의 intermediary 이름은 아직 번역하지 않으므로 Fabric·Quilt 모드는 그 이름이 필요 없을 때만 실행되고, 이 버전들에 나온 모드 대부분은 `PLEXUS-COMPAT-112`나 `PLEXUS-COMPAT-126`으로 빠집니다(실제 모드 묶음: 1.20.1은 Fabric 모드 10개 중 2개, 나머지는 42개 중 16~17개). 1.20.1, 1.20.4, 1.21.1의 NeoForge를 다루는 ADR-0034는 아직 제안 상태입니다.
+- 26.1 이전 난독화 버전(1.20.1, 1.20.4, 1.21.1, 1.21.11)에서는 Forge 및 NeoForge 모드를 지원하지 않으며 감지 시 빠집니다(Forge는 `PLEXUS-COMPAT-206`, NeoForge는 `PLEXUS-COMPAT-216`, ADR-0033, ADR-0035). Plexus 모드는 실행됩니다. Fabric의 intermediary 이름은 아직 번역하지 않으므로 Fabric·Quilt 모드는 그 이름이 필요 없을 때만 실행되고, 이 버전들에 나온 모드 대부분은 `PLEXUS-COMPAT-112`나 `PLEXUS-COMPAT-126`으로 빠집니다(실제 모드 묶음: 1.20.1은 Fabric 모드 10개 중 2개, 나머지는 42개 중 16~17개). 1.20.1, 1.20.4, 1.21.1의 NeoForge를 다루는 ADR-0034는 아직 제안 상태입니다.
 - Native API 대규모 확장:
   - 서버 및 차원별 틱 이벤트(`ServerEvents.TICK_END`, `WorldEvents.TICK_START`, `WorldEvents.TICK_END`) 추가.
   - 엔티티 속성 등록 및 변경(`ContentRegistrar.attribute`, `AttributeDefinition`, `LivingEntityView`).
