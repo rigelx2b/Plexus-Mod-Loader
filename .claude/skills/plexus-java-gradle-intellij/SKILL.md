@@ -10,7 +10,7 @@ description: Plexus 모드 로더 저장소에서 Gradle 빌드 스크립트·bu
 ## 현재 구성
 
 - Gradle Wrapper 9.8.1, Kotlin DSL. 의존성 버전은 `gradle/libs.versions.toml`, 지원 Minecraft 버전과 버전별 Java는 `gradle/minecraft-versions.properties` 한 곳에서만 관리한다(ADR-0002, ADR-0011).
-- 공통 설정은 `build-logic/`의 convention plugin: `plexus.java-conventions`(toolchain 25, `-Xlint:all -Werror`, JUnit 6, Spotless + palantir-java-format), `plexus.minecraft-dev`·`plexus.minecraft-compile`·`plexus.minecraft-versions`(게임 jar 준비·실행·게임 테스트), `plexus.sdk-repository`, `plexus.mod-template`, 모드 개발자용 `dev.polymodloader.mod`.
+- 공통 설정은 `build-logic/`의 convention plugin: `plexus.java-conventions`(toolchain 25, `-Xlint:all -Werror`, JUnit 6, Spotless + palantir-java-format), `plexus.minecraft-dev`·`plexus.minecraft-compile`·`plexus.minecraft-versions`(게임 jar 준비·실행·게임 테스트), `plexus.sdk-repository`, `plexus.mod-template`, 모드 개발자용 `dev.plexusmodloader.mod`.
 - 개발 환경 설명: `docs/contributing/dev-environment.md`, `docs/contributing/build-and-test.md`, `docs/DEVELOPMENT_IN_INTELLIJ.md`.
 
 ## 실행 전 함정 (이 개발 PC)
