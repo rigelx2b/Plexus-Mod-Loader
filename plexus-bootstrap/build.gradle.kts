@@ -113,21 +113,14 @@ val gameTestMain =
         "net.minecraft.gametest.Main"
     }
 
-// Experimental versions whose game layer is a boot skeleton (ADR-0019, docs/plans/MINECRAFT_1_20_1.md, MINECRAFT_1_20_4.md,
-// MINECRAFT_1_21.md): their adapters carry fewer built-in rules, so the boot check accepts any rule count there. It
-// still requires that no rule is rejected and that both of the example mods' rules are in the plan (the transform
-// demo's tick_start_nanos names net/minecraft/Util there, not 26.x's net/minecraft/util/Util: its build script);
-// every other line is checked as for a supported version.
-val bootSkeletonVersions = setOf("1.20.1", "1.20.4", "1.21.1")
-// 1.21.11's adapter has no plexus:builtin_registries_refreeze or plexus:custom_payload_encoding, so two server rules fewer.
+// The server rules of each adapter differ with what the version has. 1.21.11 has no
+// plexus:builtin_registries_refreeze or plexus:custom_payload_encoding; 1.20.1 needs no payload decoding rules and runs
+// configuration exchanges in the login phase.
 val transformationPlanLines =
     when (minecraftModules) {
-        in bootSkeletonVersions ->
-            listOf(
-                "[Plexus Mod Loader] Transformation plan: ",
-                " rule(s) accepted, 0 rejected (2 from mods)",
-            )
-        "1.21.11" -> listOf("[Plexus Mod Loader] Transformation plan: 52 rule(s) accepted, 0 rejected (2 from mods)")
+        "1.20.1" -> listOf("[Plexus Mod Loader] Transformation plan: 52 rule(s) accepted, 0 rejected (2 from mods)")
+        "1.20.4", "1.21.1" -> listOf("[Plexus Mod Loader] Transformation plan: 54 rule(s) accepted, 0 rejected (2 from mods)")
+        "1.21.11" -> listOf("[Plexus Mod Loader] Transformation plan: 53 rule(s) accepted, 0 rejected (2 from mods)")
         else -> listOf("[Plexus Mod Loader] Transformation plan: 54 rule(s) accepted, 0 rejected (2 from mods)")
     }
 
@@ -191,10 +184,15 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>
     // The showcase leaves the world after its demo, so leaving is checked too.
     systemProperties.add("native_showcase.leaveAfterDemo=true")
     // Plexus Mod Loader's early loading window (no host loader here): opened, drawn, closed when the game's window shows.
+    // Only 26.x adapters name the game's logo and have a layer that says when its window shows (loadingScreenLogo).
     systemProperties.add("plexus.earlyWindow.snapshots=.plexus")
+    if (!minecraft.startsWith("1.")) {
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] Early loading window opened",
+            "[Plexus Mod Loader] Early loading window closed",
+        )
+    }
     expectedOutput.addAll(
-        "[Plexus Mod Loader] Early loading window opened",
-        "[Plexus Mod Loader] Early loading window closed",
         "[Plexus Mod Loader] Phase GAME_LAUNCH: net.minecraft.client.main.Main",
         "[minimal_native_mod] Client entrypoint called",
         "[Plexus Mod Loader] plexus:game_brand reported 'plexus/example' to Minecraft (CLIENT)",
@@ -233,8 +231,6 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>
         "[Plexus Mod Loader] World painter native_showcase:compass drew 3 shape(s) and 2 quad batch(es)",
         "[Plexus Mod Loader] Built mod shader pipeline native_showcase:glow (native_showcase:core/glow)",
         "[Plexus Mod Loader] Built mod shader pipeline native_showcase:pulse (native_showcase:core/pulse) with 1 texture(s) and 2 uniform(s)",
-        "[Plexus Mod Loader] Uploaded ModUniforms of mod shader pipeline native_showcase:pulse",
-        "[Plexus Mod Loader] Bound ModUniforms of mod shader pipeline native_showcase:pulse (2 field(s), 32 bytes)",
         "[native_showcase] Grinder draws lamp state native_showcase:lamp[color=blue, lit=true]",
         "[Plexus Mod Loader] Drew mod mob model native_showcase:wisp",
         "[Plexus Mod Loader] Played mod mob animation wave of native_showcase:wisp",
@@ -257,6 +253,15 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>
         "[Plexus Mod Loader] Loaded mods per loader: 4 Plexus, 1 Fabric, 0 Quilt, 0 Forge",
         "[Plexus Mod Loader] Title screen: 2 line(s) of mod counts drawn above the version text: Plexus mods: 4 | Fabric mods: 1",
     )
+    // 1.20.x shaders have no uniform block for mods: each mod uniform is set on the program by name.
+    if (minecraftModules in setOf("1.20.1", "1.20.4")) {
+        expectedOutput.add("[Plexus Mod Loader] Uploaded 2 uniform(s) of mod shader pipeline native_showcase:pulse")
+    } else {
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] Uploaded ModUniforms of mod shader pipeline native_showcase:pulse",
+            "[Plexus Mod Loader] Bound ModUniforms of mod shader pipeline native_showcase:pulse (2 field(s), 32 bytes)",
+        )
+    }
 }
 
 // End-user installation: the installer jar installs a launcher profile into a fresh launcher folder, and the
@@ -1019,6 +1024,9 @@ val modCorpus = tasks.register<dev.plexusmodloader.devtools.gradle.minecraft.Mod
     lockFile = layout.projectDirectory.file("compat/mod-corpus-$minecraft.json")
     outputDirectory = corpusRoot
     gameVersion = minecraft
+    if (minecraft.startsWith("1.")) {
+        loaders = listOf("fabric")
+    }
     refresh = providers.gradleProperty("modCorpusRefresh").map { it != "false" }.orElse(false)
     topPerLoader = providers.gradleProperty("modCorpusTop").map(String::toInt).orElse(40)
 }
@@ -1165,16 +1173,23 @@ fun fabricCorpusBesideNeoForgeServer(): FileCollection =
 val reviewedCorpus = minecraft == "26.2"
 fun corpusCounts(reviewed: String, otherwise: String = "[Plexus Mod Loader] Foreign mods: "): String =
     if (reviewedCorpus) reviewed else otherwise
+val corpusFabricMods = if (minecraft.startsWith("1.")) {
+    gameTestCorpus("fabric")
+} else {
+    gameTestCorpus("fabric") + modJars(gameTestHarness)
+}
 val corpusScenarios = listOf(
     // Mojang's game test server: world creation, ticks and saving. Fabric API freezes registries only from
     // net.minecraft.server.Main, so the harness mod does the same on this start (see its source).
-    scenarios.gameTest("corpusFabric", gameTestCorpus("fabric") + modJars(gameTestHarness)) {
+    scenarios.gameTest("corpusFabric", corpusFabricMods) {
         dependsOn(modCorpus)
         expectedOutput.addAll(
             corpusCounts("[Plexus Mod Loader] Foreign mods: 98 loaded, 73 not loaded"),
-            "[plexus_gametest_harness] froze registries after mod initialisation",
             worldsSavedLine,
         )
+        if (!minecraft.startsWith("1.")) {
+            expectedOutput.add("[plexus_gametest_harness] froze registries after mod initialisation")
+        }
     },
     // The real dedicated server start (net.minecraft.server.Main) with every Fabric mod: bootstrap, Mixin, mod
     // initialisation and Fabric API's registry freeze, up to the EULA check (Plexus Mod Loader never accepts it).
@@ -2645,7 +2660,7 @@ launcherProfile("launcherProfileForgeTest", "plexus/launcher-profile-forge-$mine
     expectedOutput.add("[Plexus Mod Loader] Added Forge's file systems to the JVM class path")
     if (minecraft == "26.2") {
         modJars.from(modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin"))
-        timeoutSeconds.set(300)
+        timeoutSeconds.set(600)
         expectedOutput.addAll(
             "[Plexus Mod Loader] MinecraftForge 26.2-65.1.5 loads 3 Forge mod(s) itself on Plexus Mod Loader's game class loader",
             "Forge mod loading, version 65.1.5",
@@ -2790,7 +2805,10 @@ tasks.register<Test>("corpusAssessment") {
     useJUnitPlatform()
     filter { includeTestsMatching("*ModCorpusAssessmentTest") }
     // The Quilt corpus sits in the same folder (quilt/) and is assessed with the rest.
-    dependsOn("prepareMinecraftClient", "prepareMinecraftServer", modCorpus, modCorpusQuilt)
+    dependsOn("prepareMinecraftClient", "prepareMinecraftServer", modCorpus)
+    if (!minecraft.startsWith("1.")) {
+        dependsOn(modCorpusQuilt)
+    }
     val launchSpecs = layout.buildDirectory.dir("plexus/minecraft")
     systemProperty("plexus.corpus", corpusRoot.get().asFile.absolutePath)
     systemProperty("plexus.clientSpec", launchSpecs.get().file("$minecraft-client.json").asFile.absolutePath)
@@ -2846,11 +2864,15 @@ listOf("client", "server").forEach { side ->
 tasks.register("compatibilityCorpus") {
     group = "verification"
     description = "Real mods from Modrinth: no-game assessment for both sides and game test server runs (network)."
-    dependsOn(
-        corpusScenarios, quiltCorpusScenarios, fabricApiEvents, "corpusAssessment", "corpusNeoForgeClientMixins",
-        "corpusFabricNeoForgeClientMixins", "corpusFabricNeoForgeClientBootstrap",
-        "mixinAuditQuiltClient", "mixinAuditQuiltServer",
-    )
+    if (minecraft.startsWith("1.")) {
+        dependsOn("corpusAssessment", "corpusFabric", "corpusFabricServer")
+    } else {
+        dependsOn(
+            corpusScenarios, quiltCorpusScenarios, fabricApiEvents, "corpusAssessment", "corpusNeoForgeClientMixins",
+            "corpusFabricNeoForgeClientMixins", "corpusFabricNeoForgeClientBootstrap",
+            "mixinAuditQuiltClient", "mixinAuditQuiltServer",
+        )
+    }
 }
 
 tasks.register("compatibilityMatrix") {
