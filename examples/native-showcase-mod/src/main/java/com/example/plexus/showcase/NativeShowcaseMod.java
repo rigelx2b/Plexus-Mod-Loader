@@ -151,6 +151,11 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                     player.world()
                             .otherDimension(ResourceId.of(MOD_ID, "pocket"))
                             .isPresent());
+            // Set by the client test on a world that placed the player in mid-air (see clientWorldReloadTest).
+            Integer groundY = Integer.getInteger("native_showcase.joinGroundY");
+            if (groundY != null) {
+                player.teleport(player.x(), groundY, player.z());
+            }
             if (player.world().gameRule(CreatureContent.golemsGreetPlayers)) {
                 EntityView golem =
                         player.world().spawnEntity(CreatureContent.GOLEM, player.x() + 2, player.y(), player.z());

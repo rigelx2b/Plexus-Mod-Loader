@@ -1,11 +1,11 @@
 package dev.plexusmodloader.compat.quilt;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
-import com.google.gson.Strictness;
+import com.google.gson.TypeAdapter;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import dev.plexusmodloader.compat.bridge.CompatibilityFinding;
@@ -53,6 +53,8 @@ public final class QuiltModJsonReader {
 
     /** The JSON5 form, which Quilt Loader refuses outside a development environment. */
     public static final String JSON5_FILE_NAME = "quilt.mod.json5";
+
+    private static final TypeAdapter<JsonElement> JSON_ELEMENTS = new Gson().getAdapter(JsonElement.class);
 
     private static final Pattern VALID_MOD_ID = Pattern.compile("^[a-z][a-z0-9-_]{1,63}$");
     private static final Pattern VALID_MAVEN_GROUP = Pattern.compile("^[a-zA-Z0-9-_.]+$");
@@ -141,14 +143,17 @@ public final class QuiltModJsonReader {
         }
     }
 
-    /** Strict JSON with one object at the root and nothing after it, as Quilt Loader's JSON reader wants. */
+    /**
+     * Strict JSON with one object at the root and nothing after it, as Quilt Loader's JSON reader wants. The reader
+     * keeps Gson's default mode: {@code Strictness} does not exist in the Gson 2.10 that Minecraft 1.20.x ships, and
+     * {@code JsonParser.parseReader} would turn the default mode lenient, so the element adapter reads the document.
+     */
     private static JsonObject parse(String text) throws QuiltMetadataException {
         try (JsonReader reader = new JsonReader(new StringReader(text))) {
-            reader.setStrictness(Strictness.STRICT);
             if (reader.peek() != JsonToken.BEGIN_OBJECT) {
                 throw new QuiltMetadataException("A quilt.mod.json must have an object at the root");
             }
-            JsonElement parsed = JsonParser.parseReader(reader);
+            JsonElement parsed = JSON_ELEMENTS.read(reader);
             if (reader.peek() != JsonToken.END_DOCUMENT) {
                 throw new QuiltMetadataException("Encountered additional data at end of document");
             }

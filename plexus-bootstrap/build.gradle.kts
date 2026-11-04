@@ -253,6 +253,12 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>
         "[Plexus Mod Loader] Loaded mods per loader: 4 Plexus, 1 Fabric, 0 Quilt, 0 Forge",
         "[Plexus Mod Loader] Title screen: 2 line(s) of mod counts drawn above the version text: Plexus mods: 4 | Fabric mods: 1",
     )
+    // Minecraft 1.20.4 reads a level.dat without a Player tag, as a game test server saves it, as an empty player and
+    // places the world's owner at 0 0 0 (LevelStorageSource.readLevelDataTagFixed, orElseEmptyMap). The golem spawned
+    // next to the player would fall to its death before the demo rides it, so the showcase starts on the flat ground.
+    if (minecraftModules == "1.20.4") {
+        systemProperties.add("native_showcase.joinGroundY=-60")
+    }
     // 1.20.x shaders have no uniform block for mods: each mod uniform is set on the program by name.
     if (minecraftModules in setOf("1.20.1", "1.20.4")) {
         expectedOutput.add("[Plexus Mod Loader] Uploaded 2 uniform(s) of mod shader pipeline native_showcase:pulse")

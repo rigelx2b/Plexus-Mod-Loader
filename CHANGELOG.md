@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 — 2026-11-04
+## 2.0.0 — 2026-11-05
 
 ### Summary
 
@@ -32,6 +32,7 @@ Promotes Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 to supported versions wit
 - Benchmarks: Excluded 26.2-format enchantment data pack mods from `startupBenchmarkQuilt` and `tickBenchmarkQuilt` to prevent world loading issues on 26.3.
 - SDK: The `plexus-gradle-plugin` jar now bundles `META-INF/LICENSE` and `META-INF/THIRD_PARTY_NOTICES.md`, verified by `verifySdkRepository`.
 - Discovery: Nested jar entries prefixed with dots are safely extracted to `nested.jar` within their hash directory instead of failing mod discovery.
+- Forge: Forge files are downloaded over HTTP/1.1, because a Forge installer download stalled over HTTP/2.
 - UI: Refreshed dialog and loading screen notices to clearly state "Not yet supported by Plexus Mod Loader" alongside updated Korean translations.
 
 ### 주요 변경
@@ -46,7 +47,8 @@ Promotes Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 to supported versions wit
 - macOS 초기 로딩 창 지원 추가.
 - 순수 단일 로더(Fabric Loader, NeoForge)와의 비교 벤치마크 작업(`frameBenchmarkPureFabric`, `startupBenchmarkPureNeoForge`, `tickBenchmarkPureNeoForge`)을 추가했습니다. 아직 측정하지 않았으므로 이 버전에서는 성능 비교 수치를 주장하지 않습니다.
 - SDK 및 빌드 개선: `plexus-gradle-plugin` 라이선스 파일 포함, 중첩 jar 추출 경로 처리, 로드되지 않은 모드 안내 문구 개선.
-- 1.20.1, 1.20.4, 1.21.1 게임 계층(`plexus-game-v1_20_1`, `plexus-game-v1_20_4`, `plexus-game-v1_21_1`)에 공통(서버) 계층과 클라이언트 계층을 구현했습니다. 콘텐츠·명령·네트워킹·월드 서비스·생성 데이터·태그·속성·엔티티·월드 생성, 입력 이벤트·HUD·화면·렌더러·파티클·툴팁 훅이 포함되며, 변환 규칙은 다시 매핑한 게임 클래스에 대해 `BuiltInRulesTest`로 확인했습니다. 게임 창이 필요한 확인(`clientWorldReloadTest`, `launcherProfileTest`, `runClient`)은 아직 하지 않았습니다.
+- Forge 파일을 HTTP/1.1로 받습니다. HTTP/2에서 Forge 설치 파일 다운로드가 멈춘 적이 있습니다.
+- 1.20.1, 1.20.4, 1.21.1 게임 계층(`plexus-game-v1_20_1`, `plexus-game-v1_20_4`, `plexus-game-v1_21_1`)에 공통(서버) 계층과 클라이언트 계층을 구현했습니다. 콘텐츠·명령·네트워킹·월드 서비스·생성 데이터·태그·속성·엔티티·월드 생성, 입력 이벤트·HUD·화면·렌더러·파티클·툴팁 훅이 포함되며, 변환 규칙은 다시 매핑한 게임 클래스에 대해 `BuiltInRulesTest`로 확인했습니다. `clientWorldReloadTest`와 `launcherProfileTest`는 네 버전(1.20.1, 1.20.4, 1.21.1, 1.21.11)의 게임 창에서 통과했습니다. 사람이 직접 하는 `runClient` 확인은 하지 않았습니다.
 - 1.20.1과 1.20.4에는 `net.minecraft.gametest.Main`이 없어 `GameTestMain` 진입점을 추가했습니다. 1.20.1에는 구성(configuration) 네트워크 단계가 없어 선언된 구성 교환을 로그인 쿼리로 실행합니다.
 - 모드 개발자 안내 및 레거시 "poly" 호환 해제(Breaking Changes, ADR-0036):
   - 2.0.0 릴리스부터 Plexus 모드의 `"plexus"` 의존성 버전 범위가 `">=2.0.0 <3.0.0"`으로 변경되었습니다. 기존 `"<2.0.0"` 범위를 선언한 모드는 2.0.0에서 로드되지 않으므로 메타데이터 범위를 수정하여 다시 빌드해야 합니다.
