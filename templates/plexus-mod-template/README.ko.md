@@ -26,7 +26,7 @@ Plexus 모드를 새로 시작하기 위한 독립 Gradle 프로젝트입니다.
 
 `settings.gradle.kts`와 `dev.plexusmodloader.mod` 플러그인은 Plexus 모드 로더를 다음 순서로 찾습니다. 따로 준비할 것은 없습니다.
 
-1. 웹사이트의 공개 Maven 저장소 `https://www.plexusmc.net/maven/` (`dev.plexusmodloader` 그룹과 이전 그룹 `dev.polymodloader`만)
+1. 웹사이트의 공개 Maven 저장소 `https://www.plexusmc.net/maven/` (`dev.plexusmodloader` 그룹만)
 2. Maven Local: Plexus 모드 로더 저장소에서 `.\gradlew.bat publishToMavenLocal`과 `.\gradlew.bat -p build-logic publishToMavenLocal`로 올린 로컬 빌드
 3. Gradle Plugin Portal, Maven Central(그 밖의 라이브러리)
 
@@ -53,7 +53,7 @@ IntelliJ IDEA에서는 폴더를 Gradle 프로젝트로 열고, `.run/runClient`
 
 | 파일 | 내용 |
 |---|---|
-| `src/main/resources/poly.mod.json` | 모드 ID, 이름, 버전, 엔트리포인트, 의존성 |
+| `src/main/resources/plexus.mod.json` | 모드 ID, 이름, 버전, 엔트리포인트, 의존성 |
 | `src/main/java/com/example/mymod/MyMod.java` | 엔트리포인트(`CommonModInitializer`). 아이템 1개, 블록 1개, 게임 테스트 2개 예시 |
 | `build.gradle.kts` | `plexusResources`(생성할 리소스), `worldCreateSaveTest`에서 확인할 로그 줄 |
 | `src/main/resources/assets/my_mod/` | 텍스처와 직접 쓰는 모델·번역. 데이터(레시피·전리품·태그)는 `data/my_mod/`에 둡니다 |

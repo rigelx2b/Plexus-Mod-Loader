@@ -10,12 +10,13 @@ import javax.lang.model.util.Types;
 
 /**
  * Names of public API elements that stay the same across releases, for {@link ApiSinceMain}: a type by its binary name,
- * a member by its type, name and erased parameter types. Releases before the rename to Plexus Mod Loader (ADR-0023) used
- * the package {@code dev.polyloader}; their names are read as {@code dev.plexusmodloader}.
+ * a member by its type, name and erased parameter types. Releases before the rename to Plexus Mod Loader used the
+ * packages {@code dev.polyloader} and {@code dev.polymodloader}; their names are read as {@code dev.plexusmodloader}.
+ * This reads released history only, so it stays when the loader drops the former names (ADR-0036).
  */
 final class ApiKeys {
 
-    private static final String OLD_PREFIX = "dev.polyloader.";
+    private static final String[] OLD_PREFIXES = {"dev.polyloader.", "dev.polymodloader."};
     private static final String PREFIX = "dev.plexusmodloader.";
 
     private ApiKeys() {}
@@ -44,6 +45,11 @@ final class ApiKeys {
     }
 
     static String normalize(String name) {
-        return name.replace(OLD_PREFIX, PREFIX);
+        String normalized = name;
+        for (String oldPrefix : OLD_PREFIXES) {
+            normalized = normalized.replace(oldPrefix, PREFIX);
+        }
+        // The one API type whose simple name changed with the rename.
+        return normalized.replace(PREFIX + "api.system.PolySystem", PREFIX + "api.system.PlexusSystem");
     }
 }

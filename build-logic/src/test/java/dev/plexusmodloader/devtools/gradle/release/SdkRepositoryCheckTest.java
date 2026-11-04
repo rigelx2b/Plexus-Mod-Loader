@@ -66,14 +66,33 @@ class SdkRepositoryCheckTest {
     }
 
     @Test
-    void artifactsOfTheFormerGroupAreLeftAlone() throws IOException {
+    void earlierVersionsOfTheFormerGroupAreLeftAlone() throws IOException {
         publish("plexus-api", List.of(), true, "dev/plexusmodloader/Api.class");
         publish("plexus-impl", List.of("plexus-api"), false, "dev/plexusmodloader/Impl.class");
-        Path former = repository.resolve("dev/polymodloader/plexus-runtime-impl").resolve(VERSION);
+        Path former = repository.resolve("dev/polymodloader/plexus-runtime-impl/0.9.0");
         Files.createDirectories(former);
-        Files.writeString(former.resolve("plexus-runtime-impl-" + VERSION + ".pom"), "<project/>");
+        Files.writeString(former.resolve("plexus-runtime-impl-0.9.0.pom"), "<project/>");
 
         assertEquals(List.of(), SdkRepositoryCheck.problems(repository, VERSION, EXPECTED));
+    }
+
+    @Test
+    void aNewArtifactUnderTheFormerGroupOrPluginIdIsReported() throws IOException {
+        publish("plexus-api", List.of(), true, "dev/plexusmodloader/Api.class");
+        publish("plexus-impl", List.of("plexus-api"), false, "dev/plexusmodloader/Impl.class");
+        Path runtime = repository.resolve("dev/polymodloader/plexus-runtime-impl").resolve(VERSION);
+        Files.createDirectories(runtime);
+        Files.writeString(runtime.resolve("plexus-runtime-impl-" + VERSION + ".pom"), "<project/>");
+        Path marker = repository.resolve("dev/polymodloader/mod/dev.polymodloader.mod.gradle.plugin").resolve(VERSION);
+        Files.createDirectories(marker);
+        Files.writeString(marker.resolve("dev.polymodloader.mod.gradle.plugin-" + VERSION + ".pom"), "<project/>");
+
+        String problems = String.join("\n", SdkRepositoryCheck.problems(repository, VERSION, EXPECTED));
+
+        assertTrue(
+                problems.contains("dev.polymodloader:plexus-runtime-impl:1.0.0 is published under the former group"),
+                problems);
+        assertTrue(problems.contains("dev.polymodloader.mod:dev.polymodloader.mod.gradle.plugin:1.0.0"), problems);
     }
 
     @Test

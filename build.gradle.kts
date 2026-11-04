@@ -35,7 +35,7 @@ subprojects {
                 inputs.property("plexusMinecraft", runMinecraft)
                 // Gradle does not track the filter itself; this input reruns the task when the range changes.
                 inputs.property("plexusMinecraftRange", "\"26.*\", \"$runMinecraft\"")
-                filesMatching(listOf("plexus.mod.json", "poly.mod.json")) {
+                filesMatching("plexus.mod.json") {
                     filter { line -> line.replace("\"26.*\"", "\"26.*\", \"$runMinecraft\"") }
                 }
                 // project.path: inside the task's block, path is the task's own path.
@@ -63,7 +63,7 @@ subprojects {
         plugins.withId("java") {
             tasks.named<ProcessResources>("processResources") {
                 inputs.property("plexusMinecraft", runMinecraft)
-                filesMatching(listOf("fabric.mod.json", "plexus.mod.json", "poly.mod.json")) {
+                filesMatching(listOf("fabric.mod.json", "plexus.mod.json")) {
                     filter { line -> line.replace(writtenFor, runMinecraft) }
                 }
                 // quilt.mod.json names the version Quilt's way, "26.2.x" (26.2 and its hotfixes); a run of a version

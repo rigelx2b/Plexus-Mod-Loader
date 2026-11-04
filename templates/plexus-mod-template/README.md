@@ -26,7 +26,7 @@ If `-PmodName` is omitted, it is generated from the mod ID; if `-PmodPackage` is
 
 `settings.gradle.kts` and the `dev.plexusmodloader.mod` plugin search for Plexus Mod Loader in the following order. No separate preparation is needed.
 
-1. The website's public Maven repository `https://www.plexusmc.net/maven/` (only the `dev.plexusmodloader` group and the previous `dev.polymodloader` group)
+1. The website's public Maven repository `https://www.plexusmc.net/maven/` (only the `dev.plexusmodloader` group)
 2. Maven Local: Local builds published from the Plexus Mod Loader repository via `.\gradlew.bat publishToMavenLocal` and `.\gradlew.bat -p build-logic publishToMavenLocal`
 3. Gradle Plugin Portal, Maven Central (other libraries)
 
@@ -53,7 +53,7 @@ Blocks and items specified in `plexusResources` in `build.gradle.kts` have their
 
 | File | Description |
 |---|---|
-| `src/main/resources/poly.mod.json` | Mod ID, name, version, entrypoints, dependencies |
+| `src/main/resources/plexus.mod.json` | Mod ID, name, version, entrypoints, dependencies |
 | `src/main/java/com/example/mymod/MyMod.java` | Entrypoint (`CommonModInitializer`). Examples of 1 item, 1 block, and 2 game tests |
 | `build.gradle.kts` | `plexusResources` (resources to generate), log lines to check in `worldCreateSaveTest` |
 | `src/main/resources/assets/my_mod/` | Textures and manually written models and translations. Place data (recipes, loot tables, tags) in `data/my_mod/` |

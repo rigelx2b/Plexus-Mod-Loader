@@ -84,9 +84,13 @@ public final class ApiSinceMain {
             throws IOException, InterruptedException {
         List<String> paths = new ArrayList<>();
         for (String module : modules) {
-            String path = module + "/src/main/java";
-            if (!git(repository, "ls-tree", "-d", "--name-only", tag, path).isBlank()) {
-                paths.add(path);
+            // Tags before v1.4.2 name these modules poly-*. This reads released history only (ADR-0036 keeps it).
+            for (String name : List.of(module, module.replaceFirst("^plexus-", "poly-"))) {
+                String path = name + "/src/main/java";
+                if (!git(repository, "ls-tree", "-d", "--name-only", tag, path).isBlank()) {
+                    paths.add(path);
+                    break;
+                }
             }
         }
         Path zip = root.resolveSibling(tag + ".zip");
