@@ -21,6 +21,7 @@ Current version: **2.0.0** (stable). Supported Minecraft versions: **1.20.1**, *
 
 - **Mixing:** Fabric and Quilt mods run together and next to Plexus Mods. Forge mods and NeoForge mods cannot share one game: each patches the game's classes in its own way (`PLEXUS-COMPAT-221`).
 - **What `Verified` means:** Run, not just loaded. Real popular mods from Modrinth enter a saved world on the client, tick, save and quit, and start a dedicated server. Compatibility claims come from those runs: [compatibility reference](https://www.plexusmc.net/docs/reference/compatibility/).
+- **Pre-26.1 versions (1.20.1, 1.20.4, 1.21.1, 1.21.11):** Real Modrinth Fabric mods were checked with headless runs only (a game test server and a dedicated server). Quilt mods were checked only with the test mods of `compatibilityMatrix`, not with a real mod set. Runs that open a game window have not been done for these versions yet.
 
 ## Install
 

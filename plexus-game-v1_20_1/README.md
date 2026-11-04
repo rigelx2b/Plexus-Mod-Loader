@@ -3,10 +3,11 @@
 # plexus-game-v1_20_1
 
 ## What this module does
-Implements the Plexus Mod Loader Native API for Minecraft 1.20.1 using remapped game classes. Loaded by the transforming game class loader (ADR-0010).
+Implements the Plexus Mod Loader Native API for Minecraft 1.20.1 using remapped game classes. Loaded by the transforming game class loader (ADR-0010, ADR-0019, ADR-0035).
 
 ## What it owns
-`dev.plexusmodloader.game.layer.v1_20_1.GameLayer1_20_1`, the static hook methods in `GameHooks`, `InteractionHooks`, `LifecycleHooks`, and client-only hooks in `client.ClientHooks`, `client.CreativeTabPaging`, and `client.TitleScreenModCounts`.
+`dev.plexusmodloader.game.layer.v1_20_1.GameLayer1_20_1`, the static hook methods in `GameHooks`, `InteractionHooks`, `LifecycleHooks`, and client hooks in `client.ClientHooks`, `client.CreativeTabPaging`, `client.TitleScreenModCounts`, `client.ItemTooltips`, `client.PlexusParticle`, `client.PlexusBlockEntityRenderer`, `client.PlexusScreen`, `client.PlexusContainerScreen`, and `client.PlexusHumanoidRenderer`.
+Also owns content, entity, command, worldgen, gametest, and networking layer adapters for 1.20.1.
 
 ## What it does not do
 Does not expose Minecraft types in public Plexus Mod Loader APIs (`dev.plexusmodloader.api.*`). Does not support other Minecraft versions.
@@ -21,11 +22,11 @@ Does not expose Minecraft types in public Plexus Mod Loader APIs (`dev.plexusmod
 ```powershell
 .\gradlew.bat :plexus-game-v1_20_1:test
 ```
-Runs `BuiltInRulesTest`, verifying that all transformation rules defined in `Minecraft1_20_1Adapter` apply cleanly to the remapped 1.20.1 classes and find their corresponding public static hooks.
+Runs `BuiltInRulesTest`, verifying that all 72 transformation rules (47 server/common and 25 client) defined in `Minecraft1_20_1Adapter` apply cleanly to the remapped 1.20.1 classes and find their corresponding public static hooks.
 
-## Limits
+## Limits and Version Characteristics
 
-- **This layer is a boot skeleton, not an implementation (experimental version, ADR-0019).** It declares the hook entry points that `Minecraft1_20_1Adapter` calls, so the transformation rules apply and `BuiltInRulesTest` passes, but the hook bodies are empty or pass-through (`return null`, the original value). In the game only these parts work: `ServerEvents.STARTED`, `TICK` and `STOPPING` (published by the adapter's `Minecraft1_20_1Hooks`) and the title screen mod counts (`client.TitleScreenModCounts`).
-- Declarations made through `ModContext` (content, commands, network, game tests, client, tags, attributes, world generation, ...) are validated by the runtime and counted in the startup log, but this layer creates nothing in the game. It has no `ContentInstaller`, `Views`, `WorldServices`, `EntityInstaller`, `Networking`, `GameTests` or `InputCodes`; they would be new classes, not copies, because the views need version-specific code.
-- These events never fire here: `WorldEvents`, `PlayerEvents`, `BlockEvents`, `EntityEvents`, `InteractionEvents`, `ClientEvents`, and `ServerEvents.STARTING`, `TICK_END`, `STOPPED`. The `level_tick`, `level_tick_end`, `server_tick_end` and `entity_attributes` rules are applied but call empty hooks; the client input rules are not added.
-- A GameTest server cannot be launched: Minecraft 1.20.1 has `GameTestServer` but no `net.minecraft.gametest.Main`, and `net.minecraft.server.Main` rejects `--tests` (javap on the remapped jar, 2026-11-04).
+- **Supported Version (ADR-0035):** Fully implements common/server and client Native API contracts for 1.20.1.
+- **No Configuration Phase:** Minecraft 1.20.1 lacks the Configuration network phase (`ServerConfigurationPacketListenerImpl` / `CommonListenerCookie`). Configuration exchanges run as login queries (`ConfigurationExchanges`): the login waits for each answer or timeout. The game ends a login after 600 ticks, so a mod's timeouts together must stay under that.
+- **No Modern Shader Pipeline:** Minecraft 1.20.1 does not feature the modern RenderPearl pipeline or `GlRenderPass`/`SubmitNodeCollector`. Shader uniforms and custom pipeline bindings are safely bypassed.
+- **GameTest Runner Entry Point:** 1.20.1 lacks `net.minecraft.gametest.Main`; headless GameTest runs start at `dev.plexusmodloader.game.layer.v1_20_1.gametest.GameTestMain`.

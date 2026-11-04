@@ -21,6 +21,7 @@ Plexus Mod Loader는 Minecraft: Java Edition용 모드 로더입니다(버전 2.
 
 - **혼용:** Fabric 모드와 Quilt 모드는 서로 함께, 그리고 Plexus 모드와도 함께 실행됩니다. Forge 모드와 NeoForge 모드는 각각 고유한 방식으로 게임 클래스를 패치하므로 한 게임에서 함께 사용할 수 없습니다(`PLEXUS-COMPAT-221`).
 - **`검증됨`의 의미:** 단순 로드가 아니라 실제 실행을 거쳤음을 뜻합니다. Modrinth의 실제 인기 모드로 클라이언트에서 저장된 월드에 진입해 틱을 진행하고 저장 후 종료하며, 전용 서버를 시작합니다. 호환성 표기는 이러한 실행 결과를 근거로 합니다: [호환성 레퍼런스](https://www.plexusmc.net/docs/reference/compatibility/).
+- **26.1 이전 버전(1.20.1, 1.20.4, 1.21.1, 1.21.11):** Modrinth의 실제 Fabric 모드는 헤드리스 실행(게임 테스트 서버와 전용 서버)으로만 확인했습니다. Quilt 모드는 실제 모드 묶음이 아니라 `compatibilityMatrix`의 테스트 모드로만 확인했습니다. 게임 창을 여는 실행은 이 버전들에서 아직 하지 않았습니다.
 
 ## 설치
 
