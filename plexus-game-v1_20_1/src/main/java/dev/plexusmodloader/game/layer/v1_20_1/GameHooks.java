@@ -2,8 +2,13 @@ package dev.plexusmodloader.game.layer.v1_20_1;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.Lifecycle;
+import dev.plexusmodloader.api.event.world.WorldEvents;
+import dev.plexusmodloader.api.world.WorldView;
 import java.net.SocketAddress;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.commands.CommandBuildContext;
@@ -81,8 +86,23 @@ public final class GameHooks {
     /** Head of {@code ServerLevel.unload(LevelChunk)}. */
     public static void onChunkUnloaded(ServerLevel level, LevelChunk chunk) {}
 
+    /** Head of {@code GameTestServer.tickServer(BooleanSupplier)}: runs the game test ticker. */
+    public static void onGameTestTick(
+            net.minecraft.gametest.framework.GameTestServer server, BooleanSupplier hasTimeLeft) {
+        net.minecraft.gametest.framework.GameTestTicker.SINGLETON.tick();
+    }
+
+    private static final Set<ServerLevel> READY_LEVELS = Collections.newSetFromMap(new WeakHashMap<>());
+
     /** Head of {@code ServerLevel.tick(BooleanSupplier)}. */
-    public static void onLevelTick(ServerLevel level, BooleanSupplier hasTimeLeft) {}
+    public static void onLevelTick(ServerLevel level, BooleanSupplier hasTimeLeft) {
+        if (READY_LEVELS.add(level)) {
+            LayerState.context().ifPresent(context -> {
+                WorldView view = Views.world(level);
+                context.events().publish(WorldEvents.READY, l -> l.onWorldReady(view));
+            });
+        }
+    }
 
     /** Before each return of {@code ServerLevel.tick(BooleanSupplier)}. */
     public static void onLevelTickEnd(ServerLevel level, BooleanSupplier hasTimeLeft) {}

@@ -87,7 +87,8 @@ class BuiltInRulesTest {
         for (String name : List.of(
                 "dev.plexusmodloader.game.layer.v1_20_4.InteractionHooks",
                 "dev.plexusmodloader.game.layer.v1_20_4.client.CreativeTabPaging",
-                "dev.plexusmodloader.game.layer.v1_20_4.gametest.GameTestContextView")) {
+                "dev.plexusmodloader.game.layer.v1_20_4.gametest.GameTestContextView",
+                "dev.plexusmodloader.game.layer.v1_20_4.gametest.GameTestMain")) {
             assertEquals(name, Class.forName(name, true, loader).getName());
         }
     }

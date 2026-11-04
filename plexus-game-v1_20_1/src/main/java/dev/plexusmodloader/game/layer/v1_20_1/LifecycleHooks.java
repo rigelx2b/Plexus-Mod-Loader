@@ -1,5 +1,7 @@
 package dev.plexusmodloader.game.layer.v1_20_1;
 
+import dev.plexusmodloader.api.event.world.WorldEvents;
+import dev.plexusmodloader.api.world.WorldView;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
@@ -21,7 +23,14 @@ public final class LifecycleHooks {
 
     /** Before the return of {@code MinecraftServer.createLevels(ChunkProgressListener)}. */
     public static void onLevelsCreated(
-            MinecraftServer server, net.minecraft.server.level.progress.ChunkProgressListener listener) {}
+            MinecraftServer server, net.minecraft.server.level.progress.ChunkProgressListener listener) {
+        LayerState.context().ifPresent(context -> {
+            for (ServerLevel level : server.getAllLevels()) {
+                WorldView view = Views.world(level);
+                context.events().publish(WorldEvents.LOADED, l -> l.onWorld(view));
+            }
+        });
+    }
 
     /** Head of {@code ServerLevel.save(ProgressListener, boolean, boolean)}. */
     public static void onLevelSave(ServerLevel level, ProgressListener progress, boolean flush, boolean skipSave) {}

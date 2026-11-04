@@ -42,7 +42,9 @@ class Minecraft1_20_1AdapterTest {
         Minecraft1_20_1Adapter adapter = new Minecraft1_20_1Adapter();
         assertEquals("net.minecraft.client.main.Main", adapter.mainClass(GameLaunchTarget.CLIENT));
         assertEquals("net.minecraft.server.Main", adapter.mainClass(GameLaunchTarget.DEDICATED_SERVER));
-        assertEquals("net.minecraft.server.Main", adapter.mainClass(GameLaunchTarget.GAME_TEST_SERVER));
+        assertEquals(
+                "dev.plexusmodloader.game.layer.v1_20_1.gametest.GameTestMain",
+                adapter.mainClass(GameLaunchTarget.GAME_TEST_SERVER));
     }
 
     @Test

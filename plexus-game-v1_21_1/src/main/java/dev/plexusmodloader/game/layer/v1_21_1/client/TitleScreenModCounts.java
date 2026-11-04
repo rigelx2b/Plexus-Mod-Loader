@@ -49,8 +49,8 @@ public final class TitleScreenModCounts {
      * draws that line, then the mod counts above it, one line each, with the same x, font and color (which carries the
      * screen's fade), stepping up by the font's line height plus one, as the version text sits above the screen's edge.
      */
-    public static void onVersionText(GuiGraphics graphics, Font font, String text, int x, int y, int color) {
-        graphics.drawString(font, text, x, y, color);
+    public static int onVersionText(GuiGraphics graphics, Font font, String text, int x, int y, int color) {
+        int result = graphics.drawString(font, text, x, y, color);
         List<String> lines = lines();
         int step = font.lineHeight + 1;
         for (int i = 0; i < lines.size(); i++) {
@@ -62,6 +62,7 @@ public final class TitleScreenModCounts {
                     lines.size(),
                     String.join(" | ", lines));
         }
+        return result;
     }
 
     /** The lines in the game's current language, top to bottom; empty when no mod is loaded. */

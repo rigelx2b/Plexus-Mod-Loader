@@ -23,8 +23,9 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Adapter for Minecraft: Java Edition 1.20.1, an <b>experimental</b> version (ADR-0019): obfuscated, so it runs on
- * the game jar remapped to Mojang names with Mojang's mappings, on Java 25.
+ * Adapter for Minecraft: Java Edition 1.20.1, a <b>supported</b> version: obfuscated, so it runs on
+ * the game jar remapped to Mojang names with Mojang's mappings, on Java 25. The 1.20.1 server jar has no
+ * {@code net.minecraft.gametest.Main}, so the game test server starts at the game layer's own {@code GameTestMain}.
  */
 public final class Minecraft1_20_1Adapter implements GameVersionAdapter {
 
@@ -61,7 +62,8 @@ public final class Minecraft1_20_1Adapter implements GameVersionAdapter {
     public String mainClass(GameLaunchTarget target) {
         return switch (target) {
             case CLIENT -> "net.minecraft.client.main.Main";
-            case DEDICATED_SERVER, GAME_TEST_SERVER -> "net.minecraft.server.Main";
+            case DEDICATED_SERVER -> "net.minecraft.server.Main";
+            case GAME_TEST_SERVER -> "dev.plexusmodloader.game.layer.v1_20_1.gametest.GameTestMain";
         };
     }
 
@@ -156,6 +158,13 @@ public final class Minecraft1_20_1Adapter implements GameVersionAdapter {
                         "<init>",
                         "(Lnet/minecraft/commands/Commands$CommandSelection;Lnet/minecraft/commands/CommandBuildContext;)V",
                         new InvokeHookBeforeReturn(GAME_HOOKS, "onCommandsCreated")),
+                rule(
+                        "plexus:game_test_tick",
+                        ALL_SIDES,
+                        "net/minecraft/gametest/framework/GameTestServer",
+                        "tickServer",
+                        "(Ljava/util/function/BooleanSupplier;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onGameTestTick", HeadHookResult.CONTINUE)),
                 rule(
                         "plexus:server_payloads",
                         ALL_SIDES,
