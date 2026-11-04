@@ -79,11 +79,6 @@ final class LauncherProfileInstaller {
         return "plexusmodloader-" + minecraftVersion;
     }
 
-    /** The key 1.4.x gave the same profile; installing moves that profile to {@link #profileKey}. */
-    static String legacyProfileKey(String minecraftVersion) {
-        return "polymodloader-" + minecraftVersion;
-    }
-
     /**
      * Installs Plexus Mod Loader for {@code minecraftVersion}.
      *
@@ -340,12 +335,9 @@ final class LauncherProfileInstaller {
                 : new JsonObject();
         root.add("profiles", profiles);
         String key = profileKey(minecraftVersion);
-        JsonElement legacy = profiles.remove(legacyProfileKey(minecraftVersion));
         JsonObject profile;
         if (profiles.has(key) && profiles.get(key).isJsonObject()) {
             profile = profiles.getAsJsonObject(key);
-        } else if (legacy != null && legacy.isJsonObject()) {
-            profile = legacy.getAsJsonObject();
         } else {
             profile = new JsonObject();
         }
@@ -380,8 +372,7 @@ final class LauncherProfileInstaller {
         }
         JsonObject profiles = root.getAsJsonObject("profiles");
         JsonElement removed = profiles.remove(profileKey(minecraftVersion));
-        JsonElement removedLegacy = profiles.remove(legacyProfileKey(minecraftVersion));
-        if (removed == null && removedLegacy == null) {
+        if (removed == null) {
             return false;
         }
         writeAtomically(file, GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
