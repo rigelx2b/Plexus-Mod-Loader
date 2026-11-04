@@ -134,10 +134,10 @@ configurations.create("installerJarElements") {
 //     game test server: the launch jar's Java agent opens java.lang.invoke to FML's modules, FML constructs the mods, a
 //     world is created and a GameTest passes
 //  7. the same mods on the dedicated server: NeoForge starts the game, up to the EULA check
-// forge-hello is built for the build's version; on another version, phases 2 and 3 run Forge without mods
-// (-Dplexus.forge=always), as forgeWorldTest does. neoforge-hello is built for the build's version; on another
-// version, phases 6 and 7 run NeoForge without it. Phase 6 also has neoforge-early-service, a mod nested in an early
-// service jar as Sodium ships, which FML loads from the mods folder.
+// forge-hello is built for the build's version and needs Minecraft 26.2 or later (Forge 65); on another version, phases
+// 2 and 3 run Forge without mods (-Dplexus.forge=always), as forgeWorldTest does. neoforge-hello is built for the build's
+// version and needs 26.2 or later; on another version, phases 6 and 7 run NeoForge without it. Phase 6 also has
+// neoforge-early-service, a mod nested in an early service jar as Sodium ships, which FML loads from the mods folder.
 val serverJava = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 val forgeTestMod = configurations.create("serverInstallTestForgeMod") {
     isCanBeConsumed = false
@@ -208,7 +208,11 @@ tasks.register("serverInstallTest") {
     if (minecraft !in supportedMinecraft) {
         throw GradleException("serverInstallMinecraft=$minecraft is not one of $supportedMinecraft")
     }
-    val withForgeMod = minecraft == built
+    // forge-hello needs Forge [65,) and neoforge-hello NeoForge [26.2,) (their mods.toml), which Plexus Mod Loader runs
+    // from Minecraft 26.2 on; Forge on 26.1, 26.1.1 and 26.1.2 is 62 to 64. On those versions the test mods cannot load,
+    // so phases 2, 3, 6 and 7 run the loaders without them even when -PplexusMinecraft names the version.
+    val testModsRunHere = minecraft.split('.').map { it.toInt() }.let { it[0] > 26 || (it[0] == 26 && it[1] >= 2) }
+    val withForgeMod = minecraft == built && testModsRunHere
     inputs.property("minecraft", minecraft)
     val workDirectory = projectDir
     val forgeMod = forgeTestMod.incoming.files
