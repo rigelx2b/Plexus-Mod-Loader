@@ -103,6 +103,10 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
             // player's server (FMLEnvironment.production): RuntimeDistCleaner then checks Minecraft's classes only, not
             // the mods'.
             System.getProperties().putIfAbsent("production", "true");
+            System.setProperty(
+                    GameTestLaunchHandler.GAME_LAYER_MAIN,
+                    "dev.plexusmodloader.game.layer.v"
+                            + request.minecraftVersion().replaceAll("[.-]", "_") + ".gametest.GameTestMain");
         }
         // As ModLauncher received them: its launch target, then the game's arguments.
         List<String> launchArguments = new ArrayList<>(List.of("--launchTarget", request.launchTarget()));

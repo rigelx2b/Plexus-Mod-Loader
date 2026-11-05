@@ -151,8 +151,9 @@ final class ForgeInstallation {
             if (patches == null) {
                 throw new IOException("Forge's installer has no " + sideName + " patches");
             }
+            Path game = renamedGame(jar, release, side, vanillaGame, directory, downloader, log);
             Path stamp = directory.resolve(patched.getFileName() + ".input");
-            String input = sha1(vanillaGame) + " " + release.installerSha1();
+            String input = sha1(game) + " " + release.installerSha1();
             if (!Files.isRegularFile(patched)
                     || !Files.isRegularFile(stamp)
                     || !Files.readString(stamp).strip().equals(input)) {
@@ -161,7 +162,7 @@ final class ForgeInstallation {
                     patchSet = ForgePatchSet.read(in);
                 }
                 patchSet.patch(
-                        vanillaGame,
+                        game,
                         patched,
                         side == GameSide.CLIENT ? Optional.of(".forge_patched_minecraft") : Optional.empty());
                 Files.writeString(stamp, input);
@@ -170,6 +171,54 @@ final class ForgeInstallation {
             }
         }
         return new Prepared(release, directory, patched, List.copyOf(libraries), fileSystemJars);
+    }
+
+    /**
+     * The jar Forge's binary patches apply to. For an obfuscated Minecraft version (Forge 1.21.1, 1.21.11, ADR-0038) it
+     * is the obfuscated jar renamed by Forge's own tools ({@link ForgeInstallerTools}), made from the obfuscated jar
+     * and mappings that {@code vanillaGame}, the jar Plexus Mod Loader remapped, was made from ({@link
+     * ObfuscatedGameFiles}) unless the cached one has the same inputs. Otherwise {@code vanillaGame} itself.
+     */
+    private static Path renamedGame(
+            JarFile installer,
+            Release release,
+            GameSide side,
+            Path vanillaGame,
+            Path directory,
+            Downloader downloader,
+            Consumer<String> log)
+            throws IOException {
+        String sideName = side == GameSide.CLIENT ? "client" : "server";
+        JsonObject profile = json(installer, "install_profile.json");
+        Optional<ForgeInstallerTools.Plan> plan = ForgeInstallerTools.plan(profile, sideName);
+        if (plan.isEmpty()) {
+            return vanillaGame;
+        }
+        ObfuscatedGameFiles obfuscated = ObfuscatedGameFiles.locate(vanillaGame, side, release.minecraftVersion())
+                .orElseThrow(() -> new IOException("Forge " + release.forgeVersion()
+                        + " patches the obfuscated Minecraft jar renamed by its own tool, but the obfuscated jar that "
+                        + vanillaGame.getFileName() + " was made from was not found next to it"));
+        Path renamed = directory.resolve("minecraft-" + sideName + "-official.jar");
+        Path stamp = directory.resolve(renamed.getFileName() + ".input");
+        String input = sha1(obfuscated.jar()) + " " + release.installerSha1();
+        if (Files.isRegularFile(renamed)
+                && Files.isRegularFile(stamp)
+                && Files.readString(stamp).strip().equals(input)) {
+            return renamed;
+        }
+        Files.deleteIfExists(stamp);
+        Path libraries = directory.resolve("libraries");
+        ForgeInstallerTools.run(
+                plan.get(),
+                release.minecraftVersion(),
+                sideName,
+                obfuscated.jar(),
+                renamed,
+                directory.resolve("tools"),
+                name -> NeoForgeInstallation.profileLibrary(installer, profile, name, libraries, downloader, log),
+                log);
+        Files.writeString(stamp, input);
+        return renamed;
     }
 
     /**
@@ -192,6 +241,9 @@ final class ForgeInstallation {
                             .getAsString();
                     found = libraries.resolve(path).normalize();
                 }
+            }
+            if (found == null && ForgeFileSystems.OPTIONAL.contains(artifact)) {
+                continue;
             }
             if (found == null) {
                 throw new IOException("Forge's installer does not list " + artifact

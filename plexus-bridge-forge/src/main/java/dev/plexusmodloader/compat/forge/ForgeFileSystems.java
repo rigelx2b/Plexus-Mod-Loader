@@ -43,6 +43,9 @@ final class ForgeFileSystems {
      */
     static final Set<String> SCHEMES = Set.of("union", "jij", "path", "roimfs");
 
+    /** Jars a Forge release may not list: Forge 52 (Minecraft 1.21.1) has no roimfs and so no {@code roimfs} scheme. */
+    static final Set<String> OPTIONAL = Set.of("net.minecraftforge:roimfs");
+
     /** securemodules' file system provider: present when the system class loader sees the jars. */
     static final String UNION_PROVIDER_CLASS = "cpw/mods/niofs/union/UnionFileSystemProvider.class";
 
@@ -114,7 +117,12 @@ final class ForgeFileSystems {
         }
         Set<String> installed = installedSchemes.get();
         Set<String> missing = new LinkedHashSet<>();
+        boolean hasRoimfs =
+                jars.stream().anyMatch(jar -> jar.getFileName().toString().startsWith("roimfs-"));
         for (String scheme : SCHEMES.stream().sorted().toList()) {
+            if (scheme.equals("roimfs") && !hasRoimfs) {
+                continue;
+            }
             if (!installed.contains(scheme)) {
                 missing.add(scheme);
             }

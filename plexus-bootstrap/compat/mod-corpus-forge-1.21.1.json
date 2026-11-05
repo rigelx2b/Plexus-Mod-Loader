@@ -1,0 +1,437 @@
+{
+  "gameVersion": "1.21.1",
+  "created": "2026-11-05",
+  "source": "Modrinth: the 40 most downloaded mods per loader for 1.21.1, plus the dependencies their versions require",
+  "mods": [
+    {
+      "loader": "forge",
+      "projectId": "NNAgCjsB",
+      "reason": "top",
+      "version": "1.11.3",
+      "versionId": "lWf0fUMm",
+      "file": "entityculling-forge-1.11.3-mc1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/NNAgCjsB/versions/lWf0fUMm/entityculling-forge-1.11.3-mc1.21.1.jar",
+      "sha512": "2ec19b48abeff9767ff58d3f49fabb348ed54b7b025734a0f4ec9c01919b6e3c99657ba58517b549ce0d20a4f636f764ef6cd1ccc9d1a06c7f02b92a48da2165"
+    },
+    {
+      "loader": "forge",
+      "projectId": "9s6osm5g",
+      "reason": "top",
+      "version": "15.0.140+forge",
+      "versionId": "XMYFN6Zc",
+      "file": "cloth-config-15.0.140-forge.jar",
+      "url": "https://cdn.modrinth.com/data/9s6osm5g/versions/XMYFN6Zc/cloth-config-15.0.140-forge.jar",
+      "sha512": "5628440a7c5951346bf98a269e0f455e55b505bd3c38218a4883847837e896ed78fbad97f71bf82a778133e4041d763fa14149794bd0f9c9a05173b653047874"
+    },
+    {
+      "loader": "forge",
+      "projectId": "5ZwdcRci",
+      "reason": "top",
+      "version": "1.6.15+1.21.1-forge",
+      "versionId": "WwLdDmNa",
+      "file": "ImmediatelyFast-Forge-1.6.15+1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/WwLdDmNa/ImmediatelyFast-Forge-1.6.15%2B1.21.1.jar",
+      "sha512": "9b648ebc28cf9a986298c25a0c42592716fd26046292d448a3d13769e516217428d2e58ed63602c2ef71af03725413451854509f3377c4db8b89407905ba5621"
+    },
+    {
+      "loader": "forge",
+      "projectId": "1bokaNcj",
+      "reason": "top",
+      "version": "forge-1.21.1-26.6.0",
+      "versionId": "T0KItvO6",
+      "file": "xaerominimap-forge-1.21.1-26.6.0.jar",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/T0KItvO6/xaerominimap-forge-1.21.1-26.6.0.jar",
+      "sha512": "296a8039a19ccc4b66f3d7d2d0faea7c7ae90437681bdcaa9c4e8fcfbe6838294943c17d23f1f7b5732bdf244b289742d518d1720b96c3d58d5f38e4626b804b"
+    },
+    {
+      "loader": "forge",
+      "projectId": "BVzZfTc1",
+      "reason": "top",
+      "version": "7.2.7-forge-1.21",
+      "versionId": "UBs5bX42",
+      "file": "entity_texture_features-7.2.7-1.21-forge.jar",
+      "url": "https://cdn.modrinth.com/data/BVzZfTc1/versions/UBs5bX42/entity_texture_features-7.2.7-1.21-forge.jar",
+      "sha512": "1a1891c6dfa44cdebdf104cb980a01cfbf1ed2e5ebeb7b554fd2082fe0fe115b588960c4ff71e5b8e6be560be807206bbeb3f45b26e97d4d8eb8245b9f81d329"
+    },
+    {
+      "loader": "forge",
+      "projectId": "NcUtCpym",
+      "reason": "top",
+      "version": "forge-1.21.1-1.47.0",
+      "versionId": "AhZBnxuY",
+      "file": "xaeroworldmap-forge-1.21.1-1.47.0.jar",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/AhZBnxuY/xaeroworldmap-forge-1.21.1-1.47.0.jar",
+      "sha512": "f004e37ad4654575ba703414d3c1fb9c0be91aee3cf7dd476cbba35cf270f6dee156a29f1775c83e984bc7d62e65e4bd21df3a0cf062966af493cf9204f772ee"
+    },
+    {
+      "loader": "forge",
+      "projectId": "4I1XuqiY",
+      "reason": "top",
+      "version": "3.3.12-forge-1.21",
+      "versionId": "MhkC67xn",
+      "file": "entity_model_features-3.3.12-1.21-forge.jar",
+      "url": "https://cdn.modrinth.com/data/4I1XuqiY/versions/MhkC67xn/entity_model_features-3.3.12-1.21-forge.jar",
+      "sha512": "6a420594b2666761cc5ae791b4bd0e7f569468d8a89a9057c2cc96fce6978d193ed57de48f66f351b9e020547bca12c87b868a0488044821ef416200a1e06354"
+    },
+    {
+      "loader": "forge",
+      "projectId": "MPCX6s5C",
+      "reason": "top",
+      "version": "1.12.7",
+      "versionId": "IzLYaaDA",
+      "file": "notenoughanimations-forge-1.12.7-mc1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/MPCX6s5C/versions/IzLYaaDA/notenoughanimations-forge-1.12.7-mc1.21.1.jar",
+      "sha512": "4f1c109faf71b913a87e2af1c2710dd93d722e50ad9cbc7aff41aac78602f40998745d297e0532e11c5c201488e560545a100fcd0538bce6d5caf7539fc7b557"
+    },
+    {
+      "loader": "forge",
+      "projectId": "u6dRKJwZ",
+      "reason": "top",
+      "version": "19.70.0.469",
+      "versionId": "fhFT6u04",
+      "file": "jei-1.21.1-forge-19.70.0.469.jar",
+      "url": "https://cdn.modrinth.com/data/u6dRKJwZ/versions/fhFT6u04/jei-1.21.1-forge-19.70.0.469.jar",
+      "sha512": "8bd0e89eca3ff9f221a1ccbffedb5ca2203fbca29b5b437497d150adc0f61186d6e2fef997e548a948dddb640ae36f801c1da1a70692db866f2510a1073118df"
+    },
+    {
+      "loader": "forge",
+      "projectId": "zV5r3pPn",
+      "reason": "top",
+      "version": "1.11.4",
+      "versionId": "iy1HJPtp",
+      "file": "skinlayers3d-forge-1.11.4-mc1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/zV5r3pPn/versions/iy1HJPtp/skinlayers3d-forge-1.11.4-mc1.21.1.jar",
+      "sha512": "e5a167f163624f22163a5ae3f9aaadc4b70a36a39e78d4977eb18aa7433cb9b6c59b464f6c4dd81376f49f3633b700b5a64d65f9924b36b4e28979e3648074c6"
+    },
+    {
+      "loader": "forge",
+      "projectId": "8BmcQJ2H",
+      "reason": "top",
+      "version": "4.9.3",
+      "versionId": "nOfQUA8r",
+      "file": "geckolib-forge-1.21.1-4.9.3.jar",
+      "url": "https://cdn.modrinth.com/data/8BmcQJ2H/versions/nOfQUA8r/geckolib-forge-1.21.1-4.9.3.jar",
+      "sha512": "a4d04303b4f4659e8e9383a2daed4ba3bdae3d07c683d289ac021cd0532fec082982c909934b442322146d55bd423a55bbd405c7b60b785cbacfb9fb3f06e37c"
+    },
+    {
+      "loader": "forge",
+      "projectId": "9eGKb6K1",
+      "reason": "top",
+      "version": "forge-1.21.1-2.6.27",
+      "versionId": "GJpYKdHk",
+      "file": "voicechat-forge-1.21.1-2.6.27.jar",
+      "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/GJpYKdHk/voicechat-forge-1.21.1-2.6.27.jar",
+      "sha512": "b27ca9cd97849f82a9821cf74ca263f5c99a131926f991010aff834a1f441eb295b50ac5309368299d041db5d6d2983a0a283d9a6afb007f53f9a37a5d84f4e8"
+    },
+    {
+      "loader": "forge",
+      "projectId": "LQ3K71Q1",
+      "reason": "top",
+      "version": "3.11.4",
+      "versionId": "ImqRkFSf",
+      "file": "dynamic-fps-3.11.4+minecraft-1.21.0-forge.jar",
+      "url": "https://cdn.modrinth.com/data/LQ3K71Q1/versions/ImqRkFSf/dynamic-fps-3.11.4%2Bminecraft-1.21.0-forge.jar",
+      "sha512": "98bb2a5bb59deb10ac4f503840cd9e4da41c380d0f0973396265650e67dae79d746be386d587e50ea862bb816b6ef0a013acb20ec38c9f9579f18dccf6a9901e"
+    },
+    {
+      "loader": "forge",
+      "projectId": "ohNO6lps",
+      "reason": "top",
+      "version": "v21.1.6-1.21.1-Forge",
+      "versionId": "uz2Elwpw",
+      "file": "ForgeConfigAPIPort-v21.1.6-1.21.1-Forge.jar",
+      "url": "https://cdn.modrinth.com/data/ohNO6lps/versions/uz2Elwpw/ForgeConfigAPIPort-v21.1.6-1.21.1-Forge.jar",
+      "sha512": "a11fba6ed4b7047683fec374eb5e935e40f32c3fdb302b76a8264e321c42e1848b85f4914c3898bda9f0712b31496199b5d80268a5208c495715c4e4f86944cc"
+    },
+    {
+      "loader": "forge",
+      "projectId": "e0M1UDsY",
+      "reason": "top",
+      "version": "1.21.1-8.79-fabric+forge+neo",
+      "versionId": "v2Smf44T",
+      "file": "collective-1.21.1-8.79.jar",
+      "url": "https://cdn.modrinth.com/data/e0M1UDsY/versions/v2Smf44T/collective-1.21.1-8.79.jar",
+      "sha512": "014f451e904b99e26365205b1a3cb4a65c0cdd81144f8a08e9c8d98f5b775f412add0d7773389291a2e9ee56ca3231e2efe5bef0aef79abfd952e7f9282a1d84"
+    },
+    {
+      "loader": "forge",
+      "projectId": "Wq5SjeWM",
+      "reason": "top",
+      "version": "3.7.0-1.21.1-forge",
+      "versionId": "Qx3MRra0",
+      "file": "fancymenu_forge_3.7.0_MC_1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/Wq5SjeWM/versions/Qx3MRra0/fancymenu_forge_3.7.0_MC_1.21.1.jar",
+      "sha512": "c8f39ab119b9f1df710fe99f9f873a8eeac6f335711aa602ba3c8fdb022dab2deab48751085c4d031a1db339a5aa502d3592001cf3e221bad52a5799b64d3202"
+    },
+    {
+      "loader": "forge",
+      "projectId": "J81TRJWm",
+      "reason": "top",
+      "version": "1.9.9-1.21-forge",
+      "versionId": "7AWKhwaU",
+      "file": "konkrete_forge_1.9.9_MC_1.21.jar",
+      "url": "https://cdn.modrinth.com/data/J81TRJWm/versions/7AWKhwaU/konkrete_forge_1.9.9_MC_1.21.jar",
+      "sha512": "cd8ee8f7bd12e744aa4fc754d0e58fecd2d0297cdf744a9f458caae830132a416930a2af3248e71063c6d5d51509739900798d70e7b299344b8060bd769b8015"
+    },
+    {
+      "loader": "forge",
+      "projectId": "aC3cM3Vq",
+      "reason": "top",
+      "version": "1.21-2.26-forge",
+      "versionId": "9IcJV4UJ",
+      "file": "MouseTweaks-forge-mc1.21-2.26.jar",
+      "url": "https://cdn.modrinth.com/data/aC3cM3Vq/versions/9IcJV4UJ/MouseTweaks-forge-mc1.21-2.26.jar",
+      "sha512": "c7566a234ed1bee1c4f03652325eb0faf174ff0669f0399cfabc0bc49509fa6d1187d55c03de397c135ae20fc5f9efedf659a50b3e65cd5a690fcd25af7d49c2"
+    },
+    {
+      "loader": "forge",
+      "projectId": "MBAkmtvl",
+      "reason": "top",
+      "version": "21.0.67+forge-1.21.1",
+      "versionId": "WKM8DNiN",
+      "file": "balm-forge-1.21.1-21.0.67-all.jar",
+      "url": "https://cdn.modrinth.com/data/MBAkmtvl/versions/WKM8DNiN/balm-forge-1.21.1-21.0.67-all.jar",
+      "sha512": "36055904dfeafd60c548b2601c5a5ed8acb740a1a92f130da00824a42d694f0b03e2454780e4f93ffb719242ddbe88e7673813e567e1b15b33d430c7fe7ff60f"
+    },
+    {
+      "loader": "forge",
+      "projectId": "qQyHxfxd",
+      "reason": "top",
+      "version": "Forge-1.21.1-v2.9.1",
+      "versionId": "oKcwnZFn",
+      "file": "NoChatReports-FORGE-1.21.1-v2.9.1.jar",
+      "url": "https://cdn.modrinth.com/data/qQyHxfxd/versions/oKcwnZFn/NoChatReports-FORGE-1.21.1-v2.9.1.jar",
+      "sha512": "c4d3e459d30efb3389b68c018fad28ac8418c0dc34ee57bf6652525f846c8ddbbe93ce524b1b67502ea31d1de6ee525bda5fb3d7ccd69140a79ac4c57aca63d4"
+    },
+    {
+      "loader": "forge",
+      "projectId": "qyVF9oeo",
+      "reason": "top",
+      "version": "forge-1.21.1-1.5.2",
+      "versionId": "g7QjtGGU",
+      "file": "sound-physics-remastered-forge-1.21.1-1.5.2.jar",
+      "url": "https://cdn.modrinth.com/data/qyVF9oeo/versions/g7QjtGGU/sound-physics-remastered-forge-1.21.1-1.5.2.jar",
+      "sha512": "84fc231a4ec840e93f33bacb3336ee200f2e235f7973fb7f75385b9a713ad99793ddf8bb2d54e127c3fdbdc342b521ac5b0430881820d35fef59b2d3fca7b988"
+    },
+    {
+      "loader": "forge",
+      "projectId": "ordsPcFz",
+      "reason": "top",
+      "version": "5.12.0",
+      "versionId": "uhJhCT7X",
+      "file": "kotlinforforge-5.12.0-all.jar",
+      "url": "https://cdn.modrinth.com/data/ordsPcFz/versions/uhJhCT7X/kotlinforforge-5.12.0-all.jar",
+      "sha512": "b8c3942f4d33179edf3f102f3d870b99dd436f8b8236dbbd31aa51b888162c692cfd88927295f24dc8b4375232f4c6c17360c5d6c4823f93cbcd7cf4bdc8bd14"
+    },
+    {
+      "loader": "forge",
+      "projectId": "CVT4pFB2",
+      "reason": "top",
+      "version": "1.0.10-1.21-forge",
+      "versionId": "dhnytTnF",
+      "file": "melody_forge_1.0.10_MC_1.21.jar",
+      "url": "https://cdn.modrinth.com/data/CVT4pFB2/versions/dhnytTnF/melody_forge_1.0.10_MC_1.21.jar",
+      "sha512": "ba52437f489662a2847b855b4267ce5a2040808e2efeccf58195566b33bbd360de1342dac4153b401c200e4c740f090f7cb8d988a3334b67f10db21f196f866e"
+    },
+    {
+      "loader": "forge",
+      "projectId": "Wb5oqrBJ",
+      "reason": "top",
+      "version": "0.15.7",
+      "versionId": "PxZQS9iw",
+      "file": "chat_heads-0.15.7-forge-1.21.jar",
+      "url": "https://cdn.modrinth.com/data/Wb5oqrBJ/versions/PxZQS9iw/chat_heads-0.15.7-forge-1.21.jar",
+      "sha512": "0deb352718882178efe972974a2fa8bafecabde6a8b33984c759fe0d1ed36516c2ef9d39518be5cea42077e7677aa5578bc1f3a2b80871f1e69c15089015ae02"
+    },
+    {
+      "loader": "forge",
+      "projectId": "uy4Cnpcm",
+      "reason": "top",
+      "version": "21.1.60",
+      "versionId": "MLmQu3WC",
+      "file": "Bookshelf-forge-1.21.1-21.1.60.jar",
+      "url": "https://cdn.modrinth.com/data/uy4Cnpcm/versions/MLmQu3WC/Bookshelf-forge-1.21.1-21.1.60.jar",
+      "sha512": "df8f91e76c1b2a28afe6218d484e0ceea4f0cb09642f7f371005dd58a1f3c9ab8a3a7cde040a3745769ec30c24fcff58c1478678aa2bf9fc133ee9e7c803aa69"
+    },
+    {
+      "loader": "forge",
+      "projectId": "k2ZPuTBm",
+      "reason": "top",
+      "version": "1.5.2",
+      "versionId": "PHtVD23a",
+      "file": "Essential_1-5-2_forge_1-21-1.jar",
+      "url": "https://cdn.modrinth.com/data/k2ZPuTBm/versions/PHtVD23a/Essential_1-5-2_forge_1-21-1.jar",
+      "sha512": "19b67a445df621ab8eab26d9dc4599ada1d3a7e5f32a23b71242943cf93505fea46eaf6f1a7e39b86797f2aada540c797bfaed94fddeb816b9ac880d14ac94b2"
+    },
+    {
+      "loader": "forge",
+      "projectId": "kkmrDlKT",
+      "reason": "top",
+      "version": "4.1.0.8",
+      "versionId": "GYvJwlAJ",
+      "file": "TerraBlender-forge-1.21.1-4.1.0.8.jar",
+      "url": "https://cdn.modrinth.com/data/kkmrDlKT/versions/GYvJwlAJ/TerraBlender-forge-1.21.1-4.1.0.8.jar",
+      "sha512": "06a3572205042df7a950512617a42ffdb10b4b102d7f8c1a9ca8a541bc5b40bedcccdf5600bd66abc1a789067d063c77115448f16f682dd0cd924f29c0f2411e"
+    },
+    {
+      "loader": "forge",
+      "projectId": "Wnxd13zP",
+      "reason": "top",
+      "version": "19.0.0.1",
+      "versionId": "aeoQuGBI",
+      "file": "Clumps-forge-1.21.1-19.0.0.1.jar",
+      "url": "https://cdn.modrinth.com/data/Wnxd13zP/versions/aeoQuGBI/Clumps-forge-1.21.1-19.0.0.1.jar",
+      "sha512": "8a172b05b9efe42dc2dfdab6c89fb94e9255b794996c416ab979cbf5688f4c37994db8f2660ceb271f8a5ee1c3ddc38808ebe1d2c683236a8eba989ac9b7e0bf"
+    },
+    {
+      "loader": "forge",
+      "projectId": "fuuu3xnx",
+      "reason": "top",
+      "version": "1.0.2",
+      "versionId": "lfKshk9l",
+      "file": "Searchables-forge-1.21.1-1.0.2.jar",
+      "url": "https://cdn.modrinth.com/data/fuuu3xnx/versions/lfKshk9l/Searchables-forge-1.21.1-1.0.2.jar",
+      "sha512": "c20eee4be60e42c058297c8adfb316c6362cd6e9032043940f7714e919e242b67a5d7c0c7979329abf0fb32273bf9a994a2832460028c7c8a4301dbeca971412"
+    },
+    {
+      "loader": "forge",
+      "projectId": "O7RBXm3n",
+      "reason": "top",
+      "version": "forge-1.21.1-2.2.5",
+      "versionId": "Fdk1PgZF",
+      "file": "InventoryProfilesNext-forge-1.21.1-2.2.5.jar",
+      "url": "https://cdn.modrinth.com/data/O7RBXm3n/versions/Fdk1PgZF/InventoryProfilesNext-forge-1.21.1-2.2.5.jar",
+      "sha512": "66a64e86e61be15362d4cbeddf3fc1f4546004472972ec5227c4566329abc5b4f9ad83ea9cd8bf5df05fe89ef147f5541a82fe4f9267d95234dd5e2c5ca6fcf7"
+    },
+    {
+      "loader": "forge",
+      "projectId": "xv94TkTM",
+      "reason": "top",
+      "version": "19.0.5",
+      "versionId": "hEd43o3z",
+      "file": "Controlling-forge-1.21.1-19.0.5.jar",
+      "url": "https://cdn.modrinth.com/data/xv94TkTM/versions/hEd43o3z/Controlling-forge-1.21.1-19.0.5.jar",
+      "sha512": "1f9749eab32df12c001a013b7323b6c32ef6dc1e7855cae2ad07cc222411bc463919c9f49d5a93fb6c26ca818ca9c2decdd33fd229106119fc9abd7dfe9f8870"
+    },
+    {
+      "loader": "forge",
+      "projectId": "2M01OLQq",
+      "reason": "top",
+      "version": "5.1.9+1.21.1-forge",
+      "versionId": "3dlXcI0n",
+      "file": "shulkerboxtooltip-forge-5.1.9+1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/2M01OLQq/versions/3dlXcI0n/shulkerboxtooltip-forge-5.1.9%2B1.21.1.jar",
+      "sha512": "402d7c6b1865efa5dbc331e4a50b901d3cb218090b8335c15e304cf309e198ca353c736d252d3c54f08a8cf84f41f8a72c4b07e54b05135969b4281c9bcfe404"
+    },
+    {
+      "loader": "forge",
+      "projectId": "UVtY3ZAC",
+      "reason": "top",
+      "version": "21.1.11",
+      "versionId": "J8R9lskv",
+      "file": "enchdesc-forge-1.21.1-21.1.11.jar",
+      "url": "https://cdn.modrinth.com/data/UVtY3ZAC/versions/J8R9lskv/enchdesc-forge-1.21.1-21.1.11.jar",
+      "sha512": "643fbd08c4a36ca8a147024de7df2f67eeb8ddd70743f65e15dad6489987a433d86d3a7fa7f2d0cd6948894a595482ecc3ff4f42bfb772a4681f50798868cda7"
+    },
+    {
+      "loader": "forge",
+      "projectId": "HXF82T3G",
+      "reason": "top",
+      "version": "21.1.0.14",
+      "versionId": "QjacNZfm",
+      "file": "BiomesOPlenty-forge-1.21.1-21.1.0.14.jar",
+      "url": "https://cdn.modrinth.com/data/HXF82T3G/versions/QjacNZfm/BiomesOPlenty-forge-1.21.1-21.1.0.14.jar",
+      "sha512": "7dbc1ae5ef05e3249687b6c589dc24dbf5eb5a11d07deb4bb6fbb823b51c2f18597f3fe945b4e00773675a4e68964ce5c04aef82fabbf9276c4624da25c04fc7"
+    },
+    {
+      "loader": "forge",
+      "projectId": "5faXoLqX",
+      "reason": "top",
+      "version": "1.3.2",
+      "versionId": "ikFbuYBy",
+      "file": "Iceberg-1.21.1-forge-1.3.2.jar",
+      "url": "https://cdn.modrinth.com/data/5faXoLqX/versions/ikFbuYBy/Iceberg-1.21.1-forge-1.3.2.jar",
+      "sha512": "76cd956b780508d186899e059dd374dd410cc99cc81b69139b9027b0dc64b721e7237101d8441c89ada7090616cb6d6aa5b93ceeca925ef15e3f2cb0d6410558"
+    },
+    {
+      "loader": "forge",
+      "projectId": "Ua7DFN59",
+      "reason": "top",
+      "version": "1.21.1-Forge-5.1.9",
+      "versionId": "GKQLlzpD",
+      "file": "YungsApi-1.21.1-Forge-5.1.9-all.jar",
+      "url": "https://cdn.modrinth.com/data/Ua7DFN59/versions/GKQLlzpD/YungsApi-1.21.1-Forge-5.1.9-all.jar",
+      "sha512": "7a32d130827b92393121415e0750c228c668cfeab5886a93b6060df9b9a3030919e11dc1006ff701be3822e5b2f35edc77d11cc4952b394f92c21ea00387d8f8"
+    },
+    {
+      "loader": "forge",
+      "projectId": "onSQdWhM",
+      "reason": "top",
+      "version": "forge-1.21.1-6.5.1",
+      "versionId": "iYKDgBUU",
+      "file": "libIPN-forge-1.21-6.5.1.jar",
+      "url": "https://cdn.modrinth.com/data/onSQdWhM/versions/iYKDgBUU/libIPN-forge-1.21-6.5.1.jar",
+      "sha512": "0779954fbf1223b09a8eb26f34617114182fbfd3b2639acc6e427804772a9fee739b0f550bd0f24d4aa714ed631df2b8d59869c28f77d3524aa3404da6e7ef7f"
+    },
+    {
+      "loader": "forge",
+      "projectId": "8shC1gFX",
+      "reason": "top",
+      "version": "11.0.3",
+      "versionId": "VdCTYQJE",
+      "file": "BetterF3-11.0.3-Forge-1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/8shC1gFX/versions/VdCTYQJE/BetterF3-11.0.3-Forge-1.21.1.jar",
+      "sha512": "03658fde551b79074e7f073e5acd9bc7cb33b619f26beecf19920599b13ecdffab3dd2a6a792f497af0747373e4ff707cb6457d1cdade2044bbe4666ea3d6248"
+    },
+    {
+      "loader": "forge",
+      "projectId": "LN9BxssP",
+      "reason": "top",
+      "version": "1.1.8-forge-mc1.21",
+      "versionId": "EJ2VXvJl",
+      "file": "supermartijn642configlib-1.1.8-forge-mc1.21.jar",
+      "url": "https://cdn.modrinth.com/data/LN9BxssP/versions/EJ2VXvJl/supermartijn642configlib-1.1.8-forge-mc1.21.jar",
+      "sha512": "dc465d55eb4629a151a35ac34af553914ead5a416d4cea3b9f58c15f6468c508b6439db7505669db3c890f5e5e771cd1567b92aef7035c6ae8aa7b88cfd88921"
+    },
+    {
+      "loader": "forge",
+      "projectId": "3azQ6p0W",
+      "reason": "top",
+      "version": "10.1.1+1.21.1",
+      "versionId": "PLbLuG82",
+      "file": "cherishedworlds-forge-10.1.1+1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/3azQ6p0W/versions/PLbLuG82/cherishedworlds-forge-10.1.1%2B1.21.1.jar",
+      "sha512": "73cc75bfb83dc7598eb9d8f0410add9720b0f6084bd0fd7591eec3315d41445b62b0293e7c0b3052bd055ea2aa92d312615c24404e9e3402180618e0a89c37c0"
+    },
+    {
+      "loader": "forge",
+      "projectId": "7tEfOcA7",
+      "reason": "required by u6dRKJwZ",
+      "version": "0.6.10",
+      "versionId": "e6OYdupj",
+      "file": "mezz_config-1.21.1-forge-0.6.10.jar",
+      "url": "https://cdn.modrinth.com/data/7tEfOcA7/versions/e6OYdupj/mezz_config-1.21.1-forge-0.6.10.jar",
+      "sha512": "84b51a06e789c22bca8950d8ec367a5abae7210851e0d14817bcda5f9eccad5e41b0f2c73cd01a17c2b9cfae8a6909de311af1fd03c751eee5034da144d710db"
+    },
+    {
+      "loader": "forge",
+      "projectId": "aaRl8GiW",
+      "reason": "required by UVtY3ZAC",
+      "version": "21.1.11",
+      "versionId": "jJsVYjnQ",
+      "file": "PrickleMC-forge-1.21.1-21.1.11.jar",
+      "url": "https://cdn.modrinth.com/data/aaRl8GiW/versions/jJsVYjnQ/PrickleMC-forge-1.21.1-21.1.11.jar",
+      "sha512": "2b95b9bb3d24f9273e2dc79e0c0cd812722db71226f1026c9c85d8f3a0c589a98345a13b6232b216c096067ca13ca9a882185bbcee2840729a6e802e5f830f6f"
+    },
+    {
+      "loader": "forge",
+      "projectId": "s3dmwKy5",
+      "reason": "required by HXF82T3G",
+      "version": "2.1.0.2",
+      "versionId": "dE20KE7b",
+      "file": "GlitchCore-forge-1.21.1-2.1.0.2.jar",
+      "url": "https://cdn.modrinth.com/data/s3dmwKy5/versions/dE20KE7b/GlitchCore-forge-1.21.1-2.1.0.2.jar",
+      "sha512": "96edeb5fb3c8753e5c0b5d1460e22cf859634546790a5a135f8b1d2e0ac33cc5ae00bc813677b5e6bfcd3142b3ff028a0112227d7f7bd062b79b2998b5675727"
+    }
+  ]
+}

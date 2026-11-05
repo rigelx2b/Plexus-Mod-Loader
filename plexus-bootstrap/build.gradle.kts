@@ -716,8 +716,9 @@ val matrix = listOf(
                 "[neoforge_early_service] Constructed by FML from the jar nested in the early service jar",
                 "All 1 required tests passed",
             )
-            if (minecraftModules == "26.1" || minecraftModules == "26.2") {
-                // FML 11 runs graphics bootstrap plugins before it decides not to open the early window on a server.
+            if (minecraftModules == "26.1" || minecraftModules == "26.2" || minecraftModules == "1.21.11") {
+                // FML 10 (NeoForge 21.11, Minecraft 1.21.11, ADR-0038) and FML 11 run graphics bootstrap plugins before
+                // they decide not to open the early window on a server.
                 expectedOutput.addAll(
                     "Running graphics bootstrap plugin neoforge_early_service",
                     "[neoforge_early_service] early service ran before mod discovery",
@@ -1048,6 +1049,31 @@ val modCorpusQuilt = tasks.register<dev.plexusmodloader.devtools.gradle.minecraf
     refresh = providers.gradleProperty("modCorpusRefresh").map { it != "false" }.orElse(false)
     topPerLoader = 0
 }
+// ADR-0038: NeoForge and Forge run on some versions before 26.1, whose main corpus (mod-corpus-<version>.json) lists
+// Fabric mods only. Their mods are listed in compat/mod-corpus-neoforge-<version>.json and mod-corpus-forge-<version>.json
+// and downloaded into the same folders (build/plexus/mod-corpus/<version>/neoforge/ and forge/) the corpus runs read.
+// Only for a version with a pinned release of the loader (neoforge-releases.properties, forge-releases.properties).
+val hasForgeRelease = Properties().apply {
+    rootProject.file("plexus-bridge-forge/src/main/resources/dev/plexusmodloader/compat/forge/forge-releases.properties")
+        .inputStream().use(::load)
+}.containsKey(minecraft)
+fun registerLoaderCorpus(loader: String, present: Boolean): TaskProvider<dev.plexusmodloader.devtools.gradle.minecraft.ModCorpusTask>? =
+    if (!minecraft.startsWith("1.") || !present) {
+        null
+    } else {
+        tasks.register<dev.plexusmodloader.devtools.gradle.minecraft.ModCorpusTask>("modCorpus${loader.replaceFirstChar(Char::uppercase)}") {
+            group = "verification"
+            description = "Downloads the $loader mod corpus listed in compat/mod-corpus-$loader-$minecraft.json (-PmodCorpusRefresh rebuilds the list from Modrinth)."
+            lockFile = layout.projectDirectory.file("compat/mod-corpus-$loader-$minecraft.json")
+            outputDirectory = corpusRoot
+            gameVersion = minecraft
+            loaders = listOf(loader)
+            refresh = providers.gradleProperty("modCorpusRefresh").map { it != "false" }.orElse(false)
+            topPerLoader = providers.gradleProperty("modCorpusTop").map(String::toInt).orElse(40)
+        }
+    }
+val modCorpusNeoForge = registerLoaderCorpus("neoforge", hasNeoForgeRelease)
+val modCorpusForge = registerLoaderCorpus("forge", hasForgeRelease)
 fun corpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader -> corpusRoot.map { it.dir(loader).asFileTree.matching { include("*.jar") } } })
 
@@ -1223,6 +1249,7 @@ val corpusScenarios = listOf(
         }) + modJars(":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-environment-probe"),
     ) {
         dependsOn(modCorpus)
+        modCorpusNeoForge?.let { dependsOn(it) }
         runsNeoForge()
         expectedOutput.addAll(
             // As under NeoForge, mods do not see Fabric Loader's or Quilt Loader's API (no Fabric or Quilt mods run), so
@@ -1253,6 +1280,7 @@ val corpusScenarios = listOf(
         }),
     ) {
         dependsOn(modCorpus)
+        modCorpusNeoForge?.let { dependsOn(it) }
         runsNeoForge()
         launchTarget.set("dedicated_server")
         gameArgumentOverrides.set(listOf<String>())
@@ -1273,6 +1301,7 @@ val corpusScenarios = listOf(
     // loads mods, and Plexus Mod Loader never accepts it.)
     scenarios.gameTest("corpusForge", gameTestCorpus("forge")) {
         dependsOn(modCorpus)
+        modCorpusForge?.let { dependsOn(it) }
         classpath(forgeClassPath)
         // The requirements check (PLEXUS-COMPAT-209), FML constructing the mods, and the world created, ticked and saved.
         expectedOutput.addAll(
@@ -1294,6 +1323,7 @@ val corpusScenarios = listOf(
         files(corpusRoot.map { it.dir("forge").asFileTree.matching { include("*.jar"); exclude(brokenUnderForge) } }),
     ) {
         dependsOn(modCorpus)
+        modCorpusForge?.let { dependsOn(it) }
         classpath(forgeClassPath)
         launchTarget.set("dedicated_server")
         gameArgumentOverrides.set(listOf<String>())
@@ -1328,21 +1358,27 @@ val corpusScenarios = listOf(
             // 2026-11-01: fabric-rendering-fluids-v1 runs as Plexus Mod Loader's build too (Forge's fluid overlay check);
             // its two copies in the corpus count once (75 -> 74 not loaded).
             corpusCounts("[Plexus Mod Loader] Foreign mods: 91 loaded, 74 not loaded"),
-            corpusCounts(
-                "PLEXUS-COMPAT-224 1 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury.",
-                "mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge ",
-            ),
             "share Fabric's Mixin",
             "Forge mod loading, version ",
-            // Fabric API features whose mixins meet members Forge's patch added or changed (test-mods/fabric-host-patch-probe).
-            // Forge's own getConnection() serves Fabric's accessor; the rest of that accessor mixin applies (212).
-            "[plexus_host_patch_probe] fabric-networking-api-v1: ServerCommonPacketListenerImpl implements ServerCommonPacketListenerImplAccessor: true; getConnection() is the listener's connection: true; getServer() is the listener's server: true",
-            // Forge changed the field Fabric's attribute builder accessor reads to a Map: getBuilder() wraps it, through
-            // the game class loader's own copy of AttributeBuilderBridge (linked to Forge's Guava).
-            "[plexus_host_patch_probe] fabric-object-builder-api-v1: AttributeSupplier\$Builder implements AttributeSupplierBuilderAccessor: true; getBuilder() returns dev.plexusmodloader.compat.fabric.mixin.AttributeBuilderBridge\$ForwardingBuilder",
             "All 1 required tests passed",
             worldsSavedLine,
         )
+        if (!minecraft.startsWith("1.")) {
+            // Before 26.1 (ADR-0038) no Fabric API host module stands in for the features below, and the Fabric mods that
+            // Forge's patch rules out are not the 26.x ones, so these are checked on the 26.x versions only.
+            expectedOutput.addAll(
+                corpusCounts(
+                    "PLEXUS-COMPAT-224 1 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury.",
+                    "mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge ",
+                ),
+                // Fabric API features whose mixins meet members Forge's patch added or changed (test-mods/fabric-host-patch-probe).
+                // Forge's own getConnection() serves Fabric's accessor; the rest of that accessor mixin applies (212).
+                "[plexus_host_patch_probe] fabric-networking-api-v1: ServerCommonPacketListenerImpl implements ServerCommonPacketListenerImplAccessor: true; getConnection() is the listener's connection: true; getServer() is the listener's server: true",
+                // Forge changed the field Fabric's attribute builder accessor reads to a Map: getBuilder() wraps it, through
+                // the game class loader's own copy of AttributeBuilderBridge (linked to Forge's Guava).
+                "[plexus_host_patch_probe] fabric-object-builder-api-v1: AttributeSupplier\$Builder implements AttributeSupplierBuilderAccessor: true; getBuilder() returns dev.plexusmodloader.compat.fabric.mixin.AttributeBuilderBridge\$ForwardingBuilder",
+            )
+        }
         if (minecraft == "26.3") {
             // Fabric API 26.3's TagBuilder.remove(TagEntry) and Forge 26.3's have the same code on their own lists: Forge's
             // stays, and Fabric's getRemovals() reads Forge's removeEntries, so both see the removal (212).

@@ -11,5 +11,5 @@ description = "Plexus Mod Loader test mod: reports which loader APIs mods see an
 [[dependencies.neoforge_environment_probe]]
 modId = "neoforge"
 type = "required"
-versionRange = "[26.1,)"
+versionRange = "[21.11,)"
 side = "BOTH"

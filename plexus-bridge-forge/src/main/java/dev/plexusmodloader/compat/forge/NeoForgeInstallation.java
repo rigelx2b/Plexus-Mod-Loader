@@ -151,6 +151,32 @@ final class NeoForgeInstallation {
                 gameArguments.add(argument.getAsString());
             }
 
+            Optional<NeoForgeInstallerTools.Plan> renaming = NeoForgeInstallerTools.plan(profile, sideName);
+            if (renaming.isPresent()) {
+                // An obfuscated Minecraft version (NeoForge 21.11, ADR-0038): NeoForge's own tool renames the
+                // obfuscated
+                // jar and patches it; the jar Plexus Mod Loader remapped is not the one the patches check.
+                buildRenamed(
+                        renaming.get(),
+                        jar,
+                        profile,
+                        release,
+                        side,
+                        vanillaGame,
+                        directory,
+                        libraryDirectory,
+                        patched,
+                        downloader,
+                        log);
+                return new Prepared(
+                        release,
+                        directory,
+                        libraryDirectory,
+                        patched,
+                        universal,
+                        libraries,
+                        List.copyOf(gameArguments));
+            }
             ZipEntry patches = jar.getEntry("data/client.lzma");
             if (patches == null) {
                 throw new IOException("NeoForge's installer has no data/client.lzma");
@@ -175,6 +201,71 @@ final class NeoForgeInstallation {
         }
         return new Prepared(
                 release, directory, libraryDirectory, patched, universal, libraries, List.copyOf(gameArguments));
+    }
+
+    /**
+     * Makes the patched game jar of an obfuscated version with NeoForge's own {@code installertools} (see {@link
+     * NeoForgeInstallerTools}), unless the cached one was made from the same obfuscated jar, mappings and installer.
+     *
+     * @param remappedGame the jar Plexus Mod Loader remapped to Mojang names, from which the obfuscated jar and the
+     *     mappings it was made from are found ({@link ObfuscatedGameFiles})
+     */
+    private static void buildRenamed(
+            NeoForgeInstallerTools.Plan plan,
+            JarFile installer,
+            JsonObject profile,
+            Release release,
+            GameSide side,
+            Path remappedGame,
+            Path directory,
+            Path libraryDirectory,
+            Path patched,
+            ForgeInstallation.Downloader downloader,
+            Consumer<String> log)
+            throws IOException {
+        ObfuscatedGameFiles obfuscated = ObfuscatedGameFiles.locate(remappedGame, side, release.minecraftVersion())
+                .orElseThrow(() -> new IOException("NeoForge " + release.neoForgeVersion()
+                        + " patches the obfuscated Minecraft jar renamed by its own tool, but the obfuscated jar and"
+                        + " Mojang's mappings that " + remappedGame.getFileName() + " was made from were not found"
+                        + " next to it"));
+        Path stamp = patched.resolveSibling(patched.getFileName() + ".input");
+        String input = ForgeInstallation.sha1(obfuscated.jar()) + " " + ForgeInstallation.sha1(obfuscated.mappings())
+                + " " + release.installerSha1();
+        if (Files.isRegularFile(patched)
+                && Files.isRegularFile(stamp)
+                && Files.readString(stamp).strip().equals(input)) {
+            return;
+        }
+        Path tools = profileLibrary(installer, profile, plan.toolsLibrary(), libraryDirectory, downloader, log);
+        Path neoformData = profileLibrary(installer, profile, plan.neoformData(), libraryDirectory, downloader, log);
+        ZipEntry patchEntry = installer.getEntry(plan.patches());
+        if (patchEntry == null) {
+            throw new IOException("NeoForge's installer has no " + plan.patches());
+        }
+        Path patches = directory.resolve(plan.patches());
+        Files.createDirectories(patches.getParent());
+        ForgeInstallation.copy(installer, patchEntry, patches);
+        Files.deleteIfExists(stamp);
+        NeoForgeInstallerTools.run(
+                tools, obfuscated.jar(), obfuscated.mappings(), neoformData, patches, libraryDirectory, patched, log);
+        Files.writeString(stamp, input);
+    }
+
+    /** The entry of {@code install_profile.json}'s {@code libraries} named {@code name}, downloaded and checked. */
+    static Path profileLibrary(
+            JarFile installer,
+            JsonObject profile,
+            String name,
+            Path libraryDirectory,
+            ForgeInstallation.Downloader downloader,
+            Consumer<String> log)
+            throws IOException {
+        for (JsonElement element : profile.getAsJsonArray("libraries")) {
+            if (element.getAsJsonObject().get("name").getAsString().equals(name)) {
+                return library(installer, element.getAsJsonObject(), libraryDirectory, downloader, log);
+            }
+        }
+        throw new IOException("NeoForge's installer does not list " + name);
     }
 
     /**
@@ -233,7 +324,7 @@ final class NeoForgeInstallation {
     }
 
     /** Downloads (or copies from the installer) one library entry of {@code version.json} or the install profile. */
-    private static Path library(
+    static Path library(
             JarFile installer,
             JsonObject library,
             Path libraryDirectory,

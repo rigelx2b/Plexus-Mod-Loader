@@ -64,19 +64,37 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
     void addTransformers(ITransformationService service) {
         for (ITransformer<?> transformer : service.transformers()) {
             for (ITransformer.Target target : transformer.targets()) {
-                String internalName = target.className().replace('.', '/');
+                String internalName = ((String) read(target, "className")).replace('.', '/');
                 classesWithTransformers.add(internalName);
                 transformersByTarget
                         .computeIfAbsent(
                                 key(
                                         internalName,
-                                        target.targetType(),
-                                        target.elementName(),
-                                        target.elementDescriptor()),
+                                        (ITransformer.TargetType) read(target, "targetType"),
+                                        (String) read(target, "elementName"),
+                                        (String) read(target, "elementDescriptor")),
                                 k -> new ArrayList<>())
                         .add(transformer);
             }
         }
+    }
+
+    /**
+     * A member of {@code ITransformer.Target}: ModLauncher 10.2 (Forge 26.x, 1.21.x) made it a record with accessors such
+     * as {@code className()}; ModLauncher 10.1 (Forge 49, Minecraft 1.20.4) has a class with {@code getClassName()}.
+     */
+    private static Object read(ITransformer.Target target, String member) {
+        String getter = "get" + Character.toUpperCase(member.charAt(0)) + member.substring(1);
+        for (String name : new String[] {member, getter}) {
+            try {
+                return target.getClass().getMethod(name).invoke(target);
+            } catch (NoSuchMethodException e) {
+                // the other form
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Cannot read " + member + " of " + target, e);
+            }
+        }
+        throw new IllegalStateException("ITransformer.Target has neither " + member + "() nor " + getter + "()");
     }
 
     @Override

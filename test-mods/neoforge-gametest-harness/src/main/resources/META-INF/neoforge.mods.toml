@@ -11,5 +11,5 @@ description = "Plexus Mod Loader test harness: ticks Mojang's game tests on the 
 [[dependencies.neoforge_gametest_harness]]
 modId = "neoforge"
 type = "required"
-versionRange = "[26.1,)"
+versionRange = "[21.11,)"
 side = "BOTH"

@@ -376,11 +376,35 @@ final class ForgeBootModules {
     private static boolean onClassPath(JarFile jar, ClassLoader classPath) {
         Enumeration<? extends ZipEntry> entries = jar.entries();
         while (entries.hasMoreElements()) {
-            String name = entries.nextElement().getName();
+            ZipEntry entry = entries.nextElement();
+            String name = entry.getName();
             if (name.endsWith(".class") && !name.startsWith("META-INF/") && !name.equals("module-info.class")) {
-                return classPath.getResource(name) != null;
+                if (classPath.getResource(name) == null) {
+                    return false;
+                }
+                return !versionSensitive(jar) || sameBytes(jar, entry, classPath, name);
             }
         }
         return false;
+    }
+
+    /**
+     * Libraries whose generated code only runs on the very release it was generated for: ANTLR's serialized ATN has a
+     * version (Forge 49's access transformers, generated with 4.9.1, stop on Plexus Mod Loader's 4.11.1: "Could not
+     * deserialize ATN with version 3 (expected 4)"). These are shared with the game only when the class path has the
+     * same bytes, otherwise Forge gets its own copy as a module (ADR-0038).
+     */
+    private static boolean versionSensitive(JarFile jar) {
+        String file = java.nio.file.Path.of(jar.getName()).getFileName().toString();
+        return file.startsWith("antlr4-runtime-");
+    }
+
+    private static boolean sameBytes(JarFile jar, ZipEntry entry, ClassLoader classPath, String name) {
+        try (java.io.InputStream mine = jar.getInputStream(entry);
+                java.io.InputStream theirs = classPath.getResourceAsStream(name)) {
+            return theirs != null && java.util.Arrays.equals(mine.readAllBytes(), theirs.readAllBytes());
+        } catch (java.io.IOException e) {
+            return false;
+        }
     }
 }

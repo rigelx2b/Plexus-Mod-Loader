@@ -43,6 +43,12 @@ final class ForgeMixinConfigs {
                     if (!entry.getName().startsWith(NESTED) || !entry.getName().endsWith(".jar")) {
                         continue;
                     }
+                    if (entry.getName().substring(NESTED.length()).startsWith("mixinextras-")) {
+                        // MixinExtras comes from the shared Mixin's class path (ForgeBootModules.Libraries
+                        // withSharedMixinExtras); a mod's own copy (Carry On nests 0.5.0) must not register its
+                        // configuration a second time.
+                        continue;
+                    }
                     try (InputStream input = file.getInputStream(entry);
                             JarInputStream nested = new JarInputStream(input)) {
                         // Mixin names generated members after the mod ID, so the configurations of nested jars carry

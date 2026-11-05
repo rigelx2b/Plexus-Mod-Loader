@@ -11,5 +11,5 @@ description = "Plexus Mod Loader test mod: laid out as Sodium's NeoForge build (
 [[dependencies.neoforge_early_service]]
 modId = "neoforge"
 type = "required"
-versionRange = "[26.1,)"
+versionRange = "[21.11,)"
 side = "BOTH"
