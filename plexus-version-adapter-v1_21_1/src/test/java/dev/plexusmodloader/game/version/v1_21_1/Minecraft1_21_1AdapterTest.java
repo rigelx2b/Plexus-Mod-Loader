@@ -47,6 +47,49 @@ class Minecraft1_21_1AdapterTest {
                 adapter.mainClass(GameLaunchTarget.GAME_TEST_SERVER));
     }
 
+    /** The Native API's client hooks all have a rule (the 1.21.11 set, adjusted to 1.21.1's targets). */
+    @Test
+    void clientRulesCoverInputRenderingAndNetworking() {
+        Set<String> ruleIds = new HashSet<>();
+        new Minecraft1_21_1Adapter().builtInTransformRules().forEach(rule -> ruleIds.add(rule.ruleId()));
+
+        for (String id : List.of(
+                "plexus:client_key_input",
+                "plexus:client_mouse_button",
+                "plexus:client_mouse_scroll",
+                "plexus:client_key_bindings",
+                "plexus:client_tick",
+                "plexus:client_hud",
+                "plexus:client_world_painters",
+                "plexus:client_shader_uniforms",
+                "plexus:client_fov",
+                "plexus:client_payloads",
+                "plexus:client_configuration_payloads",
+                "plexus:client_menu_screens",
+                "plexus:client_block_entity_renderers",
+                "plexus:client_entity_renderers",
+                "plexus:client_particle_providers",
+                "plexus:client_item_tooltip",
+                "plexus:client_asset_reload",
+                "plexus:client_joined_world",
+                "plexus:client_left_world",
+                "plexus:client_title_mod_counts",
+                "plexus:client_creative_page_buttons")) {
+            assertTrue(ruleIds.contains(id), "missing rule " + id);
+        }
+    }
+
+    @Test
+    void clientRulesRunOnTheClientOnly() {
+        new Minecraft1_21_1Adapter()
+                .builtInTransformRules().stream()
+                        .filter(rule -> rule.ruleId().startsWith("plexus:client_"))
+                        .forEach(rule -> assertEquals(
+                                Set.of(dev.plexusmodloader.api.runtime.GameSide.CLIENT),
+                                rule.sides(),
+                                rule.ruleId() + " must not apply to a dedicated server"));
+    }
+
     @Test
     void builtInRulesAreValidAndUnique() {
         Minecraft1_21_1Adapter adapter = new Minecraft1_21_1Adapter();

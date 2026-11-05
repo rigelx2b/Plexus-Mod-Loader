@@ -521,6 +521,17 @@ public final class Minecraft1_21_11Adapter implements GameVersionAdapter {
                         new InvokeHookAtHead(
                                 GAME_HOOKS, "onCheckDimensionStability", HeadHookResult.RETURN_IF_NON_NULL)),
                 rule(
+                        "plexus:mod_dimension_count",
+                        ALL_SIDES,
+                        "net/minecraft/world/level/levelgen/WorldDimensions",
+                        "bake",
+                        "(Lnet/minecraft/core/Registry;)Lnet/minecraft/world/level/levelgen/WorldDimensions$Complete;",
+                        new RedirectCall(
+                                new MethodTarget("java/util/List", "size", "()I"),
+                                0,
+                                GAME_HOOKS,
+                                "onBakedDimensionCount")),
+                rule(
                         "plexus:creative_tabs",
                         ALL_SIDES,
                         "net/minecraft/world/item/CreativeModeTab",

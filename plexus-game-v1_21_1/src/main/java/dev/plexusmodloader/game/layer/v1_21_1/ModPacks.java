@@ -13,6 +13,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.FilePackResources;
 import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackSelectionConfig;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
@@ -47,7 +48,8 @@ final class ModPacks {
                 if (hasEntry(mod.jar(), name -> name.startsWith(root))) {
                     PackLocationInfo location = location(
                             "plexus/" + mod.modId(), mod.name(), new KnownPack("plexus", mod.modId(), mod.version()));
-                    Pack.ResourcesSupplier resources = new FilePackResources.FileResourcesSupplier(mod.jar());
+                    Pack.ResourcesSupplier resources =
+                            laterFormats(new FilePackResources.FileResourcesSupplier(mod.jar()));
                     output.accept(pack(
                             location,
                             mod.name() + " " + mod.version() + " (Plexus Mod Loader)",
@@ -67,6 +69,21 @@ final class ModPacks {
                                 List.of())));
             }
         });
+    }
+
+    /** The jar's pack, with or without its overlays, as {@link LaterFormatPack} shows it. */
+    private static Pack.ResourcesSupplier laterFormats(Pack.ResourcesSupplier jar) {
+        return new Pack.ResourcesSupplier() {
+            @Override
+            public PackResources openPrimary(PackLocationInfo location) {
+                return new LaterFormatPack(jar.openPrimary(location));
+            }
+
+            @Override
+            public PackResources openFull(PackLocationInfo location, Pack.Metadata metadata) {
+                return new LaterFormatPack(jar.openFull(location, metadata));
+            }
+        };
     }
 
     /**

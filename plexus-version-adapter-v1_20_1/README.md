@@ -29,7 +29,7 @@ Does not support other versions. Does not place Minecraft names outside this mod
 
 ## Differences from 1.21.11 / 26.1
 
-**This is an experimental version** (ADR-0019). Minecraft 1.20.1 runs on Mojang-remapped jars and Java 25.
+**This is a supported version** (ADR-0035; ADR-0019 explains the remapped jar). Minecraft 1.20.1 runs on Mojang-remapped jars and Java 25.
 Key target adjustments:
 - Identifier changed from `net.minecraft.resources.Identifier` (26.x) to `net.minecraft.resources.ResourceLocation`.
 - Network configuration phase (`ServerConfigurationPacketListenerImpl`, `CommonListenerCookie`) does not exist in 1.20.1; payload handling targets `ServerboundCustomPayloadPacket`.
@@ -42,4 +42,4 @@ Key target adjustments:
 
 ## Limits
 
-- The 1.21.11 client key, mouse button and mouse scroll rules (`plexus:client_key_input`, `plexus:client_mouse_button`, `plexus:client_mouse_scroll`) are not added. Their hooks need `InputCodes` and `MinecraftView`, which this module's game layer does not have.
+- 1.20.1 has no configuration phase, so the rules of later versions for configuration payloads and tasks are replaced by login query rules (`plexus:login_exchange_hold`, `plexus:login_exchange_answer`, `plexus:client_login_query`).

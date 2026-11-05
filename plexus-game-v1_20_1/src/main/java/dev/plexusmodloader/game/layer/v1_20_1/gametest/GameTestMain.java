@@ -1,8 +1,6 @@
 package dev.plexusmodloader.game.layer.v1_20_1.gametest;
 
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -12,15 +10,10 @@ import java.util.List;
 import java.util.stream.Stream;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestRegistry;
 import net.minecraft.gametest.framework.GameTestRunner;
 import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.gametest.framework.TestFunction;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.IntTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.PackType;
@@ -39,17 +32,17 @@ import org.slf4j.LoggerFactory;
  * is a test name, or {@code <namespace>:*} for every test of a namespace.
  *
  * <p>Like the game's own Main it bootstraps the game, creates the world {@value #WORLD} in the universe folder, and
- * hands the tests to {@code GameTestServer}, which runs them, saves the world and stops. Mods are initialised after
- * the bootstrap and before the server is made, where the dedicated server's Main does it.
+ * hands the tests to {@code GameTestServer}, which runs them, saves the world and stops. The game layer registers the
+ * built-in {@code minecraft:always_pass} test and the mods' tests while the registries freeze in the bootstrap
+ * ({@code GameTests}), and its generated data pack carries the test structures. Mods that Plexus Mod Loader hosts
+ * from other loaders are initialised after the bootstrap and before the server is made, where the dedicated
+ * server's Main does it.
  */
 public final class GameTestMain {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Plexus Mod Loader");
     /** The world's folder name under the universe folder; the verification tasks read it. */
     public static final String WORLD = "gametestworld";
-
-    /** The built-in test the verification tasks select: it passes at once. */
-    public static final String ALWAYS_PASS = "minecraft:always_pass";
 
     private static final BlockPos SPAWN = new BlockPos(0, -60, 0);
     private static final String MODS_HOOKS = "dev.plexusmodloader.game.version.v1_20_1.Minecraft1_20_1Hooks";
@@ -62,17 +55,14 @@ public final class GameTestMain {
         // Bootstrap freezes the registries; the game layer registers mod content and tests on the way.
         Bootstrap.bootStrap();
         Bootstrap.validate();
-        registerBuiltinTests();
         initialiseMods();
 
         Path universe = Path.of(arguments.universe).toAbsolutePath();
         Files.createDirectories(universe);
-        Path worldDir = universe.resolve(WORLD);
-        deleteRecursively(worldDir);
-        writeEmptyStructure(worldDir);
+        deleteRecursively(universe.resolve(WORLD));
         LevelStorageSource storage = LevelStorageSource.createDefault(universe);
         LevelStorageSource.LevelStorageAccess access = storage.createAccess(WORLD);
-        PackRepository packs = packRepository(access, storage, arguments.packs);
+        PackRepository packs = packRepository(access, arguments.packs);
         List<TestFunction> tests = select(arguments.selectors);
         if (tests.isEmpty()) {
             access.close();
@@ -84,48 +74,8 @@ public final class GameTestMain {
                 GameTestServer.create(thread, access, packs, GameTestRunner.groupTestsIntoBatches(tests), SPAWN));
     }
 
-    private static void registerBuiltinTests() {
-        Collection<TestFunction> registry = GameTestRegistry.getAllTestFunctions();
-        registry.add(new TestFunction(
-                "defaultBatch", ALWAYS_PASS, "plexus:empty_1x1x1", 100, 1L, true, GameTestHelper::succeed));
-    }
-
-    private static void writeEmptyStructure(Path worldDir) throws IOException {
-        CompoundTag structure = new CompoundTag();
-        ListTag size = new ListTag();
-        size.add(IntTag.valueOf(1));
-        size.add(IntTag.valueOf(1));
-        size.add(IntTag.valueOf(1));
-        structure.put("size", size);
-        structure.put("blocks", new ListTag());
-        structure.put("palette", new ListTag());
-        structure.put("entities", new ListTag());
-        structure.putInt(
-                "DataVersion",
-                SharedConstants.getCurrentVersion().getDataVersion().getVersion());
-
-        for (String sub : List.of("structures", "structure")) {
-            Path file = worldDir.resolve("generated/plexus/" + sub + "/empty_1x1x1.nbt");
-            Files.createDirectories(file.getParent());
-            try (OutputStream out = Files.newOutputStream(file)) {
-                NbtIo.writeCompressed(structure, out);
-            }
-            Path dataFile = worldDir.resolve("datapacks/plexus/data/plexus/" + sub + "/empty_1x1x1.nbt");
-            Files.createDirectories(dataFile.getParent());
-            try (OutputStream out = Files.newOutputStream(dataFile)) {
-                NbtIo.writeCompressed(structure, out);
-            }
-        }
-        Path mcmeta = worldDir.resolve("datapacks/plexus/pack.mcmeta");
-        Files.writeString(
-                mcmeta,
-                "{\"pack\":{\"pack_format\":15,\"description\":\"Plexus GameTest Data\"}}",
-                StandardCharsets.UTF_8);
-    }
-
     /** The pack sources of the game's own repository for this world, plus the folder of {@code --packs}. */
-    private static PackRepository packRepository(
-            LevelStorageSource.LevelStorageAccess access, LevelStorageSource storage, String packsDirectory) {
+    private static PackRepository packRepository(LevelStorageSource.LevelStorageAccess access, String packsDirectory) {
         if (packsDirectory == null) {
             return ServerPacksSource.createPackRepository(access);
         }
@@ -156,6 +106,9 @@ public final class GameTestMain {
     }
 
     private static boolean matches(String name, String selector) {
+        if (selector.equals("*") || selector.equals("*:*")) {
+            return true;
+        }
         if (selector.endsWith(":*")) {
             String namespace = selector.substring(0, selector.length() - 2);
             return name.startsWith(namespace + ":");

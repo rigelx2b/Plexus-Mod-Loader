@@ -42,6 +42,11 @@ public final class Minecraft1_21_1Adapter implements GameVersionAdapter {
     private static final String CREATIVE_PAGING = "dev/plexusmodloader/game/layer/v1_21_1/client/CreativeTabPaging";
     private static final String CREATIVE_SCREEN =
             "net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen";
+    private static final String LEVEL_RENDERER = "net/minecraft/client/renderer/LevelRenderer";
+    private static final String RENDER_LEVEL_DESCRIPTOR =
+            "(Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/Camera;"
+                    + "Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;"
+                    + "Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V";
     private static final Set<GameSide> ALL_SIDES = EnumSet.allOf(GameSide.class);
     private static final Set<GameSide> CLIENT_ONLY = EnumSet.of(GameSide.CLIENT);
 
@@ -492,6 +497,17 @@ public final class Minecraft1_21_1Adapter implements GameVersionAdapter {
                         new InvokeHookAtHead(
                                 GAME_HOOKS, "onCheckDimensionStability", HeadHookResult.RETURN_IF_NON_NULL)),
                 rule(
+                        "plexus:mod_dimension_count",
+                        ALL_SIDES,
+                        "net/minecraft/world/level/levelgen/WorldDimensions",
+                        "bake",
+                        "(Lnet/minecraft/core/Registry;)Lnet/minecraft/world/level/levelgen/WorldDimensions$Complete;",
+                        new RedirectCall(
+                                new MethodTarget("java/util/List", "size", "()I"),
+                                0,
+                                GAME_HOOKS,
+                                "onBakedDimensionCount")),
+                rule(
                         "plexus:creative_tabs",
                         ALL_SIDES,
                         "net/minecraft/world/item/CreativeModeTab",
@@ -528,23 +544,140 @@ public final class Minecraft1_21_1Adapter implements GameVersionAdapter {
                         "net/minecraft/client/gui/Gui",
                         "render",
                         "(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V",
-                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onRenderHud")),
+                        new InvokeHookBeforeReturn(
+                                CLIENT_HOOKS,
+                                "onRenderHud")), // 1.21.1 has no render pipelines or gizmos: mod shaders are
+                // ShaderInstances with their uniform
+                // buffer filled at the start of renderLevel, and world painters draw at its end (javap).
+                rule(
+                        "plexus:client_shader_uniforms",
+                        CLIENT_ONLY,
+                        LEVEL_RENDERER,
+                        "renderLevel",
+                        RENDER_LEVEL_DESCRIPTOR,
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onBeginRenderLevel", HeadHookResult.CONTINUE)),
                 rule(
                         "plexus:client_world_painters",
                         CLIENT_ONLY,
-                        "net/minecraft/client/renderer/LevelRenderer",
+                        LEVEL_RENDERER,
                         "renderLevel",
-                        "(Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/Camera;"
-                                + "Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;"
-                                + "Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V",
-                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onRenderLevel")),
+                        RENDER_LEVEL_DESCRIPTOR,
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onRenderLevel"),
+                        "plexus:client_shader_uniforms"),
                 rule(
                         "plexus:client_fov",
                         CLIENT_ONLY,
                         "net/minecraft/client/renderer/GameRenderer",
                         "getFov",
                         "(Lnet/minecraft/client/Camera;FZ)D",
-                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onGetFov")));
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onGetFov")),
+                rule(
+                        "plexus:client_configuration_payloads",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/multiplayer/ClientConfigurationPacketListenerImpl",
+                        "handleCustomPayload",
+                        "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onConfigurationPayload", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
+                        "plexus:client_payloads",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/multiplayer/ClientPacketListener",
+                        "handleCustomPayload",
+                        "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onClientPayload", HeadHookResult.CANCEL_IF_TRUE)),
+                // getTooltipLines returns twice (javap): the hidden-tooltip list and the built list; the hook
+                // skips the first by the same condition. It never writes its parameter slots.
+                rule(
+                        "plexus:client_item_tooltip",
+                        CLIENT_ONLY,
+                        "net/minecraft/world/item/ItemStack",
+                        "getTooltipLines",
+                        "(Lnet/minecraft/world/item/Item$TooltipContext;Lnet/minecraft/world/entity/player/Player;"
+                                + "Lnet/minecraft/world/item/TooltipFlag;)Ljava/util/List;",
+                        new InvokeHookBeforeReturn(
+                                "dev/plexusmodloader/game/layer/v1_21_1/client/ItemTooltips", "onTooltipLines")),
+                rule(
+                        "plexus:client_key_bindings",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Options",
+                        "load",
+                        "()V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onOptionsLoad", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:client_tick",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Minecraft",
+                        "tick",
+                        "()V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onClientTick")),
+                // 1.21.1 reads input as raw GLFW values: keyPress(window, key, scanCode, action, modifiers) and
+                // the private MouseHandler.onPress(window, button, action, modifiers) / onScroll (javap).
+                rule(
+                        "plexus:client_key_input",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/KeyboardHandler",
+                        "keyPress",
+                        "(JIIII)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onKeyPress", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:client_mouse_button",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/MouseHandler",
+                        "onPress",
+                        "(JIII)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onMouseButton", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:client_mouse_scroll",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/MouseHandler",
+                        "onScroll",
+                        "(JDD)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onMouseScroll", HeadHookResult.CONTINUE)),
+                // ParticleEngine registers the game's providers in registerProviders(), which its constructor calls.
+                rule(
+                        "plexus:client_particle_providers",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/particle/ParticleEngine",
+                        "registerProviders",
+                        "()V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onRegisterParticleProviders")),
+                rule(
+                        "plexus:client_block_entity_renderers",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/renderer/blockentity/BlockEntityRenderers",
+                        "createEntityRenderers",
+                        "(Lnet/minecraft/client/renderer/blockentity/BlockEntityRendererProvider$Context;)"
+                                + "Ljava/util/Map;",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onCreateBlockEntityRenderers")),
+                rule(
+                        "plexus:client_asset_reload",
+                        CLIENT_ONLY,
+                        "net/minecraft/server/packs/resources/ReloadableResourceManager",
+                        "<init>",
+                        "(Lnet/minecraft/server/packs/PackType;)V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onResourceManagerCreated")),
+                rule(
+                        "plexus:client_joined_world",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/multiplayer/ClientPacketListener",
+                        "handleLogin",
+                        "(Lnet/minecraft/network/protocol/game/ClientboundLoginPacket;)V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onClientLogin")),
+                rule(
+                        "plexus:client_left_world",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Minecraft",
+                        "disconnect",
+                        "(Lnet/minecraft/client/gui/screens/Screen;Z)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onClientDisconnect", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:client_menu_screens",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/gui/screens/MenuScreens",
+                        "create",
+                        "(Lnet/minecraft/world/inventory/MenuType;Lnet/minecraft/client/Minecraft;I"
+                                + "Lnet/minecraft/network/chat/Component;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onCreateMenuScreen", HeadHookResult.CANCEL_IF_TRUE)));
     }
 
     private static TransformRuleDefinition creativeTabsRedirect(String ruleId, String method, String descriptor) {

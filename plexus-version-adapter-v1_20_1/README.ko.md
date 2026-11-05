@@ -29,7 +29,7 @@ Minecraft 1.20.1 전용 지식을 담습니다. 클라이언트/서버 진입점
 
 ## 1.21.11 / 26.1과 다른 점
 
-**실험 버전입니다**(ADR-0019). Minecraft 1.20.1은 Mojang 이름으로 재매핑한 jar와 Java 25 위에서 동작합니다.
+**정식 지원 버전입니다**(ADR-0035. 다시 매핑한 jar는 ADR-0019 참고). Minecraft 1.20.1은 Mojang 이름으로 재매핑한 jar와 Java 25 위에서 동작합니다.
 주요 변경 사항:
 - 리소스 식별자: 26.x의 `Identifier` 대신 `net.minecraft.resources.ResourceLocation` 사용.
 - 네트워크 Configuration 단계: 1.20.1에는 `ServerConfigurationPacketListenerImpl` 및 `CommonListenerCookie`가 없으므로 `ServerboundCustomPayloadPacket`을 직접 다룹니다.
@@ -42,4 +42,4 @@ Minecraft 1.20.1 전용 지식을 담습니다. 클라이언트/서버 진입점
 
 ## 제한
 
-- 1.21.11의 클라이언트 키·마우스 버튼·마우스 휠 규칙(`plexus:client_key_input`, `plexus:client_mouse_button`, `plexus:client_mouse_scroll`)은 추가하지 않았습니다. 이 규칙의 훅은 `InputCodes`와 `MinecraftView`가 필요한데 이 모듈의 게임 계층에는 없습니다.
+- 1.20.1에는 설정 단계가 없어서, 이후 버전의 설정 단계 페이로드·작업 규칙 대신 로그인 쿼리 규칙(`plexus:login_exchange_hold`, `plexus:login_exchange_answer`, `plexus:client_login_query`)을 씁니다.

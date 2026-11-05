@@ -1,23 +1,47 @@
 package dev.plexusmodloader.game.layer.v1_20_1;
 
+import com.google.common.collect.MapMaker;
 import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.Lifecycle;
+import dev.plexusmodloader.api.entity.DamageInfo;
+import dev.plexusmodloader.api.entity.LivingEntityView;
+import dev.plexusmodloader.api.event.EventKey;
+import dev.plexusmodloader.api.event.block.BlockEvents;
+import dev.plexusmodloader.api.event.entity.EntityEvents;
+import dev.plexusmodloader.api.event.player.PlayerEvents;
+import dev.plexusmodloader.api.event.world.ChunkListener;
 import dev.plexusmodloader.api.event.world.WorldEvents;
+import dev.plexusmodloader.api.resource.ResourceId;
 import dev.plexusmodloader.api.world.WorldView;
+import dev.plexusmodloader.game.layer.v1_20_1.commands.CommandInstaller;
+import dev.plexusmodloader.game.layer.v1_20_1.content.ContentInstaller;
+import dev.plexusmodloader.game.layer.v1_20_1.content.ItemComponents;
+import dev.plexusmodloader.game.layer.v1_20_1.content.ModCreativeTabs;
+import dev.plexusmodloader.game.layer.v1_20_1.content.Particles;
+import dev.plexusmodloader.game.layer.v1_20_1.entity.EntityInstaller;
+import dev.plexusmodloader.game.layer.v1_20_1.gametest.GameTests;
+import dev.plexusmodloader.game.layer.v1_20_1.worldgen.CodeWorldgen;
+import dev.plexusmodloader.game.layer.v1_20_1.worldgen.PlexusChunkGenerator;
+import dev.plexusmodloader.game.version.layer.GameLayerContext;
+import dev.plexusmodloader.game.version.layer.NativeDeclarations;
+import java.lang.reflect.Method;
 import java.net.SocketAddress;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
-import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.Commands;
-import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundCustomPayloadPacket;
+import net.minecraft.network.protocol.login.ServerboundCustomQueryPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ReloadableServerResources;
@@ -26,6 +50,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraft.server.packs.repository.BuiltInPackSource;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
@@ -42,131 +67,412 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.LevelStem;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
- * Static hooks that Minecraft 1.20.1 code calls after Plexus Mod Loader's transformation rules.
+ * Static hooks that Minecraft 1.20.1 code calls after Plexus Mod Loader's transformation rules (see
+ * {@code Minecraft1_20_1Adapter}). Each parameter list matches the rule's target exactly. Client-only
+ * hooks are in {@code client.ClientHooks} so the dedicated server never loads client classes.
  */
 public final class GameHooks {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger("Plexus Mod Loader");
+    private static final int BUILT_IN_DIMENSIONS = 3;
+
+    /** The block a player is breaking on this thread, between playerWillDestroy and destroyBlock's return. */
+    private static final ThreadLocal<PendingBreak> PENDING_BREAK = new ThreadLocal<>();
+
+    private record PendingBreak(net.minecraft.core.BlockPos pos, BlockState state, Player player) {}
+
     private GameHooks() {}
 
-    /** Head of {@code BuiltInRegistries.freeze()}. */
-    public static void beforeRegistriesFreeze() {}
+    /** Head of {@code BuiltInRegistries.freeze()}: the last moment content can be registered. */
+    public static void beforeRegistriesFreeze() {
+        LayerState.context().ifPresent(context -> {
+            ItemComponents.install(context.declarations().itemComponents());
+            Particles.install(context.declarations().particles());
+            PlexusChunkGenerator.install(context.declarations().chunkGenerators());
+            CodeWorldgen.install(
+                    context.declarations().codeFeatures(),
+                    context.declarations().densityFunctions(),
+                    context.declarations().structures());
+            ContentInstaller.install(context.declarations());
+            EntityInstaller.install(context.declarations());
+            GameTests.install(context.declarations().gameTests());
+            GameTags.checkDeclaredEntries(context.declarations().tagEntries());
+            ModCreativeTabs.install(context.declarations().creativeTabs());
+            context.declarations().close();
+        });
+    }
 
     /** Head of {@code BuiltInPackSource.loadPacks(Consumer)}. */
-    public static void onLoadPacks(BuiltInPackSource source, Consumer<Pack> output) {}
+    public static void onLoadPacks(BuiltInPackSource source, Consumer<Pack> output) {
+        ModPacks.addTo(source, output);
+    }
 
     /** Before the return of {@code Commands(CommandSelection, CommandBuildContext)}. */
     public static void onCommandsCreated(
-            Commands commands, Commands.CommandSelection selection, CommandBuildContext buildContext) {}
+            Commands commands, Commands.CommandSelection selection, CommandBuildContext buildContext) {
+        LayerState.context()
+                .ifPresent(context -> CommandInstaller.install(
+                        commands, context.declarations().commands()));
+    }
 
-    /** Head of {@code ServerGamePacketListenerImpl.handleCustomPayload}. */
+    /**
+     * Head of {@code ServerGamePacketListenerImpl.handleCustomPayload}; {@code true} skips the game's handler because
+     * Plexus Mod Loader consumed the payload.
+     */
     public static boolean onServerPayload(
             ServerGamePacketListenerImpl listener, ServerboundCustomPayloadPacket packet) {
-        return false;
+        return Networking.receiveOnServer(listener, packet);
     }
 
-    /** Before the return of {@code PlayerList.placeNewPlayer}. */
-    public static void onPlayerJoined(PlayerList players, Connection connection, ServerPlayer player) {}
-
-    /** Head of {@code PlayerList.remove(ServerPlayer)}. */
-    public static void onPlayerLeaving(PlayerList players, ServerPlayer player) {}
-
-    /** Head of {@code Block.playerWillDestroy}. */
-    public static void onPlayerWillDestroy(Block block, Level level, BlockPos pos, BlockState state, Player player) {}
-
-    /** Before the return of {@code ServerPlayerGameMode.destroyBlock(BlockPos)}. */
-    public static boolean onDestroyBlockReturn(ServerPlayerGameMode gameMode, BlockPos pos, boolean removed) {
-        return removed;
+    /**
+     * Head of {@code ServerLoginPacketListenerImpl.handleAcceptedLogin()}: {@code true} holds the login while mods'
+     * configuration exchanges run (1.20.1 has no configuration phase, so they run as login queries).
+     */
+    public static boolean onAcceptLogin(ServerLoginPacketListenerImpl listener) {
+        return ConfigurationExchanges.holdLogin(listener);
     }
 
-    /** Head of {@code LevelChunk.registerAllBlockEntitiesAfterLevelLoad()}. */
-    public static void onChunkLoaded(LevelChunk chunk) {}
+    /** Head of {@code ServerLoginPacketListenerImpl.handleCustomQueryPacket}: the answer to an exchange. */
+    public static boolean onLoginQueryAnswer(
+            ServerLoginPacketListenerImpl listener, ServerboundCustomQueryPacket packet) {
+        return ConfigurationExchanges.receive(listener, packet);
+    }
 
-    /** Head of {@code ServerLevel.unload(LevelChunk)}. */
-    public static void onChunkUnloaded(ServerLevel level, LevelChunk chunk) {}
-
-    /** Head of {@code GameTestServer.tickServer(BooleanSupplier)}: runs the game test ticker. */
+    /**
+     * Head of {@code GameTestServer.tickServer(BooleanSupplier)}: runs the game test ticker. 1.20.1's {@code
+     * MinecraftServer.tickServer} only does so when {@code SharedConstants.IS_RUNNING_IN_IDE} is set, which a game test
+     * server started by Plexus Mod Loader is not; setting that flag would change other things (a missing data fixer
+     * becomes an exception). The ticker runs the tests once per tick, as the game does in an IDE.
+     */
     public static void onGameTestTick(
             net.minecraft.gametest.framework.GameTestServer server, BooleanSupplier hasTimeLeft) {
         net.minecraft.gametest.framework.GameTestTicker.SINGLETON.tick();
     }
 
-    private static final Set<ServerLevel> READY_LEVELS = Collections.newSetFromMap(new WeakHashMap<>());
+    /** Before the return of {@code PlayerList.placeNewPlayer}. */
+    public static void onPlayerJoined(PlayerList players, Connection connection, ServerPlayer player) {
+        EntityData.sendAll(player);
+        WorldServices.sendSynced(player);
+        events().ifPresent(context -> context.events()
+                .publish(PlayerEvents.JOINED, listener -> listener.onPlayerJoined(Views.player(player))));
+    }
 
-    /** Head of {@code ServerLevel.tick(BooleanSupplier)}. */
-    public static void onLevelTick(ServerLevel level, BooleanSupplier hasTimeLeft) {
-        if (READY_LEVELS.add(level)) {
-            LayerState.context().ifPresent(context -> {
-                WorldView view = Views.world(level);
-                context.events().publish(WorldEvents.READY, l -> l.onWorldReady(view));
-            });
+    /** Head of {@code PlayerList.remove(ServerPlayer)}. */
+    public static void onPlayerLeaving(PlayerList players, ServerPlayer player) {
+        events().ifPresent(context -> context.events()
+                .publish(PlayerEvents.LEAVING, listener -> listener.onPlayerLeaving(Views.player(player))));
+    }
+
+    /** Head of {@code Block.playerWillDestroy}: remembers what the player is breaking. */
+    public static void onPlayerWillDestroy(
+            Block block, Level level, net.minecraft.core.BlockPos pos, BlockState state, Player player) {
+        if (!level.isClientSide()) {
+            PENDING_BREAK.set(new PendingBreak(pos.immutable(), state, player));
         }
     }
 
+    /** Before the return of {@code ServerPlayerGameMode.destroyBlock(BlockPos)}. */
+    public static boolean onDestroyBlockReturn(
+            ServerPlayerGameMode gameMode, net.minecraft.core.BlockPos pos, boolean removed) {
+        PendingBreak pending = PENDING_BREAK.get();
+        PENDING_BREAK.remove();
+        if (removed && pending != null && pending.pos().equals(pos)) {
+            events().ifPresent(context -> context.events()
+                    .publish(
+                            BlockEvents.BROKEN,
+                            listener -> listener.onBlockBroken(
+                                    Views.world(pending.player().level()),
+                                    Views.pos(pos),
+                                    Views.blockId(pending.state().getBlock()),
+                                    Views.player(pending.player()))));
+        }
+        return removed;
+    }
+
+    /** Head of {@code LevelChunk.registerAllBlockEntitiesAfterLevelLoad()}: a chunk finished loading. */
+    public static void onChunkLoaded(LevelChunk chunk) {
+        if (chunk.getLevel() instanceof ServerLevel level) {
+            publishChunk(WorldEvents.CHUNK_LOADED, level, chunk);
+        }
+    }
+
+    /** Head of {@code ServerLevel.unload(LevelChunk)}. */
+    public static void onChunkUnloaded(ServerLevel level, LevelChunk chunk) {
+        publishChunk(WorldEvents.CHUNK_UNLOADED, level, chunk);
+    }
+
+    private static void publishChunk(EventKey<ChunkListener> key, ServerLevel level, LevelChunk chunk) {
+        LayerState.context().ifPresent(context -> {
+            if (context.events().hasListeners(key)) {
+                WorldView world = Views.world(level);
+                int chunkX = chunk.getPos().x;
+                int chunkZ = chunk.getPos().z;
+                context.events().publish(key, listener -> listener.onChunk(world, chunkX, chunkZ));
+            }
+        });
+    }
+
+    /** Head of {@code ServerLevel.tick(BooleanSupplier)}: runs scheduled tasks of that dimension. */
+    public static void onLevelTick(ServerLevel level, BooleanSupplier hasTimeLeft) {
+        WorldServices.tick(level);
+    }
+
     /** Before each return of {@code ServerLevel.tick(BooleanSupplier)}. */
-    public static void onLevelTickEnd(ServerLevel level, BooleanSupplier hasTimeLeft) {}
+    public static void onLevelTickEnd(ServerLevel level, BooleanSupplier hasTimeLeft) {
+        WorldServices.tickEnd(level);
+    }
 
-    /** Head of {@code DefaultAttributes.getSupplier}. */
+    /**
+     * Head of {@code CreativeModeTabs.validate()}: {@code true} skips the game's position check when
+     * mod tabs on extra pages share positions with the game's tabs (Plexus Mod Loader checks per page).
+     */
+    public static boolean onValidateCreativeTabs() {
+        return ModCreativeTabs.validate();
+    }
+
+    /** Before the return of {@code CreativeModeTab.buildContents}. */
+    public static void onCreativeTabBuilt(CreativeModeTab tab, CreativeModeTab.ItemDisplayParameters parameters) {
+        ContentInstaller.appendToCreativeTab(tab);
+        ModCreativeTabs.appendEntries(tab);
+    }
+
+    private static java.util.Optional<GameLayerContext> events() {
+        return LayerState.context();
+    }
+
+    static Logger logger() {
+        return LOGGER;
+    }
+
+    /** Head of {@code DefaultAttributes.getSupplier}: attributes of mod mobs, null for the game's. */
     public static AttributeSupplier onGetAttributes(EntityType<? extends LivingEntity> type) {
-        return null;
+        return EntityInstaller.attributes(type);
     }
 
-    /** Head of {@code DefaultAttributes.hasSupplier}. */
+    /** Head of {@code DefaultAttributes.hasSupplier}: TRUE for mod mobs, null for the game's. */
     public static Boolean onHasAttributes(EntityType<?> type) {
-        return null;
+        return EntityInstaller.hasAttributes(type);
     }
 
-    /** Head of {@code LivingEntity.hurt(DamageSource, float)}. */
+    /** The entity whose damage Plexus Mod Loader is re-dealing with a modified amount on this thread. */
+    private static final ThreadLocal<LivingEntity> REDEALING = new ThreadLocal<>();
+
+    /**
+     * Head of {@code LivingEntity.hurt(DamageSource, float)}: FALSE when a listener cancels the damage; the result
+     * of dealing the modified amount instead when a listener changes it; else null (the game goes on). Damage is
+     * only dealt on the server in 1.20.1; the client's call goes on untouched.
+     */
     public static Boolean onHurt(LivingEntity entity, DamageSource source, float amount) {
-        return null;
+        GameLayerContext context = LayerState.context().orElse(null);
+        if (context == null || REDEALING.get() == entity || entity.level().isClientSide()) {
+            return null;
+        }
+        boolean allowListeners = context.events().hasListeners(EntityEvents.ALLOW_DAMAGE);
+        boolean modifyListeners = context.events().hasListeners(EntityEvents.MODIFY_DAMAGE);
+        if (!allowListeners && !modifyListeners) {
+            return null;
+        }
+        LivingEntityView view = (LivingEntityView) Views.entity(entity);
+        if (allowListeners) {
+            DamageInfo damage = damage(source, amount);
+            AtomicBoolean allowed = new AtomicBoolean(true);
+            context.events().publish(EntityEvents.ALLOW_DAMAGE, listener -> {
+                if (!listener.allowDamage(view, damage)) {
+                    allowed.set(false);
+                }
+            });
+            if (!allowed.get()) {
+                return Boolean.FALSE;
+            }
+        }
+        if (!modifyListeners) {
+            return null;
+        }
+        float[] modified = {amount};
+        context.events()
+                .publish(
+                        EntityEvents.MODIFY_DAMAGE,
+                        listener -> modified[0] = listener.modifyDamage(view, damage(source, modified[0])));
+        if (modified[0] == amount) {
+            return null;
+        }
+        if (!(modified[0] > 0)) {
+            return Boolean.FALSE;
+        }
+        LivingEntity previous = REDEALING.get();
+        REDEALING.set(entity);
+        try {
+            return entity.hurt(source, modified[0]);
+        } finally {
+            REDEALING.set(previous);
+        }
     }
 
-    /** Head of {@code LivingEntity.die(DamageSource)}. */
-    public static void onDie(LivingEntity entity, DamageSource source) {}
+    /** Head of {@code ServerPlayer.die(DamageSource)}, which does not call {@code LivingEntity.die}. */
+    public static void onPlayerDie(ServerPlayer player, DamageSource source) {
+        onDie(player, source);
+    }
 
-    /** Head of {@code ServerPlayer.die(DamageSource)}. */
-    public static void onPlayerDie(ServerPlayer player, DamageSource source) {}
+    /** Head of {@code LivingEntity.die(DamageSource)}: fires DIED once per entity. */
+    public static void onDie(LivingEntity entity, DamageSource source) {
+        if (entity.level().isClientSide() || entity.isRemoved()) {
+            return;
+        }
+        synchronized (DIED) {
+            if (!DIED.add(entity)) {
+                return;
+            }
+        }
+        LayerState.context()
+                .ifPresent(context -> context.events()
+                        .publish(
+                                EntityEvents.DIED,
+                                listener -> listener.onDied(
+                                        (LivingEntityView) Views.entity(entity),
+                                        damage(source, entity.getMaxHealth()))));
+    }
 
-    /** Before the return of {@code ReloadableServerResources.listeners()}. */
+    private static DamageInfo damage(DamageSource source, float amount) {
+        ResourceId type = source.typeHolder()
+                .unwrapKey()
+                .map(key -> Views.id(key.location()))
+                .orElse(ResourceId.minecraft("generic"));
+        return new DamageInfo(
+                type, amount, Optional.ofNullable(source.getEntity()).map(Views::entity));
+    }
+
+    /**
+     * Living entities that already fired DIED; weak so dead entities are collected, and by identity
+     * because a respawned player object takes over the dead one's entity ID (Entity.equals).
+     */
+    private static final Set<LivingEntity> DIED =
+            Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
+
+    /** Before the return of {@code ReloadableServerResources.listeners()}: adds the mod data listener. */
     public static List<PreparableReloadListener> onServerReloadListeners(
             ReloadableServerResources resources, List<PreparableReloadListener> listeners) {
-        return listeners;
+        List<NativeDeclarations.ReloadListenerDeclaration> data = LayerState.context()
+                .map(context -> context.declarations().reloadListeners().stream()
+                        .filter(declaration -> !declaration.assets())
+                        .toList())
+                .orElse(List.of());
+        if (data.isEmpty()) {
+            return listeners;
+        }
+        List<PreparableReloadListener> all = new ArrayList<>(listeners);
+        all.add(new ModReloadListener(data));
+        return List.copyOf(all);
     }
 
-    /** Before the return of {@code Entity.saveWithoutId(CompoundTag)}. */
+    /** Before the return of {@code Entity.saveWithoutId(CompoundTag)}; returns the tag the game goes on with. */
     public static CompoundTag onEntitySaved(Entity entity, CompoundTag tag, CompoundTag returned) {
+        EntityData.save(entity, returned);
         return returned;
     }
 
     /** Before the return of {@code Entity.load(CompoundTag)}. */
-    public static void onEntityLoaded(Entity entity, CompoundTag tag) {}
+    public static void onEntityLoaded(Entity entity, CompoundTag tag) {
+        EntityData.load(entity, tag);
+    }
 
-    /** Before the return of {@code ServerPlayer.restoreFrom}. */
-    public static void onPlayerRestored(ServerPlayer player, ServerPlayer oldPlayer, boolean restoreAll) {}
+    private static final java.lang.reflect.Field SERVER_ENTITY;
 
-    /** Before the return of {@code ServerEntity.addPairing}. */
-    public static void onStartTracking(ServerEntity tracked, ServerPlayer player) {}
+    static {
+        try {
+            SERVER_ENTITY = ServerEntity.class.getDeclaredField("entity");
+            SERVER_ENTITY.setAccessible(true);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
 
-    /** Head of {@code PlayerList.canPlayerLogin}. */
+    /** Before the return of {@code ServerEntity.addPairing}: a player starts seeing an entity. */
+    public static void onStartTracking(ServerEntity tracked, ServerPlayer player) {
+        try {
+            EntityData.sendToNewTracker(player, (Entity) SERVER_ENTITY.get(tracked));
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Head of {@code PlayerList.canPlayerLogin}: a refusal message from a mod, else null. */
     public static Component onCanPlayerLogin(PlayerList players, SocketAddress address, GameProfile player) {
-        return null;
+        GameLayerContext context = LayerState.context().orElse(null);
+        if (context == null || !context.events().hasListeners(PlayerEvents.LOGIN_CHECK)) {
+            return null;
+        }
+        String[] refusal = {null};
+        context.events().publish(PlayerEvents.LOGIN_CHECK, listener -> {
+            if (refusal[0] == null) {
+                listener.checkLogin(player.getId(), player.getName()).ifPresent(reason -> refusal[0] = reason);
+            }
+        });
+        return refusal[0] == null ? null : Component.literal(refusal[0]);
     }
 
-    /** Head of {@code MinecraftServer.createLevels(ChunkProgressListener)}. */
+    /**
+     * Before the return of {@code ServerPlayer.restoreFrom}: the respawned player keeps its data, then
+     * {@code PlayerEvents.COPY} fires.
+     */
+    public static void onPlayerRestored(ServerPlayer player, ServerPlayer oldPlayer, boolean restoreAll) {
+        EntityData.copy(oldPlayer, player);
+        LifecycleHooks.onPlayerCopied(player, oldPlayer, restoreAll);
+    }
+
+    /**
+     * Head of {@code MinecraftServer.createLevels(ChunkProgressListener)}: attaches mod features to biomes, then fires
+     * {@code ServerEvents.STARTING}.
+     */
     public static void onCreateLevels(
-            MinecraftServer server, net.minecraft.server.level.progress.ChunkProgressListener listener) {}
-
-    /** Head of {@code WorldDimensions.checkStability}. */
-    public static Lifecycle onCheckDimensionStability(ResourceKey<LevelStem> key, LevelStem stem) {
-        return null;
+            MinecraftServer server, net.minecraft.server.level.progress.ChunkProgressListener listener) {
+        WorldBackups.beforeLoading(server);
+        LayerState.context().ifPresent(context -> {
+            WorldgenModifier.apply(
+                    server.registryAccess(), context.declarations().features());
+            WorldgenModifier.applySpawns(server.registryAccess(), EntityInstaller.naturalSpawns());
+        });
+        LifecycleHooks.onServerStarting(server);
     }
 
-    /** Before the return of {@code CreativeModeTab.buildContents}. */
-    public static void onCreativeTabBuilt(CreativeModeTab tab, CreativeModeTab.ItemDisplayParameters parameters) {}
+    /**
+     * Head of {@code WorldDimensions.checkStability}: dimensions in the namespace of a loaded Plexus Mod Loader
+     * mod are installed content, not experimental data packs, so they count as stable; others keep
+     * the game's verdict (null).
+     */
+    public static Lifecycle onCheckDimensionStability(ResourceKey<LevelStem> key, LevelStem stem) {
+        String namespace = key.location().getNamespace();
+        boolean modDimension = LayerState.context()
+                .map(context -> context.resourcePacks().stream()
+                        .anyMatch(pack -> pack.modId().equals(namespace)))
+                .orElse(false);
+        return modDimension ? Lifecycle.stable() : null;
+    }
 
-    /** Head of {@code CreativeModeTabs.validate()}. */
-    public static boolean onValidateCreativeTabs() {
-        return false;
+    /**
+     * Stands in for {@code entries.size()} in {@code WorldDimensions.bake}, which calls a world stable only when it has
+     * exactly the three built-in dimensions; a mod's dimension would make every world ask for a backup when it opens.
+     * Returns the game's count of built-in dimensions when all of them are there, as 26.x asks, and a value that cannot
+     * match when one is missing. Each dimension's own stability still counts ({@link #onCheckDimensionStability}).
+     */
+    public static int onBakedDimensionCount(List<?> entries) {
+        Set<Object> missing = new HashSet<>(Set.of(LevelStem.OVERWORLD, LevelStem.NETHER, LevelStem.END));
+        try {
+            for (Object entry : entries) {
+                Method key = entry.getClass().getDeclaredMethod("key");
+                key.setAccessible(true);
+                missing.remove(key.invoke(entry));
+            }
+        } catch (ReflectiveOperationException e) {
+            LOGGER.error(
+                    "[Plexus Mod Loader] PLEXUS-WORLDGEN-006 cannot read a world's dimensions; a world with a mod's"
+                            + " dimension asks for a backup when it opens",
+                    e);
+            return entries.size();
+        }
+        return missing.isEmpty() ? BUILT_IN_DIMENSIONS : -1;
     }
 }

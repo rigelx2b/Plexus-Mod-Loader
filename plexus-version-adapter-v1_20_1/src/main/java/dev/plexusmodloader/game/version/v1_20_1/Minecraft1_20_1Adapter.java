@@ -158,6 +158,22 @@ public final class Minecraft1_20_1Adapter implements GameVersionAdapter {
                         "<init>",
                         "(Lnet/minecraft/commands/Commands$CommandSelection;Lnet/minecraft/commands/CommandBuildContext;)V",
                         new InvokeHookBeforeReturn(GAME_HOOKS, "onCommandsCreated")),
+                // 1.20.1 has no configuration phase (1.20.2 added it), so mods' exchanges run as login queries:
+                // tick() calls handleAcceptedLogin() while the state is READY_TO_ACCEPT, and the hook holds it.
+                rule(
+                        "plexus:login_exchange_hold",
+                        ALL_SIDES,
+                        "net/minecraft/server/network/ServerLoginPacketListenerImpl",
+                        "handleAcceptedLogin",
+                        "()V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onAcceptLogin", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
+                        "plexus:login_exchange_answer",
+                        ALL_SIDES,
+                        "net/minecraft/server/network/ServerLoginPacketListenerImpl",
+                        "handleCustomQueryPacket",
+                        "(Lnet/minecraft/network/protocol/login/ServerboundCustomQueryPacket;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onLoginQueryAnswer", HeadHookResult.CANCEL_IF_TRUE)),
                 rule(
                         "plexus:game_test_tick",
                         ALL_SIDES,
@@ -193,7 +209,7 @@ public final class Minecraft1_20_1Adapter implements GameVersionAdapter {
                         "playerWillDestroy",
                         "(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;"
                                 + "Lnet/minecraft/world/level/block/state/BlockState;"
-                                + "Lnet/minecraft/world/entity/player/Player;)V",
+                                + "Lnet/minecraft/world/entity/player/Player;)" + "V",
                         new InvokeHookAtHead(GAME_HOOKS, "onPlayerWillDestroy", HeadHookResult.CONTINUE)),
                 rule(
                         "plexus:block_break",
@@ -324,6 +340,108 @@ public final class Minecraft1_20_1Adapter implements GameVersionAdapter {
                         "(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;)Ljava/util/Map;",
                         new InvokeHookBeforeReturn(CLIENT_HOOKS, "onCreateEntityRenderers")),
                 rule(
+                        "plexus:client_login_query",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl",
+                        "handleCustomQuery",
+                        "(Lnet/minecraft/network/protocol/login/ClientboundCustomQueryPacket;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onLoginQuery", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
+                        "plexus:client_payloads",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/multiplayer/ClientPacketListener",
+                        "handleCustomPayload",
+                        "(Lnet/minecraft/network/protocol/game/ClientboundCustomPayloadPacket;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onClientPayload", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
+                        "plexus:client_item_tooltip",
+                        CLIENT_ONLY,
+                        "net/minecraft/world/item/ItemStack",
+                        "getTooltipLines",
+                        "(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/TooltipFlag;)"
+                                + "Ljava/util/List;",
+                        new InvokeHookBeforeReturn(
+                                "dev/plexusmodloader/game/layer/v1_20_1/client/ItemTooltips", "onTooltipLines")),
+                rule(
+                        "plexus:client_key_bindings",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Options",
+                        "load",
+                        "()V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onOptionsLoad", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:client_tick",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Minecraft",
+                        "tick",
+                        "()V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onClientTick")),
+                rule(
+                        "plexus:client_key_input",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/KeyboardHandler",
+                        "keyPress",
+                        "(JIIII)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onKeyPress", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:client_mouse_button",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/MouseHandler",
+                        "onPress",
+                        "(JIII)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onMouseButton", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:client_mouse_scroll",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/MouseHandler",
+                        "onScroll",
+                        "(JDD)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onMouseScroll", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:client_particle_providers",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/particle/ParticleEngine",
+                        "registerProviders",
+                        "()V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onRegisterParticleProviders")),
+                rule(
+                        "plexus:client_block_entity_renderers",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/renderer/blockentity/BlockEntityRenderers",
+                        "createEntityRenderers",
+                        "(Lnet/minecraft/client/renderer/blockentity/BlockEntityRendererProvider$Context;)"
+                                + "Ljava/util/Map;",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onCreateBlockEntityRenderers")),
+                rule(
+                        "plexus:client_asset_reload",
+                        CLIENT_ONLY,
+                        "net/minecraft/server/packs/resources/ReloadableResourceManager",
+                        "<init>",
+                        "(Lnet/minecraft/server/packs/PackType;)V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onResourceManagerCreated")),
+                rule(
+                        "plexus:client_joined_world",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/multiplayer/ClientPacketListener",
+                        "handleLogin",
+                        "(Lnet/minecraft/network/protocol/game/ClientboundLoginPacket;)V",
+                        new InvokeHookBeforeReturn(CLIENT_HOOKS, "onClientLogin")),
+                rule(
+                        "plexus:client_left_world",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/Minecraft",
+                        "clearLevel",
+                        "(Lnet/minecraft/client/gui/screens/Screen;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onClientDisconnect", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:client_menu_screens",
+                        CLIENT_ONLY,
+                        "net/minecraft/client/gui/screens/MenuScreens",
+                        "create",
+                        "(Lnet/minecraft/world/inventory/MenuType;Lnet/minecraft/client/Minecraft;I"
+                                + "Lnet/minecraft/network/chat/Component;)V",
+                        new InvokeHookAtHead(CLIENT_HOOKS, "onCreateMenuScreen", HeadHookResult.CANCEL_IF_TRUE)),
+                rule(
                         "plexus:chunk_loaded",
                         ALL_SIDES,
                         "net/minecraft/world/level/chunk/LevelChunk",
@@ -453,6 +571,17 @@ public final class Minecraft1_20_1Adapter implements GameVersionAdapter {
                                 + "Lcom/mojang/serialization/Lifecycle;",
                         new InvokeHookAtHead(
                                 GAME_HOOKS, "onCheckDimensionStability", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "plexus:mod_dimension_count",
+                        ALL_SIDES,
+                        "net/minecraft/world/level/levelgen/WorldDimensions",
+                        "bake",
+                        "(Lnet/minecraft/core/Registry;)Lnet/minecraft/world/level/levelgen/WorldDimensions$Complete;",
+                        new RedirectCall(
+                                new MethodTarget("java/util/List", "size", "()I"),
+                                0,
+                                GAME_HOOKS,
+                                "onBakedDimensionCount")),
                 rule(
                         "plexus:creative_tabs",
                         ALL_SIDES,

@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.SharedConstants;
 import net.minecraft.advancements.triggers.PlayerTrigger;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
@@ -164,11 +165,11 @@ public final class EntityInstaller {
     private static void registerEntity(EntityDeclaration declaration) {
         EntityDefinition definition = declaration.definition();
         ResourceKey<EntityType<?>> key = ResourceKey.create(Registries.ENTITY_TYPE, Views.id(declaration.id()));
-        EntityType<PlexusMob> type = EntityType.Builder.<PlexusMob>of(
+        EntityType.Builder<PlexusMob> builder = EntityType.Builder.<PlexusMob>of(
                         (entityType, level) -> PlexusMob.create(entityType, level, definition), category(definition))
                 .sized(definition.width(), definition.height())
-                .clientTrackingRange(8)
-                .build(key);
+                .clientTrackingRange(8);
+        EntityType<PlexusMob> type = build(builder, key);
         Registry.register(BuiltInRegistries.ENTITY_TYPE, key, type);
         DEFINITIONS.put(type, definition);
         if (!definition.naturalSpawns().isEmpty()) {
@@ -192,16 +193,31 @@ public final class EntityInstaller {
     private static void registerProjectile(ProjectileDeclaration declaration) {
         ProjectileDefinition definition = declaration.definition();
         ResourceKey<EntityType<?>> key = ResourceKey.create(Registries.ENTITY_TYPE, Views.id(declaration.id()));
-        EntityType<PlexusProjectile> type = EntityType.Builder.<PlexusProjectile>of(
+        EntityType.Builder<PlexusProjectile> builder = EntityType.Builder.<PlexusProjectile>of(
                         PlexusProjectile::new, MobCategory.MISC)
                 .noLootTable()
                 .sized(definition.size(), definition.size())
                 .clientTrackingRange(4)
-                .updateInterval(10)
-                .build(key);
+                .updateInterval(10);
+        EntityType<PlexusProjectile> type = build(builder, key);
         Registry.register(BuiltInRegistries.ENTITY_TYPE, key, type);
         PROJECTILES.put(type, definition);
         declaration.registered().run();
+    }
+
+    /**
+     * Builds the entity type. {@code EntityType.Builder.build} looks the type up in the game's data fixers and logs an
+     * error for a type they do not know, which no mod type is; the check is off while it runs.
+     */
+    private static <T extends net.minecraft.world.entity.Entity> EntityType<T> build(
+            EntityType.Builder<T> builder, ResourceKey<EntityType<?>> key) {
+        boolean check = SharedConstants.CHECK_DATA_FIXER_SCHEMA;
+        SharedConstants.CHECK_DATA_FIXER_SCHEMA = false;
+        try {
+            return builder.build(key);
+        } finally {
+            SharedConstants.CHECK_DATA_FIXER_SCHEMA = check;
+        }
     }
 
     /** The definition of a mod projectile type. */

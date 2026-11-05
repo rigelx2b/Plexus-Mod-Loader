@@ -99,10 +99,15 @@ public final class GameTestMain {
         return selected;
     }
 
+    /** {@code *} and {@code *:*} take every test, {@code <namespace>:*} every test of a namespace, else the exact name. */
     private static boolean matches(String selector, String name) {
-        return selector.endsWith("*")
-                ? name.startsWith(selector.substring(0, selector.length() - 1))
-                : name.equals(selector);
+        if (selector.equals("*") || selector.equals("*:*")) {
+            return true;
+        }
+        if (selector.endsWith(":*")) {
+            return name.startsWith(selector.substring(0, selector.length() - 1));
+        }
+        return name.equals(selector);
     }
 
     private static List<String> names() {
