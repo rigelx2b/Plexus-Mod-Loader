@@ -31,7 +31,10 @@ final class SeekGlowBlockGoal implements AiGoal {
 
     @Override
     public void start(MobView mob) {
-        mob.navigateTo(target.x() + 0.5, target.y(), target.z() + 0.5, 1.0);
+        if (!mob.navigateTo(target.x() + 0.5, target.y(), target.z() + 0.5, 1.0)) {
+            // No path yet, for example a mob that has just spawned and is not on the ground: try again soon.
+            cooldown = 0;
+        }
     }
 
     @Override
