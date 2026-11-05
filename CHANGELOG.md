@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+<!-- 2.1.0 뼈대. 릴리스할 때 이 제목을 "## 2.1.0 — <날짜>"로 바꿉니다(docs/RELEASE_AND_DEPLOY.md 2단계).
+     TODO 줄은 글머리표가 아니므로 release-notes.py가 채우기 전에 멈춥니다. 합친 뒤 모두 채우고 이 주석은 지웁니다. -->
+
+### Summary
+
+TODO(합친 뒤 채움): 영어 한 문장 요약. 호환·성능 수치는 검증된 것만 씁니다.
+
+### What's New
+
+TODO(합친 뒤 채움): 영어 글머리표. 영역: Fabric·Quilt, Forge·NeoForge, Native API, 설치 앱, 성능.
+
+### Improvements & Fixes
+
+TODO(합친 뒤 채움): 영어 글머리표. 내부 개선과 수정.
+
+### 주요 변경
+
+#### Fabric·Quilt
+- (합친 뒤 채움: fabric-quilt.md 결과)
+
+#### Forge·NeoForge
+- (합친 뒤 채움: forge-neoforge.md 결과. Forge·NeoForge 호환 범위와 진단 코드만 씀)
+
+#### Native API
+- (합친 뒤 채움: native-api.md 결과. 새 공개 API와 ApiStability 수준)
+
+#### 설치 앱
+- (합친 뒤 채움: installer.md 결과. 버전 찾기 개선)
+
+#### 성능
+- (합친 뒤 채움: performance.md 결과. 측정한 수치만. 측정 전에는 성능 주장을 쓰지 않음)
+
 ## 2.0.0 — 2026-11-05
 
 ### Summary
