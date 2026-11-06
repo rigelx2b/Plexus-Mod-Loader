@@ -112,14 +112,17 @@ final class ForgeGameHost implements GameHost {
                 .map(ForgeModRequirements.Excluded::modId)
                 .toList();
         List<SharedMixinConfig> mixinConfigs = request.sharedMixin() ? ForgeMixinConfigs.read(runnable) : List.of();
+        // The jars FML reads: for a release whose files carry SRG names, copies renamed to Mojang's, which the nested
+        // jars a shared Mixin reads come from as well.
+        List<Path> fmlJars = ForgeInstallation.forFml(files, request.side(), runnable, request.log());
         List<Path> nestedMixinJars = request.sharedMixin()
-                ? ForgeMixinConfigs.extractNested(runnable, files.directory().resolve("nested-mixin-jars"))
+                ? ForgeMixinConfigs.extractNested(fmlJars, files.directory().resolve("nested-mixin-jars"))
                 : List.of();
         return new ForgeGameHost(
                 request,
                 files,
                 libraries,
-                ForgeInstallation.forFml(files, request.side(), runnable, request.log()),
+                fmlJars,
                 extractHostJar(files.directory()),
                 mixinConfigs,
                 nestedMixinJars,
