@@ -465,6 +465,22 @@ final class ForgeInjectionPoints {
                         "net/fabricmc/fabric/mixin/item/AbstractFurnaceBlockEntityMixin#setStackRemainder",
                         "ItemStack.getCraftingRemainingItem() in both of its NonNullList.set calls",
                         InjectionPointReplacement.Placement.HOST_COVERS),
+                // Entity.changeDimension(ServerLevel) (Minecraft 1.20.4, Forge 49.2.13; javap): vanilla reads Level.END
+                // in changeDimension itself, after the new entity is created, to build the obsidian platform when the
+                // destination is the End. Forge 49 passes the rest of changeDimension to its teleporter as a lambda,
+                // lambda$changeDimension$16(ServerLevel, PortalInfo, Boolean), which holds that read
+                // (findDimensionEntryPoint
+                // has two more, which vanilla had too). fabric-dimensions-v1's EntityMixin redirects the read in
+                // changeDimension (stopEndSpecificBehavior, no parameters) so that an entity with a custom teleport
+                // target gets no platform; the body that took it over is the lambda.
+                new InjectionPointReplacement(
+                        "net/minecraft/world/entity/Entity",
+                        "changeDimension",
+                        "Lnet/minecraft/world/level/Level;END:Lnet/minecraft/resources/ResourceKey;",
+                        "lambda$changeDimension$16(Lnet/minecraft/server/level/ServerLevel;"
+                                + "Lnet/minecraft/world/level/portal/PortalInfo;Ljava/lang/Boolean;)"
+                                + "Lnet/minecraft/world/entity/Entity;",
+                        InjectionPointReplacement.Placement.IN_METHOD),
                 // ServerPlayerGameMode.destroyBlock (Minecraft 1.21.1, Forge 52.1.21; javap): after the same checks
                 // (getBlockEntity, getBlock, the game master block check, ForgeHooks.onBlockBreakEvent,
                 // ItemStack.onBlockStartBreak, ServerPlayer.blockActionRestricted) vanilla calls

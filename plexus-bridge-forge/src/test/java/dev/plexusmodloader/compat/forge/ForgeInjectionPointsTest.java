@@ -601,6 +601,17 @@ class ForgeInjectionPointsTest {
         assertEquals("getBurnDuration", duration.method());
     }
 
+    /** Forge 49 (Minecraft 1.20.4) moved the End platform check of {@code changeDimension} into a lambda. */
+    @Test
+    void endPlatformCheckMovesToForge49sChangeDimensionLambda() {
+        InjectionPointReplacement end = point(ForgeInjectionPoints.all(), "Level;END:");
+
+        assertEquals(Placement.IN_METHOD, end.placement());
+        assertEquals("net/minecraft/world/entity/Entity", end.targetClass());
+        assertEquals("changeDimension", end.method());
+        assertTrue(end.replacement().startsWith("lambda$changeDimension$16("), end.replacement());
+    }
+
     /**
      * Forge 52 (Minecraft 1.21.1) changes where Fabric API's item remainder, ingredient network codec, block entity
      * unload and block breaking hooks meet the game; each rule is checked here for its target and kind, and against the
