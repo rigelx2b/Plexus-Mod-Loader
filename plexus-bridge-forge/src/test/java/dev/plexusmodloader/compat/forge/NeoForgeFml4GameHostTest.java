@@ -26,8 +26,8 @@ class NeoForgeFml4GameHostTest {
 
     @Test
     void plexusTargetsMapToFmlsLaunchHandlers() {
-        assertEquals("forgeclient", NeoForgeFml4GameHost.launchTarget("client"));
-        assertEquals("forgeserver", NeoForgeFml4GameHost.launchTarget("server"));
+        assertEquals("plexusmodloader_client", NeoForgeFml4GameHost.launchTarget("client"));
+        assertEquals("plexusmodloader_server", NeoForgeFml4GameHost.launchTarget("server"));
         assertEquals("plexusmodloader_server_gametest", NeoForgeFml4GameHost.launchTarget("game_test_server"));
     }
 }

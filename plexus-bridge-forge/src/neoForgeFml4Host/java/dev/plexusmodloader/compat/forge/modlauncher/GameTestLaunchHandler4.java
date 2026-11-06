@@ -52,23 +52,11 @@ public final class GameTestLaunchHandler4 extends NeoForgeServerLaunchHandler {
             call(loader, "net.minecraft.server.Bootstrap", "bootStrap");
             call(loader, "net.minecraft.server.Bootstrap", "validate");
             call(loader, "net.neoforged.neoforge.server.loading.ServerModLoader", "load");
-            Class.forName(own, true, loader).getMethod("main", String[].class).invoke(null, (Object) withoutFml(args));
+            Class.forName(own, true, loader).getMethod("main", String[].class).invoke(null, (Object)
+                    FmlArguments.withoutFml(args));
         } catch (InvocationTargetException e) {
             throw e.getCause();
         }
-    }
-
-    /** {@code args} without the {@code --fml.*} options and their values, which only FML reads (Plexus Mod Loader's entry rejects them). */
-    static String[] withoutFml(String[] args) {
-        java.util.List<String> kept = new java.util.ArrayList<>();
-        for (int i = 0; i < args.length; i++) {
-            if (args[i].startsWith("--fml.")) {
-                i++;
-            } else {
-                kept.add(args[i]);
-            }
-        }
-        return kept.toArray(String[]::new);
     }
 
     private static void call(ClassLoader loader, String type, String method) throws ReflectiveOperationException {

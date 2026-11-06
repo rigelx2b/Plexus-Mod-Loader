@@ -307,9 +307,9 @@ final class NeoForgeFml4GameHost implements GameHost {
      */
     static String launchTarget(String plexusTarget) {
         return switch (plexusTarget) {
-            case "client" -> "forgeclient";
+            case "client" -> "plexusmodloader_client";
             case "game_test_server" -> "plexusmodloader_server_gametest";
-            default -> "forgeserver";
+            default -> "plexusmodloader_server";
         };
     }
 
@@ -346,13 +346,6 @@ final class NeoForgeFml4GameHost implements GameHost {
             throw new IllegalStateException("NeoForge was not prepared");
         }
         System.setProperty("fml.earlyprogresswindow", "false");
-        // FML 4 replaces Log4j's configuration with its own unless log4j2.configurationFile is set, and its plugins
-        // (LoggerNamePatternSelector, TerminalConsole) are not found from the game class loader; the configuration the
-        // JVM was started with stays (it is the one Minecraft's launcher or Plexus Mod Loader's run tasks pass).
-        String configured = System.getProperty("log4j.configurationFile");
-        if (System.getProperty("log4j2.configurationFile") == null && configured != null) {
-            System.setProperty("log4j2.configurationFile", configured);
-        }
         launch.launch();
     }
 

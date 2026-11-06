@@ -703,6 +703,24 @@ scenarios.gameTest("neoForgeWorldTest", if (neoForgeOnModLauncher) modJars(":tes
     }
 }
 
+// NeoForge 21.1 and 20.4 on the dedicated server (ADR-0039): FML 4's own startup on Plexus Mod Loader's ModLauncher, the mod
+// found by FML's discovery (NeoForge 21.1 checks the EULA before it constructs mods; neoForgeWorldTest shows the construction),
+// then the server stops at the EULA check. Plexus Mod Loader does not accept the EULA.
+if (neoForgeOnModLauncher) {
+    scenarios.gameTest("neoForgeFml4ServerBoot", modJars(":test-mods:neoforge-fml4-hello")) {
+        description = "Starts NeoForge 21.1 / 20.4 and a NeoForge mod through Plexus Mod Loader on the dedicated server, up to the EULA check."
+        launchTarget = "dedicated_server"
+        gameArgumentOverrides.set(listOf<String>())
+        runsNeoForge()
+        expectedOutput.set(listOf(
+            "[Plexus Mod Loader] FML's game layer:",
+            "NeoForge FML 4 Hello 1.0.0 (neoforge_fml4_hello)",
+            "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+            "You need to agree to the EULA in order to run the server",
+        ))
+    }
+}
+
 val matrix = listOf(
     // A NeoForge mod laid out as Sodium's NeoForge build (test-mods/neoforge-early-service): the jar players install is
     // an FML library with an early service, and the mod is nested in it. FML loads the outer jar as an early service

@@ -105,7 +105,10 @@ final class ForgeBootModules {
                 Set.of("net.neoforged.fml.loading.moddiscovery.locators.ModsFolderLocator"),
                 jar -> Map.of(
                         LAUNCH_HANDLER_SERVICE,
-                        List.of(HOST_PACKAGE + ".GameTestLaunchHandler4"),
+                        List.of(
+                                HOST_PACKAGE + ".GameTestLaunchHandler4",
+                                HOST_PACKAGE + ".ServerLaunchHandler4",
+                                HOST_PACKAGE + ".ClientLaunchHandler4"),
                         "net.neoforged.neoforgespi.locating.IModFileCandidateLocator",
                         List.of(HOST_PACKAGE + ".PlexusModsLocator4")),
                 // FML 4's own libraries (loader, earlydisplay) carry FMLModType: LIBRARY and are BOOT modules.
