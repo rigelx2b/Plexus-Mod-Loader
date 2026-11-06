@@ -22,6 +22,7 @@ import dev.plexusmodloader.game.layer.v1_21_11.entity.EntityInstaller;
 import dev.plexusmodloader.game.layer.v1_21_11.gametest.GameTests;
 import dev.plexusmodloader.game.layer.v1_21_11.worldgen.CodeWorldgen;
 import dev.plexusmodloader.game.layer.v1_21_11.worldgen.PlexusChunkGenerator;
+import dev.plexusmodloader.game.version.GameLaunchTarget;
 import dev.plexusmodloader.game.version.layer.GameLayerContext;
 import dev.plexusmodloader.game.version.layer.NativeDeclarations;
 import java.lang.reflect.Method;
@@ -37,6 +38,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -91,10 +93,18 @@ public final class GameHooks {
 
     private record PendingBreak(net.minecraft.core.BlockPos pos, BlockState state, Player player) {}
 
+    private static final AtomicBoolean REGISTRIES_FREEZE_HOOK_RAN = new AtomicBoolean();
+
     private GameHooks() {}
 
-    /** Head of {@code BuiltInRegistries.freeze()}: the last moment content can be registered. */
+    /**
+     * Head of {@code BuiltInRegistries.freeze()}: the last moment content can be registered. It runs once: Fabric API's
+     * registry sync takes the freeze out of {@code Bootstrap}, so the game may reach {@code freeze()} twice.
+     */
     public static void beforeRegistriesFreeze() {
+        if (!REGISTRIES_FREEZE_HOOK_RAN.compareAndSet(false, true)) {
+            return;
+        }
         LayerState.context().ifPresent(context -> {
             ItemComponents.install(context.declarations().itemComponents());
             Particles.install(context.declarations().particles());
@@ -114,7 +124,26 @@ public final class GameHooks {
 
     /** Head of {@code BuiltInPackSource.loadPacks(Consumer)}. */
     public static void onLoadPacks(BuiltInPackSource source, Consumer<Pack> output) {
+        freezeRegistriesForGameTestServer();
         ModPacks.addTo(source, output);
+    }
+
+    /**
+     * Freezes the registries before the game test server loads its data packs, if the game has not. Fabric API's
+     * registry sync takes the freeze out of {@code Bootstrap} and has {@code net.minecraft.server.Main} do it after the
+     * mods initialised; the game test start {@code net.minecraft.gametest.Main} has no such step, so the first freeze
+     * would come when {@code WorldLoader} makes the registry layers, after the game's code has looked up tags that no
+     * data pack has bound yet ({@code Unbound tags in registry ...entity_type}). The pack sources load before that, and
+     * the mods initialised before the game test server is made. {@code bootStrap} is what Fabric API's step calls; its
+     * registry sync cancels the second {@code createContents}.
+     */
+    private static void freezeRegistriesForGameTestServer() {
+        boolean gameTestServer = LayerState.context()
+                .map(context -> context.target() == GameLaunchTarget.GAME_TEST_SERVER)
+                .orElse(false);
+        if (gameTestServer && !REGISTRIES_FREEZE_HOOK_RAN.get()) {
+            BuiltInRegistries.bootStrap();
+        }
     }
 
     /** Before the return of {@code Commands(CommandSelection, CommandBuildContext)}. */

@@ -86,10 +86,24 @@ public final class GameHooks {
 
     private record PendingBreak(net.minecraft.core.BlockPos pos, BlockState state, Player player) {}
 
+    private static final AtomicBoolean REGISTRIES_FREEZE_HOOK_RAN = new AtomicBoolean();
+
     private GameHooks() {}
 
-    /** Head of {@code BuiltInRegistries.freeze()}: the last moment content can be registered. */
+    /** Whether {@link #beforeRegistriesFreeze()} has run, that is whether the game has reached its registry freeze. */
+    public static boolean registriesFreezeHookRan() {
+        return REGISTRIES_FREEZE_HOOK_RAN.get();
+    }
+
+    /**
+     * Head of {@code BuiltInRegistries.freeze()}: the last moment content can be registered. It runs once: Fabric API's
+     * registry sync takes the freeze out of {@code Bootstrap} and does it in {@code MinecraftServer.runServer}, and the
+     * game test start freezes by itself before that, so the game may reach {@code freeze()} twice.
+     */
     public static void beforeRegistriesFreeze() {
+        if (!REGISTRIES_FREEZE_HOOK_RAN.compareAndSet(false, true)) {
+            return;
+        }
         LayerState.context().ifPresent(context -> {
             ItemComponents.install(context.declarations().itemComponents());
             Particles.install(context.declarations().particles());
