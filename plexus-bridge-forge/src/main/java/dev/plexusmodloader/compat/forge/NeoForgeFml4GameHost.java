@@ -138,7 +138,7 @@ final class NeoForgeFml4GameHost implements GameHost {
                 libraries,
                 runnable,
                 extractHostJar(files.directory(), usesFml2(release.neoForgeVersion())),
-                NeoForgeModRequirements.hostMods(runnable),
+                NeoForgeModRequirements.hostMods(runnable, usesFml2(release.neoForgeVersion())),
                 leftOut);
     }
 
