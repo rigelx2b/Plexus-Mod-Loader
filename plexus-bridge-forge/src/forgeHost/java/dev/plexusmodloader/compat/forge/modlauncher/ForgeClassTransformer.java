@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -48,14 +49,16 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
     private static final String FIELD_TO_METHOD_TRANSFORMER =
             "net.minecraftforge.forge.transformers.FieldToMethodTransformer";
 
-    private final Collection<ILaunchPluginService> plugins;
+    /** The launch plugins now; a mod may replace the map they come from (ModernFix adds its own). */
+    private final Supplier<Collection<ILaunchPluginService>> plugins;
+
     private final GameClassBytes classes;
     private final Map<String, List<ITransformer<?>>> transformersByTarget = new HashMap<>();
     private final Set<String> classesWithTransformers = new HashSet<>();
     /** How deep this thread is in {@link #transform(String, byte[], boolean)}. */
     private final ThreadLocal<Integer> processing = ThreadLocal.withInitial(() -> 0);
 
-    ForgeClassTransformer(Collection<ILaunchPluginService> plugins, GameClassBytes classes) {
+    ForgeClassTransformer(Supplier<Collection<ILaunchPluginService>> plugins, GameClassBytes classes) {
         this.plugins = plugins;
         this.classes = classes;
     }
@@ -137,7 +140,7 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
         String reason = ITransformerActivity.CLASSLOADING_REASON;
         EnumMap<ILaunchPluginService.Phase, List<ILaunchPluginService>> phases =
                 new EnumMap<>(ILaunchPluginService.Phase.class);
-        for (ILaunchPluginService plugin : plugins) {
+        for (ILaunchPluginService plugin : plugins.get()) {
             for (ILaunchPluginService.Phase phase : plugin.handlesClass(type, empty, reason)) {
                 phases.computeIfAbsent(phase, p -> new ArrayList<>()).add(plugin);
             }

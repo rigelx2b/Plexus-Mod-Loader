@@ -2,6 +2,7 @@ package dev.plexusmodloader.compat.forge.modlauncher;
 
 import cpw.mods.jarhandling.SecureJar;
 import cpw.mods.modlauncher.Environment;
+import cpw.mods.modlauncher.LaunchPluginHandler;
 import cpw.mods.modlauncher.Launcher;
 import cpw.mods.modlauncher.api.IEnvironment;
 import cpw.mods.modlauncher.api.ILaunchHandlerService;
@@ -63,7 +64,9 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
 
     private final Request request;
     private final Map<Layer, ModuleLayer> layers = new EnumMap<>(Layer.class);
-    private final Map<String, ILaunchPluginService> plugins = new LinkedHashMap<>();
+    /** Holds the launch plugins; a mod may replace its map through reflection ({@link LaunchPluginHandler}). */
+    private final LaunchPluginHandler launchPlugins = new LaunchPluginHandler();
+
     private final Map<String, ILaunchHandlerService> handlers = new HashMap<>();
     private final Map<String, INameMappingService> namingServices = new HashMap<>();
     private final Map<String, INameMappingService> activeNaming = new HashMap<>();
@@ -76,11 +79,15 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
     private PlexusModLauncher(Request request) {
         this.request = request;
         this.environment = new Environment(
-                name -> Optional.ofNullable(plugins.get(name)),
+                name -> Optional.ofNullable(plugins().get(name)),
                 name -> Optional.ofNullable(handlers.get(name)),
                 () -> Optional.of(this),
                 this::nameMapping);
-        this.transformer = new ForgeClassTransformer(plugins.values(), request.classes());
+        this.transformer = new ForgeClassTransformer(() -> plugins().values(), request.classes());
+    }
+
+    private Map<String, ILaunchPluginService> plugins() {
+        return launchPlugins.plugins();
     }
 
     /**
@@ -110,7 +117,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         // As ModLauncher received them: its launch target, then the game's arguments.
         List<String> launchArguments = new ArrayList<>(List.of("--launchTarget", request.launchTarget()));
         launchArguments.addAll(request.gameArguments());
-        Launcher.install(environment, launchArguments.toArray(String[]::new));
+        Launcher.install(environment, launchArguments.toArray(String[]::new), launchPlugins);
         environment.computePropertyIfAbsent(IEnvironment.Keys.MLSPEC_VERSION.get(), k -> MODLAUNCHER_VERSION);
         environment.computePropertyIfAbsent(IEnvironment.Keys.MLIMPL_VERSION.get(), k -> MODLAUNCHER_VERSION);
         environment.computePropertyIfAbsent(IEnvironment.Keys.MODLIST.get(), k -> modList);
@@ -119,7 +126,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         ModuleLayer boot = request.bootLayer();
         layers.put(Layer.BOOT, boot);
         for (ILaunchPluginService plugin : load(boot, ILaunchPluginService.class)) {
-            plugins.put(plugin.name(), plugin);
+            plugins().put(plugin.name(), plugin);
             modList.add(Map.of("name", plugin.name(), "type", "PLUGINSERVICE", "file", fileOf(plugin)));
         }
         for (ILaunchHandlerService launchHandler : load(boot, ILaunchHandlerService.class)) {
@@ -129,7 +136,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
             namingServices.put(naming.mappingName(), naming);
         }
         request.log()
-                .accept("ModLauncher services: launch plugins " + plugins.keySet() + ", launch handlers "
+                .accept("ModLauncher services: launch plugins " + plugins().keySet() + ", launch handlers "
                         + handlers.keySet());
 
         // SERVICE layer: the Forge mods Plexus Mod Loader found that provide a transformation service, a mod locator or
@@ -206,7 +213,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         for (ITransformationService service : services.values()) {
             transformer.addTransformers(service);
         }
-        for (ILaunchPluginService plugin : plugins.values()) {
+        for (ILaunchPluginService plugin : plugins().values()) {
             plugin.addResources(gameJars);
         }
         handler = handlers.get(request.launchTarget());
@@ -230,7 +237,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
     @SuppressWarnings("removal")
     public void launch() throws Throwable {
         NamedPath[] paths = handler.getPaths();
-        for (ILaunchPluginService plugin : plugins.values()) {
+        for (ILaunchPluginService plugin : plugins().values()) {
             plugin.initializeLaunch(
                     className -> request.classes()
                             .classBytes(className.replace('.', '/'))
