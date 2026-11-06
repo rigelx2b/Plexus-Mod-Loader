@@ -177,6 +177,31 @@ final class NeoForgeInstallation {
                         libraries,
                         List.copyOf(gameArguments));
             }
+            Optional<ForgeInstallerTools.Plan> classic = ForgeInstallerTools.plan(profile, sideName);
+            if (classic.isPresent()) {
+                // NeoForge 21.1 and 20.4 (ADR-0039): the installer renames the obfuscated jar with its own tools and
+                // applies classic LZMA binary patches (Forge's format), not the patch bundle of NeoForge 21.11.
+                buildClassic(
+                        classic.get(),
+                        jar,
+                        profile,
+                        release,
+                        side,
+                        vanillaGame,
+                        directory,
+                        libraryDirectory,
+                        patched,
+                        downloader,
+                        log);
+                return new Prepared(
+                        release,
+                        directory,
+                        libraryDirectory,
+                        patched,
+                        universal,
+                        libraries,
+                        List.copyOf(gameArguments));
+            }
             ZipEntry patches = jar.getEntry("data/client.lzma");
             if (patches == null) {
                 throw new IOException("NeoForge's installer has no data/client.lzma");
@@ -249,6 +274,61 @@ final class NeoForgeInstallation {
         NeoForgeInstallerTools.run(
                 tools, obfuscated.jar(), obfuscated.mappings(), neoformData, patches, libraryDirectory, patched, log);
         Files.writeString(stamp, input);
+    }
+
+    /**
+     * Makes the patched game jar of NeoForge 21.1 / 20.4 the way Forge's is made: NeoForge's own tools rename the
+     * obfuscated jar ({@link ForgeInstallerTools}, the profile's steps), then the classic binary patches of {@code
+     * data/<side>.lzma} apply ({@link ForgePatchSet}). Kept unless the obfuscated jar, mappings or installer changed.
+     */
+    private static void buildClassic(
+            ForgeInstallerTools.Plan plan,
+            JarFile installer,
+            JsonObject profile,
+            Release release,
+            GameSide side,
+            Path remappedGame,
+            Path directory,
+            Path libraryDirectory,
+            Path patched,
+            ForgeInstallation.Downloader downloader,
+            Consumer<String> log)
+            throws IOException {
+        String sideName = side == GameSide.CLIENT ? "client" : "server";
+        ObfuscatedGameFiles obfuscated = ObfuscatedGameFiles.locate(remappedGame, side, release.minecraftVersion())
+                .orElseThrow(() -> new IOException("NeoForge " + release.neoForgeVersion()
+                        + " patches the obfuscated Minecraft jar renamed by its own tool, but the obfuscated jar that "
+                        + remappedGame.getFileName() + " was made from was not found next to it"));
+        ZipEntry patchEntry = installer.getEntry("data/" + sideName + ".lzma");
+        if (patchEntry == null) {
+            throw new IOException("NeoForge's installer has no data/" + sideName + ".lzma");
+        }
+        Path stamp = patched.resolveSibling(patched.getFileName() + ".input");
+        String input = ForgeInstallation.sha1(obfuscated.jar()) + " " + release.installerSha1();
+        if (Files.isRegularFile(patched)
+                && Files.isRegularFile(stamp)
+                && Files.readString(stamp).strip().equals(input)) {
+            return;
+        }
+        Files.deleteIfExists(stamp);
+        Path renamed = directory.resolve("minecraft-" + sideName + "-official.jar");
+        ForgeInstallerTools.run(
+                plan,
+                release.minecraftVersion(),
+                sideName,
+                obfuscated.jar(),
+                renamed,
+                directory.resolve("tools"),
+                name -> profileLibrary(installer, profile, name, libraryDirectory, downloader, log),
+                log);
+        ForgePatchSet patchSet;
+        try (InputStream in = installer.getInputStream(patchEntry)) {
+            patchSet = ForgePatchSet.read(in);
+        }
+        patchSet.patch(renamed, patched);
+        Files.writeString(stamp, input);
+        log.accept("Built " + patched.getFileName() + " (" + patchSet.size() + " NeoForge patches, "
+                + patchSet.newClasses() + " new classes)");
     }
 
     /** The entry of {@code install_profile.json}'s {@code libraries} named {@code name}, downloaded and checked. */

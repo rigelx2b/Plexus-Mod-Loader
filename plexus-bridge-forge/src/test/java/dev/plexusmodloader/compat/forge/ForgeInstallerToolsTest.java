@@ -66,6 +66,47 @@ class ForgeInstallerToolsTest {
         assertEquals("{MC_UNPACKED}", plan.rename().arguments().get(1));
     }
 
+    /** The processors of NeoForge 21.1.265's profile (checked against the real installer, 2026-11-06). */
+    private static final String NEOFORGE_PROFILE = """
+            {
+              "processors": [
+                {"sides": ["server"], "jar": "net.neoforged.installertools:installertools:2.1.2",
+                 "args": ["--task", "BUNDLER_EXTRACT", "--input", "{MINECRAFT_JAR}", "--output", "{MC_UNPACKED}", "--jar-only"]},
+                {"jar": "net.neoforged.installertools:installertools:2.1.2",
+                 "classpath": ["net.neoforged.installertools:installertools:2.1.2", "net.neoforged:srgutils:1.0.0"],
+                 "args": ["--task", "MCP_DATA", "--input", "[net.neoforged:neoform:1.21.1-20240808.144430@zip]",
+                          "--output", "{MAPPINGS}", "--key", "mappings"]},
+                {"jar": "net.neoforged.installertools:installertools:2.1.2",
+                 "args": ["--task", "DOWNLOAD_MOJMAPS", "--version", "1.21.1", "--side", "{SIDE}", "--output", "{MOJMAPS}"]},
+                {"sides": ["client"], "jar": "net.neoforged.installertools:jarsplitter:2.1.2",
+                 "args": ["--input", "{MINECRAFT_JAR}", "--slim", "{MC_SLIM}", "--extra", "{MC_EXTRA}", "--srg", "{MERGED_MAPPINGS}"]},
+                {"sides": ["server"], "jar": "net.neoforged.installertools:jarsplitter:2.1.2",
+                 "args": ["--input", "{MC_UNPACKED}", "--slim", "{MC_SLIM}", "--extra", "{MC_EXTRA}", "--srg", "{MERGED_MAPPINGS}"]},
+                {"jar": "net.neoforged:AutoRenamingTool:2.0.3:all",
+                 "args": ["--input", "{MC_SLIM}", "--output", "{MC_SRG}", "--names", "{MERGED_MAPPINGS}", "--ann-fix"]},
+                {"jar": "net.neoforged.installertools:binarypatcher:2.1.2:fatjar",
+                 "args": ["--clean", "{MC_SRG}", "--output", "{PATCHED}", "--apply", "{BINPATCH}"]}
+              ]
+            }
+            """;
+
+    @Test
+    void neoForgeClassicProfilesRenameWithTheirOwnRenamer() {
+        ForgeInstallerTools.Plan client =
+                ForgeInstallerTools.plan(profile(NEOFORGE_PROFILE), "client").orElseThrow();
+        ForgeInstallerTools.Plan server =
+                ForgeInstallerTools.plan(profile(NEOFORGE_PROFILE), "server").orElseThrow();
+
+        // Without the server's bundler extraction and the binary patcher: ForgePatchSet patches the result.
+        assertEquals(4, client.steps().size());
+        assertEquals(
+                List.of("net.neoforged:AutoRenamingTool:2.0.3:all"),
+                client.rename().classPath());
+        assertEquals("{MC_SRG}", client.rename().arguments().get(3));
+        assertEquals("{MC_UNPACKED}", server.steps().get(2).arguments().get(1));
+        assertTrue(client.steps().stream().noneMatch(step -> step.arguments().contains("{PATCHED}")));
+    }
+
     @Test
     void aProfileWithoutTheStepsHasNoPlan() {
         // Forge 26.x: the game is not obfuscated, so nothing renames it.

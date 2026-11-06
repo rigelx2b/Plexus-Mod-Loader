@@ -30,7 +30,10 @@ import java.util.jar.JarFile;
  */
 final class ForgeInstallerTools {
 
-    private static final String RENAMER = "net.minecraftforge:ForgeAutoRenamingTool:";
+    /** The renamer of Forge's installer profiles, and the one of NeoForge's (21.1, 20.4: same steps, same arguments). */
+    private static final List<String> RENAMERS =
+            List.of("net.minecraftforge:ForgeAutoRenamingTool:", "net.neoforged:AutoRenamingTool:");
+
     private static final long TIMEOUT_MINUTES = 5;
     private static final int LOG_LINES = 12;
 
@@ -90,7 +93,7 @@ final class ForgeInstallerTools {
             }
             Step step = new Step(classPath(processor), args);
             steps.add(step);
-            if (jar.startsWith(RENAMER)) {
+            if (RENAMERS.stream().anyMatch(jar::startsWith)) {
                 rename = step;
             }
         }
