@@ -25,6 +25,19 @@ public interface WorldgenRegistrar {
     void addFeature(BiomeSelector biomes, GenerationStepName step, ResourceId placedFeature);
 
     /**
+     * Adds a natural spawn of any entity type to every selected biome (since 2.1.0): a vanilla mob, a mob of another mod,
+     * or the mod's own. The game's own spawns of the biome stay. The natural spawns of an {@code EntityDefinition} do the
+     * same for a mod's own entity type; this is for entity types the mod does not define.
+     *
+     * <p>The entity type is looked up when a server loads its worlds. A type that is not registered then (for example a
+     * mod that is not installed) is logged with {@code PLEXUS-WORLDGEN-006} and skipped, so optional mobs do not stop the
+     * server. Fabric API: {@code BiomeModifications.addSpawn}; NeoForge: biome modifiers.
+     *
+     * @param spawn the entity type, spawn group, weight, and group size
+     */
+    void addSpawn(BiomeSelector biomes, BiomeSpawn spawn);
+
+    /**
      * Registers terrain written in code as generator type {@code <mod id>:<path>}, for dimensions in
      * data packs.
      *

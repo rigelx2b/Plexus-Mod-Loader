@@ -39,6 +39,8 @@ public final class Minecraft1_21_11Adapter implements GameVersionAdapter {
     private static final String CLIENT_HOOKS = "dev/plexusmodloader/game/layer/v1_21_11/client/ClientHooks";
     private static final String INTERACTION_HOOKS = "dev/plexusmodloader/game/layer/v1_21_11/InteractionHooks";
     private static final String LIFECYCLE_HOOKS = "dev/plexusmodloader/game/layer/v1_21_11/LifecycleHooks";
+    private static final String CHAT_HOOKS = "dev/plexusmodloader/game/layer/v1_21_11/ChatHooks";
+    private static final String SLEEP_GLIDE_HOOKS = "dev/plexusmodloader/game/layer/v1_21_11/SleepAndGlideHooks";
     private static final String CREATIVE_PAGING = "dev/plexusmodloader/game/layer/v1_21_11/client/CreativeTabPaging";
     private static final String CREATIVE_SCREEN =
             "net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen";
@@ -411,6 +413,50 @@ public final class Minecraft1_21_11Adapter implements GameVersionAdapter {
                         "getRandomItems",
                         "(Lnet/minecraft/world/level/storage/loot/LootContext;Ljava/util/function/Consumer;)V",
                         new InvokeHookAtHead(GAME_HOOKS, "onLootRoll", HeadHookResult.CANCEL_IF_TRUE)),
+                // PlayerList.broadcastChatMessage(PlayerChatMessage, ServerPlayer, ChatType$Bound) is public and has
+                // the
+                // same descriptor in every supported version (javap); it is where typed chat is delivered.
+                rule(
+                        "plexus:chat_message",
+                        ALL_SIDES,
+                        "net/minecraft/server/players/PlayerList",
+                        "broadcastChatMessage",
+                        "(Lnet/minecraft/network/chat/PlayerChatMessage;Lnet/minecraft/server/level/ServerPlayer;"
+                                + "Lnet/minecraft/network/chat/ChatType$Bound;)V",
+                        new InvokeHookAtHead(CHAT_HOOKS, "onBroadcastChat", HeadHookResult.CANCEL_IF_TRUE)),
+                // Sleep and gliding (javap): startSleepInBed is declared by ServerPlayer; startSleeping and
+                // stopSleeping
+                // by LivingEntity (Player and ServerPlayer override them and call super); tryToStartFallFlying by
+                // Player.
+                rule(
+                        "plexus:player_allow_sleeping",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayer",
+                        "startSleepInBed",
+                        "(Lnet/minecraft/core/BlockPos;)Lcom/mojang/datafixers/util/Either;",
+                        new InvokeHookAtHead(
+                                SLEEP_GLIDE_HOOKS, "onStartSleepInBed", HeadHookResult.RETURN_IF_NON_NULL)),
+                rule(
+                        "plexus:entity_started_sleeping",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/LivingEntity",
+                        "startSleeping",
+                        "(Lnet/minecraft/core/BlockPos;)V",
+                        new InvokeHookBeforeReturn(SLEEP_GLIDE_HOOKS, "onStartSleeping")),
+                rule(
+                        "plexus:entity_stopping_sleep",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/LivingEntity",
+                        "stopSleeping",
+                        "()V",
+                        new InvokeHookAtHead(SLEEP_GLIDE_HOOKS, "onStopSleeping", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:player_allow_fall_flying",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/player/Player",
+                        "tryToStartFallFlying",
+                        "()Z",
+                        new InvokeHookBeforeReturn(SLEEP_GLIDE_HOOKS, "onTryToStartFallFlying")),
                 rule(
                         "plexus:entity_drops",
                         ALL_SIDES,

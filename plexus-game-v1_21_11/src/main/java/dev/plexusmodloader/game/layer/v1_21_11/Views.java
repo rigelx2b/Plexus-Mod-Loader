@@ -317,6 +317,21 @@ public final class Views {
         }
 
         @Override
+        public Optional<dev.plexusmodloader.api.transfer.ItemStorage> itemStorage(
+                dev.plexusmodloader.api.world.BlockPos pos, dev.plexusmodloader.api.world.Direction side) {
+            return Storages.item(
+                    serverLevel(level),
+                    pos(pos),
+                    dev.plexusmodloader.game.layer.v1_21_11.content.BlockStates.toGame(side));
+        }
+
+        @Override
+        public Optional<dev.plexusmodloader.api.transfer.FluidStorage> fluidStorage(
+                dev.plexusmodloader.api.world.BlockPos pos) {
+            return Storages.fluid(serverLevel(level), pos(pos));
+        }
+
+        @Override
         public <T> T gameRule(GameRuleKey<T> rule) {
             return EntityInstaller.value(serverLevel(level), rule);
         }

@@ -202,6 +202,8 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         ApiToolsContent.declare(mod);
         LootContent.declare(mod.events());
         CombatContent.declare(mod.events());
+        ChatContent.declare(mod.events());
+        SleepContent.declare(mod.events());
         // A tab of the mod's own, on an extra page of the creative screen; its title is
         // itemGroup.native_showcase.showcase in the language files.
         showcaseTab = mod.content()
@@ -217,6 +219,8 @@ public final class NativeShowcaseMod implements CommonModInitializer {
                         BiomeSelector.tag(ResourceId.minecraft("is_overworld")),
                         GenerationStepName.UNDERGROUND_ORES,
                         ResourceId.of(MOD_ID, "glow_ore"));
+        BiomeChanges.declare(mod.worldgen());
+        TradeContent.declare(mod.trades());
         mod.events().register(WorldEvents.READY, world -> {
             if (world.dimension().equals(ResourceId.minecraft("overworld"))) {
                 StoredData stats = world.storage(ResourceId.of(MOD_ID, "stats"));
@@ -239,6 +243,11 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         RecipeContent.registerTests(mod.gameTests());
         LootContent.registerTests(mod.gameTests());
         CombatContent.registerTests(mod.gameTests());
+        ChatContent.registerTests(mod.gameTests());
+        SleepContent.registerTests(mod.gameTests());
+        TransferContent.registerTests(mod.gameTests());
+        BiomeChanges.registerTests(mod.gameTests());
+        TradeContent.registerTests(mod.gameTests());
         ApiToolsContent.registerTests(mod.gameTests());
         try {
             java.nio.file.Path config = mod.configDirectory().resolve("showcase.properties");

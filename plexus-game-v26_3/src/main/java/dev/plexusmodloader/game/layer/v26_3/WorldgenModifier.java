@@ -3,6 +3,7 @@ package dev.plexusmodloader.game.layer.v26_3;
 import com.google.common.base.Suppliers;
 import dev.plexusmodloader.api.worldgen.BiomeSelector;
 import dev.plexusmodloader.game.layer.v26_3.entity.EntityInstaller;
+import dev.plexusmodloader.game.version.layer.NativeDeclarations;
 import dev.plexusmodloader.game.version.layer.NativeDeclarations.FeatureDeclaration;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -218,6 +219,38 @@ final class WorldgenModifier {
     private static AttributeModifier<MobSpawnSettings, MobSpawnSettings> spawnSettingsModifier(
             EnvironmentAttributeMap.Entry<MobSpawnSettings, ?> entry) {
         return (AttributeModifier<MobSpawnSettings, MobSpawnSettings>) entry.modifier();
+    }
+
+    /**
+     * The natural spawns of the mod's own entity types plus the spawns mods declared for any entity type
+     * ({@code WorldgenRegistrar.addSpawn}), as one list. A declared type that is not registered is logged and skipped.
+     */
+    static List<EntityInstaller.SpawnEntry> withDeclared(
+            List<EntityInstaller.SpawnEntry> own, List<NativeDeclarations.SpawnDeclaration> declared) {
+        if (declared.isEmpty()) {
+            return own;
+        }
+        List<EntityInstaller.SpawnEntry> all = new ArrayList<>(own);
+        for (NativeDeclarations.SpawnDeclaration declaration : declared) {
+            var id = Views.id(declaration.spawn().type());
+            if (!net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.containsKey(id)) {
+                LOGGER.warn(
+                        "[Plexus Mod Loader] PLEXUS-WORLDGEN-006 mod {} adds a spawn of entity type {}, which is not"
+                                + " registered; skipped",
+                        declaration.ownerModId(),
+                        declaration.spawn().type());
+                continue;
+            }
+            all.add(new EntityInstaller.SpawnEntry(
+                    net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getValue(id),
+                    EntityInstaller.category(declaration.spawn().category()),
+                    new dev.plexusmodloader.api.content.entity.NaturalSpawn(
+                            declaration.biomes(),
+                            declaration.spawn().weight(),
+                            declaration.spawn().minGroup(),
+                            declaration.spawn().maxGroup())));
+        }
+        return all;
     }
 
     private static boolean matches(Holder.Reference<Biome> biome, BiomeSelector selector) {

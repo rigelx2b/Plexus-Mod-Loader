@@ -95,6 +95,15 @@ public interface NativeDeclarations {
     /** Features to attach to biomes. */
     List<FeatureDeclaration> features();
 
+    /** Natural spawns of any entity type to add to biomes. */
+    List<SpawnDeclaration> spawns();
+
+    /** Trades to add to villager professions, in declaration order. */
+    List<VillagerTradeDeclaration> villagerTrades();
+
+    /** Trades to add to the wandering trader, in declaration order. */
+    List<WanderingTradeDeclaration> wanderingTrades();
+
     /** Registered top-level commands. */
     List<CommandDeclaration> commands();
 
@@ -371,6 +380,38 @@ public interface NativeDeclarations {
             dev.plexusmodloader.api.worldgen.BiomeSelector biomes,
             dev.plexusmodloader.api.worldgen.GenerationStepName step,
             ResourceId placedFeature) {}
+
+    /**
+     * A natural spawn of any entity type to add to biomes.
+     *
+     * @param ownerModId declaring mod
+     * @param biomes which biomes
+     * @param spawn the entity type, group, weight, and group size
+     */
+    record SpawnDeclaration(
+            String ownerModId,
+            dev.plexusmodloader.api.worldgen.BiomeSelector biomes,
+            dev.plexusmodloader.api.worldgen.BiomeSpawn spawn) {}
+
+    /**
+     * A trade to add to a villager profession's pool at a level.
+     *
+     * @param ownerModId declaring mod
+     * @param profession profession ID, for example {@code minecraft:farmer}
+     * @param level villager level, 1 to 5
+     * @param offer the trade
+     */
+    record VillagerTradeDeclaration(
+            String ownerModId, ResourceId profession, int level, dev.plexusmodloader.api.trade.TradeOffer offer) {}
+
+    /**
+     * A trade to add to the wandering trader's pool.
+     *
+     * @param ownerModId declaring mod
+     * @param rare {@code true} for the rare pool, {@code false} for the common pool
+     * @param offer the trade
+     */
+    record WanderingTradeDeclaration(String ownerModId, boolean rare, dev.plexusmodloader.api.trade.TradeOffer offer) {}
 
     /**
      * A registered command tree.

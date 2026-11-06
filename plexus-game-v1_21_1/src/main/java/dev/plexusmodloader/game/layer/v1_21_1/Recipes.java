@@ -66,4 +66,19 @@ final class Recipes implements RecipeLookup {
                 Views.id(BuiltInRegistries.ITEM.getKey(made.getItem())),
                 Math.max(1, made.getCount()));
     }
+
+    @Override
+    public List<RecipeResult> producing(ResourceId item) {
+        net.minecraft.world.item.Item target = Views.item(item);
+        List<RecipeResult> found = new ArrayList<>();
+        for (RecipeHolder<?> holder : level.getRecipeManager().getRecipes()) {
+            ItemStack made = holder.value().getResultItem(level.registryAccess());
+            if (made.is(target)) {
+                found.add(new RecipeResult(Views.id(holder.id()), item, Math.max(1, made.getCount())));
+            }
+        }
+        found.sort(java.util.Comparator.comparing(recipe ->
+                recipe.recipeId().namespace() + ":" + recipe.recipeId().path()));
+        return found;
+    }
 }

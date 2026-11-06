@@ -20,6 +20,12 @@ An example demonstrating all areas of the Plexus Mod Loader Native API in a sing
 | Recipes | `RecipeContent`: `WorldView.recipes()` asks what a crafting grid, furnace, blast furnace, smoker, campfire, or stonecutter makes from an input. 2 game tests |
 | Loot | `LootContent`: `LootEvents.MODIFY` removes the logs from the bonus chest table and adds two `spark`. 1 game test |
 | Combat | `CombatContent`: `EntityEvents.KILLED_OTHER` names the player who killed a chicken, and stays silent for a death without a cause. 1 game test |
+| Chat | `ChatContent`: `ChatEvents.MESSAGE` upper-cases a message that starts with `shout ` and drops one that contains `spoiler`; a second listener sees the edited text. 1 game test |
+| Sleep and gliding | `SleepContent`: `PlayerEvents.ALLOW_SLEEPING` denies a bed, `EntityEvents.STARTED_SLEEPING` and `STOPPING_SLEEP` report it, `PlayerEvents.ALLOW_FALL_FLYING` denies a glide. 2 game tests |
+| Transfer | `TransferContent`: `WorldView.itemStorage` of a chest and of a furnace seen from three sides, `fluidStorage` of a cauldron. 3 game tests |
+| Trades | `TradeContent`: `TradeRegistrar` adds a novice farmer trade, an apprentice toolsmith trade with two payment items, and a common and a rare wandering trader trade; a profession and an item that are not installed are skipped with `PLEXUS-TRADE-001`. 2 game tests |
+| Biome changes | `BiomeChanges`: `WorldgenRegistrar.addSpawn` adds ocelots to the overworld biomes and skips a mob that does not exist. 1 game test |
+| Recipes by result | in `RecipeContent`: `RecipeLookup.producing` lists the recipes that make oak planks and iron ingots. 1 game test |
 | Config, Registry | `ApiToolsContent`: `ConfigSpec` reads `showcase-settings.properties` (typed, commented, corrected); `ModRegistry` `native_showcase:spells` holds two spells and is found by id. 2 game tests |
 | Client | Key binding `K` (displays action bar), HUD layer |
 | Game Tests | 9 (`ShowcaseGameTests`) |

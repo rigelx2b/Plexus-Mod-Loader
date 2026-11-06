@@ -577,7 +577,14 @@ public final class GameHooks {
         LayerState.context().ifPresent(context -> {
             WorldgenModifier.apply(
                     server.registryAccess(), context.declarations().features());
-            WorldgenModifier.applySpawns(server.registryAccess(), EntityInstaller.naturalSpawns());
+            WorldgenModifier.applySpawns(
+                    server.registryAccess(),
+                    WorldgenModifier.withDeclared(
+                            EntityInstaller.naturalSpawns(),
+                            context.declarations().spawns()));
+            TradeInstaller.apply(
+                    context.declarations().villagerTrades(),
+                    context.declarations().wanderingTrades());
         });
         LifecycleHooks.onServerStarting(server);
     }

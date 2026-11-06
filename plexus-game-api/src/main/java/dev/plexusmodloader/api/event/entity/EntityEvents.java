@@ -71,5 +71,21 @@ public final class EntityEvents {
     public static final EventKey<KilledOtherListener> KILLED_OTHER =
             EventKey.of("plexus:entity/killed_other", KilledOtherListener.class);
 
+    /**
+     * A living entity lay down in a bed (or on another block that lets it sleep) and is now asleep. Fired on the server
+     * thread for players, villagers, and any other living entity that sleeps. Fabric API: {@code
+     * EntitySleepEvents.START_SLEEPING}; NeoForge: {@code PlayerSleepInBedEvent} (players only).
+     */
+    public static final EventKey<SleepListener> STARTED_SLEEPING =
+            EventKey.of("plexus:entity/started_sleeping", SleepListener.class);
+
+    /**
+     * A sleeping living entity is about to wake up. Fired on the server thread while the entity is still asleep, so a
+     * listener can read where it lies. Fabric API: {@code EntitySleepEvents.STOP_SLEEPING}; NeoForge: {@code
+     * PlayerWakeUpEvent}.
+     */
+    public static final EventKey<SleepListener> STOPPING_SLEEP =
+            EventKey.of("plexus:entity/stopping_sleep", SleepListener.class);
+
     private EntityEvents() {}
 }

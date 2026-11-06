@@ -20,6 +20,12 @@ Plexus 모드 로더 Native API의 모든 영역을 한 모드에서 사용하�
 | 레시피 | `RecipeContent`: `WorldView.recipes()`로 작업대 격자, 화로, 용광로, 훈연기, 모닥불, 석재 절단기가 입력으로 무엇을 만드는지 묻습니다. 게임 테스트 2개 |
 | 전리품 | `LootContent`: `LootEvents.MODIFY`가 보너스 상자 테이블에서 통나무를 빼고 `spark` 2개를 더합니다. 게임 테스트 1개 |
 | 전투 | `CombatContent`: `EntityEvents.KILLED_OTHER`가 닭을 죽인 플레이어를 알려 주고, 원인 없는 죽음에는 불리지 않습니다. 게임 테스트 1개 |
+| 채팅 | `ChatContent`: `ChatEvents.MESSAGE`가 `shout `로 시작하는 글을 대문자로 바꾸고 `spoiler`가 든 글을 버리며, 두 번째 리스너는 바뀐 글을 봅니다. 게임 테스트 1개 |
+| 수면·겉날개 | `SleepContent`: `PlayerEvents.ALLOW_SLEEPING`이 침대를 막고, `EntityEvents.STARTED_SLEEPING`·`STOPPING_SLEEP`이 알리며, `PlayerEvents.ALLOW_FALL_FLYING`이 활공을 막습니다. 게임 테스트 2개 |
+| 전송 | `TransferContent`: 상자와 세 면에서 본 화로의 `WorldView.itemStorage`, 가마솥의 `fluidStorage`. 게임 테스트 3개 |
+| 거래 | `TradeContent`: `TradeRegistrar`로 초보 농부 거래, 지불 아이템이 둘인 견습 도구장이 거래, 떠돌이 상인의 흔한·드문 거래를 더하고, 설치되지 않은 직업과 아이템은 `PLEXUS-TRADE-001`로 건너뜁니다. 게임 테스트 2개 |
+| 바이옴 변경 | `BiomeChanges`: `WorldgenRegistrar.addSpawn`이 오버월드 바이옴에 오셀롯을 더하고, 없는 몹은 건너뜁니다. 게임 테스트 1개 |
+| 결과로 레시피 찾기 | `RecipeContent` 안: `RecipeLookup.producing`이 참나무 판자와 철 주괴를 만드는 레시피를 나열합니다. 게임 테스트 1개 |
 | 설정·레지스트리 | `ApiToolsContent`: `ConfigSpec`이 `showcase-settings.properties`를 읽고(타입, 주석, 보정), `ModRegistry` `native_showcase:spells`가 마법 둘을 담아 ID로 찾아집니다. 게임 테스트 2개 |
 | 클라이언트 | 키 바인딩 `K`(액션 바 표시), HUD 레이어 |
 | 게임 테스트 | 9개(`ShowcaseGameTests`) |

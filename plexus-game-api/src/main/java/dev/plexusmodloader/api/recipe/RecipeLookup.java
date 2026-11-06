@@ -12,8 +12,8 @@ import java.util.Optional;
  * {@link dev.plexusmodloader.api.world.WorldView#recipes()}.
  *
  * <p>The lookup runs the game's own matching code, so it answers exactly what a crafting table, furnace, or
- * stonecutter would do with the same input, including tags and data-driven conditions. It asks only about
- * <em>inputs</em>; listing recipes by the item they make is not provided.
+ * stonecutter would do with the same input, including tags and data-driven conditions. {@link #craft} and
+ * {@link #process} ask by <em>input</em>; {@link #producing} asks by the item a recipe makes.
  *
  * <p><b>Thread:</b> the server thread. <b>Failure:</b> an item ID that is not registered throws
  * {@link IllegalArgumentException}; no matching recipe is an empty result, not an error.
@@ -39,4 +39,19 @@ public interface RecipeLookup {
      *     can offer several results for one input; this returns the first the game finds
      */
     Optional<RecipeResult> process(RecipeKind kind, ResourceId input);
+
+    /**
+     * Lists the recipes that make an item, whatever machine they belong to (crafting table, furnace, stonecutter,
+     * smithing table, and recipe types of mods): the reverse of {@link #craft} and {@link #process}.
+     *
+     * <p>A recipe counts when the item is among what the game shows as its result. The list has one entry per recipe,
+     * sorted by recipe ID, with the count that recipe makes. It tells which recipes exist, not what they need; use
+     * {@code craft} or {@code process} to try an input. Some special recipes (map cloning, firework rockets) make
+     * results that depend on the input and appear with the result the game shows for them, or not at all.
+     *
+     * @param item the item a recipe makes
+     * @return the matching recipes, empty when nothing makes the item
+     * @throws IllegalArgumentException when the item is not registered
+     */
+    List<RecipeResult> producing(ResourceId item);
 }

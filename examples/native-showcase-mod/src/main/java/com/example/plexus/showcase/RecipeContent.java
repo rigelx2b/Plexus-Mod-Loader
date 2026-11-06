@@ -82,5 +82,48 @@ final class RecipeContent {
                     "the stonecutter cuts stone");
             test.succeed();
         });
+
+        tests.register("recipe_lookup_by_result", 5, area, test -> {
+            RecipeLookup recipes = test.world().recipes();
+            ResourceId planks = ResourceId.minecraft("oak_planks");
+            List<RecipeResult> makePlanks = recipes.producing(planks);
+            test.assertTrue(
+                    makePlanks.stream()
+                            .anyMatch(recipe -> recipe.recipeId().path().equals("oak_planks")
+                                    && recipe.count() == 4
+                                    && recipe.item().equals(planks)),
+                    "the oak planks recipe makes four planks: " + makePlanks);
+
+            // The same item from several machines: the crafting table, the furnace, and the blast furnace.
+            ResourceId ingot = ResourceId.minecraft("iron_ingot");
+            List<RecipeResult> makeIngots = recipes.producing(ingot);
+            test.assertTrue(makeIngots.size() >= 3, "iron ingots have several recipes: " + makeIngots);
+            test.assertTrue(
+                    makeIngots.stream().allMatch(recipe -> recipe.item().equals(ingot)),
+                    "every entry makes the asked item: " + makeIngots);
+            test.assertTrue(
+                    makeIngots.stream()
+                            .anyMatch(recipe -> recipe.recipeId().path().contains("blasting")),
+                    "a blasting recipe is listed: " + makeIngots);
+            List<String> sorted = makeIngots.stream()
+                    .map(recipe -> recipe.recipeId().toString())
+                    .sorted()
+                    .toList();
+            test.assertTrue(
+                    sorted.equals(makeIngots.stream()
+                            .map(recipe -> recipe.recipeId().toString())
+                            .toList()),
+                    "the list is sorted by recipe ID: " + makeIngots);
+
+            test.assertTrue(recipes.producing(ResourceId.minecraft("bedrock")).isEmpty(), "no recipe makes bedrock");
+            boolean refused = false;
+            try {
+                recipes.producing(ResourceId.of("native_showcase", "no_such_item"));
+            } catch (IllegalArgumentException expected) {
+                refused = true;
+            }
+            test.assertTrue(refused, "an item that is not registered is refused");
+            test.succeed();
+        });
     }
 }
