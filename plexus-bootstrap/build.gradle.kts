@@ -1213,10 +1213,16 @@ val neoForgeClientClassesOnServer = listOf("zoomify-*.jar") +
 // NeoForge 21.1 (ADR-0042): no mod of the 1.21.1 corpus is left out. ModernFix 5.27.27 once failed with
 // MixinTargetAlreadyLoadedException ("loaded too early") until the launch plugins were initialized before Plexus Mod
 // Loader's game layer loads Minecraft classes (ADR-0042 point 4); it is constructed now (corpusNeoForge, corpusNeoForgeServer).
+// NeoForge 26.1.1.15-beta (the 26.1.1 corpus) fails the same three on a server (2026-11-07, corpusFabricNeoForge):
+// BreakBlockEvent is missing for Architectury and Veinminer, and Jade's Mixin shadows the field that Minecraft 26.1.x
+// does not have. Modrinth lists no newer Architectury build for NeoForge on Minecraft 26.1.1 than 20.0.4+neoforge (the
+// only other, 20.0.2, is older), so the corpus cannot name one that fits. Iris and Zoomify fail on a client only; they
+// are not checked on 26.1.1 (no window run) and stay in its corpus.
 val brokenUnderNeoForge = listOf(
     "architectury-neoforge-20.0.4.jar",
     "veinminer-neoforge-2.10.4.jar",
     "Jade-mc26.1-NeoForge-26.1.12.jar",
+).filter { minecraft == "26.1" || minecraft == "26.1.1" } + listOf(
     "iris-neoforge-1.11.4+mc26.1.2.jar",
     "zoomify-2.17.0+mc26.1.2-universal.jar",
 ).filter { minecraft == "26.1" } + listOf<String>(
@@ -1539,7 +1545,10 @@ val corpusScenarios = listOf(
             // Fabric API's registry sync does not fit NeoForge's patch and is not loaded (PLEXUS-COMPAT-224, ADR-0030), but
             // other Fabric API modules register fabric: channels (fabric:custom_ingredient_sync, fabric:recipe_sync/...;
             // measured true on 26.2 and 26.3, 2026-10-28).
-            "[fabric_network_probe] the server registered Fabric channels: true",
+            // 26.1 and 26.1.x (2026-11-07): there fabric-recipe-api-v1 (fabric:recipe_sync, fabric:custom_ingredient_sync)
+            // and fabric-registry-sync-v0 are left out too (224, 26.1.2 with Fabric API 0.155.3), so no fabric: channel
+            // is registered; the join, the play phase and both loaders' payloads are checked as on the other versions.
+            "[fabric_network_probe] the server registered Fabric channels: ${!minecraft.startsWith("26.1")}",
             "[fabric_network_probe] reached the play phase: true",
             "[fabric_network_probe] the server received Fabric echo \"hello\"",
             "[fabric_network_probe] the server answered Fabric's play payload: true",
@@ -1805,7 +1814,10 @@ val quiltCorpusScenarios = listOf(
             // since 2026-10-29) are left out; the expected counts had not followed.
             // 2026-11-01: both run as Plexus Mod Loader's builds on Forge's hooks (ADR-0031), with the mods that need
             // them (120 -> 122 loaded; the copies the host modules stand for count once).
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 123 not loaded"),
+            // 2026-11-07: 4a97f8f6 gave fabric-rendering-fluids-v1 a build for Forge's hooks too (as corpusFabricForge,
+            // 75 -> 74); the two copies nested in the corpus's two Fabric API jars count once now (123 -> 121 not loaded;
+            // the same 122 mods load). Compared line by line with a run of 3ba1687d: nothing else differs.
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 121 not loaded"),
             // FusionFix (Quilt) needs Fusion; Forge's build of Fusion, mostly the same classes, stands in for the Fabric
             // build it leaves out (ADR-0026 37).
             corpusCounts("mods that need fusion use MinecraftForge 26.2-65.1.5's build fusion 1.3.16", "share Fabric's Mixin"),
