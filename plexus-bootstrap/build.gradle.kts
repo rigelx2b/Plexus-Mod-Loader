@@ -1204,19 +1204,16 @@ val neoForgeClientClassesOnServer = listOf("zoomify-*.jar")
 //   and FML 11.0.5 (NeoForge 26.1.0.19-beta) gives configurations without a behaviorVersion 0.16.5
 //   (MixinFacade.DEFAULT_BEHAVIOUR_VERSION; 0.17.1 in FML 11.0.15 for 26.1.2), so its critical injection into
 //   Camera.calculateFov fails and mod loading stops (sources of FML 11.0.5 and sponge-mixin 0.17.0).
-// NeoForge 21.1 (ADR-0042): ModernFix is the one open failure on the 1.21.1 corpus. ModernFix 5.27.27 targets
-// ExtraCodecs$TagOrElementLocation with a Mixin, and Mixin refuses it with MixinTargetAlreadyLoadedException ("loaded too
-// early") while FML's ImmediateWindowHandler loads the first class that is transformed; the same failure ModernFix has on
-// Forge 1.20.1. It is not known which class load marks the target as loaded before Mixin has prepared its configurations
-// (the audit trail records it), so ModernFix is left out here until that is found.
+// NeoForge 21.1 (ADR-0042): no mod of the 1.21.1 corpus is left out. ModernFix 5.27.27 once failed with
+// MixinTargetAlreadyLoadedException ("loaded too early") until the launch plugins were initialized before Plexus Mod
+// Loader's game layer loads Minecraft classes (ADR-0042 point 4); it is constructed now (corpusNeoForge, corpusNeoForgeServer).
 val brokenUnderNeoForge = listOf(
     "architectury-neoforge-20.0.4.jar",
     "veinminer-neoforge-2.10.4.jar",
     "Jade-mc26.1-NeoForge-26.1.12.jar",
     "iris-neoforge-1.11.4+mc26.1.2.jar",
     "zoomify-2.17.0+mc26.1.2-universal.jar",
-).filter { minecraft == "26.1" } + listOf(
-    "modernfix-neoforge-5.27.27+mc1.21.1.jar",
+).filter { minecraft == "26.1" } + listOf<String>(
 ).filter { minecraft == "1.21.1" }
 // NeoForge mod builds that the pinned NeoForge release runs on a server but not on a client. Lambda Dynamic Lights
 // 4.11.2+26.1.2 accepts Minecraft [26.1,26.1.2] and names no NeoForge version, so FML loads it on 26.1; its client
