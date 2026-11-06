@@ -181,9 +181,55 @@ final class ForgeInstallerTools {
         if (!Files.isRegularFile(partial)) {
             throw new IOException("Forge's ForgeAutoRenamingTool wrote no jar for Minecraft " + minecraftVersion);
         }
+        // Forge 1.20.1 splits the game jar into classes (renamed) and everything else (MC_EXTRA: lang files, data,
+        // assets);
+        // Forge's own launch puts both on the module path. Here they are one jar, so the extra files join the renamed
+        // one.
+        Path extra = work.resolve("data-MC_EXTRA");
+        if (Files.isRegularFile(extra)) {
+            addMissingEntries(partial, extra);
+        }
         Files.move(partial, absoluteOutput, StandardCopyOption.REPLACE_EXISTING);
         log.accept("Forge's installer tools renamed " + obfuscated.getFileName() + " to " + absoluteOutput.getFileName()
                 + " in " + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + " ms");
+    }
+
+    /**
+     * Adds to {@code jar} the entries of {@code extra} that it does not have, except the manifest and Mojang's signature
+     * files (the classes in {@code jar} are not the signed ones).
+     */
+    static void addMissingEntries(Path jar, Path extra) throws IOException {
+        Path merged = jar.resolveSibling(jar.getFileName() + ".merged");
+        try (JarFile first = new JarFile(jar.toFile());
+                JarFile second = new JarFile(extra.toFile());
+                java.util.jar.JarOutputStream out = new java.util.jar.JarOutputStream(Files.newOutputStream(merged))) {
+            java.util.Set<String> written = new java.util.HashSet<>();
+            for (JarFile source : List.of(first, second)) {
+                var entries = source.entries();
+                while (entries.hasMoreElements()) {
+                    java.util.jar.JarEntry entry = entries.nextElement();
+                    String name = entry.getName();
+                    boolean signature = name.startsWith("META-INF/")
+                            && (name.endsWith(".SF") || name.endsWith(".RSA") || name.endsWith(".DSA"));
+                    if (signature || (source == second && name.equals("META-INF/MANIFEST.MF")) || !written.add(name)) {
+                        continue;
+                    }
+                    java.util.jar.JarEntry copy = new java.util.jar.JarEntry(name);
+                    copy.setTime(entry.getTime());
+                    out.putNextEntry(copy);
+                    if (!entry.isDirectory()) {
+                        try (java.io.InputStream in = source.getInputStream(entry)) {
+                            in.transferTo(out);
+                        }
+                    }
+                    out.closeEntry();
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(merged);
+            throw e;
+        }
+        Files.move(merged, jar, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private static void execute(Step step, Map<String, String> values, LibrarySource libraries, Path report)

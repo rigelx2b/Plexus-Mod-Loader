@@ -279,7 +279,8 @@ final class ForgeBootModules {
             }
         }
         builder.provides(
-                "cpw.mods.modlauncher.api.ILaunchHandlerService", List.of(HOST_PACKAGE + ".GameTestLaunchHandler"));
+                "cpw.mods.modlauncher.api.ILaunchHandlerService",
+                List.of(HOST_PACKAGE + "." + gameTestHandler(modLauncherJar)));
         Set<String> packages = new HashSet<>(descriptor.packages());
         packages.add(HOST_PACKAGE);
         builder.packages(packages);
@@ -290,6 +291,15 @@ final class ForgeBootModules {
                 return new OverlayReader(host.open(), real.open());
             }
         };
+    }
+
+    /**
+     * The game test launch handler class for this ModLauncher: Forge 47 (Minecraft 1.20.1) runs ModLauncher 10.0.x, whose FML
+     * launch handlers have another shape ({@code GameTestLaunchHandler47}); later Forge builds run 10.1 and later.
+     */
+    static String gameTestHandler(Path modLauncherJar) {
+        String name = modLauncherJar.getFileName().toString();
+        return name.startsWith("modlauncher-10.0.") ? "GameTestLaunchHandler47" : "GameTestLaunchHandler";
     }
 
     private static ModuleReference delegate(ModuleDescriptor descriptor, ModuleReference original) {

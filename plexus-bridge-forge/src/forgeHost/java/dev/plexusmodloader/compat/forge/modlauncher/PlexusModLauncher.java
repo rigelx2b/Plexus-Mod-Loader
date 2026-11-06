@@ -36,7 +36,6 @@ import joptsimple.OptionParser;
 import joptsimple.OptionSet;
 import joptsimple.OptionSpec;
 import net.minecraftforge.fml.loading.ModDirTransformerDiscoverer;
-import net.minecraftforge.securemodules.SecureModuleFinder;
 
 /**
  * Plexus Mod Loader's implementation of ModLauncher's launch (ADR-0021 G3b): finds FML's services in the boot layer and runs
@@ -250,10 +249,12 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
     }
 
     /** Defines one layer in the game class loader, with ModLauncher's parent layers for it. */
+    @SuppressWarnings("removal") // getParent(): the one both ModLauncher 10.0 (Forge 47) and 10.2 have
     private ModuleLayer define(Layer layer, List<SecureJar> jars, boolean transformed) {
         List<ModuleLayer> parents = new ArrayList<>();
         List<Configuration> parentConfigurations = new ArrayList<>();
-        for (Layer parent : layer.getParents()) {
+        // getParent() exists in every ModLauncher 10 (getParents() only from 10.1).
+        for (Layer parent : layer.getParent()) {
             ModuleLayer parentLayer = layers.get(parent);
             if (parentLayer == null) {
                 throw new IllegalStateException("Layer " + layer + " needs " + parent + " first");
@@ -262,7 +263,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
             parentConfigurations.add(parentLayer.configuration());
         }
         Configuration configuration = Configuration.resolveAndBind(
-                new PatchingFinder(SecureModuleFinder.of(jars), request.layerModules()),
+                new PatchingFinder(moduleFinder(jars), request.layerModules()),
                 parentConfigurations,
                 ModuleFinder.of(),
                 jars.stream().map(SecureJar::name).toList());
@@ -270,6 +271,28 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
                 request.layers().define(configuration, parents, transformed).layer();
         layers.put(layer, defined);
         return defined;
+    }
+
+    /**
+     * The module finder over {@code jars}: Forge's {@code securemodules} ({@code SecureModuleFinder}, Forge 49 and later) or
+     * cpw's {@code securejarhandler} ({@code JarModuleFinder}, Forge 47 for Minecraft 1.20.1). Both have {@code
+     * of(SecureJar...)}; a release has one of them.
+     */
+    private static ModuleFinder moduleFinder(List<SecureJar> jars) {
+        ClassLoader loader = PlexusModLauncher.class.getClassLoader();
+        for (String name :
+                List.of("net.minecraftforge.securemodules.SecureModuleFinder", "cpw.mods.cl.JarModuleFinder")) {
+            try {
+                Class<?> finder = Class.forName(name, false, loader);
+                return (ModuleFinder)
+                        finder.getMethod("of", SecureJar[].class).invoke(null, (Object) jars.toArray(SecureJar[]::new));
+            } catch (ClassNotFoundException e) {
+                // the other release family
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(name + " cannot make a module finder: " + e, e);
+            }
+        }
+        throw new IllegalStateException("Forge's libraries have neither securemodules nor securejarhandler");
     }
 
     /** ModLauncher's argument handling: each service's options are {@code <service>.<option>}; others pass through. */

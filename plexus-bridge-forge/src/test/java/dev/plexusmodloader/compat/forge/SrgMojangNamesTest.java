@@ -57,6 +57,30 @@ class SrgMojangNamesTest {
         assertEquals("visit", names.translate("f_1_"));
     }
 
+    /** Forge 1.20.1 leaves Mojang's mappings as they come (ProGuard form), not sanitised. */
+    @Test
+    void joinsMojangMappingsInProguardForm(@TempDir Path directory) throws IOException {
+        List<String> proguard = List.of(
+                "# (c) 2020 Microsoft Corporation. These mappings are provided as-is.",
+                "net.minecraft.nbt.IntTag -> ss:",
+                "    int SELF_SIZE_IN_BYTES -> b",
+                "    net.minecraft.nbt.TagType TYPE -> a",
+                "    1:1:void <init>(int) -> <init>",
+                "    80:80:int getAsInt() -> a",
+                "    90:92:net.minecraft.nbt.TagVisitor$ValueResult accept(net.minecraft.nbt.TagVisitor) -> a",
+                "    100:100:net.minecraft.nbt.IntTag copy() -> e",
+                "net.minecraft.nbt.TagVisitor -> th:",
+                "    void visit() -> a");
+
+        SrgMojangNames names = join(directory, MERGED, proguard);
+
+        assertEquals("TYPE", names.translate("f_128670_"));
+        assertEquals("getAsInt", names.translate("m_263179_"));
+        assertEquals("accept", names.translate("m_196533_"));
+        assertEquals("copy", names.translate("m_6426_"));
+        assertEquals(5, names.size());
+    }
+
     @Test
     void keepsNamesWithoutMojangName(@TempDir Path directory) throws IOException {
         SrgMojangNames names = join(directory, MERGED, MOJANG);

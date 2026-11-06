@@ -215,15 +215,22 @@ final class ForgeGameHost implements GameHost {
         if (host == null) {
             throw new IllegalStateException("forge-host.jar has no PlexusModLauncher");
         }
+        // Read by the game test launch handler of Forge 47 while FML discovers the Minecraft mod.
+        System.setProperty("plexus.forge.patchedGame", files.patchedGame().toString());
+        System.setProperty(
+                "plexus.forge.modFiles",
+                libraries.modFiles().stream()
+                        .map(Path::toString)
+                        .collect(java.util.stream.Collectors.joining(java.io.File.pathSeparator)));
         Method start = host.getMethod("start", ForgeLaunch.Request.class);
         try {
             launch = (ForgeLaunch) start.invoke(
                     null,
                     new ForgeLaunch.Request(
-                            launchTarget(request.launchTarget()),
+                            launchTarget(request.launchTarget(), files.release().forgeVersion()),
                             request.gameVersion(),
                             request.gameDirectory(),
-                            request.gameArguments(),
+                            launchArguments(),
                             modJars,
                             otherMods,
                             boot,
@@ -243,6 +250,26 @@ final class ForgeGameHost implements GameHost {
             ForgeForeignPayloads.install(
                     launch.gameLayer().modules().iterator().next().getClassLoader());
         }
+    }
+
+    /**
+     * The game's arguments, then the {@code --fml.*} options Forge's own launcher profile adds that the game's do not
+     * have. Only Forge 47 needs them (its {@code fmlloader} marks them required); later FML builds read the same values
+     * from the jars' manifests, so they are added only where Minecraft's fields are renamed (Forge 1.20.x).
+     */
+    private List<String> launchArguments() {
+        List<String> arguments = new ArrayList<>(request.gameArguments());
+        if (files.srgNames().isEmpty()) {
+            return arguments;
+        }
+        List<String> fml = files.fmlArguments();
+        for (int i = 0; i + 1 < fml.size(); i += 2) {
+            if (!arguments.contains(fml.get(i))) {
+                arguments.add(fml.get(i));
+                arguments.add(fml.get(i + 1));
+            }
+        }
+        return arguments;
     }
 
     @Override
@@ -427,12 +454,21 @@ final class ForgeGameHost implements GameHost {
      * dedicated server, and Plexus Mod Loader's {@code GameTestLaunchHandler} for the game test server, which Forge runs only
      * outside production.
      */
-    static String launchTarget(String plexusTarget) {
+    static String launchTarget(String plexusTarget, String forgeVersion) {
+        // Forge 47 (Minecraft 1.20.1) names its handlers without the underscore: forgeclient, forgeserver.
+        boolean older = isOlderThan49(forgeVersion);
         return switch (plexusTarget) {
-            case "client" -> "forge_client";
+            case "client" -> older ? "forgeclient" : "forge_client";
             case "game_test_server" -> "plexusmodloader_server_gametest";
-            default -> "forge_server";
+            default -> older ? "forgeserver" : "forge_server";
         };
+    }
+
+    /** Whether {@code forgeVersion} ({@code 1.20.1-47.4.28}) is a Forge build before 49, the first with launch types. */
+    static boolean isOlderThan49(String forgeVersion) {
+        String number = forgeVersion.substring(forgeVersion.indexOf('-') + 1);
+        int major = Integer.parseInt(number.substring(0, number.indexOf('.')));
+        return major < 49;
     }
 
     /** Copies Plexus Mod Loader's {@code forge-host.jar} next to Forge's files, replacing an older copy. */

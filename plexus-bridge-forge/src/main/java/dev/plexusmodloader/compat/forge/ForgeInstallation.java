@@ -61,6 +61,8 @@ final class ForgeInstallation {
      * @param srgNames for Forge 1.20.x, whose runtime names Minecraft's fields and methods in SRG: the table that renames
      *     them to Mojang's ({@link SrgMojangNames}); {@code patchedGame} and the Forge libraries are already renamed.
      *     Empty for Forge versions that run on Mojang names
+     * @param fmlArguments the {@code --fml.*} program arguments Forge's launcher profile gives ({@code --fml.forgeVersion
+     *     47.4.28} ...), in pairs; Forge 47 (Minecraft 1.20.1) refuses to start without them
      */
     record Prepared(
             Release release,
@@ -68,7 +70,8 @@ final class ForgeInstallation {
             Path patchedGame,
             List<Path> libraries,
             List<Path> fileSystemJars,
-            Optional<SrgMojangNames> srgNames) {}
+            Optional<SrgMojangNames> srgNames,
+            List<String> fmlArguments) {}
 
     /** Downloads one file; tests replace it. */
     @FunctionalInterface
@@ -122,11 +125,13 @@ final class ForgeInstallation {
         List<Path> libraries = new ArrayList<>();
         String sideName = side == GameSide.CLIENT ? "client" : "server";
         Optional<SrgMojangNames> srgNames;
+        List<String> fmlArguments;
         Path patched = directory.resolve("forge-" + release.forgeVersion() + "-" + sideName + ".jar");
         List<Path> fileSystemJars;
         try (JarFile jar = new JarFile(installer.toFile())) {
             JsonObject version = json(jar, "version.json");
             fileSystemJars = fileSystemJars(version, directory.resolve("libraries"));
+            fmlArguments = fmlArguments(version);
             for (JsonElement element : version.getAsJsonArray("libraries")) {
                 JsonObject library = element.getAsJsonObject();
                 String name = library.get("name").getAsString();
@@ -156,6 +161,31 @@ final class ForgeInstallation {
                         log);
                 libraries.add(target);
             }
+            // Forge 47 (Minecraft 1.20.1) lists FML's own jars and the universal jar only in install_profile.json,
+            // bundled in
+            // the installer; later builds list them in version.json too (added above).
+            JsonObject installProfile = json(jar, "install_profile.json");
+            if (installProfile.has("libraries")) {
+                for (JsonElement element : installProfile.getAsJsonArray("libraries")) {
+                    JsonObject library = element.getAsJsonObject();
+                    String name = library.get("name").getAsString();
+                    if (!name.startsWith("net.minecraftforge:") || !library.has("downloads")) {
+                        continue;
+                    }
+                    JsonObject artifact = library.getAsJsonObject("downloads").getAsJsonObject("artifact");
+                    String path = artifact.get("path").getAsString();
+                    ZipEntry bundled = jar.getEntry("maven/" + path);
+                    Path target = directory.resolve("libraries").resolve(path).normalize();
+                    if (bundled == null || libraries.contains(target)) {
+                        continue;
+                    }
+                    if (!target.startsWith(directory.resolve("libraries"))) {
+                        throw new IOException("Forge library path " + path + " leaves the libraries folder");
+                    }
+                    ensure(target, artifact.get("sha1").getAsString(), file -> copy(jar, bundled, file), log);
+                    libraries.add(target);
+                }
+            }
 
             ZipEntry patches = jar.getEntry("data/" + sideName + ".lzma");
             if (patches == null) {
@@ -182,7 +212,8 @@ final class ForgeInstallation {
             srgNames = srgNames(json(jar, "install_profile.json"), directory, sideName, log);
         }
         if (srgNames.isEmpty()) {
-            return new Prepared(release, directory, patched, List.copyOf(libraries), fileSystemJars, srgNames);
+            return new Prepared(
+                    release, directory, patched, List.copyOf(libraries), fileSystemJars, srgNames, fmlArguments);
         }
         // Forge 1.20.x names Minecraft's members in SRG; everything of Forge's that touches them is renamed to Mojang's
         // once (ADR-0038 point 5), so the game layer, the transformation rules and the Fabric bridge see one set of
@@ -205,7 +236,7 @@ final class ForgeInstallation {
                             : library);
         }
         Path game = translated(translator, patched, renamed.resolve(patched.getFileName()), namesKey, log);
-        return new Prepared(release, directory, game, List.copyOf(translated), fileSystemJars, srgNames);
+        return new Prepared(release, directory, game, List.copyOf(translated), fileSystemJars, srgNames, fmlArguments);
     }
 
     /**
@@ -305,6 +336,10 @@ final class ForgeInstallation {
                         + "; delete the folder " + directory.getFileName() + " to make them again");
             }
             SrgMojangNames names = SrgMojangNames.join(merged, mojang);
+            if (names.size() == 0) {
+                throw new IOException("Forge's mapping files in " + tools + " gave no SRG member name a Mojang name;"
+                        + " their form is not the one Plexus Mod Loader reads");
+            }
             names.write(file);
             log.accept("Joined " + names.size() + " SRG member names of Minecraft to Mojang's (" + file.getFileName()
                     + ")");
@@ -349,6 +384,31 @@ final class ForgeInstallation {
     }
 
     /**
+     * The {@code --fml.*} option pairs of {@code version.json}'s game arguments ({@code --fml.forgeVersion 47.4.28 --fml.mcVersion
+     * 1.20.1 --fml.forgeGroup net.minecraftforge --fml.mcpVersion 20230612.114412}); empty when it has none.
+     */
+    static List<String> fmlArguments(JsonObject version) {
+        List<String> result = new ArrayList<>();
+        if (!version.has("arguments") || !version.getAsJsonObject("arguments").has("game")) {
+            return result;
+        }
+        List<String> game = new ArrayList<>();
+        for (JsonElement element : version.getAsJsonObject("arguments").getAsJsonArray("game")) {
+            if (element.isJsonPrimitive()) {
+                game.add(element.getAsString());
+            }
+        }
+        for (int i = 0; i + 1 < game.size(); i++) {
+            if (game.get(i).startsWith("--fml.") && !game.get(i + 1).startsWith("--")) {
+                result.add(game.get(i));
+                result.add(game.get(i + 1));
+                i++;
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /**
      * Where the jars Forge's file systems come from ({@link ForgeFileSystems#ARTIFACTS}) are below {@code libraries},
      * by the names and paths in the installer's {@code version.json}, in {@link ForgeFileSystems#ARTIFACTS} order.
      *
@@ -356,6 +416,7 @@ final class ForgeInstallation {
      */
     static List<Path> fileSystemJars(JsonObject version, Path libraries) throws IOException {
         List<Path> jars = new ArrayList<>();
+        boolean hasSecureJar = false;
         for (String artifact : ForgeFileSystems.ARTIFACTS) {
             Path found = null;
             for (JsonElement element : version.getAsJsonArray("libraries")) {
@@ -377,6 +438,11 @@ final class ForgeInstallation {
                         + ", whose file system FML needs on the JVM class path");
             }
             jars.add(found);
+            hasSecureJar |= ForgeFileSystems.SECURE_JARS.contains(artifact);
+        }
+        if (!hasSecureJar) {
+            throw new IOException("Forge's installer lists none of " + ForgeFileSystems.SECURE_JARS
+                    + ", whose file system FML needs on the JVM class path");
         }
         return List.copyOf(jars);
     }

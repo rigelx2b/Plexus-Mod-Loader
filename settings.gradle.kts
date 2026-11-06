@@ -12,7 +12,11 @@ dependencyResolutionManagement {
         }
         exclusiveContent {
             forRepository { maven("https://maven.minecraftforge.net/") { name = "MinecraftForge" } }
-            filter { includeGroup("net.minecraftforge") }
+            // cpw.mods: ModLauncher and SecureJarHandler of Forge 47 (Minecraft 1.20.1), which the Forge host compiles one class against.
+            filter {
+                includeGroup("net.minecraftforge")
+                includeGroup("cpw.mods")
+            }
         }
         exclusiveContent {
             forRepository { maven("https://maven.neoforged.net/releases/") { name = "NeoForged" } }

@@ -101,26 +101,10 @@ final class SrgMojangNames {
         }
 
         // (Mojang class, obfuscated member name [, Mojang descriptor]) -> Mojang member name.
-        Map<String, String> byObfuscated = new HashMap<>();
-        String currentClass = null;
-        for (String line : mojang) {
-            if (line.isEmpty()) {
-                continue;
-            }
-            if (line.charAt(0) != '\t') {
-                currentClass = line.split(" ")[0];
-            } else if (line.charAt(1) != '\t' && currentClass != null) {
-                String[] parts = line.substring(1).split(" ");
-                if (parts.length == 2) {
-                    byObfuscated.put(currentClass + " " + parts[1], parts[0]);
-                } else if (parts.length == 3) {
-                    byObfuscated.put(currentClass + " " + parts[2] + " " + parts[1], parts[0]);
-                }
-            }
-        }
+        Map<String, String> byObfuscated = isProguard(mojang) ? readProguard(mojang) : readTsrg(mojang);
 
         Map<String, String> result = new TreeMap<>();
-        currentClass = null;
+        String currentClass = null;
         for (String line : merged) {
             if (line.isEmpty() || line.startsWith("tsrg2 ")) {
                 continue;
@@ -147,6 +131,114 @@ final class SrgMojangNames {
             }
         }
         return new SrgMojangNames(result);
+    }
+
+    /** Mojang's own file as Forge 1.20.1's {@code DOWNLOAD_MOJMAPS} leaves it (no {@code --sanitize}): ProGuard form. */
+    private static boolean isProguard(List<String> lines) {
+        for (String line : lines) {
+            if (!line.isEmpty() && line.charAt(0) != '#') {
+                return line.contains(" -> ");
+            }
+        }
+        return false;
+    }
+
+    /** The sanitised form ({@code --sanitize}, Forge 1.20.4 and later): tsrg, Mojang names to obfuscated names. */
+    private static Map<String, String> readTsrg(List<String> lines) {
+        Map<String, String> byObfuscated = new HashMap<>();
+        String currentClass = null;
+        for (String line : lines) {
+            if (line.isEmpty()) {
+                continue;
+            }
+            if (line.charAt(0) != '\t') {
+                currentClass = line.split(" ")[0];
+            } else if (line.charAt(1) != '\t' && currentClass != null) {
+                String[] parts = line.substring(1).split(" ");
+                if (parts.length == 2) {
+                    byObfuscated.put(currentClass + " " + parts[1], parts[0]);
+                } else if (parts.length == 3) {
+                    byObfuscated.put(currentClass + " " + parts[2] + " " + parts[1], parts[0]);
+                }
+            }
+        }
+        return byObfuscated;
+    }
+
+    /**
+     * ProGuard form: {@code com.mojang.math.Axis -> a:}, then indented {@code type name -> obf} (field) and {@code
+     * [from:to:]type name(argument types) -> obf} (method) lines, with Java type names.
+     */
+    private static Map<String, String> readProguard(List<String> lines) {
+        Map<String, String> byObfuscated = new HashMap<>();
+        String currentClass = null;
+        for (String line : lines) {
+            if (line.isEmpty() || line.charAt(0) == '#') {
+                continue;
+            }
+            int arrow = line.indexOf(" -> ");
+            if (arrow < 0) {
+                continue;
+            }
+            if (line.charAt(0) != ' ') {
+                currentClass = line.substring(0, arrow).replace('.', '/');
+                continue;
+            }
+            if (currentClass == null) {
+                continue;
+            }
+            String obfuscated = line.substring(arrow + 4).strip();
+            String member = line.substring(0, arrow).strip();
+            // Drop the line numbers of a method: 17:17:type name(args)
+            int colon = member.lastIndexOf(':');
+            if (colon >= 0) {
+                member = member.substring(colon + 1);
+            }
+            int space = member.indexOf(' ');
+            if (space < 0) {
+                continue;
+            }
+            String type = member.substring(0, space);
+            String rest = member.substring(space + 1);
+            int open = rest.indexOf('(');
+            if (open < 0) {
+                byObfuscated.put(currentClass + " " + obfuscated, rest);
+            } else {
+                String arguments = rest.substring(open + 1, rest.length() - 1);
+                StringBuilder descriptor = new StringBuilder("(");
+                if (!arguments.isEmpty()) {
+                    for (String argument : arguments.split(",")) {
+                        descriptor.append(descriptorOf(argument.strip()));
+                    }
+                }
+                descriptor.append(')').append(descriptorOf(type));
+                byObfuscated.put(currentClass + " " + obfuscated + " " + descriptor, rest.substring(0, open));
+            }
+        }
+        return byObfuscated;
+    }
+
+    /** A Java type name of the ProGuard form as a descriptor: {@code int[]} to {@code [I}. */
+    private static String descriptorOf(String type) {
+        int dimensions = 0;
+        String base = type;
+        while (base.endsWith("[]")) {
+            dimensions++;
+            base = base.substring(0, base.length() - 2);
+        }
+        String element = switch (base) {
+            case "byte" -> "B";
+            case "char" -> "C";
+            case "double" -> "D";
+            case "float" -> "F";
+            case "int" -> "I";
+            case "long" -> "J";
+            case "short" -> "S";
+            case "boolean" -> "Z";
+            case "void" -> "V";
+            default -> "L" + base.replace('.', '/') + ";";
+        };
+        return "[".repeat(dimensions) + element;
     }
 
     /** {@code descriptor} with each class name replaced through {@code classes}. */

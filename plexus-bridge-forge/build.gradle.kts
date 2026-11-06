@@ -42,11 +42,27 @@ dependencies {
     testImplementation(libs.forge.forgespi) { isTransitive = false }
     testImplementation(libs.forge.securemodules) { isTransitive = false }
 }
+// Forge 47 (Minecraft 1.20.1) launches through ModLauncher 10.0.9 and FML 47, whose launch handlers (CommonLaunchHandler) have a
+// different shape from the 26.x ones above. The game test launch handler for it is the one class compiled against them; it is
+// packed into the same forge-host.jar and registered instead of the other one when the ModLauncher is 10.0.x (ForgeBootModules).
+val forgeHost47 = sourceSets.create("forgeHost47")
+dependencies {
+    "forgeHost47CompileOnly"(libs.forge47.fmlloader) { isTransitive = false }
+    "forgeHost47CompileOnly"(libs.forge47.modlauncher) { isTransitive = false }
+    "forgeHost47CompileOnly"(libs.forge47.securejarhandler) { isTransitive = false }
+    "forgeHost47CompileOnly"(libs.forge47.forgespi) { isTransitive = false }
+    "forgeHost47CompileOnly"(variantOf(libs.forge47.mergetool.api) { classifier("api") }) { isTransitive = false }
+    "forgeHost47CompileOnly"(libs.slf4j.api)
+    "forgeHost47CompileOnly"(libs.jopt.simple)
+    "forgeHost47CompileOnly"(libs.asm)
+    "forgeHost47CompileOnly"(libs.asm.tree)
+}
 val forgeHostJar = tasks.register<Jar>("forgeHostJar") {
     description = "Packs Plexus Mod Loader's ModLauncher implementation for FML."
     archiveFileName = "forge-host.jar"
     destinationDirectory = layout.buildDirectory.dir("forge-host")
     from(forgeHost.output)
+    from(forgeHost47.output)
 }
 // Plexus Mod Loader's host for NeoForge's FML 11 (ADR-0026). Its classes run inside the layer of NeoForge's loader
 // libraries, defined by the game class loader, so they are compiled separately against FML's loader and packed as
