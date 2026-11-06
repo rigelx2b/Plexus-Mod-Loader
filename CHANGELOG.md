@@ -17,6 +17,8 @@ TODO(합친 뒤 채움): 영어 글머리표. 영역: Fabric·Quilt, Forge·NeoF
 
 TODO(합친 뒤 채움): 영어 글머리표. 내부 개선과 수정.
 
+- License Plexus Mod Loader under the MIT License instead of MPL-2.0, with every jar carrying the new LICENSE in META-INF; earlier releases keep the license they were released with, and templates and examples stay MIT-0.
+
 ### 주요 변경
 
 #### Fabric·Quilt
@@ -33,6 +35,9 @@ TODO(합친 뒤 채움): 영어 글머리표. 내부 개선과 수정.
 
 #### 성능
 - (합친 뒤 채움: performance.md 결과. 측정한 수치만. 측정 전에는 성능 주장을 쓰지 않음)
+
+#### 라이선스
+- Plexus Mod Loader를 MPL-2.0에서 MIT License로 전환해 각 jar META-INF에 새 LICENSE를 담고, 구버전 라이선스와 템플릿·예제(MIT-0)는 유지합니다.
 
 ## 2.0.0 — 2026-11-05
 

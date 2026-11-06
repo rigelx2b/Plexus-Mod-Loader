@@ -96,9 +96,9 @@ Every module has its own README in English and Korean.
 
 ## License
 
-Licensed under the **Mozilla Public License 2.0** (see [`LICENSE`](LICENSE)). Copyright 2026 _xyrz and the Plexus Mod Loader contributors.
+Licensed under the **MIT License** (see [`LICENSE`](LICENSE)). Copyright 2026 _xyrz and the Plexus Mod Loader contributors.
 
-- You may use, study, modify, and redistribute Plexus Mod Loader for any purpose, including commercial use. If you distribute a modified version, the MPL files you changed stay under MPL 2.0 and you must make their source available; your own new files can use any license.
+- You may use, copy, modify, merge, publish, distribute, sublicense, and sell Plexus Mod Loader for any purpose, including in commercial or closed-source works, provided the copyright and license notice are kept in all copies or substantial portions. Releases after 1.1.0 up to 2.0.0 remain under MPL-2.0.
 - Mods, modpacks, and launchers that use Plexus Mod Loader choose their own license. `templates/` is under MIT No Attribution (see [`templates/LICENSE`](templates/LICENSE)).
 - The license does not cover the names "Plexus" and "Plexus Mod Loader" or the logo: a modified version needs its own name (see [`TRADEMARKS.md`](TRADEMARKS.md)).
 - Third-party components: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
