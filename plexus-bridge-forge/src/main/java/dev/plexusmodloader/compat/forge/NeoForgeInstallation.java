@@ -308,6 +308,7 @@ final class NeoForgeInstallation {
         if (Files.isRegularFile(patched)
                 && Files.isRegularFile(stamp)
                 && Files.readString(stamp).strip().equals(input)) {
+            layOutForFml4(profile, sideName, patched, libraryDirectory);
             return;
         }
         Files.deleteIfExists(stamp);
@@ -329,6 +330,65 @@ final class NeoForgeInstallation {
         Files.writeString(stamp, input);
         log.accept("Built " + patched.getFileName() + " (" + patchSet.size() + " NeoForge patches, "
                 + patchSet.newClasses() + " new classes)");
+        layOutForFml4(profile, sideName, patched, libraryDirectory);
+    }
+
+    /**
+     * Puts the game where FML 4's production handlers look for it, as NeoForge's installer does: {@code MC_SRG} (the
+     * renamed game, {@code net.minecraft:<side>:<version>:srg}), {@code MC_EXTRA} and {@code PATCHED} ({@code
+     * net.neoforged:neoforge:<version>:<side>}) under the libraries folder. The installer keeps the renamed classes, the
+     * other files and NeoForge's patched classes in three jars; here the first is the whole patched game ({@code
+     * patched}) and the other two are empty, which FML reads as the same game.
+     */
+    static void layOutForFml4(JsonObject profile, String sideName, Path patched, Path libraryDirectory)
+            throws IOException {
+        JsonObject data = profile.getAsJsonObject("data");
+        Path srg = coordinatePath(
+                libraryDirectory, data.getAsJsonObject("MC_SRG").get(sideName).getAsString());
+        long size = Files.size(patched);
+        if (!Files.isRegularFile(srg) || Files.size(srg) != size) {
+            Files.createDirectories(srg.getParent());
+            Files.copy(patched, srg, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        for (String key : List.of("MC_EXTRA", "PATCHED")) {
+            Path empty = coordinatePath(
+                    libraryDirectory, data.getAsJsonObject(key).get(sideName).getAsString());
+            if (!Files.isRegularFile(empty)) {
+                Files.createDirectories(empty.getParent());
+                try (java.util.zip.ZipOutputStream zip =
+                        new java.util.zip.ZipOutputStream(Files.newOutputStream(empty))) {
+                    zip.putNextEntry(new ZipEntry("META-INF/MANIFEST.MF"));
+                    zip.write("Manifest-Version: 1.0\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+                    zip.closeEntry();
+                }
+            }
+        }
+    }
+
+    /**
+     * The file of a Maven coordinate of the installer profile in {@code [group:artifact:version:classifier]} form (with
+     * {@code @extension} optional), in the libraries folder layout.
+     */
+    static Path coordinatePath(Path libraryDirectory, String coordinate) {
+        String value = coordinate.startsWith("[") && coordinate.endsWith("]")
+                ? coordinate.substring(1, coordinate.length() - 1)
+                : coordinate;
+        String extension = "jar";
+        int at = value.indexOf('@');
+        if (at >= 0) {
+            extension = value.substring(at + 1);
+            value = value.substring(0, at);
+        }
+        String[] parts = value.split(":");
+        if (parts.length < 3) {
+            throw new IllegalArgumentException("Not a Maven coordinate: " + coordinate);
+        }
+        String file = parts[1] + "-" + parts[2] + (parts.length > 3 ? "-" + parts[3] : "") + "." + extension;
+        return libraryDirectory
+                .resolve(parts[0].replace('.', '/'))
+                .resolve(parts[1])
+                .resolve(parts[2])
+                .resolve(file);
     }
 
     /** The entry of {@code install_profile.json}'s {@code libraries} named {@code name}, downloaded and checked. */

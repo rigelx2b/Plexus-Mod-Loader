@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
@@ -64,6 +65,40 @@ final class ForgeBootModules {
     /** Service implementations the BOOT layer leaves out; see the class comment. */
     private static final Set<String> LEFT_OUT_PROVIDERS =
             Set.of("net.minecraftforge.fml.loading.moddiscovery.ModsFolderLocator");
+
+    private static final String LAUNCH_HANDLER_SERVICE = "cpw.mods.modlauncher.api.ILaunchHandlerService";
+
+    /**
+     * What differs between the FML families this BOOT layer is made for: MinecraftForge's FML (47 and later) and NeoForge's
+     * FML 4 (21.1, 20.4; ADR-0039), which runs on ModLauncher too with its types in {@code net.neoforged}.
+     *
+     * @param fmlLoaderModule the module name of FML's loader jar, which Plexus Mod Loader's launch handlers extend
+     * @param hostReads further BOOT modules Plexus Mod Loader's part of {@code cpw.mods.modlauncher} reads when present
+     * @param leftOutProviders service implementations the layer leaves out (FML's mods folder scan)
+     * @param hostProvides the services Plexus Mod Loader's part of {@code cpw.mods.modlauncher} provides, from the
+     *     ModLauncher jar: launch handlers and, for NeoForge, the locator of the mods Plexus Mod Loader found
+     */
+    record Flavor(
+            String fmlLoaderModule,
+            List<String> hostReads,
+            Set<String> leftOutProviders,
+            Function<Path, Map<String, List<String>>> hostProvides) {
+
+        /** MinecraftForge's FML: 47 for Minecraft 1.20.1, 49 and later after it. */
+        static final Flavor FORGE = new Flavor(
+                FMLLOADER, HOST_READS, LEFT_OUT_PROVIDERS, jar -> Map.of(LAUNCH_HANDLER_SERVICE, launchHandlers(jar)));
+
+        /** NeoForge's FML 4 on ModLauncher 11. */
+        static final Flavor NEOFORGE_FML4 = new Flavor(
+                "fml_loader",
+                List.of(),
+                Set.of("net.neoforged.fml.loading.moddiscovery.locators.ModsFolderLocator"),
+                jar -> Map.of(
+                        LAUNCH_HANDLER_SERVICE,
+                        List.of(HOST_PACKAGE + ".GameTestLaunchHandler4"),
+                        "net.neoforged.neoforgespi.locating.IModFileCandidateLocator",
+                        List.of(HOST_PACKAGE + ".PlexusModsLocator4")));
+    }
 
     /**
      * Forge's libraries sorted by where they go.
@@ -147,6 +182,17 @@ final class ForgeBootModules {
             GameModuleLayers layers,
             ClassLoader classPath,
             UnaryOperator<ModuleReference> library) {
+        return define(libraries, hostJar, layers, classPath, library, Flavor.FORGE);
+    }
+
+    /** {@link #define(Libraries, Path, GameModuleLayers, ClassLoader, UnaryOperator)} for the FML family {@code flavor}. */
+    static ModuleLayer define(
+            Libraries libraries,
+            Path hostJar,
+            GameModuleLayers layers,
+            ClassLoader classPath,
+            UnaryOperator<ModuleReference> library,
+            Flavor flavor) {
         Map<String, ModuleReference> references = new HashMap<>();
         for (ModuleReference reference :
                 ModuleFinder.of(libraries.modules().toArray(Path[]::new)).findAll()) {
@@ -154,7 +200,7 @@ final class ForgeBootModules {
         }
         references.computeIfPresent(
                 NightConfigEmptyFilePatch.MODULE, (name, reference) -> NightConfigEmptyFilePatch.patching(reference));
-        ModuleReference modLauncher = modLauncher(libraries.modLauncher(), hostJar, references.keySet());
+        ModuleReference modLauncher = modLauncher(libraries.modLauncher(), hostJar, references.keySet(), flavor);
         references.put(MODLAUNCHER, modLauncher);
         Set<String> available = new HashSet<>(references.keySet());
         ModuleFinder.ofSystem()
@@ -162,7 +208,7 @@ final class ForgeBootModules {
                 .forEach(system -> available.add(system.descriptor().name()));
         Map<String, ModuleReference> rewritten = new HashMap<>();
         for (Map.Entry<String, ModuleReference> entry : references.entrySet()) {
-            rewritten.put(entry.getKey(), withRequires(entry.getValue(), available));
+            rewritten.put(entry.getKey(), withRequires(entry.getValue(), available, flavor.leftOutProviders()));
         }
         ModuleFinder finder = new ModuleFinder() {
             @Override
@@ -204,9 +250,14 @@ final class ForgeBootModules {
      * {@linkplain #LEFT_OUT_PROVIDERS left-out} service implementations.
      */
     static ModuleReference withRequires(ModuleReference reference, Set<String> available) {
+        return withRequires(reference, available, LEFT_OUT_PROVIDERS);
+    }
+
+    private static ModuleReference withRequires(
+            ModuleReference reference, Set<String> available, Set<String> leftOutProviders) {
         ModuleDescriptor descriptor = reference.descriptor();
         if (descriptor.isAutomatic()) {
-            return withoutLeftOutProviders(reference);
+            return withoutLeftOutProviders(reference, leftOutProviders);
         }
         // An open module, as securemodules reads a module-info for Forge's own BOOT layer: MixinExtras, a GAME layer
         // module, reflects into Mixin's internals.
@@ -219,32 +270,33 @@ final class ForgeBootModules {
         }
         descriptor.exports().forEach(builder::exports);
         descriptor.uses().forEach(builder::uses);
-        provideKept(descriptor, builder);
+        provideKept(descriptor, builder, leftOutProviders);
         builder.packages(descriptor.packages());
         descriptor.mainClass().ifPresent(builder::mainClass);
         return delegate(builder.build(), reference);
     }
 
     /** An automatic module (FML's loader) as it is, but without the left-out service implementations. */
-    private static ModuleReference withoutLeftOutProviders(ModuleReference reference) {
+    private static ModuleReference withoutLeftOutProviders(ModuleReference reference, Set<String> leftOutProviders) {
         ModuleDescriptor descriptor = reference.descriptor();
         if (descriptor.provides().stream()
                 .flatMap(provides -> provides.providers().stream())
-                .noneMatch(LEFT_OUT_PROVIDERS::contains)) {
+                .noneMatch(leftOutProviders::contains)) {
             return reference;
         }
         ModuleDescriptor.Builder builder = ModuleDescriptor.newAutomaticModule(descriptor.name());
         descriptor.version().ifPresent(builder::version);
-        provideKept(descriptor, builder);
+        provideKept(descriptor, builder, leftOutProviders);
         builder.packages(descriptor.packages());
         descriptor.mainClass().ifPresent(builder::mainClass);
         return delegate(builder.build(), reference);
     }
 
-    private static void provideKept(ModuleDescriptor descriptor, ModuleDescriptor.Builder builder) {
+    private static void provideKept(
+            ModuleDescriptor descriptor, ModuleDescriptor.Builder builder, Set<String> leftOutProviders) {
         for (ModuleDescriptor.Provides provides : descriptor.provides()) {
             List<String> kept = provides.providers().stream()
-                    .filter(provider -> !LEFT_OUT_PROVIDERS.contains(provider))
+                    .filter(provider -> !leftOutProviders.contains(provider))
                     .toList();
             if (!kept.isEmpty()) {
                 builder.provides(provides.service(), kept);
@@ -257,7 +309,8 @@ final class ForgeBootModules {
      * Launcher}, {@code Environment} and launch. ModLauncher's own implementation classes stay out, and so do the
      * services it provides with them.
      */
-    private static ModuleReference modLauncher(Path modLauncherJar, Path hostJar, Set<String> available) {
+    private static ModuleReference modLauncher(
+            Path modLauncherJar, Path hostJar, Set<String> available, Flavor flavor) {
         ModuleReference real =
                 ModuleFinder.of(modLauncherJar).findAll().iterator().next();
         ModuleReference host = ModuleFinder.of(hostJar).findAll().iterator().next();
@@ -270,15 +323,15 @@ final class ForgeBootModules {
         descriptor.opens().forEach(builder::opens);
         descriptor.uses().forEach(builder::uses);
         // Plexus Mod Loader's game test launch handler extends FML's CommonLaunchHandler.
-        builder.requires(FMLLOADER);
+        builder.requires(flavor.fmlLoaderModule());
         // ForeignModList shows other mods as forgespi mod files, with Maven versions (ADR-0025).
-        for (String module : HOST_READS) {
+        for (String module : flavor.hostReads()) {
             if (available.contains(module)
                     && descriptor.requires().stream().noneMatch(r -> r.name().equals(module))) {
                 builder.requires(module);
             }
         }
-        builder.provides("cpw.mods.modlauncher.api.ILaunchHandlerService", launchHandlers(modLauncherJar));
+        flavor.hostProvides().apply(modLauncherJar).forEach(builder::provides);
         Set<String> packages = new HashSet<>(descriptor.packages());
         packages.add(HOST_PACKAGE);
         builder.packages(packages);
@@ -369,7 +422,7 @@ final class ForgeBootModules {
     }
 
     private static boolean isModFile(JarFile jar) throws IOException {
-        if (jar.getEntry("META-INF/mods.toml") != null) {
+        if (jar.getEntry("META-INF/mods.toml") != null || jar.getEntry("META-INF/neoforge.mods.toml") != null) {
             return true;
         }
         var manifest = jar.getManifest();

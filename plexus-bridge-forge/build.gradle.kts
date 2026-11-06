@@ -102,6 +102,27 @@ tasks.test {
         listOf("-Dplexus.fml12Loader=" + fml12.singleFile.absolutePath)
     })
 }
+// NeoForge 21.1 and 20.4 (FML 4, ADR-0039) still run on ModLauncher (11.0.5), with FML's types in net.neoforged. They use the
+// ModLauncher implementation of forge-host.jar (forgeHost) and add their own service providers and game test launch handler,
+// compiled against FML 4 here and packed with it as META-INF/plexusmodloader/neoforge-fml4-host.jar.
+val neoForgeFml4Host = sourceSets.create("neoForgeFml4Host")
+dependencies {
+    "neoForgeFml4HostCompileOnly"(libs.neoforge.fml4.loader) { isTransitive = false }
+    "neoForgeFml4HostCompileOnly"(libs.neoforge.modlauncher11) { isTransitive = false }
+    "neoForgeFml4HostCompileOnly"(libs.neoforge.securejarhandler3) { isTransitive = false }
+    "neoForgeFml4HostCompileOnly"(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }
+    "neoForgeFml4HostCompileOnly"(libs.slf4j.api)
+    "neoForgeFml4HostCompileOnly"(libs.asm)
+    // ModPathListTest: the one class of the host that has no FML types.
+    testImplementation(neoForgeFml4Host.output)
+}
+val neoForgeFml4HostJar = tasks.register<Jar>("neoForgeFml4HostJar") {
+    description = "Packs Plexus Mod Loader's ModLauncher implementation and service providers for NeoForge's FML 4."
+    archiveFileName = "neoforge-fml4-host.jar"
+    destinationDirectory = layout.buildDirectory.dir("neoforge-fml4-host")
+    from(forgeHost.output)
+    from(neoForgeFml4Host.output)
+}
 val neoForgeHostJar = tasks.register<Jar>("neoForgeHostJar") {
     description = "Packs Plexus Mod Loader's host for NeoForge's FML."
     archiveFileName = "neoforge-host.jar"
@@ -111,6 +132,7 @@ val neoForgeHostJar = tasks.register<Jar>("neoForgeHostJar") {
 tasks.jar {
     from(forgeHostJar) { into("META-INF/plexusmodloader") }
     from(neoForgeHostJar) { into("META-INF/plexusmodloader") }
+    from(neoForgeFml4HostJar) { into("META-INF/plexusmodloader") }
 }
 
 // ForgePatchSetTest compares Plexus Mod Loader's patching with Forge's installer output when given the installer jar, the

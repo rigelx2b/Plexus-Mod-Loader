@@ -102,7 +102,14 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
 
     private void run() throws Exception {
         // Before FML's ModList exists: its lookups ask ForeignModList when FML has no answer (ADR-0025).
-        ForeignModList.install(request.otherMods());
+        try {
+            ForeignModList.install(request.otherMods());
+        } catch (NoClassDefFoundError e) {
+            // NeoForge's FML 4 (ADR-0039) has no forgespi, and its ModList is not patched to ask for other mods yet.
+            if (!request.otherMods().isEmpty()) {
+                throw e;
+            }
+        }
         if (request.launchTarget().equals(GAME_TEST_TARGET)) {
             // The game test launch is not production, so that Forge runs game tests (ForgeGameTestHooks reads
             // FMLLoader.isProduction()). Forge's own "production" property makes everything else production, as on a
@@ -294,12 +301,29 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
     private static boolean isServiceProvider(Path jar) {
         try {
             return ModDirTransformerDiscoverer.isServiceProvider(jar);
+        } catch (NoClassDefFoundError e) {
+            // NeoForge's FML 4 (21.1, 20.4; ADR-0039): its package is net.neoforged, and the check is this one.
+            return neoForgeShouldLoadInServiceLayer(jar);
         } catch (NoSuchMethodError e) {
             try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {
                 return FML47_SERVICES.stream().anyMatch(name -> zip.getEntry("META-INF/services/" + name) != null);
             } catch (java.io.IOException io) {
                 return false;
             }
+        }
+    }
+
+    /** {@code net.neoforged.fml.loading.TransformerDiscovererConstants.shouldLoadInServiceLayer(Path)} (FML 4.0.45). */
+    private static boolean neoForgeShouldLoadInServiceLayer(Path jar) {
+        try {
+            Class<?> constants = Class.forName(
+                    "net.neoforged.fml.loading.TransformerDiscovererConstants",
+                    false,
+                    PlexusModLauncher.class.getClassLoader());
+            return (boolean)
+                    constants.getMethod("shouldLoadInServiceLayer", Path.class).invoke(null, jar);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("NeoForge's FML has no check for service layer jars: " + e, e);
         }
     }
 

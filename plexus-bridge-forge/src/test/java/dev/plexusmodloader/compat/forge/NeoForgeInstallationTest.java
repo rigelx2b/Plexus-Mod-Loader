@@ -37,6 +37,47 @@ class NeoForgeInstallationTest {
     }
 
     @Test
+    void theCoordinatesOfTheProfileAreFilesOfTheLibrariesFolder() {
+        Path libraries = Path.of("libraries");
+
+        assertEquals(
+                libraries.resolve("net/minecraft/server/1.21.1-20240808.144430/server-1.21.1-20240808.144430-srg.jar"),
+                NeoForgeInstallation.coordinatePath(libraries, "[net.minecraft:server:1.21.1-20240808.144430:srg]"));
+        assertEquals(
+                libraries.resolve("net/neoforged/neoform/1.21.1-20240808.144430/neoform-1.21.1-20240808.144430.zip"),
+                NeoForgeInstallation.coordinatePath(libraries, "[net.neoforged:neoform:1.21.1-20240808.144430@zip]"));
+    }
+
+    @Test
+    void theGameIsLaidOutWhereFml4LooksForIt(@TempDir Path directory) throws IOException {
+        Path libraries = directory.resolve("libraries");
+        Path patched = libraries.resolve("net/neoforged/minecraft-server-patched/21.1.265/patched.jar");
+        Files.createDirectories(patched.getParent());
+        Files.writeString(patched, "patched game");
+        JsonObject profile = com.google.gson.JsonParser.parseString("""
+                {"data": {
+                  "MC_SRG": {"client": "[net.minecraft:client:1.21.1-1:srg]", "server": "[net.minecraft:server:1.21.1-1:srg]"},
+                  "MC_EXTRA": {"client": "[net.minecraft:client:1.21.1-1:extra]", "server": "[net.minecraft:server:1.21.1-1:extra]"},
+                  "PATCHED": {"client": "[net.neoforged:neoforge:21.1.265:client]", "server": "[net.neoforged:neoforge:21.1.265:server]"}
+                }}
+                """).getAsJsonObject();
+
+        NeoForgeInstallation.layOutForFml4(profile, "server", patched, libraries);
+        NeoForgeInstallation.layOutForFml4(profile, "server", patched, libraries);
+
+        assertEquals(
+                "patched game",
+                Files.readString(libraries.resolve("net/minecraft/server/1.21.1-1/server-1.21.1-1-srg.jar")));
+        for (String empty : List.of(
+                "net/minecraft/server/1.21.1-1/server-1.21.1-1-extra.jar",
+                "net/neoforged/neoforge/21.1.265/neoforge-21.1.265-server.jar")) {
+            try (JarFile jar = new JarFile(libraries.resolve(empty).toFile())) {
+                assertEquals(1, jar.stream().count(), empty);
+            }
+        }
+    }
+
+    @Test
     void anInstallerWithoutServerArgumentsAddsNothing(@TempDir Path directory) throws IOException {
         Path installer = directory.resolve("installer.jar");
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(installer))) {

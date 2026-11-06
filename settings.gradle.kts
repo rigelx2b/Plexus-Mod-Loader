@@ -12,15 +12,21 @@ dependencyResolutionManagement {
         }
         exclusiveContent {
             forRepository { maven("https://maven.minecraftforge.net/") { name = "MinecraftForge" } }
-            // cpw.mods: ModLauncher and SecureJarHandler of Forge 47 (Minecraft 1.20.1), which the Forge host compiles one class against.
+            // cpw.mods: ModLauncher 10 and SecureJarHandler 2 of Forge 47 (Minecraft 1.20.1), which the Forge host compiles one
+            // class against. NeoForge's FML 4 uses ModLauncher 11 and SecureJarHandler 3, from NeoForge's Maven below.
             filter {
                 includeGroup("net.minecraftforge")
-                includeGroup("cpw.mods")
+                includeVersionByRegex("cpw.mods", "modlauncher", "10\\..*")
+                includeVersionByRegex("cpw.mods", "securejarhandler", "2\\..*")
             }
         }
         exclusiveContent {
             forRepository { maven("https://maven.neoforged.net/releases/") { name = "NeoForged" } }
-            filter { includeGroupAndSubgroups("net.neoforged") }
+            filter {
+                includeGroupAndSubgroups("net.neoforged")
+                includeVersionByRegex("cpw.mods", "modlauncher", "11\\..*")
+                includeVersionByRegex("cpw.mods", "securejarhandler", "3\\..*")
+            }
         }
         exclusiveContent {
             forRepository { maven("https://maven.quiltmc.org/repository/release/") { name = "QuiltMC" } }
