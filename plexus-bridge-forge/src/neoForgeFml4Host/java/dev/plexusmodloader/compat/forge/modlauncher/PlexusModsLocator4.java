@@ -9,7 +9,7 @@ import net.neoforged.neoforgespi.locating.IncompatibleFileReporting;
 import net.neoforged.neoforgespi.locating.ModFileDiscoveryAttributes;
 
 /**
- * FML 4's mods folder, as Plexus Mod Loader sees it (ADR-0039): the NeoForge mods Plexus Mod Loader found and left in. FML's
+ * FML 4's mods folder, as Plexus Mod Loader sees it (ADR-0042): the NeoForge mods Plexus Mod Loader found and left in. FML's
  * own {@code ModsFolderLocator} is left out of the BOOT layer ({@code ForgeBootModules}), so FML never takes jars of other
  * loaders for its own or reports them as files it cannot read. The paths come from the system property {@value #MODS}, set
  * by the host before FML starts, because FML creates this class by itself (a ModLauncher service provider).

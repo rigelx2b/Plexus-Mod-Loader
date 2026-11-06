@@ -27,7 +27,7 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
- * NeoForge 21.1 and 20.4 on Plexus Mod Loader (ADR-0039): NeoForge's FML 4 still runs on ModLauncher, so this host does what
+ * NeoForge 21.1 and 20.4 on Plexus Mod Loader (ADR-0042): NeoForge's FML 4 still runs on ModLauncher, so this host does what
  * {@link ForgeGameHost} does for MinecraftForge: prepares NeoForge's files ({@link NeoForgeInstallation}), defines FML's
  * BOOT layer in the game class loader ({@link ForgeBootModules}, flavor {@link ForgeBootModules.Flavor#NEOFORGE_FML4}),
  * and hands over to Plexus Mod Loader's implementation of ModLauncher's launch ({@code PlexusModLauncher}, inside that

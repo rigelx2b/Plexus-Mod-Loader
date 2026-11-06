@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 import org.junit.jupiter.api.Test;
 
-/** ADR-0039: the options FML 4 reads are not passed on to the game. */
+/** ADR-0042: the options FML 4 reads are not passed on to the game. */
 class FmlArgumentsTest {
 
     @Test

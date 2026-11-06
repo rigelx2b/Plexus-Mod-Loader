@@ -105,7 +105,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         try {
             ForeignModList.install(request.otherMods());
         } catch (NoClassDefFoundError e) {
-            // NeoForge's FML 4 (ADR-0039) has no forgespi, and its ModList is not patched to ask for other mods yet.
+            // NeoForge's FML 4 (ADR-0042) has no forgespi, and its ModList is not patched to ask for other mods yet.
             if (!request.otherMods().isEmpty()) {
                 throw e;
             }
@@ -131,7 +131,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         try {
             environment.computePropertyIfAbsent(IEnvironment.Keys.SECURED_JARS_ENABLED.get(), k -> false);
         } catch (NoSuchFieldError e) {
-            // ModLauncher 11 (NeoForge's FML 4, ADR-0039) has no such key; nothing reads it there.
+            // ModLauncher 11 (NeoForge's FML 4, ADR-0042) has no such key; nothing reads it there.
         }
 
         ModuleLayer boot = request.bootLayer();
@@ -204,7 +204,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
                 }
             }
         } catch (NoSuchFieldError e) {
-            // ModLauncher 11 (NeoForge's FML 4, ADR-0039) has no naming; the game is in Mojang's names already.
+            // ModLauncher 11 (NeoForge's FML 4, ADR-0042) has no naming; the game is in Mojang's names already.
         }
 
         Map<Layer, List<SecureJar>> scanned = new EnumMap<>(Layer.class);
@@ -351,7 +351,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         try {
             return ModDirTransformerDiscoverer.isServiceProvider(jar);
         } catch (NoClassDefFoundError e) {
-            // NeoForge's FML 4 (21.1, 20.4; ADR-0039): its package is net.neoforged, and the check is this one.
+            // NeoForge's FML 4 (21.1, 20.4; ADR-0042): its package is net.neoforged, and the check is this one.
             return neoForgeShouldLoadInServiceLayer(jar);
         } catch (NoSuchMethodError e) {
             try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {

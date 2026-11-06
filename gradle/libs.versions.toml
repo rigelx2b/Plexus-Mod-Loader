@@ -74,7 +74,7 @@ neoforgeFml = "11.0.16"
 # FML 12, which NeoForge 26.3.0.98 uses: NeoForgeSharedMixinPatchTest checks the patch against its classes too.
 neoforgeFml12 = "12.0.12"
 neoforgeMergetool = "2.0.7"
-# FML 4, which NeoForge 21.1.265 (Minecraft 1.21.1) uses, with the ModLauncher and securejarhandler it runs on (ADR-0039):
+# FML 4, which NeoForge 21.1.265 (Minecraft 1.21.1) uses, with the ModLauncher and securejarhandler it runs on (ADR-0042):
 # Plexus Mod Loader's host for NeoForge on ModLauncher is compiled against them (never shipped).
 neoforgeFml4 = "4.0.45"
 neoforgeModlauncher11 = "11.0.5"

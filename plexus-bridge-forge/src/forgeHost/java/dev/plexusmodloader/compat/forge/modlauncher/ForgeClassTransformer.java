@@ -102,7 +102,7 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
 
     /**
      * The name of a target type ({@code PRE_CLASS}, {@code CLASS}, {@code METHOD}, {@code FIELD}): ModLauncher 10 has an enum
-     * {@code ITransformer.TargetType}, ModLauncher 11 (NeoForge's FML 4, ADR-0039) the class {@code TargetType} with a
+     * {@code ITransformer.TargetType}, ModLauncher 11 (NeoForge's FML 4, ADR-0042) the class {@code TargetType} with a
      * constant of each name.
      */
     private static String typeName(Object type) {

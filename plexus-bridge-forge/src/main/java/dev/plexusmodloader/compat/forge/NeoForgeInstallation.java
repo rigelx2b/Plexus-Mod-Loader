@@ -179,7 +179,7 @@ final class NeoForgeInstallation {
             }
             Optional<ForgeInstallerTools.Plan> classic = ForgeInstallerTools.plan(profile, sideName);
             if (classic.isPresent()) {
-                // NeoForge 21.1 and 20.4 (ADR-0039): the installer renames the obfuscated jar with its own tools and
+                // NeoForge 21.1 and 20.4 (ADR-0042): the installer renames the obfuscated jar with its own tools and
                 // applies classic LZMA binary patches (Forge's format), not the patch bundle of NeoForge 21.11.
                 buildClassic(
                         classic.get(),

@@ -102,7 +102,7 @@ tasks.test {
         listOf("-Dplexus.fml12Loader=" + fml12.singleFile.absolutePath)
     })
 }
-// NeoForge 21.1 and 20.4 (FML 4, ADR-0039) still run on ModLauncher (11.0.5), with FML's types in net.neoforged. They use the
+// NeoForge 21.1 and 20.4 (FML 4, ADR-0042) still run on ModLauncher (11.0.5), with FML's types in net.neoforged. They use the
 // ModLauncher implementation of forge-host.jar (forgeHost) and add their own service providers and game test launch handler,
 // compiled against FML 4 here and packed with it as META-INF/plexusmodloader/neoforge-fml4-host.jar.
 val neoForgeFml4Host = sourceSets.create("neoForgeFml4Host")

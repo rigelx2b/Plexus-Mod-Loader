@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.function.BiFunction;
 
 /**
- * ModLauncher's naming service contract, which ModLauncher 11 (NeoForge's FML 4, ADR-0039) no longer has but Plexus Mod
+ * ModLauncher's naming service contract, which ModLauncher 11 (NeoForge's FML 4, ADR-0042) no longer has but Plexus Mod
  * Loader's ModLauncher implementation ({@code forge-host.jar}, written against ModLauncher 10) still reads. Same shape as
  * ModLauncher 10's, so that implementation runs unchanged; nothing in FML 4 provides one, so no naming is ever applied.
  */

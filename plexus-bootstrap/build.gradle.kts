@@ -680,7 +680,7 @@ scenarios.gameTest("forgeWorldTest", files()) {
 
 // NeoForge on every supported version (ADR-0026, N10): NeoForge's own mod loading with only the game test harness (built
 // against 26.2's NeoForge, but asking for NeoForge 26.1 or newer), a world, a game test, saving.
-// NeoForge 21.1 and 20.4 (FML 4 on ModLauncher, ADR-0039) have no harness build: NeoForge alone, as forgeWorldTest runs Forge.
+// NeoForge 21.1 and 20.4 (FML 4 on ModLauncher, ADR-0042) have no harness build: NeoForge alone, as forgeWorldTest runs Forge.
 val neoForgeOnModLauncher = minecraft == "1.21.1" || minecraft == "1.20.4"
 scenarios.gameTest("neoForgeWorldTest", if (neoForgeOnModLauncher) modJars(":test-mods:neoforge-fml4-hello") else modJars(":test-mods:neoforge-gametest-harness")) {
     description = "Runs NeoForge with the game test harness through Plexus Mod Loader on the game test server of the selected Minecraft version."
@@ -703,7 +703,7 @@ scenarios.gameTest("neoForgeWorldTest", if (neoForgeOnModLauncher) modJars(":tes
     }
 }
 
-// NeoForge 21.1 and 20.4 on the dedicated server (ADR-0039): FML 4's own startup on Plexus Mod Loader's ModLauncher, the mod
+// NeoForge 21.1 and 20.4 on the dedicated server (ADR-0042): FML 4's own startup on Plexus Mod Loader's ModLauncher, the mod
 // found by FML's discovery (NeoForge 21.1 checks the EULA before it constructs mods; neoForgeWorldTest shows the construction),
 // then the server stops at the EULA check. Plexus Mod Loader does not accept the EULA.
 if (neoForgeOnModLauncher) {
@@ -1192,7 +1192,7 @@ val neoForgeClientClassesOnServer = listOf("zoomify-*.jar")
 //   and FML 11.0.5 (NeoForge 26.1.0.19-beta) gives configurations without a behaviorVersion 0.16.5
 //   (MixinFacade.DEFAULT_BEHAVIOUR_VERSION; 0.17.1 in FML 11.0.15 for 26.1.2), so its critical injection into
 //   Camera.calculateFov fails and mod loading stops (sources of FML 11.0.5 and sponge-mixin 0.17.0).
-// NeoForge 21.1 (ADR-0039): ModernFix is the one open failure on the 1.21.1 corpus. ModernFix 5.27.27 targets
+// NeoForge 21.1 (ADR-0042): ModernFix is the one open failure on the 1.21.1 corpus. ModernFix 5.27.27 targets
 // ExtraCodecs$TagOrElementLocation with a Mixin, and Mixin refuses it with MixinTargetAlreadyLoadedException ("loaded too
 // early") while FML's ImmediateWindowHandler loads the first class that is transformed; the same failure ModernFix has on
 // Forge 1.20.1. It is not known which class load marks the target as loaded before Mixin has prepared its configurations
@@ -1302,7 +1302,7 @@ val corpusScenarios = listOf(
         dependsOn(modCorpus)
         modCorpusNeoForge?.let { dependsOn(it) }
         runsNeoForge()
-        // NeoForge 21.1 and 20.4 (ADR-0039): no harness build; Plexus Mod Loader's own game test passes, and FML 4 constructs
+        // NeoForge 21.1 and 20.4 (ADR-0042): no harness build; Plexus Mod Loader's own game test passes, and FML 4 constructs
         // the corpus's mods (modloading-worker lines) and the hello mod.
         if (neoForgeOnModLauncher) {
             expectedOutput.addAll(
