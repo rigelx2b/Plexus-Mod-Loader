@@ -56,6 +56,9 @@ dependencies {
     "forgeHost47CompileOnly"(libs.jopt.simple)
     "forgeHost47CompileOnly"(libs.asm)
     "forgeHost47CompileOnly"(libs.asm.tree)
+    // Paths47Test checks the paths and arguments the Forge 47 launch handlers hand to FML 47, against its own LocatedPaths.
+    testImplementation(forgeHost47.output)
+    testImplementation(libs.forge47.fmlloader) { isTransitive = false }
 }
 val forgeHostJar = tasks.register<Jar>("forgeHostJar") {
     description = "Packs Plexus Mod Loader's ModLauncher implementation for FML."

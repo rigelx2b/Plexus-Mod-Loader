@@ -33,7 +33,7 @@ class Forge47SupportTest {
 
     @Test
     void launchTargetsFollowTheForgeFamily() {
-        assertEquals("forgeclient", ForgeGameHost.launchTarget("client", "1.20.1-47.4.28"));
+        assertEquals("plexusmodloader_client", ForgeGameHost.launchTarget("client", "1.20.1-47.4.28"));
         assertEquals("plexusmodloader_server", ForgeGameHost.launchTarget("server", "1.20.1-47.4.28"));
         assertEquals(
                 "plexusmodloader_server_gametest", ForgeGameHost.launchTarget("game_test_server", "1.20.1-47.4.28"));
@@ -47,7 +47,8 @@ class Forge47SupportTest {
         assertEquals(
                 List.of(
                         "dev.plexusmodloader.compat.forge.modlauncher.GameTestLaunchHandler47",
-                        "dev.plexusmodloader.compat.forge.modlauncher.ServerLaunchHandler47"),
+                        "dev.plexusmodloader.compat.forge.modlauncher.ServerLaunchHandler47",
+                        "dev.plexusmodloader.compat.forge.modlauncher.ClientLaunchHandler47"),
                 ForgeBootModules.launchHandlers(
                         Path.of("libraries/cpw/mods/modlauncher/10.0.9/modlauncher-10.0.9.jar")));
         assertEquals(

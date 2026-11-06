@@ -1,7 +1,6 @@
 package dev.plexusmodloader.compat.forge.modlauncher;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraftforge.fml.loading.targets.CommonServerLaunchHandler;
 
@@ -33,28 +32,7 @@ abstract class PlexusLaunchHandler47 extends CommonServerLaunchHandler {
 
     @Override
     public LocatedPaths getMinecraftPaths() {
-        String jar = System.getProperty(GAME_JAR);
-        if (jar == null) {
-            throw new IllegalStateException("Plexus Mod Loader did not give the Forge launch the patched game jar ("
-                    + GAME_JAR + " is not set)");
-        }
-        // The Minecraft mod is the whole patched jar; Forge's universal jar is the "forge" mod; FML's own jars (fmlcore
-        // and the language providers) are the other artifacts. FML 47's ClasspathLocator reads only the system class
-        // path, so they cannot be found as resources of the game class loader as in the later Forge builds.
-        List<List<Path>> mods = new ArrayList<>();
-        List<Path> artifacts = new ArrayList<>();
-        for (String file : System.getProperty(MOD_FILES, "").split(java.io.File.pathSeparator)) {
-            if (file.isEmpty()) {
-                continue;
-            }
-            Path path = Path.of(file);
-            if (path.getFileName().toString().contains("-universal")) {
-                mods.add(List.of(path));
-            } else {
-                artifacts.add(path);
-            }
-        }
-        return new LocatedPaths(List.of(Path.of(jar)), (path, base) -> true, mods, artifacts);
+        return Paths47.locatedPaths();
     }
 
     @Override
@@ -95,15 +73,7 @@ abstract class PlexusLaunchHandler47 extends CommonServerLaunchHandler {
      * Minecraft's game test entry point does not know.
      */
     static String[] withoutFmlOptions(String[] args) {
-        List<String> kept = new ArrayList<>();
-        for (int i = 0; i < args.length; i++) {
-            if (args[i].startsWith("--fml.") && i + 1 < args.length && !args[i + 1].startsWith("--")) {
-                i++;
-            } else {
-                kept.add(args[i]);
-            }
-        }
-        return kept.toArray(String[]::new);
+        return Paths47.withoutFmlOptions(args);
     }
 
     private static void call(ClassLoader loader, String type, String method) throws ReflectiveOperationException {

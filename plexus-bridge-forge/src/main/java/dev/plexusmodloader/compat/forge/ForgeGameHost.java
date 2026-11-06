@@ -455,11 +455,12 @@ final class ForgeGameHost implements GameHost {
      * outside production.
      */
     static String launchTarget(String plexusTarget, String forgeVersion) {
-        // Forge 47 (Minecraft 1.20.1) names its client handler forgeclient, and Plexus Mod Loader has its own for the
-        // server, as for the game test server (ForgeBootModules.launchHandlers).
+        // Forge 47 (Minecraft 1.20.1): Plexus Mod Loader has its own handlers for the client and the server, as for the
+        // game
+        // test server, because FML 47's look for Minecraft under libraryDirectory (ForgeBootModules.launchHandlers).
         boolean older = isOlderThan49(forgeVersion);
         return switch (plexusTarget) {
-            case "client" -> older ? "forgeclient" : "forge_client";
+            case "client" -> older ? "plexusmodloader_client" : "forge_client";
             case "game_test_server" -> "plexusmodloader_server_gametest";
             default -> older ? "plexusmodloader_server" : "forge_server";
         };

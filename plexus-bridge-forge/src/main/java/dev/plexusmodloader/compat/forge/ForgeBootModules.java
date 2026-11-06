@@ -293,12 +293,15 @@ final class ForgeBootModules {
 
     /**
      * The launch handler classes Plexus Mod Loader adds for this ModLauncher: Forge 47 (Minecraft 1.20.1) runs ModLauncher 10.0.x, whose FML
-     * launch handlers have another shape ({@code GameTestLaunchHandler47}); later Forge builds run 10.1 and later (their own handler serves the dedicated server and the client).
+     * launch handlers have another shape ({@code GameTestLaunchHandler47}); later Forge builds run 10.1 and later (their own handlers serve the dedicated server and the client).
      */
     static List<String> launchHandlers(Path modLauncherJar) {
         String name = modLauncherJar.getFileName().toString();
         return name.startsWith("modlauncher-10.0.")
-                ? List.of(HOST_PACKAGE + ".GameTestLaunchHandler47", HOST_PACKAGE + ".ServerLaunchHandler47")
+                ? List.of(
+                        HOST_PACKAGE + ".GameTestLaunchHandler47",
+                        HOST_PACKAGE + ".ServerLaunchHandler47",
+                        HOST_PACKAGE + ".ClientLaunchHandler47")
                 : List.of(HOST_PACKAGE + ".GameTestLaunchHandler");
     }
 
