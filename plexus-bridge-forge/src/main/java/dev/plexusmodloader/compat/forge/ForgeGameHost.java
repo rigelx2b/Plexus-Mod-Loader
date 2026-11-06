@@ -235,6 +235,12 @@ final class ForgeGameHost implements GameHost {
                 libraries.modFiles().stream()
                         .map(Path::toString)
                         .collect(java.util.stream.Collectors.joining(java.io.File.pathSeparator)));
+        // Forge 47 has to be given the mods too (Paths47).
+        System.setProperty(
+                "plexus.forge.mods",
+                modJars.stream()
+                        .map(Path::toString)
+                        .collect(java.util.stream.Collectors.joining(java.io.File.pathSeparator)));
         Method start = host.getMethod("start", ForgeLaunch.Request.class);
         try {
             launch = (ForgeLaunch) start.invoke(

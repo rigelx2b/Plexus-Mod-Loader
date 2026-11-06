@@ -1108,7 +1108,18 @@ val notOnGameTestServer = listOf("xaero*.jar", "journeymap-forge-*.jar")
 //   shows LoadingErrorScreen, whose buttons do not start it again (javap, Forge 64.1.5 and 65.1.5). Every game event,
 //   ServerStartingEvent among them, then reaches no mod: Xaero's Minimap and World Map never create their server data
 //   and disconnect the player on joining a world.
+//   (2026-11-06, Minecraft 1.20.1) Sinytra Connector and Forgified Fabric API carry a second Fabric Loader (Connector's
+//   language provider net.fabricmc.loader.impl.bootstrap.FabricLoaderHackyInjector, the loader nested in fabric-api).
+//   FML 47 instantiates every language provider it finds and the provider stops with NoSuchFieldException launchPlugins;
+//   they adapt Fabric mods to Forge, which Plexus Mod Loader's Fabric bridge does itself, so they are left out here.
+//   ModernFix 5.27.91 (1.20.1): FML 47 loads it now (before 2026-11-06 the Forge 47 host handed FML no mod from the mods folder,
+//   so the corpus runs on 1.20.1 had run Forge alone). Its launch plugin installs (Launcher.launchPlugins is emulated);
+//   then Mixin stops with MixinTargetAlreadyLoadedException for ExtraCodecs$TagOrElementLocation ("loaded too early",
+//   first transform: ImmediateWindowHandler's NoVizFallback): something loads that class before Mixin's first run. Not found.
 val brokenUnderForge = listOf(
+    "modernfix-forge-5.27.91+mc1.20.1.jar",
+    "Connector-1.0.0-beta.49+1.20.1.jar",
+    "fabric-api-0.92.6+1.11.15+1.20.1.jar",
     "GlitchCore-forge-26.1-26.1.0.4.jar",
     "TerraBlender-forge-26.1-26.1.0.2.jar",
     "cherishedworlds-forge-16.0.1+26.1.2.jar",

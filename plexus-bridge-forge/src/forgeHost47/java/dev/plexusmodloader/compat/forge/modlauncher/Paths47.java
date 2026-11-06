@@ -14,6 +14,12 @@ final class Paths47 {
     /** System property with the path of the patched game jar. */
     static final String GAME_JAR = "plexus.forge.patchedGame";
 
+    /**
+     * System property with the Forge mods Plexus Mod Loader found (the jars FML reads), separated as a class path is. FML
+     * 47 does not scan the mods folder here and finds no mod as a resource, so they are handed over like the "forge" mod.
+     */
+    static final String MODS = "plexus.forge.mods";
+
     private Paths47() {}
 
     /**
@@ -22,10 +28,15 @@ final class Paths47 {
      * cannot be found as resources of the game class loader as in the later Forge builds.
      */
     static LocatedPaths locatedPaths() {
-        return locatedPaths(System.getProperty(GAME_JAR), System.getProperty(MOD_FILES, ""));
+        return locatedPaths(
+                System.getProperty(GAME_JAR), System.getProperty(MOD_FILES, ""), System.getProperty(MODS, ""));
     }
 
     static LocatedPaths locatedPaths(String gameJar, String modFiles) {
+        return locatedPaths(gameJar, modFiles, "");
+    }
+
+    static LocatedPaths locatedPaths(String gameJar, String modFiles, String modJars) {
         if (gameJar == null) {
             throw new IllegalStateException("Plexus Mod Loader did not give the Forge launch the patched game jar ("
                     + GAME_JAR + " is not set)");
@@ -41,6 +52,11 @@ final class Paths47 {
                 mods.add(List.of(path));
             } else {
                 artifacts.add(path);
+            }
+        }
+        for (String file : modJars.split(java.io.File.pathSeparator)) {
+            if (!file.isEmpty()) {
+                mods.add(List.of(Path.of(file)));
             }
         }
         return new LocatedPaths(List.of(Path.of(gameJar)), (path, base) -> true, mods, artifacts);

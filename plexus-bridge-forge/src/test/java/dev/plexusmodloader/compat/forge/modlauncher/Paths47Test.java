@@ -38,6 +38,21 @@ class Paths47Test {
     }
 
     @Test
+    void theForgeModsPlexusFoundAreModsOfFmlToo() {
+        String mods = String.join(File.pathSeparator, "mods/jade.jar", "", "mods/architectury.jar");
+
+        LocatedPaths paths = Paths47.locatedPaths(
+                "cache/forge-client.jar", LIBRARIES + "forge/1.20.1-47.4.28/forge-1.20.1-47.4.28-universal.jar", mods);
+
+        assertEquals(
+                List.of(
+                        List.of(Path.of(LIBRARIES + "forge/1.20.1-47.4.28/forge-1.20.1-47.4.28-universal.jar")),
+                        List.of(Path.of("mods/jade.jar")),
+                        List.of(Path.of("mods/architectury.jar"))),
+                paths.otherModPaths());
+    }
+
+    @Test
     void withoutTheGameJarThereIsNothingToLaunch() {
         assertThrows(IllegalStateException.class, () -> Paths47.locatedPaths(null, ""));
     }
