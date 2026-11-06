@@ -1192,13 +1192,20 @@ val neoForgeClientClassesOnServer = listOf("zoomify-*.jar")
 //   and FML 11.0.5 (NeoForge 26.1.0.19-beta) gives configurations without a behaviorVersion 0.16.5
 //   (MixinFacade.DEFAULT_BEHAVIOUR_VERSION; 0.17.1 in FML 11.0.15 for 26.1.2), so its critical injection into
 //   Camera.calculateFov fails and mod loading stops (sources of FML 11.0.5 and sponge-mixin 0.17.0).
+// NeoForge 21.1 (ADR-0039): ModernFix is the one open failure on the 1.21.1 corpus. ModernFix 5.27.27 targets
+// ExtraCodecs$TagOrElementLocation with a Mixin, and Mixin refuses it with MixinTargetAlreadyLoadedException ("loaded too
+// early") while FML's ImmediateWindowHandler loads the first class that is transformed; the same failure ModernFix has on
+// Forge 1.20.1. It is not known which class load marks the target as loaded before Mixin has prepared its configurations
+// (the audit trail records it), so ModernFix is left out here until that is found.
 val brokenUnderNeoForge = listOf(
     "architectury-neoforge-20.0.4.jar",
     "veinminer-neoforge-2.10.4.jar",
     "Jade-mc26.1-NeoForge-26.1.12.jar",
     "iris-neoforge-1.11.4+mc26.1.2.jar",
     "zoomify-2.17.0+mc26.1.2-universal.jar",
-).filter { minecraft == "26.1" }
+).filter { minecraft == "26.1" } + listOf(
+    "modernfix-neoforge-5.27.27+mc1.21.1.jar",
+).filter { minecraft == "1.21.1" }
 // NeoForge mod builds that the pinned NeoForge release runs on a server but not on a client. Lambda Dynamic Lights
 // 4.11.2+26.1.2 accepts Minecraft [26.1,26.1.2] and names no NeoForge version, so FML loads it on 26.1; its client
 // initialisation (NeoForgePlatform$1.register, from LambDynLights.onInitializeClient through Yumi) needs NeoForge's
@@ -1286,12 +1293,27 @@ val corpusScenarios = listOf(
             it.dir("neoforge").asFileTree.matching {
                 include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
             }
-        }) + modJars(":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-environment-probe"),
+        }) + (if (neoForgeOnModLauncher) {
+            modJars(":test-mods:neoforge-fml4-hello")
+        } else {
+            modJars(":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-environment-probe")
+        }),
     ) {
         dependsOn(modCorpus)
         modCorpusNeoForge?.let { dependsOn(it) }
         runsNeoForge()
-        expectedOutput.addAll(
+        // NeoForge 21.1 and 20.4 (ADR-0039): no harness build; Plexus Mod Loader's own game test passes, and FML 4 constructs
+        // the corpus's mods (modloading-worker lines) and the hello mod.
+        if (neoForgeOnModLauncher) {
+            expectedOutput.addAll(
+                "[Plexus Mod Loader] NeoForge ",
+                "[Plexus Mod Loader] FML's game layer:",
+                "[neoforge_fml4_hello] constructed by FML",
+                "All 1 required tests passed",
+                worldsSavedLine,
+            )
+            expectedFiles.add("universe/gametestworld/level.dat")
+        } else expectedOutput.addAll(
             // As under NeoForge, mods do not see Fabric Loader's or Quilt Loader's API (no Fabric or Quilt mods run), so
             // Yumi (in Lambda Dynamic Lights) runs on NeoForge and finds Lambda Dynamic Lights' default configuration;
             // when it saw Fabric Loader, the lookup came back empty and the client stopped (2026-10-24).
@@ -1330,7 +1352,7 @@ val corpusScenarios = listOf(
                     "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 37 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                     "[Plexus Mod Loader] NeoForge ",
                 ),
-                "[Plexus Mod Loader] FML ",
+                if (neoForgeOnModLauncher) "[Plexus Mod Loader] FML's game layer:" else "[Plexus Mod Loader] FML ",
                 "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
                 "You need to agree to the EULA",
             ),

@@ -8,6 +8,8 @@ import dev.plexusmodloader.compat.bridge.GameModuleLayers;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.module.ModuleFinder;
+import java.lang.module.ModuleReference;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -21,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -248,7 +251,7 @@ final class NeoForgeFml4GameHost implements GameHost {
                             boot,
                             layers,
                             classes,
-                            reference -> reference,
+                            sharedLibraryRequires(),
                             request.sharedMixin(),
                             request.log()));
         } catch (InvocationTargetException e) {
@@ -257,6 +260,29 @@ final class NeoForgeFml4GameHost implements GameHost {
             }
             throw e;
         }
+    }
+
+    /**
+     * The modules of the game layer without their requires of the libraries Plexus Mod Loader's class path provides: those
+     * are not modules of the BOOT layer here ({@link ForgeBootModules.Libraries#onClassPath}), and a mod's {@code module-info}
+     * that requires one ({@code org.slf4j}, as Yumi's libraries do) would not resolve. The classes come from the class path.
+     */
+    private UnaryOperator<ModuleReference> sharedLibraryRequires() {
+        Set<String> shared = new LinkedHashSet<>();
+        for (Path library : libraries.onClassPath()) {
+            ModuleFinder.of(library)
+                    .findAll()
+                    .forEach(module -> shared.add(module.descriptor().name()));
+        }
+        return reference -> {
+            Set<String> kept = new LinkedHashSet<>();
+            reference.descriptor().requires().forEach(requires -> kept.add(requires.name()));
+            if (kept.stream().noneMatch(shared::contains)) {
+                return reference;
+            }
+            kept.removeAll(shared);
+            return ForgeBootModules.withRequires(reference, kept);
+        };
     }
 
     /**

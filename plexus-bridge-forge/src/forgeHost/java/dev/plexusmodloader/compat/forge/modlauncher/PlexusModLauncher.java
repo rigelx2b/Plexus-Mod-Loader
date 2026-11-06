@@ -237,6 +237,43 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
             throw new IllegalStateException(
                     "Forge has no launch handler " + request.launchTarget() + "; it has " + handlers.keySet());
         }
+        if (initializesEarly()) {
+            initializeLaunch();
+        }
+    }
+
+    private boolean launchInitialized;
+
+    /**
+     * {@code initializeLaunch} for every plugin, once. ModLauncher does it right before the launch handler, when nothing of
+     * the game has been loaded. Plexus Mod Loader starts its game layer between FML's setup and the launch, and that loads
+     * Minecraft classes; NeoForge's Mixin (Fabric's fork, FML 4) records every class a plugin is offered as loaded and
+     * refuses a configuration that targets one ("was loaded too early"), so there it is done at the end of the setup.
+     */
+    @SuppressWarnings("removal")
+    private void initializeLaunch() throws Exception {
+        if (launchInitialized) {
+            return;
+        }
+        launchInitialized = true;
+        NamedPath[] paths = handler.getPaths();
+        for (ILaunchPluginService plugin : plugins().values()) {
+            plugin.initializeLaunch(
+                    className -> request.classes()
+                            .classBytes(className.replace('.', '/'))
+                            .orElseThrow(() -> new ClassNotFoundException(className)),
+                    paths);
+        }
+    }
+
+    /** Whether the plugins are initialized at the end of the setup: for NeoForge's FML 4 (see {@link #initializeLaunch}). */
+    private static boolean initializesEarly() {
+        try {
+            Class.forName("net.neoforged.fml.loading.FMLLoader", false, PlexusModLauncher.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
     }
 
     @Override
@@ -252,14 +289,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
     @Override
     @SuppressWarnings("removal")
     public void launch() throws Throwable {
-        NamedPath[] paths = handler.getPaths();
-        for (ILaunchPluginService plugin : plugins().values()) {
-            plugin.initializeLaunch(
-                    className -> request.classes()
-                            .classBytes(className.replace('.', '/'))
-                            .orElseThrow(() -> new ClassNotFoundException(className)),
-                    paths);
-        }
+        initializeLaunch();
         String[] arguments = request.gameArguments().toArray(String[]::new);
         request.log().accept("Launching target '" + request.launchTarget() + "'");
         ServiceRunner runner = handler.launchService(arguments, gameLayer());
@@ -290,8 +320,18 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
                 parentConfigurations,
                 ModuleFinder.of(),
                 jars.stream().map(SecureJar::name).toList());
-        ModuleLayer defined =
-                request.layers().define(configuration, parents, transformed).layer();
+        ModuleLayer.Controller controller = request.layers().define(configuration, parents, transformed);
+        ModuleLayer defined = controller.layer();
+        if (layer == Layer.GAME && initializesEarly()) {
+            // NeoForge's FML 4: a mod's module-info does not require the libraries Plexus Mod Loader's class path
+            // provides
+            // (the host drops those requires), so its module reads the class path instead (ASM, SLF4J, ...).
+            Module appClassPath = ForgeLaunch.class.getClassLoader().getUnnamedModule();
+            for (Module module : defined.modules()) {
+                controller.addReads(module, appClassPath);
+                controller.addReads(module, module.getClassLoader().getUnnamedModule());
+            }
+        }
         layers.put(layer, defined);
         return defined;
     }
