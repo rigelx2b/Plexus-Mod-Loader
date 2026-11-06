@@ -37,6 +37,20 @@ class NeoForgeInstallationTest {
     }
 
     @Test
+    void aCoordinateIsComparedWithoutItsExtension() {
+        // NeoForge 20.4's install_profile.json names its libraries "...:installertools:2.1.2@jar"; the processors do not.
+        assertEquals(
+                "net.neoforged.installertools:installertools:2.1.2",
+                NeoForgeInstallation.withoutExtension("net.neoforged.installertools:installertools:2.1.2@jar"));
+        assertEquals(
+                "net.neoforged:AutoRenamingTool:1.0.13:all",
+                NeoForgeInstallation.withoutExtension("net.neoforged:AutoRenamingTool:1.0.13:all@jar"));
+        assertEquals(
+                "net.neoforged:neoforge:20.4.253:universal",
+                NeoForgeInstallation.withoutExtension("net.neoforged:neoforge:20.4.253:universal"));
+    }
+
+    @Test
     void theCoordinatesOfTheProfileAreFilesOfTheLibrariesFolder() {
         Path libraries = Path.of("libraries");
 

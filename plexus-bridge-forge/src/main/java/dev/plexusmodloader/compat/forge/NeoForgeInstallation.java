@@ -140,7 +140,7 @@ final class NeoForgeInstallation {
             JsonObject profile = ForgeInstallation.json(jar, "install_profile.json");
             String universalName = "net.neoforged:neoforge:" + release.neoForgeVersion() + ":universal";
             for (JsonElement element : profile.getAsJsonArray("libraries")) {
-                if (element.getAsJsonObject().get("name").getAsString().equals(universalName)) {
+                if (withoutExtension(element.getAsJsonObject().get("name").getAsString()).equals(universalName)) {
                     universal = library(jar, element.getAsJsonObject(), libraryDirectory, downloader, log);
                 }
             }
@@ -401,11 +401,18 @@ final class NeoForgeInstallation {
             Consumer<String> log)
             throws IOException {
         for (JsonElement element : profile.getAsJsonArray("libraries")) {
-            if (element.getAsJsonObject().get("name").getAsString().equals(name)) {
+            if (withoutExtension(element.getAsJsonObject().get("name").getAsString())
+                    .equals(withoutExtension(name))) {
                 return library(installer, element.getAsJsonObject(), libraryDirectory, downloader, log);
             }
         }
         throw new IOException("NeoForge's installer does not list " + name);
+    }
+
+    /** A Maven coordinate without its {@code @jar} extension: NeoForge 20.4's profile names its libraries with one. */
+    static String withoutExtension(String coordinate) {
+        int at = coordinate.indexOf('@');
+        return at < 0 ? coordinate : coordinate.substring(0, at);
     }
 
     /**

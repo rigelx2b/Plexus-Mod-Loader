@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.module.ModuleFinder;
 import java.lang.module.ModuleReference;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -43,8 +44,11 @@ import java.util.stream.Collectors;
 final class NeoForgeFml4GameHost implements GameHost {
 
     private static final String HOST_JAR = "/META-INF/plexusmodloader/neoforge-fml4-host.jar";
+    private static final String HOST_JAR_FML2 = "/META-INF/plexusmodloader/neoforge-fml2-host.jar";
     /** NeoForge versions before 21.2 run FML 4 on ModLauncher ({@code 20.4.x}, {@code 21.0.x}, {@code 21.1.x}). */
     private static final Set<String> FML4_LINES = Set.of("20.4", "20.5", "20.6", "21.0", "21.1");
+    /** NeoForge 20.4 runs FML 2.0.x on ModLauncher 10 (the shape of Forge 47's), not FML 4. */
+    private static final Set<String> FML2_LINES = Set.of("20.4");
 
     private final GameHost.Request request;
     private final NeoForgeInstallation.Prepared files;
@@ -73,7 +77,13 @@ final class NeoForgeFml4GameHost implements GameHost {
         this.leftOutMods = List.copyOf(leftOutMods);
     }
 
-    /** Whether the NeoForge release {@code neoForgeVersion} ({@code 21.1.265}) runs on FML 4, that is on ModLauncher. */
+    /** Whether the NeoForge release {@code neoForgeVersion} ({@code 20.4.253}) runs FML 2 rather than FML 4. */
+    static boolean usesFml2(String neoForgeVersion) {
+        String[] parts = neoForgeVersion.split("\\.");
+        return parts.length >= 2 && FML2_LINES.contains(parts[0] + "." + parts[1]);
+    }
+
+    /** Whether the NeoForge release {@code neoForgeVersion} ({@code 21.1.265}) runs on FML 4 or 2, that is on ModLauncher. */
     static boolean runsOnModLauncher(String neoForgeVersion) {
         String[] parts = neoForgeVersion.split("\\.");
         return parts.length >= 2 && FML4_LINES.contains(parts[0] + "." + parts[1]);
@@ -96,7 +106,8 @@ final class NeoForgeFml4GameHost implements GameHost {
         }
         if (request.jdkModuleAccess().isEmpty()) {
             throw new IOException(
-                    "NeoForge's FML 4 needs java.lang.invoke opened to it, as NeoForge's launcher profile does"
+                    "NeoForge's " + (usesFml2(release.neoForgeVersion()) ? "FML 2" : "FML 4")
+                            + " needs java.lang.invoke opened to it, as NeoForge's launcher profile does"
                             + " with --add-opens; that takes Plexus Mod Loader's Java agent, and this launch was started without it");
         }
         ForgeFileSystems fileSystems = ForgeFileSystems.of(request.systemClassPath());
@@ -114,7 +125,7 @@ final class NeoForgeFml4GameHost implements GameHost {
                 files.libraries(),
                 NeoForgeFml4GameHost.class.getClassLoader(),
                 true,
-                ForgeBootModules.Flavor.NEOFORGE_FML4);
+                flavor(files.release().neoForgeVersion()));
         ForgeModRequirements.Result requirements = runnableMods(request, files, modJars);
         List<Path> runnable = requirements.kept();
         List<String> leftOut = requirements.excluded().stream()
@@ -125,9 +136,19 @@ final class NeoForgeFml4GameHost implements GameHost {
                 files,
                 libraries,
                 runnable,
-                extractHostJar(files.directory()),
+                extractHostJar(files.directory(), usesFml2(release.neoForgeVersion())),
                 NeoForgeModRequirements.hostMods(runnable),
                 leftOut);
+    }
+
+    private boolean fml2() {
+        return usesFml2(files.release().neoForgeVersion());
+    }
+
+    private static ForgeBootModules.Flavor flavor(String neoForgeVersion) {
+        return usesFml2(neoForgeVersion)
+                ? ForgeBootModules.Flavor.NEOFORGE_FML2
+                : ForgeBootModules.Flavor.NEOFORGE_FML4;
     }
 
     /** The jars of FML's file systems among NeoForge's libraries: securejarhandler ({@code union}) and JarJarFileSystems. */
@@ -212,7 +233,7 @@ final class NeoForgeFml4GameHost implements GameHost {
                 layers,
                 NeoForgeFml4GameHost.class.getClassLoader(),
                 reference -> reference,
-                ForgeBootModules.Flavor.NEOFORGE_FML4);
+                flavor(files.release().neoForgeVersion()));
         request.log()
                 .accept(name() + ": " + boot.modules().size() + " boot module(s), "
                         + libraries.modFiles().size()
@@ -233,6 +254,16 @@ final class NeoForgeFml4GameHost implements GameHost {
         // FML 4 finds Minecraft, NeoForge and its libraries below this folder (LibraryFinder), as in NeoForge's
         // installation.
         System.setProperty("libraryDirectory", files.libraryDirectory().toString());
+        if (fml2()) {
+            // FML 2's launch handlers read these from the JVM arguments of NeoForge's launcher profile (version.json):
+            // the class path they look for FML's own libraries in, and the libraries FML puts into its plugin and game
+            // layers by name (none: Plexus Mod Loader defines FML's layers itself).
+            System.setProperty(
+                    "legacyClassPath",
+                    files.libraries().stream().map(Path::toString).collect(Collectors.joining(File.pathSeparator)));
+            System.setProperty("fml.pluginLayerLibraries", "");
+            System.setProperty("fml.gameLayerLibraries", "");
+        }
         // Read by PlexusModsLocator4, the FML service that gives FML the mods Plexus Mod Loader found.
         System.setProperty(
                 "plexus.forge.mods",
@@ -293,6 +324,18 @@ final class NeoForgeFml4GameHost implements GameHost {
         Class<?> handler = Class.forName("cpw.mods.cl.ModularURLHandler", true, ClassLoader.getSystemClassLoader());
         handler.getMethod("initFrom", ModuleLayer.class).invoke(null, boot);
         Object instance = handler.getField("INSTANCE").get(null);
+        if (((java.net.URLStreamHandlerFactory) instance).createURLStreamHandler("union") == null) {
+            // securejarhandler 2 (FML 2) offers its handler only as a service of its module, and here the jar is on the
+            // class path (FML's file systems need it there), not a module of the BOOT layer: register it by hand.
+            Class<?> union = Class.forName("cpw.mods.cl.UnionURLStreamHandler", true, handler.getClassLoader());
+            Class<?> provider = Class.forName("cpw.mods.cl.ModularURLHandler$IURLProvider", true, handler.getClassLoader());
+            Field handlers = handler.getDeclaredField("handlers");
+            handlers.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> known = (java.util.Map<String, Object>) handlers.get(instance);
+            Object created = union.getDeclaredConstructor().newInstance();
+            known.put((String) provider.getMethod("protocol").invoke(created), created);
+        }
         try {
             java.net.URL.setURLStreamHandlerFactory((java.net.URLStreamHandlerFactory) instance);
         } catch (Error alreadySet) {
@@ -375,20 +418,25 @@ final class NeoForgeFml4GameHost implements GameHost {
         launch.launch();
     }
 
-    /** Copies Plexus Mod Loader's {@code neoforge-fml4-host.jar} next to NeoForge's files, replacing an older copy. */
-    private static Path extractHostJar(Path directory) throws IOException {
+    /**
+     * Copies Plexus Mod Loader's {@code neoforge-fml4-host.jar} (or the FML 2 one for NeoForge 20.4) next to NeoForge's
+     * files, replacing an older copy.
+     */
+    private static Path extractHostJar(Path directory, boolean fml2) throws IOException {
+        String resource = fml2 ? HOST_JAR_FML2 : HOST_JAR;
+        String fileName = fml2 ? "plexusmodloader-fml2-host.jar" : "plexusmodloader-fml4-host.jar";
         byte[] bytes;
-        try (InputStream in = NeoForgeFml4GameHost.class.getResourceAsStream(HOST_JAR)) {
+        try (InputStream in = NeoForgeFml4GameHost.class.getResourceAsStream(resource)) {
             if (in == null) {
-                throw new IOException("Plexus Mod Loader's NeoForge bridge has no " + HOST_JAR);
+                throw new IOException("Plexus Mod Loader's NeoForge bridge has no " + resource);
             }
             bytes = in.readAllBytes();
         }
-        Path target = directory.resolve("plexusmodloader-fml4-host.jar");
+        Path target = directory.resolve(fileName);
         if (Files.isRegularFile(target) && Arrays.equals(Files.readAllBytes(target), bytes)) {
             return target;
         }
-        Path partial = directory.resolve("plexusmodloader-fml4-host.jar.partial");
+        Path partial = directory.resolve(fileName + ".partial");
         Files.write(partial, bytes);
         Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         return target;

@@ -79,6 +79,9 @@ neoforgeMergetool = "2.0.7"
 neoforgeFml4 = "4.0.45"
 neoforgeModlauncher11 = "11.0.5"
 neoforgeSecurejarhandler3 = "3.0.8"
+# FML 2, which NeoForge 20.4.253 (Minecraft 1.20.4) uses; it runs on ModLauncher 10.0.9 (the forge47 versions below).
+neoforgeFml2 = "2.0.17"
+neoforgeSecurejarhandler2 = "2.1.24"
 # The NeoForge release and its event bus the NeoForge test mods compile against (ADR-0026).
 neoforge = "26.2.0.93"
 # The NeoForge release Plexus Mod Loader pins for 26.3; its Fabric API host modules compile against it (ADR-0031).
@@ -149,6 +152,8 @@ forge-eventbus = { module = "net.minecraftforge:eventbus", version.ref = "forgeE
 neoforge-fml-loader = { module = "net.neoforged.fancymodloader:loader", version.ref = "neoforgeFml" }
 neoforge-fml12-loader = { module = "net.neoforged.fancymodloader:loader", version.ref = "neoforgeFml12" }
 neoforge-fml4-loader = { module = "net.neoforged.fancymodloader:loader", version.ref = "neoforgeFml4" }
+neoforge-securejarhandler2 = { module = "cpw.mods:securejarhandler", version.ref = "neoforgeSecurejarhandler2" }
+neoforge-fml2-loader = { module = "net.neoforged.fancymodloader:loader", version.ref = "neoforgeFml2" }
 neoforge-modlauncher11 = { module = "cpw.mods:modlauncher", version.ref = "neoforgeModlauncher11" }
 neoforge-securejarhandler3 = { module = "cpw.mods:securejarhandler", version.ref = "neoforgeSecurejarhandler3" }
 neoforge-mergetool-api = { module = "net.neoforged:mergetool", version.ref = "neoforgeMergetool" }

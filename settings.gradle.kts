@@ -17,7 +17,7 @@ dependencyResolutionManagement {
             filter {
                 includeGroup("net.minecraftforge")
                 includeVersionByRegex("cpw.mods", "modlauncher", "10\\..*")
-                includeVersionByRegex("cpw.mods", "securejarhandler", "2\\..*")
+                includeVersionByRegex("cpw.mods", "securejarhandler", "2\\.1\\.10")
             }
         }
         exclusiveContent {
@@ -25,7 +25,8 @@ dependencyResolutionManagement {
             filter {
                 includeGroupAndSubgroups("net.neoforged")
                 includeVersionByRegex("cpw.mods", "modlauncher", "11\\..*")
-                includeVersionByRegex("cpw.mods", "securejarhandler", "3\\..*")
+                // 2.1.24: the SecureJarHandler of FML 2 (NeoForge 20.4), whose launch handlers the NeoForge host compiles against.
+                includeVersionByRegex("cpw.mods", "securejarhandler", "3\\..*|2\\.1\\.24")
             }
         }
         exclusiveContent {

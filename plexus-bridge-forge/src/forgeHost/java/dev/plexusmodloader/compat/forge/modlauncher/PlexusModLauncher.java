@@ -362,15 +362,29 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         }
     }
 
-    /** {@code net.neoforged.fml.loading.TransformerDiscovererConstants.shouldLoadInServiceLayer(Path)} (FML 4.0.45). */
+    /**
+     * {@code net.neoforged.fml.loading.TransformerDiscovererConstants.shouldLoadInServiceLayer(Path)} (FML 4.0.45); FML 2
+     * (NeoForge 20.4) has only its list of service names ({@code SERVICES}), as Forge 47 does.
+     */
     private static boolean neoForgeShouldLoadInServiceLayer(Path jar) {
         try {
             Class<?> constants = Class.forName(
                     "net.neoforged.fml.loading.TransformerDiscovererConstants",
                     false,
                     PlexusModLauncher.class.getClassLoader());
-            return (boolean)
-                    constants.getMethod("shouldLoadInServiceLayer", Path.class).invoke(null, jar);
+            try {
+                return (boolean)
+                        constants.getMethod("shouldLoadInServiceLayer", Path.class).invoke(null, jar);
+            } catch (NoSuchMethodException fml2) {
+                @SuppressWarnings("unchecked")
+                java.util.Set<String> services =
+                        (java.util.Set<String>) constants.getField("SERVICES").get(null);
+                try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {
+                    return services.stream().anyMatch(name -> zip.getEntry("META-INF/services/" + name) != null);
+                } catch (java.io.IOException io) {
+                    return false;
+                }
+            }
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("NeoForge's FML has no check for service layer jars: " + e, e);
         }

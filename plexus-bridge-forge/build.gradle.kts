@@ -113,6 +113,8 @@ dependencies {
     "neoForgeFml4HostCompileOnly"(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }
     "neoForgeFml4HostCompileOnly"(libs.slf4j.api)
     "neoForgeFml4HostCompileOnly"(libs.asm)
+    // FmlArguments and ModPathList, which have no FML types, are in the ModLauncher implementation (forgeHost).
+    "neoForgeFml4HostCompileOnly"(forgeHost.output)
     // ModPathListTest: the one class of the host that has no FML types.
     testImplementation(neoForgeFml4Host.output)
 }
@@ -122,6 +124,25 @@ val neoForgeFml4HostJar = tasks.register<Jar>("neoForgeFml4HostJar") {
     destinationDirectory = layout.buildDirectory.dir("neoforge-fml4-host")
     from(forgeHost.output)
     from(neoForgeFml4Host.output)
+}
+// NeoForge 20.4 (FML 2.0.17, ADR-0042) runs on ModLauncher 10.0.9 like Forge 47, with FML's types in net.neoforged: its launch
+// handlers are compiled against FML 2 and packed with the ModLauncher implementation as neoforge-fml2-host.jar.
+val neoForgeFml2Host = sourceSets.create("neoForgeFml2Host")
+dependencies {
+    "neoForgeFml2HostCompileOnly"(libs.neoforge.fml2.loader) { isTransitive = false }
+    "neoForgeFml2HostCompileOnly"(libs.forge47.modlauncher) { isTransitive = false }
+    "neoForgeFml2HostCompileOnly"(libs.neoforge.securejarhandler2) { isTransitive = false }
+    "neoForgeFml2HostCompileOnly"(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }
+    "neoForgeFml2HostCompileOnly"(libs.slf4j.api)
+    "neoForgeFml2HostCompileOnly"(libs.asm)
+    "neoForgeFml2HostCompileOnly"(forgeHost.output)
+}
+val neoForgeFml2HostJar = tasks.register<Jar>("neoForgeFml2HostJar") {
+    description = "Packs Plexus Mod Loader's ModLauncher implementation and launch handlers for NeoForge's FML 2."
+    archiveFileName = "neoforge-fml2-host.jar"
+    destinationDirectory = layout.buildDirectory.dir("neoforge-fml2-host")
+    from(forgeHost.output)
+    from(neoForgeFml2Host.output)
 }
 val neoForgeHostJar = tasks.register<Jar>("neoForgeHostJar") {
     description = "Packs Plexus Mod Loader's host for NeoForge's FML."
@@ -133,6 +154,7 @@ tasks.jar {
     from(forgeHostJar) { into("META-INF/plexusmodloader") }
     from(neoForgeHostJar) { into("META-INF/plexusmodloader") }
     from(neoForgeFml4HostJar) { into("META-INF/plexusmodloader") }
+    from(neoForgeFml2HostJar) { into("META-INF/plexusmodloader") }
 }
 
 // ForgePatchSetTest compares Plexus Mod Loader's patching with Forge's installer output when given the installer jar, the

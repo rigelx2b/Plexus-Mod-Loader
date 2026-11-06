@@ -714,7 +714,8 @@ if (neoForgeOnModLauncher) {
         runsNeoForge()
         expectedOutput.set(listOf(
             "[Plexus Mod Loader] FML's game layer:",
-            "NeoForge FML 4 Hello 1.0.0 (neoforge_fml4_hello)",
+            // FML 4 lists the mods in a table; FML 2 (NeoForge 20.4) names each mod file its discovery found.
+            if (minecraft == "1.20.4") "Found mod file \"neoforge-fml4-hello-" else "NeoForge FML 4 Hello 1.0.0 (neoforge_fml4_hello)",
             "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
             "You need to agree to the EULA in order to run the server",
         ))

@@ -115,6 +115,21 @@ final class ForgeBootModules {
                 false,
                 // ModLauncher 11 dropped the naming service Plexus Mod Loader's implementation still asks for.
                 List.of("cpw.mods.modlauncher.api.INameMappingService"));
+
+        /** NeoForge's FML 2 (NeoForge 20.4) on ModLauncher 10.0.9, with its types in {@code net.neoforged} (ADR-0042). */
+        static final Flavor NEOFORGE_FML2 = new Flavor(
+                "fml_loader",
+                List.of(),
+                Set.of("net.neoforged.fml.loading.moddiscovery.ModsFolderLocator"),
+                jar -> Map.of(
+                        LAUNCH_HANDLER_SERVICE,
+                        List.of(
+                                HOST_PACKAGE + ".GameTestLaunchHandler2",
+                                HOST_PACKAGE + ".ServerLaunchHandler2",
+                                HOST_PACKAGE + ".ClientLaunchHandler2")),
+                // FML 2's own libraries (loader, spi, earlydisplay) carry FMLModType: LIBRARY and are BOOT modules.
+                false,
+                List.of());
     }
 
     /**

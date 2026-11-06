@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[2,)"
+license = "MIT"
+
+[[mods]]
+modId = "neoforge_fml4_hello"
+version = "1.0.0"
+displayName = "NeoForge FML 4 Hello"
+description = "Plexus Mod Loader test mod: a NeoForge mod for FML 4 that is constructed and says so."
+
+[[dependencies.neoforge_fml4_hello]]
+modId = "neoforge"
+type = "required"
+versionRange = "[20.4,)"
+ordering = "NONE"
+side = "BOTH"
