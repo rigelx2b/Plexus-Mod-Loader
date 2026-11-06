@@ -312,6 +312,11 @@ public final class Views {
         }
 
         @Override
+        public dev.plexusmodloader.api.recipe.RecipeLookup recipes() {
+            return new Recipes(serverLevel(level));
+        }
+
+        @Override
         public <T> T gameRule(GameRuleKey<T> rule) {
             return EntityInstaller.value(serverLevel(level), rule);
         }

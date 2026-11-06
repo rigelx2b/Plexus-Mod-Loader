@@ -152,4 +152,11 @@ public interface WorldView {
 
     /** Another loaded dimension of the same server, such as a mod dimension from data; server side only. */
     Optional<WorldView> otherDimension(ResourceId dimension);
+
+    /**
+     * The server's loaded recipes, for asking what an input crafts or smelts into (since 2.1.0).
+     *
+     * @throws IllegalStateException on the client side
+     */
+    dev.plexusmodloader.api.recipe.RecipeLookup recipes();
 }
