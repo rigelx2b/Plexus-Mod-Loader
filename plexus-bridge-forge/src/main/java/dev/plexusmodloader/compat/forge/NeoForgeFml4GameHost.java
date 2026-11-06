@@ -91,6 +91,11 @@ final class NeoForgeFml4GameHost implements GameHost {
                     "NeoForge " + release.neoForgeVersion() + " does not run together with Fabric or Quilt"
                             + " mods yet: FML 4 would start a second Mixin, and two Mixins cannot run in one game");
         }
+        if (request.jdkModuleAccess().isEmpty()) {
+            throw new IOException(
+                    "NeoForge's FML 4 needs java.lang.invoke opened to it, as NeoForge's launcher profile does"
+                            + " with --add-opens; that takes Plexus Mod Loader's Java agent, and this launch was started without it");
+        }
         ForgeFileSystems fileSystems = ForgeFileSystems.of(request.systemClassPath());
         fileSystems.checkAvailable();
         NeoForgeInstallation.Prepared files = NeoForgeInstallation.prepare(
@@ -102,8 +107,11 @@ final class NeoForgeFml4GameHost implements GameHost {
                 request.log());
         // Before sorting, so the libraries the class path now has are shared rather than defined as modules.
         fileSystems.install(fileSystemJars(files), request.log());
-        ForgeBootModules.Libraries libraries =
-                ForgeBootModules.sort(files.libraries(), NeoForgeFml4GameHost.class.getClassLoader(), true);
+        ForgeBootModules.Libraries libraries = ForgeBootModules.sort(
+                files.libraries(),
+                NeoForgeFml4GameHost.class.getClassLoader(),
+                true,
+                ForgeBootModules.Flavor.NEOFORGE_FML4);
         ForgeModRequirements.Result requirements = runnableMods(request, files, modJars);
         List<Path> runnable = requirements.kept();
         List<String> leftOut = requirements.excluded().stream()
@@ -207,6 +215,13 @@ final class NeoForgeFml4GameHost implements GameHost {
                         + libraries.modFiles().size()
                         + " mod file(s) for FML, " + libraries.onClassPath().size()
                         + " librar(y/ies) shared with the game");
+        // FML 4 (and securejarhandler on the JVM class path, which its file systems need there) reaches into
+        // java.lang.invoke; NeoForge's launcher profile opens it with --add-opens.
+        Set<Module> reaching = new LinkedHashSet<>(boot.modules());
+        reaching.add(ClassLoader.getSystemClassLoader().getUnnamedModule());
+        reaching.add(NeoForgeFml4GameHost.class.getClassLoader().getUnnamedModule());
+        request.jdkModuleAccess().orElseThrow().open(Object.class.getModule(), "java.lang.invoke", reaching);
+        installUnionUrls(boot);
         Module modLauncher = boot.findModule(ForgeBootModules.MODLAUNCHER).orElseThrow();
         Class<?> host = Class.forName(modLauncher, ForgeBootModules.HOST_PACKAGE + ".PlexusModLauncher");
         if (host == null) {
@@ -241,6 +256,24 @@ final class NeoForgeFml4GameHost implements GameHost {
                 throw cause;
             }
             throw e;
+        }
+    }
+
+    /**
+     * Makes {@code union:} URLs (the locations of FML's jar modules) work: securejarhandler 3 has no URL handler service.
+     * NeoForge's bootstrap sets {@code ModularURLHandler} as the JVM's URL stream handler factory; so does this.
+     */
+    private void installUnionUrls(ModuleLayer boot) throws ReflectiveOperationException {
+        Class<?> handler = Class.forName("cpw.mods.cl.ModularURLHandler", true, ClassLoader.getSystemClassLoader());
+        handler.getMethod("initFrom", ModuleLayer.class).invoke(null, boot);
+        Object instance = handler.getField("INSTANCE").get(null);
+        try {
+            java.net.URL.setURLStreamHandlerFactory((java.net.URLStreamHandlerFactory) instance);
+        } catch (Error alreadySet) {
+            throw new IllegalStateException(
+                    "The JVM's URL stream handler factory is set already, so union: URLs (FML's"
+                            + " jar modules) cannot be opened: " + alreadySet,
+                    alreadySet);
         }
     }
 
@@ -313,10 +346,12 @@ final class NeoForgeFml4GameHost implements GameHost {
             throw new IllegalStateException("NeoForge was not prepared");
         }
         System.setProperty("fml.earlyprogresswindow", "false");
-        if (request.launchTarget().equals("game_test_server")) {
-            // NeoForge's patched server Main starts the game test server with these (GameTestHooks).
-            System.setProperty("neoforge.enableGameTest", "true");
-            System.setProperty("neoforge.gameTestServer", "true");
+        // FML 4 replaces Log4j's configuration with its own unless log4j2.configurationFile is set, and its plugins
+        // (LoggerNamePatternSelector, TerminalConsole) are not found from the game class loader; the configuration the
+        // JVM was started with stays (it is the one Minecraft's launcher or Plexus Mod Loader's run tasks pass).
+        String configured = System.getProperty("log4j.configurationFile");
+        if (System.getProperty("log4j2.configurationFile") == null && configured != null) {
+            System.setProperty("log4j2.configurationFile", configured);
         }
         launch.launch();
     }

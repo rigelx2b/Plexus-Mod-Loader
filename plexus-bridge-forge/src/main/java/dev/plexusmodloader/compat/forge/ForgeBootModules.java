@@ -75,6 +75,9 @@ final class ForgeBootModules {
      * @param fmlLoaderModule the module name of FML's loader jar, which Plexus Mod Loader's launch handlers extend
      * @param hostReads further BOOT modules Plexus Mod Loader's part of {@code cpw.mods.modlauncher} reads when present
      * @param leftOutProviders service implementations the layer leaves out (FML's mods folder scan)
+     * @param manifestMarksModFiles whether a jar with an {@code FMLModType} manifest entry is a mod file FML finds itself
+     *     (Forge's fmlcore and language providers) rather than a library
+     * @param hostUses services Plexus Mod Loader's part of {@code cpw.mods.modlauncher} loads that its jar does not declare
      * @param hostProvides the services Plexus Mod Loader's part of {@code cpw.mods.modlauncher} provides, from the
      *     ModLauncher jar: launch handlers and, for NeoForge, the locator of the mods Plexus Mod Loader found
      */
@@ -82,11 +85,18 @@ final class ForgeBootModules {
             String fmlLoaderModule,
             List<String> hostReads,
             Set<String> leftOutProviders,
-            Function<Path, Map<String, List<String>>> hostProvides) {
+            Function<Path, Map<String, List<String>>> hostProvides,
+            boolean manifestMarksModFiles,
+            List<String> hostUses) {
 
         /** MinecraftForge's FML: 47 for Minecraft 1.20.1, 49 and later after it. */
         static final Flavor FORGE = new Flavor(
-                FMLLOADER, HOST_READS, LEFT_OUT_PROVIDERS, jar -> Map.of(LAUNCH_HANDLER_SERVICE, launchHandlers(jar)));
+                FMLLOADER,
+                HOST_READS,
+                LEFT_OUT_PROVIDERS,
+                jar -> Map.of(LAUNCH_HANDLER_SERVICE, launchHandlers(jar)),
+                true,
+                List.of());
 
         /** NeoForge's FML 4 on ModLauncher 11. */
         static final Flavor NEOFORGE_FML4 = new Flavor(
@@ -97,7 +107,11 @@ final class ForgeBootModules {
                         LAUNCH_HANDLER_SERVICE,
                         List.of(HOST_PACKAGE + ".GameTestLaunchHandler4"),
                         "net.neoforged.neoforgespi.locating.IModFileCandidateLocator",
-                        List.of(HOST_PACKAGE + ".PlexusModsLocator4")));
+                        List.of(HOST_PACKAGE + ".PlexusModsLocator4")),
+                // FML 4's own libraries (loader, earlydisplay) carry FMLModType: LIBRARY and are BOOT modules.
+                false,
+                // ModLauncher 11 dropped the naming service Plexus Mod Loader's implementation still asks for.
+                List.of("cpw.mods.modlauncher.api.INameMappingService"));
     }
 
     /**
@@ -137,6 +151,12 @@ final class ForgeBootModules {
      * Libraries#withSharedMixinExtras}).
      */
     static Libraries sort(List<Path> libraries, ClassLoader classPath, boolean ownMixin) throws IOException {
+        return sort(libraries, classPath, ownMixin, Flavor.FORGE);
+    }
+
+    /** {@link #sort(List, ClassLoader, boolean)} for the FML family {@code flavor}. */
+    static Libraries sort(List<Path> libraries, ClassLoader classPath, boolean ownMixin, Flavor flavor)
+            throws IOException {
         List<Path> modules = new ArrayList<>();
         List<Path> modFiles = new ArrayList<>();
         List<Path> onClassPath = new ArrayList<>();
@@ -145,7 +165,7 @@ final class ForgeBootModules {
             try (JarFile jar = new JarFile(library.toFile())) {
                 if (!ownMixin && contains(jar, MIXIN_BOOTSTRAP)) {
                     onClassPath.add(library);
-                } else if (isModFile(jar)) {
+                } else if (isModFile(jar, flavor.manifestMarksModFiles())) {
                     modFiles.add(library);
                 } else if (contains(jar, "net/minecraftforge/bootstrap/ForgeBootstrap.class")) {
                     // Forge's own entry point, which Plexus Mod Loader replaces.
@@ -332,6 +352,9 @@ final class ForgeBootModules {
             }
         }
         flavor.hostProvides().apply(modLauncherJar).forEach(builder::provides);
+        flavor.hostUses().stream()
+                .filter(use -> !descriptor.uses().contains(use))
+                .forEach(builder::uses);
         Set<String> packages = new HashSet<>(descriptor.packages());
         packages.add(HOST_PACKAGE);
         builder.packages(packages);
@@ -421,12 +444,14 @@ final class ForgeBootModules {
         }
     }
 
-    private static boolean isModFile(JarFile jar) throws IOException {
+    private static boolean isModFile(JarFile jar, boolean manifestMarks) throws IOException {
         if (jar.getEntry("META-INF/mods.toml") != null || jar.getEntry("META-INF/neoforge.mods.toml") != null) {
             return true;
         }
         var manifest = jar.getManifest();
-        return manifest != null && manifest.getMainAttributes().getValue(new Attributes.Name("FMLModType")) != null;
+        return manifestMarks
+                && manifest != null
+                && manifest.getMainAttributes().getValue(new Attributes.Name("FMLModType")) != null;
     }
 
     /** Whether none of {@code targets} is a module of {@code layer} or its parents, so the class path answers them. */

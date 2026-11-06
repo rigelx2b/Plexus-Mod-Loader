@@ -128,7 +128,11 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         environment.computePropertyIfAbsent(IEnvironment.Keys.MLSPEC_VERSION.get(), k -> MODLAUNCHER_VERSION);
         environment.computePropertyIfAbsent(IEnvironment.Keys.MLIMPL_VERSION.get(), k -> MODLAUNCHER_VERSION);
         environment.computePropertyIfAbsent(IEnvironment.Keys.MODLIST.get(), k -> modList);
-        environment.computePropertyIfAbsent(IEnvironment.Keys.SECURED_JARS_ENABLED.get(), k -> false);
+        try {
+            environment.computePropertyIfAbsent(IEnvironment.Keys.SECURED_JARS_ENABLED.get(), k -> false);
+        } catch (NoSuchFieldError e) {
+            // ModLauncher 11 (NeoForge's FML 4, ADR-0039) has no such key; nothing reads it there.
+        }
 
         ModuleLayer boot = request.bootLayer();
         layers.put(Layer.BOOT, boot);
@@ -190,12 +194,17 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         for (ITransformationService service : services.values()) {
             service.initialize(environment);
         }
-        environment.computePropertyIfAbsent(IEnvironment.Keys.NAMING.get(), k -> "mojang");
-        String naming = environment.getProperty(IEnvironment.Keys.NAMING.get()).orElse("mojang");
-        for (INameMappingService service : namingServices.values()) {
-            if (naming.equals(service.understanding().getValue())) {
-                activeNaming.put(service.understanding().getKey(), service);
+        try {
+            environment.computePropertyIfAbsent(IEnvironment.Keys.NAMING.get(), k -> "mojang");
+            String naming =
+                    environment.getProperty(IEnvironment.Keys.NAMING.get()).orElse("mojang");
+            for (INameMappingService service : namingServices.values()) {
+                if (naming.equals(service.understanding().getValue())) {
+                    activeNaming.put(service.understanding().getKey(), service);
+                }
             }
+        } catch (NoSuchFieldError e) {
+            // ModLauncher 11 (NeoForge's FML 4, ADR-0039) has no naming; the game is in Mojang's names already.
         }
 
         Map<Layer, List<SecureJar>> scanned = new EnumMap<>(Layer.class);

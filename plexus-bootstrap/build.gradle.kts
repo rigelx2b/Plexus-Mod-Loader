@@ -680,16 +680,27 @@ scenarios.gameTest("forgeWorldTest", files()) {
 
 // NeoForge on every supported version (ADR-0026, N10): NeoForge's own mod loading with only the game test harness (built
 // against 26.2's NeoForge, but asking for NeoForge 26.1 or newer), a world, a game test, saving.
-scenarios.gameTest("neoForgeWorldTest", modJars(":test-mods:neoforge-gametest-harness")) {
+// NeoForge 21.1 and 20.4 (FML 4 on ModLauncher, ADR-0039) have no harness build: NeoForge alone, as forgeWorldTest runs Forge.
+val neoForgeOnModLauncher = minecraft == "1.21.1" || minecraft == "1.20.4"
+scenarios.gameTest("neoForgeWorldTest", if (neoForgeOnModLauncher) modJars(":test-mods:neoforge-fml4-hello") else modJars(":test-mods:neoforge-gametest-harness")) {
     description = "Runs NeoForge with the game test harness through Plexus Mod Loader on the game test server of the selected Minecraft version."
     runsNeoForge()
-    expectedOutput.addAll(
-        "NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
-        "[Plexus Mod Loader] FML ",
-        "[neoforge_gametest_harness] NeoForge runs in production and does not tick game tests; the harness ticks them",
-        "All 1 required tests passed",
-        worldsSavedLine,
-    )
+    if (neoForgeOnModLauncher) {
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] FML's game layer:",
+            "[neoforge_fml4_hello] constructed by FML",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+    } else {
+        expectedOutput.addAll(
+            "NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
+            "[Plexus Mod Loader] FML ",
+            "[neoforge_gametest_harness] NeoForge runs in production and does not tick game tests; the harness ticks them",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+    }
 }
 
 val matrix = listOf(
