@@ -721,12 +721,18 @@ if (neoForgeOnModLauncher) {
     }
 }
 
-val matrix = listOf(
+// How the refusal of NeoForge without the Java agent names FML: FML 4 (NeoForge 21.1 / 20.4, ADR-0042) says so.
+val fmlNeedsInvokeOpened =
+    if (neoForgeOnModLauncher) "NeoForge's FML 4 needs java.lang.invoke opened to it" else "NeoForge's FML needs java.lang.invoke opened to it"
+
+val matrix = listOfNotNull(
     // A NeoForge mod laid out as Sodium's NeoForge build (test-mods/neoforge-early-service): the jar players install is
     // an FML library with an early service, and the mod is nested in it. FML loads the outer jar as an early service
     // and the mod from its JarJar, so the mod is constructed and mods that need it find it (corpusNeoForgeClient once
     // found Sodium missing for Iris, Sodium Extra and Reese's Sodium Options).
-    scenarios.gameTest(
+    // Not on FML 4 (NeoForge 21.1 / 20.4): the test mods are built for NeoForge 21.11 and later (they require neoforge
+    // [21.11,)), and FML 4 has no graphics bootstrap plugins of this shape. Sodium's 1.21.1 build is an ordinary mod.
+    if (neoForgeOnModLauncher) null else scenarios.gameTest(
         "neoForgeEarlyService",
         modJars(":test-mods:neoforge-early-service", ":test-mods:neoforge-gametest-harness"),
     ) {
@@ -766,7 +772,7 @@ val matrix = listOf(
     // the NeoForge mod is left out (216) and diagnosed as before.
     scenarios.gameTest("matrixNeoForgeOnly", modJars(neoforge)) {
         expectedOutput.addAll(
-            "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: NeoForge's FML needs java.lang.invoke opened to it",
+            "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: $fmlNeedsInvokeOpened",
             neoforgeBlocked,
         )
     },
@@ -777,7 +783,13 @@ val matrix = listOf(
         expectedOutput.addAll(
             nativeHello,
             fabricHello,
-            "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: NeoForge's FML needs java.lang.invoke opened to it",
+            // On FML 4 the refusal comes first from the shared Mixin (ADR-0042): NeoForge 21.1 / 20.4 do not yet run next
+            // to Fabric or Quilt mods, with or without the agent.
+            if (neoForgeOnModLauncher) {
+                "does not run together with Fabric or Quilt mods yet: FML 4 would start a second Mixin"
+            } else {
+                "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: $fmlNeedsInvokeOpened"
+            },
             neoforgeBlocked,
         )
     },
