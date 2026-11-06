@@ -306,6 +306,11 @@ final class NeoForgeModRequirements {
                     entry = file.getEntry(METADATA);
                 }
                 if (entry == null) {
+                    // A mod of NeoForge 20.4 in a newer game: its mods.toml still says what it needs of NeoForge and
+                    // Minecraft, and the requirement check says why FML would not run it.
+                    entry = file.getEntry(LEGACY_METADATA);
+                }
+                if (entry == null) {
                     List<NestedMod> nestedMods = nestedMods(file);
                     return nestedMods.isEmpty()
                             ? null
