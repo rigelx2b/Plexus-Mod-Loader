@@ -102,7 +102,8 @@ final class NeoForgeFml4GameHost implements GameHost {
         if (request.sharedMixin()) {
             throw new IOException(
                     "NeoForge " + release.neoForgeVersion() + " does not run together with Fabric or Quilt"
-                            + " mods yet: FML 4 would start a second Mixin, and two Mixins cannot run in one game");
+                            + " mods yet: " + (usesFml2(release.neoForgeVersion()) ? "FML 2" : "FML 4")
+                            + " would start a second Mixin, and two Mixins cannot run in one game");
         }
         if (request.jdkModuleAccess().isEmpty()) {
             throw new IOException(

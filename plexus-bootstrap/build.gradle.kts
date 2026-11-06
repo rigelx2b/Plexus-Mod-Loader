@@ -726,8 +726,11 @@ if (neoForgeOnModLauncher) {
 }
 
 // How the refusal of NeoForge without the Java agent names FML: FML 4 (NeoForge 21.1 / 20.4, ADR-0042) says so.
-val fmlNeedsInvokeOpened =
-    if (neoForgeOnModLauncher) "NeoForge's FML 4 needs java.lang.invoke opened to it" else "NeoForge's FML needs java.lang.invoke opened to it"
+val fmlNeedsInvokeOpened = when {
+    minecraft == "1.20.4" -> "NeoForge's FML 2 needs java.lang.invoke opened to it"
+    neoForgeOnModLauncher -> "NeoForge's FML 4 needs java.lang.invoke opened to it"
+    else -> "NeoForge's FML needs java.lang.invoke opened to it"
+}
 
 val matrix = listOfNotNull(
     // A NeoForge mod laid out as Sodium's NeoForge build (test-mods/neoforge-early-service): the jar players install is
@@ -790,7 +793,7 @@ val matrix = listOfNotNull(
             // On FML 4 the refusal comes first from the shared Mixin (ADR-0042): NeoForge 21.1 / 20.4 do not yet run next
             // to Fabric or Quilt mods, with or without the agent.
             if (neoForgeOnModLauncher) {
-                "does not run together with Fabric or Quilt mods yet: FML 4 would start a second Mixin"
+                "does not run together with Fabric or Quilt mods yet: FML ${if (minecraft == "1.20.4") "2" else "4"} would start a second Mixin"
             } else {
                 "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: $fmlNeedsInvokeOpened"
             },
