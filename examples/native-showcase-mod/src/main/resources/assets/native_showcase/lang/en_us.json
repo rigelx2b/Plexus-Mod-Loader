@@ -27,5 +27,13 @@
   "block.native_showcase.stone_step": "Stone Step",
   "entity.native_showcase.minnow": "Minnow",
   "block.native_showcase.warded_block": "Warded Block",
-  "itemGroup.native_showcase.showcase": "Native Showcase"
+  "itemGroup.native_showcase.showcase": "Native Showcase",
+  "item.native_showcase.glow_sword": "Glow Sword",
+  "item.native_showcase.glow_pickaxe": "Glow Pickaxe",
+  "item.native_showcase.glow_helmet": "Glow Helmet",
+  "item.native_showcase.glow_chestplate": "Glow Chestplate",
+  "item.native_showcase.glow_leggings": "Glow Leggings",
+  "item.native_showcase.glow_boots": "Glow Boots",
+  "item.native_showcase.ember": "Ember",
+  "block.native_showcase.kindling_block": "Kindling Block"
 }

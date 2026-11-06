@@ -25,5 +25,13 @@
   "entity.native_showcase.wisp": "도깨비불",
   "item.native_showcase.wisp_spawn_egg": "도깨비불 생성 알",
   "block.native_showcase.warded_block": "보호 블록",
-  "itemGroup.native_showcase.showcase": "네이티브 쇼케이스"
+  "itemGroup.native_showcase.showcase": "네이티브 쇼케이스",
+  "item.native_showcase.glow_sword": "빛나는 검",
+  "item.native_showcase.glow_pickaxe": "빛나는 곡괭이",
+  "item.native_showcase.glow_helmet": "빛나는 투구",
+  "item.native_showcase.glow_chestplate": "빛나는 갑옷",
+  "item.native_showcase.glow_leggings": "빛나는 바지",
+  "item.native_showcase.glow_boots": "빛나는 신발",
+  "item.native_showcase.ember": "불씨",
+  "block.native_showcase.kindling_block": "불쏘시개 블록"
 }

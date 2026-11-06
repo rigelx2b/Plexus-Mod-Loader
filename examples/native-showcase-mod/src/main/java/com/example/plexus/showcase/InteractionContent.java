@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Interaction events with results: a <em>warded block</em> protects itself and what stands on it.
  * Players cannot break it unless they hold a spark ({@code BlockEvents.BREAK}), cannot build on it
  * ({@code PLACE}), use blocks on it ({@code USE_BLOCK}), or use or attack entities standing on it
- * ({@code USE_ENTITY}, {@code ATTACK_ENTITY}). Items named "Sealed" cannot be used ({@code USE_ITEM}).
+ * ({@code USE_ENTITY}, {@code ATTACK_ENTITY}), or start digging blocks standing on it ({@code ATTACK_BLOCK}). Items named "Sealed" cannot be used ({@code USE_ITEM}).
  */
 final class InteractionContent {
 
@@ -36,6 +36,8 @@ final class InteractionContent {
     static final String SEALED = "Sealed";
     /** Where players placed blocks ({@code BlockEvents.PLACED}); world positions, for the tests. */
     static final Set<BlockPos> PLACED_AT = ConcurrentHashMap.newKeySet();
+    /** Where a break was refused ({@code BlockEvents.BREAK_CANCELLED}); world positions, for the tests. */
+    static final Set<BlockPos> BREAK_CANCELLED_AT = ConcurrentHashMap.newKeySet();
 
     private static final BlockProperty<Boolean> OPEN = BlockProperty.bool("open");
 
@@ -63,6 +65,7 @@ final class InteractionContent {
                 BlockEvents.PLACE,
                 (world, pos, block, player) -> onWard(world, pos) ? EventResult.DENY : EventResult.PASS);
         events.register(BlockEvents.PLACED, (world, pos, block, player) -> PLACED_AT.add(pos));
+        events.register(BlockEvents.BREAK_CANCELLED, (world, pos, block, player) -> BREAK_CANCELLED_AT.add(pos));
         events.register(
                 InteractionEvents.USE_BLOCK,
                 (player, hand, stack, pos, face) ->
@@ -80,6 +83,9 @@ final class InteractionContent {
         events.register(
                 InteractionEvents.ATTACK_ENTITY,
                 (player, target) -> onWard(target.world(), target.blockPos()) ? EventResult.DENY : EventResult.PASS);
+        events.register(
+                InteractionEvents.ATTACK_BLOCK,
+                (player, pos, face) -> onWard(player.world(), pos) ? EventResult.DENY : EventResult.PASS);
     }
 
     /** Whether the block below {@code pos} is in {@code #native_showcase:warded} (from {@link TagContent}). */
@@ -99,9 +105,13 @@ final class InteractionContent {
             PlayerView player = test.createMockServerPlayer();
             test.assertTrue(!test.breakBlock(player, ward), "an empty hand cannot break the warded block");
             test.assertBlock(ward, WARDED_BLOCK);
+            test.assertTrue(
+                    BREAK_CANCELLED_AT.contains(test.absolute(ward)), "BREAK_CANCELLED fired for the refused break");
+            BREAK_CANCELLED_AT.clear();
             player.give(NativeShowcaseMod.SPARK, 1);
             test.assertTrue(test.breakBlock(player, ward), "a spark breaks the warded block");
             test.assertBlock(ward, ResourceId.minecraft("air"));
+            test.assertTrue(BREAK_CANCELLED_AT.isEmpty(), "BREAK_CANCELLED did not fire for the allowed break");
             test.succeed();
         });
         tests.register("place_event_cancels_placing", 20, area, test -> {
@@ -159,6 +169,24 @@ final class InteractionContent {
             test.assertTrue(
                     player.countItem(ResourceId.minecraft("milk_bucket")) == 1,
                     "the other cow gave milk, hand holds " + player.mainHandItem());
+            test.succeed();
+        });
+        tests.register("attack_block_event_cancels_digging", 20, area, test -> {
+            test.setBlock(ward, WARDED_BLOCK);
+            test.setBlock(ground, ResourceId.minecraft("stone"));
+            // Torches break the moment digging starts, so a refused dig is visible without waiting.
+            test.setBlock(onWard, ResourceId.minecraft("torch"));
+            test.setBlock(onGround, ResourceId.minecraft("torch"));
+            PlayerView player = test.createConnectedMockPlayer();
+            // The game ignores digging beyond the player's reach.
+            BlockPos beside = test.absolute(BlockPos.of(1, 2, 0));
+            player.teleport(beside.x() + 0.5, beside.y(), beside.z() + 0.5);
+            test.attackBlock(player, onWard, Direction.UP);
+            test.attackBlock(player, onGround, Direction.UP);
+            // Before the world ticks: a connected player would make far-away mobs of other tests despawn.
+            test.disconnect(player);
+            test.assertBlock(onWard, ResourceId.minecraft("torch"));
+            test.assertBlock(onGround, ResourceId.minecraft("air"));
             test.succeed();
         });
         tests.register("attack_entity_event_cancels_attack", 20, area, test -> {
