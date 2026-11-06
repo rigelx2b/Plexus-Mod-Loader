@@ -37,6 +37,20 @@ class NeoForgeInstallationTest {
     }
 
     @Test
+    void everySupportedNeoForgeVersionHasAWellFormedReleaseLine() {
+        // A line "1.21.11=21.11.48<sha1>" without the space once took NeoForge away from 1.21.11 unnoticed.
+        for (String minecraft : List.of("1.20.4", "1.21.1", "1.21.11", "26.1", "26.1.1", "26.1.2", "26.2", "26.3")) {
+            NeoForgeInstallation.Release release =
+                    NeoForgeInstallation.release(minecraft).orElseThrow(() -> new AssertionError(minecraft));
+            assertEquals(minecraft, release.minecraftVersion());
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    release.neoForgeVersion().matches("\\d+\\.\\d+\\.\\d+(\\.\\d+)?(-beta)?"), release.toString());
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    release.installerSha1().matches("[0-9a-f]{40}"), release.toString());
+        }
+    }
+
+    @Test
     void aCoordinateIsComparedWithoutItsExtension() {
         // NeoForge 20.4's install_profile.json names its libraries "...:installertools:2.1.2@jar"; the processors do
         // not.
