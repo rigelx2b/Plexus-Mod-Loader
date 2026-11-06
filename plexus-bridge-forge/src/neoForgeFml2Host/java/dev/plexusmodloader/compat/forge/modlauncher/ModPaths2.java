@@ -20,7 +20,8 @@ final class ModPaths2 {
 
     /** {@code located} (Minecraft, NeoForge) with each mod jar as one more mod. */
     static LocatedPaths withMods(LocatedPaths located) {
-        return withMods(located, ModPathList.parse(System.getProperty(MODS)));
+        // Without the jars in ModLauncher's SERVICE layer, as FML's mods folder locator leaves those out.
+        return withMods(located, ServiceJars.without(ModPathList.parse(System.getProperty(MODS))));
     }
 
     static LocatedPaths withMods(LocatedPaths located, List<Path> mods) {

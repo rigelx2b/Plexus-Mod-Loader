@@ -168,6 +168,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         for (Path jar : request.modJars()) {
             if (isServiceProvider(jar)) {
                 serviceJars.add(SecureJar.from(jar));
+                ServiceJars.record(jar);
             }
         }
         ModuleLayer serviceLayer = define(Layer.SERVICE, serviceJars, false);
@@ -373,8 +374,9 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
                     false,
                     PlexusModLauncher.class.getClassLoader());
             try {
-                return (boolean)
-                        constants.getMethod("shouldLoadInServiceLayer", Path.class).invoke(null, jar);
+                return (boolean) constants
+                        .getMethod("shouldLoadInServiceLayer", Path.class)
+                        .invoke(null, jar);
             } catch (NoSuchMethodException fml2) {
                 @SuppressWarnings("unchecked")
                 java.util.Set<String> services =

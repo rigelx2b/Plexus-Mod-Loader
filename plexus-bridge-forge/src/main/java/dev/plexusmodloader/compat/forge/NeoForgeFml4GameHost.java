@@ -328,7 +328,8 @@ final class NeoForgeFml4GameHost implements GameHost {
             // securejarhandler 2 (FML 2) offers its handler only as a service of its module, and here the jar is on the
             // class path (FML's file systems need it there), not a module of the BOOT layer: register it by hand.
             Class<?> union = Class.forName("cpw.mods.cl.UnionURLStreamHandler", true, handler.getClassLoader());
-            Class<?> provider = Class.forName("cpw.mods.cl.ModularURLHandler$IURLProvider", true, handler.getClassLoader());
+            Class<?> provider =
+                    Class.forName("cpw.mods.cl.ModularURLHandler$IURLProvider", true, handler.getClassLoader());
             Field handlers = handler.getDeclaredField("handlers");
             handlers.setAccessible(true);
             @SuppressWarnings("unchecked")

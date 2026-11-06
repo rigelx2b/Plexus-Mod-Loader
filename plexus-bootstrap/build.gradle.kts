@@ -1,6 +1,9 @@
 import java.util.Properties
 import java.util.concurrent.Callable
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 plugins {
     id("plexus.java-conventions")
@@ -1115,6 +1118,42 @@ fun registerLoaderCorpus(loader: String, present: Boolean): TaskProvider<dev.ple
         }
     }
 val modCorpusNeoForge = registerLoaderCorpus("neoforge", hasNeoForgeRelease)
+if (minecraft == "1.20.4") {
+    // TEST HARNESS ONLY (ADR-0042): NeoForge 20.4's FML 2 reads META-INF/mods.toml, the file MinecraftForge mods have, and
+    // Plexus Mod Loader tells a NeoForge mod from a Forge mod by META-INF/neoforge.mods.toml. Until the discovery tells them
+    // apart by the "neoforge" dependency of the mods.toml, each downloaded NeoForge 20.4 jar gets a copy of its mods.toml
+    // as neoforge.mods.toml, so the corpus runs exercise the host rather than the classification.
+    modCorpusNeoForge?.configure {
+        doLast {
+            outputDirectory.get().dir("neoforge").asFile.listFiles { file -> file.name.endsWith(".jar") }?.forEach { jar ->
+                val mods = ZipFile(jar).use { zip ->
+                    if (zip.getEntry("META-INF/mods.toml") == null || zip.getEntry("META-INF/neoforge.mods.toml") != null) {
+                        null
+                    } else {
+                        zip.getInputStream(zip.getEntry("META-INF/mods.toml")).readBytes()
+                    }
+                }
+                if (mods != null) {
+                    val rewritten = File(jar.path + ".tmp")
+                    ZipFile(jar).use { zip ->
+                        ZipOutputStream(rewritten.outputStream()).use { out ->
+                            zip.entries().asSequence().forEach { entry ->
+                                out.putNextEntry(ZipEntry(entry.name))
+                                if (!entry.isDirectory) zip.getInputStream(entry).use { it.copyTo(out) }
+                                out.closeEntry()
+                            }
+                            out.putNextEntry(ZipEntry("META-INF/neoforge.mods.toml"))
+                            out.write(mods)
+                            out.closeEntry()
+                        }
+                    }
+                    jar.delete()
+                    rewritten.renameTo(jar)
+                }
+            }
+        }
+    }
+}
 val modCorpusForge = registerLoaderCorpus("forge", hasForgeRelease)
 fun corpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader -> corpusRoot.map { it.dir(loader).asFileTree.matching { include("*.jar") } } })
@@ -1187,7 +1226,11 @@ val notOnNeoForgeServer = listOf(
 )
 // NeoForge mods that construct client classes on a server: real NeoForge's server stops at mod construction (after the
 // dedicated server's EULA check). Zoomify's bootstrap needs KeyMapping$Category (NoClassDefFoundError).
-val neoForgeClientClassesOnServer = listOf("zoomify-*.jar")
+// NeoForge 20.4 (1.20.4 corpus, ADR-0042): Entity Texture Features and Entity Model Features declare no client side, and
+// their Mixin into ResourceLocation (ETF) calls client classes at once (NoClassDefFoundError net/minecraft/client/gui/screens/Screen
+// from ResourceLocation.isValidPath on the server).
+val neoForgeClientClassesOnServer = listOf("zoomify-*.jar") +
+    listOf("entity_texture_features_*.jar", "entity_model_features_*.jar").filter { minecraft == "1.20.4" }
 // NeoForge mod builds that the pinned NeoForge release cannot run, although their neoforge.mods.toml accepts it
 // (checked against NeoForge's own installed server, 2026-10-24): the 26.1 corpus has builds for later 26.1.x NeoForge
 // releases. On NeoForge 26.1.0.19-beta, Architectury 20.0.4 and Veinminer 2.10.4 need NeoForge's BreakBlockEvent,
@@ -1213,7 +1256,13 @@ val brokenUnderNeoForge = listOf(
     "iris-neoforge-1.11.4+mc26.1.2.jar",
     "zoomify-2.17.0+mc26.1.2-universal.jar",
 ).filter { minecraft == "26.1" } + listOf<String>(
-).filter { minecraft == "1.21.1" }
+).filter { minecraft == "1.21.1" } + listOf(
+    // NeoForge 20.4 (ADR-0042): FML 2.0.17 reads META-INF/mods.toml only (no class of its loader names neoforge.mods.toml).
+    // YACL 3.6.6 has both files; its mods.toml says loaderVersion = "" (its neoforge.mods.toml says "[1,)"), so FML stops
+    // with "Missing language javafml version  wanted by yet_another_config_lib_v3..., found 2.0": the dedicated server
+    // stops, the game test server goes on.
+    "yet_another_config_lib_v3-3.6.6+1.20.4-neoforge.jar",
+).filter { minecraft == "1.20.4" }
 // NeoForge mod builds that the pinned NeoForge release runs on a server but not on a client. Lambda Dynamic Lights
 // 4.11.2+26.1.2 accepts Minecraft [26.1,26.1.2] and names no NeoForge version, so FML loads it on 26.1; its client
 // initialisation (NeoForgePlatform$1.register, from LambDynLights.onInitializeClient through Yumi) needs NeoForge's
@@ -1346,7 +1395,9 @@ val corpusScenarios = listOf(
     scenarios.gameTest(
         "corpusNeoForgeServer",
         files(corpusRoot.map {
-            it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(brokenUnderNeoForge) }
+            it.dir("neoforge").asFileTree.matching {
+                include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
+            }
         }),
     ) {
         dependsOn(modCorpus)
@@ -1568,7 +1619,9 @@ val corpusScenarios = listOf(
         files(corpusRoot.map {
             it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(brokenUnderNeoForge) }
         }) + files(corpusRoot.map {
-            it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(brokenUnderNeoForge) }
+            it.dir("neoforge").asFileTree.matching {
+                include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
+            }
         }),
     ) {
         dependsOn(modCorpus)

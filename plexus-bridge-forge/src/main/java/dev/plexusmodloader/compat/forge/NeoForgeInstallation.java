@@ -140,7 +140,8 @@ final class NeoForgeInstallation {
             JsonObject profile = ForgeInstallation.json(jar, "install_profile.json");
             String universalName = "net.neoforged:neoforge:" + release.neoForgeVersion() + ":universal";
             for (JsonElement element : profile.getAsJsonArray("libraries")) {
-                if (withoutExtension(element.getAsJsonObject().get("name").getAsString()).equals(universalName)) {
+                if (withoutExtension(element.getAsJsonObject().get("name").getAsString())
+                        .equals(universalName)) {
                     universal = library(jar, element.getAsJsonObject(), libraryDirectory, downloader, log);
                 }
             }

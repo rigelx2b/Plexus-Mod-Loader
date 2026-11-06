@@ -38,7 +38,8 @@ class NeoForgeInstallationTest {
 
     @Test
     void aCoordinateIsComparedWithoutItsExtension() {
-        // NeoForge 20.4's install_profile.json names its libraries "...:installertools:2.1.2@jar"; the processors do not.
+        // NeoForge 20.4's install_profile.json names its libraries "...:installertools:2.1.2@jar"; the processors do
+        // not.
         assertEquals(
                 "net.neoforged.installertools:installertools:2.1.2",
                 NeoForgeInstallation.withoutExtension("net.neoforged.installertools:installertools:2.1.2@jar"));
