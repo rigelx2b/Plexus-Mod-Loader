@@ -111,7 +111,7 @@ final class ForgeGameHost implements GameHost {
                 request,
                 files,
                 libraries,
-                runnable,
+                ForgeInstallation.forFml(files, request.side(), runnable, request.log()),
                 extractHostJar(files.directory()),
                 mixinConfigs,
                 hostMods(runnable),

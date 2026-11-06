@@ -9,6 +9,9 @@ dependencies {
     implementation(libs.tomlj)
     implementation(libs.xz)
     implementation(libs.gson)
+    // SrgTranslator renames Forge 1.20.x's SRG members to Mojang's (ADR-0038).
+    implementation(libs.asm)
+    implementation(libs.asm.commons)
     // At run time ForgeModRequirements uses the copy in Forge's own libraries.
     testImplementation(libs.maven.artifact)
     testImplementation(libs.night.config.core)

@@ -24,6 +24,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
@@ -57,9 +58,17 @@ final class ForgeInstallation {
      * @param libraries Forge's runtime libraries in {@code version.json} order, Forge's {@code universal.jar} among
      *     them
      * @param fileSystemJars the four of them that must be on the JVM class path ({@link ForgeFileSystems})
+     * @param srgNames for Forge 1.20.x, whose runtime names Minecraft's fields and methods in SRG: the table that renames
+     *     them to Mojang's ({@link SrgMojangNames}); {@code patchedGame} and the Forge libraries are already renamed.
+     *     Empty for Forge versions that run on Mojang names
      */
     record Prepared(
-            Release release, Path directory, Path patchedGame, List<Path> libraries, List<Path> fileSystemJars) {}
+            Release release,
+            Path directory,
+            Path patchedGame,
+            List<Path> libraries,
+            List<Path> fileSystemJars,
+            Optional<SrgMojangNames> srgNames) {}
 
     /** Downloads one file; tests replace it. */
     @FunctionalInterface
@@ -112,6 +121,7 @@ final class ForgeInstallation {
 
         List<Path> libraries = new ArrayList<>();
         String sideName = side == GameSide.CLIENT ? "client" : "server";
+        Optional<SrgMojangNames> srgNames;
         Path patched = directory.resolve("forge-" + release.forgeVersion() + "-" + sideName + ".jar");
         List<Path> fileSystemJars;
         try (JarFile jar = new JarFile(installer.toFile())) {
@@ -169,8 +179,33 @@ final class ForgeInstallation {
                 log.accept("Built " + patched.getFileName() + " (" + patchSet.size() + " Forge patches, "
                         + patchSet.newClasses() + " new classes)");
             }
+            srgNames = srgNames(json(jar, "install_profile.json"), directory, sideName, log);
         }
-        return new Prepared(release, directory, patched, List.copyOf(libraries), fileSystemJars);
+        if (srgNames.isEmpty()) {
+            return new Prepared(release, directory, patched, List.copyOf(libraries), fileSystemJars, srgNames);
+        }
+        // Forge 1.20.x names Minecraft's members in SRG; everything of Forge's that touches them is renamed to Mojang's
+        // once (ADR-0038 point 5), so the game layer, the transformation rules and the Fabric bridge see one set of
+        // names.
+        SrgTranslator translator = new SrgTranslator(srgNames.get());
+        Path namesFile = directory.resolve(namesFileName(sideName));
+        String namesKey = fileKey(namesFile);
+        Path renamed = directory.resolve("mojang-" + sideName);
+        Path libraryRoot = directory.resolve("libraries");
+        List<Path> translated = new ArrayList<>();
+        for (Path library : libraries) {
+            translated.add(
+                    library.startsWith(libraryRoot.resolve("net").resolve("minecraftforge"))
+                            ? translated(
+                                    translator,
+                                    library,
+                                    renamed.resolve("libraries").resolve(libraryRoot.relativize(library)),
+                                    namesKey,
+                                    log)
+                            : library);
+        }
+        Path game = translated(translator, patched, renamed.resolve(patched.getFileName()), namesKey, log);
+        return new Prepared(release, directory, game, List.copyOf(translated), fileSystemJars, srgNames);
     }
 
     /**
@@ -218,7 +253,99 @@ final class ForgeInstallation {
                 name -> NeoForgeInstallation.profileLibrary(installer, profile, name, libraries, downloader, log),
                 log);
         Files.writeString(stamp, input);
+        // The names table is made from the files these tools just wrote.
+        Files.deleteIfExists(directory.resolve(namesFileName(sideName)));
         return renamed;
+    }
+
+    /**
+     * The mod jars FML runs: for Forge 1.20.x each jar with its SRG members renamed to Mojang's (kept in the cache, made
+     * again when the jar changed); otherwise {@code mods} as they are. A jar without SRG names stays where it is.
+     */
+    static List<Path> forFml(Prepared files, GameSide side, List<Path> mods, Consumer<String> log) throws IOException {
+        if (files.srgNames().isEmpty()) {
+            return mods;
+        }
+        String sideName = side == GameSide.CLIENT ? "client" : "server";
+        SrgTranslator translator = new SrgTranslator(files.srgNames().get());
+        String namesKey = fileKey(files.directory().resolve(namesFileName(sideName)));
+        Path root = files.directory().resolve("mojang-" + sideName).resolve("mods");
+        List<Path> result = new ArrayList<>();
+        for (Path mod : mods) {
+            String where = Integer.toHexString(mod.toAbsolutePath().normalize().hashCode());
+            result.add(translated(translator, mod, root.resolve(where).resolve(mod.getFileName()), namesKey, log));
+        }
+        return List.copyOf(result);
+    }
+
+    private static String namesFileName(String sideName) {
+        return "srg-mojang-" + sideName + ".txt";
+    }
+
+    /**
+     * The table that renames SRG members to Mojang's, when Forge's renaming pipeline for this version gives members SRG
+     * names (it has a {@code MERGE_MAPPING} step: Forge 1.20.x). It is joined from the two mapping files the installer
+     * tools wrote and kept next to them.
+     */
+    private static Optional<SrgMojangNames> srgNames(
+            JsonObject profile, Path directory, String sideName, Consumer<String> log) throws IOException {
+        Optional<ForgeInstallerTools.Plan> plan = ForgeInstallerTools.plan(profile, sideName);
+        if (plan.isEmpty()
+                || plan.get().steps().stream()
+                        .noneMatch(step -> step.arguments().contains("MERGE_MAPPING"))) {
+            return Optional.empty();
+        }
+        Path file = directory.resolve(namesFileName(sideName));
+        if (!Files.isRegularFile(file)) {
+            Path tools = directory.resolve("tools");
+            Path merged = tools.resolve("data-MERGED_MAPPINGS");
+            Path mojang = tools.resolve("data-MOJMAPS");
+            if (!Files.isRegularFile(merged) || !Files.isRegularFile(mojang)) {
+                throw new IOException("Forge's installer tools left no mapping files in " + tools
+                        + "; delete the folder " + directory.getFileName() + " to make them again");
+            }
+            SrgMojangNames names = SrgMojangNames.join(merged, mojang);
+            names.write(file);
+            log.accept("Joined " + names.size() + " SRG member names of Minecraft to Mojang's (" + file.getFileName()
+                    + ")");
+        }
+        return Optional.of(SrgMojangNames.read(file));
+    }
+
+    /** A cheap identity of a file that is replaced when it changes: size and modification time. */
+    private static String fileKey(Path file) throws IOException {
+        return Files.size(file) + ":" + Files.getLastModifiedTime(file).toMillis();
+    }
+
+    /**
+     * {@code input} with its SRG members renamed ({@link SrgTranslator}) in {@code output}, or {@code input} itself when
+     * it has none. Kept unless {@code input} or the table changed.
+     */
+    private static Path translated(
+            SrgTranslator translator, Path input, Path output, String namesKey, Consumer<String> log)
+            throws IOException {
+        Path stamp = output.resolveSibling(output.getFileName() + ".input");
+        String key = fileKey(input) + " " + namesKey;
+        if (Files.isRegularFile(stamp)) {
+            String[] recorded = Files.readString(stamp).strip().split(" ");
+            if (recorded.length == 3 && (recorded[0] + " " + recorded[1]).equals(key)) {
+                if (recorded[2].equals("same")) {
+                    return input;
+                }
+                if (Files.isRegularFile(output)) {
+                    return output;
+                }
+            }
+        }
+        long start = System.nanoTime();
+        boolean changed = translator.translateJar(input, output);
+        Files.createDirectories(output.toAbsolutePath().getParent());
+        Files.writeString(stamp, key + (changed ? " translated" : " same"));
+        if (changed) {
+            log.accept("Renamed SRG members to Mojang's in " + input.getFileName() + " in "
+                    + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + " ms");
+        }
+        return changed ? output : input;
     }
 
     /**
