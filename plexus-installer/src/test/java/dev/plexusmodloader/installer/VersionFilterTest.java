@@ -130,4 +130,12 @@ class VersionFilterTest {
     void duplicatesAreListedOnce() {
         assertEquals(List.of("26.3", "26.2"), new VersionFilter(List.of("26.2", "26.3", "26.2"), "26.3").versions());
     }
+
+    @Test
+    void matchingVersionsGivesTheFullVersionsAPartialTextStandsFor() {
+        assertEquals(List.of("1.21.11", "1.21.1"), filter.matchingVersions("1.21"));
+        assertEquals(List.of("26.3", "26.2", "26.1.2", "26.1.1", "26.1"), filter.matchingVersions(" V26 "));
+        assertEquals(List.of(), filter.matchingVersions("9.9"));
+        assertEquals(filter.versions(), filter.matchingVersions(""));
+    }
 }

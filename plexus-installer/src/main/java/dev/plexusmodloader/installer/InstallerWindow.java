@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.ExecutionException;
+import java.util.prefs.Preferences;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.ImageIcon;
@@ -137,7 +138,9 @@ final class InstallerWindow {
 
         // The versions come from the payload; the picker searches and groups them and preselects the newest.
         version = new VersionPicker(
-                new VersionFilter(payload.minecraftVersions(), payload.newestMinecraftVersion()), text);
+                new VersionFilter(payload.minecraftVersions(), payload.newestMinecraftVersion()),
+                text,
+                RecentVersions.load(preferences(), payload.minecraftVersions()));
         directory = new JTextField(MinecraftDirectories.defaultDirectory().toString(), FIELD_COLUMNS);
         serverDirectory = new JTextField(
                 Path.of(System.getProperty("user.home"), "Plexus Mod Loader Server")
@@ -167,6 +170,8 @@ final class InstallerWindow {
         closeWhenDone = new JCheckBox(text("closeWhenDone"), true);
         install = new JButton(text("install"));
         install.addActionListener(event -> run(true));
+        // Enter in the version list installs, as the default button does everywhere else in the window.
+        version.onEnterInList(install::doClick);
         uninstall = new JButton(text("uninstall"));
         uninstall.addActionListener(event -> run(false));
         log = new JTextArea(6, FIELD_COLUMNS);
@@ -364,6 +369,11 @@ final class InstallerWindow {
         return text.get(key);
     }
 
+    /** The player's user preferences, where the recently installed versions are kept. */
+    private static Preferences preferences() {
+        return Preferences.userNodeForPackage(InstallerWindow.class);
+    }
+
     private void chooseDirectory(JTextField field) {
         JFileChooser chooser = new JFileChooser(field.getText());
         chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
@@ -430,6 +440,9 @@ final class InstallerWindow {
                 try {
                     List<String> warnings = get();
                     warnings.forEach(warning -> log.append("! " + warning + "\n"));
+                    if (installing) {
+                        RecentVersions.remember(preferences(), payload.minecraftVersions(), minecraft);
+                    }
                     succeeded(installing, isServer, folder, minecraft, warnings);
                 } catch (ExecutionException e) {
                     Throwable cause = e.getCause();
@@ -587,6 +600,8 @@ final class InstallerWindow {
             Map.entry("versionSearch", "Search versions, such as 1.21 or 26.x"),
             Map.entry("versionSeries", "%s series"),
             Map.entry("versionDefault", "default"),
+            Map.entry("shortcutDefault", "Default %s"),
+            Map.entry("shortcutRecent", "Recent:"),
             Map.entry("versionNone", "No Minecraft version matches \"%s\". Clear the search to see all %d versions."),
             Map.entry("versionChoose", "Choose a Minecraft version from the list first."),
             Map.entry("directory", "Launcher folder"),
@@ -643,6 +658,8 @@ final class InstallerWindow {
             Map.entry("versionSearch", "버전 검색 (예: 1.21, 26.x)"),
             Map.entry("versionSeries", "%s 계열"),
             Map.entry("versionDefault", "기본"),
+            Map.entry("shortcutDefault", "기본 %s"),
+            Map.entry("shortcutRecent", "최근:"),
             Map.entry("versionNone", "\"%s\"에 맞는 Minecraft 버전이 없습니다. 검색어를 지우면 %d개 버전이 모두 보입니다."),
             Map.entry("versionChoose", "먼저 목록에서 Minecraft 버전을 고르세요."),
             Map.entry("directory", "런처 폴더"),

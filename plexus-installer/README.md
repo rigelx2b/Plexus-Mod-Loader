@@ -33,7 +33,10 @@ The Plexus installer is built and distributed as a single JAR across all platfor
    - The default version (the newest the installer offers) is selected at start and shown in bold with a "default" tag.
    - Keyboard only: type to search, Up/Down move through the versions (series headings are skipped, also in the list), Enter in the search box moves to the list, Escape clears the search, Tab goes on to the next control, Enter in the list installs.
    - When nothing matches, a line says so and how many versions the installer offers; Install then asks for a version first.
-   - Switching the language keeps the search text and the chosen version. The command line (`install`, `install-server`, `--minecraft`) is unchanged.
+   - A click on a series heading folds or unfolds that series while the search is empty. The series of the chosen version stays open, so the choice is never hidden.
+   - Below the list, the default version and up to three recently installed versions are one-click shortcuts (the recent ones are kept in the player's user preferences, after a successful install).
+   - Switching the language keeps the search text and the chosen version.
+   - The command line (`install`, `install-server`, `--minecraft`) behaves as before. For a version it does not support, the error line also suggests the supported versions it contains (`--minecraft 1.21` suggests `1.21.11, 1.21.1`, newest first); the exit code is still 1.
 
 ---
 
@@ -85,5 +88,6 @@ The remap needs little memory (measured: a 1.21.11 client install completes with
 
 - **`dev.plexusmodloader.installer`**: Java Swing GUI window, CLI parser, profile JSON generator, library validator, and for versions before 26.1 the downloads (`VerifiedDownloads`), Mojang mappings parser (`MojangMappings`), ASM remapper (`MojangJarRemapper`) and its cache and check (`RemappedGameJar`, `ClientGameRemap`).
 - **`VersionFilter`** (no Swing): orders the offered versions, groups them by series, decides what a search text matches and which version a search selects first. Unit-tested in `VersionFilterTest`.
-- **`VersionPicker`** (Swing): the search box, the grouped list, the "nothing matches" line and the keyboard handling, drawn from `VersionFilter` rows. Tested headless in `VersionPickerTest`.
+- **`VersionPicker`** (Swing): the search box, the grouped list, the folding of series, the "nothing matches" line, the shortcut buttons and the keyboard handling, drawn from `VersionFilter` rows. Tested headless in `VersionPickerTest`.
+- **`RecentVersions`**: the recently installed versions, parsed and updated without preferences (`parse`, `with`, `encode`, tested in `RecentVersionsTest`); the window stores them in `Preferences` after a successful install.
 - Icons are drawn in code by `ProfileIcon`, and English and Korean text strings are located in `InstallerWindow.Language` (no separate resource files). `InstallerWindowTextTest` fails when a language lacks a string another one has: add every new string to all languages.

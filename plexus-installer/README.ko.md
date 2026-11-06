@@ -33,7 +33,10 @@ Plexus 인스톨러는 모든 플랫폼에서 jar 하나로 빌드 및 배포됩
    - 기본 버전(설치 프로그램이 제공하는 가장 새 버전)은 처음부터 선택되어 있고 굵은 글씨와 "기본" 표시로 강조됩니다.
    - 키보드만으로: 입력해 검색, 위/아래로 버전 이동(계열 제목은 건너뜀, 목록에서도 같음), 검색 칸에서 Enter는 목록으로 이동, Esc는 검색 지우기, Tab은 다음 칸, 목록에서 Enter는 설치.
    - 맞는 버전이 없으면 그 사실과 제공하는 버전 수를 한 줄로 알려 주고, 이때 설치를 누르면 먼저 버전을 고르라고 안내합니다.
-   - 언어를 바꿔도 검색어와 고른 버전이 유지됩니다. 명령줄(`install`, `install-server`, `--minecraft`)은 바뀌지 않았습니다.
+   - 계열 제목을 누르면 그 계열이 접히거나 펼쳐집니다(검색 칸이 비어 있을 때). 고른 버전이 속한 계열은 접히지 않아, 고른 버전이 가려지지 않습니다.
+   - 목록 아래에는 기본 버전과 최근에 설치한 버전(최대 3개)이 한 번에 고르는 바로가기로 있습니다. 최근 버전은 설치가 성공하면 사용자 환경설정에 저장됩니다.
+   - 언어를 바꿔도 검색어와 고른 버전이 유지됩니다.
+   - 명령줄(`install`, `install-server`, `--minecraft`)은 전과 같이 동작합니다. 지원하지 않는 버전이면 오류 줄 뒤에 그 버전을 포함하는 지원 버전을 알려 줍니다(`--minecraft 1.21`이면 `1.21.11, 1.21.1`, 최신순). 종료 코드는 여전히 1입니다.
 
 ---
 
@@ -85,5 +88,6 @@ Plexus 인스톨러는 모든 플랫폼에서 jar 하나로 빌드 및 배포됩
 
 - **`dev.plexusmodloader.installer`**: Java Swing GUI 창, CLI 파서, 프로필 JSON 생성기, 라이브러리 검증기, 그리고 26.1 이전 버전용 다운로드(`VerifiedDownloads`), Mojang 매핑 파서(`MojangMappings`), ASM 리매퍼(`MojangJarRemapper`), 캐시와 검사(`RemappedGameJar`, `ClientGameRemap`).
 - **`VersionFilter`**(Swing 없음): 제공 버전을 정렬하고 계열별로 묶고, 검색어가 무엇과 맞는지, 검색이 어떤 버전을 먼저 고르는지 정합니다. `VersionFilterTest`로 단위 테스트합니다.
-- **`VersionPicker`**(Swing): 검색 칸, 계열별 목록, "맞는 버전 없음" 안내, 키보드 처리를 `VersionFilter`의 행으로 그립니다. `VersionPickerTest`에서 헤드리스로 테스트합니다.
+- **`VersionPicker`**(Swing): 검색 칸, 계열별 목록과 접기, "맞는 버전 없음" 안내, 바로가기 단추, 키보드 처리를 `VersionFilter`의 행으로 그립니다. `VersionPickerTest`에서 헤드리스로 테스트합니다.
+- **`RecentVersions`**: 최근 설치한 버전을 읽고 갱신합니다(환경설정을 쓰지 않는 `parse`, `with`, `encode`). `RecentVersionsTest`로 테스트하며, 창이 설치 성공 뒤에 환경설정에 저장합니다.
 - 아이콘은 `ProfileIcon`이 코드로 그리고, 영어·한국어 문구는 `InstallerWindow.Language`에 있습니다(별도 리소스 파일 없음). 한 언어에만 있는 문구가 있으면 `InstallerWindowTextTest`가 실패하므로 새 문구는 모든 언어에 더합니다.

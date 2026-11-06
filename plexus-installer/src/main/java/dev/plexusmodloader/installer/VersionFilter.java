@@ -85,6 +85,17 @@ final class VersionFilter {
     }
 
     /**
+     * The offered versions a search text matches, newest first, without headings. The command line uses it to suggest
+     * full versions for a partial one such as {@code 1.21}.
+     */
+    List<String> matchingVersions(String query) {
+        String normalized = normalize(query);
+        return newestFirst.stream()
+                .filter(version -> matches(version, normalized))
+                .toList();
+    }
+
+    /**
      * The rows to show for {@code query}: for every series with a match its heading and the matching versions, newest
      * series and newest version first. A blank query shows everything; a query nothing matches gives no row.
      */

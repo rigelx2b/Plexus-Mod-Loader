@@ -17,6 +17,7 @@ import java.lang.classfile.constantpool.MemberRefEntry;
 import java.lang.classfile.constantpool.PoolEntry;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -362,8 +363,10 @@ public final class ModLinkVerifier implements AutoCloseable {
             return;
         }
         Set<String> checkedClasses = new HashSet<>();
+        // Whether the class uses another loader's API that is absent. Only a missing member asks for it, so the
+        // constant pool is scanned for it then, not up front for every class (one pass over the pool, not two).
+        Boolean otherLoaderCode = null;
         try {
-            boolean otherLoaderCode = usesAbsentOtherLoaderApi(model, modClasses);
             for (PoolEntry entry : model.constantPool()) {
                 if (entry instanceof ClassEntry classEntry) {
                     String referenced = elementType(classEntry.asInternalName());
@@ -417,6 +420,9 @@ public final class ModLinkVerifier implements AutoCloseable {
                             // A member whose type names a class nothing installed has belongs to an optional
                             // integration (another loader's code path in a multi-loader jar): it fails only if run.
                             // So does any member a class of another loader's code path uses.
+                            if (otherLoaderCode == null) {
+                                otherLoaderCode = usesAbsentOtherLoaderApi(model, modClasses);
+                            }
                             boolean optional = otherLoaderCode
                                     || descriptorClasses(descriptor).stream()
                                             .anyMatch(type -> !modClasses.contains(type)
@@ -691,9 +697,10 @@ public final class ModLinkVerifier implements AutoCloseable {
     }
 
     /**
-     * The bytes of one jar entry, read into an array of the entry's directory size. {@link InputStream#readAllBytes}
-     * grows its buffers and leaves each one as garbage, which for every class of every mod adds up. A size the directory
-     * does not give, or a stream that holds more or less, falls back to reading the stream in full.
+     * The bytes of one jar entry, read straight into an array of the entry's directory size. {@link InputStream#readAllBytes}
+     * grows its buffers and leaves each one as garbage, and {@link InputStream#readNBytes(int)} collects 8 KiB chunks and
+     * copies them again; for every class of every mod that adds up. A size the directory does not give falls back to
+     * reading the stream in full; a stream that ends early gives the bytes it had, and one that holds more is read on.
      */
     private static byte[] readEntry(JarFile jar, JarEntry entry) throws IOException {
         try (InputStream input = jar.getInputStream(entry)) {
@@ -701,7 +708,18 @@ public final class ModLinkVerifier implements AutoCloseable {
             if (size < 0 || size > Integer.MAX_VALUE - 8) {
                 return input.readAllBytes();
             }
-            byte[] bytes = input.readNBytes((int) size);
+            byte[] bytes = new byte[(int) size];
+            int filled = 0;
+            while (filled < bytes.length) {
+                int count = input.read(bytes, filled, bytes.length - filled);
+                if (count < 0) {
+                    break;
+                }
+                filled += count;
+            }
+            if (filled < bytes.length) {
+                bytes = Arrays.copyOf(bytes, filled);
+            }
             int next = input.read();
             if (next < 0) {
                 return bytes;
