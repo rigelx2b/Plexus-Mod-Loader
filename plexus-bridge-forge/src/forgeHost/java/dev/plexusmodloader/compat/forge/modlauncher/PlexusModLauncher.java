@@ -147,7 +147,7 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         }
         List<SecureJar> serviceJars = new ArrayList<>();
         for (Path jar : request.modJars()) {
-            if (ModDirTransformerDiscoverer.isServiceProvider(jar)) {
+            if (isServiceProvider(jar)) {
                 serviceJars.add(SecureJar.from(jar));
             }
         }
@@ -271,6 +271,29 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
                 request.layers().define(configuration, parents, transformed).layer();
         layers.put(layer, defined);
         return defined;
+    }
+
+    /** The services after which FML 47 (Minecraft 1.20.1) takes a jar of the mods folder as a transformer jar. */
+    private static final List<String> FML47_SERVICES = List.of(
+            "cpw.mods.modlauncher.api.ITransformationService",
+            "net.minecraftforge.forgespi.locating.IModLocator",
+            "net.minecraftforge.forgespi.locating.IDependencyLocator",
+            "net.minecraftforge.fml.loading.ImmediateWindowProvider");
+
+    /**
+     * Whether FML's scan of the mods folder would take {@code jar} as a ModLauncher service jar: FML's own check, which
+     * Forge 47 does not have as a method (its list of services is the same four names).
+     */
+    private static boolean isServiceProvider(Path jar) {
+        try {
+            return ModDirTransformerDiscoverer.isServiceProvider(jar);
+        } catch (NoSuchMethodError e) {
+            try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {
+                return FML47_SERVICES.stream().anyMatch(name -> zip.getEntry("META-INF/services/" + name) != null);
+            } catch (java.io.IOException io) {
+                return false;
+            }
+        }
     }
 
     /**
