@@ -49,6 +49,9 @@ final class ForgeGameHost implements GameHost {
     private final List<Path> modJars;
     private final Path hostJar;
     private final List<SharedMixinConfig> sharedMixinConfigs;
+    /** Copies of the nested jars whose Mixin configurations a shared Mixin applies ({@link ForgeMixinConfigs}). */
+    private final List<Path> nestedMixinJars;
+
     private final List<BridgeLaunchContext.LoadedMod> hostMods;
     private final List<String> leftOutMods;
     private ForeignModIndex otherMods = ForeignModIndex.EMPTY;
@@ -61,6 +64,7 @@ final class ForgeGameHost implements GameHost {
             List<Path> modJars,
             Path hostJar,
             List<SharedMixinConfig> sharedMixinConfigs,
+            List<Path> nestedMixinJars,
             List<BridgeLaunchContext.LoadedMod> hostMods,
             List<String> leftOutMods) {
         this.request = request;
@@ -69,6 +73,7 @@ final class ForgeGameHost implements GameHost {
         this.modJars = List.copyOf(modJars);
         this.hostJar = hostJar;
         this.sharedMixinConfigs = List.copyOf(sharedMixinConfigs);
+        this.nestedMixinJars = List.copyOf(nestedMixinJars);
         this.hostMods = List.copyOf(hostMods);
         this.leftOutMods = List.copyOf(leftOutMods);
     }
@@ -107,6 +112,9 @@ final class ForgeGameHost implements GameHost {
                 .map(ForgeModRequirements.Excluded::modId)
                 .toList();
         List<SharedMixinConfig> mixinConfigs = request.sharedMixin() ? ForgeMixinConfigs.read(runnable) : List.of();
+        List<Path> nestedMixinJars = request.sharedMixin()
+                ? ForgeMixinConfigs.extractNested(runnable, files.directory().resolve("nested-mixin-jars"))
+                : List.of();
         return new ForgeGameHost(
                 request,
                 files,
@@ -114,6 +122,7 @@ final class ForgeGameHost implements GameHost {
                 ForgeInstallation.forFml(files, request.side(), runnable, request.log()),
                 extractHostJar(files.directory()),
                 mixinConfigs,
+                nestedMixinJars,
                 hostMods(runnable),
                 leftOut);
     }
@@ -198,6 +207,7 @@ final class ForgeGameHost implements GameHost {
         List<Path> jars = new ArrayList<>(libraries.modFiles());
         jars.add(files.patchedGame());
         jars.addAll(modJars);
+        jars.addAll(nestedMixinJars);
         return jars;
     }
 
