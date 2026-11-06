@@ -1121,7 +1121,7 @@ fun registerLoaderCorpus(loader: String, present: Boolean): TaskProvider<dev.ple
         }
     }
 val modCorpusNeoForge = registerLoaderCorpus("neoforge", hasNeoForgeRelease)
-if (minecraft == "1.20.4") {
+if (minecraft == "1.20.4" && !providers.gradleProperty("plexusNoClassifyShim").isPresent) {
     // TEST HARNESS ONLY (ADR-0042): NeoForge 20.4's FML 2 reads META-INF/mods.toml, the file MinecraftForge mods have, and
     // Plexus Mod Loader tells a NeoForge mod from a Forge mod by META-INF/neoforge.mods.toml. Until the discovery tells them
     // apart by the "neoforge" dependency of the mods.toml, each downloaded NeoForge 20.4 jar gets a copy of its mods.toml
