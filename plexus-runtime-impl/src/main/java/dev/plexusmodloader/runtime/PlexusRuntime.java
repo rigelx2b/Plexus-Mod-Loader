@@ -267,6 +267,7 @@ public final class PlexusRuntime {
             assessedForeignMods = HostPatchCheck.apply(
                     configuration.side(),
                     hostedLaunch(host.get(), configuration.gameJar()),
+                    host.get().overridableFinalMethods(),
                     patchedJars.stream().distinct().toList(),
                     PlexusRuntime.class.getClassLoader(),
                     foreignMods.bridges(),
@@ -302,6 +303,7 @@ public final class PlexusRuntime {
                 assessedForeignMods = HostPatchCheck.apply(
                         configuration.side(),
                         hostedLaunch(host.get(), configuration.gameJar()),
+                        host.get().overridableFinalMethods(),
                         patchedJars.stream().distinct().toList(),
                         PlexusRuntime.class.getClassLoader(),
                         foreignMods.bridges(),

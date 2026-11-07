@@ -3124,11 +3124,8 @@ tasks.register("compatibilityCorpus") {
     description = "Real mods from Modrinth: no-game assessment for both sides and game test server runs (network)."
     if (minecraft.startsWith("1.")) {
         dependsOn("corpusAssessment", "corpusFabric", "corpusFabricServer")
-        // Fabric mods next to MinecraftForge (ADR-0021 G8) where a Forge release is pinned. Not on 1.20.1 and 1.20.4 yet:
-        // Fabric API's fabric-recipe-api-v1 stops there with IncompatibleClassChangeError (CustomIngredientImpl overrides
-        // Forge's final Ingredient.toNetwork); docs/verification/2.1.0/corpus-scenarios.md, 2026-11-07. Run
-        // corpusFabricForge by hand on them.
-        if (hasForgeRelease && minecraft != "1.20.1" && minecraft != "1.20.4") {
+        // Fabric mods next to MinecraftForge (ADR-0021 G8) where a Forge release is pinned (1.20.x since ADR-0047).
+        if (hasForgeRelease) {
             dependsOn("corpusFabricForge")
         }
     } else {
