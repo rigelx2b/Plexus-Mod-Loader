@@ -1439,6 +1439,7 @@ val corpusScenarios = listOf(
     // the Forge mods, and one Mixin serves both.
     scenarios.gameTest("corpusFabricForge", gameTestCorpus("fabric", "forge") + modJars(gameTestHarness, ":test-mods:fabric-host-patch-probe")) {
         dependsOn(modCorpus)
+        modCorpusForge?.let { dependsOn(it) }
         classpath(forgeClassPath)
         expectedOutput.addAll(
             // The corpus mods, the harness and the probe below. Fabric mods whose mixins do not fit Forge's patch are
@@ -1458,8 +1459,8 @@ val corpusScenarios = listOf(
             // 2026-11-01: fabric-rendering-fluids-v1 runs as Plexus Mod Loader's build too (Forge's fluid overlay check);
             // its two copies in the corpus count once (75 -> 74 not loaded).
             corpusCounts("[Plexus Mod Loader] Foreign mods: 91 loaded, 74 not loaded"),
-            "share Fabric's Mixin",
-            "Forge mod loading, version ",
+            // Without a pinned Forge release for this version (forge-releases.properties) Forge does not start; only Fabric runs.
+            *(if (hasForgeRelease) arrayOf("share Fabric's Mixin", "Forge mod loading, version ") else arrayOf<String>()),
             "All 1 required tests passed",
             worldsSavedLine,
         )
