@@ -118,10 +118,11 @@ val gameTestMain =
 // configuration exchanges in the login phase.
 val transformationPlanLines =
     when (minecraftModules) {
-        "1.20.1" -> listOf("[Plexus Mod Loader] Transformation plan: 52 rule(s) accepted, 0 rejected (2 from mods)")
-        "1.20.4", "1.21.1" -> listOf("[Plexus Mod Loader] Transformation plan: 54 rule(s) accepted, 0 rejected (2 from mods)")
-        "1.21.11" -> listOf("[Plexus Mod Loader] Transformation plan: 53 rule(s) accepted, 0 rejected (2 from mods)")
-        else -> listOf("[Plexus Mod Loader] Transformation plan: 54 rule(s) accepted, 0 rejected (2 from mods)")
+        // 2026-11-07: counted again after the 2.1.0 Native API hooks (all accepted, none rejected).
+        "1.20.1" -> listOf("[Plexus Mod Loader] Transformation plan: 68 rule(s) accepted, 0 rejected (2 from mods)")
+        "1.20.4", "1.21.1" -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
+        "1.21.11", "26.3" -> listOf("[Plexus Mod Loader] Transformation plan: 69 rule(s) accepted, 0 rejected (2 from mods)")
+        else -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
     }
 
 tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serverBootSmokeTest") {
@@ -138,7 +139,7 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("
         "[Plexus Mod Loader] Startup report:",
         *transformationPlanLines.toTypedArray(),
         "[Plexus Mod Loader] Access widenings: 1 accepted, 0 rejected",
-        "[Plexus Mod Loader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 63 game test(s)",
+        "[Plexus Mod Loader] Native declarations: 8 block(s), 18 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 96 game test(s)",
         "[Plexus Mod Loader] Game layer $gameLayer started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[Plexus Mod Loader] Phase GAME_LAUNCH: net.minecraft.server.Main",
@@ -200,7 +201,7 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>
         "[minimal_native_mod] Server started (dedicated=false",
         "PlexusDev joined the game",
         "[Plexus Mod Loader] Added 1 mod key binding(s) to the controls",
-        "[Plexus Mod Loader] Registered 7 block(s) and 10 item(s) from mods",
+        "[Plexus Mod Loader] Registered 8 block(s) and 18 item(s) from mods",
         "[Plexus Mod Loader] Answered configuration exchange native_showcase:handshake",
         "[native_showcase] Handshake with PlexusDev: showcase 0.1.0",
         "[Plexus Mod Loader] Configuration exchange native_showcase:handshake with PlexusDev: answered, accepted",
@@ -1047,15 +1048,15 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
     gameArgumentOverrides.set(listOf("--universe", "universe", "--tests", "native_showcase:*"))
     expectedOutput.set(
         listOf(
-            "[Plexus Mod Loader] Native declarations: 7 block(s), 10 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 63 game test(s)",
-            "[Plexus Mod Loader] Registered 7 block(s) and 10 item(s) from mods",
+            "[Plexus Mod Loader] Native declarations: 8 block(s), 18 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 96 game test(s)",
+            "[Plexus Mod Loader] Registered 8 block(s) and 18 item(s) from mods",
             "[Plexus Mod Loader] Registered 1 creative tab(s) from mods on 1 extra page(s)",
             "[Plexus Mod Loader] Transformed net/minecraft/commands/Commands with [plexus:commands]",
             "[Plexus Mod Loader] Added 1 feature(s) to",
-            "[Plexus Mod Loader] Added 1 natural spawn(s) to",
+            "[Plexus Mod Loader] Added 2 natural spawn(s) to",
             "[native_showcase] Loaded 2 showcase message(s)",
             "[native_showcase] Every mod is initialised",
-            "All 63 required tests passed",
+            "All 96 required tests passed",
             "[native_showcase] Mod attributes verified on a cow and a player",
             "[native_showcase] Server starting (dedicated=false)",
             "[native_showcase] Tick lifecycle verified: 10 server ticks, alternating world ticks: true",
@@ -1390,8 +1391,9 @@ val corpusScenarios = listOf(
         gameArgumentOverrides.set(listOf<String>())
         expectedOutput.set(
             listOf(
+                // 2026-11-07: 37 -> 36 since this run leaves out neoForgeClientClassesOnServer too (Zoomify, ADR-0043 merge).
                 corpusCounts(
-                    "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 37 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
+                    "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 36 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                     "[Plexus Mod Loader] NeoForge ",
                 ),
                 if (neoForgeOnModLauncher) "[Plexus Mod Loader] FML's game layer:" else "[Plexus Mod Loader] FML ",
