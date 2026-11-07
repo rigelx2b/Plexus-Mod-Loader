@@ -116,8 +116,10 @@ class FabricApiProvisionTest {
 
         assertSame(files, provision.provide(files, "26.3", FabricApiProvision.Host.NONE, true));
         assertSame(files, provision.provide(files, "1.20.1", FabricApiProvision.Host.NONE, false));
-        assertFalse(FabricApiProvision.runsNextTo(FabricApiProvision.Host.FORGE, "1.20.1"));
-        assertFalse(FabricApiProvision.runsNextTo(FabricApiProvision.Host.FORGE, "1.20.4"));
+        // Forge 47 and 49 make Ingredient.toNetwork final; Fabric API's override of it runs there (ADR-0047).
+        assertTrue(FabricApiProvision.runsNextTo(FabricApiProvision.Host.FORGE, "1.20.1"));
+        assertTrue(FabricApiProvision.runsNextTo(FabricApiProvision.Host.FORGE, "1.20.4"));
+        assertTrue(FabricApiProvision.runsNextTo(FabricApiProvision.Host.FORGE, "1.21.1"));
         assertFalse(FabricApiProvision.runsNextTo(FabricApiProvision.Host.NEOFORGE, "1.20.4"));
         assertFalse(FabricApiProvision.runsNextTo(FabricApiProvision.Host.NEOFORGE, "1.21.1"));
         assertTrue(FabricApiProvision.runsNextTo(FabricApiProvision.Host.FORGE, "26.3"));
