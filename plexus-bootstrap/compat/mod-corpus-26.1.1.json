@@ -517,16 +517,6 @@
     },
     {
       "loader": "neoforge",
-      "projectId": "OhduvhIc",
-      "reason": "top",
-      "version": "2.10.4",
-      "versionId": "7GhgEsTA",
-      "file": "veinminer-neoforge-2.10.4.jar",
-      "url": "https://cdn.modrinth.com/data/OhduvhIc/versions/7GhgEsTA/veinminer-neoforge-2.10.4.jar",
-      "sha512": "a560abb10876f6d494761162076a684184716ce42488672470a3add7a62607d29b9436acc05653701a8a2379bed2b12f52cb9906ef40e91526e110541254eb7f"
-    },
-    {
-      "loader": "neoforge",
       "projectId": "EsAfCjCV",
       "reason": "top",
       "version": "3.0.9+mc26.1",
@@ -589,11 +579,11 @@
       "loader": "neoforge",
       "projectId": "nvQzSEkH",
       "reason": "top",
-      "version": "26.1.12+neoforge",
-      "versionId": "Pr1h4azo",
-      "file": "Jade-mc26.1-NeoForge-26.1.12.jar",
-      "url": "https://cdn.modrinth.com/data/nvQzSEkH/versions/Pr1h4azo/Jade-mc26.1-NeoForge-26.1.12.jar",
-      "sha512": "f4573527b106aa5beedbe6c0945181f01c04a01b8711d815ba6b20c1f136bd22a32bea67169e24be895d380d7360b8ad8a2a9531de11c0150224a31be4f3b173"
+      "version": "26.1.10+neoforge",
+      "versionId": "aMkOTJX7",
+      "file": "Jade-mc26.1-NeoForge-26.1.10.jar",
+      "url": "https://cdn.modrinth.com/data/nvQzSEkH/versions/aMkOTJX7/Jade-mc26.1-NeoForge-26.1.10.jar",
+      "sha512": "ab0e98bf60129d42eb2aa1b1c09f09596e49e95e5b9ec49a819f091b3c5039e65cb6952f2b7bd488703c9d701d57cae000738b3e05282f811d6500ba1f0fe11c"
     },
     {
       "loader": "neoforge",
