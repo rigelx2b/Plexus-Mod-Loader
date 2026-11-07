@@ -680,24 +680,63 @@ scenarios.gameTest("forgeWorldTest", files()) {
 
 // NeoForge on every supported version (ADR-0026, N10): NeoForge's own mod loading with only the game test harness (built
 // against 26.2's NeoForge, but asking for NeoForge 26.1 or newer), a world, a game test, saving.
-scenarios.gameTest("neoForgeWorldTest", modJars(":test-mods:neoforge-gametest-harness")) {
+// NeoForge 21.1 and 20.4 (FML 4 on ModLauncher, ADR-0042) have no harness build: NeoForge alone, as forgeWorldTest runs Forge.
+val neoForgeOnModLauncher = minecraft == "1.21.1" || minecraft == "1.20.4"
+scenarios.gameTest("neoForgeWorldTest", if (neoForgeOnModLauncher) modJars(":test-mods:neoforge-fml4-hello") else modJars(":test-mods:neoforge-gametest-harness")) {
     description = "Runs NeoForge with the game test harness through Plexus Mod Loader on the game test server of the selected Minecraft version."
     runsNeoForge()
-    expectedOutput.addAll(
-        "NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
-        "[Plexus Mod Loader] FML ",
-        "[neoforge_gametest_harness] NeoForge runs in production and does not tick game tests; the harness ticks them",
-        "All 1 required tests passed",
-        worldsSavedLine,
-    )
+    if (neoForgeOnModLauncher) {
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] FML's game layer:",
+            "[neoforge_fml4_hello] constructed by FML",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+    } else {
+        expectedOutput.addAll(
+            "NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
+            "[Plexus Mod Loader] FML ",
+            "[neoforge_gametest_harness] NeoForge runs in production and does not tick game tests; the harness ticks them",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+    }
 }
 
-val matrix = listOf(
+// NeoForge 21.1 and 20.4 on the dedicated server (ADR-0042): FML 4's own startup on Plexus Mod Loader's ModLauncher, the mod
+// found by FML's discovery (NeoForge 21.1 checks the EULA before it constructs mods; neoForgeWorldTest shows the construction),
+// then the server stops at the EULA check. Plexus Mod Loader does not accept the EULA.
+if (neoForgeOnModLauncher) {
+    scenarios.gameTest("neoForgeFml4ServerBoot", modJars(":test-mods:neoforge-fml4-hello")) {
+        description = "Starts NeoForge 21.1 / 20.4 and a NeoForge mod through Plexus Mod Loader on the dedicated server, up to the EULA check."
+        launchTarget = "dedicated_server"
+        gameArgumentOverrides.set(listOf<String>())
+        runsNeoForge()
+        expectedOutput.set(listOf(
+            "[Plexus Mod Loader] FML's game layer:",
+            // FML 4 lists the mods in a table; FML 2 (NeoForge 20.4) names each mod file its discovery found.
+            if (minecraft == "1.20.4") "Found mod file \"neoforge-fml4-hello-" else "NeoForge FML 4 Hello 1.0.0 (neoforge_fml4_hello)",
+            "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
+            "You need to agree to the EULA in order to run the server",
+        ))
+    }
+}
+
+// How the refusal of NeoForge without the Java agent names FML: FML 4 (NeoForge 21.1 / 20.4, ADR-0042) says so.
+val fmlNeedsInvokeOpened = when {
+    minecraft == "1.20.4" -> "NeoForge's FML 2 needs java.lang.invoke opened to it"
+    neoForgeOnModLauncher -> "NeoForge's FML 4 needs java.lang.invoke opened to it"
+    else -> "NeoForge's FML needs java.lang.invoke opened to it"
+}
+
+val matrix = listOfNotNull(
     // A NeoForge mod laid out as Sodium's NeoForge build (test-mods/neoforge-early-service): the jar players install is
     // an FML library with an early service, and the mod is nested in it. FML loads the outer jar as an early service
     // and the mod from its JarJar, so the mod is constructed and mods that need it find it (corpusNeoForgeClient once
     // found Sodium missing for Iris, Sodium Extra and Reese's Sodium Options).
-    scenarios.gameTest(
+    // Not on FML 4 (NeoForge 21.1 / 20.4): the test mods are built for NeoForge 21.11 and later (they require neoforge
+    // [21.11,)), and FML 4 has no graphics bootstrap plugins of this shape. Sodium's 1.21.1 build is an ordinary mod.
+    if (neoForgeOnModLauncher) null else scenarios.gameTest(
         "neoForgeEarlyService",
         modJars(":test-mods:neoforge-early-service", ":test-mods:neoforge-gametest-harness"),
     ) {
@@ -737,7 +776,7 @@ val matrix = listOf(
     // the NeoForge mod is left out (216) and diagnosed as before.
     scenarios.gameTest("matrixNeoForgeOnly", modJars(neoforge)) {
         expectedOutput.addAll(
-            "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: NeoForge's FML needs java.lang.invoke opened to it",
+            "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: $fmlNeedsInvokeOpened",
             neoforgeBlocked,
         )
     },
@@ -748,7 +787,13 @@ val matrix = listOf(
         expectedOutput.addAll(
             nativeHello,
             fabricHello,
-            "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: NeoForge's FML needs java.lang.invoke opened to it",
+            // On FML 4 the refusal comes first from the shared Mixin (ADR-0042): NeoForge 21.1 / 20.4 do not yet run next
+            // to Fabric or Quilt mods, with or without the agent.
+            if (neoForgeOnModLauncher) {
+                "does not run together with Fabric or Quilt mods yet: FML ${if (minecraft == "1.20.4") "2" else "4"} would start a second Mixin"
+            } else {
+                "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: $fmlNeedsInvokeOpened"
+            },
             neoforgeBlocked,
         )
     },
@@ -1108,7 +1153,16 @@ val notOnGameTestServer = listOf("xaero*.jar", "journeymap-forge-*.jar")
 //   shows LoadingErrorScreen, whose buttons do not start it again (javap, Forge 64.1.5 and 65.1.5). Every game event,
 //   ServerStartingEvent among them, then reaches no mod: Xaero's Minimap and World Map never create their server data
 //   and disconnect the player on joining a world.
+//   (2026-11-06, Minecraft 1.20.1) Sinytra Connector and Forgified Fabric API carry a second Fabric Loader (Connector's
+//   language provider net.fabricmc.loader.impl.bootstrap.FabricLoaderHackyInjector, the loader nested in fabric-api).
+//   FML 47 instantiates every language provider it finds and the provider stops with NoSuchFieldException launchPlugins;
+//   they adapt Fabric mods to Forge, which Plexus Mod Loader's Fabric bridge does itself, so they are left out here.
+//   ModernFix 5.27.91 (1.20.1) is not left out any more: it failed with MixinTargetAlreadyLoadedException for
+//   ExtraCodecs$TagOrElementLocation ("loaded too early") because Plexus Mod Loader's game layer loaded Minecraft classes
+//   before the launch plugins were initialized; PlexusModLauncher now initializes them at the end of the setup (ADR-0042).
 val brokenUnderForge = listOf(
+    "Connector-1.0.0-beta.49+1.20.1.jar",
+    "fabric-api-0.92.6+1.11.15+1.20.1.jar",
     "GlitchCore-forge-26.1-26.1.0.4.jar",
     "TerraBlender-forge-26.1-26.1.0.2.jar",
     "cherishedworlds-forge-16.0.1+26.1.2.jar",
@@ -1136,7 +1190,11 @@ val notOnNeoForgeServer = listOf(
 )
 // NeoForge mods that construct client classes on a server: real NeoForge's server stops at mod construction (after the
 // dedicated server's EULA check). Zoomify's bootstrap needs KeyMapping$Category (NoClassDefFoundError).
-val neoForgeClientClassesOnServer = listOf("zoomify-*.jar")
+// NeoForge 20.4 (1.20.4 corpus, ADR-0042): Entity Texture Features and Entity Model Features declare no client side, and
+// their Mixin into ResourceLocation (ETF) calls client classes at once (NoClassDefFoundError net/minecraft/client/gui/screens/Screen
+// from ResourceLocation.isValidPath on the server).
+val neoForgeClientClassesOnServer = listOf("zoomify-*.jar") +
+    listOf("entity_texture_features_*.jar", "entity_model_features_*.jar").filter { minecraft == "1.20.4" }
 // NeoForge mod builds that the pinned NeoForge release cannot run, although their neoforge.mods.toml accepts it
 // (checked against NeoForge's own installed server, 2026-10-24): the 26.1 corpus has builds for later 26.1.x NeoForge
 // releases. On NeoForge 26.1.0.19-beta, Architectury 20.0.4 and Veinminer 2.10.4 need NeoForge's BreakBlockEvent,
@@ -1152,13 +1210,36 @@ val neoForgeClientClassesOnServer = listOf("zoomify-*.jar")
 //   and FML 11.0.5 (NeoForge 26.1.0.19-beta) gives configurations without a behaviorVersion 0.16.5
 //   (MixinFacade.DEFAULT_BEHAVIOUR_VERSION; 0.17.1 in FML 11.0.15 for 26.1.2), so its critical injection into
 //   Camera.calculateFov fails and mod loading stops (sources of FML 11.0.5 and sponge-mixin 0.17.0).
+// NeoForge 21.1 (ADR-0042): no mod of the 1.21.1 corpus is left out. ModernFix 5.27.27 once failed with
+// MixinTargetAlreadyLoadedException ("loaded too early") until the launch plugins were initialized before Plexus Mod
+// Loader's game layer loads Minecraft classes (ADR-0042 point 4); it is constructed now (corpusNeoForge, corpusNeoForgeServer).
+// NeoForge 26.1.1.15-beta (the 26.1.1 corpus) fails the same three on a server (2026-11-07, corpusFabricNeoForge):
+// BreakBlockEvent is missing for Architectury and Veinminer, and Jade's Mixin shadows the field that Minecraft 26.1.x
+// does not have. Modrinth lists no newer Architectury build for NeoForge on Minecraft 26.1.1 than 20.0.4+neoforge (the
+// only other, 20.0.2, is older), so the corpus cannot name one that fits. Iris and Zoomify fail on a client only; they
+// are not checked on 26.1.1 (no window run) and stay in its corpus.
 val brokenUnderNeoForge = listOf(
     "architectury-neoforge-20.0.4.jar",
     "veinminer-neoforge-2.10.4.jar",
     "Jade-mc26.1-NeoForge-26.1.12.jar",
+).filter { minecraft == "26.1" || minecraft == "26.1.1" } + listOf(
     "iris-neoforge-1.11.4+mc26.1.2.jar",
     "zoomify-2.17.0+mc26.1.2-universal.jar",
-).filter { minecraft == "26.1" }
+).filter { minecraft == "26.1" } + listOf<String>(
+).filter { minecraft == "1.21.1" } + listOf(
+    // NeoForge 20.4 (ADR-0042): FML 2.0.17 reads META-INF/mods.toml only (no class of its loader names neoforge.mods.toml).
+    // YACL 3.6.6 has both files; its mods.toml says loaderVersion = "" (its neoforge.mods.toml says "[1,)"), so FML stops
+    // with "Missing language javafml version  wanted by yet_another_config_lib_v3..., found 2.0": the dedicated server
+    // stops, the game test server goes on.
+    "yet_another_config_lib_v3-3.6.6+1.20.4-neoforge.jar",
+    // Jars made for NeoForge 20.4 whose mods.toml depends on neither "neoforge" nor "forge": nothing in the file says which
+    // loader they are for, so they are Forge mods (ModFileScanner, ADR-0042), Forge runs, and the NeoForge mods beside them
+    // are left out (PLEXUS-COMPAT-221). A rule that tells them apart is for the discovery's owner (loaderVersion "[2,)"
+    // against Forge 49's "[49,)" would).
+    "dynamic-fps-3.11.4+minecraft-1.20.2-neoforge.jar",
+    "ImmediatelyFast-NeoForge-1.5.5+1.20.4.jar",
+    "MouseTweaks-neoforge-mc1.20.4-2.26.jar",
+).filter { minecraft == "1.20.4" }
 // NeoForge mod builds that the pinned NeoForge release runs on a server but not on a client. Lambda Dynamic Lights
 // 4.11.2+26.1.2 accepts Minecraft [26.1,26.1.2] and names no NeoForge version, so FML loads it on 26.1; its client
 // initialisation (NeoForgePlatform$1.register, from LambDynLights.onInitializeClient through Yumi) needs NeoForge's
@@ -1248,12 +1329,27 @@ val corpusScenarios = listOf(
             it.dir("neoforge").asFileTree.matching {
                 include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
             }
-        }) + modJars(":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-environment-probe"),
+        }) + (if (neoForgeOnModLauncher) {
+            modJars(":test-mods:neoforge-fml4-hello")
+        } else {
+            modJars(":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-environment-probe")
+        }),
     ) {
         dependsOn(modCorpus)
         modCorpusNeoForge?.let { dependsOn(it) }
         runsNeoForge()
-        expectedOutput.addAll(
+        // NeoForge 21.1 and 20.4 (ADR-0042): no harness build; Plexus Mod Loader's own game test passes, and FML 4 constructs
+        // the corpus's mods (modloading-worker lines) and the hello mod.
+        if (neoForgeOnModLauncher) {
+            expectedOutput.addAll(
+                "[Plexus Mod Loader] NeoForge ",
+                "[Plexus Mod Loader] FML's game layer:",
+                "[neoforge_fml4_hello] constructed by FML",
+                "All 1 required tests passed",
+                worldsSavedLine,
+            )
+            expectedFiles.add("universe/gametestworld/level.dat")
+        } else expectedOutput.addAll(
             // As under NeoForge, mods do not see Fabric Loader's or Quilt Loader's API (no Fabric or Quilt mods run), so
             // Yumi (in Lambda Dynamic Lights) runs on NeoForge and finds Lambda Dynamic Lights' default configuration;
             // when it saw Fabric Loader, the lookup came back empty and the client stopped (2026-10-24).
@@ -1278,7 +1374,9 @@ val corpusScenarios = listOf(
     scenarios.gameTest(
         "corpusNeoForgeServer",
         files(corpusRoot.map {
-            it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(brokenUnderNeoForge) }
+            it.dir("neoforge").asFileTree.matching {
+                include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
+            }
         }),
     ) {
         dependsOn(modCorpus)
@@ -1292,7 +1390,7 @@ val corpusScenarios = listOf(
                     "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 37 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                     "[Plexus Mod Loader] NeoForge ",
                 ),
-                "[Plexus Mod Loader] FML ",
+                if (neoForgeOnModLauncher) "[Plexus Mod Loader] FML's game layer:" else "[Plexus Mod Loader] FML ",
                 "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
                 "You need to agree to the EULA",
             ),
@@ -1449,7 +1547,10 @@ val corpusScenarios = listOf(
             // Fabric API's registry sync does not fit NeoForge's patch and is not loaded (PLEXUS-COMPAT-224, ADR-0030), but
             // other Fabric API modules register fabric: channels (fabric:custom_ingredient_sync, fabric:recipe_sync/...;
             // measured true on 26.2 and 26.3, 2026-10-28).
-            "[fabric_network_probe] the server registered Fabric channels: true",
+            // 26.1 and 26.1.x (2026-11-07): there fabric-recipe-api-v1 (fabric:recipe_sync, fabric:custom_ingredient_sync)
+            // and fabric-registry-sync-v0 are left out too (224, 26.1.2 with Fabric API 0.155.3), so no fabric: channel
+            // is registered; the join, the play phase and both loaders' payloads are checked as on the other versions.
+            "[fabric_network_probe] the server registered Fabric channels: ${!minecraft.startsWith("26.1")}",
             "[fabric_network_probe] reached the play phase: true",
             "[fabric_network_probe] the server received Fabric echo \"hello\"",
             "[fabric_network_probe] the server answered Fabric's play payload: true",
@@ -1500,7 +1601,9 @@ val corpusScenarios = listOf(
         files(corpusRoot.map {
             it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(brokenUnderNeoForge) }
         }) + files(corpusRoot.map {
-            it.dir("neoforge").asFileTree.matching { include("*.jar"); exclude(notOnNeoForgeServer); exclude(brokenUnderNeoForge) }
+            it.dir("neoforge").asFileTree.matching {
+                include("*.jar"); exclude(notOnNeoForgeServer); exclude(neoForgeClientClassesOnServer); exclude(brokenUnderNeoForge)
+            }
         }),
     ) {
         dependsOn(modCorpus)
@@ -1713,7 +1816,10 @@ val quiltCorpusScenarios = listOf(
             // since 2026-10-29) are left out; the expected counts had not followed.
             // 2026-11-01: both run as Plexus Mod Loader's builds on Forge's hooks (ADR-0031), with the mods that need
             // them (120 -> 122 loaded; the copies the host modules stand for count once).
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 123 not loaded"),
+            // 2026-11-07: 4a97f8f6 gave fabric-rendering-fluids-v1 a build for Forge's hooks too (as corpusFabricForge,
+            // 75 -> 74); the two copies nested in the corpus's two Fabric API jars count once now (123 -> 121 not loaded;
+            // the same 122 mods load). Compared line by line with a run of 3ba1687d: nothing else differs.
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 121 not loaded"),
             // FusionFix (Quilt) needs Fusion; Forge's build of Fusion, mostly the same classes, stands in for the Fabric
             // build it leaves out (ADR-0026 37).
             corpusCounts("mods that need fusion use MinecraftForge 26.2-65.1.5's build fusion 1.3.16", "share Fabric's Mixin"),

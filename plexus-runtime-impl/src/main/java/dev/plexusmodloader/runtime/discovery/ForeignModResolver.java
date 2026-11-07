@@ -90,6 +90,11 @@ public final class ForeignModResolver {
                 try (JarFile jar = new JarFile(jarPath.toFile())) {
                     String metadata = new String(
                             readEntry(jar, bridge.metadataPath())
+                                    // A NeoForge mod of FML 2 (NeoForge 20.4) has META-INF/mods.toml only
+                                    // (ModFileScanner)
+                                    .or(() -> file.kind() == ModFileKind.NEOFORGE
+                                            ? readEntry(jar, ModFileKind.FORGE.metadataPath())
+                                            : Optional.empty())
                                     .orElseThrow(() -> new UncheckedIOException(new IOException(
                                             bridge.metadataPath() + " is missing from " + file.path()))),
                             StandardCharsets.UTF_8);
