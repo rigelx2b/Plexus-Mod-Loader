@@ -9,8 +9,10 @@ import dev.plexusmodloader.game.version.layer.NativeDeclarations.FeatureDeclarat
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.core.Holder;
@@ -54,6 +56,8 @@ final class WorldgenModifier {
         }
         Registry<Biome> biomes = registries.registryOrThrow(Registries.BIOME);
         Registry<PlacedFeature> placed = registries.registryOrThrow(Registries.PLACED_FEATURE);
+        // A removal naming an unknown placed feature is logged once, not once per matching biome.
+        Set<NativeDeclarations.FeatureRemovalDeclaration> unknownFeatures = new HashSet<>();
         Field featuresField;
         try {
             featuresField = BiomeGenerationSettings.class.getDeclaredField("features");
@@ -72,11 +76,13 @@ final class WorldgenModifier {
                 var found = placed.getHolder(
                         ResourceKey.create(Registries.PLACED_FEATURE, Views.id(removal.placedFeature())));
                 if (found.isEmpty()) {
-                    LOGGER.warn(
-                            "[Plexus Mod Loader] PLEXUS-WORLDGEN-007 mod {} removes placed feature {}, which is not"
-                                    + " registered; skipped",
-                            removal.ownerModId(),
-                            removal.placedFeature());
+                    if (unknownFeatures.add(removal)) {
+                        LOGGER.warn(
+                                "[Plexus Mod Loader] PLEXUS-WORLDGEN-007 mod {} removes placed feature {}, which is"
+                                        + " not registered; skipped",
+                                removal.ownerModId(),
+                                removal.placedFeature());
+                    }
                     continue;
                 }
                 if (steps == null) {

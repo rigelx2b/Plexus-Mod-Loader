@@ -127,9 +127,15 @@ public final class TradeInstaller {
         Set<Item> wanderingRemoved = new HashSet<>();
         for (WanderingTradeRemovalDeclaration removal : wanderingRemovals) {
             Item item = removedItem(removal.ownerModId(), removal.result());
-            if (item != null) {
-                wanderingRemoved.add(item);
+            if (item == null) {
+                LOGGER.warn(
+                        "[Plexus Mod Loader] PLEXUS-TRADE-005 mod {} removes wandering trader trades that sell {},"
+                                + " which is not registered; skipped",
+                        removal.ownerModId(),
+                        removal.result());
+                continue;
             }
+            wanderingRemoved.add(item);
         }
         applied += applyWandering(wandering, wanderingRemoved);
         LOGGER.info("[Plexus Mod Loader] Added {} trade(s) to the villager and wandering trader pools", applied);

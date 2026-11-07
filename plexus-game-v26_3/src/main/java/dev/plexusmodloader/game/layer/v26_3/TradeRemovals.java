@@ -48,6 +48,15 @@ final class TradeRemovals {
         }
         int removedTrades = 0;
         Set<String> warned = new HashSet<>();
+        for (VillagerTradeRemovalDeclaration removal : villager) {
+            if (!professionKnown(removal)) {
+                LOGGER.warn(
+                        "[Plexus Mod Loader] PLEXUS-TRADE-005 mod {} removes trades of profession {}, which is not"
+                                + " registered; skipped",
+                        removal.ownerModId(),
+                        removal.profession());
+            }
+        }
         for (Holder.Reference<TradeSet> set :
                 registries.lookupOrThrow(Registries.TRADE_SET).listElements().toList()) {
             String namespace = set.key().identifier().getNamespace();
@@ -78,7 +87,7 @@ final class TradeRemovals {
             }
             HolderSet<VillagerTrade> trades = set.value().trades();
             List<Holder<VillagerTrade>> kept = trades.stream()
-                    .filter(trade -> !removed.contains(given(gives, trade.value())))
+                    .filter(trade -> addedByMod(trade) || !removed.contains(given(gives, trade.value())))
                     .toList();
             if (kept.size() != trades.size()) {
                 removedTrades += trades.size() - kept.size();
@@ -88,6 +97,17 @@ final class TradeRemovals {
         LOGGER.info(
                 "[Plexus Mod Loader] Removed {} trade(s) from the villager and wandering trader trade sets",
                 removedTrades);
+    }
+
+    /**
+     * Whether the trade is one that the generated data pack added for a mod ({@code GeneratedDataPack}): removals take
+     * only other trades, so a mod replaces a game trade by removing it and adding its own (ADR-0044).
+     */
+    private static boolean addedByMod(Holder<VillagerTrade> trade) {
+        return trade.unwrapKey()
+                .map(key -> key.identifier().getPath().startsWith("plexus_villager_trade_")
+                        || key.identifier().getPath().startsWith("plexus_wandering_trade_"))
+                .orElse(false);
     }
 
     private static boolean professionKnown(VillagerTradeRemovalDeclaration removal) {

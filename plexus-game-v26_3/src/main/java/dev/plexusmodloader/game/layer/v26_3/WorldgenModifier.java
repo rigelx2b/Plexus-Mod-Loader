@@ -59,6 +59,8 @@ final class WorldgenModifier {
         }
         Registry<Biome> biomes = registries.lookupOrThrow(Registries.BIOME);
         Registry<PlacedFeature> placed = registries.lookupOrThrow(Registries.PLACED_FEATURE);
+        // A removal naming an unknown placed feature is logged once, not once per matching biome.
+        Set<NativeDeclarations.FeatureRemovalDeclaration> unknownFeatures = new HashSet<>();
         Field featuresField;
         try {
             featuresField = BiomeGenerationSettings.class.getDeclaredField("features");
@@ -77,11 +79,13 @@ final class WorldgenModifier {
                 var found =
                         placed.get(ResourceKey.create(Registries.PLACED_FEATURE, Views.id(removal.placedFeature())));
                 if (found.isEmpty()) {
-                    LOGGER.warn(
-                            "[Plexus Mod Loader] PLEXUS-WORLDGEN-007 mod {} removes placed feature {}, which is not"
-                                    + " registered; skipped",
-                            removal.ownerModId(),
-                            removal.placedFeature());
+                    if (unknownFeatures.add(removal)) {
+                        LOGGER.warn(
+                                "[Plexus Mod Loader] PLEXUS-WORLDGEN-007 mod {} removes placed feature {}, which is"
+                                        + " not registered; skipped",
+                                removal.ownerModId(),
+                                removal.placedFeature());
+                    }
                     continue;
                 }
                 if (steps == null) {
