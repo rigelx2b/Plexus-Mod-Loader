@@ -42,7 +42,7 @@ class ForgeJarsTest {
         assertEquals(List.of(), PlexusRuntime.forgeJars(List.of(EVERY_LOADER, FORGE_AND_NEOFORGE, FABRIC)));
     }
 
-    /** A mods.toml that depends on both Forge and NeoForge (ADR-0042): Forge kind, also for NeoForge. */
+    /** A mods.toml that depends on both Forge and NeoForge (ADR-0043): Forge kind, also for NeoForge. */
     private static final DiscoveredModFile EITHER = file("either.jar", ModFileKind.FORGE, ModFileKind.NEOFORGE);
 
     /** The jar for either loader runs on NeoForge when there are NeoForge mods: it does not make Forge the runtime. */

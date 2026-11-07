@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-/** ADR-0042: which NeoForge releases run on ModLauncher (FML 4), and the launch target each Plexus target maps to. */
+/** ADR-0043: which NeoForge releases run on ModLauncher (FML 4), and the launch target each Plexus target maps to. */
 class NeoForgeFml4GameHostTest {
 
     @Test

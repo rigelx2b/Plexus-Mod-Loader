@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * locator or a dependency locator). FML's own mods folder locator leaves such jars out of its candidates
  * ({@code ModDirTransformerDiscoverer.allExcluded()}), because the layer holds them already and the game class loader
  * cannot define a module twice. The launch handlers that hand FML the mods Plexus Mod Loader found do the same with this
- * list (ADR-0042).
+ * list (ADR-0043).
  */
 public final class ServiceJars {
 

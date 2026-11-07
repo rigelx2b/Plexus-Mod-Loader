@@ -3,7 +3,7 @@ package dev.plexusmodloader.compat.forge.modlauncher;
 import net.neoforged.fml.loading.targets.ForgeClientLaunchHandler;
 
 /**
- * The client on NeoForge 20.4 (FML 2, ADR-0042): Plexus Mod Loader's launch target {@code client}. NeoForge's own production
+ * The client on NeoForge 20.4 (FML 2, ADR-0043): Plexus Mod Loader's launch target {@code client}. NeoForge's own production
  * handler ({@code forgeclient}) with the mods Plexus Mod Loader found added to the jars FML reads, without FML's own options
  * in the game's arguments.
  */

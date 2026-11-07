@@ -5,7 +5,7 @@ import net.neoforged.fml.loading.targets.NeoForgeServerLaunchHandler;
 
 /**
  * Mojang's game test server for an installed (production) NeoForge 21.1 / 20.4, as Plexus Mod Loader's launch target {@code
- * game_test_server} (ADR-0042). NeoForge's own handlers for game tests are development ones that look for Minecraft on a
+ * game_test_server} (ADR-0043). NeoForge's own handlers for game tests are development ones that look for Minecraft on a
  * development class path. This one is NeoForge's production server handler ({@code forgeserver}: Minecraft and NeoForge from the
  * libraries folder) that starts Plexus Mod Loader's game test entry point of the game layer instead of the dedicated server's
  * {@code Main}, after what NeoForge's patched {@code Main} does before it makes the server: bootstrap, then FML's mod loading

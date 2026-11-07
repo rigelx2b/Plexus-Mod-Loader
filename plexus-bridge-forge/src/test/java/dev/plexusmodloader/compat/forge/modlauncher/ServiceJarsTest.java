@@ -7,7 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0042: the jars of the SERVICE layer are not offered to FML as mods a second time. */
+/** ADR-0043: the jars of the SERVICE layer are not offered to FML as mods a second time. */
 class ServiceJarsTest {
 
     @AfterEach

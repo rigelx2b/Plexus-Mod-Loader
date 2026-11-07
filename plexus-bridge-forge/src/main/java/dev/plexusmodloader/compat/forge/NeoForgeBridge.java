@@ -21,7 +21,7 @@ public final class NeoForgeBridge extends FmlModsTomlBridge {
 
     /**
      * FML loads NeoForge mods itself, with Plexus Mod Loader's game class loader defining its game layer: FML 10 and later
-     * without ModLauncher (ADR-0026), FML 4 of NeoForge 21.1 and 20.4 on Plexus Mod Loader's ModLauncher (ADR-0042).
+     * without ModLauncher (ADR-0026), FML 4 of NeoForge 21.1 and 20.4 on Plexus Mod Loader's ModLauncher (ADR-0043).
      */
     @Override
     public Optional<GameHost> gameHost(GameHost.Request request, List<Path> modJars) throws IOException {

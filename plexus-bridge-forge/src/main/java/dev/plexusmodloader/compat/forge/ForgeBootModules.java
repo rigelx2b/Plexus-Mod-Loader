@@ -70,7 +70,7 @@ final class ForgeBootModules {
 
     /**
      * What differs between the FML families this BOOT layer is made for: MinecraftForge's FML (47 and later) and NeoForge's
-     * FML 4 (21.1, 20.4; ADR-0042), which runs on ModLauncher too with its types in {@code net.neoforged}.
+     * FML 4 (21.1, 20.4; ADR-0043), which runs on ModLauncher too with its types in {@code net.neoforged}.
      *
      * @param fmlLoaderModule the module name of FML's loader jar, which Plexus Mod Loader's launch handlers extend
      * @param hostReads further BOOT modules Plexus Mod Loader's part of {@code cpw.mods.modlauncher} reads when present
@@ -116,7 +116,7 @@ final class ForgeBootModules {
                 // ModLauncher 11 dropped the naming service Plexus Mod Loader's implementation still asks for.
                 List.of("cpw.mods.modlauncher.api.INameMappingService"));
 
-        /** NeoForge's FML 2 (NeoForge 20.4) on ModLauncher 10.0.9, with its types in {@code net.neoforged} (ADR-0042). */
+        /** NeoForge's FML 2 (NeoForge 20.4) on ModLauncher 10.0.9, with its types in {@code net.neoforged} (ADR-0043). */
         static final Flavor NEOFORGE_FML2 = new Flavor(
                 "fml_loader",
                 List.of(),

@@ -139,7 +139,7 @@ public final class ModFileScanner {
             }
             // NeoForge 20.4's FML 2 (and 20.2, 20.3) reads META-INF/mods.toml, the file MinecraftForge mods have, and
             // knows no neoforge.mods.toml: a mods.toml alone says which of the two it is for by the mods it depends
-            // on (ADR-0042).
+            // on (ADR-0043).
             if (found != null
                     && jarFile.getEntry(ModFileKind.NEOFORGE.metadataPath()) == null
                     && jarFile.getEntry(ModFileKind.FORGE.metadataPath()) != null) {

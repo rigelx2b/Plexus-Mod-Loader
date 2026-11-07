@@ -6,7 +6,7 @@ import java.util.List;
 import net.neoforged.fml.loading.targets.CommonLaunchHandler.LocatedPaths;
 
 /**
- * The mods Plexus Mod Loader found, handed to NeoForge's FML 2 (NeoForge 20.4, ADR-0042) in the list of jars its Minecraft
+ * The mods Plexus Mod Loader found, handed to NeoForge's FML 2 (NeoForge 20.4, ADR-0043) in the list of jars its Minecraft
  * locator reads as mods. FML 2 has no candidate locator API of FML 4's shape and its mods folder locator is left out of the
  * BOOT layer ({@code ForgeBootModules}), so the jars come with the paths of Minecraft and NeoForge, as for Forge 47 ({@code
  * Paths47}). The paths are in the system property {@value #MODS}, set by the host before FML starts.

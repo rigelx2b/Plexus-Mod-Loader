@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** The mod jars the host hands to FML 4's locator in a system property (ADR-0042). */
+/** The mod jars the host hands to FML 4's locator in a system property (ADR-0043). */
 class ModPathListTest {
 
     @Test

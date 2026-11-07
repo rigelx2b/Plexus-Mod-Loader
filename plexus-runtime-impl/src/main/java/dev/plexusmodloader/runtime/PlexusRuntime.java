@@ -1209,9 +1209,8 @@ public final class PlexusRuntime {
      * stops Fabric Loader (JourneyMap's for Forge). With only Fabric mods besides it, Fabric runs it.
      */
     static List<Path> forgeJars(List<DiscoveredModFile> files) {
-        // A jar for Forge and NeoForge both (its mods.toml depends on both, ADR-0042) does not make Forge the runtime
-        // when
-        // there are NeoForge mods: they then run it, as neoForgeJars says.
+        // A jar for Forge and NeoForge both (its mods.toml depends on both, ADR-0043) does not make Forge the
+        // runtime when there are NeoForge mods: they then run it, as neoForgeJars says.
         boolean neoForgeMods = files.stream().anyMatch(file -> file.kind() == ModFileKind.NEOFORGE);
         List<Path> onlyForge = files.stream()
                 .filter(file -> file.kind() == ModFileKind.FORGE && !(neoForgeMods && file.isFor(ModFileKind.NEOFORGE)))

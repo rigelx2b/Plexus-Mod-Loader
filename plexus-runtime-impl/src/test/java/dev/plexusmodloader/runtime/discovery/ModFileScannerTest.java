@@ -184,7 +184,7 @@ class ModFileScannerTest {
         DiscoveredModFile forge = scanned("multi-forge.jar");
         assertEquals(Set.of(ModFileKind.FORGE), forge.alsoFor());
     }
-    /** A jar built for both Forge and NeoForge runs on whichever of the two the launch runs (ADR-0042). */
+    /** A jar built for both Forge and NeoForge runs on whichever of the two the launch runs (ADR-0043). */
     @Test
     void aModsTomlThatDependsOnBothIsForEitherAndOnlyTheOtherLoadersMetadataCounts() throws IOException {
         jar("both.jar", null, "META-INF/mods.toml", modsToml("both", "forge", "neoforge"));

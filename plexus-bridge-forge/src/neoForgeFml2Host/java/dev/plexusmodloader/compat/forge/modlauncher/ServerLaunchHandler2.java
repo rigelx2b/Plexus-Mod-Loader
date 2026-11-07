@@ -3,7 +3,7 @@ package dev.plexusmodloader.compat.forge.modlauncher;
 import net.neoforged.fml.loading.targets.ForgeServerLaunchHandler;
 
 /**
- * The dedicated server on NeoForge 20.4 (FML 2, ADR-0042): Plexus Mod Loader's launch target {@code server}. NeoForge's own
+ * The dedicated server on NeoForge 20.4 (FML 2, ADR-0043): Plexus Mod Loader's launch target {@code server}. NeoForge's own
  * production handler ({@code forgeserver}: Minecraft and NeoForge from the libraries folder) with the mods Plexus Mod Loader
  * found added to the jars FML reads, without FML's own options in the game's arguments.
  */
