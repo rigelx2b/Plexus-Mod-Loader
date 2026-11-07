@@ -1258,7 +1258,11 @@ val brokenOnNeoForgeClient = when (minecraft) {
     "26.1", "26.1.1" -> listOf("lambdynamiclights-4.11.2+26.1.2.jar")
     "26.3" -> listOf("fancymenu_neoforge_3.9.14_MC_26.3.jar")
     else -> listOf()
-}
+} + listOf("zoomify-2.17.0+mc26.1.2-universal.jar").filter { minecraft == "26.1.1" }
+// 26.1.1 (2026-11-07, corpusFabricNeoForgeClientBootstrap, after Lambda Dynamic Lights was left out): Zoomify stops the client at
+// Bootstrap like on 26.1 (brokenUnderNeoForge above): FML 11.0.5 gives Mixin behaviour version 0.16.5, so Zoomify's
+// @Local(name = "partialTicks", argsOnly = true) in Camera.calculateFov fails (SugarApplicationException, PLEXUS-COMPAT-133
+// "could not transform net.minecraft.client.Camera"). A server never reaches it, so it stays in the other runs.
 val lambDynamicLightsOnNeoForgeClient = brokenOnNeoForgeClient.none { it.startsWith("lambdynamiclights-") }
 fun gameTestCorpus(vararg loaders: String): FileCollection =
     files(loaders.map { loader ->
@@ -1819,7 +1823,12 @@ val quiltCorpusScenarios = listOf(
             // them (120 -> 122 loaded; the copies the host modules stand for count once).
             // 2026-11-07: 4a97f8f6 gave fabric-rendering-fluids-v1 a build for Forge's hooks too (as corpusFabricForge,
             // 75 -> 74); the two copies nested in the corpus's two Fabric API jars count once now (123 -> 121 not loaded;
-            // the same 122 mods load). Compared line by line with a run of 3ba1687d: nothing else differs.
+            // the same 122 mods load). Bisected 2026-11-07 (3ba1687d: 122 loaded, 123 not loaded; 4a97f8f6: 122, 121; the
+            // commit between them, f47530b8, only releases 1.9.0): the two entries that went are the copy nested in
+            // fabric-api-0.154.2+26.2.jar (PLEXUS-COMPAT-120/121, "inside ... which is not loaded") and its
+            // "another copy of 'fabric-rendering-fluids-v1' is used" (PLEXUS-COMPAT-122); the host build stands for the
+            // module now, so no nested copy is counted and the module's class tweaker and Mixin lines (129, 131) are
+            // gone with it. Nothing else of the PLEXUS-COMPAT lines differs.
             corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 121 not loaded"),
             // FusionFix (Quilt) needs Fusion; Forge's build of Fusion, mostly the same classes, stands in for the Fabric
             // build it leaves out (ADR-0026 37).
@@ -3017,6 +3026,13 @@ tasks.register("compatibilityCorpus") {
     description = "Real mods from Modrinth: no-game assessment for both sides and game test server runs (network)."
     if (minecraft.startsWith("1.")) {
         dependsOn("corpusAssessment", "corpusFabric", "corpusFabricServer")
+        // Fabric mods next to MinecraftForge (ADR-0021 G8) where a Forge release is pinned. Not on 1.20.1 and 1.20.4 yet:
+        // Fabric API's fabric-recipe-api-v1 stops there with IncompatibleClassChangeError (CustomIngredientImpl overrides
+        // Forge's final Ingredient.toNetwork); docs/verification/2.1.0/corpus-scenarios.md, 2026-11-07. Run
+        // corpusFabricForge by hand on them.
+        if (hasForgeRelease && minecraft != "1.20.1" && minecraft != "1.20.4") {
+            dependsOn("corpusFabricForge")
+        }
     } else {
         dependsOn(
             corpusScenarios, quiltCorpusScenarios, fabricApiEvents, "corpusAssessment", "corpusNeoForgeClientMixins",
