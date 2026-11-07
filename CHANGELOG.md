@@ -1,28 +1,34 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 — 2026-11-07
 
 ### Summary
 
-Plexus Mod Loader 2.1.0 extends Fabric, Forge and NeoForge mod support to more Minecraft versions, adds Native API events and content hooks, and makes the installer's version list easier to search.
+Plexus Mod Loader 2.1.0 extends Fabric, Forge, and NeoForge mod support across Minecraft 1.20 and 1.21 versions, expands Native API events, content, and data edits, adds search to the installer's version list, and relicenses under the MIT License.
 
 ### What's New
 
-- Run Fabric mods on Minecraft 1.20.1, 1.20.4, 1.21.1 and 1.21.11 by translating them to Mojang names on the player's computer, as 26.x already does (ADR-0037); the Fabric mods of the real-mod corpus pass on 1.20.1, 1.20.4, 1.21.1, 1.21.11 (fixed by freezing registries before the game test start) and 26.3.
-- Add Native API events and hooks: `PlayerEvents.TICK`, `InteractionEvents.ATTACK_BLOCK`, `BlockEvents.BREAK_CANCELLED`, `EntityEvents.LEFT_WORLD`, `ALLOW_DEATH`, `AFTER_DAMAGE`, `DROPS`, `KILLED_OTHER`, and `LootEvents.MODIFY` (ADR-0040, ADR-0042).
-- Add Native API content: tool and armour materials, fuel, compostable and flammable items and blocks, `creativeTab(tab, after)`, `WorldView.recipes()` for craft, furnace, smoker, campfire and stonecutter lookups, villager and wandering trader trades, and `ConfigSpec` and `ModRegistry` for mod-owned data.
-- Add Native API removals and data access: `WorldgenRegistrar.removeSpawn`/`removeFeature`, `TradeRegistrar.removeVillagerTrades`/`removeWanderingTrades`, `LootTableEdits` (`addPool`, `removeItem`, `replaceItem`) and `LootDrops.random()`, `EntityEvents.EQUIPMENT_CHANGED`, `ChatEvents.SYSTEM_MESSAGE`, `ItemStackRef` enchantments, lore, unbreakable and custom model data, and `RecipeLookup.all()` and `ingredients()` (ADR-0044, ADR-0045).
-- Installer: search the Minecraft version list as you type, group versions by series, highlight the default version, and install from the keyboard; the command line completes partial versions such as `--minecraft 1.21`.
-- Run Forge mods on Minecraft 1.20.1 (Forge 47.4.28), 1.20.4 (49.2.13), 1.21.1 (52.1.21) and 1.21.11 (61.2.5), and NeoForge mods on 1.20.4 (NeoForge 20.4.253), 1.21.1 (21.1.265) and 1.21.11 (21.11.48), verified headless with real-mod corpora on the game test server and the dedicated server (ADR-0038, ADR-0043); on Forge 1.20.x the SRG member names of Forge and its mods are renamed to Mojang's once on the player's machine.
+- Run Fabric mods on Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 by translating them to Mojang names on the player's computer as 26.x already does, verified with real mods on those versions and 26.3.
+- Run Forge mods on Minecraft 1.20.1 (Forge 47.4.28), 1.20.4 (49.2.13), 1.21.1 (52.1.21), and 1.21.11 (61.2.5), renaming SRG member names in Forge 1.20.x and its mods to Mojang names once on the player's machine.
+- Run NeoForge mods on Minecraft 1.20.4 (NeoForge 20.4.253), 1.21.1 (21.1.265), and 1.21.11 (21.11.48); 1.20.x/1.21.x Forge/NeoForge were verified headless only with real mods on dedicated and game test servers (client windows not run yet).
+- Add Native API events and hooks: `PlayerEvents.TICK`, `InteractionEvents.ATTACK_BLOCK`, `BlockEvents.BREAK_CANCELLED`, `EntityEvents.LEFT_WORLD`, `ALLOW_DEATH`, `AFTER_DAMAGE`, `DROPS`, `KILLED_OTHER`, `EQUIPMENT_CHANGED`, `ChatEvents.SYSTEM_MESSAGE`, and `LootEvents.MODIFY`.
+- Add Native API content for tool and armour materials, fuel, compostable and flammable items and blocks, `creativeTab(tab, after)`, villager and wandering trader trades, and `ConfigSpec` and `ModRegistry` for mod-owned data.
+- Edit worldgen, trades, and loot in the Native API with `WorldgenRegistrar.removeSpawn`/`removeFeature`, `TradeRegistrar.removeVillagerTrades`/`removeWanderingTrades`, `LootTableEdits` (`addPool`, `removeItem`, `replaceItem`), and `LootDrops.random()`.
+- Query craft, furnace, smoker, campfire, and stonecutter recipes via `WorldView.recipes()`, `RecipeLookup.all()`, and `ingredients()`, and access `ItemStackRef` enchantments, lore, unbreakable, and custom model data.
+- Search the installer's Minecraft version list as you type, group versions by series, highlight the default version, install from the keyboard, and complete partial CLI versions such as `--minecraft 1.21`.
 
 ### Improvements & Fixes
 
-- Fabric mods that touch the game's built-in registries now run in the game test server: the registries are frozen once, so `minecraft:always_pass` is registered when Fabric API's registry sync is loaded (1.20.1, 1.21.1).
-- Fabric mods that use Puzzles Lib's `LOAD` mixin now load on 1.20.4: dead locals are dropped from recomputed stack map frames.
-- Fabric mods that fill Fabric Loader's error window (such as ModernFix) are no longer left out with `PLEXUS-COMPAT-111`; the error text goes to the log.
-- Startup link checks do less work: fewer constant-pool passes, and the other-loader check runs only when a game member is missing (profiled allocation under the check fell by about half across six game JVMs; the profile is not a benchmark claim).
-- Installer: reinstalling for a version before 26.1 reuses the verified checksums for the remap cache key.
-- License Plexus Mod Loader under the MIT License instead of MPL-2.0, with every jar carrying the new LICENSE in META-INF; earlier releases keep the license they were released with, and templates and examples stay MIT-0.
+- Fix game test server runs for Fabric mods touching built-in registries by freezing registries once before start so `minecraft:always_pass` is registered when Fabric API's registry sync loads (1.20.1, 1.21.1).
+- Fix loading of Fabric mods that use Puzzles Lib's `LOAD` mixin on Minecraft 1.20.4 by dropping dead locals from recomputed stack map frames.
+- Fix `PLEXUS-COMPAT-111` exclusions for Fabric mods that fill Fabric Loader's error window (such as ModernFix) by sending the error text to the log instead of leaving those mods out.
+- Fix mod resource pack loading on NeoForge 20.4 by supporting its changed `Pack.Info` constructor.
+- Fix a possible startup deadlock between the Fabric bridge's Mixin setup and FML's background mod scan.
+- Fix Native API trade removals on 26.1-26.3 so trades added by mods are not removed, and report unknown items or professions in removals with `PLEXUS-TRADE-005`.
+- Run fewer constant-pool passes during startup link checks and check other loaders only when a game member is missing, so startup link checks do less work.
+- Reuse verified checksums for the remap cache key in the installer when reinstalling for a Minecraft version before 26.1.
+- Keep Fabric or Quilt mods separate from Forge on 1.20.1/1.20.4 and NeoForge 20.4/21.1 for now, as they do not run together on those versions yet.
+- License Plexus Mod Loader under the MIT License instead of MPL-2.0, with every jar carrying the new `LICENSE` in `META-INF`; earlier releases keep the license they were released with, and templates and examples stay MIT-0.
 
 ### 주요 변경
 
