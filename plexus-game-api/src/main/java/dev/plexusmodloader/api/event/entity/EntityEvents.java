@@ -87,5 +87,14 @@ public final class EntityEvents {
     public static final EventKey<SleepListener> STOPPING_SLEEP =
             EventKey.of("plexus:entity/stopping_sleep", SleepListener.class);
 
+    /**
+     * A living entity's equipment in one slot changed (since 2.1.0): armor put on or taken off, a different item in a
+     * hand, a mob given gear. Fired on the server thread, only when the stack really differs (same item and data is not
+     * a change), also while a mob is created with its gear. It tells what happened; it cannot cancel the change. Fabric
+     * API: {@code ServerEntityEvents.EQUIPMENT_CHANGE}; NeoForge: {@code LivingEquipmentChangeEvent}.
+     */
+    public static final EventKey<EquipmentChangeListener> EQUIPMENT_CHANGED =
+            EventKey.of("plexus:entity/equipment_changed", EquipmentChangeListener.class);
+
     private EntityEvents() {}
 }

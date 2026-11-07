@@ -26,6 +26,14 @@ final class ChatContent {
         });
         // Registered after the first one: sees the edit, and is not called for a cancelled message.
         events.register(ChatEvents.MESSAGE, (sender, draft) -> lastSeenByLaterListener = draft.text());
+        // System messages (command feedback, announcements): "announce " is upper-cased, "classified" is dropped.
+        events.register(ChatEvents.SYSTEM_MESSAGE, (receiver, draft, overlay) -> {
+            if (draft.text().startsWith("announce ")) {
+                draft.replaceText(draft.text().substring("announce ".length()).toUpperCase(Locale.ROOT));
+            } else if (draft.text().contains("classified")) {
+                draft.cancel();
+            }
+        });
     }
 
     static void registerTests(GameTestRegistrar tests) {
@@ -49,6 +57,23 @@ final class ChatContent {
             test.assertTrue(
                     lastSeenByLaterListener.equals("untouched"),
                     "listeners after a cancel are not called: " + lastSeenByLaterListener);
+            test.succeed();
+        });
+
+        tests.register("system_message_rewrite_and_cancel", 10, new TestArea(1, 1, 1), test -> {
+            PlayerView player = test.createMockServerPlayer();
+            test.assertTrue(
+                    test.sendSystemMessage(player, "welcome", false).equals(Optional.of("welcome")),
+                    "a plain system message is delivered as sent");
+            Optional<String> shouted = test.sendSystemMessage(player, "announce the harvest", false);
+            test.assertTrue(
+                    shouted.equals(Optional.of("THE HARVEST")), "the listener's text replaces the message: " + shouted);
+            Optional<String> overlay = test.sendSystemMessage(player, "announce action bar", true);
+            test.assertTrue(
+                    overlay.equals(Optional.of("ACTION BAR")), "an action bar message is rewritten too: " + overlay);
+            test.assertTrue(
+                    test.sendSystemMessage(player, "a classified note", false).isEmpty(),
+                    "a cancelled system message is not delivered");
             test.succeed();
         });
     }

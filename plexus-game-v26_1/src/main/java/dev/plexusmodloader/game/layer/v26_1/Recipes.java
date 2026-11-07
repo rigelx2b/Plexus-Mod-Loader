@@ -96,4 +96,65 @@ final class Recipes implements RecipeLookup {
                 recipe.recipeId().namespace() + ":" + recipe.recipeId().path()));
         return found;
     }
+
+    @Override
+    public List<ResourceId> all() {
+        List<ResourceId> ids = new ArrayList<>();
+        for (RecipeHolder<?> holder : level.recipeAccess().getRecipes()) {
+            ids.add(Views.id(holder.id().identifier()));
+        }
+        ids.sort(java.util.Comparator.comparing(id -> id.namespace() + ":" + id.path()));
+        return ids;
+    }
+
+    @Override
+    public Optional<List<List<ResourceId>>> ingredients(ResourceId recipeId) {
+        net.minecraft.util.context.ContextMap context =
+                net.minecraft.world.item.crafting.display.SlotDisplayContext.fromLevel(level);
+        for (RecipeHolder<?> holder : level.recipeAccess().getRecipes()) {
+            if (!Views.id(holder.id().identifier()).equals(recipeId)) {
+                continue;
+            }
+            for (net.minecraft.world.item.crafting.display.RecipeDisplay display :
+                    holder.value().display()) {
+                List<net.minecraft.world.item.crafting.display.SlotDisplay> displays = ingredientDisplays(display);
+                if (displays == null) {
+                    continue;
+                }
+                List<List<ResourceId>> slots = new ArrayList<>();
+                for (net.minecraft.world.item.crafting.display.SlotDisplay slot : displays) {
+                    List<ResourceId> alternatives = new ArrayList<>();
+                    for (ItemStack stack : slot.resolveForStacks(context)) {
+                        ResourceId id = Views.id(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+                        if (!alternatives.contains(id)) {
+                            alternatives.add(id);
+                        }
+                    }
+                    if (!alternatives.isEmpty()) {
+                        slots.add(alternatives);
+                    }
+                }
+                return Optional.of(slots);
+            }
+            return Optional.empty();
+        }
+        return Optional.empty();
+    }
+
+    /** The ingredient slots of the display kinds the game ships; null for a kind this layer does not know. */
+    private static List<net.minecraft.world.item.crafting.display.SlotDisplay> ingredientDisplays(
+            net.minecraft.world.item.crafting.display.RecipeDisplay display) {
+        if (display instanceof net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay shaped) {
+            return shaped.ingredients();
+        } else if (display instanceof net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay loose) {
+            return loose.ingredients();
+        } else if (display instanceof net.minecraft.world.item.crafting.display.FurnaceRecipeDisplay furnace) {
+            return List.of(furnace.ingredient());
+        } else if (display instanceof net.minecraft.world.item.crafting.display.StonecutterRecipeDisplay cutter) {
+            return List.of(cutter.input());
+        } else if (display instanceof net.minecraft.world.item.crafting.display.SmithingRecipeDisplay smithing) {
+            return List.of(smithing.template(), smithing.base(), smithing.addition());
+        }
+        return null;
+    }
 }

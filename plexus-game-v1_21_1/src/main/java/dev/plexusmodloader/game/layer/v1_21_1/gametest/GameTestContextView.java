@@ -336,6 +336,16 @@ final class GameTestContextView implements GameTestContext {
     }
 
     @Override
+    public java.util.Optional<String> sendSystemMessage(PlayerView player, String text, boolean overlay) {
+        ServerPlayer receiver = serverPlayer(player);
+        String[] delivered = new String[1];
+        dev.plexusmodloader.game.layer.v1_21_1.ChatHooks.captureSystem(
+                shown -> delivered[0] = shown,
+                () -> receiver.sendSystemMessage(net.minecraft.network.chat.Component.literal(text), overlay));
+        return java.util.Optional.ofNullable(delivered[0]);
+    }
+
+    @Override
     public boolean startGliding(PlayerView player) {
         ServerPlayer glider = serverPlayer(player);
         glider.setItemSlot(

@@ -157,6 +157,15 @@ public interface GameTestContext {
     java.util.Optional<String> sendChat(PlayerView player, String text);
 
     /**
+     * Sends a system message (as command feedback or a server announcement is sent) to a server player and returns the
+     * text the player would have received after {@code ChatEvents.SYSTEM_MESSAGE} listeners ran, or empty when a listener
+     * cancelled it. The message is not delivered to the player's connection.
+     *
+     * @param overlay {@code true} to send it as an action bar message
+     */
+    java.util.Optional<String> sendSystemMessage(PlayerView player, String text, boolean overlay);
+
+    /**
      * Puts an elytra on a server player, lifts it off the ground, and asks the game to start gliding as the jump key
      * pressed in the air does ({@code PlayerEvents.ALLOW_FALL_FLYING} fires). The player is not connected, so nothing
      * moves it afterwards.

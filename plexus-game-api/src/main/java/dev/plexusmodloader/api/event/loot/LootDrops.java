@@ -31,6 +31,12 @@ public interface LootDrops {
      */
     int removeIf(Predicate<ItemStackView> filter);
 
+    /**
+     * The random source of this roll: the game's own for the loot context, so a roll with a fixed loot seed (a chest)
+     * gives the same added items every time. Use it for chances instead of {@code Math.random()}.
+     */
+    java.util.random.RandomGenerator random();
+
     /** Removes all items. */
     default void clear() {
         removeIf(stack -> true);

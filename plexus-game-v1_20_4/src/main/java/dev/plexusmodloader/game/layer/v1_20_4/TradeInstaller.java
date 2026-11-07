@@ -3,17 +3,22 @@ package dev.plexusmodloader.game.layer.v1_20_4;
 import dev.plexusmodloader.api.resource.ResourceId;
 import dev.plexusmodloader.api.trade.TradeOffer;
 import dev.plexusmodloader.game.version.layer.NativeDeclarations.VillagerTradeDeclaration;
+import dev.plexusmodloader.game.version.layer.NativeDeclarations.VillagerTradeRemovalDeclaration;
 import dev.plexusmodloader.game.version.layer.NativeDeclarations.WanderingTradeDeclaration;
+import dev.plexusmodloader.game.version.layer.NativeDeclarations.WanderingTradeRemovalDeclaration;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.VillagerTrades;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
 import org.apache.commons.lang3.tuple.Pair;
@@ -45,8 +50,12 @@ public final class TradeInstaller {
 
     private record PoolKey(String pool, Object profession, int level) {}
 
-    static void apply(List<VillagerTradeDeclaration> villager, List<WanderingTradeDeclaration> wandering) {
-        if (villager.isEmpty() && wandering.isEmpty()) {
+    static void apply(
+            List<VillagerTradeDeclaration> villager,
+            List<WanderingTradeDeclaration> wandering,
+            List<VillagerTradeRemovalDeclaration> villagerRemovals,
+            List<WanderingTradeRemovalDeclaration> wanderingRemovals) {
+        if (villager.isEmpty() && wandering.isEmpty() && villagerRemovals.isEmpty() && wanderingRemovals.isEmpty()) {
             return;
         }
         Map<PoolKey, List<VillagerTrades.ItemListing>> added = new HashMap<>();
@@ -66,6 +75,28 @@ public final class TradeInstaller {
             added.computeIfAbsent(new PoolKey("villager", profession, declaration.level()), key -> new ArrayList<>())
                     .add(new ModListing(declaration.offer()));
         }
+        // Removals take the game's own listings whose offer sells the item out of the pool (PLEXUS-TRADE-005).
+        Map<PoolKey, Set<Item>> removedBy = new HashMap<>();
+        for (VillagerTradeRemovalDeclaration removal : villagerRemovals) {
+            Object profession = profession(removal.profession());
+            Item item = removedItem(removal.ownerModId(), removal.result());
+            if (profession == null || item == null) {
+                LOGGER.warn(
+                        "[Plexus Mod Loader] PLEXUS-TRADE-005 mod {} removes trades of profession {} that sell {};"
+                                + " the profession or the item is not registered; skipped",
+                        removal.ownerModId(),
+                        removal.profession(),
+                        removal.result());
+                continue;
+            }
+            for (int level = removal.level() == 0 ? 1 : removal.level();
+                    level <= (removal.level() == 0 ? 5 : removal.level());
+                    level++) {
+                PoolKey key = new PoolKey("villager", profession, level);
+                removedBy.computeIfAbsent(key, k -> new HashSet<>()).add(item);
+                added.computeIfAbsent(key, k -> new ArrayList<>());
+            }
+        }
         int applied = 0;
         for (Map.Entry<PoolKey, List<VillagerTrades.ItemListing>> entry : added.entrySet()) {
             boolean placed = false;
@@ -80,7 +111,8 @@ public final class TradeInstaller {
                                     "villager" + i,
                                     entry.getKey().profession(),
                                     entry.getKey().level()),
-                            entry.getValue());
+                            entry.getValue(),
+                            removedBy.getOrDefault(entry.getKey(), Set.of()));
                     placed = true;
                 }
             }
@@ -92,11 +124,18 @@ public final class TradeInstaller {
                         entry.getKey().profession());
             }
         }
-        applied += applyWandering(wandering);
+        Set<Item> wanderingRemoved = new HashSet<>();
+        for (WanderingTradeRemovalDeclaration removal : wanderingRemovals) {
+            Item item = removedItem(removal.ownerModId(), removal.result());
+            if (item != null) {
+                wanderingRemoved.add(item);
+            }
+        }
+        applied += applyWandering(wandering, wanderingRemoved);
         LOGGER.info("[Plexus Mod Loader] Added {} trade(s) to the villager and wandering trader pools", applied);
     }
 
-    private static int applyWandering(List<WanderingTradeDeclaration> wandering) {
+    private static int applyWandering(List<WanderingTradeDeclaration> wandering, Set<Item> removed) {
         List<VillagerTrades.ItemListing> common = new ArrayList<>();
         List<VillagerTrades.ItemListing> rare = new ArrayList<>();
         for (WanderingTradeDeclaration declaration : wandering) {
@@ -105,17 +144,17 @@ public final class TradeInstaller {
             }
         }
         int applied = common.size() + rare.size();
-        if (applied == 0) {
+        if (applied == 0 && removed.isEmpty()) {
             return 0;
         }
         // Key 1 is the common array (five drawn) and key 2 the rare one (one drawn); checked with javap.
-        if (!common.isEmpty()) {
-            replace(VillagerTrades.WANDERING_TRADER_TRADES, 1, "wandering:1", common);
+        if (!common.isEmpty() || !removed.isEmpty()) {
+            replace(VillagerTrades.WANDERING_TRADER_TRADES, 1, "wandering:1", common, removed);
         }
-        if (!rare.isEmpty()) {
-            replace(VillagerTrades.WANDERING_TRADER_TRADES, 2, "wandering:2", rare);
+        if (!rare.isEmpty() || !removed.isEmpty()) {
+            replace(VillagerTrades.WANDERING_TRADER_TRADES, 2, "wandering:2", rare, removed);
         }
-        applyPairs("experimental", VillagerTrades.EXPERIMENTAL_WANDERING_TRADER_TRADES, common, rare);
+        applyPairs("experimental", VillagerTrades.EXPERIMENTAL_WANDERING_TRADER_TRADES, common, rare, removed);
         return applied;
     }
 
@@ -127,7 +166,8 @@ public final class TradeInstaller {
             String name,
             List<Pair<VillagerTrades.ItemListing[], Integer>> pairs,
             List<VillagerTrades.ItemListing> common,
-            List<VillagerTrades.ItemListing> rare) {
+            List<VillagerTrades.ItemListing> rare,
+            Set<Item> removed) {
         Pair<VillagerTrades.ItemListing[], Integer> commonPair = null;
         Pair<VillagerTrades.ItemListing[], Integer> rarePair = null;
         for (Pair<VillagerTrades.ItemListing[], Integer> pair : pairs) {
@@ -149,22 +189,49 @@ public final class TradeInstaller {
                     "[Plexus Mod Loader] PLEXUS-TRADE-001 the wandering trader pools {} were not found; skipped", name);
             return;
         }
-        if (!common.isEmpty()) {
-            setLeft(commonPair, merged(name + ":common", commonPair.getLeft(), common));
+        if (!common.isEmpty() || !removed.isEmpty()) {
+            setLeft(commonPair, merged(name + ":common", commonPair.getLeft(), common, removed));
         }
-        if (!rare.isEmpty()) {
-            setLeft(rarePair, merged(name + ":rare", rarePair.getLeft(), rare));
+        if (!rare.isEmpty() || !removed.isEmpty()) {
+            setLeft(rarePair, merged(name + ":rare", rarePair.getLeft(), rare, removed));
         }
     }
 
     private static VillagerTrades.ItemListing[] merged(
-            String key, VillagerTrades.ItemListing[] current, List<VillagerTrades.ItemListing> added) {
+            String key,
+            VillagerTrades.ItemListing[] current,
+            List<VillagerTrades.ItemListing> added,
+            Set<Item> removed) {
         VillagerTrades.ItemListing[] original = ORIGINALS.computeIfAbsent(key, k -> current);
         VillagerTrades.ItemListing[] merged = Arrays.copyOf(original, original.length + added.size());
+        if (!removed.isEmpty()) {
+            for (int i = 0; i < original.length; i++) {
+                merged[i] = new WithoutResults(original[i], removed);
+            }
+        }
         for (int i = 0; i < added.size(); i++) {
             merged[original.length + i] = added.get(i);
         }
         return merged;
+    }
+
+    private static Item removedItem(String modId, ResourceId id) {
+        return BuiltInRegistries.ITEM.containsKey(Views.id(id)) ? Views.item(id) : null;
+    }
+
+    /**
+     * A game listing whose offers that sell a removed item turn into no offer. The game draws listings from a pool until
+     * it has enough offers and skips a listing that returns null, so the villager takes another listing instead. The
+     * wrapped listing still runs (it may search for a map structure), its offer is discarded.
+     */
+    private record WithoutResults(VillagerTrades.ItemListing inner, Set<Item> removed)
+            implements VillagerTrades.ItemListing {
+
+        @Override
+        public MerchantOffer getOffer(Entity trader, RandomSource random) {
+            MerchantOffer offer = inner.getOffer(trader, random);
+            return offer != null && removed.contains(offer.getResult().getItem()) ? null : offer;
+        }
     }
 
     private static void setLeft(
@@ -182,10 +249,11 @@ public final class TradeInstaller {
             Int2ObjectMap<VillagerTrades.ItemListing[]> levels,
             int level,
             Object key,
-            List<VillagerTrades.ItemListing> added) {
+            List<VillagerTrades.ItemListing> added,
+            Set<Item> removed) {
         VillagerTrades.ItemListing[] current =
                 levels.get(level) == null ? new VillagerTrades.ItemListing[0] : levels.get(level);
-        levels.put(level, merged(key.toString(), current, added));
+        levels.put(level, merged(key.toString(), current, added, removed));
     }
 
     private static boolean usable(String modId, TradeOffer offer) {

@@ -9,8 +9,10 @@ import dev.plexusmodloader.game.version.layer.NativeDeclarations.FeatureDeclarat
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.core.Holder;
@@ -45,8 +47,11 @@ final class WorldgenModifier {
 
     private WorldgenModifier() {}
 
-    static void apply(RegistryAccess registries, List<FeatureDeclaration> features) {
-        if (features.isEmpty()) {
+    static void apply(
+            RegistryAccess registries,
+            List<FeatureDeclaration> features,
+            List<NativeDeclarations.FeatureRemovalDeclaration> removals) {
+        if (features.isEmpty() && removals.isEmpty()) {
             return;
         }
         Registry<Biome> biomes = registries.lookupOrThrow(Registries.BIOME);
@@ -61,6 +66,35 @@ final class WorldgenModifier {
         int changedBiomes = 0;
         for (Holder.Reference<Biome> biome : biomes.listElements().toList()) {
             List<HolderSet<PlacedFeature>> steps = null;
+            // Removals run first, so that a mod can replace a feature by removing it and adding its own.
+            for (NativeDeclarations.FeatureRemovalDeclaration removal : removals) {
+                if (!matches(biome, removal.biomes())) {
+                    continue;
+                }
+                var found =
+                        placed.get(ResourceKey.create(Registries.PLACED_FEATURE, Views.id(removal.placedFeature())));
+                if (found.isEmpty()) {
+                    LOGGER.warn(
+                            "[Plexus Mod Loader] PLEXUS-WORLDGEN-007 mod {} removes placed feature {}, which is not"
+                                    + " registered; skipped",
+                            removal.ownerModId(),
+                            removal.placedFeature());
+                    continue;
+                }
+                if (steps == null) {
+                    steps = new ArrayList<>(
+                            biome.value().getGenerationSettings().features());
+                }
+                int step =
+                        GenerationStep.Decoration.valueOf(removal.step().name()).ordinal();
+                if (step < steps.size()) {
+                    List<Holder<PlacedFeature>> inStep =
+                            new ArrayList<>(steps.get(step).stream().toList());
+                    if (inStep.remove(found.get())) {
+                        steps.set(step, HolderSet.direct(inStep));
+                    }
+                }
+            }
             for (FeatureDeclaration feature : features) {
                 if (!matches(biome, feature.biomes())) {
                     continue;
@@ -139,10 +173,14 @@ final class WorldgenModifier {
      * Adds naturally spawning mod mobs to the spawn lists of matching biomes. The lists live in a
      * private final map of {@link MobSpawnSettings}; this replaces that map on the server's biomes.
      */
-    static void applySpawns(RegistryAccess registries, List<EntityInstaller.SpawnEntry> spawns) {
-        if (spawns.isEmpty()) {
+    static void applySpawns(
+            RegistryAccess registries,
+            List<EntityInstaller.SpawnEntry> spawns,
+            List<NativeDeclarations.SpawnRemovalDeclaration> removals) {
+        if (spawns.isEmpty() && removals.isEmpty()) {
             return;
         }
+        List<RemovedSpawn> removed = resolveRemovals(removals);
         Field spawnersField;
         try {
             spawnersField = MobSpawnSettings.class.getDeclaredField("spawners");
@@ -155,19 +193,22 @@ final class WorldgenModifier {
                 registries.lookupOrThrow(Registries.BIOME).listElements().toList()) {
             MobSpawnSettings settings = biome.value().getMobSettings();
             Map<MobCategory, WeightedList.Builder<MobSpawnSettings.SpawnerData>> lists = null;
+            // Removals run first, so that a mod can replace a spawn by removing it and adding its own.
+            Set<net.minecraft.world.entity.EntityType<?>> skip = new HashSet<>();
+            for (RemovedSpawn gone : removed) {
+                if (matches(biome, gone.biomes())) {
+                    skip.add(gone.type());
+                }
+            }
+            if (!skip.isEmpty()) {
+                lists = copyLists(settings, skip);
+            }
             for (EntityInstaller.SpawnEntry spawn : spawns) {
                 if (!matches(biome, spawn.spawn().biomes())) {
                     continue;
                 }
                 if (lists == null) {
-                    lists = new EnumMap<>(MobCategory.class);
-                    for (MobCategory category : MobCategory.values()) {
-                        WeightedList.Builder<MobSpawnSettings.SpawnerData> builder = WeightedList.builder();
-                        settings.getMobs(category)
-                                .unwrap()
-                                .forEach(entry -> builder.add(entry.value(), entry.weight()));
-                        lists.put(category, builder);
-                    }
+                    lists = copyLists(settings, Set.of());
                 }
                 lists.get(spawn.category())
                         .add(
@@ -189,6 +230,42 @@ final class WorldgenModifier {
             }
         }
         LOGGER.info("[Plexus Mod Loader] Added {} natural spawn(s) to {} biome(s)", spawns.size(), changedBiomes);
+    }
+
+    private static Map<MobCategory, WeightedList.Builder<MobSpawnSettings.SpawnerData>> copyLists(
+            MobSpawnSettings settings, Set<net.minecraft.world.entity.EntityType<?>> skip) {
+        Map<MobCategory, WeightedList.Builder<MobSpawnSettings.SpawnerData>> lists = new EnumMap<>(MobCategory.class);
+        for (MobCategory category : MobCategory.values()) {
+            WeightedList.Builder<MobSpawnSettings.SpawnerData> builder = WeightedList.builder();
+            settings.getMobs(category).unwrap().forEach(entry -> {
+                if (!skip.contains(entry.value().type())) {
+                    builder.add(entry.value(), entry.weight());
+                }
+            });
+            lists.put(category, builder);
+        }
+        return lists;
+    }
+
+    private record RemovedSpawn(BiomeSelector biomes, net.minecraft.world.entity.EntityType<?> type) {}
+
+    /** Looks up the entity types of the removal declarations; a type that is not registered is logged and skipped. */
+    private static List<RemovedSpawn> resolveRemovals(List<NativeDeclarations.SpawnRemovalDeclaration> removals) {
+        List<RemovedSpawn> resolved = new ArrayList<>();
+        for (NativeDeclarations.SpawnRemovalDeclaration removal : removals) {
+            var id = Views.id(removal.entityType());
+            if (!net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.containsKey(id)) {
+                LOGGER.warn(
+                        "[Plexus Mod Loader] PLEXUS-WORLDGEN-007 mod {} removes the spawn of entity type {}, which is"
+                                + " not registered; skipped",
+                        removal.ownerModId(),
+                        removal.entityType());
+                continue;
+            }
+            resolved.add(new RemovedSpawn(
+                    removal.biomes(), net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getValue(id)));
+        }
+        return resolved;
     }
 
     /**

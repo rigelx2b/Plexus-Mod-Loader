@@ -60,7 +60,8 @@ final class LootRolls {
         } finally {
             ROLLING.remove();
         }
-        layer.events().publish(LootEvents.MODIFY, listener -> listener.onModify(id, new Drops(rolled)));
+        layer.events()
+                .publish(LootEvents.MODIFY, listener -> listener.onModify(id, new Drops(rolled, context.getRandom())));
         rolled.forEach(sink);
         return true;
     }
@@ -89,7 +90,17 @@ final class LootRolls {
         return new ItemStackView(Views.id(BuiltInRegistries.ITEM.getKey(stack.getItem())), stack.getCount());
     }
 
-    private record Drops(List<ItemStack> stacks) implements LootDrops {
+    private record Drops(List<ItemStack> stacks, net.minecraft.util.RandomSource source) implements LootDrops {
+
+        @Override
+        public java.util.random.RandomGenerator random() {
+            return new java.util.random.RandomGenerator() {
+                @Override
+                public long nextLong() {
+                    return source.nextLong();
+                }
+            };
+        }
 
         @Override
         public List<ItemStackView> items() {

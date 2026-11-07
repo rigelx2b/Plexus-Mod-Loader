@@ -125,5 +125,34 @@ final class RecipeContent {
             test.assertTrue(refused, "an item that is not registered is refused");
             test.succeed();
         });
+
+        tests.register("recipe_list_and_ingredients", 5, area, test -> {
+            RecipeLookup recipes = test.world().recipes();
+            List<ResourceId> all = recipes.all();
+            test.assertTrue(all.size() > 100, "the game ships hundreds of recipes: " + all.size());
+            test.assertTrue(
+                    all.stream().anyMatch(id -> id.equals(ResourceId.minecraft("stick"))), "minecraft:stick is listed");
+
+            // Shaped: two planks in a column make sticks; both slots accept some planks.
+            List<List<ResourceId>> stick = recipes.ingredients(ResourceId.minecraft("stick"))
+                    .orElseThrow(() -> new AssertionError("minecraft:stick has ingredients"));
+            test.assertTrue(stick.size() == 2, "the stick recipe has two slots: " + stick);
+            test.assertTrue(
+                    stick.get(0).contains(ResourceId.minecraft("oak_planks")), "the slots accept oak planks: " + stick);
+
+            // One slot with one item: the furnace recipe of raw iron.
+            List<List<ResourceId>> smelt = recipes.ingredients(
+                            ResourceId.minecraft("iron_ingot_from_smelting_iron_ore"))
+                    .orElseThrow(() -> new AssertionError("the iron ore smelting recipe has an ingredient"));
+            test.assertTrue(
+                    smelt.size() == 1 && smelt.get(0).contains(ResourceId.minecraft("iron_ore")),
+                    "iron ore is smelted: " + smelt);
+
+            test.assertTrue(
+                    recipes.ingredients(ResourceId.of("native_showcase", "no_such_recipe"))
+                            .isEmpty(),
+                    "an unknown recipe has no ingredients");
+            test.succeed();
+        });
     }
 }

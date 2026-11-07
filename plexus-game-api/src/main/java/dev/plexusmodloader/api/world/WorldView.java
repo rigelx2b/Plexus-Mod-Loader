@@ -150,6 +150,13 @@ public interface WorldView {
      */
     List<ResourceId> naturalSpawns(BlockPos pos, dev.plexusmodloader.api.content.entity.MobCategory category);
 
+    /**
+     * Placed features the biome at {@code pos} generates in {@code step} (since 2.1.0), in the game's order; for checking
+     * what {@code WorldgenRegistrar.addFeature} and {@code removeFeature} did. A feature without an ID (not from a registry)
+     * is left out.
+     */
+    List<ResourceId> biomeFeatures(BlockPos pos, dev.plexusmodloader.api.worldgen.GenerationStepName step);
+
     /** Another loaded dimension of the same server, such as a mod dimension from data; server side only. */
     Optional<WorldView> otherDimension(ResourceId dimension);
 

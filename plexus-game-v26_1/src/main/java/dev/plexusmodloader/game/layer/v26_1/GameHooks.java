@@ -553,14 +553,22 @@ public final class GameHooks {
      */
     public static void onCreateLevels(MinecraftServer server) {
         WorldBackups.beforeLoading(server);
+        LayerState.registries(server.registryAccess());
         LayerState.context().ifPresent(context -> {
             WorldgenModifier.apply(
-                    server.registryAccess(), context.declarations().features());
+                    server.registryAccess(),
+                    context.declarations().features(),
+                    context.declarations().featureRemovals());
+            TradeRemovals.apply(
+                    server.registryAccess(),
+                    context.declarations().villagerTradeRemovals(),
+                    context.declarations().wanderingTradeRemovals());
             WorldgenModifier.applySpawns(
                     server.registryAccess(),
                     WorldgenModifier.withDeclared(
                             EntityInstaller.naturalSpawns(),
-                            context.declarations().spawns()));
+                            context.declarations().spawns()),
+                    context.declarations().spawnRemovals());
         });
         LifecycleHooks.onServerStarting(server);
     }

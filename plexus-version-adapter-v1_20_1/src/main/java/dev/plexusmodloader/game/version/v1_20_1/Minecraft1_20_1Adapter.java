@@ -38,6 +38,7 @@ public final class Minecraft1_20_1Adapter implements GameVersionAdapter {
     private static final String INTERACTION_HOOKS = "dev/plexusmodloader/game/layer/v1_20_1/InteractionHooks";
     private static final String LIFECYCLE_HOOKS = "dev/plexusmodloader/game/layer/v1_20_1/LifecycleHooks";
     private static final String CHAT_HOOKS = "dev/plexusmodloader/game/layer/v1_20_1/ChatHooks";
+    private static final String EQUIPMENT_HOOKS = "dev/plexusmodloader/game/layer/v1_20_1/EquipmentHooks";
     private static final String SLEEP_GLIDE_HOOKS = "dev/plexusmodloader/game/layer/v1_20_1/SleepAndGlideHooks";
     private static final String CREATIVE_PAGING = "dev/plexusmodloader/game/layer/v1_20_1/client/CreativeTabPaging";
     private static final String CREATIVE_SCREEN =
@@ -384,7 +385,27 @@ public final class Minecraft1_20_1Adapter implements GameVersionAdapter {
                         "(Lnet/minecraft/network/chat/PlayerChatMessage;Lnet/minecraft/server/level/ServerPlayer;"
                                 + "Lnet/minecraft/network/chat/ChatType$Bound;)V",
                         new InvokeHookAtHead(CHAT_HOOKS, "onBroadcastChat", HeadHookResult.CANCEL_IF_TRUE)),
-                // Sleep and gliding (javap): startSleepInBed is declared by ServerPlayer; startSleeping and
+                // Every system message to a player (command feedback, announcements) passes this public method (javap).
+                rule(
+                        "plexus:system_message",
+                        ALL_SIDES,
+                        "net/minecraft/server/level/ServerPlayer",
+                        "sendSystemMessage",
+                        "(Lnet/minecraft/network/chat/Component;Z)V",
+                        new InvokeHookAtHead(CHAT_HOOKS, "onSendSystemMessage", HeadHookResult.CANCEL_IF_TRUE)),
+                // LivingEntity.onEquipItem(EquipmentSlot, ItemStack, ItemStack) is public with one descriptor (javap).
+                rule(
+                        "plexus:entity_equipment_changed",
+                        ALL_SIDES,
+                        "net/minecraft/world/entity/LivingEntity",
+                        "onEquipItem",
+                        "(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;"
+                                + "Lnet/minecraft/world/item/ItemStack;)V",
+                        new InvokeHookAtHead(
+                                EQUIPMENT_HOOKS,
+                                "onEquipItem",
+                                HeadHookResult.CONTINUE)), // Sleep and gliding (javap): startSleepInBed is declared by
+                // ServerPlayer; startSleeping and
                 // stopSleeping
                 // by LivingEntity (Player and ServerPlayer override them and call super); tryToStartFallFlying by
                 // Player.

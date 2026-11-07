@@ -405,6 +405,19 @@ public final class Views {
                     .map(weighted -> id(BuiltInRegistries.ENTITY_TYPE.getKey(weighted.type)))
                     .toList();
         }
+
+        @Override
+        public List<ResourceId> biomeFeatures(BlockPos pos, dev.plexusmodloader.api.worldgen.GenerationStepName step) {
+            List<net.minecraft.core.HolderSet<net.minecraft.world.level.levelgen.placement.PlacedFeature>> steps =
+                    level.getBiome(pos(pos)).value().getGenerationSettings().features();
+            int index = net.minecraft.world.level.levelgen.GenerationStep.Decoration.valueOf(step.name())
+                    .ordinal();
+            List<ResourceId> found = new java.util.ArrayList<>();
+            if (index < steps.size()) {
+                steps.get(index).forEach(holder -> holder.unwrapKey().ifPresent(key -> found.add(id(key.location()))));
+            }
+            return found;
+        }
     }
 
     private static class GenericEntityView implements EntityView {

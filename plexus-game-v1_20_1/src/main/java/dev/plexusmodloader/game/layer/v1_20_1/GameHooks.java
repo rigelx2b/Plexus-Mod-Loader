@@ -572,15 +572,20 @@ public final class GameHooks {
         WorldBackups.beforeLoading(server);
         LayerState.context().ifPresent(context -> {
             WorldgenModifier.apply(
-                    server.registryAccess(), context.declarations().features());
+                    server.registryAccess(),
+                    context.declarations().features(),
+                    context.declarations().featureRemovals());
             WorldgenModifier.applySpawns(
                     server.registryAccess(),
                     WorldgenModifier.withDeclared(
                             EntityInstaller.naturalSpawns(),
-                            context.declarations().spawns()));
+                            context.declarations().spawns()),
+                    context.declarations().spawnRemovals());
             TradeInstaller.apply(
                     context.declarations().villagerTrades(),
-                    context.declarations().wanderingTrades());
+                    context.declarations().wanderingTrades(),
+                    context.declarations().villagerTradeRemovals(),
+                    context.declarations().wanderingTradeRemovals());
         });
         LifecycleHooks.onServerStarting(server);
     }

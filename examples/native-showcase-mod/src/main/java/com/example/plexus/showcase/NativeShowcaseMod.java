@@ -204,6 +204,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         CombatContent.declare(mod.events());
         ChatContent.declare(mod.events());
         SleepContent.declare(mod.events());
+        EquipmentChangeContent.declare(mod.events());
         // A tab of the mod's own, on an extra page of the creative screen; its title is
         // itemGroup.native_showcase.showcase in the language files.
         showcaseTab = mod.content()
@@ -245,6 +246,8 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         CombatContent.registerTests(mod.gameTests());
         ChatContent.registerTests(mod.gameTests());
         SleepContent.registerTests(mod.gameTests());
+        EquipmentChangeContent.registerTests(mod.gameTests());
+        StackDataContent.registerTests(mod.gameTests());
         TransferContent.registerTests(mod.gameTests());
         BiomeChanges.registerTests(mod.gameTests());
         TradeContent.registerTests(mod.gameTests());

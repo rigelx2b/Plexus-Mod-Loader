@@ -92,4 +92,37 @@ final class Recipes implements RecipeLookup {
                 recipe.recipeId().namespace() + ":" + recipe.recipeId().path()));
         return found;
     }
+
+    @Override
+    public List<ResourceId> all() {
+        List<ResourceId> ids = new java.util.ArrayList<>();
+        for (Recipe<?> recipe : level.getRecipeManager().getRecipes()) {
+            ids.add(Views.id(recipe.getId()));
+        }
+        ids.sort(java.util.Comparator.comparing(id -> id.namespace() + ":" + id.path()));
+        return ids;
+    }
+
+    @Override
+    public Optional<List<List<ResourceId>>> ingredients(ResourceId recipeId) {
+        return level.getRecipeManager().byKey(Views.id(recipeId)).map(found -> slots(found));
+    }
+
+    private static List<List<ResourceId>> slots(Recipe<?> recipe) {
+        List<List<ResourceId>> slots = new java.util.ArrayList<>();
+        for (net.minecraft.world.item.crafting.Ingredient ingredient : recipe.getIngredients()) {
+            if (ingredient.isEmpty()) {
+                continue;
+            }
+            List<ResourceId> alternatives = new java.util.ArrayList<>();
+            for (ItemStack stack : ingredient.getItems()) {
+                ResourceId id = Views.id(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+                if (!alternatives.contains(id)) {
+                    alternatives.add(id);
+                }
+            }
+            slots.add(alternatives);
+        }
+        return slots;
+    }
 }

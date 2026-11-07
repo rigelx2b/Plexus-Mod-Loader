@@ -4,6 +4,8 @@ import dev.plexusmodloader.api.devtools.gametest.GameTestRegistrar;
 import dev.plexusmodloader.api.devtools.gametest.TestArea;
 import dev.plexusmodloader.api.event.EventRegistry;
 import dev.plexusmodloader.api.event.loot.LootEvents;
+import dev.plexusmodloader.api.event.loot.LootPool;
+import dev.plexusmodloader.api.event.loot.LootTableEdits;
 import dev.plexusmodloader.api.inventory.ItemStackView;
 import dev.plexusmodloader.api.resource.ResourceId;
 import dev.plexusmodloader.api.world.BlockPos;
@@ -24,6 +26,21 @@ final class LootContent {
             if (table.equals(BONUS_CHEST)) {
                 drops.removeIf(stack -> stack.item().path().endsWith("_log"));
                 drops.add(NativeShowcaseMod.SPARK, 2);
+            }
+        });
+        // Ready-made edits: a pool of 3 to 4 star fruit (weight 1) that a second edit turns into glow blocks, and a
+        // third
+        // that removes the stone axe. They run in this order, before the recorder below.
+        events.register(
+                LootEvents.MODIFY,
+                LootTableEdits.addPool(
+                        BONUS_CHEST, LootPool.single(new LootPool.Entry(NativeShowcaseMod.STAR_FRUIT, 1, 3, 4))));
+        events.register(
+                LootEvents.MODIFY,
+                LootTableEdits.replaceItem(BONUS_CHEST, NativeShowcaseMod.STAR_FRUIT, NativeShowcaseMod.GLOW_BLOCK));
+        events.register(LootEvents.MODIFY, LootTableEdits.removeItem(BONUS_CHEST, ResourceId.minecraft("stone_axe")));
+        events.register(LootEvents.MODIFY, (table, drops) -> {
+            if (table.equals(BONUS_CHEST)) {
                 lastRoll = drops.items();
             }
         });
@@ -46,6 +63,18 @@ final class LootContent {
             test.assertTrue(
                     rolled.stream().noneMatch(stack -> stack.item().path().endsWith("_log")),
                     "the listener removed the logs: " + rolled);
+            int glow = rolled.stream()
+                    .filter(stack -> stack.item().equals(NativeShowcaseMod.GLOW_BLOCK))
+                    .mapToInt(ItemStackView::count)
+                    .sum();
+            test.assertTrue(
+                    glow >= 3 && glow <= 4, "the added pool gave 3 to 4 items, replaced by glow blocks: " + rolled);
+            test.assertTrue(
+                    rolled.stream().noneMatch(stack -> stack.item().equals(NativeShowcaseMod.STAR_FRUIT)),
+                    "no star fruit is left after the replacement: " + rolled);
+            test.assertTrue(
+                    rolled.stream().noneMatch(stack -> stack.item().equals(ResourceId.minecraft("stone_axe"))),
+                    "the stone axe was removed: " + rolled);
             test.assertTrue(rolled.size() > 2, "the other loot of the table is kept: " + rolled);
             long spawned = test.world().entitiesNear(at.x() + 0.5, at.y() + 0.5, at.z() + 0.5, 3).stream()
                     .filter(entity -> entity.type().equals(ResourceId.minecraft("item")))

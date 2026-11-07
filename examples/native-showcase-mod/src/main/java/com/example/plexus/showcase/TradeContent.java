@@ -17,6 +17,8 @@ final class TradeContent {
     private static final ResourceId EMERALD = ResourceId.minecraft("emerald");
     private static final ResourceId FARMER = ResourceId.minecraft("farmer");
     private static final ResourceId TOOLSMITH = ResourceId.minecraft("toolsmith");
+    private static final ResourceId BREAD = ResourceId.minecraft("bread");
+    private static final ResourceId KELP = ResourceId.minecraft("kelp");
 
     /** Three sparks buy two star fruit from a novice farmer. */
     static final TradeOffer FARMER_TRADE = TradeOffer.of(NativeShowcaseMod.SPARK, 3, NativeShowcaseMod.STAR_FRUIT, 2)
@@ -49,6 +51,11 @@ final class TradeContent {
         trades.addVillagerTrade(
                 ResourceId.of("not_installed", "chef"), 1, TradeOffer.of(EMERALD, 1, NativeShowcaseMod.SPARK, 1));
         trades.addVillagerTrade(FARMER, 1, TradeOffer.of(EMERALD, 1, ResourceId.of("not_installed", "gem"), 1));
+        // The game's own trades can go: novice farmers no longer sell bread, the wandering trader no longer sells kelp.
+        // A removal of something that does not exist is logged with PLEXUS-TRADE-005 and skipped.
+        trades.removeVillagerTrades(FARMER, 1, BREAD);
+        trades.removeWanderingTrades(KELP);
+        trades.removeVillagerTrades(FARMER, 0, ResourceId.of("not_installed", "gem"));
     }
 
     static void registerTests(GameTestRegistrar tests) {
@@ -96,6 +103,28 @@ final class TradeContent {
             test.assertTrue(!test.wanderingTraderOffers().isEmpty(), "the trader still has its own trades");
             test.succeed();
         });
+
+        tests.register("vanilla_trades_can_be_removed", 100, area, test -> {
+            test.assertTrue(
+                    !everGives(() -> test.villagerOffers(FARMER, 1), BREAD),
+                    "no novice farmer sells bread after the removal");
+            test.assertTrue(
+                    everGives(() -> test.villagerOffers(FARMER, 1), EMERALD),
+                    "novice farmers still buy crops for emeralds (the other trades stay)");
+            test.assertTrue(!everGives(test::wanderingTraderOffers, KELP), "the wandering trader no longer sells kelp");
+            test.assertTrue(!test.wanderingTraderOffers().isEmpty(), "the trader still has its other trades");
+            test.succeed();
+        });
+    }
+
+    /** Draws many times and reports whether any offer gives {@code item}. */
+    private static boolean everGives(Supplier<List<TradeOffer>> draw, ResourceId item) {
+        for (int i = 0; i < DRAWS; i++) {
+            if (draw.get().stream().anyMatch(offer -> offer.sell().item().equals(item))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Draws until an offer equals {@code wanted}; the pools are random. */

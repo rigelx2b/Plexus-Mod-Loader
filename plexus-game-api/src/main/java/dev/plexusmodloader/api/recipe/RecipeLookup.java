@@ -54,4 +54,29 @@ public interface RecipeLookup {
      * @throws IllegalArgumentException when the item is not registered
      */
     List<RecipeResult> producing(ResourceId item);
+
+    /**
+     * Lists the IDs of every recipe the server has loaded, of every machine and every mod, sorted by ID.
+     *
+     * <p>Use it to walk all recipes (for example to build a recipe book of your own) and then ask
+     * {@link #ingredients} about each one.
+     *
+     * @return the recipe IDs, never null, empty only when no recipe is loaded
+     */
+    List<ResourceId> all();
+
+    /**
+     * Tells what one recipe needs, as the game describes it.
+     *
+     * <p>The outer list has one entry per ingredient slot the recipe needs (empty slots of a shaped recipe are
+     * left out; a furnace recipe has one slot, a smithing recipe three). Each inner list holds the items that
+     * satisfy that slot: one item for a plain ingredient, several for a tag or an alternative, in the game's
+     * order. A slot with no items (an empty tag, or a dynamic ingredient the game cannot list) is left out.
+     * Up to 1.21.1 the game keeps an {@code Ingredient} per slot; from 1.21.11 it shows slot displays. Both are
+     * flattened to this shape.
+     *
+     * @param recipeId the recipe's ID, for example {@code minecraft:stick}
+     * @return the slots, or empty when no loaded recipe has that ID or the recipe has no ingredient description
+     */
+    Optional<List<List<ResourceId>>> ingredients(ResourceId recipeId);
 }
