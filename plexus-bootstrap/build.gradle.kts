@@ -2397,6 +2397,32 @@ if (minecraft == "26.2") {
     }
 }
 
+// Fabric API for Fabric mods when the mods folder has none (ADR-0046): Jade and AppleSkin need Fabric API, which is not
+// among the mods; Plexus Mod Loader downloads its pinned build into the game directory's .plexus/fabric-api/ (the run
+// folder is new each time, so every run downloads it) and loads it with them. Development launches leave it off unless
+// -Dplexus.fabricApi=on. Network needed, headless.
+if (!minecraft.startsWith("1.")) {
+    scenarios.gameTest(
+        "fabricApiProvisionGameTest",
+        files(corpusRoot.map {
+            it.dir("fabric").asFileTree.matching { include("Jade-*-Fabric-*.jar", "appleskin-fabric-*.jar") }
+        }) + modJars(gameTestHarness),
+    ) {
+        dependsOn(modCorpus)
+        description = "Fabric mods that need Fabric API, without it: Plexus Mod Loader downloads and adds its pinned Fabric API."
+        systemProperty("plexus.fabricApi", "on")
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] PLEXUS-DISCOVERY-004 Downloading Fabric API ",
+            "[Plexus Mod Loader] PLEXUS-DISCOVERY-004 Fabric API ",
+            "Fabric mod jade ",
+            "Fabric mod appleskin ",
+            "Fabric mod fabric-api ",
+            worldsSavedLine,
+        )
+        unexpectedOutput.addAll("PLEXUS-DISCOVERY-005", "requires fabric-api")
+    }
+}
+
 // The real Forge mods of the corpus on a MinecraftForge client (ADR-0021 G7; opens a window, run it alone after the
 // headless checks), with fabric-client-session to play 200 ticks in the saved world and quit.
 clientWorldReload("corpusForgeClient") {

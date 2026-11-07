@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### What's New
+
+- Add automatic Fabric API downloading when Fabric or Quilt mods are present without Fabric API (or Quilted Fabric API), fetching the pinned build from Modrinth into `.plexus/fabric-api/` and loading it automatically unless disabled with `-Dplexus.fabricApi=off` or overridden by a jar in the mods folder.
+
 ## 2.1.0 — 2026-11-07
 
 ### Summary
