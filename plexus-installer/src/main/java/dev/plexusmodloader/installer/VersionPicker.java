@@ -278,6 +278,10 @@ final class VersionPicker {
             return;
         }
         cards.show(results, LIST);
+        // A search that names a version in full selects it, even if another listed version stays chosen.
+        if (filter.exactMatch(query).map(this::selectIfListed).orElse(false)) {
+            return;
+        }
         if (previous != null && selectIfListed(previous)) {
             return;
         }

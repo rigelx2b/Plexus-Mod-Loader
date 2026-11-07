@@ -118,8 +118,29 @@ final class VersionFilter {
         return rows;
     }
 
-    /** The version a search would select first: the default if it matches, otherwise the newest match. */
+    /**
+     * The offered version the search names in full (ignoring case, spaces and a leading {@code v}), if any. A full
+     * version wins over the longer versions that contain it: {@code 1.21.1} is not {@code 1.21.11}.
+     */
+    Optional<String> exactMatch(String query) {
+        String normalized = normalize(query);
+        if (normalized.isEmpty()) {
+            return Optional.empty();
+        }
+        return newestFirst.stream()
+                .filter(version -> version.toLowerCase(Locale.ROOT).equals(normalized))
+                .findFirst();
+    }
+
+    /**
+     * The version a search would select first: the one it names in full, otherwise the default if it matches, otherwise
+     * the newest match.
+     */
     Optional<String> firstMatch(String query) {
+        Optional<String> exact = exactMatch(query);
+        if (exact.isPresent()) {
+            return exact;
+        }
         String normalized = normalize(query);
         if (matches(defaultVersion, normalized) && newestFirst.contains(defaultVersion)) {
             return Optional.of(defaultVersion);

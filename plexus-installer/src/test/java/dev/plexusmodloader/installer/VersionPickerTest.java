@@ -71,8 +71,19 @@ class VersionPickerTest {
     void theChoiceStaysWhileItStillMatches() throws Exception {
         onPicker(Language.ENGLISH, picker -> {
             picker.select("26.1.1");
-            picker.setQuery("26.1");
+            picker.setQuery("26.1.");
             assertEquals(Optional.of("26.1.1"), picker.selectedVersion());
+        });
+    }
+
+    @Test
+    void typingAFullVersionSelectsThatVersionEvenIfAnotherStaysChosen() throws Exception {
+        onPicker(Language.ENGLISH, picker -> {
+            picker.select("1.21.11");
+            picker.setQuery("1.21.1");
+            assertEquals(Optional.of("1.21.1"), picker.selectedVersion());
+            picker.setQuery("26.1");
+            assertEquals(Optional.of("26.1"), picker.selectedVersion());
         });
     }
 

@@ -98,7 +98,43 @@ class VersionFilterTest {
         assertEquals(Optional.of("26.3"), filter.firstMatch(""));
         assertEquals(Optional.of("26.3"), filter.firstMatch("26"));
         assertEquals(Optional.of("1.21.11"), filter.firstMatch("1.21"));
-        assertEquals(Optional.of("26.1.2"), filter.firstMatch("26.1"));
+        assertEquals(Optional.of("26.1.2"), filter.firstMatch("26.1.2"));
+        assertEquals(Optional.of("26.1.2"), filter.firstMatch("26.1.2 "));
+        assertEquals(Optional.of("26.1"), filter.firstMatch("26.1"));
+    }
+
+    @Test
+    void aFullVersionSelectsItselfNotTheLongerVersionThatContainsIt() {
+        assertEquals(Optional.of("1.21.1"), filter.firstMatch("1.21.1"));
+        assertEquals(Optional.of("1.21.1"), filter.firstMatch(" V1.21.1 "));
+        assertEquals(Optional.of("1.21.11"), filter.firstMatch("1.21.11"));
+        assertEquals(Optional.empty(), filter.exactMatch("1.21"));
+        assertEquals(Optional.empty(), filter.exactMatch(""));
+    }
+
+    @Test
+    void everyOfferedVersionOfTheNineIsFoundByItsFullText() {
+        for (String version : OFFERED) {
+            assertEquals(Optional.of(version), filter.exactMatch(version), version);
+            assertEquals(Optional.of(version), filter.firstMatch(version), version);
+            assertTrue(filter.matchingVersions(version).contains(version), version);
+            assertTrue(filter.rows(version).contains(new Row.Version(version, version.equals("26.3"))), version);
+        }
+    }
+
+    @Test
+    void theNineVersionsFormThreeSeriesNewestFirst() {
+        assertEquals(9, filter.versions().size());
+        assertEquals(
+                List.of("26.x", "1.21.x", "1.20.x"),
+                filter.rows("").stream()
+                        .filter(Row.Header.class::isInstance)
+                        .map(row -> ((Row.Header) row).series())
+                        .toList());
+        assertEquals(Optional.of("26.3"), filter.firstMatch(""));
+        assertEquals(Optional.of("26.3"), filter.firstMatch("26.x"));
+        assertEquals(Optional.of("1.20.4"), filter.firstMatch("1.20.x"));
+        assertEquals(Optional.of("1.21.11"), filter.firstMatch("1.21.x"));
     }
 
     @Test
