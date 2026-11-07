@@ -283,6 +283,24 @@ dependencies {
 // One installer launch scenario: every launcher profile task wires the installer jar, the client launch spec, the JDK
 // and the saved world of worldCreateSaveTest the same way; only the mods, the world name, the run folder and the
 // expected lines differ.
+// Window runs before 26.1: the Fabric and NeoForge session mods are built against 26.x, and Fabric mods do not run next
+// to Forge on 1.20.x, so a Plexus Mod (Native API, the same on every version) plays 200 ticks and leaves the world.
+val plexusDrivesClient = minecraft.startsWith("1.")
+fun clientSession(loader: String): String =
+    if (plexusDrivesClient) ":test-mods:plexus-client-session" else ":test-mods:$loader-client-session"
+fun clientSessionLines(loader: String): List<String> =
+    if (plexusDrivesClient) {
+        listOf(
+            "[plexus_client_session] 200 client ticks in the world; save and quit",
+            "[plexus_client_session] Client left the world",
+        )
+    } else {
+        listOf(
+            "[${loader}_client_session] 200 client ticks in the world; save and quit",
+            "[${loader}_client_session] left the saved world; stopping the client",
+        )
+    }
+
 fun launcherProfile(name: String, profileDirectory: String, configure: dev.plexusmodloader.devtools.gradle.minecraft.LauncherProfileLaunchTask.() -> Unit) {
     tasks.register<dev.plexusmodloader.devtools.gradle.minecraft.LauncherProfileLaunchTask>(name) {
         group = "verification"
@@ -2429,7 +2447,7 @@ clientWorldReload("corpusForgeClient") {
     description = "Opens the saved world in a MinecraftForge client with every Forge mod of the real-mod corpus (opens a window)."
     dependsOn(modCorpus)
     classpath.from(forgeClassPath)
-    devModJars.from(modJars(":test-mods:fabric-client-session"))
+    devModJars.from(modJars(clientSession("fabric")))
     // Crash Assistant starts its own crash-report program on the client, which outlives the game and keeps the run
     // folder open.
     devModJars.from(corpusRoot.map {
@@ -2443,9 +2461,8 @@ clientWorldReload("corpusForgeClient") {
         "MinecraftForge $minecraft-",
         "Forge mod loading, version ",
         "joined the game",
-        "[fabric_client_session] 200 client ticks in the world; save and quit",
-        "[fabric_client_session] left the saved world; stopping the client",
     )
+    expectedOutput.addAll(clientSessionLines("fabric"))
 }
 
 // NeoForge on the client (ADR-0026, N7; opens a window, run it alone after the headless checks): FML's client startup with
@@ -2643,7 +2660,10 @@ clientWorldReload("corpusNeoForgeClient") {
     description = "Opens the saved world in a NeoForge client with every NeoForge mod of the real-mod corpus (opens a window)."
     dependsOn(modCorpus)
     javaAgents.from(plexusAgentJar)
-    devModJars.from(modJars(":test-mods:neoforge-client-session", ":test-mods:neoforge-environment-probe"))
+    devModJars.from(modJars(clientSession("neoforge")))
+    if (!plexusDrivesClient) {
+        devModJars.from(modJars(":test-mods:neoforge-environment-probe"))
+    }
     devModJars.from(corpusRoot.map {
         it.dir("neoforge").asFileTree.matching {
             include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient)
@@ -2656,12 +2676,15 @@ clientWorldReload("corpusNeoForgeClient") {
         "NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
         "[Plexus Mod Loader] FML ",
         "joined the game",
-        "[neoforge_environment_probe] Fabric Loader API visible: false, Quilt Loader API visible: false",
-        "[neoforge_client_session] 200 client ticks in the world; save and quit",
-        "[neoforge_client_session] left the saved world; stopping the client",
-        "line(s) of mod counts drawn above NeoForge's branding",
     )
-    if (lambDynamicLightsOnNeoForgeClient) {
+    expectedOutput.addAll(clientSessionLines("neoforge"))
+    if (!plexusDrivesClient) {
+        expectedOutput.addAll(
+            "[neoforge_environment_probe] Fabric Loader API visible: false, Quilt Loader API visible: false",
+            "line(s) of mod counts drawn above NeoForge's branding",
+        )
+    }
+    if (lambDynamicLightsOnNeoForgeClient && !plexusDrivesClient) {
         expectedOutput.add("for lambdynlights finds lambdynlights.toml: true")
     }
 }
@@ -2894,7 +2917,7 @@ clientWorldReload("neoForgeFluidClient") {
 // version they are the real Forge mods of that version's corpus, as corpusForgeClient runs them (Forge full support B6).
 launcherProfile("launcherProfileForgeTest", "plexus/launcher-profile-forge-$minecraft/minecraft") {
     description = "Installs Plexus Mod Loader with the installer jar and starts the profile like the Minecraft Launcher with Forge mods (opens a window)."
-    modJars.from(modJars(":test-mods:fabric-client-session"))
+    modJars.from(modJars(clientSession("fabric")))
     worldName.set("plexus_profile_forge")
     expectedOutput.add("[Plexus Mod Loader] Added Forge's file systems to the JVM class path")
     if (minecraft == "26.2") {
@@ -2922,10 +2945,7 @@ launcherProfile("launcherProfileForgeTest", "plexus/launcher-profile-forge-$mine
             "joined the game",
         )
     }
-    expectedOutput.addAll(
-        "[fabric_client_session] 200 client ticks in the world; save and quit",
-        "[fabric_client_session] left the saved world; stopping the client",
-    )
+    expectedOutput.addAll(clientSessionLines("fabric"))
 }
 
 // The same installation with NeoForge mods (ADR-0026, N9; opens a window, run it alone after the headless checks): the
@@ -2935,7 +2955,7 @@ launcherProfile("launcherProfileForgeTest", "plexus/launcher-profile-forge-$mine
 // corpusNeoForgeClient runs them.
 launcherProfile("launcherProfileNeoForgeTest", "plexus/launcher-profile-neoforge-$minecraft/minecraft") {
     description = "Installs Plexus Mod Loader with the installer jar and starts the profile like the Minecraft Launcher with NeoForge mods (opens a window)."
-    modJars.from(modJars(":test-mods:neoforge-client-session"))
+    modJars.from(modJars(clientSession("neoforge")))
     worldName.set("plexus_profile_neoforge")
     if (minecraft == "26.2") {
         modJars.from(modJars(":test-mods:neoforge-hello"))
@@ -2955,9 +2975,8 @@ launcherProfile("launcherProfileNeoForgeTest", "plexus/launcher-profile-neoforge
     expectedOutput.addAll(
         "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
         "joined the game",
-        "[neoforge_client_session] 200 client ticks in the world; save and quit",
-        "[neoforge_client_session] left the saved world; stopping the client",
     )
+    expectedOutput.addAll(clientSessionLines("neoforge"))
     // Without Forge mods nothing of Forge is downloaded (ADR-0024).
     absentPaths.add(".plexus/forge")
 }

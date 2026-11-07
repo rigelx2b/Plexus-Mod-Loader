@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "plexus_client_session",
+  "version": "0.1.0",
+  "name": "Plexus Client Session",
+  "environment": "client",
+  "minecraft": [
+    "1.20.1",
+    "1.20.4",
+    "1.21.1",
+    "1.21.11",
+    "26.*"
+  ],
+  "entrypoints": {
+    "client": ["com.example.plexussession.PlexusClientSession"]
+  },
+  "depends": {
+    "plexus": ">=2.0.0 <3.0.0"
+  },
+  "conflicts": []
+}
