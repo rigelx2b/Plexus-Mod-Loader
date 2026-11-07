@@ -8,9 +8,10 @@ Plexus Mod Loader 2.1.0 extends Fabric, Forge and NeoForge mod support to more M
 
 ### What's New
 
-- Run Fabric mods on Minecraft 1.20.1, 1.20.4, 1.21.1 and 1.21.11 by translating them to Mojang names on the player's computer, as 26.x already does (ADR-0037); the Fabric mods of the real-mod corpus pass on 1.20.1, 1.20.4, 1.21.1 and 26.3, and the 1.21.11 corpus run is still open.
+- Run Fabric mods on Minecraft 1.20.1, 1.20.4, 1.21.1 and 1.21.11 by translating them to Mojang names on the player's computer, as 26.x already does (ADR-0037); the Fabric mods of the real-mod corpus pass on 1.20.1, 1.20.4, 1.21.1, 1.21.11 (fixed by freezing registries before the game test start) and 26.3.
 - Add Native API events and hooks: `PlayerEvents.TICK`, `InteractionEvents.ATTACK_BLOCK`, `BlockEvents.BREAK_CANCELLED`, `EntityEvents.LEFT_WORLD`, `ALLOW_DEATH`, `AFTER_DAMAGE`, `DROPS`, `KILLED_OTHER`, and `LootEvents.MODIFY` (ADR-0040, ADR-0042).
 - Add Native API content: tool and armour materials, fuel, compostable and flammable items and blocks, `creativeTab(tab, after)`, `WorldView.recipes()` for craft, furnace, smoker, campfire and stonecutter lookups, villager and wandering trader trades, and `ConfigSpec` and `ModRegistry` for mod-owned data.
+- Add Native API removals and data access: `WorldgenRegistrar.removeSpawn`/`removeFeature`, `TradeRegistrar.removeVillagerTrades`/`removeWanderingTrades`, `LootTableEdits` (`addPool`, `removeItem`, `replaceItem`) and `LootDrops.random()`, `EntityEvents.EQUIPMENT_CHANGED`, `ChatEvents.SYSTEM_MESSAGE`, `ItemStackRef` enchantments, lore, unbreakable and custom model data, and `RecipeLookup.all()` and `ingredients()` (ADR-0044, ADR-0045).
 - Installer: search the Minecraft version list as you type, group versions by series, highlight the default version, and install from the keyboard; the command line completes partial versions such as `--minecraft 1.21`.
 - Run Forge mods on Minecraft 1.20.1 (Forge 47.4.28), 1.20.4 (49.2.13), 1.21.1 (52.1.21) and 1.21.11 (61.2.5), and NeoForge mods on 1.20.4 (NeoForge 20.4.253), 1.21.1 (21.1.265) and 1.21.11 (21.11.48), verified headless with real-mod corpora on the game test server and the dedicated server (ADR-0038, ADR-0043); on Forge 1.20.x the SRG member names of Forge and its mods are renamed to Mojang's once on the player's machine.
 
@@ -27,8 +28,8 @@ Plexus Mod Loader 2.1.0 extends Fabric, Forge and NeoForge mod support to more M
 
 #### Fabric·Quilt
 - 26.1 이전 버전(1.20.1, 1.20.4, 1.21.1, 1.21.11)에서 Fabric 모드를 플레이어 PC에서 Mojang 이름으로 번역해 실행합니다(ADR-0037). Quilt 모드는 이 버전들에서 판정까지만 했고 실행 검증은 하지 않았습니다. 실제 모드 묶음의 Fabric 모드는 1.20.1, 1.20.4, 1.21.1, 26.3에서 통과했습니다.
-- 26.1, 26.1.1, 26.1.2에서 NeoForge가 호스트인 시나리오(`corpusFabricNeoForge`·`corpusFabricNeoForgeJoin` 등)는 아직 실패합니다. 번역 때문인지는 분리하지 못했고, 원인은 `docs/verification/2.1.0/fabric-quilt.md` 9장에 적혀 있습니다.
-- 제한: 1.21.11 실제 모드 묶음 실행은 `Unbound tags` 오류로 아직 통과하지 않았고, 원인을 찾지 못했습니다. 26.2의 `corpusQuiltForge` 기대 개수도 다시 확인이 필요합니다.
+- 26.1, 26.1.1, 26.1.2에서 NeoForge가 호스트인 코퍼스 작업(창 작업 제외)이 통과합니다. 26.1.x NeoForge 호스트에서는 `fabric-recipe-api-v1`이 `PLEXUS-COMPAT-224`로 제외되어 Fabric 채널이 등록되지 않으며, `corpusFabricNeoForgeJoin`은 이를 기대값으로 반영합니다(`docs/verification/2.1.0/fabric-quilt.md` 9장).
+- 1.21.11 실제 모드 묶음 실행은 레지스트리가 너무 늦게 고정되던 문제를 수정해 통과합니다. 26.2의 `corpusQuiltForge` 기대 개수는 이분 탐색으로 원인을 찾아 중첩된 `fabric-rendering-fluids-v1` 두 사본을 한 번만 세도록 122개 로드·121개 미로드로 갱신했습니다.
 
 #### Forge·NeoForge
 - 26.1 이전 버전에서 Forge·NeoForge 모드를 실행합니다(헤드리스 검증, ADR-0038·ADR-0043): Forge는 1.20.1(47.4.28)·1.20.4(49.2.13)·1.21.1(52.1.21)·1.21.11(61.2.5), NeoForge는 1.20.4(20.4.253)·1.21.1(21.1.265)·1.21.11(21.11.48). 이 조합에서는 `PLEXUS-COMPAT-206`·`PLEXUS-COMPAT-216`을 더 내지 않습니다. 1.20.1용 NeoForge는 Forge 47의 갈래라 Forge로 실행합니다.
@@ -39,7 +40,8 @@ Plexus Mod Loader 2.1.0 extends Fabric, Forge and NeoForge mod support to more M
 
 #### Native API
 - 새 이벤트: `PlayerEvents.TICK`, `InteractionEvents.ATTACK_BLOCK`, `BlockEvents.BREAK_CANCELLED`, `EntityEvents.LEFT_WORLD`·`ALLOW_DEATH`·`AFTER_DAMAGE`·`DROPS`·`KILLED_OTHER`, `LootEvents.MODIFY`(ADR-0040, ADR-0042). 도구·방어구 재질, 연료·퇴비·가연성 설정, `creativeTab(tab, after)`, 마을 주민·떠돌이 상인 거래 추가, 결과물로 찾는 `WorldView.recipes()`, `ConfigSpec`, `ModRegistry`를 더했습니다.
-- 대상 버전은 1.20.1, 1.20.4, 1.21.1, 1.21.11, 26.1, 26.2, 26.3이며 헤드리스 게임 테스트로 검증했습니다. 새 항목은 `@ApiStability`·JavaDoc·테스트를 함께 둡니다(`docs/verification/2.1.0/native-api.md`).
+- 게임 내용 제거와 데이터 조회 API를 더했습니다: `WorldgenRegistrar.removeSpawn`/`removeFeature`, `TradeRegistrar.removeVillagerTrades`/`removeWanderingTrades`, `LootTableEdits`(`addPool`, `removeItem`, `replaceItem`)와 `LootDrops.random()`, `EntityEvents.EQUIPMENT_CHANGED`, `ChatEvents.SYSTEM_MESSAGE`, `ItemStackRef` 마법 부여·설명(lore)·내구도 무한(unbreakable)·커스텀 모델 데이터, `RecipeLookup.all()`과 `ingredients()`를 지원합니다(ADR-0044, ADR-0045).
+- 대상 버전은 1.20.1, 1.20.4, 1.21.1, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3(9개 버전 전체)이며 각각 헤드리스 게임 테스트(`native_showcase:*` 96개 테스트)로 검증했습니다. 새 항목은 `@ApiStability`·JavaDoc·테스트를 함께 둡니다(`docs/verification/2.1.0/native-api.md`).
 
 #### 설치 앱
 - 설치 창에서 Minecraft 버전을 더 빨리 찾습니다. 검색 칸이 입력하는 대로 목록을 좁히고(`1.21`, `26.x`, `1.x`), 버전을 계열(26.x, 1.21.x, 1.20.x)로 묶어 보여 주며, 계열 제목을 누르면 접힙니다. 기본 버전을 강조하고, 목록에서 Enter를 누르면 설치합니다. 맞는 버전이 없으면 그렇다고 알려 줍니다. 명령줄은 `--minecraft 1.21`처럼 일부만 적으면 맞는 전체 버전을 알려 줍니다.
