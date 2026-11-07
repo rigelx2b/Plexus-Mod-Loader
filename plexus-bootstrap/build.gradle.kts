@@ -2423,6 +2423,57 @@ clientWorldReload("corpusForgeClient") {
 }
 
 // NeoForge on the client (ADR-0026, N7; opens a window, run it alone after the headless checks): FML's client startup with
+// The website's pictures (site/static/img/screens) and the home page's pre-launch example (LaunchCheck.js): one mods
+// folder with mods of all four loaders on a MinecraftForge 26.3 client. Sodium, Fabric API and Architectury (Fabric),
+// Freecam (Quilt), Forgeshot (Forge; no Fabric build, from compat/site-screenshots-26.3.json, so the corpus's counts stay
+// as they are) and Jade (NeoForge): Architectury does not fit Forge's patch (224) and NeoForge does not run next to
+// Forge (221). Saves the early window (.plexus/) and title.png with the mod counts and the notice of mods not loaded.
+// Opens a 1600x900 window; run it alone after the headless checks.
+if (minecraft == "26.3") {
+    val siteScreenshotMods = layout.buildDirectory.dir("plexus/site-screenshot-mods")
+    val modSiteScreenshots = tasks.register<dev.plexusmodloader.devtools.gradle.minecraft.ModCorpusTask>("modSiteScreenshots") {
+        group = "verification"
+        description = "Downloads the mods listed in compat/site-screenshots-26.3.json."
+        lockFile = layout.projectDirectory.file("compat/site-screenshots-26.3.json")
+        outputDirectory = siteScreenshotMods
+        gameVersion = minecraft
+        loaders = listOf("forge")
+        refresh = false
+        topPerLoader = 0
+    }
+    clientWorldReload("siteScreenshotsClient") {
+        description = "Runs Fabric, Quilt, Forge and NeoForge mods in one MinecraftForge client and saves the website's screenshots (opens a window)."
+        dependsOn(modCorpus, modCorpusQuilt, modSiteScreenshots)
+        classpath.from(forgeClassPath)
+        systemProperties.addAll("plexus.earlyWindow.snapshots=.plexus", "fabric_client_session.titleScreenshot=true")
+        devModJars.from(modJars(":test-mods:fabric-client-session"))
+        devModJars.from(corpusRoot.map {
+            it.dir("fabric").asFileTree.matching { include("sodium-fabric-*.jar", "fabric-api-*.jar", "architectury-fabric-*.jar") }
+        })
+        devModJars.from(corpusRoot.map { it.dir("quilt").asFileTree.matching { include("Easy-freecam-*.jar") } })
+        devModJars.from(siteScreenshotMods.map { it.dir("forge").asFileTree.matching { include("*.jar") } })
+        devModJars.from(corpusRoot.map { it.dir("neoforge").asFileTree.matching { include("Jade-*-NeoForge-*.jar") } })
+        // GUI scale 2 at 1600x900: the title screen's mod counts stay clear of its buttons.
+        gameArguments.addAll("--width", "1600", "--height", "900")
+        gameOptions.add("guiScale:2")
+        worldName.set("plexus_site_screenshots")
+        runDirectory.set(layout.buildDirectory.dir("plexus/site-screenshots-client-$minecraft"))
+        timeoutSeconds.set(500)
+        expectedOutput.addAll(
+            "Forge mod loading, version 66.1.0",
+            "PLEXUS-COMPAT-221",
+            "PLEXUS-COMPAT-224",
+            "joined the game",
+            "[fabric_client_session] 200 client ticks in the world; save and quit",
+            "[fabric_client_session] screenshot title.png",
+            "[fabric_client_session] closing Plexus Mod Loader's notice of mods not loaded",
+            "[fabric_client_session] screenshot title-counts.png",
+            "[fabric_client_session] left the saved world; stopping the client",
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-225")
+    }
+}
+
 // Plexus Mod Loader's early window in place of its own, the NeoForge test mod, a Plexus Mod, and neoforge-client-session, a NeoForge mod that plays 200 ticks in
 // the world worldCreateSaveTest saved, then saves, quits to the title screen and stops the client.
 if (minecraft == "26.2") {
