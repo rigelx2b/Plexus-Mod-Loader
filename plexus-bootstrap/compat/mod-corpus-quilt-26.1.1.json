@@ -515,16 +515,6 @@
     },
     {
       "loader": "quilt",
-      "projectId": "a2h1echn",
-      "reason": "quilt-only",
-      "version": "1.0-release+mod",
-      "versionId": "2vw3zEw1",
-      "file": "more-beets-1.0-release.jar",
-      "url": "https://cdn.modrinth.com/data/a2h1echn/versions/2vw3zEw1/more-beets-1.0-release.jar",
-      "sha512": "232ce41fa8e00f2bdf68a8704000bc2c712f50f4f534007464063ba5dc13480fbcf0962e94927d70c16820ebf03acc8b34cc476eb14585a609737b3ffe5e5cc5"
-    },
-    {
-      "loader": "quilt",
       "projectId": "P7dR8mSH",
       "reason": "required by yg9AxrZ9",
       "version": "0.155.3+26.1.2",

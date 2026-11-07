@@ -27,11 +27,11 @@
       "loader": "fabric",
       "projectId": "YL57xq9U",
       "reason": "top",
-      "version": "1.11.4+26.1-fabric",
-      "versionId": "sZbVsl2Q",
-      "file": "iris-fabric-1.11.4+mc26.1.2.jar",
-      "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/sZbVsl2Q/iris-fabric-1.11.4%2Bmc26.1.2.jar",
-      "sha512": "d99b309d282edb1266dfbdfeda792beba1f808334489604818d6b298c328393dcd7eb5b28a56cea14c9cf8e4eb9c088cb2e80b228b3427a836d154a368b1bcb9"
+      "version": "1.10.9+26.1-fabric",
+      "versionId": "MwcLS51S",
+      "file": "iris-fabric-1.10.9+mc26.1.1.jar",
+      "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/MwcLS51S/iris-fabric-1.10.9%2Bmc26.1.1.jar",
+      "sha512": "01714943b36e7b78618bf133a20da489197322e20ebc2d9858f15bb57ac198fdab23dac6c917d6239ad3fe2e7c47f53fb387d475805eb7269fbfc16e30664155"
     },
     {
       "loader": "fabric",
@@ -295,16 +295,6 @@
     },
     {
       "loader": "fabric",
-      "projectId": "w7ThoJFB",
-      "reason": "top",
-      "version": "2.17.0+mc26.1.2",
-      "versionId": "gwKcDOSy",
-      "file": "zoomify-2.17.0+mc26.1.2-universal.jar",
-      "url": "https://cdn.modrinth.com/data/w7ThoJFB/versions/gwKcDOSy/zoomify-2.17.0%2Bmc26.1.2-universal.jar",
-      "sha512": "a2458ea720743e37fec852cde46adb89fc1705f5f290ae846010f10936a3dfd99a8f2f8bfa4546f7b9ae2eba639df6f0459aab58afb626a757f475b79e86b50f"
-    },
-    {
-      "loader": "fabric",
       "projectId": "LQ3K71Q1",
       "reason": "top",
       "version": "3.11.7",
@@ -439,11 +429,11 @@
       "loader": "neoforge",
       "projectId": "YL57xq9U",
       "reason": "top",
-      "version": "1.11.4+26.1-neoforge",
-      "versionId": "qE5Y7GrZ",
-      "file": "iris-neoforge-1.11.4+mc26.1.2.jar",
-      "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/qE5Y7GrZ/iris-neoforge-1.11.4%2Bmc26.1.2.jar",
-      "sha512": "751cc32fbc319e2549759aa8ed2c798fa8e3a7a32924a27f6f80f81aa2634a5d9d726828348b271d70449c6d25d1fee352cec932185aa066da109414f0a7678f"
+      "version": "1.10.9+26.1-neoforge",
+      "versionId": "YEGDGnJM",
+      "file": "iris-neoforge-1.10.9+mc26.1.1.jar",
+      "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/YEGDGnJM/iris-neoforge-1.10.9%2Bmc26.1.1.jar",
+      "sha512": "8e9ec8ebaca44291b9e41820de04ef872d8716a0205348eb40d8cac6ddfe93a792ab5a07a57232ddf0a1b8149e6c653fe6e39b9cc3f00ad578a845cc55fb6be6"
     },
     {
       "loader": "neoforge",
@@ -504,16 +494,6 @@
       "file": "entity_texture_features-7.2.7-26.1-neoforge.jar",
       "url": "https://cdn.modrinth.com/data/BVzZfTc1/versions/I94mzpnq/entity_texture_features-7.2.7-26.1-neoforge.jar",
       "sha512": "11f28115dd7a77fd889f7ddba3f0c6bf2409dd3000484b8d39b82e3567f3375e014ecabaa2fda8196271748ea66738d4df5ea9a506e810c42397670219f86919"
-    },
-    {
-      "loader": "neoforge",
-      "projectId": "lhGA9TYQ",
-      "reason": "top",
-      "version": "20.0.4+neoforge",
-      "versionId": "HupR52cO",
-      "file": "architectury-neoforge-20.0.4.jar",
-      "url": "https://cdn.modrinth.com/data/lhGA9TYQ/versions/HupR52cO/architectury-neoforge-20.0.4.jar",
-      "sha512": "abd536f0c72b3d24c881084809a043b8d36b91713df03e7c5d915e6b84ab0e3fbc6731a86959240623d9754f8659358eb0359e30ef56b69a5a643242500b73a9"
     },
     {
       "loader": "neoforge",
@@ -614,16 +594,6 @@
       "file": "Jade-mc26.1-NeoForge-26.1.12.jar",
       "url": "https://cdn.modrinth.com/data/nvQzSEkH/versions/Pr1h4azo/Jade-mc26.1-NeoForge-26.1.12.jar",
       "sha512": "f4573527b106aa5beedbe6c0945181f01c04a01b8711d815ba6b20c1f136bd22a32bea67169e24be895d380d7360b8ad8a2a9531de11c0150224a31be4f3b173"
-    },
-    {
-      "loader": "neoforge",
-      "projectId": "w7ThoJFB",
-      "reason": "top",
-      "version": "2.17.0+mc26.1.2",
-      "versionId": "gwKcDOSy",
-      "file": "zoomify-2.17.0+mc26.1.2-universal.jar",
-      "url": "https://cdn.modrinth.com/data/w7ThoJFB/versions/gwKcDOSy/zoomify-2.17.0%2Bmc26.1.2-universal.jar",
-      "sha512": "a2458ea720743e37fec852cde46adb89fc1705f5f290ae846010f10936a3dfd99a8f2f8bfa4546f7b9ae2eba639df6f0459aab58afb626a757f475b79e86b50f"
     },
     {
       "loader": "neoforge",
