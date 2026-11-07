@@ -1554,10 +1554,10 @@ val corpusScenarios = listOf(
             // Fabric API's registry sync does not fit NeoForge's patch and is not loaded (PLEXUS-COMPAT-224, ADR-0030), but
             // other Fabric API modules register fabric: channels (fabric:custom_ingredient_sync, fabric:recipe_sync/...;
             // measured true on 26.2 and 26.3, 2026-10-28).
-            // 26.1 and 26.1.x (2026-11-07): there fabric-recipe-api-v1 (fabric:recipe_sync, fabric:custom_ingredient_sync)
-            // and fabric-registry-sync-v0 are left out too (224, 26.1.2 with Fabric API 0.155.3), so no fabric: channel
-            // is registered; the join, the play phase and both loaders' payloads are checked as on the other versions.
-            "[fabric_network_probe] the server registered Fabric channels: ${!minecraft.startsWith("26.1")}",
+            // 26.1 and 26.1.x: fabric-recipe-api-v1 was left out (224) because NeoForge 26.1 adds Ingredient.hashCode()
+            // too; its method runs Fabric's code unless NeoForge's own custom ingredient is set, so it now serves both
+            // (HostAddedMembers.guardedByAddedField, 212) and fabric:recipe_sync is registered there as well.
+            "[fabric_network_probe] the server registered Fabric channels: true",
             "[fabric_network_probe] reached the play phase: true",
             "[fabric_network_probe] the server received Fabric echo \"hello\"",
             "[fabric_network_probe] the server answered Fabric's play payload: true",
