@@ -1165,6 +1165,8 @@ val brokenUnderNeoForge = listOf(
 // TagsUpdatedEvent$ClientPacketReceived, which NeoForge 26.1.2.122's universal jar has and 26.1.0.19-beta's does not
 // (NoClassDefFoundError in the fourth corpusNeoForgeClient run on 26.1, 2026-10-24; the same under NeoForge's own
 // launcher, which loads the same jar with the same FML). The server never reaches that code (corpusNeoForge loads it).
+// NeoForge 26.1.1.15-beta lacks the same class: two 26.1.1 client runs (2026-11-07) stopped in "Initializing game"
+// with that NoClassDefFoundError, so 26.1.1 leaves it out too.
 // FancyMenu 3.9.14 for NeoForge 26.3 stops every client on NeoForge 26.3.0.98 (corpusNeoForgeClient and
 // corpusFabricNeoForgeClient, 2026-10-28): its injection into Minecraft.resizeGui reads Minecraft.getInstance().gui,
 // and NeoForge's EarlyWindowHandoff.completeWindowHandoff calls Window.onFramebufferResize whenever the early loading
@@ -1172,7 +1174,7 @@ val brokenUnderNeoForge = listOf(
 // gui (checked with javap -c on the patched client and the universal jar). Plexus Mod Loader's code is not on that
 // path; the same launch under NeoForge's own launcher was not run. No newer 26.3 build on Modrinth (2026-10-28).
 val brokenOnNeoForgeClient = when (minecraft) {
-    "26.1" -> listOf("lambdynamiclights-4.11.2+26.1.2.jar")
+    "26.1", "26.1.1" -> listOf("lambdynamiclights-4.11.2+26.1.2.jar")
     "26.3" -> listOf("fancymenu_neoforge_3.9.14_MC_26.3.jar")
     else -> listOf()
 }
