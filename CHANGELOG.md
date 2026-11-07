@@ -2,39 +2,52 @@
 
 ## Unreleased
 
-<!-- 2.1.0 뼈대. 릴리스할 때 이 제목을 "## 2.1.0 — <날짜>"로 바꿉니다(docs/RELEASE_AND_DEPLOY.md 2단계).
-     TODO 줄은 글머리표가 아니므로 release-notes.py가 채우기 전에 멈춥니다. 합친 뒤 모두 채우고 이 주석은 지웁니다. -->
-
 ### Summary
 
-TODO(합친 뒤 채움): 영어 한 문장 요약. 호환·성능 수치는 검증된 것만 씁니다.
+Plexus Mod Loader 2.1.0 extends Fabric, Forge and NeoForge mod support to more Minecraft versions, adds Native API events and content hooks, and makes the installer's version list easier to search.
 
 ### What's New
 
-TODO(합친 뒤 채움): 영어 글머리표. 영역: Fabric·Quilt, Forge·NeoForge, Native API, 설치 앱, 성능.
+- Run Fabric mods on Minecraft 1.20.1, 1.20.4, 1.21.1 and 1.21.11 by translating them to Mojang names on the player's computer, as 26.x already does (ADR-0037); the Fabric mods of the real-mod corpus pass on 1.20.1, 1.20.4, 1.21.1 and 26.3, and the 1.21.11 corpus run is still open.
+- Add Native API events and hooks: `PlayerEvents.TICK`, `InteractionEvents.ATTACK_BLOCK`, `BlockEvents.BREAK_CANCELLED`, `EntityEvents.LEFT_WORLD`, `ALLOW_DEATH`, `AFTER_DAMAGE`, `DROPS`, `KILLED_OTHER`, and `LootEvents.MODIFY` (ADR-0040, ADR-0042).
+- Add Native API content: tool and armour materials, fuel, compostable and flammable items and blocks, `creativeTab(tab, after)`, `WorldView.recipes()` for craft, furnace, smoker, campfire and stonecutter lookups, villager and wandering trader trades, and `ConfigSpec` and `ModRegistry` for mod-owned data.
+- Installer: search the Minecraft version list as you type, group versions by series, highlight the default version, and install from the keyboard; the command line completes partial versions such as `--minecraft 1.21`.
+- Run Forge mods on Minecraft 1.20.1 (Forge 47.4.28), 1.20.4 (49.2.13), 1.21.1 (52.1.21) and 1.21.11 (61.2.5), and NeoForge mods on 1.20.4 (NeoForge 20.4.253), 1.21.1 (21.1.265) and 1.21.11 (21.11.48), verified headless with real-mod corpora on the game test server and the dedicated server (ADR-0038, ADR-0043); on Forge 1.20.x the SRG member names of Forge and its mods are renamed to Mojang's once on the player's machine.
 
 ### Improvements & Fixes
 
-TODO(합친 뒤 채움): 영어 글머리표. 내부 개선과 수정.
-
+- Fabric mods that touch the game's built-in registries now run in the game test server: the registries are frozen once, so `minecraft:always_pass` is registered when Fabric API's registry sync is loaded (1.20.1, 1.21.1).
+- Fabric mods that use Puzzles Lib's `LOAD` mixin now load on 1.20.4: dead locals are dropped from recomputed stack map frames.
+- Fabric mods that fill Fabric Loader's error window (such as ModernFix) are no longer left out with `PLEXUS-COMPAT-111`; the error text goes to the log.
+- Startup link checks do less work: fewer constant-pool passes, and the other-loader check runs only when a game member is missing (profiled allocation under the check fell by about half across six game JVMs; the profile is not a benchmark claim).
+- Installer: reinstalling for a version before 26.1 reuses the verified checksums for the remap cache key.
 - License Plexus Mod Loader under the MIT License instead of MPL-2.0, with every jar carrying the new LICENSE in META-INF; earlier releases keep the license they were released with, and templates and examples stay MIT-0.
 
 ### 주요 변경
 
 #### Fabric·Quilt
-- (합친 뒤 채움: fabric-quilt.md 결과)
+- 26.1 이전 버전(1.20.1, 1.20.4, 1.21.1, 1.21.11)에서 Fabric 모드를 플레이어 PC에서 Mojang 이름으로 번역해 실행합니다(ADR-0037). Quilt 모드는 이 버전들에서 판정까지만 했고 실행 검증은 하지 않았습니다. 실제 모드 묶음의 Fabric 모드는 1.20.1, 1.20.4, 1.21.1, 26.3에서 통과했습니다.
+- 26.1, 26.1.1, 26.1.2에서 NeoForge가 호스트인 시나리오(`corpusFabricNeoForge`·`corpusFabricNeoForgeJoin` 등)는 아직 실패합니다. 번역 때문인지는 분리하지 못했고, 원인은 `docs/verification/2.1.0/fabric-quilt.md` 9장에 적혀 있습니다.
+- 제한: 1.21.11 실제 모드 묶음 실행은 `Unbound tags` 오류로 아직 통과하지 않았고, 원인을 찾지 못했습니다. 26.2의 `corpusQuiltForge` 기대 개수도 다시 확인이 필요합니다.
 
 #### Forge·NeoForge
-- (합친 뒤 채움: forge-neoforge.md 결과. Forge·NeoForge 호환 범위와 진단 코드만 씀)
+- 26.1 이전 버전에서 Forge·NeoForge 모드를 실행합니다(헤드리스 검증, ADR-0038·ADR-0043): Forge는 1.20.1(47.4.28)·1.20.4(49.2.13)·1.21.1(52.1.21)·1.21.11(61.2.5), NeoForge는 1.20.4(20.4.253)·1.21.1(21.1.265)·1.21.11(21.11.48). 이 조합에서는 `PLEXUS-COMPAT-206`·`PLEXUS-COMPAT-216`을 더 내지 않습니다. 1.20.1용 NeoForge는 Forge 47의 갈래라 Forge로 실행합니다.
+- Forge 1.20.x에서는 Forge와 모드 jar의 SRG 멤버 이름을 플레이어 PC에서 한 번 Mojang 이름으로 바꿔 둡니다(이후 실행은 크기·수정 시각만 비교).
+- `mods.toml`만 있는 NeoForge 20.4 모드는 의존 목록(`neoforge`/`forge`)으로 Forge 모드와 구분합니다. NeoForge 20.4가 바꾼 `Pack.Info` 생성자는 새 진단 코드 `PLEXUS-RESOURCE-012`로 다룹니다.
+- 모든 ModLauncher 기반 FML(Forge 47 이후, NeoForge 20.4·21.1)에서 실행 플러그인을 게임 계층이 Minecraft 클래스를 읽기 전에 초기화해, ModernFix 같은 모드의 "loaded too early" Mixin 거부를 없앴습니다.
+- 제한: 1.20.x·1.21.1에서 Forge 옆 Fabric 모드, NeoForge 20.4·21.1 옆 Fabric·Quilt 모드는 아직 함께 실행하지 않습니다. 클라이언트 창·설치한 런처 프로필은 검증 전입니다.
 
 #### Native API
-- (합친 뒤 채움: native-api.md 결과. 새 공개 API와 ApiStability 수준)
+- 새 이벤트: `PlayerEvents.TICK`, `InteractionEvents.ATTACK_BLOCK`, `BlockEvents.BREAK_CANCELLED`, `EntityEvents.LEFT_WORLD`·`ALLOW_DEATH`·`AFTER_DAMAGE`·`DROPS`·`KILLED_OTHER`, `LootEvents.MODIFY`(ADR-0040, ADR-0042). 도구·방어구 재질, 연료·퇴비·가연성 설정, `creativeTab(tab, after)`, 마을 주민·떠돌이 상인 거래 추가, 결과물로 찾는 `WorldView.recipes()`, `ConfigSpec`, `ModRegistry`를 더했습니다.
+- 대상 버전은 1.20.1, 1.20.4, 1.21.1, 1.21.11, 26.1, 26.2, 26.3이며 헤드리스 게임 테스트로 검증했습니다. 새 항목은 `@ApiStability`·JavaDoc·테스트를 함께 둡니다(`docs/verification/2.1.0/native-api.md`).
 
 #### 설치 앱
-- (합친 뒤 채움: installer.md 결과. 버전 찾기 개선)
+- 설치 창에서 Minecraft 버전을 더 빨리 찾습니다. 검색 칸이 입력하는 대로 목록을 좁히고(`1.21`, `26.x`, `1.x`), 버전을 계열(26.x, 1.21.x, 1.20.x)로 묶어 보여 주며, 계열 제목을 누르면 접힙니다. 기본 버전을 강조하고, 목록에서 Enter를 누르면 설치합니다. 맞는 버전이 없으면 그렇다고 알려 줍니다. 명령줄은 `--minecraft 1.21`처럼 일부만 적으면 맞는 전체 버전을 알려 줍니다.
+- 설치 창의 실제 화면 확인은 아직 사람이 하지 않았습니다(`docs/verification/2.1.0/installer.md` 4장).
 
 #### 성능
-- (합친 뒤 채움: performance.md 결과. 측정한 수치만. 측정 전에는 성능 주장을 쓰지 않음)
+- 26.1 이전 버전을 다시 설치할 때 조금 더 빨라졌습니다. 다시 매핑한 jar의 캐시 키가 이미 검증한 체크섬을 씁니다(측정: 1.20.1 재설치가 약 60 ms 줄었습니다).
+- 시작할 때 링크 검사가 하는 일을 줄였습니다. JFR 프로파일에서 여섯 게임 JVM의 검사 아래 할당이 약 절반으로 줄었습니다. 프로파일 수치는 벤치마크 결과가 아니며, 벽시계 시작 시간 개선은 측정하지 않았으므로 주장하지 않습니다(`docs/PERFORMANCE.md` 측정 13).
 
 #### 라이선스
 - Plexus Mod Loader를 MPL-2.0에서 MIT License로 전환해 각 jar META-INF에 새 LICENSE를 담고, 구버전 라이선스와 템플릿·예제(MIT-0)는 유지합니다.
