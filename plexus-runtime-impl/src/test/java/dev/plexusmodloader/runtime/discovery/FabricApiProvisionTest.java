@@ -105,6 +105,14 @@ class FabricApiProvisionTest {
         assertSame(withOwn, provision.provide(withOwn, "26.3", FabricApiProvision.Host.NONE, false));
         assertSame(withQuilted, provision.provide(withQuilted, "26.3", FabricApiProvision.Host.NONE, false));
         assertSame(noFabric, provision.provide(noFabric, "26.3", FabricApiProvision.Host.FORGE, false));
+        // CustomSkinLoader's jar for every loader: fabric.mod.json and a ModLauncher service that Forge runs.
+        List<DiscoveredModFile> runByForge = List.of(new DiscoveredModFile(
+                folder.resolve("customskinloader.jar"),
+                ModFileKind.FABRIC,
+                Optional.empty(),
+                Optional.empty(),
+                java.util.Set.of(ModFileKind.FORGE)));
+        assertSame(runByForge, provision.provide(runByForge, "1.21.11", FabricApiProvision.Host.FORGE, false));
         assertEquals(0, downloads.get());
     }
 

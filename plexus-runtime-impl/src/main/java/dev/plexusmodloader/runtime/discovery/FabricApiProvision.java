@@ -112,8 +112,16 @@ public final class FabricApiProvision {
         if (!enabled(System.getProperty("plexus.fabricApi", "auto"), developmentLaunch)) {
             return files;
         }
-        boolean fabricMods =
-                files.stream().anyMatch(file -> file.isFor(ModFileKind.FABRIC) || file.isFor(ModFileKind.QUILT));
+        // A jar for several loaders that the host loader runs (CustomSkinLoader's, with a ModLauncher service) needs no
+        // Fabric API.
+        Optional<ModFileKind> hostKind = switch (host) {
+            case FORGE -> Optional.of(ModFileKind.FORGE);
+            case NEOFORGE -> Optional.of(ModFileKind.NEOFORGE);
+            case NONE -> Optional.empty();
+        };
+        boolean fabricMods = files.stream()
+                .filter(file -> hostKind.map(kind -> !file.isFor(kind)).orElse(true))
+                .anyMatch(file -> file.isFor(ModFileKind.FABRIC) || file.isFor(ModFileKind.QUILT));
         if (!fabricMods || files.stream().anyMatch(FabricApiProvision::isFabricApi)) {
             return files;
         }
