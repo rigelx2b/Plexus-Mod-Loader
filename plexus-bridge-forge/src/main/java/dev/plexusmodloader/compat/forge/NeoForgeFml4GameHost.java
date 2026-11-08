@@ -7,6 +7,7 @@ import dev.plexusmodloader.compat.bridge.GameHost;
 import dev.plexusmodloader.compat.bridge.GameModuleLayers;
 import dev.plexusmodloader.compat.bridge.InjectionPointReplacement;
 import dev.plexusmodloader.compat.bridge.SharedMixinConfig;
+import dev.plexusmodloader.internal.transform.TransformRuleDefinition;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -379,6 +380,35 @@ final class NeoForgeFml4GameHost implements GameHost {
             }
             throw e;
         }
+        if (foreignPayloadRules()) {
+            // Other loaders' custom payloads next to NeoForge 20.4's (ADR-0026 40).
+            NeoForgeFml2ForeignPayloads.install(
+                    launch.gameLayer().modules().iterator().next().getClassLoader());
+        }
+    }
+
+    /** NeoForge 20.4 with other loaders' mods: its channel checks would refuse their payloads. */
+    private boolean foreignPayloadRules() {
+        return request.sharedMixin() && fml2();
+    }
+
+    /**
+     * With other loaders' mods next to NeoForge 20.4, the rules that leave their custom payloads to their own networking
+     * ({@link NeoForgeFml2ForeignPayloads}, ADR-0026 40). NeoForge 21.1's channel checks did not refuse them in the
+     * client window check ({@code corpusFabricNeoForgeClient}), so it has none.
+     */
+    @Override
+    public List<TransformRuleDefinition> transformRules(String gameLayerPackage) {
+        if (!foreignPayloadRules() || gameLayerPackage.isEmpty()) {
+            return transformRules();
+        }
+        return NeoForgeFml2ForeignPayloads.rules(request.gameVersion(), gameLayerPackage);
+    }
+
+    /** NeoForge's universal jar, which has the class {@link NeoForgeFml2ForeignPayloads}' rules target. */
+    @Override
+    public List<Path> transformTargetJars() {
+        return foreignPayloadRules() ? List.of(files.universal()) : List.of();
     }
 
     /**
