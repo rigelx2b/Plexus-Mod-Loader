@@ -160,10 +160,22 @@ final class SrgMojangNames {
                 }
             }
         }
+        // An SRG id is shared by a method and its overrides, whose descriptors may differ (setupAnim of each entity
+        // model): only an id with one descriptor in every class can say which overload a selector means.
+        Map<String, java.util.Set<String>> descriptorsBySrg = new HashMap<>();
+        for (Map<String, String> methods : methodsByName.values()) {
+            methods.forEach((srg, descriptor) -> descriptorsBySrg
+                    .computeIfAbsent(srg, unused -> new java.util.HashSet<>())
+                    .add(descriptor));
+        }
         Map<String, String> overloads = new TreeMap<>();
         for (Map<String, String> methods : methodsByName.values()) {
             if (methods.size() > 1) {
-                methods.forEach(overloads::putIfAbsent);
+                methods.forEach((srg, descriptor) -> {
+                    if (descriptorsBySrg.get(srg).size() == 1) {
+                        overloads.putIfAbsent(srg, descriptor);
+                    }
+                });
             }
         }
         return new SrgMojangNames(result, overloads);

@@ -2832,7 +2832,8 @@ clientWorldReload("corpusNeoForgeClient") {
     timeoutSeconds.set(400)
     expectedOutput.addAll(
         "NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
-        "[Plexus Mod Loader] FML ",
+        // NeoForge 20.4 and 21.1 (FML 2 and 4 on ModLauncher) report their game layer instead, as corpusNeoForgeServer.
+        if (neoForgeOnModLauncher) "[Plexus Mod Loader] FML's game layer:" else "[Plexus Mod Loader] FML ",
         "joined the game",
     )
     expectedOutput.addAll(clientSessionLines("neoforge"))

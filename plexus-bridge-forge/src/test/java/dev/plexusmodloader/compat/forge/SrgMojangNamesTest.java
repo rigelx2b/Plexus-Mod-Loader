@@ -126,13 +126,21 @@ class SrgMojangNamesTest {
                 "\ta (Leij;Leio;II)V m_104301_",
                 "\ta (Leij;Leio;IIFFFF)V m_104306_",
                 "\tb ()V m_1_",
+                "\tc (Leij;)V m_6973_",
+                "\tc (Leio;)V m_6974_",
+                "fef net/minecraft/client/model/ParrotModel",
+                "\tc (Leio;)V m_6973_",
                 "eij com/mojang/blaze3d/vertex/PoseStack",
                 "eio com/mojang/blaze3d/vertex/VertexConsumer");
         List<String> mojang = List.of(
                 "net/minecraft/client/model/geom/ModelPart fee",
                 "\trender (Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;II)V a",
                 "\trender (Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;IIFFFF)V a",
-                "\ttick ()V b");
+                "\ttick ()V b",
+                "\tsetupAnim (Lcom/mojang/blaze3d/vertex/PoseStack;)V c",
+                "\tsetupAnim (Lcom/mojang/blaze3d/vertex/VertexConsumer;)V c",
+                "net/minecraft/client/model/ParrotModel fef",
+                "\tsetupAnim (Lcom/mojang/blaze3d/vertex/VertexConsumer;)V c");
 
         SrgMojangNames names = join(directory, merged, mojang);
         Path file = directory.resolve("table.txt");
@@ -149,6 +157,8 @@ class SrgMojangNamesTest {
                     table.methodSelector("m_104301_"));
             // Not overloaded: the name alone, as before.
             assertEquals("tick", table.methodSelector("m_1_"));
+            // Overridden with another descriptor in another class: the id does not say which, the name alone.
+            assertEquals("setupAnim", table.methodSelector("m_6973_"));
             assertEquals("m_9_", table.methodSelector("m_9_"));
         }
     }

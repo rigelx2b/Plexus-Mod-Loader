@@ -47,9 +47,10 @@ final class SrgTranslator {
     private static final String METHOD_SELECTOR = "method";
     /**
      * Changes when the translation changes (2: jars nested anywhere under META-INF, such as META-INF/jars/; 3: a Mixin
-     * {@code method} that is one SRG name of an overloaded method gets the Mojang descriptor).
+     * {@code method} that is one SRG name of an overloaded method gets the Mojang descriptor; 4: not when overrides give the
+     * SRG id other descriptors).
      */
-    static final int FORMAT = 3;
+    static final int FORMAT = 4;
 
     // JarJar puts nested jars where its metadata.json says: META-INF/jarjar/ or META-INF/jars/ in practice.
     private static final String NESTED_JARS = "meta-inf/";
