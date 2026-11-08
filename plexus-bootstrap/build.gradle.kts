@@ -1802,16 +1802,10 @@ val leavesQslOut = minecraft.startsWith("1.")
 //   declaring QSL, so without QSL its server initialiser stops with NoClassDefFoundError.
 // - Graphene 1.5.0 (1.20.1) loads a client class (enn, which the server's mappings do not list) in its server tick
 //   handler (MemoryCleaner.cleanupResources), so the game test server stops at the first tick.
-// A Plexus Mod Loader limit: Origins 1.10.2 (1.20.1) nests Apoli 2.9.2, whose ServerPlayerInteractionManagerMixin
-// captures the locals of ServerPlayerGameMode.destroyBlock at its return; the game layer's block break hooks
-// (plexus:block_break, plexus:block_broken) rewrite that method, and Mixin finds other locals there ("LVT ... has
-// incompatible changes at opcode 177"), so the game test server stops when the class loads. Since remapper revision 5
-// only the methods a rule changes get live parameters in their frames (the transformation engine's ParameterFrames),
-// and destroyBlock is one of them (still so on 2026-11-08).
 val quiltBrokenOnGame = when (minecraft) {
     "1.20.1" -> listOf(
         "Little-Star-1.0.0-quilt.jar", "pride_land-1.1.3-1.20.1-quilt.jar", "tritium-quilt-1.20.1-1.3.2.jar",
-        "modpack-update-checker-1.20.1-quilt-0.12.2.jar", "Origins-1.10.2+mc.1.20.x.jar",
+        "modpack-update-checker-1.20.1-quilt-0.12.2.jar",
         "Graphene-fabric-quilt-1.20.1-1.5.0.jar",
     )
     "1.20.4" -> listOf("Little-Star-1.0.0-quilt.jar", "pride_land-1.1.3-1.20.4-quilt.jar")
