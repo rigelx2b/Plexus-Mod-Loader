@@ -1707,10 +1707,10 @@ val quiltDataBrokenOnGame = when (minecraft) {
     else -> listOf()
 }
 val quiltBrokenUnderNeoForge = listOf("more-beets-1.0-release.jar").filter { minecraft == "26.1" }
-// Before 26.1 QSL does not run on Plexus Mod Loader yet (ADR-0048): QSL's quilt_block_content_registry Mixin on
-// EnchantmentMenu (an implicit @ModifyVariable) finds no local, because the game jar's frames are recomputed
-// (MojangJarRemapper) and Mixin 0.8.7 reads the compressed chop frame there differently from the obfuscated jar's full
-// frame, so Bootstrap stops (1.20.1, 1.20.4 and 1.21.1 with Quilted Fabric API, 2026-11-08). The runs leave out every
+// QSL runs before 26.1 since the remapped game jar keeps the obfuscated jar's frames (remapper revision 4, ADR-0048;
+// modProbe with Quilted Fabric API alone and with Polymer on 1.20.1, 1.20.4 and 1.21.1, 2026-11-08). With QSL, QSL runs
+// the corpus mods' init entrypoints, and several stop a server as they would under Quilt Loader (OpenLink and Quilt
+// Crasher load client classes, Regedit is built for 1.20.2), so the corpus runs still leave out every
 // jar that is or nests a QSL or Quilted Fabric API module (older QSL copies nested in other mods then win and fail on
 // their own), and the mods that need QSL are reported not loaded (114): the folder as a player without QSL installs it,
 // with Fabric API, which the 1.21.1 Quilt corpus does not list (Quilted Fabric API stood for it), so its runs take the
@@ -1755,10 +1755,11 @@ val leavesQslOut = minecraft.startsWith("1.")
 // - Tritium 1.3.2 (1.20.1, 1.21.1) loads its client config screen class in its main initialiser.
 // - Modpack Update Checker 0.12.2 (1.20.1) registers commands through QSL's CommandRegistrationCallback without
 //   declaring QSL, so without QSL its server initialiser stops with NoClassDefFoundError.
-// A Plexus Mod Loader limit, the frames of decision 6 of ADR-0048 again: Origins 1.10.2 (1.20.1) nests Apoli 2.9.2, whose
-// ServerPlayerInteractionManagerMixin captures the locals of ServerPlayerGameMode.destroyBlock at its return; Mixin finds
-// other locals in the recomputed frames ("LVT ... has incompatible changes at opcode 177") and stops the game test
-// server when the class loads.
+// A Plexus Mod Loader limit: Origins 1.10.2 (1.20.1) nests Apoli 2.9.2, whose ServerPlayerInteractionManagerMixin
+// captures the locals of ServerPlayerGameMode.destroyBlock at its return; the game layer's block break hooks
+// (plexus:block_break, plexus:block_broken) rewrite that method, and Mixin finds other locals there ("LVT ... has
+// incompatible changes at opcode 177"), so the game test server stops when the class loads (still so with the
+// obfuscated frames kept, remapper revision 4, 2026-11-08).
 val quiltBrokenOnGame = when (minecraft) {
     "1.20.1" -> listOf(
         "Little-Star-1.0.0-quilt.jar", "pride_land-1.1.3-1.20.1-quilt.jar", "tritium-quilt-1.20.1-1.3.2.jar",
@@ -3229,8 +3230,9 @@ tasks.register("compatibilityCorpus") {
             dependsOn("corpusFabricForge")
         }
         // Not corpusQuilt on 1.20.1 yet: Cardinal Components API 5.2.3's block module (nested in the corpus's
-        // cardinal-components-api jar) has an implicit @ModifyVariable in BlockInput that finds no local in the recomputed
-        // frames (ADR-0048 decision 6), and the game test server stops when the class loads (2026-11-08).
+        // cardinal-components-api jar) has an implicit @ModifyVariable in BlockInput.place that finds no local. The
+        // obfuscated frames there chop the dead parameters (chop 2, chop 3); with this and the parameters kept live they
+        // are full frames, which Mixin 0.8.7 counts differently (still so with remapper revision 4, 2026-11-08).
         if (quiltCorpusLock.exists()) {
             dependsOn("corpusQuiltServer")
             if (minecraft != "1.20.1") {
