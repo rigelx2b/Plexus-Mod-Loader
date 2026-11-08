@@ -1134,6 +1134,81 @@ class HostPatchAdjustmentsTest {
                 method(model, "withoutArguments", withoutArguments), inject, List.of(vanilla), List.of(longer)));
     }
 
+    /**
+     * An {@code @Inject} capturing the target's locals ({@code LocalCapture}) into a method the patch gave another local
+     * cannot work as written (Fabric API's block view module on NeoForge 20.4's {@code RenderRegionCache.createRegion});
+     * a patch that stores no other local keeps it.
+     */
+    @Test
+    void anInjectCapturingLocalsOfAMethodThePatchGaveOtherLocalsIsIncompatible() throws Exception {
+        Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", capturingMixin()));
+
+        HostPatchAdjustments changed = plan(
+                GameSide.DEDICATED_SERVER,
+                Map.of(MEMBER_CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", storingTarget(false)),
+                classes(storingTarget(true)));
+        HostPatchAdjustments same = plan(
+                GameSide.DEDICATED_SERVER,
+                Map.of(MEMBER_CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", storingTarget(false)),
+                classes(storingTarget(false)));
+
+        assertTrue(
+                changed.findings().stream()
+                        .anyMatch(finding -> finding.incompatible()
+                                && finding.reason().contains("locals")
+                                && finding.reason().endsWith("this injection does not run")),
+                changed.findings().toString());
+        assertFalse(same.hasIncompatible(), same.findings().toString());
+    }
+
+    /** {@code void run()} storing a {@code Collection} in slot 1, then with {@code extraLocal} an {@code int} in slot 2, then calling {@code old()}. */
+    private static byte[] storingTarget(boolean extraLocal) {
+        return ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "run", MethodTypeDesc.of(CD_void), ClassFile.ACC_PUBLIC, code -> {
+                                    code.aconst_null().astore(1);
+                                    if (extraLocal) {
+                                        code.iconst_0().istore(2);
+                                    }
+                                    code.invokestatic(TARGET, "old", MethodTypeDesc.of(CD_void));
+                                    code.return_();
+                                }));
+    }
+
+    /** {@code @Inject(method = "run", at = @At(value = "INVOKE", target = "old()"), locals = CAPTURE_FAILHARD)}. */
+    private static byte[] capturingMixin() {
+        Annotation at = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                AnnotationElement.ofString("value", "INVOKE"),
+                AnnotationElement.ofString("target", "Lt/Target;old()V"));
+        Annotation inject = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("run"))),
+                AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))),
+                AnnotationElement.of(
+                        "locals",
+                        AnnotationValue.ofEnum(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/callback/LocalCapture;"),
+                                "CAPTURE_FAILHARD")));
+        return ClassFile.of().build(ClassDesc.of("m.MemberAccessor"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod(
+                    "onRun",
+                    MethodTypeDesc.of(CD_void, CALLBACK_INFO, CD_Collection),
+                    ClassFile.ACC_PRIVATE,
+                    method -> {
+                        method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                        method.withCode(code -> code.return_());
+                    });
+        });
+    }
+
     private HostPatchAdjustments implicitLocalPlan(byte[] mixin, byte[] vanilla, byte[] patched) throws IOException {
         Path jar = jar(Map.of(MEMBER_CONFIG, MEMBER_CONFIG_TEXT, "m/MemberAccessor.class", mixin));
         HostedLaunch host = new HostedLaunch(
