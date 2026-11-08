@@ -2850,7 +2850,8 @@ clientWorldReload("corpusFabricNeoForgeClient") {
     description = "Opens the saved world in a NeoForge client with every Fabric and NeoForge mod of the real-mod corpus (opens a window)."
     dependsOn(modCorpus)
     javaAgents.from(plexusAgentJar)
-    devModJars.from(modJars(":test-mods:neoforge-client-session"))
+    // 1.20.4 and 1.21.1 (NeoForge 20.4 and 21.1 on ModLauncher, ADR-0043 point 10): Plexus Mod Loader's client session.
+    devModJars.from(modJars(clientSession("neoforge")))
     devModJars.from(corpusRoot.map {
         it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient) }
     })
@@ -2865,13 +2866,16 @@ clientWorldReload("corpusFabricNeoForgeClient") {
     expectedOutput.addAll(
         "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
         "share Fabric's Mixin",
+        "joined the game",
+    )
+    expectedOutput.addAll(clientSessionLines("neoforge"))
+    if (neoForgeOnModLauncher) {
+        expectedOutput.add("for the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0043)")
+    } else {
         // One build of Cloth Config, NeoForge's: with both, its example config was registered twice and the client
         // stopped (ADR-0026 37).
-        "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
-        "joined the game",
-        "[neoforge_client_session] 200 client ticks in the world; save and quit",
-        "[neoforge_client_session] left the saved world; stopping the client",
-    )
+        expectedOutput.add("loads its own build of it as cloth_config (the same ID as NeoForge spells it)")
+    }
 }
 
 // What a player sees of their mods on NeoForge (opens a window, run it alone after the headless checks): Sodium and Iris
