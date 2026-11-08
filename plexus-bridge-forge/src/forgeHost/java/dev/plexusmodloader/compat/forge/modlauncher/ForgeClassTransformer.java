@@ -85,7 +85,7 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
     private final GameClassBytes classes;
     private final Map<String, List<ITransformer<?>>> transformersByTarget = new HashMap<>();
     private final Set<String> classesWithTransformers = new HashSet<>();
-    /** How deep this thread is in {@link #transform(String, byte[], boolean)}. */
+    /** How deep this thread is in {@link #transform(String, byte[], boolean, String)}. */
     private final ThreadLocal<Integer> processing = ThreadLocal.withInitial(() -> 0);
 
     ForgeClassTransformer(Supplier<Collection<ILaunchPluginService>> plugins, GameClassBytes classes) {
@@ -158,7 +158,19 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
 
     @Override
     public byte[] transform(String className, byte[] bytes) {
-        byte[] result = transform(className, bytes, false);
+        byte[] result = transform(className, bytes, false, ITransformerActivity.CLASSLOADING_REASON);
+        return result == null ? bytes : result;
+    }
+
+    /**
+     * The class as launch plugin {@code reason} reads it, the way ModLauncher's class loader builds it for the loader a
+     * plugin gets in {@code initializeLaunch}: every other plugin and transformer applied, the plugin itself skipping
+     * classes offered under its own name. Mixin builds its class metadata from this, so it sees the access an access
+     * transformer gave a member (NeoForge 21.1: a private {@code LevelRenderer.renderHitOutline} made public, and Mixin
+     * looked for a private method in its metadata).
+     */
+    byte[] transformFor(String reason, String className, byte[] bytes) {
+        byte[] result = transform(className, bytes, false, reason);
         return result == null ? bytes : result;
     }
 
@@ -172,23 +184,22 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
         if (processing.get() > 0) {
             return null;
         }
-        return transform(className, new byte[0], true);
+        return transform(className, new byte[0], true, ITransformerActivity.CLASSLOADING_REASON);
     }
 
     /** The transformed class, or {@code null} when nothing changed it. */
-    private byte[] transform(String className, byte[] input, boolean empty) {
+    private byte[] transform(String className, byte[] input, boolean empty, String reason) {
         processing.set(processing.get() + 1);
         try {
-            return transformOnce(className, input, empty);
+            return transformOnce(className, input, empty, reason);
         } finally {
             processing.set(processing.get() - 1);
         }
     }
 
-    private byte[] transformOnce(String className, byte[] input, boolean empty) {
+    private byte[] transformOnce(String className, byte[] input, boolean empty, String reason) {
         String internalName = className.replace('.', '/');
         Type type = Type.getObjectType(internalName);
-        String reason = ITransformerActivity.CLASSLOADING_REASON;
         EnumMap<ILaunchPluginService.Phase, List<ILaunchPluginService>> phases =
                 new EnumMap<>(ILaunchPluginService.Phase.class);
         for (ILaunchPluginService plugin : plugins.get()) {

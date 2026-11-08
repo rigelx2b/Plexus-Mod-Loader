@@ -271,12 +271,17 @@ public final class PlexusModLauncher implements ForgeLaunch, IModuleLayerManager
         }
         launchInitialized = true;
         NamedPath[] paths = handler.getPaths();
-        for (ILaunchPluginService plugin : plugins().values()) {
-            plugin.initializeLaunch(
-                    className -> request.classes()
-                            .classBytes(className.replace('.', '/'))
-                            .orElseThrow(() -> new ClassNotFoundException(className)),
-                    paths);
+        for (Map.Entry<String, ILaunchPluginService> plugin : plugins().entrySet()) {
+            // As ModLauncher: the class with the other plugins and transformers applied, under the plugin's name.
+            plugin.getValue()
+                    .initializeLaunch(
+                            className -> transformer.transformFor(
+                                    plugin.getKey(),
+                                    className,
+                                    request.classes()
+                                            .classBytes(className.replace('.', '/'))
+                                            .orElseThrow(() -> new ClassNotFoundException(className))),
+                            paths);
         }
     }
 
