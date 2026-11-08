@@ -184,6 +184,8 @@ class SrgTranslatorTest {
         var methods = array.visitArray("method");
         methods.visit(null, "m_104306_");
         methods.visit(null, "m_1_");
+        // Owner-qualified, as Entity Texture Features writes for ParrotOnShoulderLayer.
+        methods.visit(null, "Lnet/minecraft/client/model/geom/ModelPart;m_104306_");
         methods.visitEnd();
         // Not a selector: an @At target names the member with its descriptor already, an @Invoker a name.
         var at = array.visitAnnotation("at", "Lorg/spongepowered/asm/mixin/injection/At;");
@@ -224,7 +226,14 @@ class SrgTranslatorTest {
                         },
                         0);
 
-        assertEquals(List.of("render" + eight, "render" + eight, "tick", "render"), seen);
+        assertEquals(
+                List.of(
+                        "render" + eight,
+                        "render" + eight,
+                        "tick",
+                        "Lnet/minecraft/client/model/geom/ModelPart;render" + eight,
+                        "render"),
+                seen);
     }
 
     @Test
