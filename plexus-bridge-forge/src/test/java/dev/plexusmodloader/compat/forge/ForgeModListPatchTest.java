@@ -185,6 +185,46 @@ class ForgeModListPatchTest {
         assertEquals(List.of(), ClassFile.of().verify(result.bytes()));
     }
 
+    /**
+     * MinecraftForge before 26.1 (fmlcore 1.20.1-47.4.28 to 1.21.11-61.2.5): {@code ModList}'s lookups are instance
+     * methods reading {@code this.fileById} and {@code this.indexedMods}; the Forge patch finds that shape when the
+     * static one is not there, and the class still verifies.
+     */
+    @Test
+    void forgesModListBefore26IsPatchedThroughItsInstanceLookups() {
+        ClassDesc fileInfo = ClassDesc.of("net.minecraftforge.forgespi.language.IModFileInfo");
+        byte[] instanceModList = ClassFile.of().build(MOD_LIST, builder -> {
+            builder.withFlags(ClassFile.ACC_PUBLIC);
+            builder.withField("fileById", MAP, ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL);
+            builder.withField("indexedMods", MAP, ClassFile.ACC_PRIVATE | ClassFile.ACC_FINAL);
+            builder.withMethodBody(
+                    "getModFileById",
+                    MethodTypeDesc.of(fileInfo, CD_String),
+                    ClassFile.ACC_PUBLIC,
+                    code -> code.aload(0)
+                            .getfield(MOD_LIST, "fileById", MAP)
+                            .aload(1)
+                            .invokeinterface(MAP, "get", MethodTypeDesc.of(CD_Object, CD_Object))
+                            .checkcast(fileInfo)
+                            .areturn());
+            builder.withMethodBody(
+                    "isLoaded",
+                    MethodTypeDesc.of(CD_boolean, CD_String),
+                    ClassFile.ACC_PUBLIC,
+                    code -> code.aload(0)
+                            .getfield(MOD_LIST, "indexedMods", MAP)
+                            .aload(1)
+                            .invokeinterface(MAP, "containsKey", MethodTypeDesc.of(CD_boolean, CD_Object))
+                            .ireturn());
+        });
+
+        ForgeModListPatch.Result result = ForgeModListPatch.apply(instanceModList, ANSWERS);
+
+        assertEquals(List.of("getModFileById", "isLoaded"), result.changed());
+        assertEquals(List.of(), result.unchanged());
+        assertEquals(List.of(), ClassFile.of().verify(result.bytes()));
+    }
+
     /** The NeoForge shape reads instance fields: a static {@code ModList} like Forge's is left unchanged with it. */
     @Test
     void theNeoForgeShapeLeavesStaticLookupsUnchanged() {
