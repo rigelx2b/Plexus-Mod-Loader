@@ -1753,13 +1753,15 @@ val quiltBrokenUnderNeoForge = listOf("more-beets-1.0-release.jar").filter { min
 // (ADR-0043 "Not done"); corpusQuiltNeoForge runs the Quilt corpus with Fabric API's own build there instead.
 val neoForgeBrokenBesideQuilt = listOf("forgified-fabric-api-0.116.15+2.3.6+1.21.1.jar").filter { minecraft == "1.21.1" }
 // QSL runs before 26.1 since the remapped game jar keeps the obfuscated jar's frames (remapper revision 4, ADR-0048;
-// modProbe with Quilted Fabric API alone and with Polymer on 1.20.1, 1.20.4 and 1.21.1, 2026-11-08). With QSL, QSL runs
-// the corpus mods' init entrypoints, and several stop a server as they would under Quilt Loader (OpenLink and Quilt
-// Crasher load client classes, Regedit is built for 1.20.2), so the corpus runs still leave out every
-// jar that is or nests a QSL or Quilted Fabric API module (older QSL copies nested in other mods then win and fail on
-// their own), and the mods that need QSL are reported not loaded (114): the folder as a player without QSL installs it,
-// with Fabric API, which the 1.21.1 Quilt corpus does not list (Quilted Fabric API stood for it), so its runs take the
-// Fabric corpus's build.
+// modProbe with Quilted Fabric API alone and with Polymer on 1.20.1, 1.20.4 and 1.21.1, 2026-11-08). The 1.20.4 and
+// 1.21.1 Quilt corpus runs keep QSL (quiltBrokenWithQsl lists the mods that stop a server with it). The 1.20.1 runs, and
+// every run beside Forge or NeoForge, still leave out every jar that is or nests a QSL or Quilted Fabric API module, and
+// the mods that need QSL are reported not loaded (114): with QSL, more than ten 1.20.1 corpus mods load client classes
+// in their init entrypoints, and CristelLib 1.1.2's Mixin plugin loads PackResources while Mixin prepares the
+// configurations, before QSL's resource loader Mixin gives it QuiltResourcePack, so QSL's own Pack hook stops with
+// NoSuchMethodError (PackResources.getActivationType, 2026-11-09). Without QSL the folder is as a player without QSL
+// installs it, with Fabric API, which the 1.21.1 Quilt corpus does not list (Quilted Fabric API stood for it), so those
+// runs take the Fabric corpus's build.
 fun isQslModuleId(id: String) =
     id == "qsl" || id.startsWith("quilted_fabric_") || (id.startsWith("quilt_") && id != "quilt_loader")
 fun quiltModId(json: String): String? =
@@ -1780,7 +1782,8 @@ fun bringsQsl(jar: File): Boolean = try {
 } catch (e: IOException) {
     false
 }
-val leavesQslOut = minecraft.startsWith("1.")
+val qslInCorpus = minecraft in setOf("1.20.4", "1.21.1")
+fun leavesQslOut(besideHost: Boolean) = minecraft.startsWith("1.") && (besideHost || !qslInCorpus)
 // Quilt corpus builds that stop every start, as they would under Quilt Loader (the same Mixin; Quilt Loader itself was
 // not run on these versions):
 // - OctoLib 0.5.0.1 (1.21.1) names octolib-common.mixin.json in quilt.mod.json, but its jar does not hold it; Mixin stops
@@ -1828,20 +1831,63 @@ val quiltBrokenOnServer = when (minecraft) {
     "1.21.1" -> listOf("xdlib-3.1.0-neo+quilt.jar")
     else -> listOf()
 }
+// Quilt corpus mods that need QSL and stop a server with it, as they would under Quilt Loader with QSL installed (the
+// same Mixin and QSL; Quilt Loader itself was not run), left out where the corpus runs keep QSL (1.20.4 and 1.21.1,
+// 2026-11-09):
+// - Regedit 1.0.2 is built for 1.20.2: its RegistryMixin shadows a MappedRegistry field (field_26683) that 1.20.1 and
+//   1.20.4 do not have, so Mixin refuses the class.
+// - OpenLink 1.1.1, its FRPC API and its ChmlFrp extension load client classes in their init entrypoints, or name an
+//   init class their jar does not hold (openlink_frpc_api's ExampleModQuilt).
+// - Quilt Crasher 2.0.0 stops the game on purpose.
+// - Ghost State 0.1.0 registers QSL's @ClientOnly ClientEntityLoadEvents in its init entrypoint.
+// - MC fetch 1.0.0 marks its init entrypoint's onInitialize @ClientOnly, so a server strips it (AbstractMethodError).
+// - Constant Music 1.0.5 and LAN World Plug-n-Play (mcwifipnp) load client classes, in init and at server start.
+// - Tools of Perseus 1.0.0+1.19.2 (minecraft >=1.19) has an @Accessor for ItemStack's tag field (field_8040), which
+//   1.21.1's ItemStack does not have, so Mixin refuses ItemStack.
+// - Items n Stuff 1.0 (1.21.1) loads a client class (fod) in its ModItems initialiser, from its main entrypoint.
+// - No UI on Tab 1.1.0 (1.21.1) names a @ClientOnly class as its init entrypoint.
+// - Simple Voice Chat 2.6.27 for 1.21.1 nests QSL's resource_loader 10.0.0-alpha.3, whose server LanguageMixin redirects
+//   the ImmutableMap.Builder call in Language.loadDefault that Quilted Fabric API 11.0.0-alpha.3's own resource loader
+//   (which does not use QSL's) redirects too; Mixin skips the second redirect and its required injection fails.
+// - AntiCrash 1.0.0 and CrashMod 1.0.0 (1.21.1) name init entrypoints that their jars do not hold or that do not
+//   implement QSL's ModInitializer.
+// - Custom Player Models 0.6.27a for 1.21 (1.21.1) uses QSL's ServerLifecycleEvents in its init entrypoint without
+//   declaring QSL's lifecycle_events module, which Quilted Fabric API 11.0.0-alpha.3 does not hold.
+val quiltBrokenWithQsl = listOf(
+    "regedit-*.jar", "openlink*.jar", "quilt_crasher-*.jar", "ghost_state-*.jar", "mcfetch-*.jar",
+    "constantmusic-quilt-*.jar", "mcwifipnp-*.jar", "tools_of_perseus-*.jar", "itemsnstuff-*.jar", "nouiontab-*.jar",
+    "voicechat-quilt-1.21.1-*.jar", "a-anticrash-quilt-*.jar", "crashmod-quilt-*.jar",
+    "CustomPlayerModels-Quilt-1.21-*.jar",
+)
+// Left out of the game test server runs only, where QSL is: QSL runs server_init entrypoints from its mixin into
+// net.minecraft.server.Main (quilt_base server.MainMixin), and the game test server does not start through Main.
+// Boring Default Game Rules 1.1.0 loads its configuration in server_init and checks it when GameRules is first made
+// (MinecraftServer's static initializer), so the game test server stops there; the dedicated server runs it.
+val qslServerInitOnly = listOf("boring_default_game_rules-*.jar").filter { qslInCorpus }
 val quiltFabricApiFromFabricCorpus = minecraft == "1.21.1"
-fun quiltCorpus(gameTestServer: Boolean): FileCollection =
+fun quiltCorpus(gameTestServer: Boolean, besideHost: Boolean = false): FileCollection =
     files(corpusRoot.map {
         it.dir("quilt").asFileTree.matching {
             include("*.jar")
             exclude(quiltBrokenOnGame)
-            exclude(if (gameTestServer) notOnGameTestServer + quiltDataBrokenOnGame else keepsTheServerJvmAlive + quiltBrokenOnServer)
-            if (leavesQslOut) {
+            exclude(
+                if (gameTestServer) {
+                    notOnGameTestServer + quiltDataBrokenOnGame + qslServerInitOnly
+                } else {
+                    keepsTheServerJvmAlive + quiltBrokenOnServer
+                },
+            )
+            if (leavesQslOut(besideHost)) {
                 exclude { !it.isDirectory && bringsQsl(it.file) }
+            } else {
+                // Quilted Fabric API stands for Fabric API, as with Quilt Loader; both would be one ID twice (117).
+                exclude("fabric-api-*.jar")
+                exclude(quiltBrokenWithQsl)
             }
         }
     }) + files(corpusRoot.map {
         it.dir("fabric").asFileTree.matching {
-            include(if (quiltFabricApiFromFabricCorpus) "fabric-api-*.jar" else "none")
+            include(if (quiltFabricApiFromFabricCorpus && leavesQslOut(besideHost)) "fabric-api-*.jar" else "none")
         }
     })
 // What no Quilt corpus run may show: a bridge that threw (002), and crashes.
@@ -1928,7 +1974,7 @@ val quiltCorpusScenarios = listOf(
     // alone too (neoForgeProbe with only that jar, 2026-10-24), where 26.2.0.93 warns and reads it another way.
     scenarios.gameTest(
         "corpusQuiltNeoForge",
-        quiltCorpus(true).filter { it.name !in quiltBrokenUnderNeoForge } +
+        quiltCorpus(true, besideHost = true).filter { it.name !in quiltBrokenUnderNeoForge } +
             neoForgeServerCorpus().filter { it.name !in neoForgeBrokenBesideQuilt } +
             // NeoForge 21.1 and 20.4 (ADR-0043 point 10): no harness before 26.1, the hello mod FML constructs instead.
             if (neoForgeOnModLauncher) {
@@ -1977,7 +2023,7 @@ val quiltCorpusScenarios = listOf(
     },
     scenarios.gameTest(
         "corpusQuiltForge",
-        quiltCorpus(true) + gameTestCorpus("forge") + modJars(gameTestHarness),
+        quiltCorpus(true, besideHost = true) + gameTestCorpus("forge") + modJars(gameTestHarness),
     ) {
         dependsOn(modCorpus, modCorpusQuilt)
         classpath(forgeClassPath)
