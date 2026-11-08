@@ -809,13 +809,8 @@ val matrix = listOfNotNull(
         expectedOutput.addAll(
             nativeHello,
             fabricHello,
-            // On FML 4 the refusal comes first from the shared Mixin (ADR-0043): NeoForge 21.1 / 20.4 do not yet run next
-            // to Fabric or Quilt mods, with or without the agent.
-            if (neoForgeOnModLauncher) {
-                "does not run together with Fabric or Quilt mods yet: FML ${if (minecraft == "1.20.4") "2" else "4"} would start a second Mixin"
-            } else {
-                "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: $fmlNeedsInvokeOpened"
-            },
+            // NeoForge 21.1 / 20.4 run next to Fabric and Quilt mods too since 2.1.3 (ADR-0043 point 10).
+            "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: $fmlNeedsInvokeOpened",
             neoforgeBlocked,
         )
     },
@@ -1036,7 +1031,7 @@ val matrix = listOfNotNull(
         expectedOutput.addAll(
             nativeHello,
             "[Plexus Mod Loader] Quilt mod quilt_qsl_resource 1.0.0 (quilt-qsl-resource-$testModVersion.jar): BLOCKED - NOT loaded",
-            "PLEXUS-COMPAT-308 [limited] dependencies: depends on the QSL module 'quilt_resource_loader'; the Quilt Standard Libraries have no release for Minecraft 26.x",
+            "PLEXUS-COMPAT-308 [limited] dependencies: depends on the QSL module 'quilt_resource_loader'; only QSL or Quilted Fabric API provide it",
             "PLEXUS-COMPAT-114 [blocking] dependencies: requires 'quilt_resource_loader' *, which is not installed",
             "[Plexus Mod Loader] Quilt mod quilt_plugin 1.0.0 (quilt-plugin-$testModVersion.jar): BLOCKED - NOT loaded",
             "PLEXUS-COMPAT-301 [blocking] loader plugin: declares a Quilt Loader plugin (experimental_quilt_loader_plugin)",
