@@ -1844,16 +1844,6 @@ fun quiltCorpus(gameTestServer: Boolean): FileCollection =
             include(if (quiltFabricApiFromFabricCorpus) "fabric-api-*.jar" else "none")
         }
     })
-// A Plexus Mod Loader limit next to Forge 1.20.1 (corpusQuiltForge, 2026-11-08): Metal Pipe 1.0.5 adds a subclass of
-// EnchantmentCategory (its Mixin plugin lists EnchantmentCategory$MetalPipeTarget as permitted) that calls the enum's
-// constructor. The obfuscated vanilla class has that constructor package-private; Forge's recompiled class has it private,
-// so the subclass stops the game test server with IllegalAccessError. Opening it as on vanilla is not done yet.
-// Cardinal Components API 5.2.3's block module captures the locals of FallingBlockEntity.tick, which Forge's patch
-// recompiled; Mixin finds other locals there ("LVT ... has incompatible changes at opcode 444"), and the check before the
-// launch does not foresee it, so the game stops (PLEXUS-COMPAT-225). The mods that need Cardinal Components are left out
-// with it by the dependency check.
-val quiltBrokenNextToForge =
-    listOf("metal_pipe-1.0.5.jar", "cardinal-components-api-5.2.3.jar").filter { minecraft == "1.20.1" }
 // What no Quilt corpus run may show: a bridge that threw (002), and crashes.
 val quiltCorpusUnexpected = listOf(
     "PLEXUS-COMPAT-002",
@@ -1987,7 +1977,7 @@ val quiltCorpusScenarios = listOf(
     },
     scenarios.gameTest(
         "corpusQuiltForge",
-        quiltCorpus(true).filter { it.name !in quiltBrokenNextToForge } + gameTestCorpus("forge") + modJars(gameTestHarness),
+        quiltCorpus(true) + gameTestCorpus("forge") + modJars(gameTestHarness),
     ) {
         dependsOn(modCorpus, modCorpusQuilt)
         classpath(forgeClassPath)

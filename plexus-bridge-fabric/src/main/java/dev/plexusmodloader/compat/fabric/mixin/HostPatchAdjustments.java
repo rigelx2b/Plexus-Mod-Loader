@@ -410,6 +410,7 @@ final class HostPatchAdjustments {
             List.of(),
             HostAddedMembers.NONE,
             HostRenamedLocals.NONE,
+            HostCapturedLocals.NONE,
             HostRenumberedClasses.NONE,
             HostRefmapNames.NONE);
 
@@ -441,6 +442,9 @@ final class HostPatchAdjustments {
     /** {@code @Local} captures of locals the patch renamed ({@link HostRenamedLocals}). */
     private final HostRenamedLocals locals;
 
+    /** Captures by position of locals the patch moved to other slots ({@link HostCapturedLocals}). */
+    private final HostCapturedLocals capturedLocals;
+
     /** Mixin targets the patch renumbered ({@link HostRenumberedClasses}). */
     private final HostRenumberedClasses renumbered;
 
@@ -468,6 +472,7 @@ final class HostPatchAdjustments {
             List<Finding> findings,
             HostAddedMembers members,
             HostRenamedLocals locals,
+            HostCapturedLocals capturedLocals,
             HostRenumberedClasses renumbered,
             HostRefmapNames referenceMapped) {
         this.mixins = mixins;
@@ -490,6 +495,7 @@ final class HostPatchAdjustments {
         this.findings = findings;
         this.members = members;
         this.locals = locals;
+        this.capturedLocals = capturedLocals;
         this.renumbered = renumbered;
         this.referenceMapped = referenceMapped;
     }
@@ -538,6 +544,7 @@ final class HostPatchAdjustments {
         List<Finding> findings = new ArrayList<>();
         HostAddedMembers.Planner members = new HostAddedMembers.Planner(host, classes);
         HostRenamedLocals.Planner locals = new HostRenamedLocals.Planner(host, classes);
+        HostCapturedLocals.Planner capturedLocals = new HostCapturedLocals.Planner(host, classes);
         HostRenumberedClasses.Planner renumbering = new HostRenumberedClasses.Planner(classes);
         HostRefmapNames.Planner referenceMapped = new HostRefmapNames.Planner();
         // Types that left-out mixins would have given the game (their interfaces; accessor mixins themselves), and the
@@ -595,6 +602,7 @@ final class HostPatchAdjustments {
                     }
                     findings.addAll(memberFindings);
                     List<Finding> localFindings = locals.check(modId, config, model);
+                    findings.addAll(capturedLocals.check(modId, config, model));
                     Set<String> notRunning = new HashSet<>();
                     Set<String> adjusted = new HashSet<>();
                     List<Injection> injections = injections(model, host, classes, notRunning, adjusted);
@@ -788,6 +796,7 @@ final class HostPatchAdjustments {
                 List.copyOf(findings),
                 members.build(),
                 locals.build(),
+                capturedLocals.build(),
                 renumbering.build(),
                 referenceMapped.build());
     }
@@ -1126,7 +1135,8 @@ final class HostPatchAdjustments {
                 }
             }));
         }
-        return locals.apply(internalName, classFile.transformClass(model, transform));
+        return capturedLocals.apply(
+                internalName, locals.apply(internalName, classFile.transformClass(model, transform)));
     }
 
     /** {@code conflict}'s method: public, it calls {@code hostInterface}'s default with the same arguments. */
