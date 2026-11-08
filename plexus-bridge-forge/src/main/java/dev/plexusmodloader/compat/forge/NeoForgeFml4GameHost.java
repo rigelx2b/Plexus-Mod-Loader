@@ -305,7 +305,7 @@ final class NeoForgeFml4GameHost implements GameHost {
 
     private void start(GameModuleLayers layers, GameClassBytes classes, ClassHierarchyResolver hierarchy)
             throws Exception {
-        UnaryOperator<ModuleReference> library = request.sharedMixin()
+        UnaryOperator<ModuleReference> sharedMixin = request.sharedMixin()
                 ? reference -> Fml4SharedMixinPatch.patching(reference, hierarchy, result -> {
                     if (!result.missing().isEmpty()) {
                         throw new IllegalStateException("PLEXUS-COMPAT-215 FML's Mixin hand-over is not the code Plexus"
@@ -316,6 +316,8 @@ final class NeoForgeFml4GameHost implements GameHost {
                     }
                 })
                 : UnaryOperator.identity();
+        UnaryOperator<ModuleReference> modList = modListPatch();
+        UnaryOperator<ModuleReference> library = reference -> modList.apply(sharedMixin.apply(reference));
         ModuleLayer boot = ForgeBootModules.define(
                 libraries,
                 hostJar,
@@ -385,6 +387,36 @@ final class NeoForgeFml4GameHost implements GameHost {
             NeoForgeFml2ForeignPayloads.install(
                     launch.gameLayer().modules().iterator().next().getClassLoader());
         }
+    }
+
+    /**
+     * With other mods in this launch, FML's {@code ModList} (in FML's {@code fml_loader}, a BOOT module whose classes are
+     * defined as they are) is read through {@link ForgeModListPatch} so that it answers for them too (ADR-0025); {@code
+     * PLEXUS-COMPAT-218} when its code is not the one checked.
+     */
+    private UnaryOperator<ModuleReference> modListPatch() {
+        if (otherMods.isEmpty()) {
+            return UnaryOperator.identity();
+        }
+        int count = otherMods.mods().size();
+        return reference -> ForgeModListPatch.patching(
+                reference,
+                ForgeModListPatch.Shape.NEOFORGE_MODLAUNCHER,
+                ForgeModListPatch.Shape.NEOFORGE_MODLAUNCHER.foreignModList(),
+                result -> {
+                    if (!result.changed().isEmpty()) {
+                        request.log()
+                                .accept("FML's ModList " + result.changed() + " also answers for " + count
+                                        + " Plexus Mod(s) and other loaders' mod(s) (ADR-0025)");
+                    }
+                    if (!result.unchanged().isEmpty()) {
+                        request.log()
+                                .accept("PLEXUS-COMPAT-218 NeoForge's FML ModList " + result.unchanged()
+                                        + " is not the code Plexus Mod Loader checked (" + name() + "); through it,"
+                                        + " NeoForge mods do not see the " + count
+                                        + " Plexus Mod(s) and other loaders' mod(s)");
+                    }
+                });
     }
 
     /** NeoForge 20.4 with other loaders' mods: its channel checks would refuse their payloads. */

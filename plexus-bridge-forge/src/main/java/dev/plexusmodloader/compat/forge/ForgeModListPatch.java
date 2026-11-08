@@ -98,6 +98,18 @@ final class ForgeModListPatch {
                 "fileById",
                 ClassDesc.of("dev.plexusmodloader.compat.forge.fml.ForeignModList"));
 
+        /**
+         * NeoForge's FML 2 and 4 (NeoForge 20.4 and 21.1, on ModLauncher, ADR-0043), checked with {@code javap}
+         * against {@code loader} 2.0.17 and 4.0.45: the same instance lookups as {@link #NEOFORGE}; the answers are in
+         * the host jar's part of {@code cpw.mods.modlauncher}, compiled against that FML.
+         */
+        static final Shape NEOFORGE_MODLAUNCHER = new Shape(
+                "net.neoforged.fml.ModList",
+                ClassDesc.of("net.neoforged.neoforgespi.language.IModFileInfo"),
+                true,
+                "fileById",
+                ClassDesc.of(ForgeBootModules.HOST_PACKAGE + ".NeoForgeForeignModList"));
+
         String packageName() {
             return className.substring(0, className.lastIndexOf('.'));
         }
