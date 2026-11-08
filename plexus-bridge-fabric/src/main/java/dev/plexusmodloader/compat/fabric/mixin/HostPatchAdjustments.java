@@ -2940,41 +2940,6 @@ final class HostPatchAdjustments {
                                 rule.replacement())));
     }
 
-    /**
-     * An {@code @Inject} that captures the target's locals ({@code locals} other than {@code NO_CAPTURE} and {@code
-     * PRINT}) into a method whose local variable stores the patch changed: the handler was written for vanilla's locals,
-     * and Mixin finds others there (NeoForge 20.4's {@code RenderRegionCache.createRegion} and Fabric API's block view
-     * module: "Invalid descriptor ... Expected"). A patch that stores no other locals keeps the same captured locals.
-     */
-    private static Optional<Injection> capturedLocalsChanged(
-            Annotation injector, String where, MethodModel vanilla, MethodModel patched, HostedLaunch host) {
-        boolean captures = injector.elements().stream()
-                .anyMatch(element -> element.name().equalsString("locals")
-                        && element.value() instanceof AnnotationValue.OfEnum mode
-                        && !mode.constantName().equalsString("NO_CAPTURE")
-                        && !mode.constantName().equalsString("PRINT"));
-        if (!captures || localStores(vanilla).equals(localStores(patched))) {
-            return Optional.empty();
-        }
-        return Optional.of(new Injection(
-                where + ": " + host.hostName()
-                        + " changed the locals the injection captures; this injection does not run",
-                null));
-    }
-
-    /** The local variable slots {@code method} stores to, with their kinds. */
-    private static Set<String> localStores(MethodModel method) {
-        Set<String> stores = new TreeSet<>();
-        method.code().ifPresent(code -> {
-            for (CodeElement element : code) {
-                if (element instanceof StoreInstruction store) {
-                    stores.add(store.slot() + ":" + store.typeKind());
-                }
-            }
-        });
-        return stores;
-    }
-
     private static Optional<Injection> injection(
             ClassModel mixin,
             MethodModel handler,
@@ -3039,13 +3004,6 @@ final class HostPatchAdjustments {
                         changedParameters(handler, where, before.getFirst(), after.getFirst(), host);
                 if (changed.isPresent()) {
                     return changed;
-                }
-            }
-            if (type.equals(INJECT) && before.size() == 1 && after.size() == 1) {
-                Optional<Injection> locals =
-                        capturedLocalsChanged(injector, where, before.getFirst(), after.getFirst(), host);
-                if (locals.isPresent()) {
-                    return locals;
                 }
             }
             if (descriptor == null) {
