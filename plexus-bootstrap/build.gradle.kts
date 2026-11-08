@@ -1736,7 +1736,27 @@ val quiltDataBrokenOnGame = when (minecraft) {
     "1.20.1", "1.20.4" -> listOf("Terralith_1.20.4_v2.4.10.jar")
     else -> listOf()
 }
-val quiltBrokenUnderNeoForge = listOf("more-beets-1.0-release.jar").filter { minecraft == "26.1" }
+val quiltBrokenUnderNeoForge = listOf("more-beets-1.0-release.jar").filter { minecraft == "26.1" } + listOf(
+    // Modrinth's generated data pack wrappers (1.20.4 Quilt corpus): their neoforge.mods.toml names a javafml mod whose
+    // class carries MinecraftForge's @Mod (net.minecraftforge.fml.common.Mod), which NeoForge 20.4's FML 2.0.17 does not
+    // read, so FML's own ModLoader stops mod loading ("The following classes are missing, but are reported in the
+    // mods.toml", corpusQuiltNeoForge 2026-11-08). The check is FML's, not Plexus Mod Loader's; NeoForge's own launcher
+    // was not run with them.
+    "infinite-items-1.1.jar", "items-timer-1.1.jar", "0,5-hp-1.1.jar",
+).filter { minecraft == "1.20.4" } + listOf(
+    // Constant Music 1.0.5 (1.21.1 Quilt corpus, a Fabric build): its main entrypoint (CommonClass.init) uses client
+    // classes (fgr$n and others, left in their obfuscated names because the server's mappings do not have them), so any
+    // server stops with NoClassDefFoundError once its fabric-screen-api-v1 dependency is there, as beside NeoForge
+    // (corpusQuiltNeoForge 2026-11-08).
+    "constantmusic-fabric-1.21-1.0.5.jar",
+).filter { minecraft == "1.21.1" }
+// The 1.21.1 NeoForge corpus has Forgified Fabric API, a NeoForge build of Fabric API (for Sinytra Connector). Beside it,
+// Fabric API's own build is left out (139), its resource loader with it, and Forgified Fabric API's resource loader reads
+// only the mods FML loads: the data of Fabric and Quilt mods is not read as data packs, and Quilt mods that place
+// worldgen features through fabric-biome-api-v1 stop the game test server ("Missing key ... roadarchitect:road",
+// "pearlanium_mod:end_pearled_ore", corpusQuiltNeoForge 2026-11-08). A limitation of Plexus Mod Loader beside NeoForge 21.1
+// (ADR-0043 "Not done"); corpusQuiltNeoForge runs the Quilt corpus with Fabric API's own build there instead.
+val neoForgeBrokenBesideQuilt = listOf("forgified-fabric-api-0.116.15+2.3.6+1.21.1.jar").filter { minecraft == "1.21.1" }
 // Before 26.1 QSL does not run on Plexus Mod Loader yet (ADR-0048): QSL's quilt_block_content_registry Mixin on
 // EnchantmentMenu (an implicit @ModifyVariable) finds no local, because the game jar's frames are recomputed
 // (MojangJarRemapper) and Mixin 0.8.7 reads the compressed chop frame there differently from the obfuscated jar's full
@@ -1914,7 +1934,8 @@ val quiltCorpusScenarios = listOf(
     // alone too (neoForgeProbe with only that jar, 2026-10-24), where 26.2.0.93 warns and reads it another way.
     scenarios.gameTest(
         "corpusQuiltNeoForge",
-        quiltCorpus(true).filter { it.name !in quiltBrokenUnderNeoForge } + neoForgeServerCorpus() +
+        quiltCorpus(true).filter { it.name !in quiltBrokenUnderNeoForge } +
+            neoForgeServerCorpus().filter { it.name !in neoForgeBrokenBesideQuilt } +
             // NeoForge 21.1 and 20.4 (ADR-0043 point 10): no harness before 26.1, the hello mod FML constructs instead.
             if (neoForgeOnModLauncher) {
                 modJars(":test-mods:neoforge-fml4-hello")
