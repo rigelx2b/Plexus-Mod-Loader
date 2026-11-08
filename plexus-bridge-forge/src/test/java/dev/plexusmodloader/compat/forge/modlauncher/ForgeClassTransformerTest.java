@@ -24,6 +24,21 @@ class ForgeClassTransformerTest {
     }
 
     @Test
+    void neoForgesFieldToGetterTransformersRedirectFields() {
+        // NeoForge 21.1's Java coremod, and NeoForge 20.4's field_to_method.js functions owned by "neoforge".
+        assertTrue(ForgeClassTransformer.redirectsFieldsToMethods(
+                new net.neoforged.neoforge.coremods.ReplaceFieldWithGetterAccess()));
+        for (String function : Set.of("biome", "structure", "flowing_fluid_block", "bucketitem", "stairsblock")) {
+            assertTrue(ForgeClassTransformer.redirectsFieldsToMethods(
+                    new net.neoforged.coremod.transformer.CoreModClassTransformer("neoforge", function)));
+        }
+        assertFalse(ForgeClassTransformer.redirectsFieldsToMethods(
+                new net.neoforged.coremod.transformer.CoreModClassTransformer("neoforge", "method_redirector")));
+        assertFalse(ForgeClassTransformer.redirectsFieldsToMethods(
+                new net.neoforged.coremod.transformer.CoreModClassTransformer("forge", "biome")));
+    }
+
+    @Test
     void otherCoremodsAndOtherTransformersDoNot() {
         // Another of Forge's coremods, a mod's coremod with the same function name, and labels of another shape.
         assertFalse(ForgeClassTransformer.redirectsFieldsToMethods(

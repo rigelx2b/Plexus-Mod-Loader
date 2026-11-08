@@ -1521,30 +1521,48 @@ val corpusScenarios = listOf(
     // FML the NeoForge mods and the jars built for both, and one Mixin (Fabric's) serves both, as Sinytra Connector
     // runs Fabric mods on NeoForge. Fabric mods register with NeoForge's registries open; Fabric mixins that meet
     // NeoForge's patches are moved to the patch (PLEXUS-COMPAT-226, 212) or keep the mod out (224, ADR-0030) as next to Forge.
+    // NeoForge 21.1 and 20.4 (FML 4 and FML 2 on ModLauncher, ADR-0043 point 10): the same with the 1.x corpora. Their
+    // Fabric mods freeze registries in their game layers (as corpusFabricMods), so no Fabric harness, and NeoForge's
+    // side has the hello mod FML constructs (neoForgeWorldTest) in place of the 26.x harness and probe.
     scenarios.gameTest(
         "corpusFabricNeoForge",
-        fabricCorpusBesideNeoForgeServer() + neoForgeServerCorpus() +
-            modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-environment-probe"),
+        fabricCorpusBesideNeoForgeServer() + neoForgeServerCorpus() + (if (neoForgeOnModLauncher) {
+            modJars(":test-mods:neoforge-fml4-hello")
+        } else {
+            modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-environment-probe")
+        }),
     ) {
         dependsOn(modCorpus)
+        modCorpusNeoForge?.let { dependsOn(it) }
         runsNeoForge()
         expectedOutput.addAll(
             "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
             "share Fabric's Mixin",
             "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
-            // With Fabric mods, Yumi in Lambda Dynamic Lights for NeoForge picks Fabric Loader's API and still finds
-            // the mod's default configuration through Fabric's container for it (ADR-0026 36).
-            "[neoforge_environment_probe] Fabric Loader API visible: true",
-            "for lambdynlights finds lambdynlights.toml: true",
-            // Cloth Config's Fabric build (cloth-config) and NeoForge build (cloth_config) are one mod under IDs each
-            // loader spells its way: NeoForge's build runs, the Fabric build is left out, and Fabric mods that need it
-            // use NeoForge's build. Both builds register Cloth's example config; with both, the client stopped
-            // (ADR-0026 37, corpusFabricNeoForgeClient 2026-10-24).
-            "PLEXUS-COMPAT-139 Fabric mod cloth-config (cloth-config-",
-            "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
             "All 1 required tests passed",
             worldsSavedLine,
         )
+        if (neoForgeOnModLauncher) {
+            expectedOutput.addAll(
+                "for the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0043)",
+                "[neoforge_fml4_hello] constructed by FML",
+            )
+            // Nothing runs half-applied: a mixin failure in the game would be one the check before the launch missed.
+            unexpectedOutput.add("PLEXUS-COMPAT-225")
+        } else {
+            expectedOutput.addAll(
+                // With Fabric mods, Yumi in Lambda Dynamic Lights for NeoForge picks Fabric Loader's API and still finds
+                // the mod's default configuration through Fabric's container for it (ADR-0026 36).
+                "[neoforge_environment_probe] Fabric Loader API visible: true",
+                "for lambdynlights finds lambdynlights.toml: true",
+                // Cloth Config's Fabric build (cloth-config) and NeoForge build (cloth_config) are one mod under IDs each
+                // loader spells its way: NeoForge's build runs, the Fabric build is left out, and Fabric mods that need it
+                // use NeoForge's build. Both builds register Cloth's example config; with both, the client stopped
+                // (ADR-0026 37, corpusFabricNeoForgeClient 2026-10-24).
+                "PLEXUS-COMPAT-139 Fabric mod cloth-config (cloth-config-",
+                "loads its own build of it as cloth_config (the same ID as NeoForge spells it)",
+            )
+        }
         unexpectedOutput.addAll("PLEXUS-COMPAT-216")
         expectedFiles.add("universe/gametestworld/level.dat")
     },
@@ -1605,9 +1623,16 @@ val corpusScenarios = listOf(
     // Sinytra Connector's own case: the corpus's Fabric mods on NeoForge, with no NeoForge build of any of them, so the
     // Fabric builds of Architectury, Balm, Lithium, Puzzles Lib and Forge Config API Port run against NeoForge's patch
     // (docs/PERFORMANCE.md measurement 9 found them failing under Connector). Only the harnesses are NeoForge mods.
+    // NeoForge 21.1 and 20.4 (ADR-0043 point 10): the 1.21.1 NeoForge corpus has Forgified Fabric API, under whose ID
+    // the Fabric corpus's Fabric API is left out (139) in corpusFabricNeoForge; here the Fabric builds run against
+    // NeoForge's patch with the hello mod as the only NeoForge mod.
     scenarios.gameTest(
         "corpusFabricOnNeoForge",
-        fabricCorpusBesideNeoForgeServer() + modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness"),
+        fabricCorpusBesideNeoForgeServer() + if (neoForgeOnModLauncher) {
+            modJars(":test-mods:neoforge-fml4-hello")
+        } else {
+            modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness")
+        },
     ) {
         dependsOn(modCorpus)
         runsNeoForge()
@@ -1617,6 +1642,10 @@ val corpusScenarios = listOf(
             "All 1 required tests passed",
             worldsSavedLine,
         )
+        if (neoForgeOnModLauncher) {
+            expectedOutput.add("[neoforge_fml4_hello] constructed by FML")
+            unexpectedOutput.add("PLEXUS-COMPAT-225")
+        }
         unexpectedOutput.addAll("PLEXUS-COMPAT-216", "PLEXUS-COMPAT-139")
         expectedFiles.add("universe/gametestworld/level.dat")
     },
@@ -1635,6 +1664,7 @@ val corpusScenarios = listOf(
         }),
     ) {
         dependsOn(modCorpus)
+        modCorpusNeoForge?.let { dependsOn(it) }
         runsNeoForge()
         launchTarget.set("dedicated_server")
         gameArgumentOverrides.set(listOf<String>())
@@ -1706,7 +1736,27 @@ val quiltDataBrokenOnGame = when (minecraft) {
     "1.20.1", "1.20.4" -> listOf("Terralith_1.20.4_v2.4.10.jar")
     else -> listOf()
 }
-val quiltBrokenUnderNeoForge = listOf("more-beets-1.0-release.jar").filter { minecraft == "26.1" }
+val quiltBrokenUnderNeoForge = listOf("more-beets-1.0-release.jar").filter { minecraft == "26.1" } + listOf(
+    // Modrinth's generated data pack wrappers (1.20.4 Quilt corpus): their neoforge.mods.toml names a javafml mod whose
+    // class carries MinecraftForge's @Mod (net.minecraftforge.fml.common.Mod), which NeoForge 20.4's FML 2.0.17 does not
+    // read, so FML's own ModLoader stops mod loading ("The following classes are missing, but are reported in the
+    // mods.toml", corpusQuiltNeoForge 2026-11-08). The check is FML's, not Plexus Mod Loader's; NeoForge's own launcher
+    // was not run with them.
+    "infinite-items-1.1.jar", "items-timer-1.1.jar", "0,5-hp-1.1.jar",
+).filter { minecraft == "1.20.4" } + listOf(
+    // Constant Music 1.0.5 (1.21.1 Quilt corpus, a Fabric build): its main entrypoint (CommonClass.init) uses client
+    // classes (fgr$n and others, left in their obfuscated names because the server's mappings do not have them), so any
+    // server stops with NoClassDefFoundError once its fabric-screen-api-v1 dependency is there, as beside NeoForge
+    // (corpusQuiltNeoForge 2026-11-08).
+    "constantmusic-fabric-1.21-1.0.5.jar",
+).filter { minecraft == "1.21.1" }
+// The 1.21.1 NeoForge corpus has Forgified Fabric API, a NeoForge build of Fabric API (for Sinytra Connector). Beside it,
+// Fabric API's own build is left out (139), its resource loader with it, and Forgified Fabric API's resource loader reads
+// only the mods FML loads: the data of Fabric and Quilt mods is not read as data packs, and Quilt mods that place
+// worldgen features through fabric-biome-api-v1 stop the game test server ("Missing key ... roadarchitect:road",
+// "pearlanium_mod:end_pearled_ore", corpusQuiltNeoForge 2026-11-08). A limitation of Plexus Mod Loader beside NeoForge 21.1
+// (ADR-0043 "Not done"); corpusQuiltNeoForge runs the Quilt corpus with Fabric API's own build there instead.
+val neoForgeBrokenBesideQuilt = listOf("forgified-fabric-api-0.116.15+2.3.6+1.21.1.jar").filter { minecraft == "1.21.1" }
 // QSL runs before 26.1 since the remapped game jar keeps the obfuscated jar's frames (remapper revision 4, ADR-0048;
 // modProbe with Quilted Fabric API alone and with Polymer on 1.20.1, 1.20.4 and 1.21.1, 2026-11-08). With QSL, QSL runs
 // the corpus mods' init entrypoints, and several stop a server as they would under Quilt Loader (OpenLink and Quilt
@@ -1885,10 +1935,17 @@ val quiltCorpusScenarios = listOf(
     // alone too (neoForgeProbe with only that jar, 2026-10-24), where 26.2.0.93 warns and reads it another way.
     scenarios.gameTest(
         "corpusQuiltNeoForge",
-        quiltCorpus(true).filter { it.name !in quiltBrokenUnderNeoForge } + neoForgeServerCorpus() +
-            modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness"),
+        quiltCorpus(true).filter { it.name !in quiltBrokenUnderNeoForge } +
+            neoForgeServerCorpus().filter { it.name !in neoForgeBrokenBesideQuilt } +
+            // NeoForge 21.1 and 20.4 (ADR-0043 point 10): no harness before 26.1, the hello mod FML constructs instead.
+            if (neoForgeOnModLauncher) {
+                modJars(":test-mods:neoforge-fml4-hello")
+            } else {
+                modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness")
+            },
     ) {
         dependsOn(modCorpus, modCorpusQuilt)
+        modCorpusNeoForge?.let { dependsOn(it) }
         runsNeoForge()
         description = "The Quilt mod corpus with the corpus's NeoForge mods on the game test server."
         expectedOutput.addAll(
