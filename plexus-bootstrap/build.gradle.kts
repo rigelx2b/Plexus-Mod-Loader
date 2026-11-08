@@ -1880,7 +1880,7 @@ fun quiltCorpus(gameTestServer: Boolean, besideHost: Boolean = false): FileColle
             )
             if (leavesQslOut(besideHost)) {
                 exclude { !it.isDirectory && bringsQsl(it.file) }
-            } else {
+            } else if (qslInCorpus) {
                 // Quilted Fabric API stands for Fabric API, as with Quilt Loader; both would be one ID twice (117).
                 exclude("fabric-api-*.jar")
                 exclude(quiltBrokenWithQsl)
