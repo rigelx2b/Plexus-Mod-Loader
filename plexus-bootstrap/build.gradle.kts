@@ -158,9 +158,10 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("
         "[Plexus Mod Loader] Loaded mod minimal_native_mod 0.1.0",
         "[Plexus Mod Loader] Phase GAME_LAUNCH: $gameTestMain",
         "[Plexus Mod Loader] Access widenings: 1 accepted, 0 rejected",
-        // A Fabric mod is installed (fabric_hello), so call redirects come after the Fabric stage (ADR-0020).
-        "[Plexus Mod Loader] Transformed net/minecraft/server/MinecraftServer with [plexus:server_brand, plexus:server_tick_events, plexus:server_tick_end, plexus:server_running, plexus:server_stopping_event, plexus:world_unloaded, plexus:server_stopped, plexus:worldgen_features, plexus:world_loaded, access widening by transform_demo_mod]",
-        "[Plexus Mod Loader] Transformed net/minecraft/server/MinecraftServer with [transform_demo_mod:tick_start_nanos]",
+        // A Fabric mod is installed (fabric_hello), so call redirects and the hooks before a return come after the
+        // Fabric stage (ADR-0020).
+        "[Plexus Mod Loader] Transformed net/minecraft/server/MinecraftServer with [plexus:server_brand, plexus:server_tick_events, plexus:server_running, plexus:server_stopping_event, plexus:world_unloaded, plexus:worldgen_features, access widening by transform_demo_mod]",
+        "[Plexus Mod Loader] Transformed net/minecraft/server/MinecraftServer with [plexus:server_tick_end, transform_demo_mod:tick_start_nanos, plexus:server_stopped, plexus:world_loaded]",
         "[Plexus Mod Loader] System plexus:game_brand: com.example.plexus.brand.ExampleBrandProvider from custom_system_mod",
         "[Plexus Mod Loader] Transformed net/minecraft/world/level/storage/LevelStorageSource with [transform_demo_mod:storage_format_name]",
         "[transform_demo_mod] tickServer start time comes from the mod hook; MinecraftServer.tickCount is public: true",
