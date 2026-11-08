@@ -4506,6 +4506,101 @@ class HostPatchAdjustmentsTest {
     }
 
     /**
+     * NeoForge 20.4's {@code RenderRegionCache.createRegion(Level, BlockPos, BlockPos, int)} only returns its added
+     * overload with {@code true}, which holds the vanilla body: Fabric API's injection at the vanilla method's return,
+     * capturing the body's locals, moves to the overload through a bridge.
+     */
+    @Test
+    void anInjectCapturingLocalsAtTheEndOfAMethodFollowsItIntoTheOverloadItReturns() throws Exception {
+        assertMethodEndInjection(true, true);
+    }
+
+    /** A handler that captures no locals keeps running in the delegating method, for the vanilla method's calls. */
+    @Test
+    void anInjectWithoutLocalsAtTheEndOfAMethodStays() throws Exception {
+        assertMethodEndInjection(false, false);
+    }
+
+    private void assertMethodEndInjection(boolean capturesLocals, boolean moves) throws Exception {
+        ClassDesc callbackInfo = ClassDesc.of("org.spongepowered.asm.mixin.injection.callback.CallbackInfo");
+        MethodTypeDesc handlerType = capturesLocals
+                ? MethodTypeDesc.of(CD_void, CD_int, callbackInfo, CD_int)
+                : MethodTypeDesc.of(CD_void, CD_int, callbackInfo);
+        Annotation inject = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("build"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "RETURN")))));
+        byte[] mixin = ClassFile.of().build(ClassDesc.of("m.RegionMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod("createDataMap", handlerType, ClassFile.ACC_PRIVATE, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                method.withCode(code -> code.return_());
+            });
+        });
+        Path jar =
+                jar(Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"RegionMixin\"]}", "m/RegionMixin.class", mixin));
+        MethodTypeDesc one = MethodTypeDesc.of(CD_void, CD_int);
+        MethodTypeDesc two = MethodTypeDesc.of(CD_void, CD_int, CD_boolean);
+        byte[] vanilla = ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "build",
+                                one,
+                                0,
+                                code -> code.iconst_0().istore(2).return_()));
+        byte[] patched = ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                        "build",
+                                        one,
+                                        0,
+                                        code -> code.aload(0)
+                                                .iload(1)
+                                                .iconst_1()
+                                                .invokevirtual(TARGET, "build", two)
+                                                .return_())
+                                .withMethodBody(
+                                        "build",
+                                        two,
+                                        0,
+                                        code -> code.iconst_0().istore(3).return_()));
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                new HostedLaunch("Host 1", List.of(), List.of(), directory),
+                GameSide.CLIENT,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", vanilla),
+                classes(patched));
+
+        ClassModel rewritten = ClassFile.of().parse(adjustments.apply("m.RegionMixin", mixin));
+        Optional<MethodModel> bridge = rewritten.methods().stream()
+                .filter(method -> method.methodName().equalsString("plexus$hostParameters$createDataMap"))
+                .findFirst();
+        if (!moves) {
+            assertTrue(bridge.isEmpty(), adjustments.findings().toString());
+            return;
+        }
+        assertEquals(1, adjustments.findings().size(), adjustments.findings().toString());
+        assertFalse(
+                adjustments.findings().getFirst().incompatible(),
+                adjustments.findings().toString());
+        assertTrue(
+                adjustments.findings().toString().contains("holds the vanilla body"),
+                adjustments.findings().toString());
+        assertEquals(
+                MethodTypeDesc.of(CD_void, CD_int, CD_boolean, callbackInfo, CD_int),
+                bridge.orElseThrow().methodTypeSymbol());
+        assertTrue(annotationsOf(bridge.get()).contains("build(IZ)V"), annotationsOf(bridge.get()));
+    }
+
+    /**
      * NeoForge's {@code SpriteSourceList.list(ResourceManager)} calls {@code list(ResourceManager, Set)}, which holds the
      * vanilla body; Continuity injects there taking the target's parameter and a captured local. The injection moves
      * to the longer overload through a bridge that takes its parameters and passes the handler the ones it was written
