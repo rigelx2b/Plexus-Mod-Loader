@@ -67,6 +67,18 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
             "flowerpotblock",
             "itemstack");
 
+    /**
+     * NeoForge 21.1's coremod with the same job ({@code ReplaceFieldWithGetterAccess}, NeoForge 21.1.265; ADR-0043 point
+     * 10): it refuses the same way ({@code Field climateSettings in net/minecraft/world/level/biome/Biome is not private
+     * and an instance field}).
+     */
+    private static final String NEOFORGE_FIELD_TO_METHOD_TRANSFORMER =
+            "net.neoforged.neoforge.coremods.ReplaceFieldWithGetterAccess";
+
+    /** The class of a coremod script's class transformer in NeoForge's coremods 6 (NeoForge 20.4). */
+    private static final String NEOFORGE_COREMOD_CLASS_TRANSFORMER =
+            "net.neoforged.coremod.transformer.CoreModClassTransformer";
+
     /** The launch plugins now; a mod may replace the map they come from (ModernFix adds its own). */
     private final Supplier<Collection<ILaunchPluginService>> plugins;
 
@@ -323,16 +335,22 @@ final class ForgeClassTransformer implements BridgeClassTransformer {
      */
     static boolean redirectsFieldsToMethods(ITransformer<?> transformer) {
         String type = transformer.getClass().getName();
-        if (type.equals(FIELD_TO_METHOD_TRANSFORMER)) {
+        if (type.equals(FIELD_TO_METHOD_TRANSFORMER) || type.equals(NEOFORGE_FIELD_TO_METHOD_TRANSFORMER)) {
             return true;
         }
-        if (!type.equals(COREMOD_CLASS_TRANSFORMER)) {
+        String owner;
+        if (type.equals(COREMOD_CLASS_TRANSFORMER)) {
+            owner = "forge";
+        } else if (type.equals(NEOFORGE_COREMOD_CLASS_TRANSFORMER)) {
+            // NeoForge 20.4's coremods/field_to_method.js has a subset of Forge's functions, owned by "neoforge".
+            owner = "neoforge";
+        } else {
             return false;
         }
         String[] labels = transformer.labels();
         return labels != null
                 && labels.length == 2
-                && "forge".equals(labels[0])
+                && owner.equals(labels[0])
                 && FIELD_TO_METHOD_COREMOD_FUNCTIONS.contains(labels[1]);
     }
 
