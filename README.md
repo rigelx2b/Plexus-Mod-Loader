@@ -4,7 +4,7 @@
 
 # Plexus Mod Loader
 
-Plexus Mod Loader is a mod loader for Minecraft: Java Edition (version 2.1.5, stable). It installs as a profile in the official Minecraft Launcher without external launcher wrappers, starts the unmodified vanilla game files through itself, and loads Fabric, Quilt, Forge, and NeoForge mods alongside its own Plexus Mods written against its Native API. Forge and NeoForge run as themselves: Plexus Mod Loader starts the real Forge and FML, or the real NeoForge and FML 11, downloading their files automatically the first time such mods are present. Before the game starts, it checks every mod; any mod that cannot run is left out with a `PLEXUS-*` error code in `logs/latest.log` and a notice on the title screen rather than crashing later. Download the installer from [plexusmc.net/download](https://www.plexusmc.net/download/) or [GitHub Releases](https://github.com/xyrz47-spec/Plexus-Mod-Loader/releases).
+Plexus Mod Loader is a mod loader for Minecraft: Java Edition (version 2.1.5, stable). It installs as a profile in the official Minecraft Launcher without external launcher wrappers, starts the unmodified vanilla game files through itself, and loads Fabric, Quilt, Forge, and NeoForge mods alongside its own Plexus Mods written against its Native API. Forge and NeoForge run as themselves: Plexus Mod Loader starts the real Forge and FML, or the real NeoForge and FML 11, downloading their files automatically the first time such mods are present. Before the game starts, it checks every mod; any mod that cannot run is left out with a `PLEXUS-*` error code in `logs/latest.log` and a notice on the title screen rather than crashing later. Download the installer from [plexusmc.net/download](https://www.plexusmc.net/download/) or [GitHub Releases](https://github.com/rigelx2b/Plexus-Mod-Loader/releases).
 
 ## Status
 
@@ -27,7 +27,7 @@ Current version: **2.1.5** (stable). Supported Minecraft versions: **1.20.1**, *
 
 One installer JAR supports Windows, macOS, and Linux. Running the installer requires **Java 17 or later**.
 
-1. Download `PlexusModLoader-<version>.jar` from [plexusmc.net/download](https://www.plexusmc.net/download/) or [GitHub Releases](https://github.com/xyrz47-spec/Plexus-Mod-Loader/releases).
+1. Download `PlexusModLoader-<version>.jar` from [plexusmc.net/download](https://www.plexusmc.net/download/) or [GitHub Releases](https://github.com/rigelx2b/Plexus-Mod-Loader/releases).
 2. Run vanilla Minecraft once in the Launcher in the version you want, then close the Launcher.
 3. Double-click the JAR or run `java -jar PlexusModLoader-<version>.jar`. Pick the Minecraft version and the launcher folder, then click **Install**.
 4. In the Launcher, choose the profile `Plexus Mod Loader <Minecraft version>` and play. Put mods in the launcher folder's `mods/` directory.
@@ -55,7 +55,7 @@ Documentation: [First Mod Tutorial](https://www.plexusmc.net/docs/getting-starte
 Requires **JDK 25** and **Git**. The build uses **Gradle Wrapper 9.8.1** (Kotlin DSL). The first build downloads Minecraft from Mojang and verifies its SHA-1; game JARs stay in the Gradle cache and are never committed.
 
 ```sh
-git clone https://github.com/xyrz47-spec/Plexus-Mod-Loader.git
+git clone https://github.com/rigelx2b/Plexus-Mod-Loader.git
 cd Plexus-Mod-Loader
 ```
 

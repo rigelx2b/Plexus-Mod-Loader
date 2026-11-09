@@ -4,7 +4,7 @@
 
 # Plexus Mod Loader
 
-Plexus Mod Loader는 Minecraft: Java Edition용 모드 로더입니다(버전 2.1.5, 안정 버전). 외부 런처 래퍼 없이 공식 Minecraft 런처에 프로필로 설치되며, 수정되지 않은 바닐라 게임 파일을 로더를 통해 시작하고, Native API로 작성된 자체 Plexus 모드와 함께 Fabric 모드, Quilt 모드, Forge 모드, NeoForge 모드를 로드합니다. Forge와 NeoForge는 그 자체로 실행됩니다. Plexus Mod Loader는 실제 Forge와 FML, 또는 실제 NeoForge와 FML 11을 시작하며, 이러한 모드가 처음 있을 때 해당 파일을 자동으로 다운로드합니다. 게임을 시작하기 전에 모든 모드를 검사하며, 실행할 수 없는 모드는 나중에 충돌을 일으키는 대신 제외하고 `logs/latest.log`에 `PLEXUS-*` 오류 코드를 기록한 뒤 타이틀 화면에 알림을 표시합니다. 설치 프로그램은 [plexusmc.net/download](https://www.plexusmc.net/download/) 또는 [GitHub 릴리스](https://github.com/xyrz47-spec/Plexus-Mod-Loader/releases)에서 다운로드할 수 있습니다.
+Plexus Mod Loader는 Minecraft: Java Edition용 모드 로더입니다(버전 2.1.5, 안정 버전). 외부 런처 래퍼 없이 공식 Minecraft 런처에 프로필로 설치되며, 수정되지 않은 바닐라 게임 파일을 로더를 통해 시작하고, Native API로 작성된 자체 Plexus 모드와 함께 Fabric 모드, Quilt 모드, Forge 모드, NeoForge 모드를 로드합니다. Forge와 NeoForge는 그 자체로 실행됩니다. Plexus Mod Loader는 실제 Forge와 FML, 또는 실제 NeoForge와 FML 11을 시작하며, 이러한 모드가 처음 있을 때 해당 파일을 자동으로 다운로드합니다. 게임을 시작하기 전에 모든 모드를 검사하며, 실행할 수 없는 모드는 나중에 충돌을 일으키는 대신 제외하고 `logs/latest.log`에 `PLEXUS-*` 오류 코드를 기록한 뒤 타이틀 화면에 알림을 표시합니다. 설치 프로그램은 [plexusmc.net/download](https://www.plexusmc.net/download/) 또는 [GitHub 릴리스](https://github.com/rigelx2b/Plexus-Mod-Loader/releases)에서 다운로드할 수 있습니다.
 
 ## 현황
 
@@ -27,7 +27,7 @@ Plexus Mod Loader는 Minecraft: Java Edition용 모드 로더입니다(버전 2.
 
 설치 프로그램 JAR 하나로 Windows, macOS, Linux를 지원합니다. 설치 프로그램을 실행하려면 **Java 17 이상**이 필요합니다.
 
-1. [plexusmc.net/download](https://www.plexusmc.net/download/) 또는 [GitHub 릴리스](https://github.com/xyrz47-spec/Plexus-Mod-Loader/releases)에서 `PlexusModLoader-<version>.jar`를 다운로드합니다.
+1. [plexusmc.net/download](https://www.plexusmc.net/download/) 또는 [GitHub 릴리스](https://github.com/rigelx2b/Plexus-Mod-Loader/releases)에서 `PlexusModLoader-<version>.jar`를 다운로드합니다.
 2. 런처에서 원하는 버전의 바닐라 Minecraft를 한 번 실행한 뒤 런처를 닫습니다.
 3. JAR 파일을 더블클릭하거나 `java -jar PlexusModLoader-<version>.jar`를 실행합니다. Minecraft 버전과 런처 폴더를 선택한 뒤 **Install**을 클릭합니다.
 4. 런처에서 `Plexus Mod Loader <Minecraft version>` 프로필을 선택하고 플레이합니다. 모드는 런처 폴더의 `mods/` 디렉터리에 넣습니다.
@@ -55,7 +55,7 @@ Plexus 모드는 **Java 25**와 **Gradle**을 사용합니다(**JDK 25** 필요)
 **JDK 25**와 **Git**이 필요합니다. 빌드는 **Gradle Wrapper 9.8.1** (Kotlin DSL)을 사용합니다. 첫 빌드 시 Mojang에서 Minecraft를 다운로드하고 SHA-1을 검증하며, 게임 JAR 파일은 Gradle 캐시에 유지되고 커밋되지 않습니다.
 
 ```sh
-git clone https://github.com/xyrz47-spec/Plexus-Mod-Loader.git
+git clone https://github.com/rigelx2b/Plexus-Mod-Loader.git
 cd Plexus-Mod-Loader
 ```
 
