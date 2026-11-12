@@ -1869,13 +1869,18 @@ fun leavesQslOut(besideHost: Boolean) = minecraft.startsWith("1.") && (besideHos
 //   declaring QSL, so without QSL its server initialiser stops with NoClassDefFoundError.
 // - Graphene 1.5.0 (1.20.1) loads a client class (enn, which the server's mappings do not list) in its server tick
 //   handler (MemoryCleaner.cleanupResources), so the game test server stops at the first tick.
+// - LAN Properties 1.0.0 (1.20.4) is left out of every run, not only the client's (brokenOnQuiltClient, which says why):
+//   once the link check let Sparkweave 0.204.0 load on servers too (2026-11-12), the game test server and the dedicated
+//   server stopped the same way ("target ... was loaded too early", corpusQuilt and corpusQuiltServer 1.20.4).
 val quiltBrokenOnGame = when (minecraft) {
     "1.20.1" -> listOf(
         "Little-Star-1.0.0-quilt.jar", "pride_land-1.1.3-1.20.1-quilt.jar", "tritium-quilt-1.20.1-1.3.2.jar",
         "modpack-update-checker-1.20.1-quilt-0.12.2.jar",
         "Graphene-fabric-quilt-1.20.1-1.5.0.jar",
     )
-    "1.20.4" -> listOf("Little-Star-1.0.0-quilt.jar", "pride_land-1.1.3-1.20.4-quilt.jar")
+    "1.20.4" -> listOf(
+        "Little-Star-1.0.0-quilt.jar", "pride_land-1.1.3-1.20.4-quilt.jar", "lan-properties_quilt-1.0.0+1.20.3-1.20.6.jar",
+    )
     "1.21.1" -> listOf(
         "OctoLib-QUILT-0.5.0.1.jar", "simple_end_disable-1.0.0+1.19.2.jar", "restful_hellscape-1.1.0+1.19.2.jar",
         "openlink-quilt-1.21-1.1.1.jar", "pride_land-1.1.3-1.21.1-quilt.jar", "tritium-quilt-1.21-1.3.2.jar",
@@ -1886,14 +1891,19 @@ val quiltBrokenOnGame = when (minecraft) {
 // owo-lib's MainMixin injects after the call Fabric Loader and Quilt Loader patch into net.minecraft.server.Main.main
 // (Hooks.startServer, a required group of one); the Fabric bridge moves it to the version adapter's mod initialization
 // call there (LoaderHookCalls), so MainMixin no longer stops the dedicated server (owo-lib was left out here until
-// 2026-11-09). owo-lib 0.12.6 on 1.20.4 stays in the run but is not loaded on the dedicated server: the link check finds
-// Fabric API client rendering classes (HudRenderCallback, TooltipComponentCallback) missing there (PLEXUS-COMPAT-111).
+// 2026-11-09). owo-lib 0.12.6 on 1.20.4 loads on the dedicated server since the link check notes Fabric API's client API
+// (HudRenderCallback, TooltipComponentCallback, in Quilted Fabric API's client-only fabric-rendering-v1) there with 113
+// instead of blocking with 111 (2026-11-12); 14 more mods loaded with it, Sparkweave 0.204.0 among them. The server then
+// reaches the EULA check, where owo-lib 0.12.6's Eula mixin (overrideEulaAgreement) reads the console as 0.11.2's does
+// on 1.20.1 (NoSuchElementException), so it is left out of this headless run as well; the game test server, which has
+// no EULA check, loads it (corpusQuilt 1.20.4, 2026-11-12).
 // XDLib 3.1.0 (1.21.1) replaces the EULA check with a prompt that reads the console ("Agree [Y/n]"); the server reaches
 // it, but the run's expected EULA line never comes and the empty console stops it. owo-lib 0.11.2 (1.20.1) does the
 // same (its Eula mixin asks "By answering 'true' ..." and its Scanner finds no console input, NoSuchElementException,
 // corpusQuiltServer 1.20.1, 2026-11-09, after MainMixin had moved).
 val quiltBrokenOnServer = when (minecraft) {
     "1.20.1" -> listOf("owo-lib-0.11.2+1.20.jar")
+    "1.20.4" -> listOf("owo-lib-0.12.6+1.20.3.jar")
     "1.21.1" -> listOf("xdlib-3.1.0-neo+quilt.jar")
     else -> listOf()
 }
@@ -1930,12 +1940,21 @@ val quiltBrokenWithQsl = listOf(
 // Boring Default Game Rules 1.1.0 loads its configuration in server_init and checks it when GameRules is first made
 // (MinecraftServer's static initializer), so the game test server stops there; the dedicated server runs it.
 val qslServerInitOnly = listOf("boring_default_game_rules-*.jar").filter { qslInCorpus }
+// Quilt corpus mods that load client classes on a server, left out of the game test server and the dedicated server
+// runs (the client window run keeps them):
+// - Build Box 1.0.3+1.20.1 (1.20.4 corpus) loads a client class (fsj) from its init entrypoint (BuildBoxInit), so both
+//   servers stop with NoClassDefFoundError (corpusQuilt and corpusQuiltServer 1.20.4, 2026-11-12, once the link check
+//   no longer left it out for Fabric API's client API).
+val quiltClientClassesOnServer = listOf("build_box-1.0.3+1.20.1.jar").filter { minecraft == "1.20.4" }
 val quiltFabricApiFromFabricCorpus = minecraft == "1.21.1"
-fun quiltCorpus(gameTestServer: Boolean, besideHost: Boolean = false): FileCollection =
+fun quiltCorpus(gameTestServer: Boolean, besideHost: Boolean = false, client: Boolean = false): FileCollection =
     files(corpusRoot.map {
         it.dir("quilt").asFileTree.matching {
             include("*.jar")
             exclude(quiltBrokenOnGame)
+            if (!client) {
+                exclude(quiltClientClassesOnServer)
+            }
             exclude(
                 if (gameTestServer) {
                     notOnGameTestServer + quiltDataBrokenOnGame + qslServerInitOnly
@@ -3297,7 +3316,7 @@ clientWorldReload("corpusQuiltClient") {
     devModJars.from(modJars(clientSession("fabric"), ":test-mods:quilt-hello"))
     if (minecraft.startsWith("1.")) {
         // Before 26.1: the game test server run's jars, QSL kept or left out as there (leavesQslOut).
-        devModJars.from(quiltCorpus(gameTestServer = true).filter { it.name !in brokenOnQuiltClient })
+        devModJars.from(quiltCorpus(gameTestServer = true, client = true).filter { it.name !in brokenOnQuiltClient })
     } else {
         devModJars.from(corpusRoot.map {
             // The world this opens cannot load the data of quiltDataBrokenOnGame's mods either.
