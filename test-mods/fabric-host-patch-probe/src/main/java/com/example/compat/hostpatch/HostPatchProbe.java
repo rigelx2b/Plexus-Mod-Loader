@@ -3,6 +3,7 @@ package com.example.compat.hostpatch;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -43,6 +44,7 @@ public final class HostPatchProbe {
         check("fabric-object-builder-api-v1", () -> attributes(loader));
         check("fabric-data-generation-api-v1", () -> advancements(loader));
         check("fabric-data-generation-api-v1", () -> tagRemovals(loader));
+        check("fabric-lifecycle-events-v1", () -> blockEntityReplaced(server, loader));
     }
 
     private interface Check {
@@ -155,6 +157,65 @@ public final class HostPatchProbe {
         return "TagBuilder implements FabricTagBuilder: " + fabric.isAssignableFrom(tagBuilder)
                 + "; after removeElement(minecraft:apple), getRemovals() = " + removals
                 + " and the host's removal list = " + host;
+    }
+
+    /**
+     * Puts a chest at 0, 100, 0 in the overworld, sets a second chest block entity in its chunk at the same position
+     * ({@code LevelChunk.setBlockEntity}), and reports whether Fabric API's {@code BLOCK_ENTITY_UNLOAD} came for the
+     * replaced one ({@code server.WorldChunkMixin}'s capture of that local, which MinecraftForge 1.20.1's patch scopes
+     * differently).
+     */
+    private static String blockEntityReplaced(Object server, ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> events =
+                Class.forName("net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents", true, loader);
+        Class<?> unloadType = Class.forName(
+                "net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents$Unload", false, loader);
+        List<Object> unloaded = new ArrayList<>();
+        Object listener = Proxy.newProxyInstance(loader, new Class<?>[] {unloadType}, (proxy, method, args) -> {
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (method.getName()) {
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    default -> "plexus_host_patch_probe unload listener";
+                };
+            }
+            unloaded.add(args[0]);
+            return null;
+        });
+        Class.forName("net.fabricmc.fabric.api.event.Event", false, loader)
+                .getMethod("register", Object.class)
+                .invoke(events.getField("BLOCK_ENTITY_UNLOAD").get(null), listener);
+
+        Class<?> blockPos = Class.forName("net.minecraft.core.BlockPos", false, loader);
+        Class<?> blockState = Class.forName("net.minecraft.world.level.block.state.BlockState", false, loader);
+        Class<?> blockEntity = Class.forName("net.minecraft.world.level.block.entity.BlockEntity", false, loader);
+        Class<?> level = Class.forName("net.minecraft.world.level.Level", false, loader);
+        Class<?> block = Class.forName("net.minecraft.world.level.block.Block", false, loader);
+        Class<?> blocks = Class.forName("net.minecraft.world.level.block.Blocks", true, loader);
+        Object overworld = server.getClass().getMethod("overworld").invoke(server);
+        Object pos = blockPos.getConstructor(int.class, int.class, int.class).newInstance(0, 100, 0);
+        Object chest = block.getMethod("defaultBlockState")
+                .invoke(blocks.getField("CHEST").get(null));
+        Object air = block.getMethod("defaultBlockState")
+                .invoke(blocks.getField("AIR").get(null));
+        Method setBlock = level.getMethod("setBlock", blockPos, blockState, int.class);
+        setBlock.invoke(overworld, pos, chest, 3);
+        try {
+            Object first = level.getMethod("getBlockEntity", blockPos).invoke(overworld, pos);
+            Object second = Class.forName("net.minecraft.world.level.block.entity.ChestBlockEntity", false, loader)
+                    .getConstructor(blockPos, blockState)
+                    .newInstance(pos, chest);
+            Object chunk = level.getMethod("getChunkAt", blockPos).invoke(overworld, pos);
+            try {
+                chunk.getClass().getMethod("setBlockEntity", blockEntity).invoke(chunk, second);
+            } catch (InvocationTargetException e) {
+                return "replacing a block entity in its chunk throws " + e.getCause();
+            }
+            return "replacing a block entity in its chunk unloads the replaced one: "
+                    + (first != null && unloaded.stream().anyMatch(entity -> entity == first));
+        } finally {
+            setBlock.invoke(overworld, pos, air, 3);
+        }
     }
 
     private static Object allocate(Class<?> type) throws ReflectiveOperationException {

@@ -4627,6 +4627,139 @@ class HostPatchAdjustmentsTest {
         assertTrue(annotationsOf(handler).contains("locals"), annotationsOf(handler));
     }
 
+    /**
+     * Fabric API's lifecycle events capture, right after {@code setRemoved()}, the block entity that Forge 1.20.1's
+     * recompiled {@code LevelChunk.setBlockEntity} scopes up to that call only. With the host's {@code BEFORE_CALL} rule
+     * the injection moves to right before the call, where the captured locals are in scope.
+     */
+    @Test
+    void anInjectAfterACallWhereACapturedLocalEndsMovesBeforeItByRule() throws Exception {
+        byte[] applied = assertMovedBefore(true, false, "moves from right after that call to right before it");
+        assertFalse(annotationsOf(method(ClassFile.of().parse(applied), "afterOld", movedHandler()))
+                .contains("shift"));
+    }
+
+    /** Without the host's rule, or where the local is still in scope after the call, the injection stays as it is. */
+    @Test
+    void anInjectAfterACallStaysWithoutRuleOrWhenItsLocalsAreThere() throws Exception {
+        for (boolean[] variant : new boolean[][] {{false, false}, {true, true}}) {
+            byte[] applied = assertMovedBefore(variant[0], variant[1], null);
+            assertTrue(annotationsOf(method(ClassFile.of().parse(applied), "afterOld", movedHandler()))
+                    .contains("shift"));
+        }
+    }
+
+    private static MethodTypeDesc movedHandler() {
+        return MethodTypeDesc.of(
+                CD_void,
+                CD_int,
+                ClassDesc.of("org.spongepowered.asm.mixin.injection.callback.CallbackInfo"),
+                CD_String,
+                CD_Object);
+    }
+
+    /**
+     * Plans an {@code @Inject} right after {@code old()} capturing a {@code String} and an {@code Object} in a patched
+     * method whose {@code Object} local ends at that call ({@code localAfterCall}: or goes on after it), with or without
+     * the host's {@code BEFORE_CALL} rule ({@code withRule}).
+     */
+    private byte[] assertMovedBefore(boolean withRule, boolean localAfterCall, String finding) throws Exception {
+        Annotation inject = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("tick"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString("target", "Lt/Target;old()V"),
+                                AnnotationElement.of(
+                                        "shift",
+                                        AnnotationValue.ofEnum(
+                                                ClassDesc.of("org.spongepowered.asm.mixin.injection.At$Shift"),
+                                                "AFTER")))))),
+                AnnotationElement.of(
+                        "locals",
+                        AnnotationValue.ofEnum(
+                                ClassDesc.of("org.spongepowered.asm.mixin.injection.callback.LocalCapture"),
+                                "CAPTURE_FAILEXCEPTION")));
+        byte[] mixin = ClassFile.of().build(ClassDesc.of("m.MoveMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(mixinAnnotation()));
+            builder.withMethod("afterOld", movedHandler(), ClassFile.ACC_PRIVATE, method -> {
+                method.with(RuntimeVisibleAnnotationsAttribute.of(inject));
+                // Fabric API's handler marks the replaced block entity @Nullable.
+                method.with(java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute.of(List.of(
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(Annotation.of(ClassDesc.of("org.jetbrains.annotations.Nullable"))))));
+                method.withCode(code -> code.return_());
+            });
+        });
+        Path jar = jar(Map.of(CONFIG, "{\"package\":\"m\",\"mixins\":[\"MoveMixin\"]}", "m/MoveMixin.class", mixin));
+        MethodTypeDesc tick = MethodTypeDesc.of(CD_void, CD_int);
+        MethodTypeDesc old = MethodTypeDesc.of(CD_void);
+        byte[] vanilla = ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody(
+                                "tick",
+                                tick,
+                                0,
+                                code -> code.invokestatic(TARGET, "old", old).return_()));
+        byte[] patched = ClassFile.of()
+                .build(
+                        TARGET,
+                        builder -> builder.withMethodBody("tick", tick, 0, code -> {
+                            java.lang.classfile.Label first = code.newLabel();
+                            java.lang.classfile.Label second = code.newLabel();
+                            java.lang.classfile.Label afterCall = code.newLabel();
+                            java.lang.classfile.Label end = code.newLabel();
+                            code.ldc("a")
+                                    .astore(2)
+                                    .labelBinding(first)
+                                    .ldc("b")
+                                    .astore(3)
+                                    .labelBinding(second)
+                                    .invokestatic(TARGET, "old", old)
+                                    .labelBinding(afterCall)
+                                    .nop()
+                                    .labelBinding(end)
+                                    .return_();
+                            code.localVariable(2, "text", CD_String, first, end);
+                            code.localVariable(3, "replaced", CD_Object, second, localAfterCall ? end : afterCall);
+                        }));
+        HostedLaunch host = new HostedLaunch(
+                "Host 1",
+                List.of(),
+                withRule
+                        ? List.of(new InjectionPointReplacement(
+                                "t/Target",
+                                "tick",
+                                "m/MoveMixin#afterOld",
+                                "Lt/Target;old()V",
+                                InjectionPointReplacement.Placement.BEFORE_CALL))
+                        : List.of(),
+                directory);
+
+        HostPatchAdjustments adjustments = HostPatchAdjustments.plan(
+                host,
+                GameSide.DEDICATED_SERVER,
+                Map.of(CONFIG, "example"),
+                Map.of("example", jar),
+                vanillaOf("t/Target", vanilla),
+                classes(patched));
+
+        String findings = adjustments.findings().toString();
+        if (finding == null) {
+            assertFalse(findings.contains("right before it"), findings);
+        } else {
+            assertTrue(findings.contains(finding) && findings.contains("PLEXUS-COMPAT-212"), findings);
+            assertFalse(adjustments.findings().stream().anyMatch(HostPatchAdjustments.Finding::incompatible), findings);
+        }
+        return adjustments.apply("m.MoveMixin", mixin);
+    }
+
     private static MethodTypeDesc capturedHandler() {
         return MethodTypeDesc.of(
                 CD_void,

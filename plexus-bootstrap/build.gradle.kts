@@ -1486,6 +1486,10 @@ val corpusScenarios = listOf(
             *(if (hasForgeRelease) arrayOf("share Fabric's Mixin", "Forge mod loading, version ") else arrayOf<String>()),
             "All 1 required tests passed",
             worldsSavedLine,
+            // Fabric API's lifecycle events fire for a block entity replaced in its chunk. Forge 1.20.1's
+            // LevelChunk.setBlockEntity scopes that local up to setRemoved() only; the injection moves before the call
+            // (BEFORE_CALL, 212) instead of throwing InjectionError (test-mods/fabric-host-patch-probe, 2026-11-12).
+            "[plexus_host_patch_probe] fabric-lifecycle-events-v1: replacing a block entity in its chunk unloads the replaced one: true",
         )
         if (!minecraft.startsWith("1.")) {
             // Before 26.1 (ADR-0038) no Fabric API host module stands in for the features below, and the Fabric mods that
