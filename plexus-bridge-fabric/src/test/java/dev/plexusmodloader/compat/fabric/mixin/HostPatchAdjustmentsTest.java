@@ -200,6 +200,55 @@ class HostPatchAdjustmentsTest {
         assertFalse(annotations.contains("yarnRun"), annotations);
     }
 
+    /**
+     * A mixin of a class it cannot name in code (a private inner class) gives it as a string, {@code @Mixin(targets =
+     * ...)}, in the names the mod was developed with, and Mixin looks that string up in the mixin's reference map as it
+     * does the injectors'. Unresolved, the check found no such game class and checked none of the mixin's injectors.
+     */
+    @Test
+    void aMixinTargetGivenAsAStringIsComparedAsTheModsReferenceMapNamesIt() throws Exception {
+        String refmap = "{\"mappings\":{\"m/InjectMixin\":{\"yarn/Target\":\"t/Target\","
+                + "\"yarnRun\":\"run\",\"yarnOld\":\"Lt/Target;old()V\",\"yarnMoved\":\"Lt/Target;moved()V\"}}}";
+        byte[] mixin = ClassFile.of().build(ClassDesc.of("m.InjectMixin"), builder -> {
+            builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                    ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/Mixin;"),
+                    AnnotationElement.of(
+                            "targets", AnnotationValue.ofArray(AnnotationValue.ofString("yarn/Target"))))));
+            for (Handler handler :
+                    List.of(inject("first", "yarnRun", "yarnOld"), inject("second", "yarnRun", "yarnMoved"))) {
+                builder.withMethod(handler.name(), MethodTypeDesc.of(CD_void), ClassFile.ACC_PRIVATE, method -> {
+                    method.with(RuntimeVisibleAnnotationsAttribute.of(handler.annotation()));
+                    method.withCode(code -> code.return_());
+                });
+            }
+        });
+
+        HostPatchAdjustments adjustments = planYarn(
+                CONFIG,
+                Map.of(CONFIG, REFMAP_CONFIG_TEXT, "example.refmap.json", refmap, "m/InjectMixin.class", mixin));
+
+        assertEquals(2, adjustments.findings().size(), adjustments.findings().toString());
+        assertTrue(
+                adjustments.findings().stream()
+                        .anyMatch(finding -> finding.incompatible()
+                                && finding.reason().contains("old()V")
+                                && finding.reason().endsWith("this injection does not run")),
+                adjustments.findings().toString());
+        assertTrue(
+                adjustments.findings().stream()
+                        .anyMatch(finding -> !finding.incompatible()
+                                && finding.code().equals("PLEXUS-COMPAT-226")
+                                && finding.reason().contains("replacement()V")),
+                adjustments.findings().toString());
+        ClassModel applied = ClassFile.of().parse(adjustments.apply("m.InjectMixin", mixin));
+        String targets = applied.findAttribute(java.lang.classfile.Attributes.runtimeInvisibleAnnotations()).stream()
+                .flatMap(attribute -> attribute.annotations().stream())
+                .map(Annotation::toString)
+                .toList()
+                .toString();
+        assertTrue(targets.contains("t/Target") && !targets.contains("yarn/Target"), targets);
+    }
+
     /** A mod without a reference map, or whose map does not know a string, is compared as it is written. */
     @Test
     void injectorStringsWithoutAReferenceMapStayAsWritten() throws Exception {
