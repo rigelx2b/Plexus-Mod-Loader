@@ -953,8 +953,8 @@ val matrix = listOfNotNull(
             "[Plexus Mod Loader] Fabric mod fabric_mixin 1.0.0 (fabric-mixin-$testModVersion.jar): EXPERIMENTAL - loaded through the Fabric bridge",
             "PLEXUS-COMPAT-131 [limited] mixins: 2 Mixin configuration(s), 1 for DEDICATED_SERVER (fabric_mixin.mixins.json)",
             "[Plexus Mod Loader] Fabric mod fabric_mixin_broken 1.0.0 (fabric-mixin-broken-$testModVersion.jar): BLOCKED - NOT loaded",
-            "PLEXUS-COMPAT-132 [blocking] mixins: 1 required Mixin configuration(s) Mixin would stop the game for: fabric_mixin_broken.newer.mixins.json needs Mixin 0.9.0; Plexus Mod Loader has 0.8.7",
-            "PLEXUS-COMPAT-136 [limited] mixins: 1 Mixin configuration(s) Mixin will skip with an error, as under Fabric Loader: fabric_mixin_broken.missing.mixins.json is named in fabric.mod.json but not in the jar",
+            // Mixin cannot read a configuration that is not in the jar, and Fabric Loader rethrows its error.
+            "PLEXUS-COMPAT-132 [blocking] mixins: 2 Mixin configuration(s) Mixin would stop the game for: fabric_mixin_broken.missing.mixins.json is named in fabric.mod.json but not in the jar; fabric_mixin_broken.newer.mixins.json needs Mixin 0.9.0; Plexus Mod Loader has 0.8.7",
             "[Plexus Mod Loader] Foreign mods: 1 loaded, 1 not loaded",
             "[Plexus Mod Loader] Mixin: 1 configuration(s) from 1 Fabric mod(s) for DEDICATED_SERVER",
             "[fabric_mixin] config plugin loaded for com.example.compat.mixin.mixins",
