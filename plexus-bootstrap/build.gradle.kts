@@ -3023,6 +3023,59 @@ clientWorldReload("corpusFabricNeoForgeClient") {
     }
 }
 
+// The corpus's Quilt and NeoForge mods in one NeoForge client on 1.20.4 (NeoForge 20.4 on ModLauncher; opens a window,
+// run it alone after the headless checks): the jars of corpusQuiltNeoForge, QSL left out as there (leavesQslOut),
+// without the jars brokenOnQuiltClient, brokenOnNeoForgeClient and brokenOnQuiltNeoForgeClient list; Plexus Mod
+// Loader's client session plays 200 ticks in the saved world and quits.
+// Locki 0.12.0 depends on quilt_loader only, but its DefaultInventoryNodes implements QSL's ModInitializer; its Gui mixin
+// loads that class when the hotbar is drawn, so without QSL the client stops with NoClassDefFoundError
+// (corpusQuiltNeoForgeClient 1.20.4, 2026-11-12). The same class load fails under Quilt Loader without QSL, which was not
+// run.
+// Not on 1.21.1 (NeoForge 21.1.265), where the same run does not reach the world (2026-11-12), for limitations of Plexus
+// Mod Loader beside NeoForge 21.1 (ADR-0043 "Not done"):
+// - Ren's Timber 1.0.0 (a Quilt build with Fabric entrypoints) registers a key mapping through Architectury in its
+//   client entrypoint; the corpus's NeoForge build of Architectury 13.0.11 stands in for the Fabric one (139), and its
+//   KeyMappingRegistryImpl reads NeoForge's ModList, which FML has not made yet when Plexus Mod Loader initialises Fabric
+//   and Quilt mods in Minecraft's constructor (NullPointerException, PLEXUS-COMPAT-110).
+// - With Fabric API's own build, its networking takes NeoForge's minecraft:unregister payload for its own, and the
+//   integrated server's connection stops when it encodes it (ClassCastException, MinecraftUnregisterPayload to
+//   RegistrationPayload).
+// - With the NeoForge corpus's Forgified Fabric API instead, its resource loader does not read the Fabric and Quilt
+//   mods' assets, and the first resource reload stops on JourneyMap's core shader (journeymap:shaders/core/sepia_3.json,
+//   registered through Forgified Fabric Rendering), so the client stays on the title screen.
+val brokenOnQuiltNeoForgeClient = listOf("locki-0.12.0-standalone.jar")
+if (minecraft == "1.20.4") {
+    clientWorldReload("corpusQuiltNeoForgeClient") {
+        description = "Opens the saved world in a NeoForge client with every Quilt and NeoForge mod of the real-mod corpus (opens a window)."
+        dependsOn(modCorpus, modCorpusQuilt)
+        modCorpusNeoForge?.let { dependsOn(it) }
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(modJars(clientSession("neoforge")))
+        devModJars.from(
+            quiltCorpus(gameTestServer = true, besideHost = true, client = true)
+                .filter {
+                    it.name !in quiltBrokenUnderNeoForge && it.name !in brokenOnQuiltClient &&
+                        it.name !in brokenOnQuiltNeoForgeClient
+                },
+        )
+        devModJars.from(corpusRoot.map {
+            it.dir("neoforge").asFileTree.matching {
+                include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient); exclude(neoForgeBrokenBesideQuilt)
+            }
+        })
+        worldName.set("plexus_quilt_neoforge_corpus")
+        runDirectory.set(layout.buildDirectory.dir("plexus/corpus-quilt-neoforge-client-$minecraft"))
+        timeoutSeconds.set(500)
+        expectedOutput.addAll(
+            "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+            "share Fabric's Mixin",
+            "for the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0043)",
+            "joined the game",
+        )
+        expectedOutput.addAll(clientSessionLines("neoforge"))
+    }
+}
+
 // What a player sees of their mods on NeoForge (opens a window, run it alone after the headless checks): Sodium and Iris
 // carry Fabric API modules and libraries inside them, FancyMenu does not run next to NeoForge's title screen, and a
 // NeoForge mod lacks a required mod. The early window (snapshot early-window.png), the game's loading screen and the
