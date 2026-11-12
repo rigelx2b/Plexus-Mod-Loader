@@ -1949,7 +1949,16 @@ val qslServerInitOnly = listOf("boring_default_game_rules-*.jar").filter { qslIn
 // - Build Box 1.0.3+1.20.1 (1.20.4 corpus) loads a client class (fsj) from its init entrypoint (BuildBoxInit), so both
 //   servers stop with NoClassDefFoundError (corpusQuilt and corpusQuiltServer 1.20.4, 2026-11-12, once the link check
 //   no longer left it out for Fabric API's client API).
-val quiltClientClassesOnServer = listOf("build_box-1.0.3+1.20.1.jar").filter { minecraft == "1.20.4" }
+// - Better Parry 2.0 (1.21.1) loads a client class (fod) in its QSL init entrypoint, and Icarus 4.2.0 (1.21.1) uses
+//   QSL's ServerPlayConnectionEvents (networking module) there, which Quilted Fabric API 11.0.0-alpha.3 does not hold,
+//   as Custom Player Models does with lifecycle events. Both load on servers since the link check notes Fabric API's
+//   client API there, and QSL's init entrypoints run on the 1.21.1 game test server since its start calls
+//   BuiltInRegistries.bootStrap (corpusQuiltServer 1.21.1, 2026-11-12).
+val quiltClientClassesOnServer = when (minecraft) {
+    "1.20.4" -> listOf("build_box-1.0.3+1.20.1.jar")
+    "1.21.1" -> listOf("betterparry-2.0+1.21.jar", "Icarus-Quilt-4.2.0.jar")
+    else -> listOf()
+}
 val quiltFabricApiFromFabricCorpus = minecraft == "1.21.1"
 fun quiltCorpus(gameTestServer: Boolean, besideHost: Boolean = false, client: Boolean = false): FileCollection =
     files(corpusRoot.map {
