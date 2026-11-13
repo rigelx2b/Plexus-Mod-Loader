@@ -3048,6 +3048,46 @@ clientWorldReload("corpusFabricNeoForgeClient") {
     }
 }
 
+// The same client on 1.21.1 without the NeoForge corpus's Forgified Fabric API, so the Fabric corpus's Fabric API (its own
+// build) runs next to NeoForge 21.1.265, as when a player adds Fabric mods and Fabric API to NeoForge. Its networking
+// registers minecraft:register and minecraft:unregister with its codec; NeoForge's MinecraftUnregisterPayload met it
+// (ClassCastException to Fabric API's RegistrationPayload) and the integrated server dropped the connection (2026-11-12,
+// 2026-11-14) until the NeoForge 21.1 host wrote NeoForge's own payloads with NeoForge's codec and left Fabric API's to
+// it (plexus:custom_payload_encoding, NeoForgeForeignPayloads, ADR-0026 40). Client mod initialization stays at
+// Minecraft's point here (Fabric API's own key binding API).
+if (minecraft == "1.21.1") {
+    clientWorldReload("corpusFabricApiNeoForgeClient") {
+        description = "Opens the saved world in a NeoForge 21.1 client with the real-mod corpus's Fabric mods and Fabric API's own build next to its NeoForge mods (opens a window)."
+        dependsOn(modCorpus)
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(modJars(clientSession("neoforge")))
+        devModJars.from(corpusRoot.map {
+            it.dir("fabric").asFileTree.matching { include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient) }
+        })
+        devModJars.from(corpusRoot.map {
+            it.dir("neoforge").asFileTree.matching {
+                include("*.jar"); exclude(brokenUnderNeoForge); exclude(brokenOnNeoForgeClient)
+                exclude("forgified-fabric-api-*.jar")
+            }
+        })
+        worldName.set("plexus_fabric_neoforge_corpus")
+        runDirectory.set(layout.buildDirectory.dir("plexus/corpus-fabric-api-neoforge-client-$minecraft"))
+        timeoutSeconds.set(500)
+        expectedOutput.addAll(
+            "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
+            "for the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0043)",
+            "Transformed net/neoforged/neoforge/network/registration/NetworkRegistry with [plexus:neoforge_send_check_clientbound",
+            "with [plexus:custom_payload_encoding]",
+            "joined the game",
+        )
+        expectedOutput.addAll(clientSessionLines("neoforge"))
+        unexpectedOutput.addAll(
+            "Failed to encode packet",
+            "Other loaders' mods initialise after NeoForge's registration on this client",
+        )
+    }
+}
+
 // The corpus's Quilt and NeoForge mods in one NeoForge client on 1.20.4 and 1.21.1 (NeoForge 20.4 and 21.1 on
 // ModLauncher; opens a window, run it alone after the headless checks): the jars of corpusQuiltNeoForge, QSL left out as there (leavesQslOut),
 // without the jars brokenOnQuiltClient, brokenOnNeoForgeClient and brokenOnQuiltNeoForgeClient list; Plexus Mod
