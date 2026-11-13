@@ -86,6 +86,8 @@ import java.util.Properties;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -849,9 +851,23 @@ public final class PlexusRuntime {
             }
             events.publish(LifecycleEvents.MODS_INITIALIZED, ModsInitializedListener::onModsInitialized);
         };
-        // A host whose mods register after Minecraft's mod initialization point on this side may run it later.
-        Runnable atModInitializationPoint = () ->
-                host.ifPresentOrElse(found -> found.atModInitializationPoint(modInitialization), modInitialization);
+        // A host whose mods register after Minecraft's mod initialization point on this side may run it later; then the
+        // game layer runs it with the game as at that point (GameLayer.runAsAtModInitializationPoint).
+        AtomicReference<GameLayer> startedLayer = new AtomicReference<>();
+        Runnable atModInitializationPoint = () -> host.ifPresentOrElse(
+                found -> {
+                    AtomicBoolean atPoint = new AtomicBoolean(true);
+                    found.atModInitializationPoint(() -> {
+                        GameLayer layer = startedLayer.get();
+                        if (atPoint.get() || layer == null) {
+                            modInitialization.run();
+                        } else {
+                            layer.runAsAtModInitializationPoint(modInitialization);
+                        }
+                    });
+                    atPoint.set(false);
+                },
+                modInitialization);
         if (adapter.bindModInitialization(configuration.target(), atModInitializationPoint)) {
             if (!foreignInOrder.isEmpty()) {
                 LOGGER.info(
@@ -892,6 +908,7 @@ public final class PlexusRuntime {
                             modCounts,
                             startup,
                             foreignPacks));
+            startedLayer.set(layer);
             // A host that draws the title screen's branding itself shows the game layer's lines there too.
             host.ifPresent(found -> found.addBrandingLines(layer::brandingLines));
         } else {
