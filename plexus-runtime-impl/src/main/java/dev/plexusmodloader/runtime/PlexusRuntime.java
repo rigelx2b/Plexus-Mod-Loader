@@ -172,23 +172,44 @@ public final class PlexusRuntime {
         // Forge
         // mods, NeoForge through FML 11 (ADR-0026).
         List<Path> forgeJars = forgeJars(files);
-        boolean forge = !forgeJars.isEmpty()
-                || System.getProperty("plexus.forge", "auto").equals("always");
+        boolean forgeAlways = System.getProperty("plexus.forge", "auto").equals("always");
+        // Forge on NeoForge (experimental, off by default): with Forge and NeoForge mods together, NeoForge hosts the
+        // game and the Forge mods are diagnosed and left out (PLEXUS-COMPAT-229), instead of Forge hosting it (221).
+        boolean neoForgeHostsForge = !forgeAlways && forgeOnNeoForge(files, forgeJars);
+        boolean forge = (!forgeJars.isEmpty() && !neoForgeHostsForge) || forgeAlways;
         List<Path> neoForgeJars = forge ? List.of() : neoForgeJars(files);
         if (forge) {
             reportNeoForgeBesideForge(files);
         }
-        List<Path> hostJars = forge ? forgeJars : neoForgeJars;
         if (forge) {
             startup.hostStarting("Forge");
         } else if (!neoForgeJars.isEmpty()) {
             startup.hostStarting("NeoForge");
         }
         // With Plexus Mod Loader's early window, the host's FML opens none.
-        Optional<GameHost> host = forge
+        Optional<GameHost> chosenHost = forge
                 ? gameHost(configuration, gameVersion, gameArguments, files, forgeJars, foreignMods, startup.shows())
                 : neoForgeHost(
                         configuration, gameVersion, gameArguments, files, neoForgeJars, foreignMods, startup.shows());
+        if (neoForgeHostsForge && chosenHost.isEmpty()) {
+            // NeoForge cannot host this game (no release for this version, -Dplexus.neoforge=off, or its files could
+            // not be prepared): MinecraftForge runs it as without the setting, so not both loaders' mods are lost.
+            LOGGER.warn(
+                    "[Plexus Mod Loader] NeoForge cannot host this game with -Dplexus.forgeOnNeoForge=on, so MinecraftForge runs the game as it does without the setting.");
+            neoForgeHostsForge = false;
+            forge = true;
+            neoForgeJars = List.of();
+            reportNeoForgeBesideForge(files);
+            startup.hostStarting("Forge");
+            chosenHost =
+                    gameHost(configuration, gameVersion, gameArguments, files, forgeJars, foreignMods, startup.shows());
+        }
+        if (neoForgeHostsForge) {
+            reportForgeBesideNeoForge(files);
+        }
+        boolean forgeModsBesideNeoForge = neoForgeHostsForge;
+        Optional<GameHost> host = chosenHost;
+        List<Path> hostJars = forge ? forgeJars : neoForgeJars;
         List<ForeignModResolver.ForeignMod> assessedForeignMods = new ArrayList<>();
         List<StartupReport.ForeignMod> foreignReport = new ArrayList<>();
         for (DiscoveredModFile file : files) {
@@ -249,6 +270,9 @@ public final class PlexusRuntime {
                 continue;
             }
             Optional<ForeignModResolver.ForeignMod> foreign = foreignMods.assess(file, configuration.side());
+            if (forgeModsBesideNeoForge && file.kind() == ModFileKind.FORGE) {
+                foreign = foreign.map(mod -> mod.withFindings(List.of(forgeOnNeoForgeFinding())));
+            }
             if (foreign.isEmpty()) {
                 blockedFiles.add(new StartupReport.BlockedFile(
                         file.path().getFileName().toString(), file.kind().name(), "Blocked", "PLEXUS-COMPAT-001"));
@@ -1465,6 +1489,38 @@ public final class PlexusRuntime {
     static boolean onlyFabric(DiscoveredModFile file) {
         return (file.kind() == ModFileKind.FABRIC || file.kind() == ModFileKind.QUILT)
                 && !file.isFor(ModFileKind.FORGE);
+    }
+
+    /**
+     * Whether Forge on NeoForge is asked for ({@code -Dplexus.forgeOnNeoForge=on}, experimental, off by default) and
+     * applies: there are Forge mods ({@code forgeJars}) and NeoForge mods together. NeoForge then hosts the game and the
+     * Forge mods are left out with {@code PLEXUS-COMPAT-229} ({@code docs/plans/FORGE_ON_NEOFORGE.md}, F-N1).
+     */
+    static boolean forgeOnNeoForge(List<DiscoveredModFile> files, List<Path> forgeJars) {
+        return System.getProperty("plexus.forgeOnNeoForge", "off").equals("on")
+                && !forgeJars.isEmpty()
+                && files.stream().anyMatch(file -> file.kind() == ModFileKind.NEOFORGE);
+    }
+
+    /** The finding each Forge mod gets when NeoForge hosts the game ({@link #forgeOnNeoForge}). */
+    static CompatibilityFinding forgeOnNeoForgeFinding() {
+        return new CompatibilityFinding(
+                "PLEXUS-COMPAT-229",
+                true,
+                "Forge on NeoForge",
+                "NeoForge hosts the game, and MinecraftForge mods do not run on NeoForge yet");
+    }
+
+    /** With Forge on NeoForge ({@link #forgeOnNeoForge}): one line about the Forge mods that are left out. */
+    private static void reportForgeBesideNeoForge(List<DiscoveredModFile> files) {
+        List<String> forgeFiles = files.stream()
+                .filter(file -> file.kind() == ModFileKind.FORGE)
+                .map(file -> file.path().getFileName().toString())
+                .toList();
+        LOGGER.warn(
+                "[Plexus Mod Loader] PLEXUS-COMPAT-229 {} Forge mod file(s) are NOT loaded: NeoForge hosts the game and MinecraftForge mods do not run on NeoForge yet. Remove -Dplexus.forgeOnNeoForge=on to let MinecraftForge run them, then the NeoForge mods are left out: {}",
+                forgeFiles.size(),
+                forgeFiles);
     }
 
     /**
