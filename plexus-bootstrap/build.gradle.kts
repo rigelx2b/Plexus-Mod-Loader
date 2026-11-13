@@ -1770,6 +1770,16 @@ val keepsTheServerJvmAlive = listOf("invsearch-storage-indexer-*.jar")
 //   separate process on the test PC (a lighting server that shows its own tray notices, such as a blocked legacy
 //   client) and searches the local network for lighting devices, so a window run would depend on that server and
 //   start a program outside the game (corpusQuiltClient 1.20.4, 1.21.1, 2026-11-09).
+// - Life Series 1.5.10 (1.21.11) opens its WorldWarningScreen when a world it has not opened before loads ("... has not
+//   been opened before with the Life Series mod. Doing so will automatically change the world border, gamerules and
+//   more. Do you want to proceed?") and waits for the player, so the client never reaches the world without someone at
+//   the window; this was the stop of corpusQuiltClient 1.21.11 in 2.1.8 and 2.1.9 (passing only when a person clicked).
+// - Advanced Graves 1.0.0 (1.21.11) adds the dimension snapgrave:dungeon from its data. Minecraft calls a world with a
+//   dimension it does not know experimental (WorldDimensions.checkStability; Fabric API does not change that) and asks
+//   for a backup when the world opens ("Worlds using Experimental Settings are not supported"), as under Quilt Loader.
+// - Lucky Break 3.0.0 (1.21.11) adds its own pack mod/luckybreak/bridge/<n> to PackRepository (its PackRepositoryMixin)
+//   without KnownPack information, so Minecraft calls the worldgen entries of its data experimental and asks for the same
+//   backup when the world opens (Fabric API's own mod packs carry KnownPack information and do not).
 val brokenOnQuiltClient = listOf(
     "NeoFullbright-1.0+mc26.2-quilt.jar",
     "kit-tunes-beaver-0.7.0.jar",
@@ -1791,7 +1801,8 @@ val brokenOnQuiltClient = listOf(
     listOf("create-empty-package-1.0.0-quilt-1.20.1.jar", "create_dd-0.1d.jar").filter { minecraft == "1.20.1" } +
     listOf("Icarus-Quilt-4.2.0.jar").filter { minecraft == "1.21.1" } +
     listOf("lambdabettergrass-1.5.2+1.20.1.jar").filter { minecraft == "1.20.1" } +
-    listOf("even-better-moon-sun-1.1.0.jar").filter { minecraft == "1.21.11" }
+    listOf("even-better-moon-sun-1.1.0.jar", "lifeseries-1.5.10+1.21.11-fabric.jar", "Advanced_Graves-build.jar",
+        "[Quilt]-luckybreak-3.0.0.jar").filter { minecraft == "1.21.11" }
 // Quilt corpus data pack mods whose data the game cannot load, left out of the runs that load a world: PurpurPacks'
 // 26.3 builds (pack.mcmeta max_format 107.1; 26.3's data format is 121) still hold 26.2-format enchantments and
 // advancements, so 26.3's codecs stop the registry load ("No key type in MapLike[{"condition":"minecraft:match_tool"...",
