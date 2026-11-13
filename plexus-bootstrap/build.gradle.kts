@@ -29,6 +29,8 @@ val worldsSavedLine =
     } else {
         "[Plexus Mod Loader] Server stopped after saving and closing its worlds"
     }
+// Plexus Mod Loader's packs for other loaders' mods, when the host's Fabric API build makes none (ForeignModPacks).
+val foreignModPacksLine = "[Plexus Mod Loader] Adding resource and data packs for"
 
 // Whether Plexus Mod Loader has a NeoForge release for this version (the list the runtime reads; 1.21.11 has none).
 val hasNeoForgeRelease = Properties().apply {
@@ -1490,6 +1492,8 @@ val corpusScenarios = listOf(
             // LevelChunk.setBlockEntity scopes that local up to setRemoved() only; the injection moves before the call
             // (BEFORE_CALL, 212) instead of throwing InjectionError (test-mods/fabric-host-patch-probe, 2026-11-12).
             "[plexus_host_patch_probe] fabric-lifecycle-events-v1: replacing a block entity in its chunk unloads the replaced one: true",
+            // Fabric API's own resource loader makes the Fabric mods' packs; Plexus Mod Loader adds none (ADR-0043).
+            "[plexus_host_patch_probe] fabric-resource-loader-v0: the probe's own data file is in the server's resources: true",
         )
         if (!minecraft.startsWith("1.")) {
             // Before 26.1 (ADR-0038) no Fabric API host module stands in for the features below, and the Fabric mods that
@@ -1515,7 +1519,7 @@ val corpusScenarios = listOf(
             )
         }
         // Nothing runs half-applied: a mixin failure in the game would be one the check before the launch missed.
-        unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure")
+        unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure", foreignModPacksLine)
     },
     // Fabric and NeoForge mods of the corpus in one instance (ADR-0026 30, 31): Fabric runs the Fabric mods, NeoForge's
     // FML the NeoForge mods and the jars built for both, and one Mixin (Fabric's) serves both, as Sinytra Connector
@@ -1527,7 +1531,7 @@ val corpusScenarios = listOf(
     scenarios.gameTest(
         "corpusFabricNeoForge",
         fabricCorpusBesideNeoForgeServer() + neoForgeServerCorpus() + (if (neoForgeOnModLauncher) {
-            modJars(":test-mods:neoforge-fml4-hello")
+            modJars(":test-mods:neoforge-fml4-hello", ":test-mods:fabric-host-patch-probe")
         } else {
             modJars(gameTestHarness, ":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-environment-probe")
         }),
@@ -1546,7 +1550,15 @@ val corpusScenarios = listOf(
             expectedOutput.addAll(
                 "for the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0043)",
                 "[neoforge_fml4_hello] constructed by FML",
+                // The Fabric mods' assets and data are packs whichever Fabric API build serves them: next to NeoForge
+                // 21.1 the corpus's Forgified Fabric API stands in for Fabric API's resource loader (139).
+                "[plexus_host_patch_probe] fabric-resource-loader-v0: the probe's own data file is in the server's resources: true",
             )
+            if (minecraft == "1.21.1") {
+                expectedOutput.add("Fabric and Quilt mods not made by NeoForge 21.1.265's fabric-resource-loader-v0 (ADR-0043)")
+            } else {
+                unexpectedOutput.add(foreignModPacksLine)
+            }
             // Nothing runs half-applied: a mixin failure in the game would be one the check before the launch missed.
             unexpectedOutput.add("PLEXUS-COMPAT-225")
         } else {

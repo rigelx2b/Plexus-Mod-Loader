@@ -31,6 +31,7 @@ import dev.plexusmodloader.runtime.classloading.GameClassLoader;
 import dev.plexusmodloader.runtime.compat.CrossLoaderLoadOrder;
 import dev.plexusmodloader.runtime.compat.CrossLoaderModResolver;
 import dev.plexusmodloader.runtime.compat.ForeignAccessWidenings;
+import dev.plexusmodloader.runtime.compat.ForeignModPacks;
 import dev.plexusmodloader.runtime.compat.HostBuildMatcher;
 import dev.plexusmodloader.runtime.compat.HostPatchCheck;
 import dev.plexusmodloader.runtime.compat.ModLinkVerifier;
@@ -870,6 +871,15 @@ public final class PlexusRuntime {
                             mod.version().toString(),
                             modJars.get(mod.id().value())))
                     .toList();
+            // A host build of Fabric API's resource loader that makes no packs for other loaders' mods (ADR-0043).
+            List<ModResourcePack> foreignPacks = ForeignModPacks.needed(hostStandIns, plexusRunMods);
+            if (!foreignPacks.isEmpty()) {
+                LOGGER.info(
+                        "[Plexus Mod Loader] Adding resource and data packs for {} Fabric and Quilt mods not made by {}'s {} (ADR-0043)",
+                        foreignPacks.size(),
+                        host.map(GameHost::name).orElseThrow(),
+                        ForeignModPacks.FABRIC_RESOURCE_LOADER);
+            }
             GameLayer layer = startGameLayer(
                     adapter.gameLayerClass().get(),
                     gameClassLoader,
@@ -880,7 +890,8 @@ public final class PlexusRuntime {
                             packs,
                             registrations,
                             modCounts,
-                            startup));
+                            startup,
+                            foreignPacks));
             // A host that draws the title screen's branding itself shows the game layer's lines there too.
             host.ifPresent(found -> found.addBrandingLines(layer::brandingLines));
         } else {

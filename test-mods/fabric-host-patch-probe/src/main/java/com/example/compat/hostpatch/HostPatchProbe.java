@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -28,6 +29,10 @@ import java.util.function.Consumer;
  *       FabricAdvancementBuilder}; and (Fabric API 26.3) removes apples from a new {@code TagBuilder} through {@code
  *       FabricTagBuilder.removeElement}, then reads Fabric's {@code getRemovals()} and the host's own removal list
  *       ({@code getRemoveEntries()}, which Forge 26.3 adds with its {@code remove(TagEntry)}).
+ *   <li>{@code fabric-resource-loader-v0}: whether the probe's own data file ({@code
+ *       data/plexus_host_patch_probe/tags/item/removals.json}) is in the server's resources, that is whether the
+ *       Fabric API build in use (a host's, such as Forgified Fabric API next to NeoForge 21.1) made a pack of this
+ *       Fabric mod.
  * </ul>
  */
 public final class HostPatchProbe {
@@ -45,6 +50,7 @@ public final class HostPatchProbe {
         check("fabric-data-generation-api-v1", () -> advancements(loader));
         check("fabric-data-generation-api-v1", () -> tagRemovals(loader));
         check("fabric-lifecycle-events-v1", () -> blockEntityReplaced(server, loader));
+        check("fabric-resource-loader-v0", () -> ownData(server, loader));
     }
 
     private interface Check {
@@ -216,6 +222,33 @@ public final class HostPatchProbe {
         } finally {
             setBlock.invoke(overworld, pos, air, 3);
         }
+    }
+
+    /** Whether the server's resource manager has the probe's own data file. */
+    private static String ownData(Object server, ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> identifier;
+        try {
+            identifier = Class.forName("net.minecraft.resources.Identifier", false, loader);
+        } catch (ClassNotFoundException e) {
+            // Minecraft before 1.21.11 names it ResourceLocation.
+            identifier = Class.forName("net.minecraft.resources.ResourceLocation", false, loader);
+        }
+        Object location;
+        try {
+            location = identifier
+                    .getMethod("fromNamespaceAndPath", String.class, String.class)
+                    .invoke(null, "plexus_host_patch_probe", "tags/item/removals.json");
+        } catch (NoSuchMethodException e) {
+            // Minecraft 1.20.x makes one with its constructor.
+            location = identifier
+                    .getConstructor(String.class, String.class)
+                    .newInstance("plexus_host_patch_probe", "tags/item/removals.json");
+        }
+        Object manager = server.getClass().getMethod("getResourceManager").invoke(server);
+        Object resource = Class.forName("net.minecraft.server.packs.resources.ResourceProvider", false, loader)
+                .getMethod("getResource", identifier)
+                .invoke(manager, location);
+        return "the probe's own data file is in the server's resources: " + ((Optional<?>) resource).isPresent();
     }
 
     private static Object allocate(Class<?> type) throws ReflectiveOperationException {
