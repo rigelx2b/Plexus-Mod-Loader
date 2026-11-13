@@ -2126,9 +2126,14 @@ val quiltCorpusScenarios = listOf(
         }
         unexpectedOutput.addAll(quiltCorpusUnexpected + "PLEXUS-COMPAT-216")
         expectedFiles.add("universe/gametestworld/level.dat")
-        // Fabric API's resource loader, which turns the Quilt mods into data packs (corpusQuilt), does not fit NeoForge's
-        // patch and is not loaded (PLEXUS-COMPAT-224, ADR-0030), so most Quilt mods' data packs are not enabled (on 26.2
-        // all but mr_magic_items, 2026-10-25). The saved world still enables NeoForge's mod data.
+        // Fabric API's resource loader, which turns the Quilt mods into data packs (corpusQuilt), runs next to NeoForge
+        // 26.x (2026-11-13: fabric-resource-loader-v0 loaded on 26.1, 26.2 and 26.3; on 2026-10-25 it was left out with
+        // PLEXUS-COMPAT-224 and only mr_magic_items' pack was enabled on 26.2). The saved world enables NeoForge's mod
+        // data and the data pack of every Quilt mod of quiltDataPacks that loads; the ones not enabled next to NeoForge
+        // belong to mods that do not load there: Dwarfs and Giants 2.0.0 (its mixins meet NeoForge's patch, 224) and,
+        // on 26.1 and 26.1.x, Gateway of Doom 2.1.0 (Fabric API's entity events are left out next to NeoForge 26.1, 111).
+        val quiltDataPacksNotLoadedBesideNeoForge =
+            listOf("dwarfsandgiants") + listOf("gateway_of_doom").filter { minecraft.startsWith("26.1") }
         val world = runDirectory.file("universe/gametestworld/level.dat")
         doLast {
             val level = GZIPInputStream(world.get().asFile.inputStream()).use { it.readBytes() }
@@ -2136,6 +2141,10 @@ val quiltCorpusScenarios = listOf(
             fun enabled(pack: String) = "\u0000${pack.length.toChar()}$pack" in level
             if (!enabled("mod_data")) {
                 throw GradleException("corpusQuiltNeoForge: the saved world does not enable NeoForge's mod data")
+            }
+            val missing = quiltDataPacks.filter { !enabled(it) && it !in quiltDataPacksNotLoadedBesideNeoForge }
+            if (missing.isNotEmpty()) {
+                throw GradleException("corpusQuiltNeoForge: the saved world does not enable the data packs of $missing")
             }
             println("corpusQuiltNeoForge: the saved world enables NeoForge's mod data and the data packs of " +
                 "${quiltDataPacks.filter(::enabled)} of the Quilt mods ${quiltDataPacks}")
