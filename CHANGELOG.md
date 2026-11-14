@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### What's New
+
+- Register content from MinecraftForge mods on NeoForge's game on Minecraft 26.1, 26.1.1, 26.1.2, 26.2, and 26.3 when the experimental opt-in `-Dplexus.forgeOnNeoForge=on` flag is enabled (ADR-0051 F-N4), forwarding NeoForge's `RegisterEvent` per registry through `ForgeModContainer` and `ForgeRegistration` to the Forge mod's bus group so `DeferredRegister.create` with vanilla or `ForgeRegistries.Keys` registry keys populates NeoForge's registries and updates `RegistryObject.get()` / `getHolder()`, verified by `forgeOnNeoForgeContent` across all five 26.x releases while leaving out `ForgeRegistries` members, `IForgeRegistry`, `DeferredRegister.makeRegistry`, `createOptionalTagKey`, `addOptionalTagDefaults`, standalone `RegistryObject.create` / `createOptional`, `RegisterEvent.getForgeRegistry`, `RegisterEvent$RegisterHelper`, and the 11 Forge-only `ForgeRegistries.Keys` registries under `PLEXUS-COMPAT-229`.
+
+### Improvements & Fixes
+
+- Add `ForgeEventPairCheck.missingRegistration` to verify before launch that NeoForge's `RegisterEvent` (`getRegistryKey()`, `getRegistry()`, `IModBusEvent`), Forge's `RegisterEvent` (3-argument constructor, `getBus(BusGroup)`, `register(ResourceKey, Identifier, Supplier)`), and the single `MappedRegistry.isIntrusive()` call in Forge's `RegistryObject` are present on the universal jars, declining every Forge mod under `PLEXUS-COMPAT-229` with `registry event forwarding hooks missing: <list>` if any hook is missing.
+- Grant every Forge API module (`net.minecraftforge.*`) in NeoForge's library layer module read edges to FML's game layer via `NeoForgeGameHost` (`gameLayerDefined`) so Forge's `ForgeRegistries$Keys` can call Minecraft classes without `IllegalAccessError`, and rewrite the single `invokevirtual MappedRegistry.isIntrusive()Z` call in Forge's `RegistryObject.updateReference(Registry)` via `ForgeRegistryObjectPatch` to `invokestatic ForgeRegistryHooks.isIntrusive(Object)Z` (reading `unregisteredIntrusiveHolders` by reflection while keeping three-byte code offsets and stack map frames unchanged).
+- Report the underlying wrapped exception in `ForgeModContainer` when a Forge mod fails construction on NeoForge, avoiding FML's formatting through Forge bindings that threw `NoClassDefFoundError: net/minecraftforge/fml/loading/FMLLoader` and masked the original cause.
+
 ## 2.2.0 — 2026-11-14
 
 ### Summary
