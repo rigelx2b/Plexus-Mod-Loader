@@ -3,6 +3,7 @@ package dev.plexusmodloader.compat.forge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.plexusmodloader.api.runtime.GameSide;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.classfile.Annotation;
@@ -14,6 +15,7 @@ import java.lang.constant.ClassDesc;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -80,10 +82,51 @@ class ForgeOnNeoForgeLibrariesTest {
         assertEquals(List.of("modLoader kotlinforforge"), ForgeOnNeoForgeLibraries.languageReasons(jar));
     }
 
+    /**
+     * A mod declined by {@link ForgeOnNeoForgeLibraries#languageReasons} after the requirement check (a data-only jar
+     * without its {@code @Mod} class) leaves out a mod that requires it, which FML would refuse (it would stop the whole
+     * game): the check runs again on what is left until nothing more is declined. A mod that requires nothing declined
+     * stays.
+     */
+    @Test
+    void aModThatRequiresADeclinedModIsDeclinedToo() throws Exception {
+        Path dataOnly = jar("javafml", "data_only", false);
+        Path needsData = jar("javafml", "needs_data", true, "data_only");
+        Path alone = jar("javafml", "alone", true);
+        List<String> log = new ArrayList<>();
+        Path mavenArtifact = Path.of(Class.forName("org.apache.maven.artifact.versioning.VersionRange")
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
+
+        ForgeOnNeoForgeLibraries.Checked checked = ForgeOnNeoForgeLibraries.check(
+                "26.2",
+                GameSide.DEDICATED_SERVER,
+                log::add,
+                mavenArtifact,
+                "65.1.5",
+                List.of(dataOnly, needsData, alone));
+
+        assertEquals(List.of(alone), checked.kept());
+        assertEquals(
+                List.of(dataOnly, needsData), List.copyOf(checked.declined().keySet()));
+        assertEquals(List.of("@Mod data_only"), checked.declined().get(dataOnly));
+        assertEquals(2, log.size(), log::toString);
+    }
+
     private Path jar(String modLoader, String modId, boolean modClass) throws IOException {
+        return jar(modLoader, modId, modClass, null);
+    }
+
+    private Path jar(String modLoader, String modId, boolean modClass, String requires) throws IOException {
         String toml = "modLoader = \"" + modLoader + "\"\nloaderVersion = \"[65,)\"\nlicense = \"MIT\"\n\n[[mods]]\n"
                 + "modId = \"" + modId + "\"\nversion = \"1.0.0\"\n";
-        Path jar = directory.resolve(modLoader + "-" + modClass + ".jar");
+        if (requires != null) {
+            toml += "\n[[dependencies." + modId + "]]\nmodId = \"" + requires + "\"\nmandatory = true\n"
+                    + "versionRange = \"*\"\nordering = \"NONE\"\nside = \"BOTH\"\n";
+        }
+        Path jar = directory.resolve(modLoader + "-" + modId + "-" + modClass + ".jar");
         try (OutputStream out = Files.newOutputStream(jar);
                 JarOutputStream output = new JarOutputStream(out)) {
             output.putNextEntry(new JarEntry("META-INF/mods.toml"));

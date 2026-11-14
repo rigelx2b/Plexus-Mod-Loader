@@ -242,8 +242,10 @@ public final class PlexusRuntime {
                         neoForgeJars,
                         forgeBridge,
                         PlexusRuntime.class.getClassLoader());
-                neoForgeHost.leaveOutForgeMods(List.copyOf(unlinked.keySet()));
-                forgeOnNeoForge = forgeOnNeoForge.without(unlinked);
+                // A Forge mod that requires one left out is left out too (the host checks its mods.toml again).
+                Map<Path, List<String>> leftOut = new LinkedHashMap<>(unlinked);
+                leftOut.putAll(neoForgeHost.leaveOutForgeMods(List.copyOf(unlinked.keySet())));
+                forgeOnNeoForge = forgeOnNeoForge.without(leftOut);
             }
             reportForgeBesideNeoForge(forgeOnNeoForge);
         }

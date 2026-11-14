@@ -911,22 +911,30 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("[forge_on_neoforge_patch_member] constructed")
     }
-    // The same mod alone: with no Forge mod left, NeoForge starts without Forge's API jars and passes no Forge events on.
+    // The same mod with only a Forge mod that requires it: the link check leaves it out, the host leaves out the mod that
+    // requires it (FML would refuse it and stop the game), and with no Forge mod left NeoForge starts without Forge's API
+    // jars and passes no Forge events on.
     scenarios.gameTest(
         "forgeOnNeoForgeLinkCheckAlone",
-        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-patch-member"),
+        modJars(
+            ":test-mods:neoforge-gametest-harness",
+            ":test-mods:forge-on-neoforge-patch-member",
+            ":test-mods:forge-on-neoforge-needs-patch-member",
+        ),
     ) {
-        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, the only Forge mod calls a member only MinecraftForge's patches add; the link check leaves it out (PLEXUS-COMPAT-229) and NeoForge runs the game without Forge's API jars."
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod that calls a member only MinecraftForge's patches add is left out by the link check (PLEXUS-COMPAT-229), the Forge mod that requires it is left out with it, and NeoForge runs the game without Forge's API jars."
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
-            "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
+            "[Plexus Mod Loader] PLEXUS-COMPAT-229 2 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
             "net.minecraft.world.entity.Entity#canUpdate()Z",
+            "PLEXUS-COMPAT-229 Forge mod forge_on_neoforge_needs_patch_member (",
             "All 1 required tests passed",
             worldsSavedLine,
         )
         unexpectedOutput.addAll(
             "[forge_on_neoforge_patch_member] constructed",
+            "[forge_on_neoforge_needs_patch_member] constructed",
             "NeoForge game event(s) passed on to Forge mods",
             "NeoForge's FML runs",
         )

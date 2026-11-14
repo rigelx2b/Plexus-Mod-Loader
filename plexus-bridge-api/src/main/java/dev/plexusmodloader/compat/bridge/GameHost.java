@@ -7,6 +7,7 @@ import dev.plexusmodloader.internal.transform.MethodTarget;
 import dev.plexusmodloader.internal.transform.TransformRuleDefinition;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -304,13 +305,16 @@ public interface GameHost {
      * this host (Forge on NeoForge, ADR-0051, a link check against the host's game), once, before {@link #prepare}: the
      * host does not hand them to its loader. The runtime reports them.
      *
+     * @return the other handed-over Forge mods the host leaves out because of them (a mod that requires one of {@code
+     *     jars}, which its loader would refuse), each with why; the runtime reports these too
      * @throws UnsupportedOperationException when {@code jars} is not empty and this host does not run Forge mods, so that
      *     no mod reported as left out runs
      */
-    default void leaveOutForgeMods(List<Path> jars) {
+    default Map<Path, List<String>> leaveOutForgeMods(List<Path> jars) {
         if (!jars.isEmpty()) {
             throw new UnsupportedOperationException(name() + " does not run MinecraftForge mods to leave out: " + jars);
         }
+        return Map.of();
     }
 
     /**

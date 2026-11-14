@@ -1,12 +1,17 @@
 package dev.plexusmodloader.compat.forge;
 
+import dev.plexusmodloader.api.runtime.GameSide;
 import dev.plexusmodloader.compat.bridge.GameHost;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -35,12 +40,26 @@ final class ForgeOnNeoForgeLibraries {
      * @param libraries Forge's API jars for the loader library layer; empty when no Forge mod runs
      * @param kept the Forge mods FML loads
      * @param declined the Forge mods left out, each logged with why ({@code PLEXUS-COMPAT-229}); the runtime reports them
+     * @param forgeVersion the Forge release whose API the mods get, without the Minecraft version ({@code 65.1.5}); empty
+     *     when Forge's jars were not prepared
      */
-    record Mods(List<Path> libraries, List<Path> kept, List<Path> declined) {
+    record Mods(List<Path> libraries, List<Path> kept, List<Path> declined, String forgeVersion) {
         Mods {
             libraries = List.copyOf(libraries);
             kept = List.copyOf(kept);
             declined = List.copyOf(declined);
+        }
+    }
+
+    /**
+     * The Forge mods FML can load ({@code kept}) and those declined, each with its reasons, in the order given.
+     *
+     * @param declined by jar: the reasons it is left out
+     */
+    record Checked(List<Path> kept, Map<Path, List<String>> declined) {
+        Checked {
+            kept = List.copyOf(kept);
+            declined = Collections.unmodifiableMap(new LinkedHashMap<>(declined));
         }
     }
 
@@ -56,7 +75,7 @@ final class ForgeOnNeoForgeLibraries {
     static Mods mods(GameHost.Request request, Path mavenArtifact, Path neoForgeUniversal) {
         List<Path> jars = request.forgeModJars();
         if (jars.isEmpty()) {
-            return new Mods(List.of(), List.of(), List.of());
+            return new Mods(List.of(), List.of(), List.of(), "");
         }
         List<Path> libraries;
         String forgeVersion;
@@ -82,42 +101,74 @@ final class ForgeOnNeoForgeLibraries {
         } catch (IOException e) {
             return declineAll(request, jars, e.getMessage());
         }
-        ForgeModRequirements.Result result;
-        try (URLClassLoader maven = new URLClassLoader(
-                new URL[] {mavenArtifact.toUri().toURL()}, ForgeOnNeoForgeLibraries.class.getClassLoader())) {
-            result = ForgeModRequirements.check(
-                    jars, request.gameVersion(), forgeVersion, request.side(), ForgeModRequirements.maven(maven));
+        Checked checked;
+        try {
+            checked = check(request.gameVersion(), request.side(), request.log(), mavenArtifact, forgeVersion, jars);
         } catch (IOException | ReflectiveOperationException e) {
             return declineAll(request, jars, e.toString());
         }
-        List<Path> kept = new ArrayList<>();
-        List<Path> declined = new ArrayList<>();
-        for (ForgeModRequirements.Excluded excluded : result.excluded()) {
-            declined.add(excluded.jar());
-            request.log()
-                    .accept("PLEXUS-COMPAT-229 Forge mod " + excluded.modId() + " ("
+        return new Mods(
+                checked.kept().isEmpty() ? List.of() : libraries,
+                checked.kept(),
+                List.copyOf(checked.declined().keySet()),
+                forgeVersion);
+    }
+
+    /**
+     * Checks {@code jars} as {@link #mods} does ({@link ForgeModRequirements} with Forge {@code forgeVersion}, then
+     * {@link #languageReasons}), again on what is left until nothing more is declined: a mod declined for its language
+     * loader leaves out the mods that require it, as a missing mod would stop FML's whole game. Each declined mod is
+     * logged ({@code PLEXUS-COMPAT-229}).
+     *
+     * @throws IOException when {@code mavenArtifact} cannot be read
+     * @throws ReflectiveOperationException when its Maven version ranges are not the API checked
+     */
+    static Checked check(
+            String gameVersion,
+            GameSide side,
+            Consumer<String> log,
+            Path mavenArtifact,
+            String forgeVersion,
+            List<Path> jars)
+            throws IOException, ReflectiveOperationException {
+        List<Path> candidates = new ArrayList<>(jars);
+        Map<Path, List<String>> declined = new LinkedHashMap<>();
+        try (URLClassLoader maven = new URLClassLoader(
+                new URL[] {mavenArtifact.toUri().toURL()}, ForgeOnNeoForgeLibraries.class.getClassLoader())) {
+            ForgeModRequirements.VersionRanges ranges = ForgeModRequirements.maven(maven);
+            boolean changed = true;
+            while (changed) {
+                changed = false;
+                ForgeModRequirements.Result result =
+                        ForgeModRequirements.check(candidates, gameVersion, forgeVersion, side, ranges);
+                for (ForgeModRequirements.Excluded excluded : result.excluded()) {
+                    candidates.remove(excluded.jar());
+                    declined.put(excluded.jar(), excluded.reasons());
+                    changed = true;
+                    log.accept("PLEXUS-COMPAT-229 Forge mod " + excluded.modId() + " ("
                             + excluded.jar().getFileName() + ") is NOT loaded: "
                             + String.join("; ", excluded.reasons()));
-        }
-        for (Path jar : result.kept()) {
-            List<String> reasons = languageReasons(jar);
-            if (reasons.isEmpty()) {
-                kept.add(jar);
-            } else {
-                declined.add(jar);
-                request.log()
-                        .accept("PLEXUS-COMPAT-229 " + jar.getFileName() + " is NOT loaded: "
+                }
+                for (Path jar : result.kept()) {
+                    List<String> reasons = languageReasons(jar);
+                    if (!reasons.isEmpty()) {
+                        candidates.remove(jar);
+                        declined.put(jar, reasons);
+                        changed = true;
+                        log.accept("PLEXUS-COMPAT-229 " + jar.getFileName() + " is NOT loaded: "
                                 + String.join("; ", reasons));
+                    }
+                }
             }
         }
-        return new Mods(kept.isEmpty() ? List.of() : libraries, kept, declined);
+        return new Checked(candidates, declined);
     }
 
     private static Mods declineAll(GameHost.Request request, List<Path> jars, String reason) {
         for (Path jar : jars) {
             request.log().accept("PLEXUS-COMPAT-229 " + jar.getFileName() + " is NOT loaded: " + reason);
         }
-        return new Mods(List.of(), List.of(), jars);
+        return new Mods(List.of(), List.of(), jars, "");
     }
 
     /**
