@@ -117,13 +117,13 @@ class ForgeOnNeoForgeScopeTest {
                 declined.leftOut().getLast());
     }
 
-    /** F-N2 ran on 26.2 only; on another version every Forge mod is left out, naming the version. */
+    /** On a version F-N2 was not run on, every Forge mod is left out, naming the version. */
     @Test
     void onAnUnverifiedVersionEveryForgeModIsLeftOut() throws IOException {
         Path runs = jar("runs.jar", Map.of(), null, code -> {});
-        ForgeOnNeoForgeScope.Split split = ForgeOnNeoForgeScope.split(List.of(runs), "26.3");
+        ForgeOnNeoForgeScope.Split split = ForgeOnNeoForgeScope.split(List.of(runs), "1.21.11");
         assertEquals(List.of(), split.runnable());
-        assertEquals(List.of(new ForgeOnNeoForgeScope.Left(runs, List.of("minecraft 26.3"))), split.leftOut());
+        assertEquals(List.of(new ForgeOnNeoForgeScope.Left(runs, List.of("minecraft 1.21.11"))), split.leftOut());
     }
 
     private interface Body {

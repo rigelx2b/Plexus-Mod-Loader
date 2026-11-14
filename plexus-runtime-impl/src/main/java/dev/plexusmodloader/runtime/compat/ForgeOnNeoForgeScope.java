@@ -156,7 +156,7 @@ public final class ForgeOnNeoForgeScope {
      * The Minecraft versions F-N2 was run on. Elsewhere every Forge mod is left out: the host's reader and language
      * loader use FML internals checked against FML 11 of NeoForge 26.2 only.
      */
-    static final Set<String> VERIFIED_MINECRAFT = Set.of("26.2");
+    static final Set<String> VERIFIED_MINECRAFT = Set.of("26.1", "26.1.1", "26.1.2", "26.2", "26.3");
 
     /** What a jar the NeoForge host declined after reading its {@code mods.toml} is reported with. */
     public static final String DECLINED_BY_HOST = "META-INF/mods.toml";

@@ -815,6 +815,48 @@ scenarios.gameTest("neoForgeWorldTest", if (neoForgeOnModLauncher) modJars(":tes
     }
 }
 
+// Forge on NeoForge, F-N2 on each 26.x version (ADR-0051): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs the Forge
+// mod forge-on-neoforge-hello (Forge's API only, no game classes) with Forge's own FMLModContainer, next to the NeoForge game
+// test harness, and passes FMLCommonSetupEvent on.
+if (minecraft.startsWith("26.")) {
+    scenarios.gameTest(
+        "forgeOnNeoForgeWorldTest",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-hello"),
+    ) {
+        description = "Forge on NeoForge (F-N2): with -Dplexus.forgeOnNeoForge=on, NeoForge constructs a Forge mod that uses only @Mod, its mod bus and FMLCommonSetupEvent on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] Forge on NeoForge: ",
+            "[forge_on_neoforge_hello] constructed in module forge_on_neoforge_hello",
+            "[forge_on_neoforge_hello] FMLCommonSetupEvent received",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
+    // The same on the dedicated server: FML finds the Forge mod through Plexus Mod Loader's reader and lists it with the
+    // NeoForge mod; NeoForge 26.x checks the EULA before it constructs mods, so the server stops there, and the construction
+    // is what forgeOnNeoForgeWorldTest shows. Plexus Mod Loader does not accept the EULA.
+    scenarios.gameTest(
+        "forgeOnNeoForgeServerBoot",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-hello"),
+    ) {
+        description = "Forge on NeoForge (F-N2): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML finds and lists a Forge mod on the dedicated server, up to the EULA check."
+        launchTarget = "dedicated_server"
+        gameArgumentOverrides.set(listOf<String>())
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.set(listOf(
+            "[Plexus Mod Loader] Forge on NeoForge: ",
+            "Forge on NeoForge Hello 1.0.0 (forge_on_neoforge_hello)",
+            "NeoForge GameTest Harness 1.0.0 (neoforge_gametest_harness)",
+            "You need to agree to the EULA in order to run the server",
+        ))
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
+}
+
 // NeoForge 21.1 and 20.4 on the dedicated server (ADR-0043): FML 4's own startup on Plexus Mod Loader's ModLauncher, the mod
 // found by FML's discovery (NeoForge 21.1 checks the EULA before it constructs mods; neoForgeWorldTest shows the construction),
 // then the server stops at the EULA check. Plexus Mod Loader does not accept the EULA.
@@ -2962,6 +3004,27 @@ if (minecraft == "26.2") {
             "patched the target of Plexus Mod Loader's optional rule plexus:client_title_mod_counts; that rule is off",
             "[Plexus Mod Loader] Title screen: 2 line(s) of mod counts drawn above NeoForge's branding: Plexus mods: 2 | NeoForge mods: 2",
         )
+    }
+    // Forge on NeoForge, F-N2 in the client (ADR-0051): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs the Forge
+    // mod forge-on-neoforge-hello with Forge's own FMLModContainer and passes FMLCommonSetupEvent on, then the NeoForge mod
+    // neoforge-client-session plays 200 ticks in the saved world, saves, quits and stops the client.
+    clientWorldReload("forgeOnNeoForgeClient") {
+        description = "Opens the saved world in a NeoForge client with a Forge mod that runs on NeoForge (Forge on NeoForge, F-N2; opens a window)."
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(modJars(":test-mods:neoforge-client-session", ":test-mods:forge-on-neoforge-hello"))
+        systemProperties.add("plexus.forgeOnNeoForge=on")
+        worldName.set("plexus_forge_on_neoforge_client")
+        runDirectory.set(layout.buildDirectory.dir("plexus/forge-on-neoforge-client-$minecraft"))
+        timeoutSeconds.set(300)
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] Forge on NeoForge: ",
+            "[forge_on_neoforge_hello] constructed in module forge_on_neoforge_hello",
+            "[forge_on_neoforge_hello] FMLCommonSetupEvent received",
+            "joined the game",
+            "[neoforge_client_session] 200 client ticks in the world; save and quit",
+            "[neoforge_client_session] left the saved world; stopping the client",
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
 }
 
