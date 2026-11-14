@@ -20,9 +20,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Forge on NeoForge, F-N2 ({@code docs/plans/FORGE_ON_NEOFORGE.md}, ADR-0051): whether a MinecraftForge mod uses only the
- * Forge API that runs when NeoForge hosts the game. Such a mod is handed to NeoForge's FML, which constructs it with
- * Forge's own {@code FMLModContainer} and gives it {@code FMLCommonSetupEvent}; any other mod stays left out ({@code
+ * Forge on NeoForge, F-N2 and F-N3 ({@code docs/plans/FORGE_ON_NEOFORGE.md}, ADR-0051): whether a MinecraftForge mod uses
+ * only the Forge API that runs when NeoForge hosts the game. Such a mod is handed to NeoForge's FML, which constructs it
+ * with Forge's own {@code FMLModContainer}, gives it Forge's setup and load complete events and the Forge game events
+ * NeoForge's are passed on as ({@code ForgeEventPairs} in the Forge bridge); any other mod stays left out ({@code
  * PLEXUS-COMPAT-229}) with what it uses beyond that, so that no mod runs with listeners that are never called.
  *
  * <p>The check reads every class of the jar (not of the jars nested in it) and collects each {@code net/minecraftforge/}
@@ -32,24 +33,57 @@ import java.util.regex.Pattern;
  */
 public final class ForgeOnNeoForgeScope {
 
-    /** The Forge classes F-N2 runs: the mod annotation, the loading context, the setup event and their event bus. */
+    /**
+     * The Forge classes that run: the mod annotation and loading context (F-N2), the lifecycle events passed on (F-N2,
+     * F-N3), and the game events of the Forge bridge's {@code ForgeEventPairs.GAME_EVENTS} with the interfaces and types
+     * their members use (F-N3).
+     */
     private static final Set<String> CLASSES = Set.of(
             "net/minecraftforge/fml/common/Mod",
             "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
-            "net/minecraftforge/fml/event/lifecycle/FMLCommonSetupEvent");
+            "net/minecraftforge/fml/event/lifecycle/FMLCommonSetupEvent",
+            "net/minecraftforge/fml/event/lifecycle/FMLClientSetupEvent",
+            "net/minecraftforge/fml/event/lifecycle/FMLDedicatedServerSetupEvent",
+            "net/minecraftforge/fml/event/lifecycle/FMLLoadCompleteEvent",
+            "net/minecraftforge/fml/LogicalSide",
+            "net/minecraftforge/event/TickEvent",
+            "net/minecraftforge/event/TickEvent$ServerTickEvent",
+            "net/minecraftforge/event/TickEvent$ServerTickEvent$Pre",
+            "net/minecraftforge/event/TickEvent$ServerTickEvent$Post",
+            "net/minecraftforge/event/TickEvent$LevelTickEvent",
+            "net/minecraftforge/event/TickEvent$LevelTickEvent$Pre",
+            "net/minecraftforge/event/TickEvent$LevelTickEvent$Post",
+            "net/minecraftforge/event/RegisterCommandsEvent",
+            "net/minecraftforge/event/server/ServerLifecycleEvent",
+            "net/minecraftforge/event/server/ServerStartingEvent",
+            "net/minecraftforge/event/server/ServerStartedEvent",
+            "net/minecraftforge/event/server/ServerStoppingEvent",
+            "net/minecraftforge/event/server/ServerStoppedEvent",
+            "net/minecraftforge/event/entity/EntityEvent",
+            "net/minecraftforge/event/entity/EntityJoinLevelEvent");
 
     /** Forge's event bus 7 API, which runs as Forge's own library and needs nothing of Forge's patches. */
     private static final String EVENT_BUS_API = "net/minecraftforge/eventbus/api/";
 
-    /** Members of allowed classes that need Forge's loader state, which NeoForge's game does not have. */
+    /**
+     * Members of allowed classes that need Forge's loader state, which NeoForge's game does not have, and the bus of an
+     * event interface whose other events are not passed on ({@code ServerLifecycleEvent} has {@code
+     * ServerAboutToStartEvent} too).
+     */
     private static final Set<String> MEMBERS = Set.of(
-            "net/minecraftforge/fml/event/lifecycle/FMLCommonSetupEvent.enqueueWork",
+            "net/minecraftforge/event/server/ServerLifecycleEvent.BUS",
             "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.get",
             "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getContainer",
             "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.registerConfig",
             "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.registerExtensionPoint",
             "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.registerDisplayTest",
             "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.extension");
+
+    /**
+     * Forge's lifecycle events queue {@code enqueueWork} work for Forge's loading stages, which do not run: denied on
+     * every class of this package, as the compiler names the class of the receiver.
+     */
+    private static final String LIFECYCLE_EVENTS = "net/minecraftforge/fml/event/lifecycle/";
 
     /** Files that make Forge transform classes or install more jars, which F-N2 does not do. */
     private static final List<String> FILES =
@@ -112,14 +146,16 @@ public final class ForgeOnNeoForgeScope {
             } else if (entry instanceof MemberRefEntry member) {
                 String reference =
                         member.owner().asInternalName() + "." + member.name().stringValue();
-                if (MEMBERS.contains(reference)) {
+                if (MEMBERS.contains(reference)
+                        || (reference.startsWith(LIFECYCLE_EVENTS) && reference.endsWith(".enqueueWork"))) {
                     found.add(reference);
                 }
             }
         }
     }
 
-    private static boolean allowed(String forgeClass) {
+    /** Whether a Forge mod handed to NeoForge may name {@code forgeClass} (an internal name). */
+    public static boolean allowed(String forgeClass) {
         return CLASSES.contains(forgeClass) || forgeClass.startsWith(EVENT_BUS_API);
     }
 

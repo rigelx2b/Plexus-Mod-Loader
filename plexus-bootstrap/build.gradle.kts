@@ -855,6 +855,37 @@ if (minecraft.startsWith("26.")) {
         ))
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge, F-N3: the Forge events NeoForge's are passed on as (ForgeEventPairs), through each event's own
+    // bus: lifecycle events on the mod bus, server lifecycle, tick and command events, and a cancelled EntityJoinLevelEvent
+    // that keeps the entity out of NeoForge's level while an untagged one joins.
+    scenarios.gameTest(
+        "forgeOnNeoForgeEvents",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-events"),
+    ) {
+        description = "Forge on NeoForge (F-N3): with -Dplexus.forgeOnNeoForge=on, a Forge mod gets the Forge lifecycle, server, tick, command and entity join events NeoForge's are passed on as, and cancels an entity's join, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "Forge on NeoForge: 10 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "[forge_on_neoforge_events] constructed",
+            "[forge_on_neoforge_events] FMLDedicatedServerSetupEvent received",
+            "[forge_on_neoforge_events] FMLLoadCompleteEvent received",
+            "[forge_on_neoforge_events] RegisterCommandsEvent received",
+            "[forge_on_neoforge_events] ServerStartingEvent received",
+            "[forge_on_neoforge_events] ServerStartedEvent received",
+            "[forge_on_neoforge_events] command /forge_on_neoforge_events registered: true",
+            "[forge_on_neoforge_events] EntityJoinLevelEvent: tagged entity joined false, untagged entity joined true",
+            "[forge_on_neoforge_events] ServerTickEvent.Pre received",
+            "[forge_on_neoforge_events] ServerTickEvent.Post received",
+            "[forge_on_neoforge_events] LevelTickEvent.Pre on SERVER received",
+            "[forge_on_neoforge_events] LevelTickEvent.Post on SERVER received",
+            "All 1 required tests passed",
+            worldsSavedLine,
+            "[forge_on_neoforge_events] ServerStoppingEvent received",
+            "[forge_on_neoforge_events] ServerStoppedEvent received",
+        )
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", "on CLIENT received")
+    }
 }
 
 // NeoForge 21.1 and 20.4 on the dedicated server (ADR-0043): FML 4's own startup on Plexus Mod Loader's ModLauncher, the mod
@@ -3005,13 +3036,19 @@ if (minecraft == "26.2") {
             "[Plexus Mod Loader] Title screen: 2 line(s) of mod counts drawn above NeoForge's branding: Plexus mods: 2 | NeoForge mods: 2",
         )
     }
-    // Forge on NeoForge, F-N2 in the client (ADR-0051): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs the Forge
-    // mod forge-on-neoforge-hello with Forge's own FMLModContainer and passes FMLCommonSetupEvent on, then the NeoForge mod
-    // neoforge-client-session plays 200 ticks in the saved world, saves, quits and stops the client.
+    // Forge on NeoForge, F-N2 and F-N3 in the client (ADR-0051): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs
+    // the Forge mods forge-on-neoforge-hello and forge-on-neoforge-events with Forge's own FMLModContainer and passes
+    // FMLCommonSetupEvent, FMLClientSetupEvent and the game events on (the client level's ticks on the client side, the
+    // integrated server's on the server side), then the NeoForge mod neoforge-client-session plays 200 ticks in the saved
+    // world, saves, quits and stops the client.
     clientWorldReload("forgeOnNeoForgeClient") {
-        description = "Opens the saved world in a NeoForge client with a Forge mod that runs on NeoForge (Forge on NeoForge, F-N2; opens a window)."
+        description = "Opens the saved world in a NeoForge client with Forge mods that run on NeoForge and get Forge's lifecycle and game events (Forge on NeoForge, F-N2 and F-N3; opens a window)."
         javaAgents.from(plexusAgentJar)
-        devModJars.from(modJars(":test-mods:neoforge-client-session", ":test-mods:forge-on-neoforge-hello"))
+        devModJars.from(modJars(
+            ":test-mods:neoforge-client-session",
+            ":test-mods:forge-on-neoforge-hello",
+            ":test-mods:forge-on-neoforge-events",
+        ))
         systemProperties.add("plexus.forgeOnNeoForge=on")
         worldName.set("plexus_forge_on_neoforge_client")
         runDirectory.set(layout.buildDirectory.dir("plexus/forge-on-neoforge-client-$minecraft"))
@@ -3020,11 +3057,18 @@ if (minecraft == "26.2") {
             "[Plexus Mod Loader] Forge on NeoForge: ",
             "[forge_on_neoforge_hello] constructed in module forge_on_neoforge_hello",
             "[forge_on_neoforge_hello] FMLCommonSetupEvent received",
+            "[forge_on_neoforge_events] FMLClientSetupEvent received",
+            "[forge_on_neoforge_events] FMLLoadCompleteEvent received",
+            "[forge_on_neoforge_events] ServerStartingEvent received",
+            "[forge_on_neoforge_events] EntityJoinLevelEvent: tagged entity joined false, untagged entity joined true",
+            "[forge_on_neoforge_events] LevelTickEvent.Pre on SERVER received",
+            "[forge_on_neoforge_events] LevelTickEvent.Pre on CLIENT received",
+            "[forge_on_neoforge_events] ServerTickEvent.Pre received",
             "joined the game",
             "[neoforge_client_session] 200 client ticks in the world; save and quit",
             "[neoforge_client_session] left the saved world; stopping the client",
         )
-        unexpectedOutput.add("PLEXUS-COMPAT-229")
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", "FMLDedicatedServerSetupEvent received")
     }
 }
 

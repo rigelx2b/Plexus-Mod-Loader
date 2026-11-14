@@ -118,6 +118,31 @@ tasks.test {
         listOf("-Dplexus.fml12Loader=" + fml12.singleFile.absolutePath)
     })
 }
+// ForgeEventPairCheckTest checks the Forge on NeoForge event pairs (F-N3) against the NeoForge and Forge universal jars
+// pinned for Minecraft 26.2 and 26.3 (plexus.forgeEventJars), and that the runtime's scope check allows their Forge events.
+// One configuration per version: in one, Gradle would resolve the two releases of each module to the newer one.
+val forgeEventJars262 = configurations.create("forgeEventJars262") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val forgeEventJars263 = configurations.create("forgeEventJars263") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    forgeEventJars262(variantOf(libs.neoforge.universal) { classifier("universal") })
+    forgeEventJars262(variantOf(libs.forge.universal) { classifier("universal") })
+    forgeEventJars263(variantOf(libs.neoforge263.universal) { classifier("universal") })
+    forgeEventJars263(variantOf(libs.forge263.universal) { classifier("universal") })
+    testImplementation(project(":plexus-runtime-impl"))
+}
+tasks.test {
+    val jars = forgeEventJars262.incoming.files + forgeEventJars263.incoming.files
+    inputs.files(jars).withPathSensitivity(PathSensitivity.NAME_ONLY).withPropertyName("forgeEventJars")
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dplexus.forgeEventJars=" + jars.files.joinToString(File.pathSeparator) { it.absolutePath })
+    })
+}
 // Fml4SharedMixinPatchTest checks the patch against FML 4 (NeoForge 21.1) and FML 2 (NeoForge 20.4), whose classes share
 // package names with FML 11's on the test class path; the test reads them from these jars (plexus.fml4Loader, fml2Loader).
 val neoForgeFml4Loader = configurations.create("neoForgeFml4Loader") {

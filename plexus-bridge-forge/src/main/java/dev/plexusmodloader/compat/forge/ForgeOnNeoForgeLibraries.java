@@ -49,10 +49,11 @@ final class ForgeOnNeoForgeLibraries {
      * {@code mods.toml} as MinecraftForge's FML would ({@link ForgeModRequirements}, with the Forge release Plexus Mod
      * Loader pins and the Maven version ranges of {@code mavenArtifact}): its Minecraft and other mods, its language
      * loader and version, and ({@link #languageReasons}) {@code javafml} with an {@code @Mod} class for each of its mods.
-     * A mod that fails, or every mod when Forge's jars cannot be prepared, is declined rather than stopping NeoForge, so
-     * that the NeoForge mods still run.
+     * A mod that fails, or every mod when Forge's jars cannot be prepared or a pair of {@link ForgeEventPairs} does not
+     * hold for NeoForge's {@code neoForgeUniversal} and Forge's universal jar ({@link ForgeEventPairCheck}), is declined
+     * rather than stopping NeoForge, so that the NeoForge mods still run.
      */
-    static Mods mods(GameHost.Request request, Path mavenArtifact) {
+    static Mods mods(GameHost.Request request, Path mavenArtifact, Path neoForgeUniversal) {
         List<Path> jars = request.forgeModJars();
         if (jars.isEmpty()) {
             return new Mods(List.of(), List.of(), List.of());
@@ -73,6 +74,11 @@ final class ForgeOnNeoForgeLibraries {
                     release.forgeVersion());
             forgeVersion =
                     release.forgeVersion().substring(release.forgeVersion().indexOf('-') + 1);
+            List<String> unpaired =
+                    ForgeEventPairCheck.missing(ForgeEventPairs.GAME_EVENTS, neoForgeUniversal, libraries.getLast());
+            if (!unpaired.isEmpty()) {
+                return declineAll(request, jars, "game event pairs do not hold: " + String.join("; ", unpaired));
+            }
         } catch (IOException e) {
             return declineAll(request, jars, e.getMessage());
         }

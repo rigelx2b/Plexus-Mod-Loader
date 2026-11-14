@@ -151,7 +151,7 @@ final class NeoForgeGameHost implements GameHost {
         // Forge on NeoForge (ADR-0051, F-N2): Forge's own API jars join NeoForge's loader libraries, and FML gets the
         // Forge mods the runtime handed over that meet their mods.toml requirements; the others are declined (229).
         ForgeOnNeoForgeLibraries.Mods forgeMods =
-                ForgeOnNeoForgeLibraries.mods(request, library(files, "maven-artifact-"));
+                ForgeOnNeoForgeLibraries.mods(request, library(files, "maven-artifact-"), files.universal());
         modules.addAll(forgeMods.libraries());
         runnable.addAll(forgeMods.kept());
         declined.addAll(forgeMods.declined());

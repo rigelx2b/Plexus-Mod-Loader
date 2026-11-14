@@ -21,7 +21,7 @@ import java.util.jar.Manifest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Forge on NeoForge, F-N2: which Forge mods use only the Forge API NeoForge's host runs. */
+/** Forge on NeoForge, F-N2 and F-N3: which Forge mods use only the Forge API NeoForge's host runs. */
 class ForgeOnNeoForgeScopeTest {
 
     private static final ClassDesc CONTEXT =
@@ -74,6 +74,55 @@ class ForgeOnNeoForgeScopeTest {
         });
         assertEquals(
                 List.of("net/minecraftforge/fml/event/lifecycle/FMLCommonSetupEvent.enqueueWork"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /** As test-mods/forge-on-neoforge-events: a passed-on game event's own bus and its record accessors (F-N3). */
+    @Test
+    void aModListeningToAPassedOnGameEventRuns() throws IOException {
+        ClassDesc tick = ClassDesc.ofInternalName("net/minecraftforge/event/TickEvent$LevelTickEvent$Pre");
+        ClassDesc side = ClassDesc.ofInternalName("net/minecraftforge/fml/LogicalSide");
+        Path jar = jar("events.jar", Map.of(), null, code -> {
+            code.getstatic(tick, "BUS", EVENT_BUS);
+            code.pop();
+            code.aconst_null();
+            code.checkcast(tick);
+            code.invokevirtual(tick, "side", MethodTypeDesc.of(side));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /** Every lifecycle event queues {@code enqueueWork} work for Forge's stages, whichever class the call names. */
+    @Test
+    void enqueueWorkIsNamedOnEveryLifecycleEvent() throws IOException {
+        ClassDesc clientSetup = ClassDesc.ofInternalName("net/minecraftforge/fml/event/lifecycle/FMLClientSetupEvent");
+        Path jar = jar("client-enqueue.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(
+                    clientSetup,
+                    "enqueueWork",
+                    MethodTypeDesc.of(
+                            ClassDesc.of("java.util.concurrent.CompletableFuture"),
+                            ClassDesc.of("java.lang.Runnable")));
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/fml/event/lifecycle/FMLClientSetupEvent.enqueueWork"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /** The bus of {@code ServerLifecycleEvent} would also get events that are not passed on, such as about-to-start. */
+    @Test
+    void theBusOfAnEventInterfaceWithEventsNotPassedOnIsNamed() throws IOException {
+        ClassDesc lifecycle = ClassDesc.ofInternalName("net/minecraftforge/event/server/ServerLifecycleEvent");
+        Path jar = jar("lifecycle-bus.jar", Map.of(), null, code -> {
+            code.getstatic(lifecycle, "BUS", EVENT_BUS);
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/event/server/ServerLifecycleEvent.BUS"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
