@@ -886,6 +886,24 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.addAll("PLEXUS-COMPAT-229", "on CLIENT received")
     }
+    // Forge on NeoForge, F-N4: a Forge mod registers a block (vanilla registry key) and its block item (a key of
+    // ForgeRegistries.Keys) with Forge's DeferredRegister; NeoForge's RegisterEvent for each registry is passed on as Forge's,
+    // and once the server has started the mod finds both in the game's registries and places the block.
+    scenarios.gameTest(
+        "forgeOnNeoForgeContent",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-content"),
+    ) {
+        description = "Forge on NeoForge (F-N4): with -Dplexus.forgeOnNeoForge=on, a Forge mod registers a block and its block item with Forge's DeferredRegister through NeoForge's registry events, and finds and places them, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_content] constructed",
+            "[forge_on_neoforge_content] block registered: true, block item registered: true, block placed: true",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
     // Forge on NeoForge, link check: forge-on-neoforge-patch-member calls Entity.canUpdate(), which only MinecraftForge's
     // patches add, on the game's class and through its own Entity subclass. It is left out (229, naming both references)
     // before it runs, and the events mod next to it still runs with the game events.
