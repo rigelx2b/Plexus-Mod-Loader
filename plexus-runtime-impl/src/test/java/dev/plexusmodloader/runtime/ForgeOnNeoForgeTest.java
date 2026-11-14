@@ -51,10 +51,25 @@ class ForgeOnNeoForgeTest {
     }
 
     @Test
-    void eachForgeModIsBlockedWithCode229() {
-        CompatibilityFinding finding = PlexusRuntime.forgeOnNeoForgeFinding();
+    void eachForgeModLeftOutIsBlockedWithCode229AndWhatItUses() {
+        CompatibilityFinding finding =
+                PlexusRuntime.forgeOnNeoForgeFinding(List.of("net/minecraftforge/fml/ModList", "MixinConfigs"));
         assertEquals("PLEXUS-COMPAT-229", finding.code());
         assertTrue(finding.blocking());
+        assertTrue(finding.detail().endsWith("net/minecraftforge/fml/ModList, MixinConfigs"), finding.detail());
+    }
+
+    /** F-N2 hands NeoForge only the jars with Forge's metadata alone, not those built for NeoForge too. */
+    @Test
+    void onlyForgeJarsLeaveOutJarsForNeoForgeToo() {
+        DiscoveredModFile both = new DiscoveredModFile(
+                Path.of("both.jar"),
+                ModFileKind.FORGE,
+                Optional.empty(),
+                Optional.empty(),
+                Set.of(ModFileKind.NEOFORGE));
+        assertEquals(
+                List.of(Path.of("forge.jar")), PlexusRuntime.onlyForgeJars(List.of(FORGE, both, NEOFORGE, FABRIC)));
     }
 
     private static DiscoveredModFile file(String name, ModFileKind kind) {

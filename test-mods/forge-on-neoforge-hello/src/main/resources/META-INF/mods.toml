@@ -1,0 +1,22 @@
+modLoader = "javafml"
+loaderVersion = "[65,)"
+license = "MIT"
+
+[[mods]]
+modId = "forge_on_neoforge_hello"
+version = "1.0.0"
+displayName = "Forge on NeoForge Hello"
+
+[[dependencies.forge_on_neoforge_hello]]
+modId = "forge"
+mandatory = true
+versionRange = "[65,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.forge_on_neoforge_hello]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[26.2,26.3)"
+ordering = "NONE"
+side = "BOTH"

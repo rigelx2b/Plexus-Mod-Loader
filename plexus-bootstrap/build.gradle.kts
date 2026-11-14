@@ -593,13 +593,44 @@ if (minecraft == "26.2") {
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
             "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
-            "PLEXUS-COMPAT-229 [blocking] Forge on NeoForge: NeoForge hosts the game, and MinecraftForge mods do not run on NeoForge yet",
+            "PLEXUS-COMPAT-229 [blocking] Forge on NeoForge: NeoForge hosts the game, and this MinecraftForge mod uses Forge API that does not run on NeoForge yet: ",
             "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.93 starts the game",
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
             nativeHello,
             "All 1 required tests passed",
         )
         unexpectedOutput.addAll("PLEXUS-COMPAT-221", "[forge_hello] Constructed by FML", "loads 1 Forge mod(s) itself")
+        expectedFiles.add("universe/gametestworld/level.dat")
+    }
+    // Forge on NeoForge, F-N2: a Forge mod that uses only @Mod, FMLJavaModLoadingContext, its mod bus group and
+    // FMLCommonSetupEvent runs on NeoForge: FML reads its mods.toml through Plexus Mod Loader's reader, constructs it with
+    // Forge's own FMLModContainer (Forge's API jars among NeoForge's loader libraries) and passes FMLCommonSetupEvent on.
+    // forge-hello uses more of Forge (DeferredRegister, ModList) and stays left out (229).
+    scenarios.gameTest(
+        "forgeOnNeoForgeHello",
+        modJars(
+            ":test-mods:neoforge-hello",
+            ":test-mods:neoforge-gametest-harness",
+            ":test-mods:forge-on-neoforge-hello",
+            ":test-mods:forge-hello",
+            native,
+        ),
+    ) {
+        description = "Forge on NeoForge (F-N2): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs a Forge mod that uses only @Mod, its mod bus and FMLCommonSetupEvent with Forge's own FMLModContainer; forge-hello, which uses more, is left out (PLEXUS-COMPAT-229)."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] Forge on NeoForge: ",
+            "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
+            "net/minecraftforge/fml/ModList",
+            "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.93 starts the game",
+            "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
+            "[forge_on_neoforge_hello] constructed in module ",
+            "[forge_on_neoforge_hello] FMLCommonSetupEvent received",
+            nativeHello,
+            "All 1 required tests passed",
+        )
+        unexpectedOutput.addAll("PLEXUS-COMPAT-221", "[forge_hello] Constructed by FML")
         expectedFiles.add("universe/gametestworld/level.dat")
     }
     // With the setting but NeoForge turned off (as when NeoForge cannot host the game): MinecraftForge hosts it as without

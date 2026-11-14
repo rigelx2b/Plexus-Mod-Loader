@@ -1,0 +1,190 @@
+package dev.plexusmodloader.runtime.compat;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassModel;
+import java.lang.classfile.constantpool.MemberRefEntry;
+import java.lang.classfile.constantpool.PoolEntry;
+import java.lang.classfile.constantpool.Utf8Entry;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.jar.Manifest;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Forge on NeoForge, F-N2 ({@code docs/plans/FORGE_ON_NEOFORGE.md}, ADR-0051): whether a MinecraftForge mod uses only the
+ * Forge API that runs when NeoForge hosts the game. Such a mod is handed to NeoForge's FML, which constructs it with
+ * Forge's own {@code FMLModContainer} and gives it {@code FMLCommonSetupEvent}; any other mod stays left out ({@code
+ * PLEXUS-COMPAT-229}) with what it uses beyond that, so that no mod runs with listeners that are never called.
+ *
+ * <p>The check reads every class of the jar (not of the jars nested in it) and collects each {@code net/minecraftforge/}
+ * class its constant pool names, in class entries, descriptors, signatures and annotations alike.
+ *
+ * <p>Thread: stateless.
+ */
+public final class ForgeOnNeoForgeScope {
+
+    /** The Forge classes F-N2 runs: the mod annotation, the loading context, the setup event and their event bus. */
+    private static final Set<String> CLASSES = Set.of(
+            "net/minecraftforge/fml/common/Mod",
+            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
+            "net/minecraftforge/fml/event/lifecycle/FMLCommonSetupEvent");
+
+    /** Forge's event bus 7 API, which runs as Forge's own library and needs nothing of Forge's patches. */
+    private static final String EVENT_BUS_API = "net/minecraftforge/eventbus/api/";
+
+    /** Members of allowed classes that need Forge's loader state, which NeoForge's game does not have. */
+    private static final Set<String> MEMBERS = Set.of(
+            "net/minecraftforge/fml/event/lifecycle/FMLCommonSetupEvent.enqueueWork",
+            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.get",
+            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getContainer",
+            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.registerConfig",
+            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.registerExtensionPoint",
+            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.registerDisplayTest",
+            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.extension");
+
+    /** Files that make Forge transform classes or install more jars, which F-N2 does not do. */
+    private static final List<String> FILES =
+            List.of("META-INF/coremods.json", "META-INF/accesstransformer.cfg", "META-INF/jarjar/metadata.json");
+
+    private static final Pattern FORGE_CLASS = Pattern.compile("net/minecraftforge/[A-Za-z0-9_/$]+");
+
+    private ForgeOnNeoForgeScope() {}
+
+    /**
+     * What {@code jar} uses beyond F-N2's Forge API: Forge classes and members (as {@code owner} or {@code
+     * owner.member}), the class-transforming files it has, and {@code MixinConfigs} when its manifest names Mixin
+     * configurations. Empty when the mod runs on NeoForge.
+     *
+     * @throws IOException when the jar or one of its classes cannot be read
+     */
+    public static List<String> unsupported(Path jar) throws IOException {
+        Set<String> found = new TreeSet<>();
+        try (JarFile file = new JarFile(jar.toFile())) {
+            for (String name : FILES) {
+                if (file.getEntry(name) != null) {
+                    found.add(name);
+                }
+            }
+            Manifest manifest = file.getManifest();
+            if (manifest != null && manifest.getMainAttributes().getValue("MixinConfigs") != null) {
+                found.add("MixinConfigs");
+            }
+            Enumeration<JarEntry> entries = file.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (!name.endsWith(".class") || name.startsWith("META-INF/") || name.endsWith("module-info.class")) {
+                    continue;
+                }
+                byte[] bytes;
+                try (InputStream input = file.getInputStream(entry)) {
+                    bytes = input.readAllBytes();
+                }
+                collect(bytes, found);
+            }
+        } catch (IllegalArgumentException e) {
+            throw new IOException(jar.getFileName() + ": " + e.getMessage(), e);
+        }
+        return List.copyOf(found);
+    }
+
+    /** Adds what {@code classBytes} uses beyond F-N2's Forge API to {@code found}. */
+    static void collect(byte[] classBytes, Set<String> found) {
+        ClassModel model = ClassFile.of().parse(classBytes);
+        for (PoolEntry entry : model.constantPool()) {
+            if (entry instanceof Utf8Entry utf8) {
+                Matcher matcher = FORGE_CLASS.matcher(utf8.stringValue());
+                while (matcher.find()) {
+                    String owner = matcher.group();
+                    if (!allowed(owner)) {
+                        found.add(owner);
+                    }
+                }
+            } else if (entry instanceof MemberRefEntry member) {
+                String reference =
+                        member.owner().asInternalName() + "." + member.name().stringValue();
+                if (MEMBERS.contains(reference)) {
+                    found.add(reference);
+                }
+            }
+        }
+    }
+
+    private static boolean allowed(String forgeClass) {
+        return CLASSES.contains(forgeClass) || forgeClass.startsWith(EVENT_BUS_API);
+    }
+
+    /** {@code jars} split by {@link #unsupported}. */
+    public record Split(List<Path> runnable, List<Left> leftOut) {
+        public Split {
+            runnable = List.copyOf(runnable);
+            leftOut = List.copyOf(leftOut);
+        }
+
+        /** This split with those of {@code declined} that were runnable left out with {@code reason}. */
+        public Split without(List<Path> declined, String reason) {
+            List<Path> kept = new ArrayList<>();
+            List<Left> left = new ArrayList<>(leftOut);
+            for (Path jar : runnable) {
+                if (declined.contains(jar)) {
+                    left.add(new Left(jar, List.of(reason)));
+                } else {
+                    kept.add(jar);
+                }
+            }
+            return new Split(kept, left);
+        }
+    }
+
+    /** A Forge mod jar that does not run on NeoForge, with what it uses beyond F-N2's Forge API. */
+    public record Left(Path jar, List<String> unsupported) {
+        public Left {
+            unsupported = List.copyOf(unsupported);
+        }
+    }
+
+    /**
+     * The Minecraft versions F-N2 was run on. Elsewhere every Forge mod is left out: the host's reader and language
+     * loader use FML internals checked against FML 11 of NeoForge 26.2 only.
+     */
+    static final Set<String> VERIFIED_MINECRAFT = Set.of("26.2");
+
+    /** What a jar the NeoForge host declined after reading its {@code mods.toml} is reported with. */
+    public static final String DECLINED_BY_HOST = "META-INF/mods.toml";
+
+    /**
+     * Splits {@code jars} into those that run on NeoForge for Minecraft {@code gameVersion} and those left out; a jar
+     * that cannot be read is left out, and on a version F-N2 was not run on ({@link #VERIFIED_MINECRAFT}) every jar is,
+     * with {@code minecraft <version>}.
+     */
+    public static Split split(List<Path> jars, String gameVersion) {
+        List<Path> runnable = new ArrayList<>();
+        List<Left> leftOut = new ArrayList<>();
+        if (!VERIFIED_MINECRAFT.contains(gameVersion)) {
+            jars.forEach(jar -> leftOut.add(new Left(jar, List.of("minecraft " + gameVersion))));
+            return new Split(runnable, leftOut);
+        }
+        for (Path jar : jars) {
+            try {
+                List<String> unsupported = unsupported(jar);
+                if (unsupported.isEmpty()) {
+                    runnable.add(jar);
+                } else {
+                    leftOut.add(new Left(jar, unsupported));
+                }
+            } catch (IOException e) {
+                leftOut.add(new Left(jar, List.of(e.toString())));
+            }
+        }
+        return new Split(runnable, leftOut);
+    }
+}

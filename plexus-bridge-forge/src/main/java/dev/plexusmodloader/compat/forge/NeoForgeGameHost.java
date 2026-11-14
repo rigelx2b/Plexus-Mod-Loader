@@ -64,6 +64,7 @@ final class NeoForgeGameHost implements GameHost {
     private final List<Path> onClassPath;
     private final Path hostJar;
     private final List<Path> modJars;
+    private final List<Path> forgeModJars;
     private final List<BridgeLaunchContext.LoadedMod> hostMods;
     private final List<String> leftOutMods;
     private final List<Path> declined;
@@ -77,6 +78,7 @@ final class NeoForgeGameHost implements GameHost {
             List<Path> onClassPath,
             Path hostJar,
             List<Path> modJars,
+            List<Path> forgeModJars,
             List<BridgeLaunchContext.LoadedMod> hostMods,
             List<Path> declined,
             List<String> leftOutMods) {
@@ -86,6 +88,7 @@ final class NeoForgeGameHost implements GameHost {
         this.onClassPath = List.copyOf(onClassPath);
         this.hostJar = hostJar;
         this.modJars = List.copyOf(modJars);
+        this.forgeModJars = List.copyOf(forgeModJars);
         this.hostMods = List.copyOf(hostMods);
         this.leftOutMods = List.copyOf(leftOutMods);
         this.declined = List.copyOf(declined);
@@ -133,15 +136,25 @@ final class NeoForgeGameHost implements GameHost {
             }
         }
         ForgeModRequirements.Result requirements = runnableMods(request, files, modJars);
-        List<Path> runnable = requirements.kept();
+        List<Path> runnable = new ArrayList<>(requirements.kept());
         List<String> leftOut = requirements.excluded().stream()
                 .map(ForgeModRequirements.Excluded::modId)
                 .toList();
         // With Fabric's Mixin shared, a jar built for several loaders that FML would refuse may run by its other
         // metadata instead (declinedJars).
-        List<Path> declined = request.sharedMixin()
-                ? modJars.stream().filter(jar -> !runnable.contains(jar)).toList()
-                : List.of();
+        List<Path> declined = new ArrayList<>(
+                request.sharedMixin()
+                        ? modJars.stream()
+                                .filter(jar -> !runnable.contains(jar))
+                                .toList()
+                        : List.of());
+        // Forge on NeoForge (ADR-0051, F-N2): Forge's own API jars join NeoForge's loader libraries, and FML gets the
+        // Forge mods the runtime handed over that meet their mods.toml requirements; the others are declined (229).
+        ForgeOnNeoForgeLibraries.Mods forgeMods =
+                ForgeOnNeoForgeLibraries.mods(request, library(files, "maven-artifact-"));
+        modules.addAll(forgeMods.libraries());
+        runnable.addAll(forgeMods.kept());
+        declined.addAll(forgeMods.declined());
         return new NeoForgeGameHost(
                 request,
                 files,
@@ -149,7 +162,8 @@ final class NeoForgeGameHost implements GameHost {
                 onClassPath,
                 extractHostJar(files.directory()),
                 runnable,
-                NeoForgeModRequirements.hostMods(runnable),
+                forgeMods.kept(),
+                NeoForgeModRequirements.hostMods(requirements.kept()),
                 declined,
                 leftOut);
     }
@@ -346,7 +360,8 @@ final class NeoForgeGameHost implements GameHost {
                                         this::openJdk,
                                         otherMods,
                                         request.sharedMixin(),
-                                        request.log()));
+                                        request.log(),
+                                        forgeModJars));
             } catch (InvocationTargetException e) {
                 NeoForgeLoaderPatch.Result result = patch.get();
                 if (result != null && !result.complete()) {

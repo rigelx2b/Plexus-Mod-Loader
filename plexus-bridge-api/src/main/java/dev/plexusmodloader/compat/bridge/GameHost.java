@@ -40,6 +40,8 @@ public interface GameHost {
      *     its Java agent (ADR-0026)
      * @param plexusEarlyWindow whether Plexus Mod Loader shows its own early loading window over this launch: the host's
      *     loader then opens none (FML's early window stays closed), so that every loader starts with the same window
+     * @param forgeModJars MinecraftForge mod jars a NeoForge host runs besides its own mods (Forge on NeoForge, ADR-0051,
+     *     experimental): the runtime gives only those whose Forge API the host supports; empty for every other host
      */
     record Request(
             GameSide side,
@@ -53,11 +55,43 @@ public interface GameHost {
             boolean sharedMixin,
             Optional<SystemClassPath> systemClassPath,
             Optional<JdkModuleAccess> jdkModuleAccess,
-            boolean plexusEarlyWindow) {
+            boolean plexusEarlyWindow,
+            List<Path> forgeModJars) {
         public Request {
             gameArguments = List.copyOf(gameArguments);
             Objects.requireNonNull(systemClassPath, "systemClassPath");
             Objects.requireNonNull(jdkModuleAccess, "jdkModuleAccess");
+            forgeModJars = List.copyOf(forgeModJars);
+        }
+
+        /** A launch without MinecraftForge mods for a NeoForge host. */
+        public Request(
+                GameSide side,
+                String launchTarget,
+                String gameVersion,
+                Path vanillaGameJar,
+                Path gameDirectory,
+                Path cacheDirectory,
+                List<String> gameArguments,
+                Consumer<String> log,
+                boolean sharedMixin,
+                Optional<SystemClassPath> systemClassPath,
+                Optional<JdkModuleAccess> jdkModuleAccess,
+                boolean plexusEarlyWindow) {
+            this(
+                    side,
+                    launchTarget,
+                    gameVersion,
+                    vanillaGameJar,
+                    gameDirectory,
+                    cacheDirectory,
+                    gameArguments,
+                    log,
+                    sharedMixin,
+                    systemClassPath,
+                    jdkModuleAccess,
+                    plexusEarlyWindow,
+                    List.of());
         }
 
         /** A launch without Plexus Mod Loader's early loading window: the host's loader opens its own. */

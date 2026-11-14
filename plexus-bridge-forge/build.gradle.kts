@@ -15,6 +15,8 @@ dependencies {
     // At run time ForgeModRequirements uses the copy in Forge's own libraries.
     testImplementation(libs.maven.artifact)
     testImplementation(libs.night.config.core)
+    // ForgeModsTomlTest parses a Forge mods.toml with NightConfig's TOML format, as FML does.
+    testImplementation(libs.night.config.toml)
     // ForgeTitleBrandingTest plans its rule against Forge's patched client classes.
     testImplementation(project(":plexus-transform-engine"))
     testImplementation(libs.asm)
@@ -79,6 +81,18 @@ dependencies {
     "neoForgeHostCompileOnly"(libs.neoforge.fml.loader) { isTransitive = false }
     "neoForgeHostCompileOnly"(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }
     "neoForgeHostCompileOnly"(libs.maven.artifact)
+    // Forge on NeoForge (ADR-0051, F-N2): FML's reader and language loader for Forge mods parse mods.toml with FML's
+    // NightConfig and construct mods with Forge's own FMLModContainer, from Forge's jars among the loader libraries.
+    "neoForgeHostCompileOnly"(libs.night.config.core)
+    "neoForgeHostCompileOnly"(libs.night.config.toml)
+    "neoForgeHostCompileOnly"(libs.asm)
+    "neoForgeHostCompileOnly"(libs.neoforge.bus) { isTransitive = false }
+    "neoForgeHostCompileOnly"(libs.forge.fmlcore) { isTransitive = false }
+    "neoForgeHostCompileOnly"(libs.forge.javafmllanguage) { isTransitive = false }
+    "neoForgeHostCompileOnly"(libs.forge.forgespi) { isTransitive = false }
+    "neoForgeHostCompileOnly"(libs.forge.eventbus) { isTransitive = false }
+    "neoForgeHostCompileOnly"(libs.forge.securemodules) { isTransitive = false }
+    "neoForgeHostCompileOnly"(variantOf(libs.forge.universal) { classifier("universal") }) { isTransitive = false }
     // NeoForgeLoaderPatchTest checks the patch against FML's own FMLLoader, and the patched class against the verifier.
     testImplementation(libs.neoforge.fml.loader) { isTransitive = false }
     testImplementation(variantOf(libs.neoforge.mergetool.api) { classifier("api") }) { isTransitive = false }

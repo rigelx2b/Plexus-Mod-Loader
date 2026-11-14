@@ -116,6 +116,7 @@ includeIfPresent(
     "test-mods:fabric-malformed",
     "test-mods:fml-library",
     "test-mods:forge-hello",
+    "test-mods:forge-on-neoforge-hello",
     "test-mods:neoforge-hello",
     "test-mods:neoforge-fml4-hello",
     "test-mods:neoforge-mixin",
