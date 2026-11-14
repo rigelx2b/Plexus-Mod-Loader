@@ -593,7 +593,7 @@ if (minecraft == "26.2") {
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
             "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
-            "PLEXUS-COMPAT-229 [blocking] Forge on NeoForge: NeoForge hosts the game, and this MinecraftForge mod uses Forge API that does not run on NeoForge yet: ",
+            "PLEXUS-COMPAT-229 [blocking] Forge on NeoForge: NeoForge hosts the game, and this MinecraftForge mod is not loaded due to: ",
             "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.93 starts the game",
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
             nativeHello,
@@ -885,6 +885,51 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_events] ServerStoppedEvent received",
         )
         unexpectedOutput.addAll("PLEXUS-COMPAT-229", "on CLIENT received")
+    }
+    // Forge on NeoForge, link check: forge-on-neoforge-patch-member calls Entity.canUpdate(), which only MinecraftForge's
+    // patches add, on the game's class and through its own Entity subclass. It is left out (229, naming both references)
+    // before it runs, and the events mod next to it still runs with the game events.
+    scenarios.gameTest(
+        "forgeOnNeoForgeLinkCheck",
+        modJars(
+            ":test-mods:neoforge-gametest-harness",
+            ":test-mods:forge-on-neoforge-events",
+            ":test-mods:forge-on-neoforge-patch-member",
+        ),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod that calls a member only MinecraftForge's patches add is left out by the link check (PLEXUS-COMPAT-229) while another Forge mod runs, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
+            "NeoForge hosts the game, and this MinecraftForge mod is not loaded due to: 2 Minecraft method(s) or field(s) this game version does not have (added by MinecraftForge patches absent from NeoForge, or the mod was built for another Minecraft version): com.example.forgeonneoforgepatchmember.PatchMemberEntity#canUpdate()Z, net.minecraft.world.entity.Entity#canUpdate()Z",
+            "Forge on NeoForge: 10 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "[forge_on_neoforge_events] constructed",
+            "[forge_on_neoforge_events] EntityJoinLevelEvent: tagged entity joined false, untagged entity joined true",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("[forge_on_neoforge_patch_member] constructed")
+    }
+    // The same mod alone: with no Forge mod left, NeoForge starts without Forge's API jars and passes no Forge events on.
+    scenarios.gameTest(
+        "forgeOnNeoForgeLinkCheckAlone",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-patch-member"),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, the only Forge mod calls a member only MinecraftForge's patches add; the link check leaves it out (PLEXUS-COMPAT-229) and NeoForge runs the game without Forge's API jars."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
+            "net.minecraft.world.entity.Entity#canUpdate()Z",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.addAll(
+            "[forge_on_neoforge_patch_member] constructed",
+            "NeoForge game event(s) passed on to Forge mods",
+            "NeoForge's FML runs",
+        )
     }
 }
 

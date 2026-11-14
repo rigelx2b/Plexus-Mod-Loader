@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
@@ -164,6 +165,21 @@ public final class ForgeOnNeoForgeScope {
         public Split {
             runnable = List.copyOf(runnable);
             leftOut = List.copyOf(leftOut);
+        }
+
+        /** This split with those of {@code reasons}' jars that were runnable left out with their reasons. */
+        public Split without(Map<Path, List<String>> reasons) {
+            List<Path> kept = new ArrayList<>();
+            List<Left> left = new ArrayList<>(leftOut);
+            for (Path jar : runnable) {
+                List<String> why = reasons.get(jar);
+                if (why != null) {
+                    left.add(new Left(jar, why));
+                } else {
+                    kept.add(jar);
+                }
+            }
+            return new Split(kept, left);
         }
 
         /** This split with those of {@code declined} that were runnable left out with {@code reason}. */

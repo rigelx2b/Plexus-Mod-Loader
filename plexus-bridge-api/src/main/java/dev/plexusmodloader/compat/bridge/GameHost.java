@@ -300,6 +300,20 @@ public interface GameHost {
     }
 
     /**
+     * Leaves out {@code jars}, MinecraftForge mods of {@link Request#forgeModJars()} that the runtime found cannot run on
+     * this host (Forge on NeoForge, ADR-0051, a link check against the host's game), once, before {@link #prepare}: the
+     * host does not hand them to its loader. The runtime reports them.
+     *
+     * @throws UnsupportedOperationException when {@code jars} is not empty and this host does not run Forge mods, so that
+     *     no mod reported as left out runs
+     */
+    default void leaveOutForgeMods(List<Path> jars) {
+        if (!jars.isEmpty()) {
+            throw new UnsupportedOperationException(name() + " does not run MinecraftForge mods to leave out: " + jars);
+        }
+    }
+
+    /**
      * Tells the host every mod Plexus Mod Loader runs besides it in this launch (Plexus Mods and other loaders' mods),
      * once, before {@link #prepare}. The host may answer its mods' presence queries for them (Forge's {@code
      * ModList.getModFileById}, ADR-0025), but must not run them, construct them or send them its lifecycle events.

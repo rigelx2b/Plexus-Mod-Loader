@@ -11,6 +11,7 @@ import dev.plexusmodloader.compat.bridge.CompatibilityFinding;
 import dev.plexusmodloader.compat.bridge.GameHost;
 import dev.plexusmodloader.compat.bridge.HostedLaunch;
 import dev.plexusmodloader.compat.bridge.InjectionPointReplacement;
+import dev.plexusmodloader.compat.bridge.ModLoaderBridge;
 import dev.plexusmodloader.game.version.GameVersionAdapter;
 import dev.plexusmodloader.game.version.ModInitializationCall;
 import dev.plexusmodloader.game.version.layer.GameLayer;
@@ -32,6 +33,7 @@ import dev.plexusmodloader.runtime.compat.CrossLoaderLoadOrder;
 import dev.plexusmodloader.runtime.compat.CrossLoaderModResolver;
 import dev.plexusmodloader.runtime.compat.ForeignAccessWidenings;
 import dev.plexusmodloader.runtime.compat.ForeignModPacks;
+import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeLinks;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeScope;
 import dev.plexusmodloader.runtime.compat.HostBuildMatcher;
 import dev.plexusmodloader.runtime.compat.HostPatchCheck;
@@ -222,6 +224,27 @@ public final class PlexusRuntime {
             // The host leaves out the Forge mods whose mods.toml FML would refuse (logged there with why).
             forgeOnNeoForge = forgeOnNeoForge.without(
                     chosenHost.map(GameHost::declinedJars).orElse(List.of()), ForgeOnNeoForgeScope.DECLINED_BY_HOST);
+            // The Forge mods that call what NeoForge's game lacks (members only Forge's patches add) are left out
+            // before they run, as other loaders' mods are by the link check (ADR-0014).
+            if (!forgeOnNeoForge.runnable().isEmpty()) {
+                GameHost neoForgeHost = chosenHost.orElseThrow();
+                ModLoaderBridge forgeBridge = foreignMods.bridges().stream()
+                        .filter(bridge -> bridge.loaderName().equals("MinecraftForge"))
+                        .findFirst()
+                        .orElseThrow(
+                                () -> new IllegalStateException("Forge on NeoForge without the MinecraftForge bridge"));
+                Map<Path, List<String>> unlinked = ForgeOnNeoForgeLinks.check(
+                        neoForgeHost,
+                        hostedLaunch(neoForgeHost, configuration.gameJar()),
+                        configuration.gameJar(),
+                        configuration.side(),
+                        forgeOnNeoForge.runnable(),
+                        neoForgeJars,
+                        forgeBridge,
+                        PlexusRuntime.class.getClassLoader());
+                neoForgeHost.leaveOutForgeMods(List.copyOf(unlinked.keySet()));
+                forgeOnNeoForge = forgeOnNeoForge.without(unlinked);
+            }
             reportForgeBesideNeoForge(forgeOnNeoForge);
         }
         boolean forgeModsBesideNeoForge = neoForgeHostsForge;
@@ -1534,7 +1557,7 @@ public final class PlexusRuntime {
                 "PLEXUS-COMPAT-229",
                 true,
                 "Forge on NeoForge",
-                "NeoForge hosts the game, and this MinecraftForge mod uses Forge API that does not run on NeoForge yet: "
+                "NeoForge hosts the game, and this MinecraftForge mod is not loaded due to: "
                         + String.join(", ", unsupported));
     }
 
@@ -1560,7 +1583,8 @@ public final class PlexusRuntime {
             return;
         }
         LOGGER.warn(
-                "[Plexus Mod Loader] PLEXUS-COMPAT-229 {} Forge mod file(s) are NOT loaded: NeoForge hosts the game and these MinecraftForge mods use Forge API that does not run on NeoForge yet. Remove -Dplexus.forgeOnNeoForge=on to let MinecraftForge run them, but then the NeoForge mods are left out: {}",
+                "[Plexus Mod Loader] PLEXUS-COMPAT-229 {} Forge mod file(s) are NOT loaded: NeoForge hosts the game and "
+                        + "these MinecraftForge mods use Forge API or Forge-patched Minecraft members that do not run on NeoForge yet. Remove -Dplexus.forgeOnNeoForge=on to let MinecraftForge run them, but then the NeoForge mods are left out: {}",
                 split.leftOut().size(),
                 split.leftOut().stream()
                         .map(left -> left.jar().getFileName().toString())

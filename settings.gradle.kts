@@ -118,6 +118,7 @@ includeIfPresent(
     "test-mods:forge-hello",
     "test-mods:forge-on-neoforge-hello",
     "test-mods:forge-on-neoforge-events",
+    "test-mods:forge-on-neoforge-patch-member",
     "test-mods:neoforge-hello",
     "test-mods:neoforge-fml4-hello",
     "test-mods:neoforge-mixin",

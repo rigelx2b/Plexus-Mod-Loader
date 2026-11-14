@@ -166,6 +166,19 @@ class ForgeOnNeoForgeScopeTest {
                 declined.leftOut().getLast());
     }
 
+    /** Jars the link check leaves out keep their own reasons; the others stay runnable. */
+    @Test
+    void splitWithoutKeepsEachJarsReasons() throws IOException {
+        Path runs = jar("runs.jar", Map.of(), null, code -> {});
+        Path unlinked = jar("unlinked.jar", Map.of(), null, code -> {});
+        ForgeOnNeoForgeScope.Split split = ForgeOnNeoForgeScope.split(List.of(runs, unlinked), "26.2")
+                .without(Map.of(unlinked, List.of("1 Minecraft method(s) or field(s) ...")));
+        assertEquals(List.of(runs), split.runnable());
+        assertEquals(
+                List.of(new ForgeOnNeoForgeScope.Left(unlinked, List.of("1 Minecraft method(s) or field(s) ..."))),
+                split.leftOut());
+    }
+
     /** On a version F-N2 was not run on, every Forge mod is left out, naming the version. */
     @Test
     void onAnUnverifiedVersionEveryForgeModIsLeftOut() throws IOException {

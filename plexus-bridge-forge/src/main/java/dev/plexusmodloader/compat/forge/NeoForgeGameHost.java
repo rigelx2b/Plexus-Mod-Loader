@@ -60,11 +60,14 @@ final class NeoForgeGameHost implements GameHost {
 
     private final GameHost.Request request;
     private final NeoForgeInstallation.Prepared files;
-    private final List<Path> modules;
+    private List<Path> modules;
     private final List<Path> onClassPath;
     private final Path hostJar;
-    private final List<Path> modJars;
-    private final List<Path> forgeModJars;
+    private List<Path> modJars;
+    private List<Path> forgeModJars;
+    /** Forge's API jars among {@link #modules} (ADR-0051), dropped when no Forge mod is left. */
+    private final List<Path> forgeLibraries;
+
     private final List<BridgeLaunchContext.LoadedMod> hostMods;
     private final List<String> leftOutMods;
     private final List<Path> declined;
@@ -79,6 +82,7 @@ final class NeoForgeGameHost implements GameHost {
             Path hostJar,
             List<Path> modJars,
             List<Path> forgeModJars,
+            List<Path> forgeLibraries,
             List<BridgeLaunchContext.LoadedMod> hostMods,
             List<Path> declined,
             List<String> leftOutMods) {
@@ -89,6 +93,7 @@ final class NeoForgeGameHost implements GameHost {
         this.hostJar = hostJar;
         this.modJars = List.copyOf(modJars);
         this.forgeModJars = List.copyOf(forgeModJars);
+        this.forgeLibraries = List.copyOf(forgeLibraries);
         this.hostMods = List.copyOf(hostMods);
         this.leftOutMods = List.copyOf(leftOutMods);
         this.declined = List.copyOf(declined);
@@ -163,6 +168,7 @@ final class NeoForgeGameHost implements GameHost {
                 extractHostJar(files.directory()),
                 runnable,
                 forgeMods.kept(),
+                forgeMods.libraries(),
                 NeoForgeModRequirements.hostMods(requirements.kept()),
                 declined,
                 leftOut);
@@ -312,6 +318,27 @@ final class NeoForgeGameHost implements GameHost {
         List<Path> jars = new ArrayList<>(modules);
         jars.add(files.universal());
         return jars;
+    }
+
+    /**
+     * Leaves the Forge mods out of what FML gets ({@link #modJars}, {@link #forgeModJars}); without any Forge mod left,
+     * Forge's API jars are not among the loader libraries either.
+     */
+    @Override
+    public void leaveOutForgeMods(List<Path> jars) {
+        if (jars.isEmpty()) {
+            return;
+        }
+        if (!forgeModJars.containsAll(jars)) {
+            throw new IllegalArgumentException("Not MinecraftForge mods this host runs: " + jars);
+        }
+        modJars = modJars.stream().filter(jar -> !jars.contains(jar)).toList();
+        forgeModJars = forgeModJars.stream().filter(jar -> !jars.contains(jar)).toList();
+        if (forgeModJars.isEmpty()) {
+            modules = modules.stream()
+                    .filter(jar -> !forgeLibraries.contains(jar))
+                    .toList();
+        }
     }
 
     @Override
