@@ -887,8 +887,9 @@ if (minecraft.startsWith("26.")) {
         unexpectedOutput.addAll("PLEXUS-COMPAT-229", "on CLIENT received")
     }
     // Forge on NeoForge, F-N4: a Forge mod registers a block (vanilla registry key) and its block item (a key of
-    // ForgeRegistries.Keys) with Forge's DeferredRegister; NeoForge's RegisterEvent for each registry is passed on as Forge's,
-    // and once the server has started the mod finds both in the game's registries and places the block.
+    // ForgeRegistries.Keys) with Forge's DeferredRegister, and a sound event (a registry without intrusive holders);
+    // NeoForge's RegisterEvent for each registry is passed on as Forge's, and once the server has started the mod finds them
+    // in the game's registries and places the block.
     scenarios.gameTest(
         "forgeOnNeoForgeContent",
         modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-content"),
@@ -899,6 +900,7 @@ if (minecraft.startsWith("26.")) {
         expectedOutput.addAll(
             "[forge_on_neoforge_content] constructed",
             "[forge_on_neoforge_content] block registered: true, block item registered: true, block placed: true",
+            "[forge_on_neoforge_content] sound event registered: true",
             "All 1 required tests passed",
             worldsSavedLine,
         )
