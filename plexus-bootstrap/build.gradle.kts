@@ -3856,6 +3856,17 @@ tasks.register("compatibilityMatrix") {
     group = "verification"
     description = "Runs every mixed-loader and regression scenario on the game test server."
     dependsOn(matrix)
+    // Forge on NeoForge (ADR-0051, experimental): the scenarios above on every 26.x version, and on 26.2 the ones whose
+    // test mods are built for 26.2 only. Before 2.3.0 they ran only by hand at release.
+    if (minecraft.startsWith("26.")) {
+        dependsOn(
+            "forgeOnNeoForgeWorldTest", "forgeOnNeoForgeServerBoot", "forgeOnNeoForgeEvents", "forgeOnNeoForgeContent",
+            "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone",
+        )
+    }
+    if (minecraft == "26.2") {
+        dependsOn("forgeOnNeoForgeHello", "forgeOnNeoForgeDiagnosed", "forgeOnNeoForgeFallback", "forgeBesideNeoForge")
+    }
 }
 
 // Performance with real Fabric mods (Fabric plan F7): the same startup and tick benchmarks as above, with the corpus's
