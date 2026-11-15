@@ -583,6 +583,7 @@ public final class IntermediaryTranslations {
         String repository = System.getProperty("plexus.intermediaryUrl", MAVEN);
         String url = repository + "/net/fabricmc/intermediary/" + minecraft + "/intermediary-" + minecraft + "-v2.jar";
         HttpClient client = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(20))
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
@@ -598,7 +599,7 @@ public final class IntermediaryTranslations {
             expected = expected.substring(0, 40).toLowerCase(java.util.Locale.ROOT);
             Files.createDirectories(target.getParent());
             Files.deleteIfExists(partial);
-            send(client, url, HttpResponse.BodyHandlers.ofFile(partial));
+            send(client, url, IdleTimeoutDownload.fileBody(partial));
             String actual = sha1(partial);
             if (!actual.equals(expected)) {
                 throw new IOException("the download of " + url + " has SHA-1 " + actual + " instead of " + expected);

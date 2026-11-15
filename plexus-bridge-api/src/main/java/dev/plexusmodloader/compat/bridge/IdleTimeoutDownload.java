@@ -8,6 +8,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -73,6 +75,15 @@ public final class IdleTimeoutDownload {
                 }
             }
         }
+    }
+
+    /**
+     * A body handler that writes the response to {@code file}, emptying it first, so an attempt sent again after a stall
+     * leaves nothing of the earlier one ({@link HttpResponse.BodyHandlers#ofFile(Path)} does not truncate).
+     */
+    public static HttpResponse.BodyHandler<Path> fileBody(Path file) {
+        return HttpResponse.BodyHandlers.ofFile(
+                file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
     }
 
     private static <T> HttpResponse<T> once(

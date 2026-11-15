@@ -32,8 +32,11 @@ class IdleTimeoutDownloadTest {
     private static final Duration IDLE = Duration.ofMillis(500);
     private static final byte[] BODY = new byte[100];
 
+    private static final byte[] SHORT = new byte[BODY.length / 2];
+
     static {
         Arrays.fill(BODY, (byte) 7);
+        Arrays.fill(SHORT, (byte) 9);
     }
 
     @TempDir
@@ -78,6 +81,16 @@ class IdleTimeoutDownloadTest {
                 out.write(BODY);
             }
         });
+        server.createContext("/stallsOnceThenShort", exchange -> {
+            if (requests.incrementAndGet() == 1) {
+                stall(exchange);
+                return;
+            }
+            exchange.sendResponseHeaders(200, SHORT.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(SHORT);
+            }
+        });
         server.start();
         client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     }
@@ -119,6 +132,18 @@ class IdleTimeoutDownloadTest {
                         client, request("/stallsOnce"), HttpResponse.BodyHandlers.ofByteArray(), IDLE, 3));
         assertEquals(200, response.statusCode());
         assertArrayEquals(BODY, response.body());
+        assertEquals(2, requests.get());
+    }
+
+    @Test
+    void aFileWrittenAgainAfterAStallHasOnlyTheLastAttemptsBody() throws Exception {
+        Path target = folder.resolve("retried.json");
+        HttpResponse<Path> response = assertTimeoutPreemptively(
+                Duration.ofSeconds(20),
+                () -> IdleTimeoutDownload.send(
+                        client, request("/stallsOnceThenShort"), IdleTimeoutDownload.fileBody(target), IDLE, 3));
+        assertEquals(200, response.statusCode());
+        assertArrayEquals(SHORT, Files.readAllBytes(target));
         assertEquals(2, requests.get());
     }
 

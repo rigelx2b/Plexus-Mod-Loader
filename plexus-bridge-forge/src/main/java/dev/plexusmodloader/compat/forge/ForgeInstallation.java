@@ -490,7 +490,7 @@ final class ForgeInstallation {
                     .build();
             try {
                 HttpResponse<Path> response =
-                        IdleTimeoutDownload.send(client, request, HttpResponse.BodyHandlers.ofFile(target));
+                        IdleTimeoutDownload.send(client, request, IdleTimeoutDownload.fileBody(target));
                 if (response.statusCode() != 200) {
                     Files.deleteIfExists(target);
                     throw new IOException("HTTP " + response.statusCode() + " for " + uri);
