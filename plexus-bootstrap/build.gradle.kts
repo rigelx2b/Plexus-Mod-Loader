@@ -3008,6 +3008,7 @@ if (!minecraft.startsWith("1.")) {
 clientWorldReload("corpusForgeClient") {
     description = "Opens the saved world in a MinecraftForge client with every Forge mod of the real-mod corpus (opens a window)."
     dependsOn(modCorpus)
+    modCorpusForge?.let { dependsOn(it) }
     classpath.from(forgeClassPath)
     devModJars.from(modJars(clientSession("fabric")))
     // Crash Assistant starts its own crash-report program on the client, which outlives the game and keeps the run
@@ -3255,6 +3256,7 @@ scenarios.gameTest(
 clientWorldReload("corpusNeoForgeClient") {
     description = "Opens the saved world in a NeoForge client with every NeoForge mod of the real-mod corpus (opens a window)."
     dependsOn(modCorpus)
+    modCorpusNeoForge?.let { dependsOn(it) }
     javaAgents.from(plexusAgentJar)
     devModJars.from(modJars(clientSession("neoforge")))
     if (!plexusDrivesClient) {
@@ -3292,6 +3294,7 @@ clientWorldReload("corpusNeoForgeClient") {
 clientWorldReload("corpusFabricNeoForgeClient") {
     description = "Opens the saved world in a NeoForge client with every Fabric and NeoForge mod of the real-mod corpus (opens a window)."
     dependsOn(modCorpus)
+    modCorpusNeoForge?.let { dependsOn(it) }
     javaAgents.from(plexusAgentJar)
     // 1.20.4 and 1.21.1 (NeoForge 20.4 and 21.1 on ModLauncher, ADR-0043 point 10): Plexus Mod Loader's client session.
     devModJars.from(modJars(clientSession("neoforge")))
@@ -3335,6 +3338,7 @@ if (minecraft == "1.21.1") {
     clientWorldReload("corpusFabricApiNeoForgeClient") {
         description = "Opens the saved world in a NeoForge 21.1 client with the real-mod corpus's Fabric mods and Fabric API's own build next to its NeoForge mods (opens a window)."
         dependsOn(modCorpus)
+        modCorpusNeoForge?.let { dependsOn(it) }
         javaAgents.from(plexusAgentJar)
         devModJars.from(modJars(clientSession("neoforge")))
         devModJars.from(corpusRoot.map {
