@@ -391,7 +391,6 @@ tasks.register("serverInstallTest") {
         } else {
         quiltMod.files.forEach { it.copyTo(server.resolve("mods").resolve(it.name)) }
         val quiltLines = listOf(
-            "[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 2 Fabric, 2 Quilt, 0 Forge",
             "[quilt_hello] entrypoint order: pre_launch -> preLaunch -> main",
             "[quilt_hello] MinecraftQuiltLoader.getEnvironmentType() = SERVER, QuiltLoader.getRawGameVersion() = $minecraft",
             "[quilt_hello] access wideners: OptionsAmbientOcclusionFix.updateValue public = true, Mth.SIN public = true",
@@ -399,22 +398,30 @@ tasks.register("serverInstallTest") {
         )
         val quiltAbsent = listOf("MinecraftForge", "PLEXUS-COMPAT-002", "[quilt_hello] client entrypoint ran")
         val quiltGameTestLog = server.resolve("phase4-quilt-game-test.log")
+        // quilt-hello nests a Fabric mod, so Fabric API is added (ADR-0046); its registry sync freezes the built-in
+        // registries from net.minecraft.server.Main, which the game test server does not run, under Fabric Loader too.
         val (quiltGameTest, quiltGameTestExit) = run(server, quiltGameTestLog, 600, java.get(), "-Xmx2G",
-            "-Dplexus.launchTarget=game_test_server", "-jar", "plexusmodloader-server.jar",
+            "-Dplexus.fabricApi=off", "-Dplexus.launchTarget=game_test_server", "-jar", "plexusmodloader-server.jar",
             "--universe", "universe", "--tests", "minecraft:always_pass")
         check("phase 4 (Quilt mod, game test server)", quiltGameTest, quiltGameTestExit, quiltGameTestLog,
             quiltLines + listOf(
+                "[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 2 Fabric, 2 Quilt, 0 Forge",
                 "[quilt_hello] Quilt mod's Mixin: tickServer @Inject ran",
                 "All 1 required tests passed",
             ),
-            quiltAbsent)
+            quiltAbsent + "PLEXUS-DISCOVERY-004")
 
         // 5. The same mod on the dedicated server, up to the EULA check (the mod's main entrypoint runs before it).
         val quiltDedicatedLog = server.resolve("phase5-quilt-server.log")
         val (quiltDedicated, quiltDedicatedExit) = run(server, quiltDedicatedLog, 600, java.get(), "-Xmx2G",
             "-jar", "plexusmodloader-server.jar", "nogui")
         check("phase 5 (Quilt mod, dedicated server)", quiltDedicated, quiltDedicatedExit, quiltDedicatedLog,
-            quiltLines + listOf("You need to agree to the EULA in order to run the server"),
+            // Fabric API is added here as for a player (ADR-0046); its module count differs per Minecraft version.
+            quiltLines + listOf(
+                "[Plexus Mod Loader] PLEXUS-DISCOVERY-004 Fabric API ",
+                "Fabric, 2 Quilt, 0 Forge",
+                "You need to agree to the EULA in order to run the server",
+            ),
             quiltAbsent)
         }
 
