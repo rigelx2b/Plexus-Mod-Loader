@@ -157,6 +157,55 @@ class ForgeOnNeoForgeMixinsTest {
         assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
     }
 
+    /**
+     * A class of the loader libraries (Forge's API jars) is not a target: FML's Mixin, in the game layer, never transforms
+     * it, so the mixin would not apply.
+     */
+    @Test
+    void aTargetInTheLoaderLibrariesIsNamed() throws IOException {
+        String library = "net/minecraftforge/data/loading/DatagenModLoader";
+        byte[] libraryClass = ClassFile.of().build(ClassDesc.ofInternalName(library), type -> {});
+        Path jar = modJar(
+                config("\"mixins\": [\"LibraryMixin\"]"),
+                Map.of("example/mixin/LibraryMixin", mixin(library, type -> {})));
+        assertEquals(
+                List.of(
+                        "example.mixins.json LibraryMixin: target net.minecraftforge.data.loading.DatagenModLoader is in"
+                                + " the loader libraries, which FML's Mixin does not transform"),
+                ForgeOnNeoForgeMixins.unfit(
+                        jar,
+                        GameSide.DEDICATED_SERVER,
+                        game(),
+                        name -> name.equals(library) ? Optional.of(libraryClass) : Optional.empty()));
+    }
+
+    /** The local and constant selectors of {@code @ModifyVariable} and {@code @ModifyConstant} are not read. */
+    @Test
+    void modifyVariableAndModifyConstantAreNamed() throws IOException {
+        Path jar = modJar(config("\"mixins\": [\"Modify\"]"), Map.of("example/mixin/Modify", mixin(SERVER, type -> {
+            for (String injector : List.of("ModifyVariable", "ModifyConstant")) {
+                type.withMethod(
+                        "modify" + injector,
+                        MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int),
+                        ClassFile.ACC_PRIVATE,
+                        method -> method.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                        ClassDesc.ofDescriptor(
+                                                "Lorg/spongepowered/asm/mixin/injection/" + injector + ";"),
+                                        AnnotationElement.of(
+                                                "method", AnnotationValue.ofArray(AnnotationValue.ofString("tick"))))))
+                                .withCode(code -> {
+                                    code.iload(1);
+                                    code.ireturn();
+                                }));
+            }
+        })));
+        assertEquals(
+                List.of(
+                        "example.mixins.json Modify: @ModifyVariable is not checked",
+                        "example.mixins.json Modify: @ModifyConstant is not checked"),
+                ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
+    }
+
     @Test
     void aMissingConfigurationIsNamed() throws IOException {
         Path jar = modJar(null, Map.of());

@@ -134,14 +134,17 @@ public final class ForgeOnNeoForgeLinks {
         HostPatchCheck.finalOverrides(hosted, patched.stream().distinct().toList(), platform, forgeMods)
                 .forEach((jar, lines) ->
                         reasons.computeIfAbsent(jar, key -> new ArrayList<>()).addAll(lines));
-        // A mixin may target NeoForge's own classes or another mod's, as well as the game's.
+        // A mixin may target NeoForge's own classes or another mod's, as well as the game's; the loader libraries
+        // (Forge's API jars among them) are outside FML's game layer, where its Mixin transforms, so only supertypes.
         List<Path> mixinTargets = new ArrayList<>(patched);
         mixinTargets.add(vanillaGameJar);
-        mixinTargets.addAll(installed);
+        mixinTargets.addAll(otherJars);
+        mixinTargets.addAll(forgeMods);
         try (GameClassFiles classes =
-                new GameClassFiles(mixinTargets.stream().distinct().toList())) {
+                        new GameClassFiles(mixinTargets.stream().distinct().toList());
+                GameClassFiles libraries = new GameClassFiles(host.loaderJars())) {
             for (Path jar : forgeMods) {
-                List<String> unfit = ForgeOnNeoForgeMixins.unfit(jar, side, classes::read);
+                List<String> unfit = ForgeOnNeoForgeMixins.unfit(jar, side, classes::read, libraries::read);
                 if (!unfit.isEmpty()) {
                     reasons.computeIfAbsent(jar, key -> new ArrayList<>())
                             .add(unfit.size() + " mixin part(s) that do not fit " + hosted.hostName()

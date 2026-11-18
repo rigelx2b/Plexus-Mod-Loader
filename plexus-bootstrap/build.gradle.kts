@@ -930,6 +930,25 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("[forge_on_neoforge_patched_mixin] constructed")
     }
+    // Forge on NeoForge with a Fabric mod: NeoForge's mods share Fabric's Mixin (ADR-0026 30), which Forge mods'
+    // Mixin configurations have not been run with, so forge-mixin is left out naming that.
+    scenarios.gameTest(
+        "forgeOnNeoForgeSharedMixin",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-mixin", fabric),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on and a Fabric mod in the game, a Forge mod with Mixin configurations is left out (PLEXUS-COMPAT-229) because NeoForge's Mixin is shared with Fabric's, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        systemProperty("plexus.fabricApi", "off")
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
+            "MixinConfigs (with Fabric or Quilt mods, whose Mixin NeoForge's mods share)",
+            "[fabric_hello] ",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("[forge_mixin] tickServer @Inject ran")
+    }
     // Forge on NeoForge, link check: forge-on-neoforge-patch-member calls Entity.canUpdate(), which only MinecraftForge's
     // patches add, on the game's class and through its own Entity subclass. It is left out (229, naming both references)
     // before it runs, and the events mod next to it still runs with the game events.
@@ -3916,6 +3935,7 @@ tasks.register("compatibilityMatrix") {
         dependsOn(
             "forgeOnNeoForgeWorldTest", "forgeOnNeoForgeServerBoot", "forgeOnNeoForgeEvents", "forgeOnNeoForgeContent",
             "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeMixin",
+            "forgeOnNeoForgeSharedMixin",
         )
     }
     if (minecraft == "26.2") {

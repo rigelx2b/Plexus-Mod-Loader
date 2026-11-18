@@ -115,8 +115,9 @@ final class ForgeModContainer extends ModContainer {
     }
 
     private ModLoadingException failed(Throwable cause) {
-        // Forge's ModLoadingException formats its message through Forge's FML bindings, which need Forge's FMLLoader
-        // (not loaded here): FML reports what it wraps instead.
+        // Forge's ModLoadingException formats its message (getMessage) through Forge's FML bindings, which need Forge's
+        // FMLLoader started (its jar is loaded for FMLPaths, but it never starts here): FML reports what it wraps
+        // instead.
         while (cause instanceof net.minecraftforge.fml.ModLoadingException && cause.getCause() != null) {
             cause = cause.getCause();
         }

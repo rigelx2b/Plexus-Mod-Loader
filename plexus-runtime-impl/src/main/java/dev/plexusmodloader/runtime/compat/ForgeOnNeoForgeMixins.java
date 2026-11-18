@@ -44,12 +44,13 @@ import java.util.zip.ZipEntry;
  * class, method or call only Forge's patches have, which would stop the game or run the mod with that part missing.
  *
  * <p>For each configuration and each mixin of this side, the check reads the mixin class's annotations and finds, in the
- * game's classes: each target class; each method an injector ({@code @Inject}, {@code @Redirect}, {@code @ModifyArg},
- * {@code @ModifyArgs}, {@code @ModifyVariable}, {@code @ModifyConstant}) or {@code @Overwrite} names, declared by the
- * target; each call, field access or object creation its {@code @At} (and {@code @Slice}) names, in that method's code;
+ * game's classes: each target class, among the classes FML's Mixin transforms (not the loader libraries); each method an
+ * injector ({@code @Inject}, {@code @Redirect}, {@code @ModifyArg}, {@code @ModifyArgs}) or {@code @Overwrite} names,
+ * declared by the target; each call, field access or object creation its {@code @At} (and {@code @Slice}) names, in that method's code;
  * each member an {@code @Accessor} or {@code @Invoker} names, declared by the target; and each {@code @Shadow} member, in
  * the target or its supertypes. What it does not read leaves the mod out instead of being trusted: a configuration
- * plugin or a reference map the jar has, MixinExtras, selector patterns, captured locals and other injection points.
+ * plugin or a reference map the jar has, MixinExtras, {@code @ModifyVariable} and {@code @ModifyConstant} (whose local
+ * and constant selectors it does not read), selector patterns, captured locals and other injection points.
  *
  * <p>Thread: stateless.
  */
@@ -66,13 +67,8 @@ public final class ForgeOnNeoForgeMixins {
     private static final String MIXIN_EXTRAS = "Lcom/llamalad7/mixinextras/";
 
     /** The injectors whose {@code method} and {@code at} the check reads. */
-    private static final Set<String> INJECTORS = Set.of(
-            INJECTION + "Inject;",
-            INJECTION + "Redirect;",
-            INJECTION + "ModifyArg;",
-            INJECTION + "ModifyArgs;",
-            INJECTION + "ModifyVariable;",
-            INJECTION + "ModifyConstant;");
+    private static final Set<String> INJECTORS =
+            Set.of(INJECTION + "Inject;", INJECTION + "Redirect;", INJECTION + "ModifyArg;", INJECTION + "ModifyArgs;");
 
     /** Mixin annotations that change nothing the check reads. */
     private static final Set<String> NEUTRAL = Set.of(
@@ -102,11 +98,29 @@ public final class ForgeOnNeoForgeMixins {
      */
     public static List<String> unfit(Path jar, GameSide side, Function<String, Optional<byte[]>> gameClasses)
             throws IOException {
+        return unfit(jar, side, gameClasses, name -> Optional.empty());
+    }
+
+    /**
+     * As {@link #unfit(Path, GameSide, Function)}, with classes that may be supertypes of a target but not targets
+     * themselves: those of the loader libraries, which FML's Mixin in the game layer never transforms.
+     *
+     * @param transformedClasses the class file of an internal name in the classes FML's Mixin transforms (the host's
+     *     patched game, the other mods), when they have the class; the jar's own classes are looked up after them
+     * @param libraryClasses the class file of an internal name in the loader libraries, for supertypes only
+     * @throws IOException when the jar cannot be read
+     */
+    public static List<String> unfit(
+            Path jar,
+            GameSide side,
+            Function<String, Optional<byte[]>> transformedClasses,
+            Function<String, Optional<byte[]>> libraryClasses)
+            throws IOException {
         List<String> problems = new ArrayList<>();
         try (JarFile file = new JarFile(jar.toFile())) {
             // A mixin may target the mod's own classes too.
-            Function<String, Optional<byte[]>> classes = name -> {
-                Optional<byte[]> game = gameClasses.apply(name);
+            Function<String, Optional<byte[]>> targets = name -> {
+                Optional<byte[]> game = transformedClasses.apply(name);
                 if (game.isPresent()) {
                     return game;
                 }
@@ -116,8 +130,12 @@ public final class ForgeOnNeoForgeMixins {
                     throw new UncheckedIOException("Failed to read " + name + " from " + jar.getFileName(), e);
                 }
             };
+            Function<String, Optional<byte[]>> types = name -> {
+                Optional<byte[]> target = targets.apply(name);
+                return target.isPresent() ? target : libraryClasses.apply(name);
+            };
             for (String config : configNames(file.getManifest())) {
-                checkConfig(file, config, side, classes, problems);
+                checkConfig(file, config, side, targets, types, problems);
             }
         }
         return List.copyOf(problems);
@@ -127,7 +145,8 @@ public final class ForgeOnNeoForgeMixins {
             JarFile file,
             String config,
             GameSide side,
-            Function<String, Optional<byte[]>> gameClasses,
+            Function<String, Optional<byte[]>> targetClasses,
+            Function<String, Optional<byte[]>> typeClasses,
             List<String> problems)
             throws IOException {
         Optional<byte[]> bytes = read(file, config);
@@ -161,13 +180,17 @@ public final class ForgeOnNeoForgeMixins {
                 problems.add(where + ": the mixin class is not in the jar");
                 continue;
             }
-            new MixinCheck(where, ClassFile.of().parse(classBytes.get()), gameClasses, problems).run();
+            new MixinCheck(where, ClassFile.of().parse(classBytes.get()), targetClasses, typeClasses, problems).run();
         }
     }
 
     /** One mixin class against the game. */
     private record MixinCheck(
-            String where, ClassModel mixin, Function<String, Optional<byte[]>> gameClasses, List<String> problems) {
+            String where,
+            ClassModel mixin,
+            Function<String, Optional<byte[]>> targetClasses,
+            Function<String, Optional<byte[]>> typeClasses,
+            List<String> problems) {
 
         void run() {
             List<Annotation> annotations = annotations(mixin.attributes());
@@ -179,9 +202,12 @@ public final class ForgeOnNeoForgeMixins {
             boolean pseudo = find(annotations, PSEUDO).isPresent();
             List<ClassModel> targets = new ArrayList<>();
             for (String target : targets(mixinAnnotation.get())) {
-                Optional<ClassModel> model = gameClass(target);
+                Optional<ClassModel> model = targetClasses.apply(target).map(ClassFile.of()::parse);
                 if (model.isPresent()) {
                     targets.add(model.get());
+                } else if (typeClasses.apply(target).isPresent()) {
+                    problems.add(where + ": target " + dotted(target)
+                            + " is in the loader libraries, which FML's Mixin does not transform");
                 } else if (!pseudo) {
                     problems.add(where + ": target " + dotted(target) + " is not in the game");
                 }
@@ -354,7 +380,7 @@ public final class ForgeOnNeoForgeMixins {
         }
 
         private Optional<ClassModel> gameClass(String internalName) {
-            return gameClasses.apply(internalName).map(ClassFile.of()::parse);
+            return typeClasses.apply(internalName).map(ClassFile.of()::parse);
         }
 
         private boolean hasField(ClassModel type, String name, String descriptor, boolean inherited) {
