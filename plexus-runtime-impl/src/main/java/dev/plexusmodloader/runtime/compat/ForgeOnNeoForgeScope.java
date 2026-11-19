@@ -191,7 +191,7 @@ public final class ForgeOnNeoForgeScope {
                 collect(bytes, found);
             }
         } catch (IllegalArgumentException e) {
-            throw new IOException(jar.getFileName() + ": " + e.getMessage(), e);
+            throw new IOException(jar.getFileName() + ": " + e, e);
         }
         return List.copyOf(found);
     }
@@ -293,7 +293,8 @@ public final class ForgeOnNeoForgeScope {
             "MixinConfigs (with Fabric or Quilt mods, whose Mixin NeoForge's mods share)";
 
     /** What a jar the NeoForge host declined after reading its {@code mods.toml} is reported with. */
-    public static final String DECLINED_BY_HOST = "META-INF/mods.toml";
+    public static final String DECLINED_BY_HOST =
+            "META-INF/mods.toml rejected by NeoForge (see earlier PLEXUS-COMPAT-229)";
 
     /**
      * Splits {@code jars} into those that run on NeoForge for Minecraft {@code gameVersion} and those left out; a jar

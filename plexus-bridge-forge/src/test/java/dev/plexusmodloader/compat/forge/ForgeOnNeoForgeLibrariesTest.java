@@ -77,7 +77,8 @@ class ForgeOnNeoForgeLibrariesTest {
     @Test
     void aModWithoutModClassIsDeclined() throws IOException {
         Path jar = jar("javafml", "example", false);
-        assertEquals(List.of("@Mod example"), ForgeOnNeoForgeLibraries.languageReasons(jar));
+        assertEquals(
+                List.of(ForgeModRequirements.NO_MOD_CLASS + "example"), ForgeOnNeoForgeLibraries.languageReasons(jar));
     }
 
     /** Another language provider's mod (Kotlin for Forge) is not constructed by Forge's Java mod container. */
@@ -116,7 +117,9 @@ class ForgeOnNeoForgeLibrariesTest {
         assertEquals(List.of(alone), checked.kept());
         assertEquals(
                 List.of(dataOnly, needsData), List.copyOf(checked.declined().keySet()));
-        assertEquals(List.of("@Mod data_only"), checked.declined().get(dataOnly));
+        assertEquals(
+                List.of(ForgeModRequirements.NO_MOD_CLASS + "data_only"),
+                checked.declined().get(dataOnly));
         assertEquals(2, log.size(), log::toString);
     }
 

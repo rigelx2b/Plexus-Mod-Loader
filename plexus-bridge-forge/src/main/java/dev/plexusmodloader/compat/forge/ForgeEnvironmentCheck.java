@@ -61,29 +61,36 @@ final class ForgeEnvironmentCheck {
                 JarFile distJar = new JarFile(mergetoolApi.toFile())) {
             Optional<ClassModel> dist = read(distJar, DIST);
             if (dist.isEmpty()) {
-                missing.add("no " + DIST);
+                missing.add("missing class " + DIST);
             } else {
                 for (String side : SIDES) {
                     if (!field(dist.get(), side, DIST_DESCRIPTOR, Set.of(AccessFlag.PUBLIC, AccessFlag.STATIC))) {
-                        missing.add(DIST + ": no public static " + side);
+                        missing.add(DIST + ": missing public static field " + side);
                     }
                 }
             }
             Optional<ClassModel> loader = read(loaderJar, FML_LOADER);
             if (loader.isEmpty()) {
-                missing.add("no " + FML_LOADER);
+                missing.add("missing class " + FML_LOADER);
             } else {
                 checkState(loader.get(), DIST_FIELD, DIST_DESCRIPTOR, "getDist", missing);
                 checkState(loader.get(), GAME_PATH_FIELD, PATH_DESCRIPTOR, "getGamePath", missing);
             }
             Optional<ClassModel> environment = read(loaderJar, FML_ENVIRONMENT);
             if (environment.isEmpty()) {
-                missing.add("no " + FML_ENVIRONMENT);
-            } else if (!copiesDist(environment.get())) {
-                missing.add(FML_ENVIRONMENT + ": <clinit> does not set dist from FMLLoader.getDist()");
+                missing.add("missing class " + FML_ENVIRONMENT);
+            } else {
+                if (!field(
+                        environment.get(), DIST_FIELD, DIST_DESCRIPTOR, Set.of(AccessFlag.PUBLIC, AccessFlag.STATIC))) {
+                    missing.add(
+                            FML_ENVIRONMENT + ": missing public static field " + DIST_FIELD + " " + DIST_DESCRIPTOR);
+                }
+                if (!copiesDist(environment.get())) {
+                    missing.add(FML_ENVIRONMENT + ": <clinit> does not set dist from FMLLoader.getDist()");
+                }
             }
         } catch (IllegalArgumentException e) {
-            throw new IOException(e.getMessage(), e);
+            throw new IOException("Cannot parse class file in Forge's fmlloader or mergetool-api jar: " + e, e);
         }
         return List.copyOf(missing);
     }
@@ -93,9 +100,13 @@ final class ForgeEnvironmentCheck {
             ClassModel loader, String field, String descriptor, String getter, List<String> missing) {
         if (!field(loader, field, descriptor, Set.of(AccessFlag.PRIVATE, AccessFlag.STATIC))
                 || flagged(loader, field, AccessFlag.FINAL)) {
-            missing.add(FML_LOADER + ": no private static non-final " + field + " " + descriptor);
+            missing.add(FML_LOADER + ": missing private static non-final field " + field + " " + descriptor);
         }
-        if (!returnsField(loader, getter, "()" + descriptor, field)) {
+        Optional<MethodModel> method = method(loader, getter, "()" + descriptor);
+        if (method.isEmpty()
+                || !method.get().flags().flags().containsAll(Set.of(AccessFlag.PUBLIC, AccessFlag.STATIC))) {
+            missing.add(FML_LOADER + ": missing public static method " + getter + "()" + descriptor);
+        } else if (!returnsField(loader, method.get(), field)) {
             missing.add(FML_LOADER + ": " + getter + "() does not only return " + field);
         }
     }
@@ -124,14 +135,9 @@ final class ForgeEnvironmentCheck {
                 .anyMatch(flags -> flags.has(flag));
     }
 
-    /** Whether {@code model}'s public static {@code name}{@code descriptor} is {@code getstatic <field>; areturn}. */
-    private static boolean returnsField(ClassModel model, String name, String descriptor, String field) {
-        Optional<MethodModel> method = method(model, name, descriptor);
-        if (method.isEmpty()
-                || !method.get().flags().flags().containsAll(Set.of(AccessFlag.PUBLIC, AccessFlag.STATIC))) {
-            return false;
-        }
-        List<Instruction> code = instructions(method.get());
+    /** Whether {@code method} of {@code model} is {@code getstatic <field>; areturn}. */
+    private static boolean returnsField(ClassModel model, MethodModel method, String field) {
+        List<Instruction> code = instructions(method);
         return code.size() == 2
                 && code.get(0) instanceof FieldInstruction get
                 && get.opcode() == Opcode.GETSTATIC
@@ -142,9 +148,6 @@ final class ForgeEnvironmentCheck {
 
     /** Whether {@code FMLEnvironment}'s {@code <clinit>} has {@code invokestatic FMLLoader.getDist(); putstatic dist}. */
     private static boolean copiesDist(ClassModel environment) {
-        if (!field(environment, DIST_FIELD, DIST_DESCRIPTOR, Set.of(AccessFlag.PUBLIC, AccessFlag.STATIC))) {
-            return false;
-        }
         Optional<MethodModel> clinit = method(environment, "<clinit>", "()V");
         if (clinit.isEmpty()) {
             return false;

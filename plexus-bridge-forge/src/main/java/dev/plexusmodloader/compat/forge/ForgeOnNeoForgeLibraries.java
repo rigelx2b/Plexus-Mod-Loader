@@ -126,7 +126,7 @@ final class ForgeOnNeoForgeLibraries {
                         "Forge's side and game directory cannot be set: " + String.join("; ", unsettable));
             }
         } catch (IOException e) {
-            return declineAll(request, jars, e.getMessage());
+            return declineAll(request, jars, e.toString());
         }
         Checked checked;
         try {
@@ -200,8 +200,8 @@ final class ForgeOnNeoForgeLibraries {
 
     /**
      * What keeps Plexus Mod Loader's Forge language loader from constructing {@code jar}'s mods: a {@code modLoader}
-     * other than {@code javafml} (such as another language provider's), and the mod IDs without an {@code @Mod} class
-     * (a data-only jar).
+     * other than {@code javafml} (such as another language provider's), or the {@code javafml} mod IDs without an
+     * {@code @Mod} class (a data-only jar), with the words of {@link ForgeModRequirements#NO_MOD_CLASS}.
      */
     static List<String> languageReasons(Path jar) {
         try {
@@ -209,16 +209,15 @@ final class ForgeOnNeoForgeLibraries {
             if (toml == null) {
                 return List.of(NeoForgeModRequirements.LEGACY_METADATA);
             }
-            List<String> reasons = new ArrayList<>();
             if (!"javafml".equals(toml.modLoader())) {
-                reasons.add("modLoader " + toml.modLoader());
+                return List.of("modLoader " + toml.modLoader());
             }
             List<String> missing = ForgeModRequirements.modIdsWithoutModClass(
                     jar, toml.versions().keySet());
             if (!missing.isEmpty()) {
-                reasons.add("@Mod " + String.join(", ", missing));
+                return List.of(ForgeModRequirements.NO_MOD_CLASS + String.join(", ", missing));
             }
-            return reasons;
+            return List.of();
         } catch (IOException | RuntimeException e) {
             return List.of(e.toString());
         }

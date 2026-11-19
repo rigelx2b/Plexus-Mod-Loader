@@ -2,6 +2,8 @@ package dev.plexusmodloader.compat.forge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
@@ -87,10 +89,41 @@ class ForgeEnvironmentCheckTest {
         Path empty = jar("empty.jar", Map.of());
         assertEquals(
                 List.of(
-                        "no net/minecraftforge/api/distmarker/Dist",
-                        "no " + ForgeEnvironmentCheck.FML_LOADER,
-                        "no net/minecraftforge/fml/loading/FMLEnvironment"),
+                        "missing class net/minecraftforge/api/distmarker/Dist",
+                        "missing class " + ForgeEnvironmentCheck.FML_LOADER,
+                        "missing class net/minecraftforge/fml/loading/FMLEnvironment"),
                 ForgeEnvironmentCheck.missing(empty, empty));
+    }
+
+    /** A getter the host's handles cannot call as Forge mods do (not public static) is named as missing. */
+    @Test
+    void aGetterThatIsNotPublicStaticIsNamed() throws IOException {
+        assertEquals(
+                List.of(ForgeEnvironmentCheck.FML_LOADER
+                        + ": missing public static method getDist()Lnet/minecraftforge/api/distmarker/Dist;"),
+                ForgeEnvironmentCheck.missing(loaderJar(true, true, false, true), distJar()));
+    }
+
+    /** An {@code FMLEnvironment} without its public static {@code dist} field is named apart from its {@code <clinit>}. */
+    @Test
+    void anEnvironmentWithoutItsDistFieldIsNamed() throws IOException {
+        assertEquals(
+                List.of("net/minecraftforge/fml/loading/FMLEnvironment: missing public static field dist"
+                        + " Lnet/minecraftforge/api/distmarker/Dist;"),
+                ForgeEnvironmentCheck.missing(loaderJar(true, true, true, false), distJar()));
+    }
+
+    /** A class file the JDK cannot parse is reported with the parser's exception, never a bare or null message. */
+    @Test
+    void anUnparsableClassIsReportedWithItsException() throws IOException {
+        Path broken = jar("broken.jar", Map.of("net/minecraftforge/api/distmarker/Dist.class", new byte[] {1, 2, 3}));
+        IOException thrown =
+                assertThrows(IOException.class, () -> ForgeEnvironmentCheck.missing(loaderJar(true, true), broken));
+        assertTrue(
+                thrown.getMessage()
+                        .startsWith("Cannot parse class file in Forge's fmlloader or mergetool-api jar: "
+                                + IllegalArgumentException.class.getName()),
+                thrown::getMessage);
     }
 
     private static Path only(List<Path> paths, String prefix) {
@@ -116,6 +149,12 @@ class ForgeEnvironmentCheckTest {
      * getGamePath()} computing its value, or an {@code FMLEnvironment} that does not copy the side.
      */
     private Path loaderJar(boolean plainGetter, boolean copiesSide) throws IOException {
+        return loaderJar(plainGetter, copiesSide, true, true);
+    }
+
+    /** As {@link #loaderJar(boolean, boolean)}, with {@code getDist()} not static, or {@code FMLEnvironment} without its field. */
+    private Path loaderJar(boolean plainGetter, boolean copiesSide, boolean staticGetDist, boolean environmentField)
+            throws IOException {
         byte[] loader = ClassFile.of().build(LOADER, type -> {
             type.withField("dist", DIST, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC);
             type.withField("gamePath", PATH, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC);
@@ -123,7 +162,7 @@ class ForgeEnvironmentCheckTest {
             type.withMethodBody(
                     "getDist",
                     MethodTypeDesc.of(DIST),
-                    getter,
+                    staticGetDist ? getter : ClassFile.ACC_PUBLIC,
                     code -> code.getstatic(LOADER, "dist", DIST).areturn());
             type.withMethodBody("getGamePath", MethodTypeDesc.of(PATH), getter, code -> {
                 code.getstatic(LOADER, "gamePath", PATH);
@@ -134,7 +173,9 @@ class ForgeEnvironmentCheckTest {
             });
         });
         byte[] environment = ClassFile.of().build(ENVIRONMENT, type -> {
-            type.withField("dist", DIST, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC | ClassFile.ACC_FINAL);
+            if (environmentField) {
+                type.withField("dist", DIST, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC | ClassFile.ACC_FINAL);
+            }
             type.withMethodBody("<clinit>", MethodTypeDesc.of(ConstantDescs.CD_void), ClassFile.ACC_STATIC, code -> {
                 if (copiesSide) {
                     code.invokestatic(LOADER, "getDist", MethodTypeDesc.of(DIST));

@@ -703,7 +703,7 @@ if (minecraft == "26.2") {
             "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 5 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
             "FML's Mixin: [createClassProcessorSet: MixinFacade.getClassProcessor() -> PlexusFml.mixinClassProcessor, loadPlugins: its plugin files through PlexusFml.withoutForeignFabricLoader] (ADR-0026 30)",
             "is left out of the game layer: NeoForge's mods use the MixinExtras of the Mixin that Fabric mods share (ADR-0026 30)",
-            "Mixin configuration(s) of NeoForge's mods and libraries for the Mixin Fabric mods share; FML's own Mixin does not start (ADR-0026 30)",
+            "Mixin configuration(s) of NeoForge's mods and libraries for the Mixin Fabric or Quilt mods share; FML's own Mixin does not start (ADR-0026 30)",
             "share Fabric's Mixin",
             "[Plexus Mod Loader] Loaded mods per loader: 2 Plexus, 7 Fabric, 0 Quilt, 0 Forge, 4 NeoForge",
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
