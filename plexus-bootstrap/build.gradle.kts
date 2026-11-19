@@ -3215,7 +3215,8 @@ if (minecraft == "26.2") {
         )
     }
     // Forge on NeoForge, F-N2 and F-N3 in the client (ADR-0051): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs
-    // the Forge mods forge-on-neoforge-hello and forge-on-neoforge-events with Forge's own FMLModContainer and passes
+    // the Forge mods forge-on-neoforge-hello, forge-on-neoforge-events and forge-on-neoforge-environment (Forge's side on
+    // the client) with Forge's own FMLModContainer and passes
     // FMLCommonSetupEvent, FMLClientSetupEvent and the game events on (the client level's ticks on the client side, the
     // integrated server's on the server side), then the NeoForge mod neoforge-client-session plays 200 ticks in the saved
     // world, saves, quits and stops the client.
@@ -3226,6 +3227,7 @@ if (minecraft == "26.2") {
             ":test-mods:neoforge-client-session",
             ":test-mods:forge-on-neoforge-hello",
             ":test-mods:forge-on-neoforge-events",
+            ":test-mods:forge-on-neoforge-environment",
         ))
         systemProperties.add("plexus.forgeOnNeoForge=on")
         worldName.set("plexus_forge_on_neoforge_client")
@@ -3245,6 +3247,10 @@ if (minecraft == "26.2") {
             "joined the game",
             "[neoforge_client_session] 200 client ticks in the world; save and quit",
             "[neoforge_client_session] left the saved world; stopping the client",
+            // Forge's side as the host sets it for the client (forge-on-neoforge-environment).
+            "[forge_on_neoforge_environment] Bootstrap.bootStrap: FMLEnvironment.dist = CLIENT",
+            "[forge_on_neoforge_environment] constructed: FMLEnvironment.dist = CLIENT, FMLLoader.getDist() = CLIENT, isDedicatedServer() = false",
+            "[forge_on_neoforge_environment] FMLLoader.getGamePath() is FMLPaths.GAMEDIR: true",
         )
         unexpectedOutput.addAll("PLEXUS-COMPAT-229", "FMLDedicatedServerSetupEvent received")
     }
