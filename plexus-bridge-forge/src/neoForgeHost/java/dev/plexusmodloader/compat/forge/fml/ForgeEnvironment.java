@@ -29,6 +29,10 @@ final class ForgeEnvironment {
      * Sets Forge's side to {@code dist} (NeoForge's side by name, {@code CLIENT} or {@code DEDICATED_SERVER}) and Forge's
      * game directory to {@code gameDirectory}, once.
      *
+     * <p>A failure stops the whole launch ({@code PLEXUS-COMPAT-230}, ADR-0051): the runtime has already reported these
+     * Forge mods as running, so they can no longer be left out ({@code PLEXUS-COMPAT-229}) here. {@link
+     * VirtualMachineError}s such as {@link OutOfMemoryError} pass through unchanged.
+     *
      * @throws IllegalStateException when Forge's {@code FMLLoader} cannot be linked or does not have the fields checked
      *     before launch
      */
@@ -37,18 +41,54 @@ final class ForgeEnvironment {
             return;
         }
         try {
-            MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(FMLLoader.class, MethodHandles.lookup());
-            lookup.findStaticSetter(FMLLoader.class, "dist", Dist.class).invoke(Dist.valueOf(dist));
-            lookup.findStaticSetter(FMLLoader.class, "gamePath", Path.class)
-                    .invoke(gameDirectory.toAbsolutePath().normalize());
-        } catch (Error e) {
-            // LinkageError and ExceptionInInitializerError: a Forge release whose FMLLoader does not link here.
-            throw new IllegalStateException(
-                    "PLEXUS-COMPAT-229 Forge's FMLLoader does not load beside NeoForge's FML: " + e, e);
-        } catch (Throwable e) {
-            throw new IllegalStateException(
-                    "PLEXUS-COMPAT-229 Forge's FMLLoader is not the one Plexus Mod Loader checked: " + e, e);
+            // The class literals resolve here: a Forge release whose FMLLoader or Dist does not link fails at them.
+            set(FMLLoader.class, Dist.class, dist, gameDirectory);
+        } catch (LinkageError e) {
+            throw doesNotLoad(e);
         }
         set = true;
+    }
+
+    /**
+     * Sets {@code loader}'s private static fields {@code dist} (to {@code distType}'s constant named {@code dist}) and
+     * {@code gamePath} (to {@code gameDirectory}, absolute and normalized), as {@link #set(String, Path)} does for
+     * Forge's {@code FMLLoader}.
+     *
+     * @throws IllegalStateException with {@code PLEXUS-COMPAT-230} when {@code loader} does not link or initialise, lacks
+     *     either field of those types, or {@code distType} has no such constant
+     */
+    static <E extends Enum<E>> void set(Class<?> loader, Class<E> distType, String dist, Path gameDirectory) {
+        try {
+            MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(loader, MethodHandles.lookup());
+            E side = Enum.valueOf(distType, dist);
+            lookup.findStaticSetter(loader, "dist", distType).invoke(side);
+            lookup.findStaticSetter(loader, "gamePath", Path.class)
+                    .invoke(gameDirectory.toAbsolutePath().normalize());
+        } catch (LinkageError e) {
+            // ExceptionInInitializerError and NoClassDefFoundError among them: FMLLoader does not link or initialise.
+            throw doesNotLoad(e);
+        } catch (NoSuchFieldException | IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "PLEXUS-COMPAT-230 Forge's FMLLoader lacks private static fields dist and gamePath of the expected"
+                            + " types, or Forge's Dist has no constant for NeoForge's side; stopping launch: " + e,
+                    e);
+        } catch (RuntimeException | Error e) {
+            // VirtualMachineError (OutOfMemoryError, StackOverflowError) and anything not about FMLLoader's shape.
+            throw e;
+        } catch (Throwable e) {
+            // IllegalAccessException (the package is not open to the host), or a checked throwable MethodHandle.invoke
+            // declares and a static field setter does not throw.
+            throw new IllegalStateException(
+                    "PLEXUS-COMPAT-230 Unexpected failure setting Forge's FMLLoader dist and gamePath fields; stopping"
+                            + " launch: " + e,
+                    e);
+        }
+    }
+
+    private static IllegalStateException doesNotLoad(LinkageError e) {
+        return new IllegalStateException(
+                "PLEXUS-COMPAT-230 Forge's FMLLoader failed to load, link, or initialize beside NeoForge's FML; stopping"
+                        + " launch: " + e,
+                e);
     }
 }
