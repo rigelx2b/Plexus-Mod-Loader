@@ -4135,6 +4135,10 @@ if (minecraft.startsWith("26.")) {
             "plexus.reportDir",
             layout.buildDirectory.dir("plexus/startup-benchmark-forge-on-neoforge-cache").get().asFile.absolutePath,
         )
+        // -PstartupBenchmarkColdCache: every run without Plexus Mod Loader's transform cache (a cold start of each class).
+        if (providers.gradleProperty("startupBenchmarkColdCache").isPresent) {
+            plexusSystemProperties.put("plexus.transformCacheDir", "none")
+        }
         plexusExpectedOutput.add(
             "[forge_on_neoforge_access_transformer] Bootstrap.isBootstrapped public: true, Bootstrap.wrapStreams public: true, DetectedVersion.createFromJson public: true")
         comparisonExpectedOutput.add(

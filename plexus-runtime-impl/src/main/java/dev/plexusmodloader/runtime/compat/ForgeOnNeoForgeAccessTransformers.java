@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * path when {@code mods.toml} names none) into its own access transformer processor, so the lines are applied by
  * NeoForge's engine to the classes of FML's game layer. This check, run before launch, leaves out a mod with a line that
  * would not apply as written: a line that is not {@code <access> <class> [<member>]} with {@code public} or {@code
- * protected} and an optional {@code -f} or {@code +f}; a class that is not in the classes FML transforms (NeoForge's
+ * protected} and an optional {@code -f} ({@code +f} is in no corpus line and not checked); a class that is not in the classes FML transforms (NeoForge's
  * patched game, the other mods, the mod itself), or is only in the loader libraries; a field, method or constructor the
  * class does not declare (such as a member only MinecraftForge's patches add). On a dedicated server, a class of the
  * game's client-only packages is not there and its lines are not checked: the class never loads, as on MinecraftForge.
@@ -35,7 +35,7 @@ public final class ForgeOnNeoForgeAccessTransformers {
 
     static final String FILE = "META-INF/accesstransformer.cfg";
 
-    private static final Pattern ACCESS = Pattern.compile("(public|protected)([-+]f)?");
+    private static final Pattern ACCESS = Pattern.compile("(public|protected)(-f)?");
     private static final Pattern CLASS_NAME = Pattern.compile("[A-Za-z_$][\\w$]*(\\.[A-Za-z_$][\\w$]*)*");
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_$][\\w$]*");
     private static final Pattern MODS_TOML_ACCESS_TRANSFORMERS =
@@ -74,10 +74,14 @@ public final class ForgeOnNeoForgeAccessTransformers {
             }
             String[] lines = config.get().split("\\R", -1);
             for (int i = 0; i < lines.length; i++) {
-                String problem = check(lines[i], side, name -> {
-                    Optional<byte[]> game = transformedClasses.apply(name);
-                    return game.isPresent() ? game : ownClass(file, name);
-                }, libraryClasses);
+                String problem = check(
+                        lines[i],
+                        side,
+                        name -> {
+                            Optional<byte[]> game = transformedClasses.apply(name);
+                            return game.isPresent() ? game : ownClass(file, name);
+                        },
+                        libraryClasses);
                 if (problem != null) {
                     problems.add("accesstransformer.cfg line " + (i + 1) + ": " + problem);
                 }
@@ -102,7 +106,7 @@ public final class ForgeOnNeoForgeAccessTransformers {
             return "'" + entry + "' is not <access> <class> [<member>]";
         }
         if (!ACCESS.matcher(parts[0]).matches()) {
-            return "access '" + parts[0] + "' is not checked (only public or protected, with -f or +f)";
+            return "access '" + parts[0] + "' is not checked (only public or protected, with or without -f)";
         }
         if (!CLASS_NAME.matcher(parts[1]).matches()) {
             return "'" + parts[1] + "' is not a class name";
@@ -114,7 +118,8 @@ public final class ForgeOnNeoForgeAccessTransformers {
                 return "class " + parts[1] + " is in the loader libraries, which FML's access transformers do not"
                         + " transform";
             }
-            if (side == GameSide.DEDICATED_SERVER && CLIENT_ONLY_PACKAGES.stream().anyMatch(owner::startsWith)) {
+            if (side == GameSide.DEDICATED_SERVER
+                    && CLIENT_ONLY_PACKAGES.stream().anyMatch(owner::startsWith)) {
                 return null;
             }
             return "class " + parts[1] + " is not in the game";
@@ -140,8 +145,8 @@ public final class ForgeOnNeoForgeAccessTransformers {
             if (!IDENTIFIER.matcher(member).matches()) {
                 return "'" + member + "' is not a field name";
             }
-            boolean declared = model.fields().stream()
-                    .anyMatch(field -> field.fieldName().equalsString(member));
+            boolean declared =
+                    model.fields().stream().anyMatch(field -> field.fieldName().equalsString(member));
             return declared ? null : "field " + member + " is not in " + className;
         }
         String name = member.substring(0, open);

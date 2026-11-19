@@ -33,33 +33,29 @@ class ForgeOnNeoForgeAccessTransformersTest {
     /** As the corpus's access transformers: classes, fields, methods, constructors and wildcards the game has. */
     @Test
     void linesTheGameHasFit() throws IOException {
-        Path jar = jar(
-                """
+        Path jar = jar("""
                 # a comment
                 public net.minecraft.server.Bootstrap
                 public-f net.minecraft.server.Bootstrap isBootstrapped # Z
                 protected net.minecraft.server.Bootstrap wrapStreams()V
                 public net.minecraft.server.Bootstrap <init>()V
                 public net.minecraft.server.Bootstrap *
-                public+f net.minecraft.server.Bootstrap *()
+                public net.minecraft.server.Bootstrap *()
 
-                """,
-                null);
+                """, null);
         assertEquals(List.of(), unfit(jar, GameSide.DEDICATED_SERVER));
     }
 
     /** A member only MinecraftForge's patches add, or a class the game does not have, would not apply. */
     @Test
     void missingClassesAndMembersAreNamed() throws IOException {
-        Path jar = jar(
-                """
+        Path jar = jar("""
                 public net.minecraft.server.Bootstrap forgeOnly
                 public net.minecraft.server.Bootstrap forgeOnly()V
                 public net.minecraft.server.Bootstrap wrapStreams()I
                 public net.minecraft.world.level.Missing
                 public net.minecraftforge.common.ForgeHooks
-                """,
-                null);
+                """, null);
         assertEquals(
                 List.of(
                         "accesstransformer.cfg line 1: field forgeOnly is not in net.minecraft.server.Bootstrap",
@@ -84,22 +80,23 @@ class ForgeOnNeoForgeAccessTransformersTest {
     /** Lines whose syntax NeoForge's engine is not known to read the same way are not trusted. */
     @Test
     void otherSyntaxIsNamed() throws IOException {
-        Path jar = jar(
-                """
+        Path jar = jar("""
                 private net.minecraft.server.Bootstrap isBootstrapped
+                public+f net.minecraft.server.Bootstrap isBootstrapped
                 public
                 public net.minecraft.server.Bootstrap isBootstrapped extra
                 public net.minecraft.server.Bootstrap wrapStreams(V
-                """,
-                null);
+                """, null);
         assertEquals(
                 List.of(
                         "accesstransformer.cfg line 1: access 'private' is not checked (only public or protected,"
-                                + " with -f or +f)",
-                        "accesstransformer.cfg line 2: 'public' is not <access> <class> [<member>]",
-                        "accesstransformer.cfg line 3: 'public net.minecraft.server.Bootstrap isBootstrapped extra'"
+                                + " with or without -f)",
+                        "accesstransformer.cfg line 2: access 'public+f' is not checked (only public or protected,"
+                                + " with or without -f)",
+                        "accesstransformer.cfg line 3: 'public' is not <access> <class> [<member>]",
+                        "accesstransformer.cfg line 4: 'public net.minecraft.server.Bootstrap isBootstrapped extra'"
                                 + " is not <access> <class> [<member>]",
-                        "accesstransformer.cfg line 4: 'wrapStreams(V' has no valid descriptor"),
+                        "accesstransformer.cfg line 5: 'wrapStreams(V' has no valid descriptor"),
                 unfit(jar, GameSide.DEDICATED_SERVER));
     }
 
@@ -119,9 +116,8 @@ class ForgeOnNeoForgeAccessTransformersTest {
 
     private static List<String> unfit(Path jar, GameSide side) throws IOException {
         Map<String, byte[]> game = Map.of(GAME_CLASS, gameClass());
-        Function<String, Optional<byte[]>> libraries = name -> name.startsWith("net/minecraftforge/")
-                ? Optional.of(new byte[0])
-                : Optional.empty();
+        Function<String, Optional<byte[]>> libraries =
+                name -> name.startsWith("net/minecraftforge/") ? Optional.of(new byte[0]) : Optional.empty();
         return ForgeOnNeoForgeAccessTransformers.unfit(
                 jar, side, name -> Optional.ofNullable(game.get(name)), libraries);
     }
