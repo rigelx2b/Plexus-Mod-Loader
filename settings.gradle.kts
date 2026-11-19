@@ -124,6 +124,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-patched-mixin",
     "test-mods:forge-on-neoforge-environment",
     "test-mods:forge-on-neoforge-extension-point",
+    "test-mods:forge-on-neoforge-access-transformer",
     "test-mods:neoforge-hello",
     "test-mods:neoforge-fml4-hello",
     "test-mods:neoforge-chunky-driver",

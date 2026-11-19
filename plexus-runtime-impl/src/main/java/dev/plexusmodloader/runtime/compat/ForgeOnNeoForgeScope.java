@@ -149,9 +149,13 @@ public final class ForgeOnNeoForgeScope {
      */
     private static final String LIFECYCLE_EVENTS = "net/minecraftforge/fml/event/lifecycle/";
 
-    /** Files that make Forge transform classes or install more jars, which F-N2 does not do. */
-    private static final List<String> FILES =
-            List.of("META-INF/coremods.json", "META-INF/accesstransformer.cfg", "META-INF/jarjar/metadata.json");
+    /**
+     * Files that make Forge transform classes or install more jars, which F-N2 does not do. A mod's {@code
+     * META-INF/accesstransformer.cfg} is not here: NeoForge's FML reads it as a NeoForge mod's (its default access
+     * transformer path) into its own access transformer processor, and the link check checks its lines ({@code
+     * ForgeOnNeoForgeAccessTransformers}).
+     */
+    private static final List<String> FILES = List.of("META-INF/coremods.json", "META-INF/jarjar/metadata.json");
 
     private static final Pattern FORGE_CLASS = Pattern.compile("net/minecraftforge/[A-Za-z0-9_/$]+");
 
@@ -160,8 +164,8 @@ public final class ForgeOnNeoForgeScope {
     /**
      * What {@code jar} uses beyond F-N2's Forge API: Forge classes and members (as {@code owner} or {@code
      * owner.member}) and the class-transforming files it has. Empty when the mod runs on NeoForge. Its Mixin
-     * configurations are not named: FML applies them, and the link check's Mixin check decides whether they fit
-     * ({@code ForgeOnNeoForgeMixins}).
+     * configurations and access transformer are not named: FML applies them, and the link check decides whether they
+     * fit ({@code ForgeOnNeoForgeMixins}, {@code ForgeOnNeoForgeAccessTransformers}).
      *
      * @throws IOException when the jar or one of its classes cannot be read
      */

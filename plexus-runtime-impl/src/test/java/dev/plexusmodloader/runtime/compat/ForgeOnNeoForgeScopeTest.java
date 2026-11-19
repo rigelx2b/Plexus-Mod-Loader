@@ -268,9 +268,8 @@ class ForgeOnNeoForgeScopeTest {
                         "{}"),
                 mixinManifest(),
                 code -> {});
-        assertEquals(
-                List.of("META-INF/accesstransformer.cfg", "META-INF/coremods.json"),
-                ForgeOnNeoForgeScope.unsupported(jar));
+        // FML's access transformers apply the jar's access transformer; the link check checks its lines.
+        assertEquals(List.of("META-INF/coremods.json"), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /**

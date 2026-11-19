@@ -1,0 +1,22 @@
+modLoader = "javafml"
+loaderVersion = "[62,)"
+license = "MIT"
+
+[[mods]]
+modId = "forge_on_neoforge_access_transformer"
+version = "1.0.0"
+displayName = "Forge on NeoForge Access Transformer"
+
+[[dependencies.forge_on_neoforge_access_transformer]]
+modId = "forge"
+mandatory = true
+versionRange = "[62,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.forge_on_neoforge_access_transformer]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[26.1,27)"
+ordering = "NONE"
+side = "BOTH"
