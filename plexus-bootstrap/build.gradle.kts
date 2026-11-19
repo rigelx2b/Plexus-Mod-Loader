@@ -930,6 +930,25 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("[forge_on_neoforge_patched_mixin] constructed")
     }
+    // Forge on NeoForge: where a Forge mod runs, as Forge's FMLEnvironment.dist, FMLLoader.getDist() and
+    // FMLLoader.getGamePath() answer it; the host sets them from NeoForge's side and game directory before FML starts, so
+    // the mod's mixin of Bootstrap.bootStrap and its constructor read the same.
+    scenarios.gameTest(
+        "forgeOnNeoForgeEnvironment",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-environment"),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod reads the dedicated server side from Forge's FMLEnvironment.dist and FMLLoader.getDist(), in a mixin of Bootstrap.bootStrap and in its constructor, and the game directory from FMLLoader.getGamePath(), on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_environment] Bootstrap.bootStrap: FMLEnvironment.dist = DEDICATED_SERVER",
+            "[forge_on_neoforge_environment] constructed: FMLEnvironment.dist = DEDICATED_SERVER, FMLLoader.getDist() = DEDICATED_SERVER, isDedicatedServer() = true",
+            "[forge_on_neoforge_environment] FMLLoader.getGamePath() is FMLPaths.GAMEDIR: true",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
     // Forge on NeoForge with a Fabric mod: NeoForge's mods share Fabric's Mixin (ADR-0026 30), which Forge mods'
     // Mixin configurations have not been run with, so forge-mixin is left out naming that.
     scenarios.gameTest(
@@ -3935,7 +3954,7 @@ tasks.register("compatibilityMatrix") {
         dependsOn(
             "forgeOnNeoForgeWorldTest", "forgeOnNeoForgeServerBoot", "forgeOnNeoForgeEvents", "forgeOnNeoForgeContent",
             "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeMixin",
-            "forgeOnNeoForgeSharedMixin",
+            "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment",
         )
     }
     if (minecraft == "26.2") {

@@ -44,7 +44,9 @@ public final class ForgeOnNeoForgeScope {
      * not here: their names in a mod's descriptors leave it out. Also Forge's own game event bus ({@code
      * MinecraftForge.EVENT_BUS}, an {@code EventBusMigrationHelper} that registers a mod's listeners on the static
      * buses of the events passed on) and Forge's paths ({@code FMLPaths}, from Forge's {@code fmlloader} jar, which the
-     * host sets to the game's paths).
+     * host sets to the game's paths), and the side and game directory the mod runs with: Forge's {@code Dist} (from
+     * Forge's {@code mergetool-api} jar) and the members of {@link #ONLY_MEMBERS}. Forge's {@code OnlyIn} is not here:
+     * nothing strips the members it marks when NeoForge hosts the game.
      */
     private static final Set<String> CLASSES = Set.of(
             "net/minecraftforge/fml/common/Mod",
@@ -76,7 +78,19 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/registries/ForgeRegistries$Keys",
             "net/minecraftforge/common/MinecraftForge",
             "net/minecraftforge/common/EventBusMigrationHelper",
-            "net/minecraftforge/fml/loading/FMLPaths");
+            "net/minecraftforge/fml/loading/FMLPaths",
+            "net/minecraftforge/api/distmarker/Dist",
+            "net/minecraftforge/fml/loading/FMLEnvironment",
+            "net/minecraftforge/fml/loading/FMLLoader");
+
+    /**
+     * Allowed classes of which only some members may be used: Forge's {@code FMLEnvironment} and {@code FMLLoader} keep
+     * the state of Forge's launch, which does not run; the host sets the side and the game directory from NeoForge's
+     * before FML starts ({@code ForgeEnvironment} in the Forge bridge), and every other member stays unset.
+     */
+    private static final Map<String, Set<String>> ONLY_MEMBERS = Map.of(
+            "net/minecraftforge/fml/loading/FMLEnvironment", Set.of("dist"),
+            "net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath"));
 
     /**
      * {@code ForgeRegistries} is named by the {@code InnerClasses} attribute of every class that uses {@code
@@ -196,10 +210,12 @@ public final class ForgeOnNeoForgeScope {
                     }
                 }
             } else if (entry instanceof MemberRefEntry member) {
-                String reference =
-                        member.owner().asInternalName() + "." + member.name().stringValue();
+                String owner = member.owner().asInternalName();
+                String reference = owner + "." + member.name().stringValue();
+                Set<String> only = ONLY_MEMBERS.get(owner);
                 if (MEMBERS.contains(reference)
-                        || member.owner().asInternalName().equals(FORGE_REGISTRIES)
+                        || (only != null && !only.contains(member.name().stringValue()))
+                        || owner.equals(FORGE_REGISTRIES)
                         || (reference.startsWith(LIFECYCLE_EVENTS) && reference.endsWith(".enqueueWork"))) {
                     found.add(reference);
                 }

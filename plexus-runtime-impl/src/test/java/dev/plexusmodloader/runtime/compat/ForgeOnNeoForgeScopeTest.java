@@ -45,6 +45,10 @@ class ForgeOnNeoForgeScopeTest {
             ClassDesc.ofInternalName("net/minecraftforge/common/EventBusMigrationHelper");
     private static final ClassDesc FML_PATHS = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/FMLPaths");
     private static final ClassDesc PATH = ClassDesc.of("java.nio.file.Path");
+    private static final ClassDesc DIST = ClassDesc.ofInternalName("net/minecraftforge/api/distmarker/Dist");
+    private static final ClassDesc FML_ENVIRONMENT =
+            ClassDesc.ofInternalName("net/minecraftforge/fml/loading/FMLEnvironment");
+    private static final ClassDesc FML_LOADER = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/FMLLoader");
     private static final ClassDesc SUPPLIER = ClassDesc.of("java.util.function.Supplier");
 
     @TempDir
@@ -260,6 +264,45 @@ class ForgeOnNeoForgeScopeTest {
                 List.of(
                         "net/minecraftforge/common/MinecraftForge.initialize",
                         "net/minecraftforge/fml/loading/FMLPaths.loadAbsolutePaths"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /** As test-mods/forge-on-neoforge-environment and EuphoriaPatcher: the side and game directory, which the host sets. */
+    @Test
+    void forgesSideAndGamePathRun() throws IOException {
+        Path jar = jar("side.jar", Map.of(), null, code -> {
+            code.getstatic(FML_ENVIRONMENT, "dist", DIST);
+            code.getstatic(DIST, "DEDICATED_SERVER", DIST);
+            code.pop2();
+            code.invokestatic(FML_LOADER, "getDist", MethodTypeDesc.of(DIST));
+            code.invokevirtual(DIST, "isClient", MethodTypeDesc.of(ConstantDescs.CD_boolean));
+            code.pop();
+            code.invokestatic(FML_LOADER, "getGamePath", MethodTypeDesc.of(PATH));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /** The rest of Forge's launch state stays unset, so its members are named; so is Forge's {@code OnlyIn}. */
+    @Test
+    void forgesOtherLaunchStateAndOnlyInAreNamed() throws IOException {
+        ClassDesc onlyIn = ClassDesc.ofInternalName("net/minecraftforge/api/distmarker/OnlyIn");
+        Path jar = jar("launch.jar", Map.of(), null, code -> {
+            code.getstatic(FML_ENVIRONMENT, "production", ConstantDescs.CD_boolean);
+            code.pop();
+            code.invokestatic(FML_LOADER, "isProduction", MethodTypeDesc.of(ConstantDescs.CD_boolean));
+            code.pop();
+            code.invokestatic(FML_LOADER, "getLoadingModList", MethodTypeDesc.of(ConstantDescs.CD_Object));
+            code.pop();
+            code.ldc(onlyIn);
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/api/distmarker/OnlyIn",
+                        "net/minecraftforge/fml/loading/FMLEnvironment.production",
+                        "net/minecraftforge/fml/loading/FMLLoader.getLoadingModList",
+                        "net/minecraftforge/fml/loading/FMLLoader.isProduction"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 

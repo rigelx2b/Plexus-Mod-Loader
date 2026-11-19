@@ -122,6 +122,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-patch-member",
     "test-mods:forge-on-neoforge-needs-patch-member",
     "test-mods:forge-on-neoforge-patched-mixin",
+    "test-mods:forge-on-neoforge-environment",
     "test-mods:neoforge-hello",
     "test-mods:neoforge-fml4-hello",
     "test-mods:neoforge-chunky-driver",

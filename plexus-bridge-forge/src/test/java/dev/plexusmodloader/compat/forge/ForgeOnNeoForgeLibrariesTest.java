@@ -40,6 +40,7 @@ class ForgeOnNeoForgeLibrariesTest {
                 Path.of("net/minecraftforge/securemodules/2.2.24/securemodules-2.2.24.jar"),
                 Path.of("net/minecraftforge/unsafe/0.9.2/unsafe-0.9.2.jar"),
                 Path.of("net/minecraftforge/fmlloader/" + VERSION + "/fmlloader-" + VERSION + ".jar"),
+                Path.of("net/minecraftforge/mergetool-api/1.0/mergetool-api-1.0.jar"),
                 Path.of("net/minecraftforge/forge/" + VERSION + "/forge-" + VERSION + "-universal.jar"),
                 Path.of("org/ow2/asm/asm/9.10.1/asm-9.10.1.jar"));
         List<Path> selected = ForgeOnNeoForgeLibraries.select(libraries, VERSION);
@@ -52,6 +53,7 @@ class ForgeOnNeoForgeLibrariesTest {
                         "securemodules-2.2.24.jar",
                         "unsafe-0.9.2.jar",
                         "fmlloader-" + VERSION + ".jar",
+                        "mergetool-api-1.0.jar",
                         "forge-" + VERSION + "-universal.jar"),
                 selected.stream().map(jar -> jar.getFileName().toString()).toList());
     }

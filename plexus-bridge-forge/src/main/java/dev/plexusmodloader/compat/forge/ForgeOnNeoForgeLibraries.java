@@ -27,11 +27,19 @@ final class ForgeOnNeoForgeLibraries {
 
     /**
      * File name prefixes of the jars taken: Forge's event bus 7, its SPI, FML's core and Java language provider, the
-     * secure jar handling and unsafe access {@code FMLModContainer} uses, and Forge's loader jar for its paths ({@code
-     * FMLPaths}, which the host sets to the game's; Forge's {@code FMLLoader} in it is never started).
+     * secure jar handling and unsafe access {@code FMLModContainer} uses, Forge's loader jar for its paths ({@code
+     * FMLPaths}, which the host sets to the game's; Forge's {@code FMLLoader} in it is never started, the host only sets
+     * its side and game directory, {@link ForgeEnvironmentCheck}), and Forge's {@code mergetool-api} for its {@code Dist}.
      */
     static final List<String> PREFIXES = List.of(
-            "eventbus-", "forgespi-", "fmlcore-", "javafmllanguage-", "securemodules-", "unsafe-", "fmlloader-");
+            "eventbus-",
+            "forgespi-",
+            "fmlcore-",
+            "javafmllanguage-",
+            "securemodules-",
+            "unsafe-",
+            "fmlloader-",
+            "mergetool-api-");
 
     private ForgeOnNeoForgeLibraries() {}
 
@@ -71,8 +79,8 @@ final class ForgeOnNeoForgeLibraries {
      * loader and version, and ({@link #languageReasons}) {@code javafml} with an {@code @Mod} class for each of its mods.
      * A mod that fails, or every mod when Forge's jars cannot be prepared or a pair of {@link ForgeEventPairs} does not
      * hold for NeoForge's {@code neoForgeUniversal} and Forge's universal jar, or registration does not ({@link
-     * ForgeEventPairCheck}), is declined
-     * rather than stopping NeoForge, so that the NeoForge mods still run.
+     * ForgeEventPairCheck}), or Forge's side and game directory cannot be set ({@link ForgeEnvironmentCheck}), is
+     * declined rather than stopping NeoForge, so that the NeoForge mods still run.
      */
     static Mods mods(GameHost.Request request, Path mavenArtifact, Path neoForgeUniversal) {
         List<Path> jars = request.forgeModJars();
@@ -104,6 +112,15 @@ final class ForgeOnNeoForgeLibraries {
             if (!unregistered.isEmpty()) {
                 return declineAll(
                         request, jars, "registry event forwarding hooks missing: " + String.join("; ", unregistered));
+            }
+            List<String> unsettable = ForgeEnvironmentCheck.missing(
+                    only(libraries, name -> name.startsWith("fmlloader-"), "fmlloader-*.jar"),
+                    only(libraries, name -> name.startsWith("mergetool-api-"), "mergetool-api-*.jar"));
+            if (!unsettable.isEmpty()) {
+                return declineAll(
+                        request,
+                        jars,
+                        "Forge's side and game directory cannot be set: " + String.join("; ", unsettable));
             }
         } catch (IOException e) {
             return declineAll(request, jars, e.getMessage());
