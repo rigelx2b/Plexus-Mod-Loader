@@ -29,7 +29,9 @@ final class ForgeOnNeoForgeLibraries {
      * File name prefixes of the jars taken: Forge's event bus 7, its SPI, FML's core and Java language provider, the
      * secure jar handling and unsafe access {@code FMLModContainer} uses, Forge's loader jar for its paths ({@code
      * FMLPaths}, which the host sets to the game's; Forge's {@code FMLLoader} in it is never started, the host only sets
-     * its side and game directory, {@link ForgeEnvironmentCheck}), and Forge's {@code mergetool-api} for its {@code Dist}.
+     * its side and game directory, {@link ForgeEnvironmentCheck}), Forge's {@code mergetool-api} for its {@code Dist},
+     * and Forge's ModLauncher, whose API types {@code FMLLoader}'s code names: without them the JVM cannot link {@code
+     * FMLLoader} (its package {@code cpw.mods.modlauncher} is not among NeoForge 26.x's libraries).
      */
     static final List<String> PREFIXES = List.of(
             "eventbus-",
@@ -39,7 +41,8 @@ final class ForgeOnNeoForgeLibraries {
             "securemodules-",
             "unsafe-",
             "fmlloader-",
-            "mergetool-api-");
+            "mergetool-api-",
+            "modlauncher-");
 
     private ForgeOnNeoForgeLibraries() {}
 
