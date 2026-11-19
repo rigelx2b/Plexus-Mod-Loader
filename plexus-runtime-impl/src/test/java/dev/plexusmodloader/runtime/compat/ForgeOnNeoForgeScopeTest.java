@@ -66,6 +66,64 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
+    /** As most corpus Forge mods: a display test registered on the mod's context, which Forge's container keeps. */
+    @Test
+    void aDisplayTestOnTheContextRuns() throws IOException {
+        ClassDesc displayTest = ClassDesc.ofInternalName("net/minecraftforge/fml/IExtensionPoint$DisplayTest");
+        ClassDesc supplier = ClassDesc.of("java.util.function.Supplier");
+        Path jar = jar("display.jar", Map.of(), null, code -> {
+            code.aload(1);
+            code.ldc(displayTest);
+            code.aconst_null();
+            code.invokevirtual(
+                    CONTEXT,
+                    "registerExtensionPoint",
+                    MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Class, supplier));
+            code.aload(1);
+            code.getstatic(displayTest, "IGNORE_ALL_VERSION", supplier);
+            code.invokevirtual(CONTEXT, "registerDisplayTest", MethodTypeDesc.of(ConstantDescs.CD_void, supplier));
+            code.new_(displayTest);
+            code.dup();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokespecial(
+                    displayTest,
+                    ConstantDescs.INIT_NAME,
+                    MethodTypeDesc.of(ConstantDescs.CD_void, supplier, ClassDesc.of("java.util.function.BiPredicate")));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * The context's other members need Forge's loading context state or config tracking, or hand out Forge's mod
+     * container; another extension point class (a config screen) is named too.
+     */
+    @Test
+    void theContextsOtherMembersAndOtherExtensionPointsAreNamed() throws IOException {
+        ClassDesc screenFactory =
+                ClassDesc.ofInternalName("net/minecraftforge/client/ConfigScreenHandler$ConfigScreenFactory");
+        Path jar = jar("context.jar", Map.of(), null, code -> {
+            code.invokestatic(CONTEXT, "get", MethodTypeDesc.of(CONTEXT));
+            code.pop();
+            code.aload(1);
+            code.invokevirtual(CONTEXT, "getActiveNamespace", MethodTypeDesc.of(STRING));
+            code.pop();
+            code.aload(1);
+            code.invokevirtual(CONTEXT, "getContainer", MethodTypeDesc.of(ConstantDescs.CD_Object));
+            code.pop();
+            code.ldc(screenFactory);
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/client/ConfigScreenHandler$ConfigScreenFactory",
+                        "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.get",
+                        "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getActiveNamespace",
+                        "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getContainer"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
     @Test
     void anotherForgeClassIsNamed() throws IOException {
         Path jar = jar("modlist.jar", Map.of(), null, code -> {

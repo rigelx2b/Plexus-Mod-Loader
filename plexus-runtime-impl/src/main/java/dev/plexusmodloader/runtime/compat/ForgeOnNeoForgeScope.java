@@ -81,16 +81,25 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/fml/loading/FMLPaths",
             "net/minecraftforge/api/distmarker/Dist",
             "net/minecraftforge/fml/loading/FMLEnvironment",
-            "net/minecraftforge/fml/loading/FMLLoader");
+            "net/minecraftforge/fml/loading/FMLLoader",
+            "net/minecraftforge/fml/IExtensionPoint",
+            "net/minecraftforge/fml/IExtensionPoint$DisplayTest");
 
     /**
      * Allowed classes of which only some members may be used: Forge's {@code FMLEnvironment} and {@code FMLLoader} keep
      * the state of Forge's launch, which does not run; the host sets the side and the game directory from NeoForge's
-     * before FML starts ({@code ForgeEnvironment} in the Forge bridge), and every other member stays unset.
+     * before FML starts ({@code ForgeEnvironment} in the Forge bridge), and every other member stays unset. Of the mod's
+     * {@code FMLJavaModLoadingContext}: its mod bus group (F-N2) and its extension points, which Forge's own {@code
+     * FMLModContainer} keeps (with Forge's {@code IExtensionPoint.DisplayTest}, the only extension point class allowed;
+     * nothing on NeoForge reads them). Its other members need Forge's {@code ModLoadingContext} state ({@code get()},
+     * {@code getActiveNamespace()}), Forge's config tracking ({@code registerConfig}) or hand out Forge's mod container,
+     * whose members are not checked ({@code getContainer()}).
      */
     private static final Map<String, Set<String>> ONLY_MEMBERS = Map.of(
             "net/minecraftforge/fml/loading/FMLEnvironment", Set.of("dist"),
-            "net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath"));
+            "net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath"),
+            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
+                    Set.of("getModBusGroup", "registerExtensionPoint", "registerDisplayTest"));
 
     /**
      * {@code ForgeRegistries} is named by the {@code InnerClasses} attribute of every class that uses {@code
@@ -112,12 +121,6 @@ public final class ForgeOnNeoForgeScope {
      */
     private static final Set<String> MEMBERS = Set.of(
             "net/minecraftforge/event/server/ServerLifecycleEvent.BUS",
-            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.get",
-            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getContainer",
-            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.registerConfig",
-            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.registerExtensionPoint",
-            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.registerDisplayTest",
-            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.extension",
             "net/minecraftforge/registries/DeferredRegister.makeRegistry",
             "net/minecraftforge/registries/DeferredRegister.createOptionalTagKey",
             "net/minecraftforge/registries/DeferredRegister.addOptionalTagDefaults",

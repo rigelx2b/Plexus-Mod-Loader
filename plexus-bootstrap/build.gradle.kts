@@ -949,6 +949,22 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge: a Forge mod registers display tests (IExtensionPoint.DisplayTest) on its FMLJavaModLoadingContext,
+    // which Forge's own FMLModContainer keeps, as most Forge mods do in their constructor.
+    scenarios.gameTest(
+        "forgeOnNeoForgeExtensionPoint",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-extension-point"),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod registers display tests with FMLJavaModLoadingContext.registerExtensionPoint and registerDisplayTest in its constructor, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_extension_point] display tests registered",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
     // Forge on NeoForge with a Fabric mod: NeoForge's mods share Fabric's Mixin (ADR-0026 30), which Forge mods'
     // Mixin configurations have not been run with, so forge-mixin is left out naming that.
     scenarios.gameTest(
@@ -3954,7 +3970,7 @@ tasks.register("compatibilityMatrix") {
         dependsOn(
             "forgeOnNeoForgeWorldTest", "forgeOnNeoForgeServerBoot", "forgeOnNeoForgeEvents", "forgeOnNeoForgeContent",
             "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeMixin",
-            "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment",
+            "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
         )
     }
     if (minecraft == "26.2") {
