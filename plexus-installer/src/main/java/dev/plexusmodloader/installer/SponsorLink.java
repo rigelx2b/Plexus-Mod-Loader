@@ -10,8 +10,9 @@ import java.util.Optional;
 import java.util.Properties;
 
 /**
- * The support link of the completion dialogs. The build writes {@code plexus.sponsorUrl} of {@code gradle.properties}
- * to {@value #RESOURCE}; the release notes and the website read the same property.
+ * Provides the support link shown beneath the installer window's buttons and in completion dialogs. The build writes
+ * {@code plexus.sponsorUrl} from {@code gradle.properties} to {@value #RESOURCE}; the release notes and the website
+ * read the same property.
  */
 final class SponsorLink {
 
@@ -19,7 +20,10 @@ final class SponsorLink {
 
     private SponsorLink() {}
 
-    /** The link packed into this installer jar; empty when the build set none or it is not an https address. */
+    /**
+     * Returns the support link packaged into this installer jar, or empty when unset during the build or not an https
+     * address.
+     */
     static Optional<URI> bundled() {
         try (InputStream input = SponsorLink.class.getClassLoader().getResourceAsStream(RESOURCE)) {
             if (input == null) {
@@ -34,7 +38,7 @@ final class SponsorLink {
         }
     }
 
-    /** {@code value} as an absolute https address with a host, or empty. */
+    /** Returns {@code value} parsed as an absolute https address with a host, or empty if invalid. */
     static Optional<URI> parse(String value) {
         String trimmed = value.strip();
         if (trimmed.isEmpty()) {

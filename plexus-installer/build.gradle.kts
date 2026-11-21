@@ -86,7 +86,7 @@ val installerPayload = tasks.register<dev.plexusmodloader.devtools.gradle.releas
 // The completion dialogs' support link: plexus.sponsorUrl of gradle.properties as a resource of the installer (SponsorLink).
 val sponsorLinkDirectory = layout.buildDirectory.dir("generated/sponsor-link")
 val sponsorLink = tasks.register<WriteProperties>("sponsorLink") {
-    description = "Writes plexus.sponsorUrl of gradle.properties into the installer's resources."
+    description = "Writes plexus.sponsorUrl from gradle.properties into the installer resources."
     destinationFile = sponsorLinkDirectory.map { it.file("META-INF/plexusmodloader/sponsor.properties") }
     property("url", providers.gradleProperty("plexus.sponsorUrl").orElse(""))
 }

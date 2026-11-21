@@ -1,6 +1,7 @@
 package dev.plexusmodloader.installer;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Dimension;
@@ -9,6 +10,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.font.TextAttribute;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -262,7 +264,16 @@ final class InstallerWindow {
         JPanel content = new JPanel(new BorderLayout(0, 14));
         content.setBorder(BorderFactory.createEmptyBorder(18, 20, 16, 20));
         content.add(form, BorderLayout.CENTER);
-        content.add(buttons, BorderLayout.SOUTH);
+        // Most installs end with a notification and no dialog, so the support link also sits small under the buttons.
+        JPanel bottom = new JPanel(new BorderLayout(0, 6));
+        bottom.add(buttons, BorderLayout.CENTER);
+        sponsorButton().ifPresent(link -> {
+            link.setFont(link.getFont().deriveFont(link.getFont().getSize2D() - 1f));
+            JPanel row = new JPanel(new BorderLayout());
+            row.add(link, BorderLayout.EAST);
+            bottom.add(row, BorderLayout.SOUTH);
+        });
+        content.add(bottom, BorderLayout.SOUTH);
         frame.setContentPane(content);
         frame.getRootPane().setDefaultButton(install);
         refresh.run();
@@ -571,19 +582,38 @@ final class InstallerWindow {
     }
 
     /**
-     * The completion dialog's message with the support link under it, or the message alone when the build set no
-     * link or this desktop cannot open a browser. The link is a borderless button, as "Advanced" is.
+     * Returns the completion dialog message with the support link placed underneath, or the message alone when no link
+     * was set at build time or this desktop cannot open a browser.
      */
     private Object withSponsorLink(String message) {
+        Optional<JButton> button = sponsorButton();
+        if (button.isEmpty()) {
+            return message;
+        }
+        JPanel row = new JPanel(new BorderLayout());
+        row.setOpaque(false);
+        row.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        row.add(button.get(), BorderLayout.WEST);
+        return new Object[] {message, row};
+    }
+
+    /**
+     * Returns the support link as a borderless button that opens the browser, or empty when no link is configured or no
+     * browser is available.
+     */
+    private Optional<JButton> sponsorButton() {
         Optional<URI> link = SponsorLink.bundled();
         if (link.isEmpty()
                 || !Desktop.isDesktopSupported()
                 || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-            return message;
+            return Optional.empty();
         }
         URI uri = link.get();
-        JButton button = new JButton("<html><a href=\"\">" + text("sponsor") + "</a></html>");
-        button.getAccessibleContext().setAccessibleName(text("sponsor"));
+        // Plain underlined text, not HTML: an HTML label measured a little short and clipped its last letter.
+        JButton button = new JButton(text("sponsor"));
+        button.setFont(button.getFont().deriveFont(Map.of(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON)));
+        Color linkColor = UIManager.getColor("Component.linkColor");
+        button.setForeground(linkColor != null ? linkColor : new Color(0x0066CC));
         button.setToolTipText(uri.toString());
         button.setBorderPainted(false);
         button.setContentAreaFilled(false);
@@ -591,11 +621,7 @@ final class InstallerWindow {
         button.setMargin(new Insets(0, 0, 0, 0));
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         button.addActionListener(event -> browse(uri));
-        JPanel row = new JPanel(new BorderLayout());
-        row.setOpaque(false);
-        row.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-        row.add(button, BorderLayout.WEST);
-        return new Object[] {message, row};
+        return Optional.of(button);
     }
 
     private void browse(URI uri) {
