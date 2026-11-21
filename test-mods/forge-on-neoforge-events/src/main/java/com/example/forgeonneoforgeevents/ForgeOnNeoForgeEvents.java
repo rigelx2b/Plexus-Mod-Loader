@@ -1,17 +1,31 @@
 package com.example.forgeonneoforgeevents;
 
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import net.minecraft.commands.Commands;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.players.PlayerList;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -36,6 +50,7 @@ public final class ForgeOnNeoForgeEvents {
     private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     private static final String CANCELLED_TAG = MOD_ID + "_cancelled";
     private static final String COMMAND = MOD_ID;
+    private static final String PLAYER_NAME = "forge_mock";
 
     /** Events logged once each; ticks come every tick. */
     private final Set<String> seen = ConcurrentHashMap.newKeySet();
@@ -55,7 +70,25 @@ public final class ForgeOnNeoForgeEvents {
         TickEvent.LevelTickEvent.Post.BUS.addListener(event -> received("LevelTickEvent.Post on " + event.side()));
         RegisterCommandsEvent.BUS.addListener(this::registerCommands);
         EntityJoinLevelEvent.BUS.addListener((Predicate<EntityJoinLevelEvent>) ForgeOnNeoForgeEvents::cancelTagged);
+        PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> player("PlayerLoggedInEvent", event.getEntity()));
+        PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> player("PlayerLoggedOutEvent", event.getEntity()));
+        PlayerEvent.PlayerRespawnEvent.BUS.addListener(
+                event -> received("PlayerRespawnEvent (end conquered " + event.isEndConquered() + ")"));
+        PlayerEvent.PlayerChangedDimensionEvent.BUS.addListener(event -> received("PlayerChangedDimensionEvent from "
+                + event.getFrom().identifier() + " to " + event.getTo().identifier()));
+        TickEvent.PlayerTickEvent.Pre.BUS.addListener(event -> received("PlayerTickEvent.Pre on " + event.side()));
+        TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> received("PlayerTickEvent.Post on " + event.side()));
+        // Client only: passed on in a client game. The listeners use no member of the events (whose members name client
+        // classes), so the mod links on a dedicated server too.
+        TickEvent.ClientTickEvent.Pre.BUS.addListener(event -> received("ClientTickEvent.Pre"));
+        TickEvent.ClientTickEvent.Post.BUS.addListener(event -> received("ClientTickEvent.Post"));
+        TickEvent.RenderTickEvent.Pre.BUS.addListener(event -> received("RenderTickEvent.Pre"));
+        TickEvent.RenderTickEvent.Post.BUS.addListener(event -> received("RenderTickEvent.Post"));
         LOGGER.info("[{}] constructed", MOD_ID);
+    }
+
+    private void player(String event, Player player) {
+        received(event + " for " + player.getGameProfile().name());
     }
 
     private void received(String event) {
@@ -91,5 +124,35 @@ public final class ForgeOnNeoForgeEvents {
                 MOD_ID,
                 taggedJoined,
                 plainJoined);
+        // Not in a single player game: the client's own player joins it.
+        if (!server.isSingleplayer()) {
+            playerJourney(server, level);
+        }
+    }
+
+    /**
+     * A mock player, made as Mojang's {@code GameTestHelper.makeMockServerPlayerInLevel} makes one, joins (the login
+     * event), ticks once (the player tick events), moves to the Nether when the game has it (the dimension change event),
+     * respawns and leaves (the respawn and logout events).
+     */
+    private static void playerJourney(MinecraftServer server, ServerLevel level) {
+        GameProfile profile = new GameProfile(UUID.randomUUID(), PLAYER_NAME);
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
+        ServerPlayer player = new ServerPlayer(server, level, profile, cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        PlayerList players = server.getPlayerList();
+        players.placeNewPlayer(connection, player, cookie);
+        player.doTick();
+        ServerLevel nether = server.getLevel(Level.NETHER);
+        if (nether == null) {
+            LOGGER.info("[{}] this game has no Nether; no dimension change", MOD_ID);
+        } else {
+            player = player.teleport(new TeleportTransition(
+                    nether, new Vec3(0.5, 100, 0.5), Vec3.ZERO, 0, 0, TeleportTransition.DO_NOTHING));
+        }
+        ServerPlayer respawned = players.respawn(player, false, Entity.RemovalReason.KILLED);
+        players.remove(respawned);
+        LOGGER.info("[{}] mock player journey done", MOD_ID);
     }
 }

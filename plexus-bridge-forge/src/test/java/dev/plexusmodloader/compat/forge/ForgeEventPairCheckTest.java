@@ -11,24 +11,42 @@ import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Forge on NeoForge, F-N3: the event pairs hold for the NeoForge and Forge releases Plexus Mod Loader pins for Minecraft
- * 26.2 and 26.3 (their {@code universal} jars, from {@code plexus.forgeEventJars}), and the runtime hands over the Forge
- * mods that use them.
+ * 26.1, 26.1.1, 26.1.2, 26.2 and 26.3 (their {@code universal} jars, from {@code plexus.forgeEventJars}), and the runtime
+ * hands over the Forge mods that use them.
  */
 class ForgeEventPairCheckTest {
 
+    /** Each Minecraft 26.x release's NeoForge and Forge universal jar name prefixes. */
     @ParameterizedTest
-    @ValueSource(strings = {"26.2", "26.3"})
-    void everyPairHolds(String minecraft) throws IOException {
-        assertEquals(
-                List.of(),
-                ForgeEventPairCheck.missing(
-                        ForgeEventPairs.GAME_EVENTS,
-                        jar("neoforge-" + minecraft + "."),
-                        jar("forge-" + minecraft + "-")));
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-",
+        "neoforge-26.1.1., forge-26.1.1-",
+        "neoforge-26.1.2., forge-26.1.2-",
+        "neoforge-26.2., forge-26.2-",
+        "neoforge-26.3., forge-26.3-"
+    })
+    void everyPairHolds(String neoForge, String forge) throws IOException {
+        assertEquals(List.of(), ForgeEventPairCheck.missing(ForgeEventPairs.GAME_EVENTS, jar(neoForge), jar(forge)));
+    }
+
+    /**
+     * NeoForge's player events declare {@code getEntity()} bridges returning less specific types; the check takes the
+     * player getter of their superclass, as reflection does, and a pair is checked whichever games it is passed on in.
+     */
+    @Test
+    void playerAndClientPairsAreChecked() throws IOException {
+        List<ForgeEventPairs.Pair> pairs = ForgeEventPairs.GAME_EVENTS.stream()
+                .filter(pair -> pair.neoForge().contains(".PlayerEvent$")
+                        || pair.neoForge().contains(".PlayerTickEvent$")
+                        || pair.where() == ForgeEventPairs.Where.CLIENT)
+                .toList();
+        assertEquals(10, pairs.size());
+        assertEquals(List.of(), ForgeEventPairCheck.missing(pairs, jar("neoforge-26.2."), jar("forge-26.2-")));
     }
 
     /** A cancellable Forge event paired with a NeoForge event that cannot be cancelled, and a constructor not found. */

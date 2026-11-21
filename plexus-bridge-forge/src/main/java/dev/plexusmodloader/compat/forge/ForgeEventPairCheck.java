@@ -203,7 +203,12 @@ final class ForgeEventPairCheck {
         return reasons;
     }
 
-    /** The return type of the public no-argument method {@code name} of {@code owner} or a superclass in the jar. */
+    /**
+     * The return type of the public no-argument method {@code name} of {@code owner} or a superclass in the jar. Bridge
+     * methods are skipped: NeoForge's player events declare {@code getEntity()} bridges returning {@code LivingEntity}
+     * and {@code Entity}, while {@code getEntity()} returning the player is declared in their superclass, and
+     * reflection ({@code Class.getMethod}) picks that one, the most specific return type.
+     */
     private static Optional<String> getter(Classes classes, String owner, String name) throws IOException {
         Optional<ClassModel> model = classes.get(owner);
         while (model.isPresent()) {
@@ -212,7 +217,8 @@ final class ForgeEventPairCheck {
                 if (method.methodName().equalsString(name)
                         && type.startsWith("()")
                         && method.flags().has(AccessFlag.PUBLIC)
-                        && !method.flags().has(AccessFlag.STATIC)) {
+                        && !method.flags().has(AccessFlag.STATIC)
+                        && !method.flags().has(AccessFlag.BRIDGE)) {
                     return Optional.of(type.substring(2));
                 }
             }

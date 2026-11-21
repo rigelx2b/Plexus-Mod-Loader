@@ -45,16 +45,34 @@ public final class ForgeEventPairs {
      */
     public record Side() implements Argument {}
 
-    /** NeoForge's event {@code neoForge} posted as Forge's {@code forge}. */
-    public record Pair(String neoForge, String forge, List<Argument> arguments) {
+    /** Where a pair is passed on. */
+    public enum Where {
+        /** In every game. */
+        ANY,
+        /**
+         * In a client game only: both events name client classes in their members, which a dedicated server does not
+         * have. The pre-launch check still checks the pair on every side.
+         */
+        CLIENT
+    }
+
+    /** NeoForge's event {@code neoForge} posted as Forge's {@code forge}, in the games {@code where} says. */
+    public record Pair(String neoForge, String forge, List<Argument> arguments, Where where) {
         public Pair {
             Objects.requireNonNull(neoForge, "neoForge");
             Objects.requireNonNull(forge, "forge");
             arguments = List.copyOf(arguments);
+            Objects.requireNonNull(where, "where");
+        }
+
+        /** A pair passed on in every game. */
+        public Pair(String neoForge, String forge, List<Argument> arguments) {
+            this(neoForge, forge, arguments, Where.ANY);
         }
     }
 
     private static final String NEOFORGE = "net.neoforged.neoforge.event.";
+    private static final String NEOFORGE_CLIENT = "net.neoforged.neoforge.client.event.";
     private static final String FORGE = "net.minecraftforge.event.";
 
     /** The game bus events passed on. */
@@ -113,7 +131,64 @@ public final class ForgeEventPairs {
             new Pair(
                     NEOFORGE + "entity.EntityJoinLevelEvent",
                     FORGE + "entity.EntityJoinLevelEvent",
-                    List.of(new Getter("getEntity"), new Getter("getLevel"), new Getter("loadedFromDisk"))));
+                    List.of(new Getter("getEntity"), new Getter("getLevel"), new Getter("loadedFromDisk"))),
+            // The pairs below were compared on the 26.2 patched client jars, as above (2026-11-22).
+            // PlayerList.placeNewPlayer: ForgeEventFactory.firePlayerLoggedIn / EventHooks.firePlayerLoggedIn.
+            new Pair(
+                    NEOFORGE + "entity.player.PlayerEvent$PlayerLoggedInEvent",
+                    FORGE + "entity.player.PlayerEvent$PlayerLoggedInEvent",
+                    List.of(new Getter("getEntity"))),
+            // PlayerList.remove: firePlayerLoggedOut in both.
+            new Pair(
+                    NEOFORGE + "entity.player.PlayerEvent$PlayerLoggedOutEvent",
+                    FORGE + "entity.player.PlayerEvent$PlayerLoggedOutEvent",
+                    List.of(new Getter("getEntity"))),
+            // PlayerList.respawn: firePlayerRespawnEvent in both.
+            new Pair(
+                    NEOFORGE + "entity.player.PlayerEvent$PlayerRespawnEvent",
+                    FORGE + "entity.player.PlayerEvent$PlayerRespawnEvent",
+                    List.of(new Getter("getEntity"), new Getter("isEndConquered"))),
+            // ServerPlayer.teleport: ForgeEventFactory.onPlayerChangedDimension /
+            // EventHooks.firePlayerChangedDimensionEvent.
+            new Pair(
+                    NEOFORGE + "entity.player.PlayerEvent$PlayerChangedDimensionEvent",
+                    FORGE + "entity.player.PlayerEvent$PlayerChangedDimensionEvent",
+                    List.of(new Getter("getEntity"), new Getter("getFrom"), new Getter("getTo"))),
+            // Player.tick: ForgeEventFactory.onPlayerPreTick / EventHooks.firePlayerTickPre. A player ticks on the
+            // thread of its level, so the side agrees as for the level ticks.
+            new Pair(
+                    NEOFORGE + "tick.PlayerTickEvent$Pre",
+                    FORGE + "TickEvent$PlayerTickEvent$Pre",
+                    List.of(new Getter("getEntity"), new Side())),
+            // Player.tick: onPlayerPostTick / firePlayerTickPost.
+            new Pair(
+                    NEOFORGE + "tick.PlayerTickEvent$Post",
+                    FORGE + "TickEvent$PlayerTickEvent$Post",
+                    List.of(new Getter("getEntity"), new Side())),
+            // Minecraft.tick: ForgeEventFactory.onPreClientTick / ClientHooks.fireClientTickPre.
+            new Pair(
+                    NEOFORGE_CLIENT + "ClientTickEvent$Pre",
+                    FORGE + "TickEvent$ClientTickEvent$Pre",
+                    List.of(),
+                    Where.CLIENT),
+            // Minecraft.tick: onPostClientTick / fireClientTickPost.
+            new Pair(
+                    NEOFORGE_CLIENT + "ClientTickEvent$Post",
+                    FORGE + "TickEvent$ClientTickEvent$Post",
+                    List.of(),
+                    Where.CLIENT),
+            // Minecraft.renderFrame: ForgeEventFactoryClient.onRenderTickStart / ClientHooks.fireRenderFramePre.
+            new Pair(
+                    NEOFORGE_CLIENT + "RenderFrameEvent$Pre",
+                    FORGE + "TickEvent$RenderTickEvent$Pre",
+                    List.of(new Getter("getPartialTick")),
+                    Where.CLIENT),
+            // Minecraft.renderFrame: onRenderTickEnd / fireRenderFramePost.
+            new Pair(
+                    NEOFORGE_CLIENT + "RenderFrameEvent$Post",
+                    FORGE + "TickEvent$RenderTickEvent$Post",
+                    List.of(new Getter("getPartialTick")),
+                    Where.CLIENT));
 
     private ForgeEventPairs() {}
 }

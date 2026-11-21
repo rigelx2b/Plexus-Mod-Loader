@@ -884,7 +884,7 @@ if (minecraft.startsWith("26.")) {
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
-            "Forge on NeoForge: 10 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "Forge on NeoForge: 16 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_events] constructed",
             "[forge_on_neoforge_events] FMLDedicatedServerSetupEvent received",
             "[forge_on_neoforge_events] FMLLoadCompleteEvent received",
@@ -897,12 +897,25 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_events] ServerTickEvent.Post received",
             "[forge_on_neoforge_events] LevelTickEvent.Pre on SERVER received",
             "[forge_on_neoforge_events] LevelTickEvent.Post on SERVER received",
+            "[forge_on_neoforge_events] PlayerLoggedInEvent for forge_mock received",
+            "[forge_on_neoforge_events] PlayerTickEvent.Pre on SERVER received",
+            "[forge_on_neoforge_events] PlayerTickEvent.Post on SERVER received",
+            "[forge_on_neoforge_events] PlayerChangedDimensionEvent from minecraft:overworld to minecraft:the_nether received",
+            "[forge_on_neoforge_events] PlayerRespawnEvent (end conquered false) received",
+            "[forge_on_neoforge_events] PlayerLoggedOutEvent for forge_mock received",
+            "[forge_on_neoforge_events] mock player journey done",
             "All 1 required tests passed",
             worldsSavedLine,
             "[forge_on_neoforge_events] ServerStoppingEvent received",
             "[forge_on_neoforge_events] ServerStoppedEvent received",
         )
-        unexpectedOutput.addAll("PLEXUS-COMPAT-229", "on CLIENT received")
+        // The client tick and render events are passed on in a client game only.
+        unexpectedOutput.addAll(
+            "PLEXUS-COMPAT-229",
+            "on CLIENT received",
+            "ClientTickEvent.Pre received",
+            "RenderTickEvent.Pre received",
+        )
     }
     // Forge on NeoForge, F-N4: a Forge mod registers a block (vanilla registry key) and its block item (a key of
     // ForgeRegistries.Keys) with Forge's DeferredRegister, and a sound event (a registry without intrusive holders);
@@ -1079,7 +1092,7 @@ if (minecraft.startsWith("26.")) {
         expectedOutput.addAll(
             "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
             "NeoForge hosts the game, and this MinecraftForge mod is not loaded due to: 2 Minecraft method(s) or field(s) this game version does not have (added by MinecraftForge patches absent from NeoForge, or the mod was built for another Minecraft version): com.example.forgeonneoforgepatchmember.PatchMemberEntity#canUpdate()Z, net.minecraft.world.entity.Entity#canUpdate()Z",
-            "Forge on NeoForge: 10 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "Forge on NeoForge: 16 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_events] constructed",
             "[forge_on_neoforge_events] EntityJoinLevelEvent: tagged entity joined false, untagged entity joined true",
             "All 1 required tests passed",
@@ -3322,6 +3335,14 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_events] LevelTickEvent.Pre on SERVER received",
             "[forge_on_neoforge_events] LevelTickEvent.Pre on CLIENT received",
             "[forge_on_neoforge_events] ServerTickEvent.Pre received",
+            "Forge on NeoForge: 20 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "[forge_on_neoforge_events] ClientTickEvent.Pre received",
+            "[forge_on_neoforge_events] ClientTickEvent.Post received",
+            "[forge_on_neoforge_events] RenderTickEvent.Pre received",
+            "[forge_on_neoforge_events] RenderTickEvent.Post received",
+            "[forge_on_neoforge_events] PlayerLoggedInEvent for ",
+            "[forge_on_neoforge_events] PlayerTickEvent.Pre on SERVER received",
+            "[forge_on_neoforge_events] PlayerTickEvent.Pre on CLIENT received",
             "joined the game",
             "[neoforge_client_session] 200 client ticks in the world; save and quit",
             "[neoforge_client_session] left the saved world; stopping the client",
