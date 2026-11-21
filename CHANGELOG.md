@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Summary
+
+Add support links for Plexus Mod Loader to the installer completion dialogs and release notes, backed by a single URL property in `gradle.properties`.
+
+### What's New
+
+- Add a small "support Plexus Mod Loader" link to the installer window (under the Install button) and to the client and dedicated server install completion dialogs that opens https://buymeacoffee.com/rigelx2b in the browser, omitting it when the desktop cannot open a browser.
+- Append a support line linking to the same page at the end of release notes, and read the shared URL from `plexus.sponsorUrl` in `gradle.properties` across the installer build, release-notes script, and website.
+
 ## 2.3.1 — 2026-11-19
 
 ### Summary
