@@ -31,6 +31,13 @@ class ForgeOnNeoForgeScopeTest {
     private static final ClassDesc BUS_GROUP = ClassDesc.ofInternalName("net/minecraftforge/eventbus/api/bus/BusGroup");
     private static final ClassDesc EVENT_BUS = ClassDesc.ofInternalName("net/minecraftforge/eventbus/api/bus/EventBus");
     private static final ClassDesc MOD_LIST = ClassDesc.ofInternalName("net/minecraftforge/fml/ModList");
+    private static final ClassDesc MOD_CONTAINER = ClassDesc.ofInternalName("net/minecraftforge/fml/ModContainer");
+    private static final ClassDesc MOD_LOADING_CONTEXT =
+            ClassDesc.ofInternalName("net/minecraftforge/fml/ModLoadingContext");
+    private static final ClassDesc MOD_INFO = ClassDesc.ofInternalName("net/minecraftforge/forgespi/language/IModInfo");
+    private static final ClassDesc ARTIFACT_VERSION =
+            ClassDesc.ofInternalName("org/apache/maven/artifact/versioning/ArtifactVersion");
+    private static final ClassDesc OPTIONAL = ClassDesc.of("java.util.Optional");
     private static final ClassDesc DEFERRED_REGISTER =
             ClassDesc.ofInternalName("net/minecraftforge/registries/DeferredRegister");
     private static final ClassDesc REGISTRY_OBJECT =
@@ -126,13 +133,91 @@ class ForgeOnNeoForgeScopeTest {
 
     @Test
     void anotherForgeClassIsNamed() throws IOException {
-        Path jar = jar("modlist.jar", Map.of(), null, code -> {
-            code.ldc("x");
-            code.invokestatic(
-                    MOD_LIST, "isLoaded", MethodTypeDesc.of(ConstantDescs.CD_boolean, ConstantDescs.CD_String));
+        ClassDesc config = ClassDesc.ofInternalName("net/minecraftforge/common/ForgeConfigSpec");
+        Path jar = jar("config.jar", Map.of(), null, code -> {
+            code.ldc(config);
             code.pop();
         });
-        assertEquals(List.of("net/minecraftforge/fml/ModList"), ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of("net/minecraftforge/common/ForgeConfigSpec"), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * As most corpus Forge mods that read Forge's mod list (Xaero's maps, Ping Wheel, Carry On): whether a mod is loaded,
+     * a mod's container and its ID, name and version, and the container the mod's code runs for, which the host sets up
+     * for the Forge mods it runs.
+     */
+    @Test
+    void readingForgesModListAndLoadingContextRuns() throws IOException {
+        Path jar = jar("modlist.jar", Map.of(), null, code -> {
+            code.ldc("x");
+            code.invokestatic(MOD_LIST, "isLoaded", MethodTypeDesc.of(ConstantDescs.CD_boolean, STRING));
+            code.pop();
+            code.ldc("x");
+            code.invokestatic(MOD_LIST, "getModContainerById", MethodTypeDesc.of(OPTIONAL, STRING));
+            code.pop();
+            code.invokestatic(MOD_LIST, "size", MethodTypeDesc.of(ConstantDescs.CD_int));
+            code.pop();
+            code.aconst_null();
+            code.invokevirtual(MOD_CONTAINER, "getModInfo", MethodTypeDesc.of(MOD_INFO));
+            code.dup();
+            code.invokeinterface(MOD_INFO, "getVersion", MethodTypeDesc.of(ARTIFACT_VERSION));
+            code.pop();
+            code.dup();
+            code.invokeinterface(MOD_INFO, "getDisplayName", MethodTypeDesc.of(STRING));
+            code.pop();
+            code.invokeinterface(MOD_INFO, "getModId", MethodTypeDesc.of(STRING));
+            code.pop();
+            code.invokestatic(MOD_LOADING_CONTEXT, "get", MethodTypeDesc.of(MOD_LOADING_CONTEXT));
+            code.dup();
+            code.invokevirtual(MOD_LOADING_CONTEXT, "getActiveNamespace", MethodTypeDesc.of(STRING));
+            code.pop();
+            code.invokevirtual(MOD_LOADING_CONTEXT, "getContainer", MethodTypeDesc.of(MOD_CONTAINER));
+            code.invokevirtual(MOD_CONTAINER, "getModId", MethodTypeDesc.of(STRING));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * Forge's mod list here holds the Forge mods' containers only: what reads Forge's loading mod list (mod files, scan
+     * data, sorted mod infos), a mod's file and dependencies, and config registration (F-N6) are named.
+     */
+    @Test
+    void whatForgesModListDoesNotHoldIsNamed() throws IOException {
+        ClassDesc modFileInfo = ClassDesc.ofInternalName("net/minecraftforge/forgespi/language/IModFileInfo");
+        Path jar = jar("modfiles.jar", Map.of(), null, code -> {
+            code.invokestatic(MOD_LIST, "getMods", MethodTypeDesc.of(ConstantDescs.CD_List));
+            code.pop();
+            code.ldc("x");
+            code.invokestatic(MOD_LIST, "getModFileById", MethodTypeDesc.of(modFileInfo, STRING));
+            code.pop();
+            code.invokestatic(MOD_LIST, "getAllScanData", MethodTypeDesc.of(ConstantDescs.CD_List));
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(MOD_INFO, "getOwningFile", MethodTypeDesc.of(modFileInfo));
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(MOD_INFO, "getDependencies", MethodTypeDesc.of(ConstantDescs.CD_List));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(
+                    MOD_CONTAINER, "addConfig", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object));
+            code.invokestatic(MOD_LOADING_CONTEXT, "get", MethodTypeDesc.of(MOD_LOADING_CONTEXT));
+            code.invokevirtual(MOD_LOADING_CONTEXT, "extension", MethodTypeDesc.of(ConstantDescs.CD_Object));
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/fml/ModContainer.addConfig",
+                        "net/minecraftforge/fml/ModList.getAllScanData",
+                        "net/minecraftforge/fml/ModList.getModFileById",
+                        "net/minecraftforge/fml/ModList.getMods",
+                        "net/minecraftforge/fml/ModLoadingContext.extension",
+                        "net/minecraftforge/forgespi/language/IModFileInfo",
+                        "net/minecraftforge/forgespi/language/IModInfo.getDependencies",
+                        "net/minecraftforge/forgespi/language/IModInfo.getOwningFile"),
+                ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /** {@code enqueueWork} needs Forge's deferred work queue, which runs in Forge's loading stages only. */

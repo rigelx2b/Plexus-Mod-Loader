@@ -11,7 +11,8 @@ import net.minecraftforge.fml.loading.FMLLoader;
  * Forge's {@code FMLLoader}, in Forge's {@code fmlloader} jar among the loader libraries; that launch does not run here,
  * so the host sets the same two fields from NeoForge's side and game directory before FML starts, and before anything
  * reads Forge's {@code FMLEnvironment}, which copies the side once. The fields were checked before launch ({@code
- * ForgeEnvironmentCheck}); every other part of Forge's launch state stays unset.
+ * ForgeEnvironmentCheck}). It then prepares Forge's {@code ModList} ({@link ForgeModList}, checked by {@code
+ * ForgeModListCheck}); every other part of Forge's launch state stays unset.
  *
  * <p>Each field is set through a static setter handle, which resolves that field only: reflection's {@code
  * getDeclaredField} would load the types of all of {@code FMLLoader}'s fields, among them Forge's access transformer
@@ -46,7 +47,35 @@ final class ForgeEnvironment {
         } catch (LinkageError e) {
             throw doesNotLoad(e);
         }
+        prepareModList();
         set = true;
+    }
+
+    /**
+     * Prepares Forge's {@code ModList} ({@link ForgeModList#prepare}), before anything (a Forge mod's mixin included)
+     * initialises it: a failed initialisation would be permanent.
+     *
+     * @throws IllegalStateException with {@code PLEXUS-COMPAT-230} when Forge's {@code ModList} or loading mod list does
+     *     not link or initialise, or is not what was checked before launch ({@code ForgeModListCheck})
+     */
+    private static void prepareModList() {
+        try {
+            ForgeModList.prepare();
+        } catch (LinkageError e) {
+            throw new IllegalStateException(
+                    "PLEXUS-COMPAT-230 Forge's ModList or loading mod list classes failed to load, link, or initialize"
+                            + " beside NeoForge's FML; stopping launch: " + e,
+                    e);
+        } catch (RuntimeException | Error e) {
+            // VirtualMachineError (OutOfMemoryError, StackOverflowError) and anything not about the classes' shape.
+            throw e;
+        } catch (Throwable e) {
+            // ReflectiveOperationException: a class, field, constructor or method the pre-launch check saw is not there.
+            throw new IllegalStateException(
+                    "PLEXUS-COMPAT-230 Forge's LoadingModListImpl.temp, ModSorter$State, or ModList.setLoadedMods does"
+                            + " not match what the pre-launch check saw; stopping launch: " + e,
+                    e);
+        }
     }
 
     /**

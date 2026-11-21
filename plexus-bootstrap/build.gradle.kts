@@ -983,6 +983,31 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge: two Forge mods read Forge's ModList, which the host fills with the Forge mods it runs (each sees
+    // the other, whichever FML constructs first; NeoForge's mods are not in it), and Forge's ModLoadingContext, whose
+    // active container the host sets while a Forge mod is constructed and gets a lifecycle event.
+    scenarios.gameTest(
+        "forgeOnNeoForgeModList",
+        modJars(
+            ":test-mods:neoforge-gametest-harness",
+            ":test-mods:forge-on-neoforge-mod-list",
+            ":test-mods:forge-on-neoforge-mod-list-peer",
+        ),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, two Forge mods read Forge's ModList (isLoaded, getModContainerById, size) and ModLoadingContext.get() in their constructors and common setup, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_mod_list] ModList.isLoaded(forge_on_neoforge_mod_list_peer) = true, ModList.isLoaded(neoforge_gametest_harness) = false, ModList.size() = 2",
+            "[forge_on_neoforge_mod_list] ModList.getModContainerById(forge_on_neoforge_mod_list): forge_on_neoforge_mod_list 1.0.0 \"Forge on NeoForge Mod List\"",
+            "[forge_on_neoforge_mod_list] ModLoadingContext.get() in the constructor: active namespace forge_on_neoforge_mod_list, container forge_on_neoforge_mod_list",
+            "[forge_on_neoforge_mod_list] ModLoadingContext.get() in common setup: active namespace forge_on_neoforge_mod_list",
+            "[forge_on_neoforge_mod_list_peer] ModList.isLoaded(forge_on_neoforge_mod_list) = true",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
     // Forge on NeoForge: a Forge mod's access transformer (META-INF/accesstransformer.cfg), which NeoForge's FML reads into
     // its own access transformer processor; the mod reads by reflection that the members it names are public. Its client
     // class line is not checked on the game test server, a dedicated server, where the class is absent.
@@ -4030,7 +4055,7 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeWorldTest", "forgeOnNeoForgeServerBoot", "forgeOnNeoForgeEvents", "forgeOnNeoForgeContent",
             "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeMixin",
             "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
-            "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit",
+            "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
         )
     }
     if (minecraft == "26.2") {

@@ -82,7 +82,8 @@ final class ForgeOnNeoForgeLibraries {
      * loader and version, and ({@link #languageReasons}) {@code javafml} with an {@code @Mod} class for each of its mods.
      * A mod that fails, or every mod when Forge's jars cannot be prepared or a pair of {@link ForgeEventPairs} does not
      * hold for NeoForge's {@code neoForgeUniversal} and Forge's universal jar, or registration does not ({@link
-     * ForgeEventPairCheck}), or Forge's side and game directory cannot be set ({@link ForgeEnvironmentCheck}), is
+     * ForgeEventPairCheck}), or Forge's side and game directory cannot be set ({@link ForgeEnvironmentCheck}), or
+     * Forge's {@code ModList} cannot be set up ({@link ForgeModListCheck}), is
      * declined rather than stopping NeoForge, so that the NeoForge mods still run.
      */
     static Mods mods(GameHost.Request request, Path mavenArtifact, Path neoForgeUniversal) {
@@ -124,6 +125,12 @@ final class ForgeOnNeoForgeLibraries {
                         request,
                         jars,
                         "Forge's side and game directory cannot be set: " + String.join("; ", unsettable));
+            }
+            List<String> noModList = ForgeModListCheck.missing(
+                    only(libraries, name -> name.startsWith("fmlcore-"), "fmlcore-*.jar"),
+                    only(libraries, name -> name.startsWith("fmlloader-"), "fmlloader-*.jar"));
+            if (!noModList.isEmpty()) {
+                return declineAll(request, jars, "Forge's ModList cannot be set up: " + String.join("; ", noModList));
             }
         } catch (IOException e) {
             return declineAll(request, jars, e.toString());

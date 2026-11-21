@@ -83,7 +83,11 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/fml/loading/FMLEnvironment",
             "net/minecraftforge/fml/loading/FMLLoader",
             "net/minecraftforge/fml/IExtensionPoint",
-            "net/minecraftforge/fml/IExtensionPoint$DisplayTest");
+            "net/minecraftforge/fml/IExtensionPoint$DisplayTest",
+            "net/minecraftforge/fml/ModList",
+            "net/minecraftforge/fml/ModLoadingContext",
+            "net/minecraftforge/fml/ModContainer",
+            "net/minecraftforge/forgespi/language/IModInfo");
 
     /**
      * Allowed classes of which only some members may be used: Forge's {@code FMLEnvironment} and {@code FMLLoader} keep
@@ -94,12 +98,46 @@ public final class ForgeOnNeoForgeScope {
      * nothing on NeoForge reads them). Its other members need Forge's {@code ModLoadingContext} state ({@code get()},
      * {@code getActiveNamespace()}), Forge's config tracking ({@code registerConfig}) or hand out Forge's mod container,
      * whose members are not checked ({@code getContainer()}).
+     *
+     * <p>Forge's {@code ModList} holds the containers of the Forge mods the host runs ({@code ForgeModList} in the Forge
+     * bridge): its members that read those containers, not those that read Forge's loading mod list (mod files, scan
+     * data, sorted mod infos), which stays empty. Forge's {@code ModLoadingContext} has the mod's container as the
+     * active one while the mod is constructed and while it gets a lifecycle event; its config ({@code registerConfig},
+     * F-N6) and language extension ({@code extension}) are not set. Of a Forge mod container and its {@code IModInfo},
+     * what Forge's own {@code FMLModContainer} and the host's view of the mod's {@code mods.toml} answer; not the mod's
+     * file or dependencies, which that view does not have, and not its configs.
      */
     private static final Map<String, Set<String>> ONLY_MEMBERS = Map.of(
             "net/minecraftforge/fml/loading/FMLEnvironment", Set.of("dist"),
             "net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath"),
             "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
-                    Set.of("getModBusGroup", "registerExtensionPoint", "registerDisplayTest"));
+                    Set.of("getModBusGroup", "registerExtensionPoint", "registerDisplayTest"),
+            "net/minecraftforge/fml/ModList",
+                    Set.of(
+                            "isLoaded",
+                            "getModContainerById",
+                            "getModObjectById",
+                            "getModContainerByObject",
+                            "getLoadedMods",
+                            "forEachModContainer",
+                            "forEachModInOrder",
+                            "applyForEachModContainer",
+                            "size"),
+            "net/minecraftforge/fml/ModLoadingContext",
+                    Set.of("get", "getContainer", "getActiveNamespace", "registerExtensionPoint", "registerDisplayTest"),
+            "net/minecraftforge/fml/ModContainer",
+                    Set.of(
+                            "getModId",
+                            "getNamespace",
+                            "getModInfo",
+                            "getMod",
+                            "matches",
+                            "getCustomExtension",
+                            "registerExtensionPoint",
+                            "registerDisplayTest",
+                            "getModBusGroup"),
+            "net/minecraftforge/forgespi/language/IModInfo",
+                    Set.of("getModId", "getDisplayName", "getDescription", "getVersion", "getNamespace"));
 
     /**
      * {@code ForgeRegistries} is named by the {@code InnerClasses} attribute of every class that uses {@code
