@@ -264,8 +264,8 @@ final class InstallerWindow {
         JPanel content = new JPanel(new BorderLayout(0, 14));
         content.setBorder(BorderFactory.createEmptyBorder(18, 20, 16, 20));
         content.add(form, BorderLayout.CENTER);
-        // Most installs end with a notification and no dialog, so the support link also sits under the buttons, in their
-        // font size.
+        // Most installs end with a notification and no dialog, so the support link also sits under the buttons,
+        // in their font size.
         JPanel bottom = new JPanel(new BorderLayout(0, 6));
         bottom.add(buttons, BorderLayout.CENTER);
         sponsorButton().ifPresent(link -> {
