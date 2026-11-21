@@ -1,6 +1,7 @@
 package dev.plexusmodloader.installer;
 
 import java.awt.BorderLayout;
+import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -9,6 +10,7 @@ import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -536,7 +538,7 @@ final class InstallerWindow {
         Object[] options = {text("openFolder"), text("close")};
         int choice = JOptionPane.showOptionDialog(
                 frame,
-                message,
+                withSponsorLink(message),
                 "Plexus Mod Loader",
                 JOptionPane.DEFAULT_OPTION,
                 JOptionPane.INFORMATION_MESSAGE,
@@ -556,7 +558,7 @@ final class InstallerWindow {
         Object[] options = {text("openMods"), text("close")};
         int choice = JOptionPane.showOptionDialog(
                 frame,
-                message,
+                withSponsorLink(message),
                 "Plexus Mod Loader",
                 JOptionPane.DEFAULT_OPTION,
                 JOptionPane.INFORMATION_MESSAGE,
@@ -565,6 +567,42 @@ final class InstallerWindow {
                 options[1]);
         if (choice == 0) {
             openMods(folder);
+        }
+    }
+
+    /**
+     * The completion dialog's message with the support link under it, or the message alone when the build set no
+     * link or this desktop cannot open a browser. The link is a borderless button, as "Advanced" is.
+     */
+    private Object withSponsorLink(String message) {
+        Optional<URI> link = SponsorLink.bundled();
+        if (link.isEmpty()
+                || !Desktop.isDesktopSupported()
+                || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+            return message;
+        }
+        URI uri = link.get();
+        JButton button = new JButton("<html><a href=\"\">" + text("sponsor") + "</a></html>");
+        button.getAccessibleContext().setAccessibleName(text("sponsor"));
+        button.setToolTipText(uri.toString());
+        button.setBorderPainted(false);
+        button.setContentAreaFilled(false);
+        button.setFocusPainted(false);
+        button.setMargin(new Insets(0, 0, 0, 0));
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.addActionListener(event -> browse(uri));
+        JPanel row = new JPanel(new BorderLayout());
+        row.setOpaque(false);
+        row.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        row.add(button, BorderLayout.WEST);
+        return new Object[] {message, row};
+    }
+
+    private void browse(URI uri) {
+        try {
+            Desktop.getDesktop().browse(uri);
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            log.append("Could not open " + uri + ": " + e.getMessage() + "\n");
         }
     }
 
@@ -638,6 +676,7 @@ final class InstallerWindow {
             Map.entry("removed", "Plexus Mod Loader for Minecraft %s is removed. The mods folder was left as it is."),
             Map.entry("failed", "Installation failed"),
             Map.entry("openMods", "Open mods folder"),
+            Map.entry("sponsor", "Support Plexus Mod Loader on Buy Me a Coffee"),
             Map.entry("close", "Close"));
 
     private static final Map<String, String> KOREAN = Map.ofEntries(
@@ -695,5 +734,6 @@ final class InstallerWindow {
             Map.entry("removed", "Minecraft %s용 Plexus 모드 로더를 제거했습니다. mods 폴더는 그대로 두었습니다."),
             Map.entry("failed", "설치하지 못했습니다"),
             Map.entry("openMods", "mods 폴더 열기"),
+            Map.entry("sponsor", "Plexus 모드 로더를 후원해 보세요"),
             Map.entry("close", "닫기"));
 }
