@@ -114,8 +114,8 @@ final class ForgeModListCheck {
             if (impl.isEmpty()) {
                 missing.add("missing class " + LOADING_MOD_LIST_IMPL);
             } else if (!privateStaticField(impl.get(), "temp", "L" + SORTER_STATE + ";")) {
-                missing.add(LOADING_MOD_LIST_IMPL + ": missing private static non-final field temp L" + SORTER_STATE
-                        + ";");
+                missing.add(
+                        LOADING_MOD_LIST_IMPL + ": missing private static non-final field temp L" + SORTER_STATE + ";");
             }
             Optional<ClassModel> state = read(loader, SORTER_STATE);
             if (state.isEmpty()) {

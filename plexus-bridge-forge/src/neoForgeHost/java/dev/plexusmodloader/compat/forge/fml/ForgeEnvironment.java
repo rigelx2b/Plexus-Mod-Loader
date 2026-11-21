@@ -70,7 +70,8 @@ final class ForgeEnvironment {
             // VirtualMachineError (OutOfMemoryError, StackOverflowError) and anything not about the classes' shape.
             throw e;
         } catch (Throwable e) {
-            // ReflectiveOperationException: a class, field, constructor or method the pre-launch check saw is not there.
+            // ReflectiveOperationException: a class, field, constructor or method the pre-launch check saw is not
+            // there.
             throw new IllegalStateException(
                     "PLEXUS-COMPAT-230 Forge's LoadingModListImpl.temp, ModSorter$State, or ModList.setLoadedMods does"
                             + " not match what the pre-launch check saw; stopping launch: " + e,

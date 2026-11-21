@@ -55,8 +55,8 @@ final class ForgeModList {
     /** Adds {@code container}, Forge's container of a Forge mod FML has built. */
     static synchronized void add(ModContainer container) {
         if (published) {
-            throw new IllegalStateException("Forge mod container built after Forge's ModList was populated: "
-                    + container.getModId());
+            throw new IllegalStateException(
+                    "Forge mod container built after Forge's ModList was populated: " + container.getModId());
         }
         CONTAINERS.add(container);
     }

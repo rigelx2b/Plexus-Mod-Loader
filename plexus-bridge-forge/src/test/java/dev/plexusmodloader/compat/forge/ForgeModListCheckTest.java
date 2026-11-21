@@ -75,8 +75,8 @@ class ForgeModListCheckTest {
     @Test
     void aLoadingModListWithoutItsStateFieldIsNamed() throws IOException {
         assertEquals(
-                List.of(ForgeModListCheck.LOADING_MOD_LIST_IMPL
-                        + ": missing private static non-final field temp L" + ForgeModListCheck.SORTER_STATE + ";"),
+                List.of(ForgeModListCheck.LOADING_MOD_LIST_IMPL + ": missing private static non-final field temp L"
+                        + ForgeModListCheck.SORTER_STATE + ";"),
                 ForgeModListCheck.missing(coreJar(true, true), loaderJar(false)));
     }
 
@@ -131,8 +131,11 @@ class ForgeModListCheckTest {
             }
         });
         byte[] context = ClassFile.of().build(CONTEXT, type -> {
-            type.withMethodBody("get", MethodTypeDesc.of(CONTEXT), publicStatic, code -> code.aconst_null()
-                    .areturn());
+            type.withMethodBody(
+                    "get",
+                    MethodTypeDesc.of(CONTEXT),
+                    publicStatic,
+                    code -> code.aconst_null().areturn());
             if (activeContainerSetter) {
                 type.withMethodBody(
                         "setActiveContainer",
@@ -154,13 +157,19 @@ class ForgeModListCheckTest {
                 type.withField("temp", STATE, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC);
             }
         });
-        byte[] state = ClassFile.of().build(STATE, type -> type.withMethodBody(
-                ConstantDescs.INIT_NAME,
-                MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_List, ConstantDescs.CD_List),
-                0,
-                code -> code.aload(0)
-                        .invokespecial(ConstantDescs.CD_Object, ConstantDescs.INIT_NAME, ConstantDescs.MTD_void)
-                        .return_()));
+        byte[] state = ClassFile.of()
+                .build(
+                        STATE,
+                        type -> type.withMethodBody(
+                                ConstantDescs.INIT_NAME,
+                                MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_List, ConstantDescs.CD_List),
+                                0,
+                                code -> code.aload(0)
+                                        .invokespecial(
+                                                ConstantDescs.CD_Object,
+                                                ConstantDescs.INIT_NAME,
+                                                ConstantDescs.MTD_void)
+                                        .return_()));
         Map<String, byte[]> entries = new LinkedHashMap<>();
         entries.put(ForgeModListCheck.LOADING_MOD_LIST_IMPL + ".class", impl);
         entries.put(ForgeModListCheck.SORTER_STATE + ".class", state);

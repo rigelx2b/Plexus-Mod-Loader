@@ -28,11 +28,13 @@ public final class ForgeOnNeoForgeModList {
                 + ", ModList.isLoaded(" + NEOFORGE_MOD + ") = " + ModList.isLoaded(NEOFORGE_MOD) + ", ModList.size() = "
                 + ModList.size());
         System.out.println("[" + MOD_ID + "] ModList.getModContainerById(" + MOD_ID + "): "
-                + (info == null ? "absent" : info.getModId() + " " + info.getVersion() + " \"" + info.getDisplayName()
-                        + "\""));
+                + (info == null
+                        ? "absent"
+                        : info.getModId() + " " + info.getVersion() + " \"" + info.getDisplayName() + "\""));
         ModLoadingContext loading = ModLoadingContext.get();
         System.out.println("[" + MOD_ID + "] ModLoadingContext.get() in the constructor: active namespace "
-                + loading.getActiveNamespace() + ", container " + loading.getContainer().getModId());
+                + loading.getActiveNamespace() + ", container "
+                + loading.getContainer().getModId());
         FMLCommonSetupEvent.getBus(context.getModBusGroup())
                 .addListener(event -> System.out.println("[" + MOD_ID + "] ModLoadingContext.get() in common setup: "
                         + "active namespace " + ModLoadingContext.get().getActiveNamespace()));

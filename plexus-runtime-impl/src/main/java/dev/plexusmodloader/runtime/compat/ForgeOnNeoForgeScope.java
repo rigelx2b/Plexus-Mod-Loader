@@ -124,7 +124,12 @@ public final class ForgeOnNeoForgeScope {
                             "applyForEachModContainer",
                             "size"),
             "net/minecraftforge/fml/ModLoadingContext",
-                    Set.of("get", "getContainer", "getActiveNamespace", "registerExtensionPoint", "registerDisplayTest"),
+                    Set.of(
+                            "get",
+                            "getContainer",
+                            "getActiveNamespace",
+                            "registerExtensionPoint",
+                            "registerDisplayTest"),
             "net/minecraftforge/fml/ModContainer",
                     Set.of(
                             "getModId",
