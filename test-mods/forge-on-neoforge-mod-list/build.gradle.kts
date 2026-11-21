@@ -7,6 +7,7 @@ description = "Forge on NeoForge test mod: reads Forge's ModList and ModLoadingC
 
 dependencies {
     // Forge's API comes from Forge's own files at run time (ADR-0051); the jar holds only the mod.
+    compileOnly(variantOf(libs.forge.universal) { classifier("universal") }) { isTransitive = false }
     compileOnly(libs.forge.fmlcore) { isTransitive = false }
     compileOnly(libs.forge.javafmllanguage) { isTransitive = false }
     compileOnly(libs.forge.eventbus) { isTransitive = false }

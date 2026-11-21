@@ -70,6 +70,8 @@ final class ForgeModList {
     }
 
     /** Runs {@code action} with {@code container} as the active container of this thread's Forge {@code ModLoadingContext}. */
+    // Forge marks ModLoadingContext.get() for removal, but Forge's loader and Forge mods still use it.
+    @SuppressWarnings("removal")
     static void runAs(ModContainer container, Action action) throws Throwable {
         MethodHandle setActive = setActiveContainer();
         ModLoadingContext context = ModLoadingContext.get();

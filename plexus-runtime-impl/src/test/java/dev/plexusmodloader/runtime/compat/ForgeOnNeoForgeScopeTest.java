@@ -459,15 +459,13 @@ class ForgeOnNeoForgeScopeTest {
     void splitKeepsTheOrderAndTheReasons() throws IOException {
         Path runs = jar("runs.jar", Map.of(), null, code -> {});
         Path left = jar("left.jar", Map.of(), null, code -> {
-            code.ldc("x");
-            code.invokestatic(
-                    MOD_LIST, "isLoaded", MethodTypeDesc.of(ConstantDescs.CD_boolean, ConstantDescs.CD_String));
+            code.invokestatic(MOD_LIST, "getMods", MethodTypeDesc.of(ConstantDescs.CD_List));
             code.pop();
         });
         ForgeOnNeoForgeScope.Split split = ForgeOnNeoForgeScope.split(List.of(left, runs), "26.2", false);
         assertEquals(List.of(runs), split.runnable());
         assertEquals(
-                List.of(new ForgeOnNeoForgeScope.Left(left, List.of("net/minecraftforge/fml/ModList"))),
+                List.of(new ForgeOnNeoForgeScope.Left(left, List.of("net/minecraftforge/fml/ModList.getMods"))),
                 split.leftOut());
         ForgeOnNeoForgeScope.Split declined = split.without(List.of(runs), ForgeOnNeoForgeScope.DECLINED_BY_HOST);
         assertEquals(List.of(), declined.runnable());

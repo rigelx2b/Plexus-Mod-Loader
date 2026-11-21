@@ -21,6 +21,8 @@ public final class ForgeOnNeoForgeModList {
     static final String PEER = "forge_on_neoforge_mod_list_peer";
     static final String NEOFORGE_MOD = "neoforge_gametest_harness";
 
+    // Forge marks ModLoadingContext.get() for removal; Forge mods still call it.
+    @SuppressWarnings("removal")
     public ForgeOnNeoForgeModList(FMLJavaModLoadingContext context) {
         Optional<? extends ModContainer> self = ModList.getModContainerById(MOD_ID);
         IModInfo info = self.map(ModContainer::getModInfo).orElse(null);
