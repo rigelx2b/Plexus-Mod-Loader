@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.3.2 — 2026-11-22
 
 ### Summary
 
@@ -20,6 +20,14 @@ Plexus Mod Loader 2.3.2 adds a Buy Me a Coffee support link to the installer and
 - Introduce `PLEXUS-COMPAT-230` (previously reusing `PLEXUS-COMPAT-229`) to stop startup if setting Forge's loader state or preparing Forge's `ModList` fails at startup.
 - Clarify exclusion and loading diagnostics with clearer messages for missing `@Mod` classes, missing classes/fields/methods in `ForgeEnvironmentCheck`, Mixin audit counts per kind with a `Mixin audit failure:` line, side reporting in FML loading problems, "Fabric or Quilt" wording for the shared-Mixin exclusion, and `DECLINED_BY_HOST`, together with narrower exception catches.
 - Add the `startupBenchmarkForgeOnNeoForgeAccessTransformer` startup benchmark task for Minecraft 26.2 and an optional second Plexus variant in `StartupBenchmarkTask` (build tooling only).
+
+### Verification
+
+- Expand Forge on NeoForge coverage in `compatibilityMatrix` (`-Dplexus.forgeOnNeoForge=on`) across all five 26.x releases with five new scenarios — `forgeOnNeoForgeEnvironment`, `forgeOnNeoForgeExtensionPoint`, `forgeOnNeoForgeAccessTransformer`, `forgeOnNeoForgeAccessTransformerUnfit`, and `forgeOnNeoForgeModList` (13 scenarios per 26.x release; 17 on 26.2 with `forgeOnNeoForgeHello`, `forgeOnNeoForgeDiagnosed`, `forgeOnNeoForgeFallback`, and `forgeBesideNeoForge`) — verifying `Dist`/`FMLEnvironment`/`FMLLoader` setup (`ForgeEnvironmentCheck`), `IExtensionPoint` display tests, NeoForge FML access transformer application and `PLEXUS-COMPAT-229` pre-checks (`ForgeOnNeoForgeAccessTransformers`, rejecting `+f`), `PLEXUS-COMPAT-230` diagnostics, and `ForgeModList`/`ForgeModListCheck`.
+- Add `forge-on-neoforge-environment` to `forgeOnNeoForgeClient` on `26.2` (89 s), verifying `"constructed: FMLEnvironment.dist = CLIENT, FMLLoader.getDist() = CLIENT, isDedicatedServer() = false"`, `"Bootstrap.bootStrap: FMLEnvironment.dist = CLIENT"`, `"FMLLoader.getGamePath() is FMLPaths.GAMEDIR: true"`, and world reload from disk.
+- Measure NeoForge FML access transformer overhead in `PERFORMANCE` measurement 15 on 2026-11-19 (`26.2` warm `-0.019 s`, cold `+0.239 s` vs no AT, within spread) to confirm delegating Forge mods' `META-INF/accesstransformer.cfg` to NeoForge FML's own engine.
+- Confirm the installer support link layout via a screenshot of the built `2.3.2` installer window (Korean UI) on 2026-11-22, showing the link unclipped at the same font size as the Install and Advanced buttons.
+- Validate the release on Java 25 and Windows 11 (2026-11-21 to 2026-11-22, branch tip `ff68d0c8`, sequential `--no-daemon --max-workers=4` runs gated on at least 12 GB available memory and 20 GB free on `C:`) with `check --rerun-tasks` (335 s, after reflowing a comment in `ff68d0c8` to pass `:plexus-installer:spotlessJavaCheck`), `build-logic` `check` (39 s), the headless suite (`serverBootSmokeTest`, `worldCreateSaveTest`, `gameTests` with 97 required tests, and `compatibilityMatrix`) across all 9 versions (`1.20.1` in 299 s, `1.20.4` in 167 s, `1.21.1` in 167 s, `1.21.11` in 167 s, `26.1` in 547 s, `26.1.1` in 573 s, `26.1.2` in 564 s, `26.2` in 617 s on a rerun after the first attempt was stopped by an external low-memory reaper while downloading NeoForge files, `26.3` in 581 s), `serverInstallTest` across all 9 versions on the first run (`1.20.1` in 96 s, `1.20.4` in 143 s, `1.21.1` in 90 s, `1.21.11` in 95 s, `26.1` in 99 s, `26.1.1` in 90 s, `26.1.2` in 84 s, `26.2` in 79 s, `26.3` in 78 s), `compatibilityCorpus` across all 9 versions with corpus load counts identical to 2.3.1 and `forgeOnNeoForgeChunky` completing 25 chunks (100.00%) with Chunky 1.5.4 on all five 26.x versions (`1.20.1` in 1165 s, `1.20.4` in 561 s, `1.21.1` in 497 s, `1.21.11` in 350 s on a rerun after a transient Forge Maven HTTP 404 for `roimfs-1.0.0.jar`, `26.1` in 693 s, `26.1.1` in 641 s, `26.1.2` in 738 s, `26.2` in 964 s, `26.3` in 1134 s), and all 34 sequential client window tasks spaced 20 s apart passing on the first run (`exit=0`), with full results in `docs/verification/2.3.2/release.md`.
 
 ### Known Limitations
 
