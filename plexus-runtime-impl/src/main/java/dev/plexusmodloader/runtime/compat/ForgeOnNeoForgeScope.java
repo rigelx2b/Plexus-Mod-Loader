@@ -243,6 +243,8 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/common/MinecraftForge.registerConfigScreen",
             "net/minecraftforge/fml/loading/FMLPaths.setup",
             "net/minecraftforge/fml/loading/FMLPaths.loadAbsolutePaths",
+            // Bus.MOD's group comes from FMLJavaModLoadingContext.get(), set only while Forge constructs the mod (F-N6).
+            "net/minecraftforge/fml/common/Mod$EventBusSubscriber$Bus.bus",
             "net/minecraftforge/registries/ForgeRegistries$Keys.ENTITY_DATA_SERIALIZERS",
             "net/minecraftforge/registries/ForgeRegistries$Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS",
             "net/minecraftforge/registries/ForgeRegistries$Keys.BIOME_MODIFIER_SERIALIZERS",

@@ -66,6 +66,18 @@ public final class ForgeOnNeoForgeEventSubscriber {
         }
     }
 
+    /** For the dedicated server side, which the game test server runs as: registered there. */
+    @Mod.EventBusSubscriber(modid = MOD_ID, value = Dist.DEDICATED_SERVER)
+    public static final class ServerOnly {
+
+        private ServerOnly() {}
+
+        @SubscribeEvent
+        public static void serverStarted(ServerStartedEvent event) {
+            LOGGER.info("[{}] server only subscriber got ServerStartedEvent", MOD_ID);
+        }
+    }
+
     /** For the client only: not registered on a server. */
     @Mod.EventBusSubscriber(modid = MOD_ID, value = Dist.CLIENT)
     public static final class ClientOnly {

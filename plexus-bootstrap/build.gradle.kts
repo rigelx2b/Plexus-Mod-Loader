@@ -1007,6 +1007,7 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_event_subscriber] default bus subscriber got FMLLoadCompleteEvent",
             "[forge_on_neoforge_event_subscriber] Forge bus subscriber got ServerStartingEvent",
             "[forge_on_neoforge_event_subscriber] default bus subscriber got ServerStartedEvent",
+            "[forge_on_neoforge_event_subscriber] server only subscriber got ServerStartedEvent",
             "All 1 required tests passed",
             worldsSavedLine,
         )
@@ -3395,6 +3396,7 @@ if (minecraft == "26.2") {
             ":test-mods:forge-on-neoforge-events",
             ":test-mods:forge-on-neoforge-environment",
             ":test-mods:forge-on-neoforge-key-mapping",
+            ":test-mods:forge-on-neoforge-event-subscriber",
         ))
         systemProperties.add("plexus.forgeOnNeoForge=on")
         worldName.set("plexus_forge_on_neoforge_client")
@@ -3423,6 +3425,8 @@ if (minecraft == "26.2") {
             "Forge on NeoForge: NeoForge's key mapping registration passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_key_mapping] RegisterKeyMappingsEvent received",
             "[forge_on_neoforge_key_mapping] key mapping in the game's options: true",
+            "[forge_on_neoforge_event_subscriber] client only subscriber got ServerStartedEvent",
+            "[forge_on_neoforge_event_subscriber] mod bus subscriber got FMLCommonSetupEvent",
             "joined the game",
             "[neoforge_client_session] 200 client ticks in the world; save and quit",
             "[neoforge_client_session] left the saved world; stopping the client",
@@ -3431,7 +3435,11 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_environment] constructed: FMLEnvironment.dist = CLIENT, FMLLoader.getDist() = CLIENT, isDedicatedServer() = false",
             "[forge_on_neoforge_environment] FMLLoader.getGamePath() is FMLPaths.GAMEDIR: true",
         )
-        unexpectedOutput.addAll("PLEXUS-COMPAT-229", "FMLDedicatedServerSetupEvent received")
+        unexpectedOutput.addAll(
+            "PLEXUS-COMPAT-229",
+            "FMLDedicatedServerSetupEvent received",
+            "[forge_on_neoforge_event_subscriber] server only subscriber",
+        )
     }
 }
 

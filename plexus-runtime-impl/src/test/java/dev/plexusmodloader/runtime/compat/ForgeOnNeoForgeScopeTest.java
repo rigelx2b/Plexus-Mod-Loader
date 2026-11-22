@@ -352,6 +352,23 @@ class ForgeOnNeoForgeScopeTest {
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
+    /**
+     * A mod's {@code @Mod.EventBusSubscriber} annotation and its bus constants run (F-N6), but asking a bus constant for
+     * its group outside Forge's construction of the mod would reach {@code FMLJavaModLoadingContext.get()}.
+     */
+    @Test
+    void anEventBusSubscribersBusGroupIsNamed() throws IOException {
+        ClassDesc bus = ClassDesc.ofInternalName("net/minecraftforge/fml/common/Mod$EventBusSubscriber$Bus");
+        Path jar = jar("subscriber-bus.jar", Map.of(), null, code -> {
+            code.getstatic(bus, "MOD", bus);
+            code.invokevirtual(bus, "bus", MethodTypeDesc.of(SUPPLIER));
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/fml/common/Mod$EventBusSubscriber$Bus.bus"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
     /** Every lifecycle event queues {@code enqueueWork} work for Forge's stages, whichever class the call names. */
     @Test
     void enqueueWorkIsNamedOnEveryLifecycleEvent() throws IOException {
