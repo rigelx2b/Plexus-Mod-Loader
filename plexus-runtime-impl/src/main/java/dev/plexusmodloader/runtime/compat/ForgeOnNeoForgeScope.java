@@ -90,6 +90,11 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/event/ClientPlayerNetworkEvent$LoggingOut",
             "net/minecraftforge/client/event/ClientPlayerNetworkEvent$Clone",
             "net/minecraftforge/event/server/ServerLifecycleEvent",
+            "net/minecraftforge/event/server/ServerAboutToStartEvent",
+            "net/minecraftforge/event/level/LevelEvent",
+            "net/minecraftforge/event/level/LevelEvent$Load",
+            "net/minecraftforge/event/level/LevelEvent$Unload",
+            "net/minecraftforge/event/entity/player/PlayerEvent$Clone",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",
             "net/minecraftforge/event/server/ServerStoppingEvent",
@@ -260,14 +265,14 @@ public final class ForgeOnNeoForgeScope {
 
     /**
      * Members of allowed classes that need Forge's loader state, which NeoForge's game does not have, and the bus of an
-     * event interface whose other events are not passed on ({@code ServerLifecycleEvent} has {@code
-     * ServerAboutToStartEvent} too). For registration (F-N4): new registries and optional tag defaults (both need Forge's
+     * event interface whose other events are not passed on ({@code LevelEvent} has {@code Save}, {@code
+     * CreateSpawnPosition} and {@code PotentialSpawns} too). For registration (F-N4): new registries and optional tag defaults (both need Forge's
      * registries), a {@code RegistryObject} made outside a {@code DeferredRegister} (filled by Forge's object holders,
      * which do not run), Forge's registry of the registry event ({@code null} here), and the keys of registries only
      * Forge has, for which NeoForge sends no registry event.
      */
     private static final Set<String> MEMBERS = Set.of(
-            "net/minecraftforge/event/server/ServerLifecycleEvent.BUS",
+            "net/minecraftforge/event/level/LevelEvent.BUS",
             // Calls ReloadableServerResources.getConditionContext(), which only MinecraftForge's patches add.
             "net/minecraftforge/event/AddReloadListenerEvent.getConditionContext",
             "net/minecraftforge/registries/DeferredRegister.makeRegistry",

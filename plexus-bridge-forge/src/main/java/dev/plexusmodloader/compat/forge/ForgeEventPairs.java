@@ -193,6 +193,32 @@ public final class ForgeEventPairs {
                     FORGE + "TickEvent$RenderTickEvent$Post",
                     List.of(new Getter("getPartialTick")),
                     Where.CLIENT),
+            // The pairs below were compared on the 26.2 patched client jars, as above (2026-11-22, F-N6); their event
+            // shapes are the same on the five 26.x releases.
+            // DedicatedServer, IntegratedServer and GameTestServer.initServer:
+            // ServerLifecycleHooks.handleServerAboutToStart
+            // in both. Forge loads the server configs just before it (the host's ForgeConfigs too).
+            new Pair(
+                    NEOFORGE + "server.ServerAboutToStartEvent",
+                    FORGE + "server.ServerAboutToStartEvent",
+                    List.of(new Getter("getServer"))),
+            // MinecraftServer.createLevels and ClientLevel.<init>: ForgeEventFactory.onLevelLoad / NeoForge directly.
+            new Pair(
+                    NEOFORGE + "level.LevelEvent$Load",
+                    FORGE + "level.LevelEvent$Load",
+                    List.of(new Getter("getLevel"))),
+            // MinecraftServer.stopServer, Minecraft.setLevel and Minecraft.disconnect: ForgeEventFactory.onLevelUnload
+            // /
+            // NeoForge directly; NeoForge also posts it from Minecraft.clearClientLevel, where Forge does not.
+            new Pair(
+                    NEOFORGE + "level.LevelEvent$Unload",
+                    FORGE + "level.LevelEvent$Unload",
+                    List.of(new Getter("getLevel"))),
+            // ServerPlayer.restoreFrom: ForgeEventFactory.onPlayerClone / EventHooks.onPlayerClone.
+            new Pair(
+                    NEOFORGE + "entity.player.PlayerEvent$Clone",
+                    FORGE + "entity.player.PlayerEvent$Clone",
+                    List.of(new Getter("getEntity"), new Getter("getOriginal"), new Getter("isWasDeath"))),
             // The pairs below were compared on the 26.2 patched client jars, as above, and the hooks' bodies on the
             // universal jars (2026-11-22, F-N6): both build their event from the same arguments.
             // ClientPacketListener.handleLogin: ForgeEventFactoryClient.firePlayerLogin / ClientHooks.firePlayerLogin.

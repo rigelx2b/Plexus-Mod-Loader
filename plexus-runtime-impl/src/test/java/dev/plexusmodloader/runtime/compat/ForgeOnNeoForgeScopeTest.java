@@ -484,17 +484,24 @@ class ForgeOnNeoForgeScopeTest {
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
-    /** The bus of {@code ServerLifecycleEvent} would also get events that are not passed on, such as about-to-start. */
+    /**
+     * The bus of {@code LevelEvent} would also get events that are not passed on, such as {@code Save}; every event of
+     * {@code ServerLifecycleEvent} is passed on since F-N6 (about-to-start), so its bus runs.
+     */
     @Test
     void theBusOfAnEventInterfaceWithEventsNotPassedOnIsNamed() throws IOException {
+        ClassDesc level = ClassDesc.ofInternalName("net/minecraftforge/event/level/LevelEvent");
+        ClassDesc load = ClassDesc.ofInternalName("net/minecraftforge/event/level/LevelEvent$Load");
         ClassDesc lifecycle = ClassDesc.ofInternalName("net/minecraftforge/event/server/ServerLifecycleEvent");
-        Path jar = jar("lifecycle-bus.jar", Map.of(), null, code -> {
+        Path jar = jar("level-bus.jar", Map.of(), null, code -> {
+            code.getstatic(level, "BUS", EVENT_BUS);
+            code.pop();
+            code.getstatic(load, "BUS", EVENT_BUS);
+            code.pop();
             code.getstatic(lifecycle, "BUS", EVENT_BUS);
             code.pop();
         });
-        assertEquals(
-                List.of("net/minecraftforge/event/server/ServerLifecycleEvent.BUS"),
-                ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of("net/minecraftforge/event/level/LevelEvent.BUS"), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /**

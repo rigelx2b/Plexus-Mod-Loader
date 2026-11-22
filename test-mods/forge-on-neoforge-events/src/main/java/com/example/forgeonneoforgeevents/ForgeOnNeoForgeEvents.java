@@ -31,6 +31,8 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.level.LevelEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -86,6 +88,15 @@ public final class ForgeOnNeoForgeEvents {
         TickEvent.PlayerTickEvent.Pre.BUS.addListener(event -> received("PlayerTickEvent.Pre on " + event.side()));
         TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> received("PlayerTickEvent.Post on " + event.side()));
         AddReloadListenerEvent.BUS.addListener(this::addReloadListener);
+        // F-N6: server about to start, level load and unload, player clone.
+        ServerAboutToStartEvent.BUS.addListener(
+                event -> received("ServerAboutToStartEvent (server present " + (event.getServer() != null) + ")"));
+        LevelEvent.Load.BUS.addListener(
+                event -> received("LevelEvent.Load (level present " + (event.getLevel() != null) + ")"));
+        LevelEvent.Unload.BUS.addListener(
+                event -> received("LevelEvent.Unload (level present " + (event.getLevel() != null) + ")"));
+        PlayerEvent.Clone.BUS.addListener(event -> received("PlayerEvent.Clone (was death " + event.isWasDeath()
+                + ", original " + event.getOriginal().getGameProfile().name() + ")"));
         // Client only: passed on in a client game. The listeners use no member of the events (whose members name client
         // classes), so the mod links on a dedicated server too.
         TickEvent.ClientTickEvent.Pre.BUS.addListener(event -> received("ClientTickEvent.Pre"));

@@ -94,7 +94,9 @@ final class ForgeConfigs {
                     "Cannot load Forge mods' server configs on NeoForge's server events: " + e, e);
         }
         Path[] loaded = new Path[1];
-        neoForgeBus.addListener(EventPriority.NORMAL, false, (Class<Event>) aboutToStart, event -> {
+        // Forge loads the server configs before it posts its ServerAboutToStartEvent, and unloads them after its
+        // ServerStoppedEvent; both Forge events are passed on from NeoForge's at normal priority (ForgeGameEvents).
+        neoForgeBus.addListener(EventPriority.HIGH, false, (Class<Event>) aboutToStart, event -> {
             Path path = invoke(folder, event);
             loaded[0] = path;
             ConfigTracker.loadConfigs(ModConfig.Type.SERVER, path);
@@ -102,7 +104,7 @@ final class ForgeConfigs {
                     + " SERVER config(s) of Forge mods from the world's " + SERVER_CONFIG_FOLDER
                     + " folder (experimental, F-N6)");
         });
-        neoForgeBus.addListener(EventPriority.NORMAL, false, (Class<Event>) stopped, event -> {
+        neoForgeBus.addListener(EventPriority.LOW, false, (Class<Event>) stopped, event -> {
             if (loaded[0] != null) {
                 ConfigTracker.unloadConfigs(ModConfig.Type.SERVER, loaded[0]);
                 loaded[0] = null;

@@ -44,7 +44,7 @@ class ForgeEventPairCheckTest {
                         || pair.neoForge().contains(".PlayerTickEvent$")
                         || pair.where() == ForgeEventPairs.Where.CLIENT)
                 .toList();
-        assertEquals(13, pairs.size());
+        assertEquals(14, pairs.size());
         assertEquals(List.of(), ForgeEventPairCheck.missing(pairs, jar("neoforge-26.2."), jar("forge-26.2-")));
     }
 
