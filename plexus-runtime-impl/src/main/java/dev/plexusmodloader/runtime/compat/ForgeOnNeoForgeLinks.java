@@ -183,8 +183,10 @@ public final class ForgeOnNeoForgeLinks {
                             .add(lines.size() + " access transformer line(s) that do not fit " + hosted.hostName()
                                     + "'s patched game: " + String.join("; ", lines));
                 }
-                List<ForgeOnNeoForgeExtensions.Unfit> overrides =
-                        ForgeOnNeoForgeExtensions.unfit(jar, extensions, name -> classes.read(name)
+                List<ForgeOnNeoForgeExtensions.Unfit> overrides = ForgeOnNeoForgeExtensions.unfit(
+                        jar,
+                        extensions,
+                        name -> classes.read(name)
                                 // A mod class may extend one of Forge's API classes (ForgeFlowingFluid and the like).
                                 .or(() -> libraries.read(name)));
                 if (!overrides.isEmpty()) {
