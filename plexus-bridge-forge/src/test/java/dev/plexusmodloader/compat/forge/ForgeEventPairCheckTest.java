@@ -89,6 +89,28 @@ class ForgeEventPairCheckTest {
         assertEquals(List.of(), ForgeEventPairCheck.missingReloadListeners(jar(neoForge), jar(forge)));
     }
 
+    /** NeoForge's and Forge's key mapping registration events have what the host passes on, on every 26.x release. */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-",
+        "neoforge-26.1.1., forge-26.1.1-",
+        "neoforge-26.1.2., forge-26.1.2-",
+        "neoforge-26.2., forge-26.2-",
+        "neoforge-26.3., forge-26.3-"
+    })
+    void keyMappingsHold(String neoForge, String forge) throws IOException {
+        assertEquals(List.of(), ForgeEventPairCheck.missingKeyMappings(jar(neoForge), jar(forge)));
+    }
+
+    @Test
+    void keyMappingsThatDoNotHoldAreNamed() throws IOException {
+        assertEquals(
+                List.of(
+                        "no net/neoforged/neoforge/client/event/RegisterKeyMappingsEvent",
+                        "no net/minecraftforge/client/event/RegisterKeyMappingsEvent"),
+                ForgeEventPairCheck.missingKeyMappings(jar("forge-26.2-"), jar("neoforge-26.2.")));
+    }
+
     /** With the two jars swapped, neither event is found and the wrapper is named. */
     @Test
     void reloadListenersThatDoNotHoldAreNamed() throws IOException {

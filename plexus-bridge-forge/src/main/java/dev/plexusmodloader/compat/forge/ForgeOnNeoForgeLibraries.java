@@ -120,6 +120,11 @@ final class ForgeOnNeoForgeLibraries {
                         jars,
                         "reload listener event forwarding hooks missing: " + String.join("; ", unreloaded));
             }
+            List<String> unmapped = ForgeEventPairCheck.missingKeyMappings(neoForgeUniversal, libraries.getLast());
+            if (!unmapped.isEmpty()) {
+                return declineAll(
+                        request, jars, "key mapping event forwarding hooks missing: " + String.join("; ", unmapped));
+            }
             List<String> unregistered = ForgeEventPairCheck.missingRegistration(neoForgeUniversal, libraries.getLast());
             if (!unregistered.isEmpty()) {
                 return declineAll(

@@ -165,7 +165,10 @@ public final class ForgeEventPairs {
                     NEOFORGE + "tick.PlayerTickEvent$Post",
                     FORGE + "TickEvent$PlayerTickEvent$Post",
                     List.of(new Getter("getEntity"), new Side())),
-            // Minecraft.tick: ForgeEventFactory.onPreClientTick / ClientHooks.fireClientTickPre.
+            // Minecraft.tick: ForgeEventFactory.onPreClientTick / ClientHooks.fireClientTickPre. NeoForge posts both
+            // client
+            // tick events only once the game has loaded (Minecraft.gameLoadFinished), Forge on every tick: Forge mods
+            // get no client ticks while the game loads.
             new Pair(
                     NEOFORGE_CLIENT + "ClientTickEvent$Pre",
                     FORGE + "TickEvent$ClientTickEvent$Pre",

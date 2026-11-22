@@ -3323,6 +3323,7 @@ if (minecraft == "26.2") {
             ":test-mods:forge-on-neoforge-hello",
             ":test-mods:forge-on-neoforge-events",
             ":test-mods:forge-on-neoforge-environment",
+            ":test-mods:forge-on-neoforge-key-mapping",
         ))
         systemProperties.add("plexus.forgeOnNeoForge=on")
         worldName.set("plexus_forge_on_neoforge_client")
@@ -3347,6 +3348,10 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_events] PlayerLoggedInEvent for ",
             "[forge_on_neoforge_events] PlayerTickEvent.Pre on SERVER received",
             "[forge_on_neoforge_events] PlayerTickEvent.Pre on CLIENT received",
+            "[forge_on_neoforge_events] reload listener applied: prepared received",
+            "Forge on NeoForge: NeoForge's key mapping registration passed on to Forge mods (experimental, F-N3)",
+            "[forge_on_neoforge_key_mapping] RegisterKeyMappingsEvent received",
+            "[forge_on_neoforge_key_mapping] key mapping in the game's options: true",
             "joined the game",
             "[neoforge_client_session] 200 client ticks in the world; save and quit",
             "[neoforge_client_session] left the saved world; stopping the client",

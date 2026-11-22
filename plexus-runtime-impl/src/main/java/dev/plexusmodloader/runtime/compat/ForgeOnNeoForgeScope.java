@@ -80,6 +80,7 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/event/entity/player/PlayerEvent$PlayerChangedDimensionEvent",
             "net/minecraftforge/event/RegisterCommandsEvent",
             "net/minecraftforge/event/AddReloadListenerEvent",
+            "net/minecraftforge/client/event/RegisterKeyMappingsEvent",
             "net/minecraftforge/event/server/ServerLifecycleEvent",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",

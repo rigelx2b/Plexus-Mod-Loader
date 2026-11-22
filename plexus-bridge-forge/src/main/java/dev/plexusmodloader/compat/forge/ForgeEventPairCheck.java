@@ -56,6 +56,10 @@ final class ForgeEventPairCheck {
     private static final String FORGE_RELOAD_EVENT_CONSTRUCTOR =
             "(" + SERVER_RESOURCES + "Lnet/minecraft/core/HolderLookup$Provider;)V";
 
+    private static final String NEOFORGE_KEY_MAPPINGS = "net/neoforged/neoforge/client/event/RegisterKeyMappingsEvent";
+    private static final String FORGE_KEY_MAPPINGS = "net/minecraftforge/client/event/RegisterKeyMappingsEvent";
+    private static final String OPTIONS = "Lnet/minecraft/client/Options;";
+
     private ForgeEventPairCheck() {}
 
     /**
@@ -196,6 +200,61 @@ final class ForgeEventPairCheck {
             Optional<ClassModel> wrapper = forge.get(FORGE_RELOAD_WRAPPER);
             if (wrapper.isEmpty() || !has(wrapper.get(), "wrapped", "()" + RELOAD_LISTENER, false)) {
                 missing.add(FORGE_RELOAD_WRAPPER + ": no wrapped()" + RELOAD_LISTENER);
+            }
+            return List.copyOf(missing);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
+    }
+
+    /**
+     * What passing NeoForge's key mapping registration on as Forge's ({@code ForgeKeyMappings} in the host, F-N3) needs
+     * of NeoForge's {@code neoForgeUniversal} and Forge's {@code forgeUniversal} jars and they lack; empty when it holds.
+     * NeoForge's {@code RegisterKeyMappingsEvent} is a mod bus event with a field {@code options} of the game's options
+     * type (it has no getter; the host reads the field); Forge's {@code RegisterKeyMappingsEvent} has the public
+     * constructor taking the options and a public static {@code BUS}.
+     *
+     * @throws IOException when a jar or one of the classes cannot be read
+     */
+    static List<String> missingKeyMappings(Path neoForgeUniversal, Path forgeUniversal) throws IOException {
+        try (JarFile neoForgeJar = new JarFile(neoForgeUniversal.toFile());
+                JarFile forgeJar = new JarFile(forgeUniversal.toFile())) {
+            Classes neoForge = new Classes(neoForgeJar);
+            Classes forge = new Classes(forgeJar);
+            List<String> missing = new ArrayList<>();
+            Optional<ClassModel> neoForgeEvent = neoForge.get(NEOFORGE_KEY_MAPPINGS);
+            if (neoForgeEvent.isEmpty()) {
+                missing.add("no " + NEOFORGE_KEY_MAPPINGS);
+            } else {
+                if (neoForgeEvent.get().fields().stream()
+                        .noneMatch(field -> field.fieldName().equalsString("options")
+                                && field.fieldType().equalsString(OPTIONS)
+                                && !field.flags().has(AccessFlag.STATIC))) {
+                    missing.add(NEOFORGE_KEY_MAPPINGS + ": no field options " + OPTIONS);
+                }
+                if (!implementsInterface(neoForge, NEOFORGE_KEY_MAPPINGS, NEOFORGE_MOD_BUS_EVENT)) {
+                    missing.add(NEOFORGE_KEY_MAPPINGS + ": not " + NEOFORGE_MOD_BUS_EVENT);
+                }
+            }
+            Optional<ClassModel> forgeEvent = forge.get(FORGE_KEY_MAPPINGS);
+            if (forgeEvent.isEmpty()) {
+                missing.add("no " + FORGE_KEY_MAPPINGS);
+            } else {
+                ClassModel model = forgeEvent.get();
+                String constructor = "(" + OPTIONS + ")V";
+                if (model.methods().stream()
+                        .noneMatch(method -> method.methodName().equalsString("<init>")
+                                && method.methodType().equalsString(constructor)
+                                && method.flags().has(AccessFlag.PUBLIC))) {
+                    missing.add(FORGE_KEY_MAPPINGS + ": no public <init>" + constructor);
+                }
+                if (model.fields().stream()
+                        .noneMatch(field -> field.fieldName().equalsString("BUS")
+                                && field.fieldType().equalsString(EVENT_BUS)
+                                && field.flags().has(AccessFlag.PUBLIC)
+                                && field.flags().has(AccessFlag.STATIC))) {
+                    missing.add(FORGE_KEY_MAPPINGS + ": no public static BUS");
+                }
             }
             return List.copyOf(missing);
         } catch (IllegalArgumentException e) {
