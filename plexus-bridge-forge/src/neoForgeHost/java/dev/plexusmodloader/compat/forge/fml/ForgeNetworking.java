@@ -86,6 +86,7 @@ final class ForgeNetworking {
     private final MethodHandle readableBytes;
     private final MethodHandle readBytes;
     private final MethodHandle newBuffer;
+    private final MethodHandle wrapBytes;
     private final MethodHandle createPayload;
     private final MethodHandle writePayload;
     private final MethodHandle payloadData;
@@ -129,8 +130,10 @@ final class ForgeNetworking {
                 streamCodec, "of", MethodType.methodType(streamCodec, encoderInterface, decoderInterface));
         newFriendlyByteBuf = lookup.findConstructor(friendly, MethodType.methodType(void.class, byteBuf));
         readableBytes = lookup.findVirtual(byteBuf, "readableBytes", MethodType.methodType(int.class));
-        readBytes = lookup.findVirtual(byteBuf, "readBytes", MethodType.methodType(byteBuf, int.class));
-        newBuffer = lookup.findStatic(load(UNPOOLED, game), "buffer", MethodType.methodType(byteBuf));
+        readBytes = lookup.findVirtual(byteBuf, "readBytes", MethodType.methodType(byteBuf, byte[].class));
+        Class<?> unpooled = load(UNPOOLED, game);
+        newBuffer = lookup.findStatic(unpooled, "buffer", MethodType.methodType(byteBuf));
+        wrapBytes = lookup.findStatic(unpooled, "wrappedBuffer", MethodType.methodType(byteBuf, byte[].class));
         createPayload =
                 lookup.findStatic(forgePayload, "create", MethodType.methodType(forgePayload, identifier, friendly));
         writePayload = lookup.findVirtual(forgePayload, "write", MethodType.methodType(void.class, friendly));
@@ -300,8 +303,10 @@ final class ForgeNetworking {
 
     /** The codec's read: the rest of {@code buffer} is the payload of channel {@code name}, copied. */
     Object decode(Object name, Object buffer) throws Throwable {
-        Object bytes = readBytes.invoke(buffer, (int) readableBytes.invoke(buffer));
-        return createPayload.invoke(name, newFriendlyByteBuf.invoke(bytes));
+        // Copied into a heap array: a connection's buffer may be pooled, and nothing releases the payload's buffer.
+        byte[] bytes = new byte[(int) readableBytes.invoke(buffer)];
+        readBytes.invoke(buffer, bytes);
+        return createPayload.invoke(name, newFriendlyByteBuf.invoke(wrapBytes.invoke(bytes)));
     }
 
     /**
