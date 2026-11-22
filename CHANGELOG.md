@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### What's New
+
+- Forward 10 more NeoForge game events to Forge mods under `-Dplexus.forgeOnNeoForge=on` (Minecraft `26.1`, `26.1.1`, `26.1.2`, `26.2`, and `26.3`), raising `ForgeEventPairs` to 20 pairs (16 installed on a server, 20 in a client via `Where.ANY` and `Where.CLIENT` gated on `PlexusFml.isClient()`): `PlayerEvent$PlayerLoggedInEvent`, `PlayerEvent$PlayerLoggedOutEvent`, `PlayerEvent$PlayerRespawnEvent`, `PlayerEvent$PlayerChangedDimensionEvent`, `TickEvent$PlayerTickEvent$Pre`/`$Post`, and client-only `TickEvent$ClientTickEvent$Pre`/`$Post` (only after `Minecraft.gameLoadFinished` is true) and `TickEvent$RenderTickEvent$Pre`/`$Post`.
+- Forward NeoForge's `AddServerReloadListenersEvent` to Forge's `AddReloadListenerEvent` in `ForgeReloadListeners`, passing `getServerResources().fullRegistries().lookup()` (exposing pre-reload tags rather than `lookupWithUpdatedTags()`), unwrapping Forge's `WrappedStateAwareListener.wrapped()` via core reflection, adding each listener under `plexus_forge_on_neoforge:reload_listener_<n>` while skipping duplicate listener instances, and leaving out mods that call `AddReloadListenerEvent.getConditionContext`.
+- Forward NeoForge's `RegisterKeyMappingsEvent` to Forge's `RegisterKeyMappingsEvent` once per NeoForge event on clients in `ForgeKeyMappings`, reading NeoForge's private `options` field with core reflection so Forge mods can register key bindings into `Options.keyMappings`.
+
+### Improvements & Fixes
+
+- Skip synthetic bridge methods when resolving event getters in `ForgeGameEvents.getter(Class, name)` and `ForgeEventPairCheck.missing` so player events resolve the specific `Player` getter instead of a `LivingEntity` or `Entity` bridge method.
+- Add pre-launch hook checks `missingReloadListeners` and `missingKeyMappings` to `ForgeEventPairCheck` (invoked from `ForgeOnNeoForgeLibraries` before registration), declining all Forge mods with `reload listener event forwarding hooks missing: ...` or `key mapping event forwarding hooks missing: ...` if expected hooks are missing.
+- Extend `ForgeOnNeoForgeScope` to allow `TickEvent$PlayerTickEvent` (+`$Pre`, `$Post`), `TickEvent$ClientTickEvent` (+`$Pre`, `$Post`), `TickEvent$RenderTickEvent` (+`$Pre`, `$Post`), `entity.living.LivingEvent`, `entity.player.PlayerEvent` and its four inner events, `AddReloadListenerEvent`, and `client.event.RegisterKeyMappingsEvent`, while keeping `AddReloadListenerEvent.getConditionContext` excluded.
+- Pin `forge261`/`forge2611`/`forge2612` and `neoforge261`/`neoforge2611`/`neoforge2612` universal jars in `gradle/libs.versions.toml` with `forgeEventJars261`, `forgeEventJars2611`, and `forgeEventJars2612` test configurations so `ForgeEventPairCheckTest` checks every event pair, reload listener hook, and key mapping hook against all five 26.x releases, and add `ForgeOnNeoForgeScopeTest.theConditionContextOfTheReloadListenerEventIsNamed`.
+- Update the `ForgeGameEvents` log line to report 16 events on a server and 20 in a client, and log reload listener and key mapping forwarding from `ForgeReloadListeners` and `ForgeKeyMappings`.
+
+### Verification
+
+- Extend `forge-on-neoforge-events` with player event, player tick, client/render tick, and `AddReloadListenerEvent` listeners plus a game-test-server mock player journey (join, tick, Nether teleport, respawn, remove), add the client-only `forge-on-neoforge-key-mapping` test mod, and update `forgeOnNeoForgeEvents`, `forgeOnNeoForgeLinkCheck`, and `forgeOnNeoForgeClient` expectations.
+- Pass `:plexus-bridge-forge:test`, `:plexus-runtime-impl:test`, `spotlessApply`, test mod jars, `compileNeoForgeHostJava`, and root `check` (`26.3` default, `61 s`) on Java 25 and Windows 11 (`2026-11-22`, detached Gradle steps with `-Xmx3g --max-workers=4`, `>= 12 GB` free memory, `gradlew --stop` between steps).
+- Pass all 13 headless Forge on NeoForge scenarios one version at a time on `26.1` (`393 s`), `26.1.1` (`436 s`), `26.1.2` (`431 s`), and `26.3` (`459 s`), and all 17 headless scenarios on `26.2` (`606 s`), with no failure on the first run (`forgeOnNeoForgeChunky`, full `compatibilityMatrix`, `compatibilityCorpus`, `serverInstallTest`, `build-logic check`, other window tasks, and benchmarks were not run).
+- Pass the `forgeOnNeoForgeClient` client window scenario on `26.2` (`82 s`), verifying `20 NeoForge game event(s)`, `RegisterKeyMappingsEvent received`, `key mapping in the game's options: true`, `RenderTickEvent.Pre`/`Post`, `ClientTickEvent.Pre`/`Post`, `PlayerLoggedInEvent for PlexusDev`, `PlayerTickEvent.Pre`/`Post` on `SERVER` and `CLIENT`, `reload listener applied: prepared`, and `PlayerLoggedOutEvent for PlexusDev` on quit (client windows on `26.1.x` and `26.3` were not run).
+
 ## 2.3.2 — 2026-11-22
 
 ### Summary

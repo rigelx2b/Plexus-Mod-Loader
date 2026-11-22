@@ -22,8 +22,9 @@ import net.neoforged.bus.api.IEventBus;
  * then get too.
  *
  * <p>NeoForge's event has no getter for its options: the host reads its private field {@code options} with core
- * reflection, which NeoForge's jar allows as an automatic module (every package open). The pre-launch check checks the
- * field's name and type ({@code ForgeEventPairCheck.missingKeyMappings}).
+ * reflection (read only). That read worked in the NeoForge 26.2.0.93 client, whose jar has no module descriptor; it has
+ * not run in another release's client, and if the field cannot be made accessible there, every Forge mod fails at
+ * construction. The pre-launch check checks the field's name and type ({@code ForgeEventPairCheck.missingKeyMappings}).
  *
  * <p>Thread: {@link #listen} on FML's construct stage; the listener runs on the client thread making the options.
  */
