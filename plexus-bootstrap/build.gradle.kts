@@ -1646,6 +1646,25 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.addAll("PLEXUS-COMPAT-229", "chunky task done: false")
     }
+    // F-N6: the corpus's No Chat Reports, a MinecraftForge mod with common, server and client Mixins, an access
+    // transformer and a client listener of ClientPlayerNetworkEvent, passes the link check and the Mixin audit for the
+    // server side and runs its common and server Mixins on NeoForge's game test server (its client side is not run here).
+    scenarios.gameTest(
+        "forgeOnNeoForgeNoChatReports",
+        modJars(":test-mods:neoforge-gametest-harness") +
+            files(corpusRoot.map { it.dir("forge").asFileTree.matching { include("NoChatReports-FORGE-*.jar") } }),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, the corpus's No Chat Reports (a MinecraftForge mod with Mixins and an access transformer) runs on NeoForge's game test server (network)."
+        dependsOn(modCorpus)
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "Forge on NeoForge: NeoForge's FML runs 1 MinecraftForge mod file(s) with Forge's own mod container",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
 }
 
 // Mojang's game test server is neither a dedicated server nor a client. Left out of the game test runs, and run in
