@@ -124,6 +124,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-event-subscriber",
     "test-mods:forge-on-neoforge-config",
     "test-mods:forge-on-neoforge-events",
+    "test-mods:forge-on-neoforge-network",
     "test-mods:forge-on-neoforge-key-mapping",
     "test-mods:forge-on-neoforge-patch-member",
     "test-mods:forge-on-neoforge-needs-patch-member",

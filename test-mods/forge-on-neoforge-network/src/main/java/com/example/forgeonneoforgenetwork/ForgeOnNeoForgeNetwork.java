@@ -1,0 +1,175 @@
+package com.example.forgeonneoforgenetwork;
+
+import com.mojang.authlib.GameProfile;
+import io.netty.buffer.ByteBufUtil;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.network.Connection;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.event.network.CustomPayloadEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.network.ChannelBuilder;
+import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.network.SimpleChannel;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Forge on NeoForge, F-N6 networking (ADR-0051 decision 22): a Forge mod with one play-phase {@code SimpleChannel}. A
+ * client that logs in sends a ping to the server; the server answers with a reply, a message to the sender ({@code
+ * PacketDistributor.PLAYER}) and one to every player ({@code ALL}). On a game test server (not single player) it sends to
+ * {@code ALL} with no players, then to a mock player over a netty {@code EmbeddedChannel}, and writes and reads one of
+ * those packets with the game's custom payload codec.
+ */
+@Mod(ForgeOnNeoForgeNetwork.MOD_ID)
+public final class ForgeOnNeoForgeNetwork {
+
+    static final String MOD_ID = "forge_on_neoforge_network";
+    static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    static final Identifier CHANNEL_NAME = Identifier.fromNamespaceAndPath(MOD_ID, "main");
+    private static final String PLAYER_NAME = "forge_net_mock";
+
+    /** From the client to the server. */
+    record Ping(int value) {}
+
+    /** From the server to a client. */
+    record Pong(int value) {}
+
+    static SimpleChannel channel;
+
+    // messageBuilder(Class) is deprecated in Forge 26.2 but is what the corpus mods call.
+    @SuppressWarnings("deprecation")
+    public ForgeOnNeoForgeNetwork(FMLJavaModLoadingContext context) {
+        channel = ChannelBuilder.named(MOD_ID + ":main")
+                .networkProtocolVersion(1)
+                .optional()
+                .simpleChannel()
+                .messageBuilder(Ping.class)
+                .encoder((ping, buffer) -> buffer.writeVarInt(ping.value()))
+                .decoder(buffer -> new Ping(buffer.readVarInt()))
+                .consumerMainThread((ping, source) -> {
+                    onPing(ping, source);
+                })
+                .add()
+                .messageBuilder(Pong.class)
+                .encoder((pong, buffer) -> buffer.writeVarInt(pong.value()))
+                .decoder(buffer -> new Pong(buffer.readVarInt()))
+                .consumerNetworkThread((pong, source) -> {
+                    Client.onPong(pong, source);
+                })
+                .add()
+                .build();
+        LOGGER.info("[{}] channel built: {}", MOD_ID, CHANNEL_NAME);
+        ServerStartedEvent.BUS.addListener(ForgeOnNeoForgeNetwork::serverStarted);
+        ClientPlayerNetworkEvent.LoggingIn.BUS.addListener(event -> {
+            LOGGER.info("[{}] client logged in; sending ping 1 to the server", MOD_ID);
+            channel.send(new Ping(1), PacketDistributor.SERVER.noArg());
+        });
+    }
+
+    /** On the server thread, through {@code consumerMainThread}'s {@code enqueueWork}. */
+    private static void onPing(Ping ping, CustomPayloadEvent.Context source) {
+        ServerPlayer sender = source.getSender();
+        boolean serverThread = sender != null && sender.level().getServer().isSameThread();
+        LOGGER.info(
+                "[{}] server got ping {} on the server thread: {}, from a player: {}, server side: {}",
+                MOD_ID,
+                ping.value(),
+                serverThread,
+                sender != null,
+                source.isServerSide());
+        source.setPacketHandled(true);
+        if (sender == null) {
+            return;
+        }
+        channel.reply(new Pong(ping.value() + 1), source);
+        channel.send(new Pong(ping.value() + 100), PacketDistributor.PLAYER.with(sender));
+        channel.send(new Pong(ping.value() + 1000), PacketDistributor.ALL.noArg());
+    }
+
+    private static void serverStarted(ServerStartedEvent event) {
+        MinecraftServer server = event.getServer();
+        if (server.isSingleplayer()) {
+            return;
+        }
+        channel.send(new Pong(1), PacketDistributor.ALL.noArg());
+        LOGGER.info("[{}] sent to ALL with no players", MOD_ID);
+        GameProfile profile = new GameProfile(UUID.randomUUID(), PLAYER_NAME);
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
+        ServerPlayer player = new ServerPlayer(server, server.overworld(), profile, cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        EmbeddedChannel embedded = new EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, player, cookie);
+        drain(embedded);
+        channel.send(new Pong(7), PacketDistributor.PLAYER.with(player));
+        channel.send(new Pong(8), connection);
+        List<ClientboundCustomPayloadPacket> sent = new ArrayList<>();
+        for (Object message : drain(embedded)) {
+            if (message instanceof ClientboundCustomPayloadPacket packet
+                    && packet.payload().type().id().equals(CHANNEL_NAME)) {
+                sent.add(packet);
+            }
+        }
+        LOGGER.info("[{}] mock player got {} packet(s) on the channel", MOD_ID, sent.size());
+        if (!sent.isEmpty()) {
+            byte[] first = encode(server, sent.getFirst());
+            RegistryFriendlyByteBuf read =
+                    new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(first), server.registryAccess());
+            ClientboundCustomPayloadPacket decoded = ClientboundCustomPayloadPacket.GAMEPLAY_STREAM_CODEC.decode(read);
+            byte[] again = encode(server, decoded);
+            LOGGER.info(
+                    "[{}] codec round trip: id {}, {} byte(s), read to the end {}, written again the same {}",
+                    MOD_ID,
+                    decoded.payload().type().id(),
+                    first.length,
+                    !read.isReadable(),
+                    Arrays.equals(first, again));
+        }
+        server.getPlayerList().remove(player);
+    }
+
+    private static byte[] encode(MinecraftServer server, ClientboundCustomPayloadPacket packet) {
+        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), server.registryAccess());
+        ClientboundCustomPayloadPacket.GAMEPLAY_STREAM_CODEC.encode(buffer, packet);
+        return ByteBufUtil.getBytes(buffer);
+    }
+
+    private static List<Object> drain(EmbeddedChannel embedded) {
+        List<Object> messages = new ArrayList<>();
+        Object message;
+        while ((message = embedded.readOutbound()) != null) {
+            messages.add(message);
+        }
+        return messages;
+    }
+
+    /** Client-only code, loaded only when a pong arrives on a client. */
+    static final class Client {
+
+        private Client() {}
+
+        /** On the connection's network thread ({@code consumerNetworkThread}). */
+        static void onPong(Pong pong, CustomPayloadEvent.Context source) {
+            LOGGER.info("[{}] client got pong {}, client side: {}", MOD_ID, pong.value(), source.isClientSide());
+            source.setPacketHandled(true);
+            source.enqueueWork(() -> LOGGER.info(
+                    "[{}] client work for pong {} ran on the client thread: {}",
+                    MOD_ID,
+                    pong.value(),
+                    net.minecraft.client.Minecraft.getInstance().isSameThread()));
+        }
+    }
+}

@@ -1129,6 +1129,30 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.addAll("PLEXUS-COMPAT-229", "no SERVER config loaded")
     }
+    // Forge on NeoForge, F-N6 networking (ADR-0051 22): a Forge mod's play-phase SimpleChannel, registered as a NeoForge
+    // payload type. On the game test server it sends to ALL with no players (Forge's PacketDistributor.getServer, redirected
+    // to the game layer), then to a mock player through PLAYER and to its connection (Channel.toVanillaPacket and validate,
+    // whose Connection.getProtocol() is redirected), and writes and reads one packet with the game's custom payload codec
+    // (NeoForge's lookup, the host's codec). The client and server round trip runs in the forgeOnNeoForgeClient window.
+    scenarios.gameTest(
+        "forgeOnNeoForgeNetwork",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-network"),
+    ) {
+        description = "Forge on NeoForge (F-N6 networking): with -Dplexus.forgeOnNeoForge=on, a Forge mod's SimpleChannel is carried as a NeoForge payload type; sends to ALL, PLAYER and a connection, and a codec round trip, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_network] channel built: forge_on_neoforge_network:main",
+            "Forge on NeoForge: 1 Forge channel(s) carried as NeoForge payloads [forge_on_neoforge_network:main] (ADR-0051 22)",
+            "[forge_on_neoforge_network] sent to ALL with no players",
+            "[forge_on_neoforge_network] mock player got 2 packet(s) on the channel",
+            "[forge_on_neoforge_network] codec round trip: id forge_on_neoforge_network:main, ",
+            "read to the end true, written again the same true",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", "NoSuchMethodError")
+    }
     // Forge on NeoForge: a Forge mod's access transformer (META-INF/accesstransformer.cfg), which NeoForge's FML reads into
     // its own access transformer processor; the mod reads by reflection that the members it names are public. Its client
     // class line is not checked on the game test server, a dedicated server, where the class is absent.
@@ -3449,6 +3473,7 @@ if (minecraft == "26.2") {
             ":test-mods:forge-on-neoforge-key-mapping",
             ":test-mods:forge-on-neoforge-event-subscriber",
             ":test-mods:forge-on-neoforge-config",
+            ":test-mods:forge-on-neoforge-network",
         ))
         systemProperties.add("plexus.forgeOnNeoForge=on")
         worldName.set("plexus_forge_on_neoforge_client")
@@ -3487,6 +3512,14 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_config] CLIENT config loaded from forge_on_neoforge_config-client.toml: scale 1.5",
             "[forge_on_neoforge_config] NeoForge's mod list gets the config screen: Forge on NeoForge Config settings",
             "[forge_on_neoforge_config] server started: SERVER config in the world's serverconfig folder true, file exists true",
+            // F-N6 networking: the client's ping and the server's three answers over NeoForge's payloads (in memory).
+            "Forge on NeoForge: 1 Forge channel(s) carried as NeoForge payloads [forge_on_neoforge_network:main] (ADR-0051 22)",
+            "[forge_on_neoforge_network] client logged in; sending ping 1 to the server",
+            "[forge_on_neoforge_network] server got ping 1 on the server thread: true, from a player: true, server side: true",
+            "[forge_on_neoforge_network] client got pong 2, client side: true",
+            "[forge_on_neoforge_network] client got pong 101, client side: true",
+            "[forge_on_neoforge_network] client got pong 1001, client side: true",
+            "[forge_on_neoforge_network] client work for pong 2 ran on the client thread: true",
             "joined the game",
             "[neoforge_client_session] 200 client ticks in the world; save and quit",
             "[neoforge_client_session] left the saved world; stopping the client",
@@ -3500,6 +3533,7 @@ if (minecraft == "26.2") {
             "FMLDedicatedServerSetupEvent received",
             "[forge_on_neoforge_event_subscriber] server only subscriber",
             "NeoForge's mod list gets no config screen",
+            "was not handled",
         )
     }
 }
@@ -4227,7 +4261,7 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions", "forgeOnNeoForgeEventSubscriber",
-            "forgeOnNeoForgeConfig",
+            "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork",
         )
     }
     if (minecraft == "26.2") {
