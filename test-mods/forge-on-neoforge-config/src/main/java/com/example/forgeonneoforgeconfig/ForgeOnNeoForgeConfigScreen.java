@@ -9,9 +9,10 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
 /**
- * Forge on NeoForge, F-N6, client only: the mod's config screen, registered as Forge mods do, on its context. In client
- * setup it asks NeoForge for the screen the way NeoForge's mod list does ({@code IConfigScreenFactory.getForMod} with the
- * mod's NeoForge mod info, then {@code createScreen}), by reflection, as a Forge mod does not compile against NeoForge.
+ * Forge on NeoForge, F-N6, client only: the mod's config screen, registered as Forge mods do, on its context. In work
+ * queued in client setup it asks NeoForge for the screen the way NeoForge's mod list does ({@code
+ * IConfigScreenFactory.getForMod} with the mod's NeoForge mod info, then {@code createScreen}), by reflection, as a
+ * Forge mod does not compile against NeoForge.
  */
 final class ForgeOnNeoForgeConfigScreen {
 
@@ -23,7 +24,9 @@ final class ForgeOnNeoForgeConfigScreen {
         context.registerExtensionPoint(
                 ConfigScreenHandler.ConfigScreenFactory.class,
                 () -> new ConfigScreenHandler.ConfigScreenFactory((minecraft, parent) -> new Settings(parent)));
-        FMLClientSetupEvent.getBus(context.getModBusGroup()).addListener(event -> fromNeoForge());
+        // On the main thread after client setup, as NeoForge's mod list would ask (and through Forge's enqueueWork).
+        FMLClientSetupEvent.getBus(context.getModBusGroup())
+                .addListener(event -> event.enqueueWork(ForgeOnNeoForgeConfigScreen::fromNeoForge));
     }
 
     /** The screen. */
