@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.4.0 — 2026-11-23
+
+### Summary
+
+Plexus Mod Loader 2.4.0 extends the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, Minecraft 26.1 to 26.3) with broader Forge event forwarding, `ForgeRegistries` views, extension-method override checks, `@Mod.EventBusSubscriber` support, Forge mod configs and config screens in NeoForge's mod list, lifecycle `enqueueWork`, and play-phase `SimpleChannel` networking over NeoForge payloads.
 
 ### What's New
 
