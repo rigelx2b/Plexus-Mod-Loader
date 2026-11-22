@@ -53,8 +53,20 @@ final class ForgeNetworkRules {
             "getCurrentServer",
             "()Lnet/minecraft/server/MinecraftServer;");
 
-    /** A rewritten call: in which method of Forge's, which call, to which hook, under which rule ID. */
-    record Redirect(String ruleId, MethodTarget method, MethodTarget invoked, String hook) {}
+    static final String CLIENT_HOOKS = "client/ForgeNetworkClientHooks";
+    private static final Set<GameSide> BOTH = Set.of(GameSide.CLIENT, GameSide.DEDICATED_SERVER);
+    private static final String PACKET = "Lnet/minecraft/network/protocol/Packet;";
+
+    /**
+     * A rewritten call: in which method of Forge's, which call, to which hook (a class of the game layer's package and
+     * its method), on which sides, under which rule ID.
+     */
+    record Redirect(
+            String ruleId, MethodTarget method, MethodTarget invoked, String hooks, String hook, Set<GameSide> sides) {
+        Redirect(String ruleId, MethodTarget method, MethodTarget invoked, String hook) {
+            this(ruleId, method, invoked, HOOKS, hook, BOTH);
+        }
+    }
 
     static final List<Redirect> REDIRECTS = List.of(
             new Redirect(
@@ -80,21 +92,48 @@ final class ForgeNetworkRules {
                     "plexus:forge_packet_distributor_server",
                     new MethodTarget(PACKET_DISTRIBUTOR, "getServer", "()Lnet/minecraft/server/MinecraftServer;"),
                     GET_CURRENT_SERVER,
-                    "currentServer"));
+                    "currentServer"),
+            // Peers without a Forge channel (ADR-0051 22, second amendment): send only to those that have it.
+            new Redirect(
+                    "plexus:forge_distributor_player_channel",
+                    new MethodTarget(
+                            PACKET_DISTRIBUTOR,
+                            "lambda$playerConsumer$0",
+                            "(Lnet/minecraft/server/level/ServerPlayer;" + PACKET + ")V"),
+                    new MethodTarget("net/minecraft/network/Connection", "send", "(" + PACKET + ")V"),
+                    "sendIfChannel"),
+            new Redirect(
+                    "plexus:forge_channel_connection_channel",
+                    new MethodTarget(CHANNEL, "send", "(Ljava/lang/Object;Lnet/minecraft/network/Connection;)V"),
+                    new MethodTarget("net/minecraft/network/Connection", "send", "(" + PACKET + ")V"),
+                    "sendIfChannel"),
+            new Redirect(
+                    "plexus:forge_distributor_all_channel",
+                    new MethodTarget(PACKET_DISTRIBUTOR, "lambda$playerListAll$0", "(" + PACKET + ")V"),
+                    new MethodTarget("net/minecraft/server/players/PlayerList", "broadcastAll", "(" + PACKET + ")V"),
+                    "broadcastIfChannel"),
+            new Redirect(
+                    "plexus:forge_distributor_server_channel",
+                    new MethodTarget(PACKET_DISTRIBUTOR, "lambda$clientToServer$0", "(" + PACKET + ")V"),
+                    new MethodTarget(
+                            "net/minecraft/client/multiplayer/ClientPacketListener", "send", "(" + PACKET + ")V"),
+                    CLIENT_HOOKS,
+                    "sendIfChannel",
+                    Set.of(GameSide.CLIENT)));
 
     private ForgeNetworkRules() {}
 
     /** The rules for {@code gameVersion}, with hooks in {@code gameLayerPackage}'s {@code ForgeNetworkHooks}. */
     static List<TransformRuleDefinition> rules(String gameVersion, String gameLayerPackage) {
-        String hooks = gameLayerPackage + "/" + HOOKS;
         return REDIRECTS.stream()
                 .map(redirect -> new TransformRuleDefinition(
                         redirect.ruleId(),
                         "plexus",
                         gameVersion,
-                        Set.of(GameSide.CLIENT, GameSide.DEDICATED_SERVER),
+                        redirect.sides(),
                         redirect.method(),
-                        new RedirectCall(redirect.invoked(), 0, hooks, redirect.hook()),
+                        new RedirectCall(
+                                redirect.invoked(), 0, gameLayerPackage + "/" + redirect.hooks(), redirect.hook()),
                         TransformFailurePolicy.DISABLE_RULE))
                 .toList();
     }

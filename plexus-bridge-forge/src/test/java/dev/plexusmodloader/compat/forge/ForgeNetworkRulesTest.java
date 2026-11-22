@@ -64,8 +64,8 @@ class ForgeNetworkRulesTest {
         List<TransformRuleDefinition> rules = ForgeNetworkRules.rules("26.2", GAME_LAYER);
         try (JarFile jar = new JarFile(universal.toFile())) {
             TransformPlan plan =
-                    new ClassTransformPlanner().plan(rules, "26.2", GameSide.DEDICATED_SERVER, name -> read(jar, name));
-            assertEquals(3, plan.acceptedRuleCount(), plan.rejected().toString());
+                    new ClassTransformPlanner().plan(rules, "26.2", GameSide.CLIENT, name -> read(jar, name));
+            assertEquals(7, plan.acceptedRuleCount(), plan.rejected().toString());
 
             ClassTransformExecutor executor = new ClassTransformExecutor(plan, Optional.empty(), entry -> {});
             for (ForgeNetworkRules.Redirect redirect : ForgeNetworkRules.REDIRECTS) {
@@ -90,8 +90,8 @@ class ForgeNetworkRulesTest {
                                 redirect.invoked().ownerInternalName(),
                                 redirect.invoked().name()));
                 assertEquals(
-                        List.of(GAME_LAYER + "/ForgeNetworkHooks." + redirect.hook()),
-                        calls(after, GAME_LAYER + "/ForgeNetworkHooks", redirect.hook()));
+                        List.of(GAME_LAYER + "/" + redirect.hooks() + "." + redirect.hook()),
+                        calls(after, GAME_LAYER + "/" + redirect.hooks(), redirect.hook()));
                 assertEquals(codeLength(original, redirect), codeLength(transformed, redirect), redirect::ruleId);
             }
         }
@@ -107,7 +107,7 @@ class ForgeNetworkRulesTest {
                 .findFirst()
                 .orElseThrow();
         List<String> missing = ForgeNetworkRules.missing(neoForge);
-        assertEquals(3, missing.size(), missing::toString);
+        assertEquals(7, missing.size(), missing::toString);
         missing.forEach(line -> assertTrue(line.contains("has no method"), line));
     }
 
@@ -115,7 +115,11 @@ class ForgeNetworkRulesTest {
     void theRulesTargetForgesClassesOnBothSides() {
         for (TransformRuleDefinition rule : ForgeNetworkRules.rules("26.2", GAME_LAYER)) {
             assertTrue(rule.sides().contains(GameSide.CLIENT));
-            assertTrue(rule.sides().contains(GameSide.DEDICATED_SERVER));
+            // Only the client's send to the server is a client-only rule.
+            assertEquals(
+                    !rule.ruleId().equals("plexus:forge_distributor_server_channel"),
+                    rule.sides().contains(GameSide.DEDICATED_SERVER),
+                    rule::ruleId);
             assertFalse(rule.target().ownerInternalName().startsWith("net/minecraft/"), rule::ruleId);
         }
     }
@@ -135,7 +139,7 @@ class ForgeNetworkRulesTest {
         for (AbstractInsnNode instruction : method.instructions) {
             if (instruction instanceof MethodInsnNode call && call.owner.equals(owner) && call.name.equals(name)) {
                 calls.add(call.owner + "." + call.name);
-                if (owner.endsWith("ForgeNetworkHooks")) {
+                if (owner.startsWith(GAME_LAYER)) {
                     assertEquals(Opcodes.INVOKESTATIC, call.getOpcode());
                 }
             }

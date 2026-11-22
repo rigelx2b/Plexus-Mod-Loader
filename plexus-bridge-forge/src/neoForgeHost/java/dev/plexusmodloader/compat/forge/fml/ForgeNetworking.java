@@ -1,5 +1,6 @@
 package dev.plexusmodloader.compat.forge.fml;
 
+import dev.plexusmodloader.compat.bridge.HostChannels;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandleProxies;
 import java.lang.invoke.MethodHandles;
@@ -361,6 +362,52 @@ final class ForgeNetworking {
             throw e;
         } catch (Throwable e) {
             throw new IllegalStateException("Forge's work queues (LogicalSidedProvider) could not be set: " + e, e);
+        }
+    }
+
+    /**
+     * Answers {@link HostChannels} from NeoForge's negotiated channels ({@code NetworkRegistry.hasChannel(Connection,
+     * ConnectionProtocol, Identifier)}), so that the game layer's hooks on Forge's sends drop a message for a peer
+     * without its channel; a connection without NeoForge's payload setup (never negotiated) counts as having it.
+     *
+     * @throws IllegalStateException when NeoForge's lookups are not as expected
+     */
+    static void installChannels(ClassLoader game) {
+        MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+        try {
+            Class<?> connection = load(CONNECTION, game);
+            Class<?> registry = load("net.neoforged.neoforge.network.registration.NetworkRegistry", game);
+            Class<?> attributes = load("net.neoforged.neoforge.network.registration.ChannelAttributes", game);
+            Class<?> setup = load("net.neoforged.neoforge.network.registration.NetworkPayloadSetup", game);
+            MethodHandle hasChannel = lookup.findStatic(
+                            registry,
+                            "hasChannel",
+                            MethodType.methodType(
+                                    boolean.class,
+                                    connection,
+                                    load("net.minecraft.network.ConnectionProtocol", game),
+                                    load(IDENTIFIER, game)))
+                    .asType(MethodType.methodType(boolean.class, Object.class, Object.class, Object.class));
+            MethodHandle payloadSetup = lookup.findStatic(
+                            attributes, "getPayloadSetup", MethodType.methodType(setup, connection))
+                    .asType(MethodType.methodType(Object.class, Object.class));
+            // A packet listener (the game layer passes a player's, whose connection only NeoForge's extension gives).
+            Class<?> listener = load("net.neoforged.neoforge.common.extensions.ICommonPacketListener", game);
+            MethodHandle listenerConnection = lookup.findVirtual(
+                            listener, "getConnection", MethodType.methodType(connection))
+                    .asType(MethodType.methodType(Object.class, Object.class));
+            HostChannels.install((peer, protocol, id) -> {
+                try {
+                    Object of = listener.isInstance(peer) ? (Object) listenerConnection.invokeExact(peer) : peer;
+                    return payloadSetup.invokeExact(of) == null || (boolean) hasChannel.invokeExact(of, protocol, id);
+                } catch (RuntimeException | Error e) {
+                    throw e;
+                } catch (Throwable e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("NeoForge's negotiated channels could not be read: " + e, e);
         }
     }
 
