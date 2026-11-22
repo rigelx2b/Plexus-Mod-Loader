@@ -74,6 +74,7 @@ public final class ForgeEventPairs {
     private static final String NEOFORGE = "net.neoforged.neoforge.event.";
     private static final String NEOFORGE_CLIENT = "net.neoforged.neoforge.client.event.";
     private static final String FORGE = "net.minecraftforge.event.";
+    private static final String FORGE_CLIENT = "net.minecraftforge.client.event.";
 
     /** The game bus events passed on. */
     public static final List<Pair> GAME_EVENTS = List.of(
@@ -191,6 +192,30 @@ public final class ForgeEventPairs {
                     NEOFORGE_CLIENT + "RenderFrameEvent$Post",
                     FORGE + "TickEvent$RenderTickEvent$Post",
                     List.of(new Getter("getPartialTick")),
+                    Where.CLIENT),
+            // The pairs below were compared on the 26.2 patched client jars, as above, and the hooks' bodies on the
+            // universal jars (2026-11-22, F-N6): both build their event from the same arguments.
+            // ClientPacketListener.handleLogin: ForgeEventFactoryClient.firePlayerLogin / ClientHooks.firePlayerLogin.
+            new Pair(
+                    NEOFORGE_CLIENT + "ClientPlayerNetworkEvent$LoggingIn",
+                    FORGE_CLIENT + "ClientPlayerNetworkEvent$LoggingIn",
+                    List.of(new Getter("getMultiPlayerGameMode"), new Getter("getPlayer"), new Getter("getConnection")),
+                    Where.CLIENT),
+            // Minecraft.disconnect: firePlayerLogout in both; the game mode, player and connection may be null.
+            new Pair(
+                    NEOFORGE_CLIENT + "ClientPlayerNetworkEvent$LoggingOut",
+                    FORGE_CLIENT + "ClientPlayerNetworkEvent$LoggingOut",
+                    List.of(new Getter("getMultiPlayerGameMode"), new Getter("getPlayer"), new Getter("getConnection")),
+                    Where.CLIENT),
+            // ClientPacketListener.handleRespawn: firePlayerRespawn in both.
+            new Pair(
+                    NEOFORGE_CLIENT + "ClientPlayerNetworkEvent$Clone",
+                    FORGE_CLIENT + "ClientPlayerNetworkEvent$Clone",
+                    List.of(
+                            new Getter("getMultiPlayerGameMode"),
+                            new Getter("getOldPlayer"),
+                            new Getter("getNewPlayer"),
+                            new Getter("getConnection")),
                     Where.CLIENT));
 
     private ForgeEventPairs() {}

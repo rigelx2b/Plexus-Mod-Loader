@@ -25,6 +25,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
@@ -37,6 +38,7 @@ import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLDedicatedServerSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -61,6 +63,7 @@ public final class ForgeOnNeoForgeEvents {
 
     public ForgeOnNeoForgeEvents(FMLJavaModLoadingContext context) {
         BusGroup modBus = context.getModBusGroup();
+        FMLConstructModEvent.getBus(modBus).addListener(event -> received("FMLConstructModEvent"));
         FMLClientSetupEvent.getBus(modBus).addListener(event -> received("FMLClientSetupEvent"));
         FMLDedicatedServerSetupEvent.getBus(modBus).addListener(event -> received("FMLDedicatedServerSetupEvent"));
         FMLLoadCompleteEvent.getBus(modBus).addListener(event -> received("FMLLoadCompleteEvent"));
@@ -89,6 +92,11 @@ public final class ForgeOnNeoForgeEvents {
         TickEvent.ClientTickEvent.Post.BUS.addListener(event -> received("ClientTickEvent.Post"));
         TickEvent.RenderTickEvent.Pre.BUS.addListener(event -> received("RenderTickEvent.Pre"));
         TickEvent.RenderTickEvent.Post.BUS.addListener(event -> received("RenderTickEvent.Post"));
+        // F-N6: a null check of the player loads no client class on a dedicated server.
+        ClientPlayerNetworkEvent.LoggingIn.BUS.addListener(event ->
+                received("ClientPlayerNetworkEvent.LoggingIn (player present " + (event.getPlayer() != null) + ")"));
+        ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(event -> received("ClientPlayerNetworkEvent.LoggingOut"));
+        ClientPlayerNetworkEvent.Clone.BUS.addListener(event -> received("ClientPlayerNetworkEvent.Clone"));
         LOGGER.info("[{}] constructed", MOD_ID);
     }
 

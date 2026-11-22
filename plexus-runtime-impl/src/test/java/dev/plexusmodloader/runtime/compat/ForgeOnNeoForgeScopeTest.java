@@ -261,6 +261,34 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
+     * As test-mods/forge-on-neoforge-events (F-N6): the construct event's bus and the client player network events' buses
+     * and getters.
+     */
+    @Test
+    void theConstructEventAndTheClientPlayerNetworkEventsRun() throws IOException {
+        ClassDesc construct = ClassDesc.ofInternalName("net/minecraftforge/fml/event/lifecycle/FMLConstructModEvent");
+        ClassDesc network = ClassDesc.ofInternalName("net/minecraftforge/client/event/ClientPlayerNetworkEvent");
+        ClassDesc loggingIn =
+                ClassDesc.ofInternalName("net/minecraftforge/client/event/ClientPlayerNetworkEvent$LoggingIn");
+        ClassDesc clone = ClassDesc.ofInternalName("net/minecraftforge/client/event/ClientPlayerNetworkEvent$Clone");
+        ClassDesc localPlayer = ClassDesc.ofInternalName("net/minecraft/client/player/LocalPlayer");
+        Path jar = jar("construct-and-network.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.invokestatic(construct, "getBus", MethodTypeDesc.of(EVENT_BUS, BUS_GROUP));
+            code.pop();
+            code.getstatic(loggingIn, "BUS", EVENT_BUS);
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(network, "getPlayer", MethodTypeDesc.of(localPlayer));
+            code.pop();
+            code.aconst_null();
+            code.invokevirtual(clone, "getNewPlayer", MethodTypeDesc.of(localPlayer));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
      * As test-mods/forge-on-neoforge-content: a {@code DeferredRegister} made with a registry key (a vanilla one or one
      * of {@code ForgeRegistries.Keys}), its entries and its registration on the mod bus group (F-N4).
      */

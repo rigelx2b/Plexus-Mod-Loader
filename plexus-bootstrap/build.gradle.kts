@@ -886,6 +886,7 @@ if (minecraft.startsWith("26.")) {
         expectedOutput.addAll(
             "Forge on NeoForge: 16 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_events] constructed",
+            "[forge_on_neoforge_events] FMLConstructModEvent received",
             "[forge_on_neoforge_events] FMLDedicatedServerSetupEvent received",
             "[forge_on_neoforge_events] FMLLoadCompleteEvent received",
             "[forge_on_neoforge_events] RegisterCommandsEvent received",
@@ -913,12 +914,13 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_events] ServerStoppingEvent received",
             "[forge_on_neoforge_events] ServerStoppedEvent received",
         )
-        // The client tick and render events are passed on in a client game only.
+        // The client tick, render and client player network events are passed on in a client game only.
         unexpectedOutput.addAll(
             "PLEXUS-COMPAT-229",
             "on CLIENT received",
             "ClientTickEvent.Pre received",
             "RenderTickEvent.Pre received",
+            "ClientPlayerNetworkEvent",
         )
     }
     // Forge on NeoForge, F-N4: a Forge mod registers a block (vanilla registry key) and its block item (a key of
@@ -3406,6 +3408,7 @@ if (minecraft == "26.2") {
             "[Plexus Mod Loader] Forge on NeoForge: ",
             "[forge_on_neoforge_hello] constructed in module forge_on_neoforge_hello",
             "[forge_on_neoforge_hello] FMLCommonSetupEvent received",
+            "[forge_on_neoforge_events] FMLConstructModEvent received",
             "[forge_on_neoforge_events] FMLClientSetupEvent received",
             "[forge_on_neoforge_events] FMLLoadCompleteEvent received",
             "[forge_on_neoforge_events] ServerStartingEvent received",
@@ -3413,7 +3416,8 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_events] LevelTickEvent.Pre on SERVER received",
             "[forge_on_neoforge_events] LevelTickEvent.Pre on CLIENT received",
             "[forge_on_neoforge_events] ServerTickEvent.Pre received",
-            "Forge on NeoForge: 20 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "Forge on NeoForge: 23 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "[forge_on_neoforge_events] ClientPlayerNetworkEvent.LoggingIn (player present true) received",
             "[forge_on_neoforge_events] ClientTickEvent.Pre received",
             "[forge_on_neoforge_events] ClientTickEvent.Post received",
             "[forge_on_neoforge_events] RenderTickEvent.Pre received",

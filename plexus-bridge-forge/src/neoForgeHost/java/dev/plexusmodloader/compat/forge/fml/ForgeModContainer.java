@@ -17,6 +17,7 @@ import net.neoforged.fml.ModLoadingIssue;
 import net.neoforged.fml.event.IModBusEvent;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.fml.event.lifecycle.FMLConstructModEvent;
 import net.neoforged.fml.event.lifecycle.FMLDedicatedServerSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.neoforgespi.language.IModInfo;
@@ -25,9 +26,10 @@ import net.neoforged.neoforgespi.language.IModInfo;
  * Forge on NeoForge (ADR-0051, F-N2): a MinecraftForge mod as one of FML's mods. FML sees a NeoForge mod container; it
  * holds Forge's own {@code FMLModContainer} (from Forge's {@code javafmllanguage} jar among the loader libraries), which
  * loads the mod's class from its module in FML's game layer and constructs it as Forge would, with Forge's {@code
- * FMLJavaModLoadingContext} and mod bus group. When FML's mod bus has {@code FMLCommonSetupEvent}, {@code
- * FMLClientSetupEvent}, {@code FMLDedicatedServerSetupEvent} or {@code FMLLoadCompleteEvent}, the Forge mod's bus gets
- * Forge's event of the same name (F-N2, F-N3), and the first construction adds the game bus events of {@link
+ * FMLJavaModLoadingContext} and mod bus group. When FML's mod bus has {@code FMLConstructModEvent}, {@code
+ * FMLCommonSetupEvent}, {@code FMLClientSetupEvent}, {@code FMLDedicatedServerSetupEvent} or {@code
+ * FMLLoadCompleteEvent}, the Forge mod's bus gets Forge's event of the same name (F-N2, F-N3, F-N6), and the first
+ * construction adds the game bus events of {@link
  * ForgeGameEvents} (F-N3). NeoForge's {@code RegisterEvent} for each registry is passed on as Forge's to the mod's bus
  * group ({@link ForgeRegistration}, F-N4).
  *
@@ -55,6 +57,13 @@ final class ForgeModContainer extends ModContainer {
                 .build();
         this.gameClassLoader = gameLayer.modules().iterator().next().getClassLoader();
         ForgeModList.add(forge);
+        // FML posts it to each container right after constructing that mod, as Forge's CONSTRUCT stage does (F-N6).
+        eventBus.addListener(
+                FMLConstructModEvent.class,
+                event -> post(
+                        net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent::getBus,
+                        net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent::new,
+                        ModLoadingStage.CONSTRUCT));
         eventBus.addListener(
                 FMLCommonSetupEvent.class,
                 event -> post(

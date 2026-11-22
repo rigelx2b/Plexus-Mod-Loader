@@ -36,7 +36,7 @@ public final class ForgeOnNeoForgeScope {
 
     /**
      * The Forge classes that run: the mod annotation and loading context (F-N2), the lifecycle events passed on (F-N2,
-     * F-N3), the game events of the Forge bridge's {@code ForgeEventPairs.GAME_EVENTS} with the interfaces and types
+     * F-N3; {@code FMLConstructModEvent} F-N6), the game events of the Forge bridge's {@code ForgeEventPairs.GAME_EVENTS} with the interfaces and types
      * their members use (F-N3), and registration with a registry key (F-N4: {@code DeferredRegister}, its {@code
      * RegistryObject}s, Forge's {@code RegisterEvent}, which NeoForge's is passed on as, and the keys of {@code
      * ForgeRegistries.Keys}; F-N4 lookups: {@code ForgeRegistries} and {@code IForgeRegistry}, of which only some
@@ -54,6 +54,7 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/fml/common/Mod$EventBusSubscriber",
             "net/minecraftforge/fml/common/Mod$EventBusSubscriber$Bus",
             "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
+            "net/minecraftforge/fml/event/lifecycle/FMLConstructModEvent",
             "net/minecraftforge/fml/event/lifecycle/FMLCommonSetupEvent",
             "net/minecraftforge/fml/event/lifecycle/FMLClientSetupEvent",
             "net/minecraftforge/fml/event/lifecycle/FMLDedicatedServerSetupEvent",
@@ -84,6 +85,10 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/event/RegisterCommandsEvent",
             "net/minecraftforge/event/AddReloadListenerEvent",
             "net/minecraftforge/client/event/RegisterKeyMappingsEvent",
+            "net/minecraftforge/client/event/ClientPlayerNetworkEvent",
+            "net/minecraftforge/client/event/ClientPlayerNetworkEvent$LoggingIn",
+            "net/minecraftforge/client/event/ClientPlayerNetworkEvent$LoggingOut",
+            "net/minecraftforge/client/event/ClientPlayerNetworkEvent$Clone",
             "net/minecraftforge/event/server/ServerLifecycleEvent",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",
@@ -243,7 +248,8 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/common/MinecraftForge.registerConfigScreen",
             "net/minecraftforge/fml/loading/FMLPaths.setup",
             "net/minecraftforge/fml/loading/FMLPaths.loadAbsolutePaths",
-            // Bus.MOD's group comes from FMLJavaModLoadingContext.get(), set only while Forge constructs the mod (F-N6).
+            // Bus.MOD's group comes from FMLJavaModLoadingContext.get(), set only while Forge constructs the mod
+            // (F-N6).
             "net/minecraftforge/fml/common/Mod$EventBusSubscriber$Bus.bus",
             "net/minecraftforge/registries/ForgeRegistries$Keys.ENTITY_DATA_SERIALIZERS",
             "net/minecraftforge/registries/ForgeRegistries$Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS",
