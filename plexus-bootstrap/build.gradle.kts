@@ -991,6 +991,27 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("[forge_on_neoforge_extension_unfit] constructed")
     }
+    // Forge on NeoForge, F-N6: @Mod.EventBusSubscriber classes, which Forge's own FMLModContainer registers from the scan
+    // data the host gives it: on the mod bus, on the default bus (each listener on its event's bus), on the Forge bus,
+    // and for the client only, which the game test server does not register.
+    scenarios.gameTest(
+        "forgeOnNeoForgeEventSubscriber",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-event-subscriber"),
+    ) {
+        description = "Forge on NeoForge (F-N6): with -Dplexus.forgeOnNeoForge=on, a Forge mod's @Mod.EventBusSubscriber classes get their events on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_event_subscriber] constructed",
+            "[forge_on_neoforge_event_subscriber] mod bus subscriber got FMLCommonSetupEvent",
+            "[forge_on_neoforge_event_subscriber] default bus subscriber got FMLLoadCompleteEvent",
+            "[forge_on_neoforge_event_subscriber] Forge bus subscriber got ServerStartingEvent",
+            "[forge_on_neoforge_event_subscriber] default bus subscriber got ServerStartedEvent",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", "[forge_on_neoforge_event_subscriber] client only subscriber")
+    }
     // Forge on NeoForge: Forge mods' Mixin configurations (manifest MixinConfigs) on NeoForge's game. forge-mixin injects
     // into vanilla MinecraftServer methods and runs; forge-on-neoforge-patched-mixin injects into Entity.canUpdate(),
     // which only MinecraftForge's patches add, and the link check's Mixin check leaves it out before it runs.
@@ -4136,7 +4157,7 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeMixin",
             "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
-            "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions",
+            "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions", "forgeOnNeoForgeEventSubscriber",
         )
     }
     if (minecraft == "26.2") {

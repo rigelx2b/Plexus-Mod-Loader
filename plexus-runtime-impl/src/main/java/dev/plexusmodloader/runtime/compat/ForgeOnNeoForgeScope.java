@@ -50,6 +50,9 @@ public final class ForgeOnNeoForgeScope {
      */
     private static final Set<String> CLASSES = Set.of(
             "net/minecraftforge/fml/common/Mod",
+            // F-N6: Forge's FMLModContainer registers these with the scan data the host gives it.
+            "net/minecraftforge/fml/common/Mod$EventBusSubscriber",
+            "net/minecraftforge/fml/common/Mod$EventBusSubscriber$Bus",
             "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
             "net/minecraftforge/fml/event/lifecycle/FMLCommonSetupEvent",
             "net/minecraftforge/fml/event/lifecycle/FMLClientSetupEvent",

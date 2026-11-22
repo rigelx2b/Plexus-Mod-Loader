@@ -166,7 +166,7 @@ tasks.test {
     })
 }
 // ForgeEnvironmentCheckTest and ForgeModListCheckTest check what the host sets of Forge's launch state against Forge's
-// fmlloader, mergetool-api and fmlcore jars pinned for Minecraft 26.2 and 26.3 (plexus.forgeEnvironment262, plexus.forgeEnvironment263), one configuration per
+// fmlloader, mergetool-api, fmlcore and javafmllanguage jars pinned for Minecraft 26.2 and 26.3 (plexus.forgeEnvironment262, plexus.forgeEnvironment263), one configuration per
 // version for the same reason as above.
 val forgeEnvironment262 = configurations.create("forgeEnvironment262") {
     isCanBeConsumed = false
@@ -180,9 +180,11 @@ dependencies {
     forgeEnvironment262(libs.forge.fmlloader)
     forgeEnvironment262(libs.forge.mergetool.api)
     forgeEnvironment262(libs.forge.fmlcore)
+    forgeEnvironment262(libs.forge.javafmllanguage)
     forgeEnvironment263(libs.forge263.fmlloader)
     forgeEnvironment263(libs.forge.mergetool.api)
     forgeEnvironment263(libs.forge263.fmlcore)
+    forgeEnvironment263(libs.forge263.javafmllanguage)
     // ForgeEnvironmentCheckTest: NeoForge's and Forge's Dist have the same constants.
     testImplementation(libs.forge.mergetool.api) { isTransitive = false }
 }

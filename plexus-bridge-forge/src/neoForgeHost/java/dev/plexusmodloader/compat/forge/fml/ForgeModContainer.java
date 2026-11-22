@@ -42,13 +42,13 @@ final class ForgeModContainer extends ModContainer {
     private final IEventBus eventBus;
     private final ClassLoader gameClassLoader;
 
-    private ForgeModContainer(IModInfo info, String modClass, ModuleLayer gameLayer) {
+    private ForgeModContainer(
+            IModInfo info,
+            String modClass,
+            ModuleLayer gameLayer,
+            net.minecraftforge.forgespi.language.ModFileScanData scanData) {
         super(info);
-        this.forge = new FMLModContainer(
-                new ForgeModView(info),
-                modClass,
-                new net.minecraftforge.forgespi.language.ModFileScanData(),
-                gameLayer);
+        this.forge = new FMLModContainer(new ForgeModView(info), modClass, scanData, gameLayer);
         this.eventBus = BusBuilder.builder()
                 .markerType(IModBusEvent.class)
                 .allowPerPhasePost()
@@ -81,10 +81,17 @@ final class ForgeModContainer extends ModContainer {
                         ModLoadingStage.COMPLETE));
     }
 
-    /** The container of the Forge mod {@code info} whose {@code @Mod} class is {@code modClass}. */
-    static ModContainer create(IModInfo info, String modClass, ModuleLayer gameLayer) {
+    /**
+     * The container of the Forge mod {@code info} whose {@code @Mod} class is {@code modClass}, with Forge's {@code
+     * scanData} of its file ({@link ForgeEventSubscribers}).
+     */
+    static ModContainer create(
+            IModInfo info,
+            String modClass,
+            ModuleLayer gameLayer,
+            net.minecraftforge.forgespi.language.ModFileScanData scanData) {
         try {
-            return new ForgeModContainer(info, modClass, gameLayer);
+            return new ForgeModContainer(info, modClass, gameLayer, scanData);
         } catch (RuntimeException e) {
             // Forge's container fails as Forge's would (its module or class not found); FML reports it for the mod.
             throw new ModLoadingException(ModLoadingIssue.error("fml.modloadingissue.failedtoloadmodclass")

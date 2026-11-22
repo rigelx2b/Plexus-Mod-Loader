@@ -130,6 +130,15 @@ final class ForgeOnNeoForgeLibraries {
                 return declineAll(
                         request, jars, "registry event forwarding hooks missing: " + String.join("; ", unregistered));
             }
+            int busCalls = ForgeEventBusPatch.calls(
+                    only(libraries, name -> name.startsWith("javafmllanguage-"), "javafmllanguage-*.jar"));
+            if (busCalls != 1) {
+                return declineAll(
+                        request,
+                        jars,
+                        "event subscriber bus hook missing: " + ForgeEventBusPatch.CLASS_FILE + " has " + busCalls
+                                + " Bindings.getForgeBus() call(s)");
+            }
             List<String> unsettable = ForgeEnvironmentCheck.missing(
                     only(libraries, name -> name.startsWith("fmlloader-"), "fmlloader-*.jar"),
                     only(libraries, name -> name.startsWith("mergetool-api-"), "mergetool-api-*.jar"));
