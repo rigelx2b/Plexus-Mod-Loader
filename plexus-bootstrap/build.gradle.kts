@@ -1099,6 +1099,30 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge, F-N6: a Forge mod's COMMON and SERVER configs (Forge's ForgeConfigSpec), kept and loaded by
+    // Forge's own config tracker: a value read in the constructor is its default (production), the COMMON file the mod
+    // wrote with a value out of range is read and corrected before common setup, and the SERVER config loads from the
+    // world's serverconfig folder when the server is about to start.
+    scenarios.gameTest(
+        "forgeOnNeoForgeConfig",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-config"),
+    ) {
+        description = "Forge on NeoForge (F-N6): with -Dplexus.forgeOnNeoForge=on, Forge's config tracker loads a Forge mod's COMMON config (correcting a value out of range) before common setup and its SERVER config from the world's serverconfig folder, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_config] count read in the constructor: 5",
+            "Forge on NeoForge: Forge's config tracker loaded 1 COMMON config(s) of Forge mods (experimental, F-N6)",
+            "[forge_on_neoforge_config] COMMON config loaded from forge_on_neoforge_config-common.toml: count 10, enabled false",
+            "[forge_on_neoforge_config] common setup: COMMON config loaded before it true, count 10, corrected file holds count = 10 true",
+            "[forge_on_neoforge_config] SERVER config loaded from forge_on_neoforge_config-server.toml: greeting hello",
+            "Forge on NeoForge: Forge's config tracker loaded 1 SERVER config(s) of Forge mods from the world's serverconfig folder (experimental, F-N6)",
+            "[forge_on_neoforge_config] server started: SERVER config in the world's serverconfig folder true, file exists true",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", "no SERVER config loaded")
+    }
     // Forge on NeoForge: a Forge mod's access transformer (META-INF/accesstransformer.cfg), which NeoForge's FML reads into
     // its own access transformer processor; the mod reads by reflection that the members it names are public. Its client
     // class line is not checked on the game test server, a dedicated server, where the class is absent.
@@ -4189,6 +4213,7 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions", "forgeOnNeoForgeEventSubscriber",
+            "forgeOnNeoForgeConfig",
         )
     }
     if (minecraft == "26.2") {

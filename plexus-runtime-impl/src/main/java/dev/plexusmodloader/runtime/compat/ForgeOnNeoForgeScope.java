@@ -113,7 +113,31 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/fml/ModList",
             "net/minecraftforge/fml/ModLoadingContext",
             "net/minecraftforge/fml/ModContainer",
-            "net/minecraftforge/forgespi/language/IModInfo");
+            "net/minecraftforge/forgespi/language/IModInfo",
+            // F-N6: configs, kept and loaded by Forge's own config tracker (ForgeConfigs in the Forge bridge's host).
+            "net/minecraftforge/common/ForgeConfigSpec",
+            "net/minecraftforge/common/ForgeConfigSpec$Builder",
+            "net/minecraftforge/common/ForgeConfigSpec$Builder$BuilderConsumer",
+            "net/minecraftforge/common/ForgeConfigSpec$BuilderContext",
+            "net/minecraftforge/common/ForgeConfigSpec$ConfigValue",
+            "net/minecraftforge/common/ForgeConfigSpec$BooleanValue",
+            "net/minecraftforge/common/ForgeConfigSpec$ByteValue",
+            "net/minecraftforge/common/ForgeConfigSpec$ShortValue",
+            "net/minecraftforge/common/ForgeConfigSpec$IntValue",
+            "net/minecraftforge/common/ForgeConfigSpec$LongValue",
+            "net/minecraftforge/common/ForgeConfigSpec$FloatValue",
+            "net/minecraftforge/common/ForgeConfigSpec$DoubleValue",
+            "net/minecraftforge/common/ForgeConfigSpec$EnumValue",
+            "net/minecraftforge/common/ForgeConfigSpec$ValueSpec",
+            "net/minecraftforge/common/ForgeConfigSpec$Range",
+            "net/minecraftforge/fml/config/IConfigSpec",
+            "net/minecraftforge/fml/config/IConfigEvent",
+            "net/minecraftforge/fml/config/ModConfig",
+            "net/minecraftforge/fml/config/ModConfig$Type",
+            "net/minecraftforge/fml/event/config/ModConfigEvent",
+            "net/minecraftforge/fml/event/config/ModConfigEvent$Loading",
+            "net/minecraftforge/fml/event/config/ModConfigEvent$Reloading",
+            "net/minecraftforge/fml/event/config/ModConfigEvent$Unloading");
 
     /**
      * Allowed classes of which only some members may be used: Forge's {@code FMLEnvironment} and {@code FMLLoader} keep
@@ -141,10 +165,10 @@ public final class ForgeOnNeoForgeScope {
      * {@code getDelegateOrThrow}.
      */
     private static final Map<String, Set<String>> ONLY_MEMBERS = Map.of(
-            "net/minecraftforge/fml/loading/FMLEnvironment", Set.of("dist"),
-            "net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath"),
+            "net/minecraftforge/fml/loading/FMLEnvironment", Set.of("dist", "production"),
+            "net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath", "isProduction"),
             "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
-                    Set.of("getModBusGroup", "registerExtensionPoint", "registerDisplayTest"),
+                    Set.of("getModBusGroup", "registerExtensionPoint", "registerDisplayTest", "registerConfig"),
             "net/minecraftforge/fml/ModList",
                     Set.of(
                             "isLoaded",
@@ -162,7 +186,8 @@ public final class ForgeOnNeoForgeScope {
                             "getContainer",
                             "getActiveNamespace",
                             "registerExtensionPoint",
-                            "registerDisplayTest"),
+                            "registerDisplayTest",
+                            "registerConfig"),
             "net/minecraftforge/fml/ModContainer",
                     Set.of(
                             "getModId",
@@ -173,7 +198,8 @@ public final class ForgeOnNeoForgeScope {
                             "getCustomExtension",
                             "registerExtensionPoint",
                             "registerDisplayTest",
-                            "getModBusGroup"),
+                            "getModBusGroup",
+                            "addConfig"),
             "net/minecraftforge/forgespi/language/IModInfo",
                     Set.of("getModId", "getDisplayName", "getDescription", "getVersion", "getNamespace"),
             "net/minecraftforge/registries/ForgeRegistries",
@@ -248,6 +274,8 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/common/MinecraftForge.registerConfigScreen",
             "net/minecraftforge/fml/loading/FMLPaths.setup",
             "net/minecraftforge/fml/loading/FMLPaths.loadAbsolutePaths",
+            // Forge's network sends a server's configs to its clients, which the host does not do (F-N6).
+            "net/minecraftforge/fml/config/ModConfig.acceptSyncedConfig",
             // Bus.MOD's group comes from FMLJavaModLoadingContext.get(), set only while Forge constructs the mod
             // (F-N6).
             "net/minecraftforge/fml/common/Mod$EventBusSubscriber$Bus.bus",

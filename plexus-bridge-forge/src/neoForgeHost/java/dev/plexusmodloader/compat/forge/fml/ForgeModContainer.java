@@ -31,7 +31,8 @@ import net.neoforged.neoforgespi.language.IModInfo;
  * FMLLoadCompleteEvent}, the Forge mod's bus gets Forge's event of the same name (F-N2, F-N3, F-N6), and the first
  * construction adds the game bus events of {@link
  * ForgeGameEvents} (F-N3). NeoForge's {@code RegisterEvent} for each registry is passed on as Forge's to the mod's bus
- * group ({@link ForgeRegistration}, F-N4).
+ * group ({@link ForgeRegistration}, F-N4). Forge mods' configs are loaded by Forge's own config tracker when Forge's
+ * loading would load them ({@link ForgeConfigs}, F-N6).
  *
  * <p>No other Forge event or loading stage is passed on yet, and work a mod queues with {@code enqueueWork} would not
  * run; the runtime hands over only mods that use none of that ({@code ForgeOnNeoForgeScope}).
@@ -64,12 +65,14 @@ final class ForgeModContainer extends ModContainer {
                         net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent::getBus,
                         net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent::new,
                         ModLoadingStage.CONSTRUCT));
-        eventBus.addListener(
-                FMLCommonSetupEvent.class,
-                event -> post(
-                        net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent::getBus,
-                        net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent::new,
-                        ModLoadingStage.COMMON_SETUP));
+        eventBus.addListener(FMLCommonSetupEvent.class, event -> {
+            // Forge's CONFIG_LOAD stage: every Forge mod is constructed, none has had common setup yet (F-N6).
+            ForgeConfigs.loadStartup(PlexusFml.isClient(), PlexusFml::log);
+            post(
+                    net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent::getBus,
+                    net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent::new,
+                    ModLoadingStage.COMMON_SETUP);
+        });
         eventBus.addListener(
                 FMLClientSetupEvent.class,
                 event -> post(
@@ -123,6 +126,7 @@ final class ForgeModContainer extends ModContainer {
             ForgePaths.setToGameDirectory();
             ForgeGameEvents.install(gameClassLoader, PlexusFml.isClient(), PlexusFml::log);
             ForgeReloadListeners.install(gameClassLoader, PlexusFml::log);
+            ForgeConfigs.installServer(gameClassLoader, PlexusFml::log);
             if (PlexusFml.isClient()) {
                 ForgeKeyMappings.listen(eventBus, gameClassLoader, PlexusFml::log);
             }

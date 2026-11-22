@@ -138,12 +138,63 @@ class ForgeOnNeoForgeScopeTest {
 
     @Test
     void anotherForgeClassIsNamed() throws IOException {
-        ClassDesc config = ClassDesc.ofInternalName("net/minecraftforge/common/ForgeConfigSpec");
-        Path jar = jar("config.jar", Map.of(), null, code -> {
-            code.ldc(config);
+        ClassDesc tracker = ClassDesc.ofInternalName("net/minecraftforge/fml/config/ConfigTracker");
+        Path jar = jar("tracker.jar", Map.of(), null, code -> {
+            code.ldc(tracker);
             code.pop();
         });
-        assertEquals(List.of("net/minecraftforge/common/ForgeConfigSpec"), ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of("net/minecraftforge/fml/config/ConfigTracker"), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * As test-mods/forge-on-neoforge-config (F-N6): a config spec built and registered on the mod's context and its
+     * container, read in production, and its loading event; a server's configs sent to a client are not.
+     */
+    @Test
+    void aModWithAForgeConfigRuns() throws IOException {
+        ClassDesc spec = ClassDesc.ofInternalName("net/minecraftforge/common/ForgeConfigSpec");
+        ClassDesc builder = ClassDesc.ofInternalName("net/minecraftforge/common/ForgeConfigSpec$Builder");
+        ClassDesc intValue = ClassDesc.ofInternalName("net/minecraftforge/common/ForgeConfigSpec$IntValue");
+        ClassDesc type = ClassDesc.ofInternalName("net/minecraftforge/fml/config/ModConfig$Type");
+        ClassDesc modConfig = ClassDesc.ofInternalName("net/minecraftforge/fml/config/ModConfig");
+        ClassDesc configSpec = ClassDesc.ofInternalName("net/minecraftforge/fml/config/IConfigSpec");
+        ClassDesc loading = ClassDesc.ofInternalName("net/minecraftforge/fml/event/config/ModConfigEvent$Loading");
+        Path jar = jar("config.jar", Map.of(), null, code -> {
+            code.new_(builder);
+            code.dup();
+            code.invokespecial(builder, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void));
+            code.dup();
+            code.ldc("value");
+            code.iconst_1();
+            code.iconst_0();
+            code.bipush(10);
+            code.invokevirtual(
+                    builder,
+                    "defineInRange",
+                    MethodTypeDesc.of(
+                            intValue, STRING, ConstantDescs.CD_int, ConstantDescs.CD_int, ConstantDescs.CD_int));
+            code.invokevirtual(intValue, "get", MethodTypeDesc.of(ConstantDescs.CD_Object));
+            code.pop();
+            code.invokevirtual(builder, "build", MethodTypeDesc.of(spec));
+            code.astore(2);
+            code.aload(1);
+            code.getstatic(type, "COMMON", type);
+            code.aload(2);
+            code.invokevirtual(CONTEXT, "registerConfig", MethodTypeDesc.of(ConstantDescs.CD_void, type, configSpec));
+            code.aconst_null();
+            code.invokestatic(loading, "getBus", MethodTypeDesc.of(EVENT_BUS, BUS_GROUP));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(MOD_CONTAINER, "addConfig", MethodTypeDesc.of(ConstantDescs.CD_void, modConfig));
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(
+                    modConfig, "acceptSyncedConfig", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object));
+        });
+        assertEquals(
+                List.of("net/minecraftforge/fml/config/ModConfig.acceptSyncedConfig"),
+                ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /**
@@ -204,17 +255,12 @@ class ForgeOnNeoForgeScopeTest {
             code.aconst_null();
             code.invokeinterface(MOD_INFO, "getDependencies", MethodTypeDesc.of(ConstantDescs.CD_List));
             code.pop();
-            code.aconst_null();
-            code.aconst_null();
-            code.invokevirtual(
-                    MOD_CONTAINER, "addConfig", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object));
             code.invokestatic(MOD_LOADING_CONTEXT, "get", MethodTypeDesc.of(MOD_LOADING_CONTEXT));
             code.invokevirtual(MOD_LOADING_CONTEXT, "extension", MethodTypeDesc.of(ConstantDescs.CD_Object));
             code.pop();
         });
         assertEquals(
                 List.of(
-                        "net/minecraftforge/fml/ModContainer.addConfig",
                         "net/minecraftforge/fml/ModList.getAllScanData",
                         "net/minecraftforge/fml/ModList.getModFileById",
                         "net/minecraftforge/fml/ModList.getMods",
@@ -541,6 +587,11 @@ class ForgeOnNeoForgeScopeTest {
             code.pop();
             code.invokestatic(FML_LOADER, "getGamePath", MethodTypeDesc.of(PATH));
             code.pop();
+            // F-N6: the host sets production as a player's Forge launch does.
+            code.getstatic(FML_ENVIRONMENT, "production", ConstantDescs.CD_boolean);
+            code.pop();
+            code.invokestatic(FML_LOADER, "isProduction", MethodTypeDesc.of(ConstantDescs.CD_boolean));
+            code.pop();
         });
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
@@ -550,10 +601,6 @@ class ForgeOnNeoForgeScopeTest {
     void forgesOtherLaunchStateAndOnlyInAreNamed() throws IOException {
         ClassDesc onlyIn = ClassDesc.ofInternalName("net/minecraftforge/api/distmarker/OnlyIn");
         Path jar = jar("launch.jar", Map.of(), null, code -> {
-            code.getstatic(FML_ENVIRONMENT, "production", ConstantDescs.CD_boolean);
-            code.pop();
-            code.invokestatic(FML_LOADER, "isProduction", MethodTypeDesc.of(ConstantDescs.CD_boolean));
-            code.pop();
             code.invokestatic(FML_LOADER, "getLoadingModList", MethodTypeDesc.of(ConstantDescs.CD_Object));
             code.pop();
             code.ldc(onlyIn);
@@ -562,9 +609,7 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of(
                         "net/minecraftforge/api/distmarker/OnlyIn",
-                        "net/minecraftforge/fml/loading/FMLEnvironment.production",
-                        "net/minecraftforge/fml/loading/FMLLoader.getLoadingModList",
-                        "net/minecraftforge/fml/loading/FMLLoader.isProduction"),
+                        "net/minecraftforge/fml/loading/FMLLoader.getLoadingModList"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 

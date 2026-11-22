@@ -473,6 +473,8 @@ final class NeoForgeGameHost implements GameHost {
                 reference = ForgeRegistriesPatch.patching(reference);
                 // Forge on NeoForge, F-N6: Forge's Mod.EventBusSubscriber.Bus without Forge's Bindings.
                 reference = ForgeEventBusPatch.patching(reference);
+                // Forge on NeoForge, F-N6: Forge's config classes without Forge's Bindings and FMLConfig.
+                reference = ForgeConfigPatch.patching(reference);
             }
             if (request.sharedMixin()) {
                 reference = NeoForgeSharedMixinPatch.patching(reference, hierarchy, result -> {
