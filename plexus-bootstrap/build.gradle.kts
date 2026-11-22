@@ -956,6 +956,10 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_registries] game blocks through ForgeRegistries.BLOCKS: true",
             "[forge_on_neoforge_registries] values, keys and iteration through ForgeRegistries: true",
             "[forge_on_neoforge_registries] holders through ForgeRegistries: true",
+            // Data pack registries are not built in; the defaulted ones are those Forge's GameData gives a default.
+            "[forge_on_neoforge_registries] ForgeRegistries fields without a game registry: [BIOMES, PAINTING_VARIANTS]",
+            "[forge_on_neoforge_registries] ForgeRegistries fields with a default key: [BLOCKS, CHUNK_STATUS," +
+                " ENTITY_TYPES, FLUIDS, ITEMS, MEMORY_MODULE_TYPES, SENSOR_TYPES, VILLAGER_PROFESSIONS]",
             "All 1 required tests passed",
             worldsSavedLine,
         )

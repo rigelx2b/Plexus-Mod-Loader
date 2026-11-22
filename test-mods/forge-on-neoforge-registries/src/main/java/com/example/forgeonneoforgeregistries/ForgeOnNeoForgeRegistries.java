@@ -1,5 +1,9 @@
 package com.example.forgeonneoforgeregistries;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.Set;
+import java.util.TreeSet;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -13,6 +17,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.IForgeRegistry;
 import net.minecraftforge.registries.RegistryObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -93,5 +98,32 @@ public final class ForgeOnNeoForgeRegistries {
                         .orElse(false)
                 && ForgeRegistries.BLOCKS.getHolder(missing).isEmpty();
         LOGGER.info("[{}] holders through ForgeRegistries: {}", MOD_ID, holders);
+        everyField();
+    }
+
+    /**
+     * Every {@code IForgeRegistry} field of {@code ForgeRegistries}, read reflectively so that a release with fewer
+     * fields (26.3) is covered too: the fields whose registry the game does not have among its built-in ones, and the
+     * fields whose registry has a default key (Forge gives one to the registries it makes with a default name).
+     */
+    private static void everyField() {
+        Set<String> unresolved = new TreeSet<>();
+        Set<String> defaulted = new TreeSet<>();
+        for (Field field : ForgeRegistries.class.getFields()) {
+            if (!Modifier.isStatic(field.getModifiers()) || !IForgeRegistry.class.isAssignableFrom(field.getType())) {
+                continue;
+            }
+            try {
+                IForgeRegistry<?> registry = (IForgeRegistry<?>) field.get(null);
+                registry.isEmpty();
+                if (registry.getDefaultKey() != null) {
+                    defaulted.add(field.getName());
+                }
+            } catch (IllegalAccessException | RuntimeException e) {
+                unresolved.add(field.getName());
+            }
+        }
+        LOGGER.info("[{}] ForgeRegistries fields without a game registry: {}", MOD_ID, unresolved);
+        LOGGER.info("[{}] ForgeRegistries fields with a default key: {}", MOD_ID, defaulted);
     }
 }
