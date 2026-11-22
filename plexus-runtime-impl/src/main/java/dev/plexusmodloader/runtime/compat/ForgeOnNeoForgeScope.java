@@ -156,6 +156,8 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/network/ChannelBuilder",
             "net/minecraftforge/network/Channel",
             "net/minecraftforge/network/Channel$VersionTest",
+            // A version test's lambda names the status it is asked about; the host does not ask it (ADR-0051 22).
+            "net/minecraftforge/network/Channel$VersionTest$Status",
             "net/minecraftforge/network/SimpleChannel",
             "net/minecraftforge/network/SimpleChannel$MessageBuilder",
             "net/minecraftforge/network/PacketDistributor",

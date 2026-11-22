@@ -711,6 +711,10 @@ class ForgeOnNeoForgeScopeTest {
             code.iconst_1();
             code.invokevirtual(
                     context, "setPacketHandled", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_boolean));
+            // A version test written as a lambda takes the status of the remote side.
+            ClassDesc status = ClassDesc.ofInternalName("net/minecraftforge/network/Channel$VersionTest$Status");
+            code.getstatic(status, "PRESENT", status);
+            code.pop();
         });
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
