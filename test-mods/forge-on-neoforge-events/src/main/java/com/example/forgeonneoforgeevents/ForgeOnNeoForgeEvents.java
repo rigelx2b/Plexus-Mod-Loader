@@ -5,6 +5,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.Connection;
@@ -40,6 +41,7 @@ import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLDedicatedServerSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent;
@@ -63,12 +65,22 @@ public final class ForgeOnNeoForgeEvents {
     /** Events logged once each; ticks come every tick. */
     private final Set<String> seen = ConcurrentHashMap.newKeySet();
 
+    private final AtomicInteger queuedRuns = new AtomicInteger();
+
     public ForgeOnNeoForgeEvents(FMLJavaModLoadingContext context) {
         BusGroup modBus = context.getModBusGroup();
         FMLConstructModEvent.getBus(modBus).addListener(event -> received("FMLConstructModEvent"));
         FMLClientSetupEvent.getBus(modBus).addListener(event -> received("FMLClientSetupEvent"));
         FMLDedicatedServerSetupEvent.getBus(modBus).addListener(event -> received("FMLDedicatedServerSetupEvent"));
-        FMLLoadCompleteEvent.getBus(modBus).addListener(event -> received("FMLLoadCompleteEvent"));
+        // F-N6: work queued in common setup runs once, after the stage, before load complete.
+        FMLCommonSetupEvent.getBus(modBus)
+                .addListener(event -> event.enqueueWork(() -> {
+                    queuedRuns.incrementAndGet();
+                }));
+        FMLLoadCompleteEvent.getBus(modBus).addListener(event -> {
+            received("FMLLoadCompleteEvent");
+            received("work queued in common setup ran " + queuedRuns.get() + " time(s)");
+        });
         ServerStartingEvent.BUS.addListener(event -> received("ServerStartingEvent"));
         ServerStartedEvent.BUS.addListener(this::serverStarted);
         ServerStoppingEvent.BUS.addListener(event -> received("ServerStoppingEvent"));

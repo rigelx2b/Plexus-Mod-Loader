@@ -302,12 +302,6 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/registries/ForgeRegistries$Keys.STRUCTURE_MODIFIERS");
 
     /**
-     * Forge's lifecycle events queue {@code enqueueWork} work for Forge's loading stages, which do not run: denied on
-     * every class of this package, as the compiler names the class of the receiver.
-     */
-    private static final String LIFECYCLE_EVENTS = "net/minecraftforge/fml/event/lifecycle/";
-
-    /**
      * Files that make Forge transform classes or install more jars, which F-N2 does not do. A mod's {@code
      * META-INF/accesstransformer.cfg} is not here: NeoForge's FML reads it as a NeoForge mod's (its default access
      * transformer path) into its own access transformer processor, and the link check checks its lines ({@code
@@ -379,8 +373,7 @@ public final class ForgeOnNeoForgeScope {
                 String reference = owner + "." + member.name().stringValue();
                 Set<String> only = ONLY_MEMBERS.get(owner);
                 if (MEMBERS.contains(reference)
-                        || (only != null && !only.contains(member.name().stringValue()))
-                        || (reference.startsWith(LIFECYCLE_EVENTS) && reference.endsWith(".enqueueWork"))) {
+                        || (only != null && !only.contains(member.name().stringValue()))) {
                     found.add(reference);
                 }
             }

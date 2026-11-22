@@ -3,6 +3,8 @@ package dev.plexusmodloader.compat.forge.fml;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
@@ -36,12 +38,16 @@ import net.neoforged.neoforgespi.language.IModInfo;
  * group ({@link ForgeRegistration}, F-N4). Forge mods' configs are loaded by Forge's own config tracker when Forge's
  * loading would load them ({@link ForgeConfigs}, F-N6).
  *
- * <p>No other Forge event or loading stage is passed on yet, and work a mod queues with {@code enqueueWork} would not
- * run; the runtime hands over only mods that use none of that ({@code ForgeOnNeoForgeScope}).
+ * <p>Work a Forge mod queues with {@code enqueueWork} on a lifecycle event runs on the main thread after the stage, as
+ * in Forge's loading, through NeoForge's queue of the same stage (F-N6). No other Forge event or loading stage is passed
+ * on yet; the runtime hands over only mods that use none of that ({@code ForgeOnNeoForgeScope}).
  *
  * <p>Thread: FML constructs mods and sends setup events on its worker threads, one container at a time.
  */
 final class ForgeModContainer extends ModContainer {
+
+    /** Forge's loading stages whose queued work runs through NeoForge's: once each, for all Forge mods. */
+    private static final Set<ModLoadingStage> QUEUED_STAGES = ConcurrentHashMap.newKeySet();
 
     private final FMLModContainer forge;
     private final IEventBus eventBus;
@@ -64,6 +70,7 @@ final class ForgeModContainer extends ModContainer {
         eventBus.addListener(
                 FMLConstructModEvent.class,
                 event -> post(
+                        event,
                         net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent::getBus,
                         net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent::new,
                         ModLoadingStage.CONSTRUCT));
@@ -71,6 +78,7 @@ final class ForgeModContainer extends ModContainer {
             // Forge's CONFIG_LOAD stage: every Forge mod is constructed, none has had common setup yet (F-N6).
             ForgeConfigs.loadStartup(PlexusFml.isClient(), PlexusFml::log);
             post(
+                    event,
                     net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent::getBus,
                     net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent::new,
                     ModLoadingStage.COMMON_SETUP);
@@ -78,18 +86,21 @@ final class ForgeModContainer extends ModContainer {
         eventBus.addListener(
                 FMLClientSetupEvent.class,
                 event -> post(
+                        event,
                         net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent::getBus,
                         net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent::new,
                         ModLoadingStage.SIDED_SETUP));
         eventBus.addListener(
                 FMLDedicatedServerSetupEvent.class,
                 event -> post(
+                        event,
                         net.minecraftforge.fml.event.lifecycle.FMLDedicatedServerSetupEvent::getBus,
                         net.minecraftforge.fml.event.lifecycle.FMLDedicatedServerSetupEvent::new,
                         ModLoadingStage.SIDED_SETUP));
         eventBus.addListener(
                 FMLLoadCompleteEvent.class,
                 event -> post(
+                        event,
                         net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent::getBus,
                         net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent::new,
                         ModLoadingStage.COMPLETE));
@@ -158,11 +169,21 @@ final class ForgeModContainer extends ModContainer {
                 .withAffectedMod(modInfo));
     }
 
-    /** Posts Forge's lifecycle event made by {@code event} for {@code stage} to the Forge mod's bus group. */
+    /**
+     * Posts Forge's lifecycle event made by {@code event} for {@code stage} to the Forge mod's bus group, as FML's {@code
+     * neoForge} event of the stage came. The first Forge mod to get a stage also queues the work Forge mods queue in the
+     * stage with Forge's {@code enqueueWork} on NeoForge's event (F-N6): Forge's loading runs a stage's queue ({@code
+     * DeferredWorkQueue.runTasks()}, which does not empty it) once, on the main thread, after every mod has had the
+     * stage's event, which is when NeoForge runs the work queued on its event.
+     */
     private <E extends ParallelDispatchEvent> void post(
+            net.neoforged.fml.event.lifecycle.ParallelDispatchEvent neoForge,
             Function<BusGroup, EventBus<E>> bus,
             BiFunction<net.minecraftforge.fml.ModContainer, ModLoadingStage, E> event,
             ModLoadingStage stage) {
+        if (QUEUED_STAGES.add(stage)) {
+            neoForge.enqueueWork(() -> stage.getDeferredWorkQueue().runTasks());
+        }
         try {
             ForgeModList.runAs(forge, () -> bus.apply(forge.getModBusGroup()).post(event.apply(forge, stage)));
         } catch (RuntimeException | Error e) {

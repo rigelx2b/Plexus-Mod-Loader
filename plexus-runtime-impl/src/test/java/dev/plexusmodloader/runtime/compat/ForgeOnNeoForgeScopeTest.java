@@ -292,23 +292,26 @@ class ForgeOnNeoForgeScopeTest {
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
-    /** {@code enqueueWork} needs Forge's deferred work queue, which runs in Forge's loading stages only. */
+    /**
+     * {@code enqueueWork} on any lifecycle event, whichever class the call names: the host runs each stage's queue
+     * through NeoForge's (F-N6).
+     */
     @Test
-    void aMemberThatNeedsForgesLoaderIsNamed() throws IOException {
+    void enqueueWorkRunsOnEveryLifecycleEvent() throws IOException {
+        ClassDesc clientSetup = ClassDesc.ofInternalName("net/minecraftforge/fml/event/lifecycle/FMLClientSetupEvent");
+        MethodTypeDesc enqueue = MethodTypeDesc.of(
+                ClassDesc.of("java.util.concurrent.CompletableFuture"), ClassDesc.of("java.lang.Runnable"));
         Path jar = jar("enqueue.jar", Map.of(), null, code -> {
-            code.aload(1);
             code.aconst_null();
-            code.invokevirtual(
-                    SETUP,
-                    "enqueueWork",
-                    MethodTypeDesc.of(
-                            ClassDesc.of("java.util.concurrent.CompletableFuture"),
-                            ClassDesc.of("java.lang.Runnable")));
+            code.aconst_null();
+            code.invokevirtual(SETUP, "enqueueWork", enqueue);
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(clientSetup, "enqueueWork", enqueue);
             code.pop();
         });
-        assertEquals(
-                List.of("net/minecraftforge/fml/event/lifecycle/FMLCommonSetupEvent.enqueueWork"),
-                ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /** As test-mods/forge-on-neoforge-events: a passed-on game event's own bus and its record accessors (F-N3). */
@@ -461,26 +464,6 @@ class ForgeOnNeoForgeScopeTest {
         });
         assertEquals(
                 List.of("net/minecraftforge/fml/common/Mod$EventBusSubscriber$Bus.bus"),
-                ForgeOnNeoForgeScope.unsupported(jar));
-    }
-
-    /** Every lifecycle event queues {@code enqueueWork} work for Forge's stages, whichever class the call names. */
-    @Test
-    void enqueueWorkIsNamedOnEveryLifecycleEvent() throws IOException {
-        ClassDesc clientSetup = ClassDesc.ofInternalName("net/minecraftforge/fml/event/lifecycle/FMLClientSetupEvent");
-        Path jar = jar("client-enqueue.jar", Map.of(), null, code -> {
-            code.aconst_null();
-            code.aconst_null();
-            code.invokevirtual(
-                    clientSetup,
-                    "enqueueWork",
-                    MethodTypeDesc.of(
-                            ClassDesc.of("java.util.concurrent.CompletableFuture"),
-                            ClassDesc.of("java.lang.Runnable")));
-            code.pop();
-        });
-        assertEquals(
-                List.of("net/minecraftforge/fml/event/lifecycle/FMLClientSetupEvent.enqueueWork"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
