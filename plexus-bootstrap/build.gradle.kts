@@ -965,6 +965,32 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge, F-N5: overrides of the methods Forge's extension interfaces add to game classes. One mod's item
+    // overrides IForgeItem.getEntityLifespan, which NeoForge's IItemExtension has too: it runs, and NeoForge's game calls
+    // the override when it makes an item entity. The other's overrides IForgeItem.getBurnTime(ItemStack, RecipeType),
+    // which NeoForge's game does not have: the link check leaves it out before it runs, naming the override.
+    scenarios.gameTest(
+        "forgeOnNeoForgeExtensions",
+        modJars(
+            ":test-mods:neoforge-gametest-harness",
+            ":test-mods:forge-on-neoforge-extension-override",
+            ":test-mods:forge-on-neoforge-extension-unfit",
+        ),
+    ) {
+        description = "Forge on NeoForge (F-N5): with -Dplexus.forgeOnNeoForge=on, a Forge mod overriding a Forge extension method NeoForge's game also has runs and is called, and one overriding a Forge-only extension method is left out (PLEXUS-COMPAT-229), on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_extension_override] constructed",
+            "[forge_on_neoforge_extension_override] getEntityLifespan called by the game: true",
+            "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
+            "1 override(s) of Forge extension methods that",
+            "ForgeOnNeoForgeExtensionUnfit\$FuelItem.getBurnTime overrides IForgeItem.getBurnTime(",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("[forge_on_neoforge_extension_unfit] constructed")
+    }
     // Forge on NeoForge: Forge mods' Mixin configurations (manifest MixinConfigs) on NeoForge's game. forge-mixin injects
     // into vanilla MinecraftServer methods and runs; forge-on-neoforge-patched-mixin injects into Entity.canUpdate(),
     // which only MinecraftForge's patches add, and the link check's Mixin check leaves it out before it runs.
@@ -4110,7 +4136,7 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeMixin",
             "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
-            "forgeOnNeoForgeRegistries",
+            "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions",
         )
     }
     if (minecraft == "26.2") {

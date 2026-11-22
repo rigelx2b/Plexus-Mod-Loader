@@ -1,0 +1,22 @@
+modLoader = "javafml"
+loaderVersion = "[62,)"
+license = "MIT"
+
+[[mods]]
+modId = "forge_on_neoforge_extension_override"
+version = "1.0.0"
+displayName = "Forge on NeoForge extension-override"
+
+[[dependencies.forge_on_neoforge_extension_override]]
+modId = "forge"
+mandatory = true
+versionRange = "[62,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.forge_on_neoforge_extension_override]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[26.1,27)"
+ordering = "NONE"
+side = "BOTH"
