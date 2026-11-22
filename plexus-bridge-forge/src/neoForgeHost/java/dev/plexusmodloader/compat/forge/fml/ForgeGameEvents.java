@@ -185,8 +185,9 @@ final class ForgeGameEvents {
         return found;
     }
 
+    /** Posts {@code event} to Forge's {@code bus}; whether a listener cancelled it. */
     @SuppressWarnings("unchecked")
-    private static boolean post(EventBus<?> bus, Object event) {
+    static boolean post(EventBus<?> bus, Object event) {
         return ((EventBus<net.minecraftforge.eventbus.internal.Event>) bus)
                 .post((net.minecraftforge.eventbus.internal.Event) event);
     }

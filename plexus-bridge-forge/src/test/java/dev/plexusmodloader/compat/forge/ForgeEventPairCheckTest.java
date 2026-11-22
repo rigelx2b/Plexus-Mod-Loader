@@ -76,6 +76,31 @@ class ForgeEventPairCheckTest {
                 ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.2."), jar("forge-26.2-")));
     }
 
+    /** NeoForge's and Forge's reload listener events have what the host passes on, on every 26.x release. */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-",
+        "neoforge-26.1.1., forge-26.1.1-",
+        "neoforge-26.1.2., forge-26.1.2-",
+        "neoforge-26.2., forge-26.2-",
+        "neoforge-26.3., forge-26.3-"
+    })
+    void reloadListenersHold(String neoForge, String forge) throws IOException {
+        assertEquals(List.of(), ForgeEventPairCheck.missingReloadListeners(jar(neoForge), jar(forge)));
+    }
+
+    /** With the two jars swapped, neither event is found and the wrapper is named. */
+    @Test
+    void reloadListenersThatDoNotHoldAreNamed() throws IOException {
+        assertEquals(
+                List.of(
+                        "no net/neoforged/neoforge/event/AddServerReloadListenersEvent",
+                        "no net/minecraftforge/event/AddReloadListenerEvent",
+                        "net/minecraftforge/event/AddReloadListenerEvent$WrappedStateAwareListener: no"
+                                + " wrapped()Lnet/minecraft/server/packs/resources/PreparableReloadListener;"),
+                ForgeEventPairCheck.missingReloadListeners(jar("forge-26.2-"), jar("neoforge-26.2.")));
+    }
+
     /** F-N4: NeoForge's registry event and Forge's registry event have what registration passes on. */
     @ParameterizedTest
     @ValueSource(strings = {"26.2", "26.3"})

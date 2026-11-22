@@ -13,7 +13,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -22,6 +25,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
@@ -78,6 +82,7 @@ public final class ForgeOnNeoForgeEvents {
                 + event.getFrom().identifier() + " to " + event.getTo().identifier()));
         TickEvent.PlayerTickEvent.Pre.BUS.addListener(event -> received("PlayerTickEvent.Pre on " + event.side()));
         TickEvent.PlayerTickEvent.Post.BUS.addListener(event -> received("PlayerTickEvent.Post on " + event.side()));
+        AddReloadListenerEvent.BUS.addListener(this::addReloadListener);
         // Client only: passed on in a client game. The listeners use no member of the events (whose members name client
         // classes), so the mod links on a dedicated server too.
         TickEvent.ClientTickEvent.Pre.BUS.addListener(event -> received("ClientTickEvent.Pre"));
@@ -85,6 +90,22 @@ public final class ForgeOnNeoForgeEvents {
         TickEvent.RenderTickEvent.Pre.BUS.addListener(event -> received("RenderTickEvent.Pre"));
         TickEvent.RenderTickEvent.Post.BUS.addListener(event -> received("RenderTickEvent.Post"));
         LOGGER.info("[{}] constructed", MOD_ID);
+    }
+
+    /** A listener that runs when the server reloads its resources, after the vanilla ones. */
+    private void addReloadListener(AddReloadListenerEvent event) {
+        received("AddReloadListenerEvent");
+        event.addListener(new SimplePreparableReloadListener<String>() {
+            @Override
+            protected String prepare(ResourceManager manager, ProfilerFiller profiler) {
+                return "prepared";
+            }
+
+            @Override
+            protected void apply(String prepared, ResourceManager manager, ProfilerFiller profiler) {
+                received("reload listener applied: " + prepared);
+            }
+        });
     }
 
     private void player(String event, Player player) {

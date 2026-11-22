@@ -339,6 +339,34 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
+     * Forge's reload listener event is passed on, but its condition context comes from a member only MinecraftForge's
+     * patches add: adding a listener runs, reading the condition context is named.
+     */
+    @Test
+    void theConditionContextOfTheReloadListenerEventIsNamed() throws IOException {
+        ClassDesc event = ClassDesc.ofInternalName("net/minecraftforge/event/AddReloadListenerEvent");
+        ClassDesc listener = ClassDesc.ofInternalName("net/minecraft/server/packs/resources/PreparableReloadListener");
+        ClassDesc context =
+                ClassDesc.ofInternalName("net/minecraftforge/common/crafting/conditions/ICondition$IContext");
+        Path adds = jar("reload-listener.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(event, "addListener", MethodTypeDesc.of(ConstantDescs.CD_void, listener));
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(adds));
+        Path reads = jar("reload-context.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.invokevirtual(event, "getConditionContext", MethodTypeDesc.of(context));
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/common/crafting/conditions/ICondition$IContext",
+                        "net/minecraftforge/event/AddReloadListenerEvent.getConditionContext"),
+                ForgeOnNeoForgeScope.unsupported(reads));
+    }
+
+    /**
      * Access transformers and coremods are named; Mixin configurations are not, since FML applies them (the Mixin check
      * of the link check decides whether they fit).
      */

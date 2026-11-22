@@ -106,6 +106,7 @@ final class ForgeModContainer extends ModContainer {
         try {
             ForgePaths.setToGameDirectory();
             ForgeGameEvents.install(gameClassLoader, PlexusFml.isClient(), PlexusFml::log);
+            ForgeReloadListeners.install(gameClassLoader, PlexusFml::log);
             ForgeRegistration.of(gameClassLoader).listen(eventBus, forge.getModBusGroup());
             ForgeModList.publish();
             Method construct = FMLModContainer.class.getDeclaredMethod("constructMod");

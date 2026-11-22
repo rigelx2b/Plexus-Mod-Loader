@@ -79,6 +79,7 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/event/entity/player/PlayerEvent$PlayerRespawnEvent",
             "net/minecraftforge/event/entity/player/PlayerEvent$PlayerChangedDimensionEvent",
             "net/minecraftforge/event/RegisterCommandsEvent",
+            "net/minecraftforge/event/AddReloadListenerEvent",
             "net/minecraftforge/event/server/ServerLifecycleEvent",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",
@@ -179,6 +180,8 @@ public final class ForgeOnNeoForgeScope {
      */
     private static final Set<String> MEMBERS = Set.of(
             "net/minecraftforge/event/server/ServerLifecycleEvent.BUS",
+            // Calls ReloadableServerResources.getConditionContext(), which only MinecraftForge's patches add.
+            "net/minecraftforge/event/AddReloadListenerEvent.getConditionContext",
             "net/minecraftforge/registries/DeferredRegister.makeRegistry",
             "net/minecraftforge/registries/DeferredRegister.createOptionalTagKey",
             "net/minecraftforge/registries/DeferredRegister.addOptionalTagDefaults",

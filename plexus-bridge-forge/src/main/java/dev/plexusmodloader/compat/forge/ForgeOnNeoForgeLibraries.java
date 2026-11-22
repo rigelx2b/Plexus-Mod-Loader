@@ -112,6 +112,14 @@ final class ForgeOnNeoForgeLibraries {
             if (!unpaired.isEmpty()) {
                 return declineAll(request, jars, "game event pairs do not hold: " + String.join("; ", unpaired));
             }
+            List<String> unreloaded =
+                    ForgeEventPairCheck.missingReloadListeners(neoForgeUniversal, libraries.getLast());
+            if (!unreloaded.isEmpty()) {
+                return declineAll(
+                        request,
+                        jars,
+                        "reload listener event forwarding hooks missing: " + String.join("; ", unreloaded));
+            }
             List<String> unregistered = ForgeEventPairCheck.missingRegistration(neoForgeUniversal, libraries.getLast());
             if (!unregistered.isEmpty()) {
                 return declineAll(
