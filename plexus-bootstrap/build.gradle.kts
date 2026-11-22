@@ -4209,7 +4209,7 @@ tasks.register("compatibilityCorpus") {
         dependsOn(
             corpusScenarios, quiltCorpusScenarios, fabricApiEvents, "corpusAssessment", "corpusNeoForgeClientMixins",
             "corpusFabricNeoForgeClientMixins", "corpusFabricNeoForgeClientBootstrap",
-            "mixinAuditQuiltClient", "mixinAuditQuiltServer", "forgeOnNeoForgeChunky",
+            "mixinAuditQuiltClient", "mixinAuditQuiltServer", "forgeOnNeoForgeChunky", "forgeOnNeoForgeNoChatReports",
         )
     }
 }
