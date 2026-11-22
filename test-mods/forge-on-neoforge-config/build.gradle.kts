@@ -13,6 +13,7 @@ dependencies {
     compileOnly(libs.forge.javafmllanguage) { isTransitive = false }
     compileOnly(libs.forge.eventbus) { isTransitive = false }
     compileOnly(libs.forge.forgespi) { isTransitive = false }
+    compileOnly(libs.forge.mergetool.api) { isTransitive = false }
     // ForgeConfigSpec extends night-config's config types (Forge's own release; NeoForge's is in the game at run time).
     compileOnly(libs.night.config.core) { isTransitive = false }
 }

@@ -137,7 +137,13 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/fml/event/config/ModConfigEvent",
             "net/minecraftforge/fml/event/config/ModConfigEvent$Loading",
             "net/minecraftforge/fml/event/config/ModConfigEvent$Reloading",
-            "net/minecraftforge/fml/event/config/ModConfigEvent$Unloading");
+            "net/minecraftforge/fml/event/config/ModConfigEvent$Unloading",
+            // F-N6: a config screen registered on the mod's container, which NeoForge's mod list gets from the host's
+            // container (ForgeConfigScreens in the Forge bridge's host); MinecraftForge.registerConfigScreen registers
+            // it
+            // on the active container, which the host sets while the mod is constructed and gets a lifecycle event.
+            "net/minecraftforge/client/ConfigScreenHandler",
+            "net/minecraftforge/client/ConfigScreenHandler$ConfigScreenFactory");
 
     /**
      * Allowed classes of which only some members may be used: Forge's {@code FMLEnvironment} and {@code FMLLoader} keep
@@ -271,7 +277,6 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/registries/RegistryObject.createOptional",
             "net/minecraftforge/registries/RegisterEvent.getForgeRegistry",
             "net/minecraftforge/common/MinecraftForge.initialize",
-            "net/minecraftforge/common/MinecraftForge.registerConfigScreen",
             "net/minecraftforge/fml/loading/FMLPaths.setup",
             "net/minecraftforge/fml/loading/FMLPaths.loadAbsolutePaths",
             // Forge's network sends a server's configs to its clients, which the host does not do (F-N6).

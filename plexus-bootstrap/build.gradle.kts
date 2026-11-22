@@ -3442,6 +3442,7 @@ if (minecraft == "26.2") {
             ":test-mods:forge-on-neoforge-environment",
             ":test-mods:forge-on-neoforge-key-mapping",
             ":test-mods:forge-on-neoforge-event-subscriber",
+            ":test-mods:forge-on-neoforge-config",
         ))
         systemProperties.add("plexus.forgeOnNeoForge=on")
         worldName.set("plexus_forge_on_neoforge_client")
@@ -3474,6 +3475,12 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_key_mapping] key mapping in the game's options: true",
             "[forge_on_neoforge_event_subscriber] client only subscriber got ServerStartedEvent",
             "[forge_on_neoforge_event_subscriber] mod bus subscriber got FMLCommonSetupEvent",
+            // F-N6: Forge's config tracker on a client (CLIENT and COMMON configs, then the integrated server's SERVER
+            // config) and a Forge mod's config screen in NeoForge's mod list.
+            "Forge on NeoForge: Forge's config tracker loaded 1 COMMON and 1 CLIENT config(s) of Forge mods (experimental, F-N6)",
+            "[forge_on_neoforge_config] CLIENT config loaded from forge_on_neoforge_config-client.toml: scale 1.5",
+            "[forge_on_neoforge_config] NeoForge's mod list gets the config screen: Forge on NeoForge Config settings",
+            "[forge_on_neoforge_config] server started: SERVER config in the world's serverconfig folder true, file exists true",
             "joined the game",
             "[neoforge_client_session] 200 client ticks in the world; save and quit",
             "[neoforge_client_session] left the saved world; stopping the client",
@@ -3486,6 +3493,7 @@ if (minecraft == "26.2") {
             "PLEXUS-COMPAT-229",
             "FMLDedicatedServerSetupEvent received",
             "[forge_on_neoforge_event_subscriber] server only subscriber",
+            "NeoForge's mod list gets no config screen",
         )
     }
 }

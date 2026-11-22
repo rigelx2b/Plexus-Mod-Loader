@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
@@ -13,6 +14,7 @@ import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 /**
@@ -32,6 +34,8 @@ public final class ForgeOnNeoForgeConfig {
     private static final ForgeConfigSpec.BooleanValue ENABLED;
     private static final ForgeConfigSpec SERVER_SPEC;
     private static final ForgeConfigSpec.ConfigValue<String> GREETING;
+    private static final ForgeConfigSpec CLIENT_SPEC;
+    private static final ForgeConfigSpec.DoubleValue SCALE;
 
     static {
         ForgeConfigSpec.Builder common = new ForgeConfigSpec.Builder();
@@ -41,6 +45,9 @@ public final class ForgeOnNeoForgeConfig {
         ForgeConfigSpec.Builder server = new ForgeConfigSpec.Builder();
         GREETING = server.comment("A greeting").define("greeting", "hello");
         SERVER_SPEC = server.build();
+        ForgeConfigSpec.Builder client = new ForgeConfigSpec.Builder();
+        SCALE = client.comment("A scale from 0.5 to 2").defineInRange("scale", 1.5, 0.5, 2.0);
+        CLIENT_SPEC = client.build();
     }
 
     private final Path commonFile = FMLPaths.CONFIGDIR.get().resolve(MOD_ID + "-common.toml");
@@ -58,9 +65,14 @@ public final class ForgeOnNeoForgeConfig {
         }
         context.registerConfig(ModConfig.Type.COMMON, COMMON_SPEC);
         context.registerConfig(ModConfig.Type.SERVER, SERVER_SPEC);
+        // Forge loads CLIENT configs on a client only.
+        context.registerConfig(ModConfig.Type.CLIENT, CLIENT_SPEC);
         ModConfigEvent.Loading.getBus(modBus).addListener(this::loading);
         FMLCommonSetupEvent.getBus(modBus).addListener(this::commonSetup);
         ServerStartedEvent.BUS.addListener(this::serverStarted);
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            ForgeOnNeoForgeConfigScreen.register(context);
+        }
     }
 
     private void loading(ModConfigEvent.Loading event) {
@@ -72,6 +84,8 @@ public final class ForgeOnNeoForgeConfig {
         } else if (config.getType() == ModConfig.Type.SERVER) {
             serverConfig = config;
             log("SERVER config loaded from " + config.getFileName() + ": greeting " + GREETING.get());
+        } else if (config.getType() == ModConfig.Type.CLIENT) {
+            log("CLIENT config loaded from " + config.getFileName() + ": scale " + SCALE.get());
         }
     }
 
@@ -101,7 +115,7 @@ public final class ForgeOnNeoForgeConfig {
                 + file.startsWith(folder.toAbsolutePath()) + ", file exists " + Files.exists(file));
     }
 
-    private static void log(String message) {
+    static void log(String message) {
         System.out.println("[" + MOD_ID + "] " + message);
     }
 }

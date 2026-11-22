@@ -2,6 +2,7 @@ package dev.plexusmodloader.compat.forge.fml;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
@@ -11,6 +12,7 @@ import net.minecraftforge.fml.event.lifecycle.ParallelDispatchEvent;
 import net.minecraftforge.fml.javafmlmod.FMLModContainer;
 import net.neoforged.bus.api.BusBuilder;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.IExtensionPoint;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModLoadingException;
 import net.neoforged.fml.ModLoadingIssue;
@@ -173,5 +175,19 @@ final class ForgeModContainer extends ModContainer {
     @Override
     public IEventBus getEventBus() {
         return eventBus;
+    }
+
+    /**
+     * NeoForge's extension point {@code point} of this mod; NeoForge's {@code IConfigScreenFactory}, when the mod has none
+     * of NeoForge's, is the config screen factory the Forge mod registered on its Forge container, when it has one ({@link
+     * ForgeConfigScreens}, F-N6).
+     */
+    @Override
+    public <T extends IExtensionPoint> Optional<T> getCustomExtension(Class<T> point) {
+        Optional<T> own = super.getCustomExtension(point);
+        if (own.isPresent() || !ForgeConfigScreens.isConfigScreenFactory(point)) {
+            return own;
+        }
+        return ForgeConfigScreens.of(forge, point).map(point::cast);
     }
 }

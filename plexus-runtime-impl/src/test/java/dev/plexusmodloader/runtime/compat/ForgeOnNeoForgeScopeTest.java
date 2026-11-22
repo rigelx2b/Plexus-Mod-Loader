@@ -107,14 +107,9 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
-    /**
-     * The context's other members need Forge's loading context state or config tracking, or hand out Forge's mod
-     * container; another extension point class (a config screen) is named too.
-     */
+    /** The context's other members need Forge's loading context state, or hand out Forge's mod container. */
     @Test
-    void theContextsOtherMembersAndOtherExtensionPointsAreNamed() throws IOException {
-        ClassDesc screenFactory =
-                ClassDesc.ofInternalName("net/minecraftforge/client/ConfigScreenHandler$ConfigScreenFactory");
+    void theContextsOtherMembersAreNamed() throws IOException {
         Path jar = jar("context.jar", Map.of(), null, code -> {
             code.invokestatic(CONTEXT, "get", MethodTypeDesc.of(CONTEXT));
             code.pop();
@@ -124,12 +119,9 @@ class ForgeOnNeoForgeScopeTest {
             code.aload(1);
             code.invokevirtual(CONTEXT, "getContainer", MethodTypeDesc.of(ConstantDescs.CD_Object));
             code.pop();
-            code.ldc(screenFactory);
-            code.pop();
         });
         assertEquals(
                 List.of(
-                        "net/minecraftforge/client/ConfigScreenHandler$ConfigScreenFactory",
                         "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.get",
                         "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getActiveNamespace",
                         "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getContainer"),
@@ -144,6 +136,35 @@ class ForgeOnNeoForgeScopeTest {
             code.pop();
         });
         assertEquals(List.of("net/minecraftforge/fml/config/ConfigTracker"), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * As test-mods/forge-on-neoforge-config (F-N6): a config screen factory registered as an extension point of the mod's
+     * context and through {@code MinecraftForge.registerConfigScreen}, which NeoForge's mod list gets from the host.
+     */
+    @Test
+    void aConfigScreenRuns() throws IOException {
+        ClassDesc factory =
+                ClassDesc.ofInternalName("net/minecraftforge/client/ConfigScreenHandler$ConfigScreenFactory");
+        ClassDesc function = ClassDesc.of("java.util.function.Function");
+        Path jar = jar("screen.jar", Map.of(), null, code -> {
+            code.aload(1);
+            code.ldc(factory);
+            code.aconst_null();
+            code.invokevirtual(
+                    CONTEXT,
+                    "registerExtensionPoint",
+                    MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Class, SUPPLIER));
+            code.new_(factory);
+            code.dup();
+            code.aconst_null();
+            code.invokespecial(factory, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void, function));
+            code.pop();
+            code.aconst_null();
+            code.invokestatic(
+                    MINECRAFT_FORGE, "registerConfigScreen", MethodTypeDesc.of(ConstantDescs.CD_void, function));
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /**
