@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -36,6 +37,8 @@ import net.neoforged.bus.api.IEventBus;
 final class ForgeNetworking {
 
     private static final String REGISTER_EVENT = "net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent";
+    private static final String CLIENT_REGISTER_EVENT =
+            "net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent";
     private static final String REGISTRAR = "net.neoforged.neoforge.network.registration.PayloadRegistrar";
     private static final String HANDLER_THREAD = "net.neoforged.neoforge.network.registration.HandlerThread";
     private static final String PAYLOAD_HANDLER = "net.neoforged.neoforge.network.handling.IPayloadHandler";
@@ -62,6 +65,10 @@ final class ForgeNetworking {
 
     private static final AtomicBoolean REGISTERED = new AtomicBoolean();
     private static final AtomicBoolean WORK_QUEUES = new AtomicBoolean();
+    private static final AtomicBoolean CLIENT_REGISTERED = new AtomicBoolean();
+
+    /** The payload types registered and their handlers, for the client's handlers of clientbound payloads. */
+    private final List<Object[]> registered = new CopyOnWriteArrayList<>();
 
     private static volatile ForgeNetworking instance;
 
@@ -172,20 +179,58 @@ final class ForgeNetworking {
      * Forge mod to get NeoForge's event registers every Forge channel, which all Forge mods have made by then (NeoForge
      * posts it after common and sided setup).
      */
-    <T extends Event> void listen(IEventBus modBus, ClassLoader game, Consumer<String> log) {
-        Class<T> type;
-        try {
-            @SuppressWarnings("unchecked")
-            Class<T> found = (Class<T>) load(REGISTER_EVENT, game).asSubclass(Event.class);
-            type = found;
-        } catch (ClassNotFoundException e) {
-            throw new IllegalStateException("NeoForge's " + REGISTER_EVENT + " is missing", e);
-        }
-        modBus.addListener(type, event -> {
+    void listen(IEventBus modBus, ClassLoader game, boolean client, Consumer<String> log) {
+        modBus.addListener(eventClass(REGISTER_EVENT, game), event -> {
             if (REGISTERED.compareAndSet(false, true)) {
                 register(event, log);
             }
         });
+        if (!client) {
+            return;
+        }
+        // NeoForge takes a client's handlers of clientbound payloads from its own client event, posted after the
+        // registration above; without them its client stops ("Some clientbound payloads are missing client-side
+        // handlers").
+        MethodHandle clientRegister;
+        try {
+            clientRegister = MethodHandles.publicLookup()
+                    .findVirtual(
+                            load(CLIENT_REGISTER_EVENT, game),
+                            "register",
+                            MethodType.methodType(
+                                    void.class, load(PAYLOAD_TYPE, game), networkThread.getClass(), handlerInterface));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("NeoForge's " + CLIENT_REGISTER_EVENT + " is not as expected: " + e, e);
+        }
+        modBus.addListener(eventClass(CLIENT_REGISTER_EVENT, game), event -> {
+            if (CLIENT_REGISTERED.compareAndSet(false, true)) {
+                registerClient(event, clientRegister, log);
+            }
+        });
+    }
+
+    private static <T extends Event> Class<T> eventClass(String name, ClassLoader game) {
+        try {
+            @SuppressWarnings("unchecked")
+            Class<T> found = (Class<T>) load(name, game).asSubclass(Event.class);
+            return found;
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException("NeoForge's " + name + " is missing", e);
+        }
+    }
+
+    /** Registers the client's handler of each payload type {@link #register} registered, on the network thread. */
+    private void registerClient(Object event, MethodHandle clientRegister, Consumer<String> log) {
+        try {
+            for (Object[] entry : registered) {
+                clientRegister.invoke(event, entry[0], networkThread, entry[1]);
+            }
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IllegalStateException("Forge channels' client handlers could not be registered: " + e, e);
+        }
+        log.accept("Forge on NeoForge: client handlers for " + registered.size() + " Forge channel(s) (ADR-0051 22)");
     }
 
     /** Registers each Forge channel (but Forge's own) as a NeoForge payload type on {@code event}. */
@@ -208,6 +253,7 @@ final class ForgeNetworking {
                 Object registrarFor = executesOn.invoke(
                         optional.invoke(registrar.invoke(event, String.valueOf(entry.getValue()))), networkThread);
                 playBidirectional.invoke(registrarFor, payloadType, codec, handler);
+                registered.add(new Object[] {payloadType, handler});
                 names.add(name.toString());
             }
         } catch (RuntimeException | Error e) {

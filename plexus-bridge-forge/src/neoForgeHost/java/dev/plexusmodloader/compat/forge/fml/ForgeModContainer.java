@@ -145,7 +145,7 @@ final class ForgeModContainer extends ModContainer {
             }
             ForgeRegistration.of(gameClassLoader).listen(eventBus, forge.getModBusGroup());
             // F-N6 networking: Forge channels as NeoForge payloads, Forge's work queues (ADR-0051 22).
-            ForgeNetworking.of(gameClassLoader).listen(eventBus, gameClassLoader, PlexusFml::log);
+            ForgeNetworking.of(gameClassLoader).listen(eventBus, gameClassLoader, PlexusFml.isClient(), PlexusFml::log);
             ForgeNetworking.installWorkQueues(gameClassLoader, PlexusFml.isClient());
             ForgeModList.publish();
             Method construct = FMLModContainer.class.getDeclaredMethod("constructMod");
