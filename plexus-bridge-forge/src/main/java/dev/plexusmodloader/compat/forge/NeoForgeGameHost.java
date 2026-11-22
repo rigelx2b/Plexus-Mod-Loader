@@ -469,6 +469,8 @@ final class NeoForgeGameHost implements GameHost {
             if (!forgeModJars.isEmpty()) {
                 // Forge on NeoForge, F-N4: Forge's RegistryObject without the Forge-patch-only isIntrusive() call.
                 reference = ForgeRegistryObjectPatch.patching(reference);
+                // Forge on NeoForge, F-N4: Forge's ForgeRegistries with views of the game's registries.
+                reference = ForgeRegistriesPatch.patching(reference);
             }
             if (request.sharedMixin()) {
                 reference = NeoForgeSharedMixinPatch.patching(reference, hierarchy, result -> {

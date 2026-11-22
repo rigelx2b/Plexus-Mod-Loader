@@ -93,8 +93,10 @@ final class ForgeEventPairCheck {
      * getRegistryKey()} and {@code getRegistry()}; Forge's {@code RegisterEvent} has the constructor taking the registry
      * key, Forge's registry ({@code null} here) and the registry, the static {@code getBus(BusGroup)}, and {@code
      * register(ResourceKey, Identifier, Supplier)}, which adds to the registry it was given when it has no Forge registry;
-     * and Forge's {@code RegistryObject} has the one {@code MappedRegistry.isIntrusive()} call the host redirects ({@link
-     * ForgeRegistryObjectPatch}).
+     * Forge's {@code RegistryObject} has the one {@code MappedRegistry.isIntrusive()} call the host redirects ({@link
+     * ForgeRegistryObjectPatch}); Forge's {@code ForgeRegistries} has the calls of its registry set-up the host redirects
+     * ({@link ForgeRegistriesPatch}); and Forge's {@code IForgeRegistry} declares the members the host's view of a game
+     * registry answers ({@link ForgeRegistriesPatch#VIEW_METHODS}).
      *
      * @throws IOException when a jar or one of the classes cannot be read
      */
@@ -143,6 +145,32 @@ final class ForgeEventPairCheck {
             if (calls != 1) {
                 missing.add(
                         ForgeRegistryObjectPatch.CLASS_FILE + ": " + calls + " MappedRegistry.isIntrusive() call(s)");
+            }
+            JarEntry registries = forgeJar.getJarEntry(ForgeRegistriesPatch.CLASS_FILE);
+            if (registries == null) {
+                missing.add("no " + ForgeRegistriesPatch.CLASS_FILE);
+            } else {
+                ForgeRegistriesPatch.Calls redirected;
+                try (InputStream input = forgeJar.getInputStream(registries)) {
+                    redirected = ForgeRegistriesPatch.calls(input.readAllBytes());
+                }
+                if (!redirected.fit()) {
+                    missing.add(ForgeRegistriesPatch.CLASS_FILE + ": " + redirected);
+                }
+            }
+            Optional<ClassModel> forgeRegistry = forge.get(ForgeRegistriesPatch.FORGE_REGISTRY);
+            if (forgeRegistry.isEmpty()) {
+                missing.add("no " + ForgeRegistriesPatch.FORGE_REGISTRY);
+            } else {
+                List<String> declared = forgeRegistry.get().methods().stream()
+                        .map(method -> method.methodName().stringValue()
+                                + method.methodType().stringValue())
+                        .toList();
+                for (String method : ForgeRegistriesPatch.VIEW_METHODS) {
+                    if (!declared.contains(method)) {
+                        missing.add(ForgeRegistriesPatch.FORGE_REGISTRY + ": no " + method);
+                    }
+                }
             }
             return List.copyOf(missing);
         } catch (IllegalArgumentException e) {

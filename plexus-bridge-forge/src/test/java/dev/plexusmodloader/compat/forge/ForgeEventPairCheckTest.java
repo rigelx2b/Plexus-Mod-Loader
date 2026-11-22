@@ -12,7 +12,6 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Forge on NeoForge, F-N3: the event pairs hold for the NeoForge and Forge releases Plexus Mod Loader pins for Minecraft
@@ -123,14 +122,20 @@ class ForgeEventPairCheckTest {
                 ForgeEventPairCheck.missingReloadListeners(jar("forge-26.2-"), jar("neoforge-26.2.")));
     }
 
-    /** F-N4: NeoForge's registry event and Forge's registry event have what registration passes on. */
+    /**
+     * F-N4: NeoForge's registry event and Forge's registry event have what registration passes on, and Forge's {@code
+     * ForgeRegistries} and {@code IForgeRegistry} what the host's views of the game's registries need.
+     */
     @ParameterizedTest
-    @ValueSource(strings = {"26.2", "26.3"})
-    void registrationHolds(String minecraft) throws IOException {
-        assertEquals(
-                List.of(),
-                ForgeEventPairCheck.missingRegistration(
-                        jar("neoforge-" + minecraft + "."), jar("forge-" + minecraft + "-")));
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-",
+        "neoforge-26.1.1., forge-26.1.1-",
+        "neoforge-26.1.2., forge-26.1.2-",
+        "neoforge-26.2., forge-26.2-",
+        "neoforge-26.3., forge-26.3-"
+    })
+    void registrationHolds(String neoForge, String forge) throws IOException {
+        assertEquals(List.of(), ForgeEventPairCheck.missingRegistration(jar(neoForge), jar(forge)));
     }
 
     /**
@@ -147,7 +152,9 @@ class ForgeEventPairCheckTest {
         assertEquals(
                 List.of(
                         "no net/minecraftforge/registries/RegisterEvent",
-                        "net/minecraftforge/registries/RegistryObject.class: 0 MappedRegistry.isIntrusive() call(s)"),
+                        "net/minecraftforge/registries/RegistryObject.class: 0 MappedRegistry.isIntrusive() call(s)",
+                        "no net/minecraftforge/registries/ForgeRegistries.class",
+                        "no net/minecraftforge/registries/IForgeRegistry"),
                 ForgeEventPairCheck.missingRegistration(neoForge, neoForge));
     }
 

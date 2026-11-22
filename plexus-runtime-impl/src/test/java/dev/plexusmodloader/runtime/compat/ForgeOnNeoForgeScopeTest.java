@@ -45,6 +45,11 @@ class ForgeOnNeoForgeScopeTest {
     private static final ClassDesc KEYS =
             ClassDesc.ofInternalName("net/minecraftforge/registries/ForgeRegistries$Keys");
     private static final ClassDesc RESOURCE_KEY = ClassDesc.ofInternalName("net/minecraft/resources/ResourceKey");
+    private static final ClassDesc FORGE_REGISTRIES =
+            ClassDesc.ofInternalName("net/minecraftforge/registries/ForgeRegistries");
+    private static final ClassDesc FORGE_REGISTRY =
+            ClassDesc.ofInternalName("net/minecraftforge/registries/IForgeRegistry");
+    private static final ClassDesc IDENTIFIER = ClassDesc.ofInternalName("net/minecraft/resources/Identifier");
     private static final ClassDesc STRING = ConstantDescs.CD_String;
     private static final ClassDesc MINECRAFT_FORGE =
             ClassDesc.ofInternalName("net/minecraftforge/common/MinecraftForge");
@@ -278,18 +283,56 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
-     * {@code ForgeRegistries.BLOCKS} is a Forge registry, which NeoForge's game does not have: a member of {@code
-     * ForgeRegistries} or naming {@code IForgeRegistry} leaves the mod out, as do a new registry and a key of a registry
-     * only Forge has.
+     * As test-mods/forge-on-neoforge-registries (F-N4): a {@code DeferredRegister} made with {@code
+     * ForgeRegistries.BLOCKS}, and lookups in {@code ForgeRegistries.ITEMS}, which the host makes views of the game's
+     * registries.
      */
     @Test
-    void forgeRegistriesNewRegistriesAndForgeOnlyKeysAreNamed() throws IOException {
-        ClassDesc forgeRegistries = ClassDesc.ofInternalName("net/minecraftforge/registries/ForgeRegistries");
-        ClassDesc forgeRegistry = ClassDesc.ofInternalName("net/minecraftforge/registries/IForgeRegistry");
-        Path jar = jar("forge-registries.jar", Map.of(), null, code -> {
-            code.getstatic(forgeRegistries, "BLOCKS", forgeRegistry);
+    void forgeRegistryLookupsRun() throws IOException {
+        Path jar = jar("forge-registry-lookups.jar", Map.of(), null, code -> {
+            code.getstatic(FORGE_REGISTRIES, "BLOCKS", FORGE_REGISTRY);
             code.ldc("example");
-            code.invokestatic(DEFERRED_REGISTER, "create", MethodTypeDesc.of(DEFERRED_REGISTER, forgeRegistry, STRING));
+            code.invokestatic(
+                    DEFERRED_REGISTER, "create", MethodTypeDesc.of(DEFERRED_REGISTER, FORGE_REGISTRY, STRING));
+            code.pop();
+            code.getstatic(FORGE_REGISTRIES, "ITEMS", FORGE_REGISTRY);
+            code.dup();
+            code.aconst_null();
+            code.invokeinterface(FORGE_REGISTRY, "getKey", MethodTypeDesc.of(IDENTIFIER, ConstantDescs.CD_Object));
+            code.invokeinterface(FORGE_REGISTRY, "getValue", MethodTypeDesc.of(ConstantDescs.CD_Object, IDENTIFIER));
+            code.pop();
+            code.getstatic(FORGE_REGISTRIES, "ENTITY_TYPES", FORGE_REGISTRY);
+            code.invokeinterface(FORGE_REGISTRY, "getValues", MethodTypeDesc.of(ClassDesc.of("java.util.Collection")));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * Of {@code ForgeRegistries}, the data pack registries ({@code BIOMES}, {@code PAINTING_VARIANTS}) and the fields of
+     * Forge's own registries leave a mod out, as do the {@code IForgeRegistry} members the host's view does not answer, a
+     * new registry and a key of a registry only Forge has.
+     */
+    @Test
+    void forgeOnlyRegistriesAndUnansweredMembersAreNamed() throws IOException {
+        ClassDesc registryHolder =
+                ClassDesc.ofInternalName("net/minecraftforge/registries/DeferredRegister$RegistryHolder");
+        Path jar = jar("forge-registries.jar", Map.of(), null, code -> {
+            code.getstatic(FORGE_REGISTRIES, "BIOMES", FORGE_REGISTRY);
+            code.dup();
+            code.invokeinterface(FORGE_REGISTRY, "tags", MethodTypeDesc.of(ConstantDescs.CD_Object));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokeinterface(
+                    FORGE_REGISTRY,
+                    "register",
+                    MethodTypeDesc.of(ConstantDescs.CD_void, IDENTIFIER, ConstantDescs.CD_Object));
+            code.getstatic(FORGE_REGISTRIES, "PAINTING_VARIANTS", FORGE_REGISTRY);
+            code.pop();
+            code.getstatic(FORGE_REGISTRIES, "FLUID_TYPES", registryHolder);
+            code.pop();
+            code.aconst_null();
             code.aconst_null();
             code.invokevirtual(DEFERRED_REGISTER, "makeRegistry", MethodTypeDesc.of(ConstantDescs.CD_Object, SUPPLIER));
             code.pop();
@@ -298,10 +341,14 @@ class ForgeOnNeoForgeScopeTest {
         });
         assertEquals(
                 List.of(
+                        "net/minecraftforge/registries/DeferredRegister$RegistryHolder",
                         "net/minecraftforge/registries/DeferredRegister.makeRegistry",
                         "net/minecraftforge/registries/ForgeRegistries$Keys.FLUID_TYPES",
-                        "net/minecraftforge/registries/ForgeRegistries.BLOCKS",
-                        "net/minecraftforge/registries/IForgeRegistry"),
+                        "net/minecraftforge/registries/ForgeRegistries.BIOMES",
+                        "net/minecraftforge/registries/ForgeRegistries.FLUID_TYPES",
+                        "net/minecraftforge/registries/ForgeRegistries.PAINTING_VARIANTS",
+                        "net/minecraftforge/registries/IForgeRegistry.register",
+                        "net/minecraftforge/registries/IForgeRegistry.tags"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 

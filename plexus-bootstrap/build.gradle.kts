@@ -941,6 +941,26 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge, F-N4: a Forge mod registers an item with a DeferredRegister made from ForgeRegistries.ITEMS and
+    // looks things up in the game's registries through ForgeRegistries, whose fields the host makes views of them.
+    scenarios.gameTest(
+        "forgeOnNeoForgeRegistries",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-registries"),
+    ) {
+        description = "Forge on NeoForge (F-N4): with -Dplexus.forgeOnNeoForge=on, a Forge mod registers an item through ForgeRegistries.ITEMS and looks up the game's registries through ForgeRegistries, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_registries] constructed",
+            "[forge_on_neoforge_registries] item registered through ForgeRegistries.ITEMS: true",
+            "[forge_on_neoforge_registries] game blocks through ForgeRegistries.BLOCKS: true",
+            "[forge_on_neoforge_registries] values, keys and iteration through ForgeRegistries: true",
+            "[forge_on_neoforge_registries] holders through ForgeRegistries: true",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
     // Forge on NeoForge: Forge mods' Mixin configurations (manifest MixinConfigs) on NeoForge's game. forge-mixin injects
     // into vanilla MinecraftServer methods and runs; forge-on-neoforge-patched-mixin injects into Entity.canUpdate(),
     // which only MinecraftForge's patches add, and the link check's Mixin check leaves it out before it runs.
@@ -4086,6 +4106,7 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeMixin",
             "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
+            "forgeOnNeoForgeRegistries",
         )
     }
     if (minecraft == "26.2") {

@@ -39,9 +39,9 @@ public final class ForgeOnNeoForgeScope {
      * F-N3), the game events of the Forge bridge's {@code ForgeEventPairs.GAME_EVENTS} with the interfaces and types
      * their members use (F-N3), and registration with a registry key (F-N4: {@code DeferredRegister}, its {@code
      * RegistryObject}s, Forge's {@code RegisterEvent}, which NeoForge's is passed on as, and the keys of {@code
-     * ForgeRegistries.Keys}, whose outer class {@code ForgeRegistries} is named too, though none of its members may be).
-     * {@code IForgeRegistry} and the {@code RegisterEvent} helper (which needs Forge's {@code ModLoadingContext}) are
-     * not here: their names in a mod's descriptors leave it out. Also Forge's own game event bus ({@code
+     * ForgeRegistries.Keys}; F-N4 lookups: {@code ForgeRegistries} and {@code IForgeRegistry}, of which only some
+     * members, see {@link #ONLY_MEMBERS}). The {@code RegisterEvent} helper (which needs Forge's {@code
+     * ModLoadingContext}) is not here: its name in a mod's descriptors leaves it out. Also Forge's own game event bus ({@code
      * MinecraftForge.EVENT_BUS}, an {@code EventBusMigrationHelper} that registers a mod's listeners on the static
      * buses of the events passed on) and Forge's paths ({@code FMLPaths}, from Forge's {@code fmlloader} jar, which the
      * host sets to the game's paths), and the side and game directory the mod runs with: Forge's {@code Dist} (from
@@ -93,6 +93,7 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/registries/RegisterEvent",
             "net/minecraftforge/registries/ForgeRegistries",
             "net/minecraftforge/registries/ForgeRegistries$Keys",
+            "net/minecraftforge/registries/IForgeRegistry",
             "net/minecraftforge/common/MinecraftForge",
             "net/minecraftforge/common/EventBusMigrationHelper",
             "net/minecraftforge/fml/loading/FMLPaths",
@@ -123,6 +124,13 @@ public final class ForgeOnNeoForgeScope {
      * F-N6) and language extension ({@code extension}) are not set. Of a Forge mod container and its {@code IModInfo},
      * what Forge's own {@code FMLModContainer} and the host's view of the mod's {@code mods.toml} answer; not the mod's
      * file or dependencies, which that view does not have, and not its configs.
+     *
+     * <p>Forge's {@code ForgeRegistries} (F-N4): its {@code IForgeRegistry} fields of registries the game has among its
+     * built-in ones, which the host makes views of those registries ({@code ForgeRegistriesPatch} in the Forge bridge);
+     * not {@code PAINTING_VARIANTS} and {@code BIOMES} (data pack registries) nor the fields of Forge's own registries.
+     * Of {@code IForgeRegistry}, the members that view answers ({@code ForgeRegistriesPatch.VIEW_METHODS}, and {@code
+     * Iterable}'s); not {@code register}, {@code tags}, {@code getSlaveMap}, {@code getCodec}, {@code getDelegate} and
+     * {@code getDelegateOrThrow}.
      */
     private static final Map<String, Set<String>> ONLY_MEMBERS = Map.of(
             "net/minecraftforge/fml/loading/FMLEnvironment", Set.of("dist"),
@@ -159,14 +167,53 @@ public final class ForgeOnNeoForgeScope {
                             "registerDisplayTest",
                             "getModBusGroup"),
             "net/minecraftforge/forgespi/language/IModInfo",
-                    Set.of("getModId", "getDisplayName", "getDescription", "getVersion", "getNamespace"));
-
-    /**
-     * {@code ForgeRegistries} is named by the {@code InnerClasses} attribute of every class that uses {@code
-     * ForgeRegistries.Keys}; its own members are Forge registries, which NeoForge's game does not have, so every member
-     * reference with this owner is left out.
-     */
-    private static final String FORGE_REGISTRIES = "net/minecraftforge/registries/ForgeRegistries";
+                    Set.of("getModId", "getDisplayName", "getDescription", "getVersion", "getNamespace"),
+            "net/minecraftforge/registries/ForgeRegistries",
+                    Set.of(
+                            "BLOCKS",
+                            "FLUIDS",
+                            "ITEMS",
+                            "MOB_EFFECTS",
+                            "SOUND_EVENTS",
+                            "POTIONS",
+                            "ENTITY_TYPES",
+                            "BLOCK_ENTITY_TYPES",
+                            "PARTICLE_TYPES",
+                            "MENU_TYPES",
+                            "RECIPE_TYPES",
+                            "RECIPE_SERIALIZERS",
+                            "ATTRIBUTES",
+                            "STAT_TYPES",
+                            "COMMAND_ARGUMENT_TYPES",
+                            "VILLAGER_PROFESSIONS",
+                            "POI_TYPES",
+                            "MEMORY_MODULE_TYPES",
+                            "SENSOR_TYPES",
+                            "ACTIVITIES",
+                            "WORLD_CARVERS",
+                            "FEATURES",
+                            "CHUNK_STATUS",
+                            "BLOCK_STATE_PROVIDER_TYPES",
+                            "FOLIAGE_PLACER_TYPES",
+                            "TREE_DECORATOR_TYPES"),
+            "net/minecraftforge/registries/IForgeRegistry",
+                    Set.of(
+                            "getRegistryKey",
+                            "getRegistryName",
+                            "containsKey",
+                            "containsValue",
+                            "isEmpty",
+                            "getValue",
+                            "getKey",
+                            "getDefaultKey",
+                            "getResourceKey",
+                            "getKeys",
+                            "getValues",
+                            "getEntries",
+                            "getHolder",
+                            "iterator",
+                            "forEach",
+                            "spliterator"));
 
     /** Forge's event bus 7 API, which runs as Forge's own library and needs nothing of Forge's patches. */
     private static final String EVENT_BUS_API = "net/minecraftforge/eventbus/api/";
@@ -284,7 +331,6 @@ public final class ForgeOnNeoForgeScope {
                 Set<String> only = ONLY_MEMBERS.get(owner);
                 if (MEMBERS.contains(reference)
                         || (only != null && !only.contains(member.name().stringValue()))
-                        || owner.equals(FORGE_REGISTRIES)
                         || (reference.startsWith(LIFECYCLE_EVENTS) && reference.endsWith(".enqueueWork"))) {
                     found.add(reference);
                 }
