@@ -1700,23 +1700,6 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.addAll("PLEXUS-COMPAT-229", "chunky task done: false")
     }
-    // Forge on NeoForge, F-N8 (measurement, not in compatibilityCorpus yet): every Forge mod of the corpus on NeoForge's
-    // game test server with the flag on. The runtime's and the host's checks leave out what does not fit, each with
-    // PLEXUS-COMPAT-229 and its reasons; the rest run. The log is the per-jar table of why a Forge mod does not run yet.
-    scenarios.gameTest(
-        "corpusForgeOnNeoForge",
-        modJars(":test-mods:neoforge-gametest-harness") + corpus("forge"),
-    ) {
-        description = "Forge on NeoForge (F-N8 measurement): with -Dplexus.forgeOnNeoForge=on, every Forge mod of the corpus on NeoForge's game test server; those that do not fit are left out with PLEXUS-COMPAT-229 and their reasons (network)."
-        dependsOn(modCorpus)
-        runsNeoForge()
-        systemProperty("plexus.forgeOnNeoForge", "on")
-        expectedOutput.addAll(
-            "Forge on NeoForge: NeoForge's FML runs ",
-            "All 1 required tests passed",
-            worldsSavedLine,
-        )
-    }
     // F-N6: the corpus's No Chat Reports, a MinecraftForge mod with common, server and client Mixins, an access
     // transformer and a client listener of ClientPlayerNetworkEvent, passes the link check and the Mixin audit for the
     // server side and runs its common and server Mixins on NeoForge's game test server (its client side is not run here).
@@ -1786,6 +1769,31 @@ val brokenUnderForge = listOf(
     "rhino-2101.2.7-build.81.jar",
     "rhino-2101.2.7-build.85.jar",
 )
+if (minecraft.startsWith("26.")) {
+    // Forge on NeoForge, F-N8 (measurement, not in compatibilityCorpus yet): every Forge mod of the corpus on NeoForge's
+    // game test server with the flag on. The runtime's and the host's checks leave out what does not fit, each with
+    // PLEXUS-COMPAT-229 and its reasons; the rest run. Left out as in the Forge runs: notOnGameTestServer and
+    // brokenUnderForge. The log is the per-jar table of why a Forge mod does not run yet.
+    scenarios.gameTest(
+        "corpusForgeOnNeoForge",
+        modJars(":test-mods:neoforge-gametest-harness") +
+            files(corpusRoot.map {
+                it.dir("forge").asFileTree.matching {
+                    include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge)
+                }
+            }),
+    ) {
+        description = "Forge on NeoForge (F-N8 measurement): with -Dplexus.forgeOnNeoForge=on, every Forge mod of the corpus on NeoForge's game test server; those that do not fit are left out with PLEXUS-COMPAT-229 and their reasons (network)."
+        dependsOn(modCorpus)
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "Forge on NeoForge: NeoForge's FML runs ",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+    }
+}
 // NeoForge mods that stop a real NeoForge server too (checked against NeoForge's own installed server, 2026-10-24),
 // left out of the NeoForge server runs of the corpus; they run on the client:
 // - Sodium's FML early service (SodiumWorkarounds) checks LWJGL, which a server does not have: FMLLoader.create stops in
