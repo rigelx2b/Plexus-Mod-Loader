@@ -150,6 +150,10 @@ final class ForgeOnNeoForgeLibraries {
             if (!unconfigurable.isEmpty()) {
                 return declineAll(request, jars, "config hooks missing: " + String.join("; ", unconfigurable));
             }
+            List<String> unnetworked = ForgeNetworkRules.missing(libraries.getLast());
+            if (!unnetworked.isEmpty()) {
+                return declineAll(request, jars, "network hooks missing: " + String.join("; ", unnetworked));
+            }
             List<String> unsettable = ForgeEnvironmentCheck.missing(
                     only(libraries, name -> name.startsWith("fmlloader-"), "fmlloader-*.jar"),
                     only(libraries, name -> name.startsWith("mergetool-api-"), "mergetool-api-*.jar"));

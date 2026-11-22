@@ -672,6 +672,90 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(List.of(new ForgeOnNeoForgeScope.Left(runs, List.of("minecraft 1.21.11"))), split.leftOut());
     }
 
+    /**
+     * As test-mods/forge-on-neoforge-network (F-N6 networking, ADR-0051 22): a play-phase SimpleChannel built with
+     * ChannelBuilder, its message builder, sends to PacketDistributor targets and the context of a received message.
+     */
+    @Test
+    void aSimpleChannelOfThePlayPhaseRuns() throws IOException {
+        ClassDesc builder = ClassDesc.ofInternalName("net/minecraftforge/network/ChannelBuilder");
+        ClassDesc channel = ClassDesc.ofInternalName("net/minecraftforge/network/SimpleChannel");
+        ClassDesc messages = ClassDesc.ofInternalName("net/minecraftforge/network/SimpleChannel$MessageBuilder");
+        ClassDesc distributor = ClassDesc.ofInternalName("net/minecraftforge/network/PacketDistributor");
+        ClassDesc target = ClassDesc.ofInternalName("net/minecraftforge/network/PacketDistributor$PacketTarget");
+        ClassDesc context = ClassDesc.ofInternalName("net/minecraftforge/event/network/CustomPayloadEvent$Context");
+        ClassDesc biConsumer = ClassDesc.of("java.util.function.BiConsumer");
+        Path jar = jar("network.jar", Map.of(), null, code -> {
+            code.ldc("example:main");
+            code.invokestatic(builder, "named", MethodTypeDesc.of(builder, STRING));
+            code.iconst_1();
+            code.invokevirtual(builder, "networkProtocolVersion", MethodTypeDesc.of(builder, ConstantDescs.CD_int));
+            code.invokevirtual(builder, "simpleChannel", MethodTypeDesc.of(channel));
+            code.ldc(ConstantDescs.CD_String);
+            code.invokevirtual(channel, "messageBuilder", MethodTypeDesc.of(messages, ClassDesc.of("java.lang.Class")));
+            code.aconst_null();
+            code.invokevirtual(messages, "consumerMainThread", MethodTypeDesc.of(messages, biConsumer));
+            code.invokevirtual(messages, "add", MethodTypeDesc.of(channel));
+            code.pop();
+            code.aconst_null();
+            code.ldc("hello");
+            code.getstatic(distributor, "SERVER", distributor);
+            code.invokevirtual(distributor, "noArg", MethodTypeDesc.of(target));
+            code.invokevirtual(
+                    channel, "send", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object, target));
+            code.aconst_null();
+            code.invokevirtual(
+                    context, "getSender", MethodTypeDesc.of(ClassDesc.of("net.minecraft.server.level.ServerPlayer")));
+            code.pop();
+            code.aconst_null();
+            code.iconst_1();
+            code.invokevirtual(
+                    context, "setPacketHandled", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_boolean));
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * What the first networking slice does not carry is named: other phases' protocols and directions, event channels,
+     * the remote check, the event bus of all payloads, and targets that are not PLAYER, SERVER or ALL.
+     */
+    @Test
+    void networkingBeyondThePlayPhasesSimpleChannelIsNamed() throws IOException {
+        ClassDesc builder = ClassDesc.ofInternalName("net/minecraftforge/network/ChannelBuilder");
+        ClassDesc channel = ClassDesc.ofInternalName("net/minecraftforge/network/SimpleChannel");
+        ClassDesc events = ClassDesc.ofInternalName("net/minecraftforge/network/EventNetworkChannel");
+        ClassDesc protocol = ClassDesc.ofInternalName("net/minecraftforge/network/NetworkProtocol");
+        ClassDesc distributor = ClassDesc.ofInternalName("net/minecraftforge/network/PacketDistributor");
+        ClassDesc payloadEvent = ClassDesc.ofInternalName("net/minecraftforge/event/network/CustomPayloadEvent");
+        Path jar = jar("network-beyond.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.invokevirtual(builder, "eventNetworkChannel", MethodTypeDesc.of(events));
+            code.pop();
+            code.getstatic(protocol, "CONFIGURATION", protocol);
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(
+                    channel,
+                    "isRemotePresent",
+                    MethodTypeDesc.of(ConstantDescs.CD_boolean, ClassDesc.of("net.minecraft.network.Connection")));
+            code.pop();
+            code.getstatic(payloadEvent, "BUS", EVENT_BUS);
+            code.pop();
+            code.getstatic(distributor, "TRACKING_ENTITY", distributor);
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/event/network/CustomPayloadEvent.BUS",
+                        "net/minecraftforge/network/ChannelBuilder.eventNetworkChannel",
+                        "net/minecraftforge/network/EventNetworkChannel",
+                        "net/minecraftforge/network/NetworkProtocol",
+                        "net/minecraftforge/network/PacketDistributor.TRACKING_ENTITY",
+                        "net/minecraftforge/network/SimpleChannel.isRemotePresent"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
     private interface Body {
         void emit(CodeBuilder code);
     }

@@ -148,7 +148,20 @@ public final class ForgeOnNeoForgeScope {
             // it
             // on the active container, which the host sets while the mod is constructed and gets a lifecycle event.
             "net/minecraftforge/client/ConfigScreenHandler",
-            "net/minecraftforge/client/ConfigScreenHandler$ConfigScreenFactory");
+            "net/minecraftforge/client/ConfigScreenHandler$ConfigScreenFactory",
+            // F-N6 networking (ADR-0051 22): play-phase SimpleChannel messages, carried over NeoForge's payloads by the
+            // host (ForgeNetworking) and Forge's own channel classes, with ForgeNetworkRules' redirects.
+            // NetworkProtocol and
+            // NetworkDirection stay out, and so do the messageBuilder overloads for other phases that name them.
+            "net/minecraftforge/network/ChannelBuilder",
+            "net/minecraftforge/network/Channel",
+            "net/minecraftforge/network/Channel$VersionTest",
+            "net/minecraftforge/network/SimpleChannel",
+            "net/minecraftforge/network/SimpleChannel$MessageBuilder",
+            "net/minecraftforge/network/PacketDistributor",
+            "net/minecraftforge/network/PacketDistributor$PacketTarget",
+            "net/minecraftforge/event/network/CustomPayloadEvent",
+            "net/minecraftforge/event/network/CustomPayloadEvent$Context");
 
     /**
      * Allowed classes of which only some members may be used: Forge's {@code FMLEnvironment} and {@code FMLLoader} keep
@@ -175,12 +188,14 @@ public final class ForgeOnNeoForgeScope {
      * Iterable}'s); not {@code register}, {@code tags}, {@code getSlaveMap}, {@code getCodec}, {@code getDelegate} and
      * {@code getDelegateOrThrow}.
      */
-    private static final Map<String, Set<String>> ONLY_MEMBERS = Map.of(
-            "net/minecraftforge/fml/loading/FMLEnvironment", Set.of("dist", "production"),
-            "net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath", "isProduction"),
-            "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
-                    Set.of("getModBusGroup", "registerExtensionPoint", "registerDisplayTest", "registerConfig"),
-            "net/minecraftforge/fml/ModList",
+    private static final Map<String, Set<String>> ONLY_MEMBERS = Map.ofEntries(
+            Map.entry("net/minecraftforge/fml/loading/FMLEnvironment", Set.of("dist", "production")),
+            Map.entry("net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath", "isProduction")),
+            Map.entry(
+                    "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
+                    Set.of("getModBusGroup", "registerExtensionPoint", "registerDisplayTest", "registerConfig")),
+            Map.entry(
+                    "net/minecraftforge/fml/ModList",
                     Set.of(
                             "isLoaded",
                             "getModContainerById",
@@ -190,16 +205,18 @@ public final class ForgeOnNeoForgeScope {
                             "forEachModContainer",
                             "forEachModInOrder",
                             "applyForEachModContainer",
-                            "size"),
-            "net/minecraftforge/fml/ModLoadingContext",
+                            "size")),
+            Map.entry(
+                    "net/minecraftforge/fml/ModLoadingContext",
                     Set.of(
                             "get",
                             "getContainer",
                             "getActiveNamespace",
                             "registerExtensionPoint",
                             "registerDisplayTest",
-                            "registerConfig"),
-            "net/minecraftforge/fml/ModContainer",
+                            "registerConfig")),
+            Map.entry(
+                    "net/minecraftforge/fml/ModContainer",
                     Set.of(
                             "getModId",
                             "getNamespace",
@@ -210,10 +227,12 @@ public final class ForgeOnNeoForgeScope {
                             "registerExtensionPoint",
                             "registerDisplayTest",
                             "getModBusGroup",
-                            "addConfig"),
-            "net/minecraftforge/forgespi/language/IModInfo",
-                    Set.of("getModId", "getDisplayName", "getDescription", "getVersion", "getNamespace"),
-            "net/minecraftforge/registries/ForgeRegistries",
+                            "addConfig")),
+            Map.entry(
+                    "net/minecraftforge/forgespi/language/IModInfo",
+                    Set.of("getModId", "getDisplayName", "getDescription", "getVersion", "getNamespace")),
+            Map.entry(
+                    "net/minecraftforge/registries/ForgeRegistries",
                     Set.of(
                             "BLOCKS",
                             "FLUIDS",
@@ -240,8 +259,9 @@ public final class ForgeOnNeoForgeScope {
                             "CHUNK_STATUS",
                             "BLOCK_STATE_PROVIDER_TYPES",
                             "FOLIAGE_PLACER_TYPES",
-                            "TREE_DECORATOR_TYPES"),
-            "net/minecraftforge/registries/IForgeRegistry",
+                            "TREE_DECORATOR_TYPES")),
+            Map.entry(
+                    "net/minecraftforge/registries/IForgeRegistry",
                     Set.of(
                             "getRegistryKey",
                             "getRegistryName",
@@ -258,7 +278,28 @@ public final class ForgeOnNeoForgeScope {
                             "getHolder",
                             "iterator",
                             "forEach",
-                            "spliterator"));
+                            "spliterator")),
+            Map.entry(
+                    "net/minecraftforge/network/ChannelBuilder",
+                    Set.of("named", "networkProtocolVersion", "optional", "acceptedVersions", "simpleChannel")),
+            Map.entry("net/minecraftforge/network/Channel", Set.of("send", "reply")),
+            Map.entry("net/minecraftforge/network/SimpleChannel", Set.of("messageBuilder", "build", "send", "reply")),
+            Map.entry(
+                    "net/minecraftforge/network/SimpleChannel$MessageBuilder",
+                    Set.of("encoder", "decoder", "consumerMainThread", "consumerNetworkThread", "add")),
+            Map.entry(
+                    "net/minecraftforge/network/PacketDistributor", Set.of("PLAYER", "SERVER", "ALL", "with", "noArg")),
+            Map.entry("net/minecraftforge/event/network/CustomPayloadEvent", Set.of()),
+            Map.entry(
+                    "net/minecraftforge/event/network/CustomPayloadEvent$Context",
+                    Set.of(
+                            "getSender",
+                            "isClientSide",
+                            "isServerSide",
+                            "enqueueWork",
+                            "setPacketHandled",
+                            "getPacketHandled",
+                            "getConnection")));
 
     /** Forge's event bus 7 API, which runs as Forge's own library and needs nothing of Forge's patches. */
     private static final String EVENT_BUS_API = "net/minecraftforge/eventbus/api/";
