@@ -37,8 +37,15 @@ public final class ForgeOnNeoForgeModList {
         System.out.println("[" + MOD_ID + "] ModLoadingContext.get() in the constructor: active namespace "
                 + loading.getActiveNamespace() + ", container "
                 + loading.getContainer().getModId());
-        FMLCommonSetupEvent.getBus(context.getModBusGroup())
-                .addListener(event -> System.out.println("[" + MOD_ID + "] ModLoadingContext.get() in common setup: "
-                        + "active namespace " + ModLoadingContext.get().getActiveNamespace()));
+        FMLCommonSetupEvent.getBus(context.getModBusGroup()).addListener(event -> {
+            System.out.println("[" + MOD_ID + "] ModLoadingContext.get() in common setup: " + "active namespace "
+                    + ModLoadingContext.get().getActiveNamespace());
+            // ADR-0051 24: the mod infos of the Forge mods' containers, sorted for a stable line.
+            System.out.println("[" + MOD_ID + "] ModList.getMods() in common setup: "
+                    + ModList.getMods().stream()
+                            .map(IModInfo::getModId)
+                            .sorted()
+                            .toList());
+        });
     }
 }

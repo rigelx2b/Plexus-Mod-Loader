@@ -166,6 +166,13 @@ final class ForgeOnNeoForgeLibraries {
             List<String> noModList = ForgeModListCheck.missing(
                     only(libraries, name -> name.startsWith("fmlcore-"), "fmlcore-*.jar"),
                     only(libraries, name -> name.startsWith("fmlloader-"), "fmlloader-*.jar"));
+            int modInfoReads =
+                    ForgeModInfosPatch.reads(only(libraries, name -> name.startsWith("fmlcore-"), "fmlcore-*.jar"));
+            if (modInfoReads != 1) {
+                noModList = new ArrayList<>(noModList);
+                noModList.add(ForgeModInfosPatch.OWNER + "." + ForgeModInfosPatch.METHOD + "() has " + modInfoReads
+                        + " read(s) of " + ForgeModInfosPatch.FIELD);
+            }
             if (!noModList.isEmpty()) {
                 return declineAll(request, jars, "Forge's ModList cannot be set up: " + String.join("; ", noModList));
             }
