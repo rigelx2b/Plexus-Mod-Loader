@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "neoforge_data_probe"
+version = "1.0.0"
+displayName = "NeoForge Data Probe"
+description = "Plexus Mod Loader test mod: logs whether data of data-only mods is in the game's registries."
+
+[[dependencies.neoforge_data_probe]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.1,)"
+ordering = "NONE"
+side = "BOTH"

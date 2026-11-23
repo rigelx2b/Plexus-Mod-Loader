@@ -232,6 +232,13 @@ final class ForgeOnNeoForgeLibraries {
                 }
             }
         }
+        for (Path jar : candidates) {
+            if (lowCode(jar)) {
+                log.accept(
+                        "Forge on NeoForge: " + jar.getFileName() + " is a data-only mod (modLoader " + LOW_CODE
+                                + "); NeoForge's FML loads it with its own mod container, for its resources and data (ADR-0051 23)");
+            }
+        }
         return new Checked(candidates, declined);
     }
 
@@ -242,16 +249,37 @@ final class ForgeOnNeoForgeLibraries {
         return new Mods(List.of(), List.of(), jars, "");
     }
 
+    /** Forge's language loader of data-only mods (data packs and resource packs packed as mods). */
+    static final String LOW_CODE = "lowcodefml";
+
+    /**
+     * Whether {@code jar} is a data-only mod of Forge's {@link #LOW_CODE} loader. It has no class to construct, so the
+     * host gives it no language loader and NeoForge's FML loads it with its default one, as a NeoForge mod without a mod
+     * class (ADR-0051 23): its resources and data are the game's, and it is not in Forge's {@code ModList}.
+     */
+    static boolean lowCode(Path jar) {
+        try {
+            ForgeModRequirements.ModsToml toml = ForgeModRequirements.ModsToml.read(jar);
+            return toml != null && LOW_CODE.equals(toml.modLoader());
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
     /**
      * What keeps Plexus Mod Loader's Forge language loader from constructing {@code jar}'s mods: a {@code modLoader}
      * other than {@code javafml} (such as another language provider's), or the {@code javafml} mod IDs without an
-     * {@code @Mod} class (a data-only jar), with the words of {@link ForgeModRequirements#NO_MOD_CLASS}.
+     * {@code @Mod} class (a data-only jar), with the words of {@link ForgeModRequirements#NO_MOD_CLASS}. A {@link
+     * #LOW_CODE} mod has none: it runs without a language loader of the host ({@link #lowCode}).
      */
     static List<String> languageReasons(Path jar) {
         try {
             ForgeModRequirements.ModsToml toml = ForgeModRequirements.ModsToml.read(jar);
             if (toml == null) {
                 return List.of(NeoForgeModRequirements.LEGACY_METADATA);
+            }
+            if (LOW_CODE.equals(toml.modLoader())) {
+                return List.of();
             }
             if (!"javafml".equals(toml.modLoader())) {
                 return List.of("modLoader " + toml.modLoader());
