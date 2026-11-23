@@ -181,7 +181,14 @@ final class ForgeOnNeoForgeLibraries {
         }
         Checked checked;
         try {
-            checked = check(request.gameVersion(), request.side(), request.log(), mavenArtifact, forgeVersion, jars);
+            checked = check(
+                    request.gameVersion(),
+                    request.side(),
+                    request.log(),
+                    mavenArtifact,
+                    forgeVersion,
+                    jars,
+                    ForgePackMetadataCheck.stopsOnRejectedMetadata(neoForgeUniversal));
         } catch (IOException | ReflectiveOperationException e) {
             return declineAll(request, jars, e.toString());
         }
@@ -209,6 +216,23 @@ final class ForgeOnNeoForgeLibraries {
             String forgeVersion,
             List<Path> jars)
             throws IOException, ReflectiveOperationException {
+        return check(gameVersion, side, log, mavenArtifact, forgeVersion, jars, false);
+    }
+
+    /**
+     * As {@link #check(String, GameSide, Consumer, Path, String, List)}; with {@code strictPackMetadata} (a NeoForge
+     * release that reads mod pack metadata without a fallback, {@link ForgePackMetadataCheck#stopsOnRejectedMetadata}),
+     * a mod whose {@code pack.mcmeta} would stop it is declined too ({@link ForgePackMetadataCheck#reasons}).
+     */
+    static Checked check(
+            String gameVersion,
+            GameSide side,
+            Consumer<String> log,
+            Path mavenArtifact,
+            String forgeVersion,
+            List<Path> jars,
+            boolean strictPackMetadata)
+            throws IOException, ReflectiveOperationException {
         List<Path> candidates = new ArrayList<>(jars);
         Map<Path, List<String>> declined = new LinkedHashMap<>();
         try (URLClassLoader maven = new URLClassLoader(
@@ -228,7 +252,10 @@ final class ForgeOnNeoForgeLibraries {
                             + String.join("; ", excluded.reasons()));
                 }
                 for (Path jar : result.kept()) {
-                    List<String> reasons = languageReasons(jar);
+                    List<String> reasons = new ArrayList<>(languageReasons(jar));
+                    if (strictPackMetadata) {
+                        reasons.addAll(ForgePackMetadataCheck.reasons(jar));
+                    }
                     if (!reasons.isEmpty()) {
                         candidates.remove(jar);
                         declined.put(jar, reasons);

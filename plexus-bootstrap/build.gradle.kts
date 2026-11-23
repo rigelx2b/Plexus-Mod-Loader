@@ -1821,10 +1821,11 @@ if (minecraft.startsWith("26.")) {
             files(corpusRoot.map {
                 it.dir("forge").asFileTree.matching {
                     include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge)
-                    // CWB 5.0.0 (26.3) is a multi-loader jar; NeoForge runs its NeoForge entry, whose constructor
-                    // loads its config and reaches the client class com.mojang.blaze3d.platform.Window
-                    // (NoClassDefFoundError on the game test server, 2026-11-23), which stops mod construction.
-                    exclude("cwb-5.0.0+26.3.jar")
+                    // CWB (Cubes Without Borders) is a multi-loader jar; NeoForge runs its NeoForge entry, whose
+                    // constructor loads its config and reaches the client class com.mojang.blaze3d.platform.Window
+                    // (NoClassDefFoundError on the game test server: 5.0.0 on 26.3 and the 26.1.1 build, 2026-11-23),
+                    // which stops mod construction. Not a Forge mod; left out on every version.
+                    exclude("cwb-*.jar")
                 }
             }),
     ) {
