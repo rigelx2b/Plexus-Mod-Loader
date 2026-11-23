@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.4.1 — 2026-11-24
 
 ### Summary
 
-Unreleased experimental changes behind `-Dplexus.forgeOnNeoForge=on` (Minecraft `26.1` to `26.3`, verified server-side only on the game test server with no client window run) add support for data-only (`lowcodefml`) Forge mods and Forge's `ModList.getMods()`, fix client-only access transformer package filtering on dedicated servers, and add pre-launch pack metadata filtering for NeoForge `26.1.0`/`26.1.1`.
+Plexus Mod Loader 2.4.1 lets the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, Minecraft 26.1 to 26.3) load data-only (`lowcodefml`) Forge mods and answer Forge's `ModList.getMods()`, and fixes a false access transformer rejection and a pack metadata crash on 26.1, so more corpus Forge mods start server side (8 of 33 on 26.2, up from 5).
 
 ### What's New
 
@@ -25,6 +25,7 @@ Unreleased experimental changes behind `-Dplexus.forgeOnNeoForge=on` (Minecraft 
   - At `819310c8` (run `s5`): `corpusForgeOnNeoForge` passed on `26.1` (exit 0, 74 s), `26.1.1` (exit 0, 64 s), and `26.2` (exit 0, 75 s).
   - Final re-run at `819310c8`: on `26.1` and `26.1.1`, the 19 Forge on NeoForge scenarios of `compatibilityMatrix` plus `corpusForgeOnNeoForge`, `forgeOnNeoForgeDungeonsAndTaverns`, `forgeOnNeoForgeChunky`, and `forgeOnNeoForgeNoChatReports` passed (23 each, 882 s and 884 s), with 4 corpus Forge mods running on each; root `check` passed (33 s).
   - Server-side `corpusForgeOnNeoForge` Forge mods running (baseline `7a4f26f5` -> after): `26.1` `3/30` -> `4/30` (`+ dungeons-and-taverns 5.2.0`), `26.1.1` `3/30` -> `4/30` (`+ dungeons-and-taverns 5.2.0`), `26.1.2` `4/30` -> `5/30` (`+ dungeons-and-taverns 5.2.0`), `26.2` `5/33` -> `8/33` (`+ dungeons-and-taverns 5.3.2`, `UniLib 1.2.1`, `CraftPresence 2.7.1`), `26.3` `4/31` -> `7/31` (`+ dungeons-and-taverns 6.0.2`, `UniLib 1.2.1`, `CraftPresence 2.7.1`). `UniLib` and `CraftPresence` construct and disable themselves on the server (`"Disabling UniLib, as it is client side only."`, `"Disabling CraftPresence, as it is client side only."`), as under MinecraftForge; their client side was not run.
+- Release verification (`2026-11-23` to `2026-11-24`, Java 25, Windows 11, source `e56ff418`, record `docs/verification/2.4.1/release.md`): `check --rerun-tasks` (539 s), `build-logic` `check` (57 s), the headless suite, `serverInstallTest`, and `compatibilityCorpus` on all 9 versions, and all 34 client window tasks passed. Corpus load / not-loaded counts match `2.4.0` for every task, and the new `forgeOnNeoForgeDungeonsAndTaverns` passed on every `26.x` version. `gameTests` on `26.1.1` timed out once on `native_showcase:swimming_mob_swims_under_water` and passed on a rerun (97 required tests).
 
 ## 2.4.0 — 2026-11-23
 
