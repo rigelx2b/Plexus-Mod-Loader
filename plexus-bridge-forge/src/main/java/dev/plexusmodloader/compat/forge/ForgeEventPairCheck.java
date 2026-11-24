@@ -404,6 +404,61 @@ final class ForgeEventPairCheck {
         return false;
     }
 
+    private static final String RESULT_HOLDER = "Lnet/minecraftforge/common/util/Result$Holder;";
+
+    /**
+     * What a {@link ForgeEventPairs.HeldResult} lacks (ADR-0051 31): Forge's event must have the public {@code
+     * resultHolder()} returning its holder, and NeoForge's event (or a superclass in the jar) the public method {@code
+     * setter} taking one enum of the jar that has {@code FORCE_HANDLED} and {@code FORCE_UNHANDLED}.
+     */
+    private static List<String> heldResult(
+            ForgeEventPairs.HeldResult held, Classes neoForge, String neoForgeName, Classes forge, String forgeName)
+            throws IOException {
+        List<String> reasons = new ArrayList<>();
+        Optional<ClassModel> forgeModel = forge.get(forgeName);
+        if (forgeModel.isEmpty() || !has(forgeModel.get(), "resultHolder", "()" + RESULT_HOLDER, false)) {
+            reasons.add("no resultHolder()" + RESULT_HOLDER);
+        }
+        Optional<String> type = setterType(neoForge, neoForgeName, held.setter());
+        if (type.isEmpty()) {
+            reasons.add("no " + held.setter() + "(enum)V");
+            return reasons;
+        }
+        Optional<ClassModel> result = neoForge.get(type.get());
+        boolean constants = result.isPresent()
+                && List.of("FORCE_HANDLED", "FORCE_UNHANDLED").stream()
+                        .allMatch(name -> result.get().fields().stream()
+                                .anyMatch(field -> field.fieldName().equalsString(name)
+                                        && field.flags().has(AccessFlag.STATIC)));
+        if (!constants) {
+            reasons.add(type.get() + " without FORCE_HANDLED and FORCE_UNHANDLED");
+        }
+        return reasons;
+    }
+
+    /** The internal name of the one class parameter of the public {@code void} method {@code name} of {@code owner}. */
+    private static Optional<String> setterType(Classes classes, String owner, String name) throws IOException {
+        Optional<ClassModel> model = classes.get(owner);
+        while (model.isPresent()) {
+            for (var method : model.get().methods()) {
+                String descriptor = method.methodType().stringValue();
+                if (method.methodName().equalsString(name)
+                        && method.flags().has(AccessFlag.PUBLIC)
+                        && descriptor.startsWith("(L")
+                        && descriptor.endsWith(";)V")
+                        && descriptor.indexOf(';') == descriptor.length() - 3) {
+                    return Optional.of(descriptor.substring(2, descriptor.length() - 3));
+                }
+            }
+            Optional<ClassEntry> superclass = model.get().superclass();
+            if (superclass.isEmpty()) {
+                return Optional.empty();
+            }
+            model = classes.get(superclass.get().asInternalName());
+        }
+        return Optional.empty();
+    }
+
     /** Whether {@code model} declares the method {@code name}{@code descriptor}, public and static when asked. */
     private static boolean has(ClassModel model, String name, String descriptor, boolean publicStatic) {
         return model.methods().stream()
@@ -444,6 +499,10 @@ final class ForgeEventPairCheck {
                     descriptor.append(BOOLEAN_SUPPLIER);
                 }
                 case ForgeEventPairs.Side side -> descriptor.append(LOGICAL_SIDE);
+                case ForgeEventPairs.HeldResult held -> {
+                    descriptor.append(RESULT_HOLDER);
+                    reasons.addAll(heldResult(held, neoForge, neoForgeName, forge, forgeName));
+                }
             }
         }
         String constructor = descriptor.append(")V").toString();

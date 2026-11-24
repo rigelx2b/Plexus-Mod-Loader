@@ -99,14 +99,21 @@ public final class ForgeOnNeoForgeScope {
             // that name it (ForgeEventPairs.RELEASE_EVENTS in the Forge bridge).
             "net/minecraftforge/event/entity/player/ItemTooltipEvent",
             // ADR-0051 29: the screen and input events passed on in a client game (ForgeEventPairs.RELEASE_EVENTS), and
-            // the interfaces they implement. Not ScreenEvent's Opening, Init, Render, CharacterTyped,
-            // BackgroundRendered and the Post events with a result.
+            // the interfaces they implement. Not ScreenEvent's Opening, Init, Render, CharacterTyped and
+            // BackgroundRendered.
             "net/minecraftforge/client/event/ScreenEvent",
             "net/minecraftforge/client/event/ScreenEvent$MouseInput",
             "net/minecraftforge/client/event/ScreenEvent$MouseButtonPressed",
             "net/minecraftforge/client/event/ScreenEvent$MouseButtonPressed$Pre",
             "net/minecraftforge/client/event/ScreenEvent$MouseButtonReleased",
             "net/minecraftforge/client/event/ScreenEvent$MouseButtonReleased$Pre",
+            // ADR-0051 31: with the result Forge's listeners set, written back to NeoForge's event.
+            "net/minecraftforge/client/event/ScreenEvent$MouseButtonPressed$Post",
+            "net/minecraftforge/client/event/ScreenEvent$MouseButtonReleased$Post",
+            "net/minecraftforge/common/util/Result",
+            "net/minecraftforge/common/util/Result$Holder",
+            "net/minecraftforge/common/util/HasResult",
+            "net/minecraftforge/common/util/HasResult$Record",
             "net/minecraftforge/client/event/ScreenEvent$MouseDragged",
             "net/minecraftforge/client/event/ScreenEvent$MouseDragged$Pre",
             "net/minecraftforge/client/event/ScreenEvent$MouseScrolled",
@@ -378,12 +385,13 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/registries/ForgeRegistries$Keys.STRUCTURE_MODIFIERS");
 
     /**
-     * Files that make Forge transform classes or install more jars, which F-N2 does not do. A mod's {@code
-     * META-INF/accesstransformer.cfg} is not here: NeoForge's FML reads it as a NeoForge mod's (its default access
-     * transformer path) into its own access transformer processor, and the link check checks its lines ({@code
-     * ForgeOnNeoForgeAccessTransformers}).
+     * Files that make Forge transform classes, which F-N2 does not do. A mod's {@code META-INF/accesstransformer.cfg} is
+     * not here: NeoForge's FML reads it as a NeoForge mod's (its default access transformer path) into its own access
+     * transformer processor, and the link check checks its lines ({@code ForgeOnNeoForgeAccessTransformers}). Forge's
+     * jar-in-jar file ({@code META-INF/jarjar/metadata.json}) is not here either: NeoForge's FML loads nested plain
+     * libraries itself, and {@link ForgeOnNeoForgeJarInJar#scope} names a nested jar that is not one (ADR-0051 30).
      */
-    private static final List<String> FILES = List.of("META-INF/coremods.json", "META-INF/jarjar/metadata.json");
+    private static final List<String> FILES = List.of("META-INF/coremods.json");
 
     private static final Pattern FORGE_CLASS = Pattern.compile("net/minecraftforge/[A-Za-z0-9_/$]+");
 
@@ -405,6 +413,7 @@ public final class ForgeOnNeoForgeScope {
                     found.add(name);
                 }
             }
+            ForgeOnNeoForgeJarInJar.scope(file, found);
             Enumeration<JarEntry> entries = file.entries();
             while (entries.hasMoreElements()) {
                 JarEntry entry = entries.nextElement();

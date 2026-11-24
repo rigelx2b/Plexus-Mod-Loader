@@ -3,6 +3,7 @@ package com.example.neoforgeinputdriver;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.Component;
 import net.neoforged.fml.common.Mod;
@@ -49,6 +50,16 @@ public final class NeoForgeInputDriver {
                 NeoForge.EVENT_BUS.post(new ScreenEvent.KeyPressed.Pre(screen, new KeyEvent(66, 48, 0)));
         NeoForge.EVENT_BUS.post(new InputEvent.MouseButton.Pre(new MouseButtonInfo(1, 0), 1));
         NeoForge.EVENT_BUS.post(new ScreenEvent.Closing(screen));
+        MouseButtonEvent button = new MouseButtonEvent(1.0, 2.0, new MouseButtonInfo(2, 0));
+        ScreenEvent.MouseButtonPressed.Post pressed =
+                NeoForge.EVENT_BUS.post(new ScreenEvent.MouseButtonPressed.Post(screen, button, false, false));
+        ScreenEvent.MouseButtonReleased.Post released =
+                NeoForge.EVENT_BUS.post(new ScreenEvent.MouseButtonReleased.Post(screen, button, true));
+        LOGGER.info(
+                "[{}] unhandled press handled after the Forge listener: {}, handled release handled after it: {}",
+                MOD_ID,
+                pressed.getClickResult(),
+                released.getReleaseResult());
         LOGGER.info(
                 "[{}] key 65 press cancelled by the Forge listener: {}, key 66 press cancelled: {}",
                 MOD_ID,

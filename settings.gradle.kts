@@ -127,6 +127,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-network",
     "test-mods:forge-on-neoforge-key-mapping",
     "test-mods:forge-on-neoforge-input",
+    "test-mods:forge-on-neoforge-jarjar",
     "test-mods:forge-on-neoforge-patch-member",
     "test-mods:forge-on-neoforge-needs-patch-member",
     "test-mods:forge-on-neoforge-patched-mixin",

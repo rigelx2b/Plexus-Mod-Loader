@@ -1151,6 +1151,22 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge (ADR-0051 30): a Forge mod that nests a plain library with Forge's jar-in-jar; NeoForge's FML
+    // loads the library from the mod's META-INF/jarjar/metadata.json, and the mod calls it when constructed.
+    scenarios.gameTest(
+        "forgeOnNeoForgeJarJar",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-jarjar"),
+    ) {
+        description = "Forge on NeoForge (ADR-0051 30): with -Dplexus.forgeOnNeoForge=on, a Forge mod nesting a plain library with Forge's jar-in-jar is constructed and calls the library, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_jarjar] constructed; the nested library says: hello from the nested library",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
     // Forge on NeoForge (ADR-0051 25): Forge's ItemTooltipEvent is passed on with the constructor shape of the release.
     // The server builds a stack's tooltip and the Forge listener's line is in it; on 26.1.2 no shape holds (NeoForge
     // 26.1.2.122 has no getDisplay()), so the mod that names the event is left out instead.
@@ -3642,6 +3658,10 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_input] InputEvent.MouseButton.Pre for button 1, action 1",
             "[forge_on_neoforge_input] ScreenEvent.Closing for input driver screen",
             "[neoforge_input_driver] key 65 press cancelled by the Forge listener: true, key 66 press cancelled: false",
+            // ADR-0051 31: the results the Forge listeners set (ALLOW on a press, DENY on a release) come back.
+            "[forge_on_neoforge_input] ScreenEvent.MouseButtonPressed.Post for button 2, handled false",
+            "[forge_on_neoforge_input] ScreenEvent.MouseButtonReleased.Post for button 2, handled true",
+            "[neoforge_input_driver] unhandled press handled after the Forge listener: true, handled release handled after it: false",
             "[forge_on_neoforge_event_subscriber] client only subscriber got ServerStartedEvent",
             "[forge_on_neoforge_event_subscriber] mod bus subscriber got FMLCommonSetupEvent",
             // F-N6: Forge's config tracker on a client (CLIENT and COMMON configs, then the integrated server's SERVER
@@ -4402,7 +4422,7 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions", "forgeOnNeoForgeEventSubscriber",
             "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
-            "forgeOnNeoForgeModifyConstant",
+            "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar",
         )
     }
     if (minecraft == "26.2") {

@@ -251,7 +251,7 @@ class ForgeEventPairCheckTest {
         List<ForgeEventPairs.Shaped> input = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().startsWith("net.minecraftforge.client.event."))
                 .toList();
-        assertEquals(14, input.size());
+        assertEquals(16, input.size());
         for (ForgeEventPairs.Shaped shaped : input) {
             assertEquals(1, shaped.shapes().size(), shaped.forge());
             assertEquals(
@@ -261,6 +261,29 @@ class ForgeEventPairCheckTest {
                 List.of(),
                 ForgeEventPairCheck.missing(
                         input.stream().map(shaped -> shaped.shapes().getFirst()).toList(), jar(neoForge), jar(forge)));
+    }
+
+    /**
+     * ADR-0051 31: a pair that writes Forge's result back needs Forge's {@code resultHolder()} and NeoForge's setter of
+     * a result enum with {@code FORCE_HANDLED} and {@code FORCE_UNHANDLED}; a setter NeoForge does not have is named.
+     */
+    @Test
+    void aResultSetterNeoForgeLacksIsNamed() throws IOException {
+        ForgeEventPairs.Pair pressed = ForgeEventPairs.RELEASE_EVENTS.stream()
+                .filter(shaped -> shaped.forge().endsWith("ScreenEvent$MouseButtonPressed$Post"))
+                .findFirst()
+                .orElseThrow()
+                .shapes()
+                .getFirst();
+        assertEquals(
+                List.of(), ForgeEventPairCheck.missing(List.of(pressed), jar("neoforge-26.2."), jar("forge-26.2-")));
+        List<ForgeEventPairs.Argument> arguments = new java.util.ArrayList<>(pressed.arguments());
+        arguments.set(arguments.size() - 1, new ForgeEventPairs.HeldResult("setOutcome"));
+        ForgeEventPairs.Pair wrong =
+                new ForgeEventPairs.Pair(pressed.neoForge(), pressed.forge(), arguments, pressed.where());
+        List<String> missing = ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.2."), jar("forge-26.2-"));
+        assertEquals(1, missing.size(), missing::toString);
+        assertTrue(missing.getFirst().contains("no setOutcome(enum)V"), missing::toString);
     }
 
     /** The jar check finds a Forge class named in a descriptor or as an inner class, and not a longer class name. */

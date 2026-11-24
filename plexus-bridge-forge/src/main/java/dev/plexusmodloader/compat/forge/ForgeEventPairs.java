@@ -19,7 +19,7 @@ import java.util.Objects;
 public final class ForgeEventPairs {
 
     /** One constructor argument of the Forge event. */
-    public sealed interface Argument permits Getter, TimeLeft, Side {}
+    public sealed interface Argument permits Getter, TimeLeft, Side, HeldResult {}
 
     /** The value of the NeoForge event's public no-argument method {@code method}, of the same type. */
     public record Getter(String method) implements Argument {
@@ -44,6 +44,19 @@ public final class ForgeEventPairs {
      * thread, so the two agree.
      */
     public record Side() implements Argument {}
+
+    /**
+     * A new Forge {@code Result$Holder} (ADR-0051 31). Once Forge's listeners ran, the host reads Forge's event's {@code
+     * resultHolder()} and sets the result on NeoForge's event with its one-argument method {@code setter}: Forge's
+     * {@code ALLOW} as {@code FORCE_HANDLED}, {@code DENY} as {@code FORCE_UNHANDLED}, and {@code DEFAULT} not at all.
+     * The hooks of both games read the result the same way: {@code ALLOW} or {@code FORCE_HANDLED} means handled, {@code
+     * DENY} or {@code FORCE_UNHANDLED} not handled, the default leaves what the screen said.
+     */
+    public record HeldResult(String setter) implements Argument {
+        public HeldResult {
+            Objects.requireNonNull(setter, "setter");
+        }
+    }
 
     /** Where a pair is passed on. */
     public enum Where {
@@ -311,6 +324,26 @@ public final class ForgeEventPairs {
     private static final List<Shaped> SCREEN_AND_INPUT_EVENTS = List.of(
             client(SCREEN + "MouseButtonPressed$Pre", MOUSE_BUTTON),
             client(SCREEN + "MouseButtonReleased$Pre", MOUSE_RELEASE),
+            // ADR-0051 31: with the result Forge's listeners set. NeoForge posts these only when the Pre event was not
+            // cancelled, where Forge posts them with handled true; that is the one difference.
+            client(
+                    SCREEN + "MouseButtonPressed$Post",
+                    List.of(
+                            new Getter("getScreen"),
+                            new Getter("getMouseX"),
+                            new Getter("getMouseY"),
+                            new Getter("getMouseButtonEvent"),
+                            new Getter("wasClickHandled"),
+                            new HeldResult("setResult"))),
+            client(
+                    SCREEN + "MouseButtonReleased$Post",
+                    List.of(
+                            new Getter("getScreen"),
+                            new Getter("getMouseX"),
+                            new Getter("getMouseY"),
+                            new Getter("getButton"),
+                            new Getter("wasReleaseHandled"),
+                            new HeldResult("setResult"))),
             client(SCREEN + "MouseDragged$Pre", MOUSE_DRAG),
             client(SCREEN + "MouseScrolled$Pre", MOUSE_SCROLL),
             client(SCREEN + "MouseScrolled$Post", MOUSE_SCROLL),

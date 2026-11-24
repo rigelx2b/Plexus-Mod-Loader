@@ -166,10 +166,39 @@ public final class ForgeOnNeoForgeLinks {
         mixinTargets.add(vanillaGameJar);
         mixinTargets.addAll(otherJars);
         mixinTargets.addAll(forgeMods);
+        // ADR-0051 30: the plain libraries each jar nests, for the jar-in-jar clash check.
+        Map<Path, List<ForgeOnNeoForgeJarInJar.Nested>> nestedBy = new LinkedHashMap<>();
+        for (Path jar : java.util.stream.Stream.concat(otherJars.stream(), forgeMods.stream())
+                .distinct()
+                .toList()) {
+            try (JarFile file = new JarFile(jar.toFile())) {
+                nestedBy.put(jar, ForgeOnNeoForgeJarInJar.nested(file));
+            } catch (IOException e) {
+                // A jar whose metadata cannot be read: the scope check names it for a Forge mod, and FML for its own.
+                nestedBy.put(jar, List.of());
+            }
+        }
         try (GameClassFiles classes =
                         new GameClassFiles(mixinTargets.stream().distinct().toList());
-                GameClassFiles libraries = new GameClassFiles(host.loaderJars())) {
+                GameClassFiles libraries = new GameClassFiles(host.loaderJars());
+                GameClassFiles game = new GameClassFiles(gameJars)) {
             for (Path jar : forgeMods) {
+                Map<Path, List<ForgeOnNeoForgeJarInJar.Nested>> others = new LinkedHashMap<>(nestedBy);
+                others.remove(jar);
+                List<String> clashes;
+                try (JarFile file = new JarFile(jar.toFile())) {
+                    clashes = ForgeOnNeoForgeJarInJar.clashes(file, others, name -> {
+                        String internal = name.substring(0, name.length() - ".class".length());
+                        return libraries.read(internal).isPresent()
+                                || game.read(internal).isPresent()
+                                || platform.getResource(name) != null;
+                    });
+                }
+                if (!clashes.isEmpty()) {
+                    reasons.computeIfAbsent(jar, key -> new ArrayList<>())
+                            .add(clashes.size() + " nested librar(ies) that do not fit next to " + hosted.hostName()
+                                    + "'s: " + String.join("; ", clashes));
+                }
                 List<String> unfit = ForgeOnNeoForgeMixins.unfit(jar, side, classes::read, libraries::read);
                 if (!unfit.isEmpty()) {
                     reasons.computeIfAbsent(jar, key -> new ArrayList<>())
