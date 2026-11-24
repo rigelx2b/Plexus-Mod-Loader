@@ -1045,6 +1045,30 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("[forge_on_neoforge_patched_mixin] constructed")
     }
+    // Forge on NeoForge (ADR-0051 26): a Forge mod's @ModifyConstant of a constant NeoForge's game loads applies (the
+    // range of a sound without a fixed range doubles from 16 to 32), and a Forge mod whose @ModifyConstant names a
+    // constant the method does not load is left out before it is constructed.
+    scenarios.gameTest(
+        "forgeOnNeoForgeModifyConstant",
+        modJars(
+            ":test-mods:neoforge-gametest-harness",
+            ":test-mods:forge-on-neoforge-constant",
+            ":test-mods:forge-on-neoforge-constant-unfit",
+        ),
+    ) {
+        description = "Forge on NeoForge (ADR-0051 26): with -Dplexus.forgeOnNeoForge=on, a Forge mod's @ModifyConstant of a constant NeoForge's game loads applies, and a Forge mod whose @ModifyConstant names a constant the method lacks is left out (PLEXUS-COMPAT-229), on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
+            "forge_on_neoforge_constant_unfit.mixins.json SoundEventMixin: @ModifyConstant constant 17.0 is not in net.minecraft.sounds.SoundEvent#getRange",
+            "[forge_on_neoforge_constant] constructed",
+            "[forge_on_neoforge_constant] range of a variable range sound at volume 1: 32.0",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("[forge_on_neoforge_constant_unfit] constructed")
+    }
     // Forge on NeoForge: where a Forge mod runs, as Forge's FMLEnvironment.dist, FMLLoader.getDist() and
     // FMLLoader.getGamePath() answer it; the host sets them from NeoForge's side and game directory before FML starts, so
     // the mod's mixin of Bootstrap.bootStrap and its constructor read the same.
@@ -1126,6 +1150,34 @@ if (minecraft.startsWith("26.")) {
             worldsSavedLine,
         )
         unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
+    // Forge on NeoForge (ADR-0051 25): Forge's ItemTooltipEvent is passed on with the constructor shape of the release.
+    // The server builds a stack's tooltip and the Forge listener's line is in it; on 26.1.2 no shape holds (NeoForge
+    // 26.1.2.122 has no getDisplay()), so the mod that names the event is left out instead.
+    scenarios.gameTest(
+        "forgeOnNeoForgeTooltip",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-tooltip"),
+    ) {
+        description = "Forge on NeoForge (ADR-0051 25): with -Dplexus.forgeOnNeoForge=on, a Forge mod's ItemTooltipEvent listener adds a line to the tooltip the server builds (left out on 26.1.2, where no shape of the event holds), on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        if (minecraft == "26.1.2") {
+            expectedOutput.addAll(
+                "net/minecraftforge/event/entity/player/ItemTooltipEvent is not passed on with this NeoForge and Forge release",
+                "All 1 required tests passed",
+                worldsSavedLine,
+            )
+            unexpectedOutput.add("[forge_on_neoforge_tooltip] constructed")
+        } else {
+            expectedOutput.addAll(
+                "net.minecraftforge.event.entity.player.ItemTooltipEvent passed on with the shape of",
+                "[forge_on_neoforge_tooltip] constructed",
+                "[forge_on_neoforge_tooltip] ItemTooltipEvent listener calls 1, line added to the tooltip true",
+                "All 1 required tests passed",
+                worldsSavedLine,
+            )
+            unexpectedOutput.add("PLEXUS-COMPAT-229")
+        }
     }
     // Forge on NeoForge, F-N6: a Forge mod's COMMON and SERVER configs (Forge's ForgeConfigSpec), kept and loaded by
     // Forge's own config tracker: a value read in the constructor is its default (production), the COMMON file the mod
@@ -4334,7 +4386,8 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions", "forgeOnNeoForgeEventSubscriber",
-            "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly",
+            "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
+            "forgeOnNeoForgeModifyConstant",
         )
     }
     if (minecraft == "26.2") {
