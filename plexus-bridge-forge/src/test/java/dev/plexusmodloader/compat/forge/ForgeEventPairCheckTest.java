@@ -179,6 +179,93 @@ class ForgeEventPairCheckTest {
         }
     }
 
+    /**
+     * ADR-0051 25: Forge's {@code ItemTooltipEvent} has a shape that holds on every 26.x release but 26.1.2, where Forge
+     * builds it with the tooltip display that NeoForge {@code 26.1.2.122}'s event has no getter for; the game event pairs
+     * still all hold there, so only the mods that name the event are left out.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-, true",
+        "neoforge-26.1.1., forge-26.1.1-, true",
+        "neoforge-26.1.2., forge-26.1.2-, false",
+        "neoforge-26.2., forge-26.2-, true",
+        "neoforge-26.3., forge-26.3-, true"
+    })
+    void theTooltipEventHasAShapeOnEveryReleaseBut2612(String neoForge, String forge, boolean holds)
+            throws IOException {
+        java.util.Map<String, String> unshaped =
+                ForgeEventPairCheck.unshaped(ForgeEventPairs.RELEASE_EVENTS, jar(neoForge), jar(forge));
+        if (holds) {
+            assertEquals(java.util.Map.of(), unshaped);
+        } else {
+            assertEquals(
+                    java.util.Set.of("net/minecraftforge/event/entity/player/ItemTooltipEvent"), unshaped.keySet());
+            assertTrue(unshaped.values().iterator().next().contains("no getDisplay()"), unshaped::toString);
+            assertEquals(
+                    List.of(), ForgeEventPairCheck.missing(ForgeEventPairs.GAME_EVENTS, jar(neoForge), jar(forge)));
+        }
+    }
+
+    /** Only one shape of each release event holds on a release, so the host and the check pick the same one. */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-, 4",
+        "neoforge-26.1.1., forge-26.1.1-, 4",
+        "neoforge-26.2., forge-26.2-, 6",
+        "neoforge-26.3., forge-26.3-, 6"
+    })
+    void theFirstShapeThatHoldsIsTheOnlyOne(String neoForge, String forge, int arguments) throws IOException {
+        for (ForgeEventPairs.Shaped shaped : ForgeEventPairs.RELEASE_EVENTS) {
+            List<ForgeEventPairs.Pair> holding = shaped.shapes().stream()
+                    .filter(shape -> {
+                        try {
+                            return ForgeEventPairCheck.missing(List.of(shape), jar(neoForge), jar(forge))
+                                    .isEmpty();
+                        } catch (IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                    })
+                    .toList();
+            assertEquals(1, holding.size(), shaped.forge());
+            assertEquals(arguments, holding.getFirst().arguments().size(), shaped.forge());
+        }
+    }
+
+    /** The jar check finds a Forge class named in a descriptor or as an inner class, and not a longer class name. */
+    @Test
+    void namedFindsAClassInTheConstantPool(@org.junit.jupiter.api.io.TempDir Path directory) throws IOException {
+        Path jar = directory.resolve("mod.jar");
+        try (java.util.jar.JarOutputStream out =
+                new java.util.jar.JarOutputStream(java.nio.file.Files.newOutputStream(jar))) {
+            out.putNextEntry(new java.util.jar.JarEntry("example/Listener.class"));
+            out.write(java.lang.classfile.ClassFile.of()
+                    .build(
+                            java.lang.constant.ClassDesc.of("example.Listener"),
+                            builder -> builder.withMethod(
+                                    "tooltip",
+                                    java.lang.constant.MethodTypeDesc.ofDescriptor(
+                                            "(Lnet/minecraftforge/event/entity/player/ItemTooltipEvent;)V"),
+                                    java.lang.reflect.AccessFlag.STATIC.mask(),
+                                    method -> method.withCode(code -> code.return_()))));
+            out.closeEntry();
+        }
+        String tooltip = "net/minecraftforge/event/entity/player/ItemTooltipEvent";
+        assertEquals(java.util.Set.of(tooltip), ForgeEventPairCheck.named(jar, java.util.Set.of(tooltip)));
+        assertEquals(
+                java.util.Set.of(),
+                ForgeEventPairCheck.named(jar, java.util.Set.of("net/minecraftforge/event/entity/player/ItemTooltip")));
+    }
+
+    /** The runtime's scope check lets a Forge mod name the release events; the host leaves it out where none holds. */
+    @Test
+    void theScopeCheckAllowsTheReleaseEvents() {
+        for (ForgeEventPairs.Shaped shaped : ForgeEventPairs.RELEASE_EVENTS) {
+            String forge = shaped.forge().replace('.', '/');
+            assertTrue(ForgeOnNeoForgeScope.allowed(forge), forge);
+        }
+    }
+
     private static Path jar(String fileNamePrefix) {
         String jars = System.getProperty("plexus.forgeEventJars");
         return Arrays.stream(jars.split(File.pathSeparator))

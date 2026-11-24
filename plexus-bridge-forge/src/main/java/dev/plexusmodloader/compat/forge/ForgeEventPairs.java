@@ -244,5 +244,54 @@ public final class ForgeEventPairs {
                             new Getter("getConnection")),
                     Where.CLIENT));
 
+    /**
+     * A Forge game event whose constructor is not the same on every Forge release (ADR-0051 25): it is passed on with
+     * the first of {@code shapes} that holds for the NeoForge and Forge release of the game; when none holds, only the
+     * Forge mods that name {@code forge} are left out, not every Forge mod as for {@link #GAME_EVENTS}.
+     */
+    public record Shaped(String forge, List<Pair> shapes) {
+        public Shaped {
+            Objects.requireNonNull(forge, "forge");
+            shapes = List.copyOf(shapes);
+            if (shapes.isEmpty()
+                    || shapes.stream().anyMatch(shape -> !shape.forge().equals(forge))) {
+                throw new IllegalArgumentException("every shape must pass on " + forge);
+            }
+        }
+    }
+
+    private static final String ITEM_TOOLTIP = FORGE + "entity.player.ItemTooltipEvent";
+
+    /**
+     * The game bus events passed on with the shape their release has. {@code ItemTooltipEvent}: Forge {@code 62.0.9}
+     * ({@code 26.1}) and {@code 63.0.2} ({@code 26.1.1}) build it from the stack, player, lines and flag; Forge {@code
+     * 64.1.5} ({@code 26.1.2}) and later also from the tooltip context and display, which NeoForge's event has from
+     * {@code 26.2.0.93} on (NeoForge {@code 26.1.2.122} has no {@code getDisplay()}, so no shape holds on {@code
+     * 26.1.2}). Both games build their event in {@code ItemStack.getTooltipLines} on either side (Forge {@code 26.1}
+     * patched client jar, NeoForge {@code 26.1.1.15-beta} and {@code 26.2.0.93} patched server jars, 2026-11-24), and
+     * NeoForge's listeners get the same list as Forge's.
+     */
+    public static final List<Shaped> RELEASE_EVENTS = List.of(new Shaped(
+            ITEM_TOOLTIP,
+            List.of(
+                    new Pair(
+                            NEOFORGE + "entity.player.ItemTooltipEvent",
+                            ITEM_TOOLTIP,
+                            List.of(
+                                    new Getter("getItemStack"),
+                                    new Getter("getEntity"),
+                                    new Getter("getToolTip"),
+                                    new Getter("getFlags"))),
+                    new Pair(
+                            NEOFORGE + "entity.player.ItemTooltipEvent",
+                            ITEM_TOOLTIP,
+                            List.of(
+                                    new Getter("getItemStack"),
+                                    new Getter("getEntity"),
+                                    new Getter("getToolTip"),
+                                    new Getter("getFlags"),
+                                    new Getter("getContext"),
+                                    new Getter("getDisplay"))))));
+
     private ForgeEventPairs() {}
 }

@@ -7,13 +7,20 @@ import java.lang.classfile.ClassModel;
 import java.lang.classfile.FieldModel;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.constantpool.ClassEntry;
+import java.lang.classfile.constantpool.PoolEntry;
+import java.lang.classfile.constantpool.Utf8Entry;
 import java.lang.reflect.AccessFlag;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -85,6 +92,94 @@ final class ForgeEventPairCheck {
         } catch (IllegalArgumentException e) {
             throw new IOException(e.getMessage(), e);
         }
+    }
+
+    /**
+     * The events of {@code shaped} with no shape that holds for NeoForge's {@code neoForgeUniversal} and Forge's {@code
+     * forgeUniversal} jars, by Forge event (internal name), each with what every shape lacks (ADR-0051 25); empty when
+     * each has a shape that holds.
+     *
+     * @throws IOException when a jar or one of the classes cannot be read
+     */
+    static Map<String, String> unshaped(
+            List<ForgeEventPairs.Shaped> shaped, Path neoForgeUniversal, Path forgeUniversal) throws IOException {
+        try (JarFile neoForgeJar = new JarFile(neoForgeUniversal.toFile());
+                JarFile forgeJar = new JarFile(forgeUniversal.toFile())) {
+            Classes neoForge = new Classes(neoForgeJar);
+            Classes forge = new Classes(forgeJar);
+            Map<String, String> unshaped = new LinkedHashMap<>();
+            for (ForgeEventPairs.Shaped event : shaped) {
+                List<String> lacks = new ArrayList<>();
+                boolean holds = false;
+                for (ForgeEventPairs.Pair shape : event.shapes()) {
+                    List<String> reasons = check(shape, neoForge, forge);
+                    if (reasons.isEmpty()) {
+                        holds = true;
+                        break;
+                    }
+                    lacks.add(String.join(", ", reasons));
+                }
+                if (!holds) {
+                    unshaped.put(internal(event.forge()), String.join(" / ", lacks));
+                }
+            }
+            return Collections.unmodifiableMap(unshaped);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Which of {@code internalNames} (Forge classes) a class of {@code jar} names in its constant pool, as a class,
+     * descriptor or signature (an inner class of one counts as naming it); the jars nested in it are not read.
+     *
+     * @throws IOException when the jar or one of its classes cannot be read
+     */
+    static Set<String> named(Path jar, Set<String> internalNames) throws IOException {
+        Set<String> found = new TreeSet<>();
+        if (internalNames.isEmpty()) {
+            return found;
+        }
+        try (JarFile file = new JarFile(jar.toFile())) {
+            Enumeration<JarEntry> entries = file.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (!name.endsWith(".class") || name.startsWith("META-INF/")) {
+                    continue;
+                }
+                byte[] bytes;
+                try (InputStream input = file.getInputStream(entry)) {
+                    bytes = input.readAllBytes();
+                }
+                for (PoolEntry pool : ClassFile.of().parse(bytes).constantPool()) {
+                    if (pool instanceof Utf8Entry utf8) {
+                        String text = utf8.stringValue();
+                        for (String internalName : internalNames) {
+                            if (namesClass(text, internalName)) {
+                                found.add(internalName);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            throw new IOException(jar.getFileName() + ": " + e, e);
+        }
+        return found;
+    }
+
+    /** Whether {@code text} has {@code internalName} not followed by another letter of a class name ({@code $} is). */
+    private static boolean namesClass(String text, String internalName) {
+        int at = text.indexOf(internalName);
+        while (at >= 0) {
+            int end = at + internalName.length();
+            if (end == text.length() || !Character.isJavaIdentifierPart(text.charAt(end)) || text.charAt(end) == '$') {
+                return true;
+            }
+            at = text.indexOf(internalName, at + 1);
+        }
+        return false;
     }
 
     /**

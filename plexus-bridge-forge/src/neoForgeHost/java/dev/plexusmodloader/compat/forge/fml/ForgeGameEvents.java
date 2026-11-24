@@ -79,16 +79,50 @@ final class ForgeGameEvents {
                 forwardings.add(Forwarding.of(pair, game, lookup));
             }
         }
+        int paired = forwardings.size();
+        for (ForgeEventPairs.Shaped shaped : ForgeEventPairs.RELEASE_EVENTS) {
+            List<String> unfit = new ArrayList<>();
+            java.util.Optional<Forwarding> forwarding = shaped(shaped, game, lookup, unfit);
+            if (forwarding.isPresent()) {
+                forwardings.add(forwarding.get());
+                log.accept("Forge on NeoForge: " + shaped.forge() + " passed on with the shape of "
+                        + forwarding.get().arguments() + " constructor argument(s) (ADR-0051 25)");
+            } else {
+                log.accept("Forge on NeoForge: " + shaped.forge()
+                        + " is not passed on: no shape of it holds for this NeoForge and Forge release, and the"
+                        + " Forge mods that name it are left out (ADR-0051 25): " + String.join(" / ", unfit));
+            }
+        }
         forwardings.forEach(forwarding -> forwarding.listen(neoForge));
         installed = true;
-        log.accept("Forge on NeoForge: "
-                + forwardings.size()
+        log.accept("Forge on NeoForge: " + paired
                 + " NeoForge game event(s) passed on to Forge mods (experimental, F-N3)");
     }
 
-    /** A NeoForge event and how its Forge event is built and posted. */
+    /**
+     * The forwarding of the first shape of {@code shaped} whose events and members this release has, as the pre-launch
+     * check picks it ({@code ForgeEventPairCheck.unshaped}); empty when none has, with why each did not fit added to
+     * {@code unfit}.
+     */
+    private static java.util.Optional<Forwarding> shaped(
+            ForgeEventPairs.Shaped shaped, ClassLoader game, MethodHandles.Lookup lookup, List<String> unfit) {
+        for (ForgeEventPairs.Pair shape : shaped.shapes()) {
+            try {
+                return java.util.Optional.of(Forwarding.of(shape, game, lookup));
+            } catch (IllegalStateException e) {
+                unfit.add(e.getMessage());
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    /** A NeoForge event and how its Forge event is built (from {@code arguments} values) and posted. */
     private record Forwarding(
-            Class<? extends Event> neoForge, EventBus<?> bus, MethodHandle factory, boolean cancellable) {
+            Class<? extends Event> neoForge,
+            EventBus<?> bus,
+            MethodHandle factory,
+            boolean cancellable,
+            int arguments) {
 
         static Forwarding of(ForgeEventPairs.Pair pair, ClassLoader game, MethodHandles.Lookup lookup) {
             try {
@@ -133,7 +167,7 @@ final class ForgeGameEvents {
                     throw new IllegalStateException(
                             pair.forge() + " " + "is cancellable, unlike" + " " + pair.neoForge());
                 }
-                return new Forwarding(neoForge, bus, factory, cancellable);
+                return new Forwarding(neoForge, bus, factory, cancellable, types.size());
             } catch (ReflectiveOperationException | RuntimeException e) {
                 throw new IllegalStateException(
                         "Cannot pass on " + pair.neoForge() + " -> " + pair.forge() + ": " + e, e);

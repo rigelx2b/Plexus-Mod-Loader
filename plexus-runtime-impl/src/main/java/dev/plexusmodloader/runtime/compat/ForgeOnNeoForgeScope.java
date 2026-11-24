@@ -95,6 +95,9 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/event/level/LevelEvent$Load",
             "net/minecraftforge/event/level/LevelEvent$Unload",
             "net/minecraftforge/event/entity/player/PlayerEvent$Clone",
+            // ADR-0051 25: passed on with the shape of the release; where no shape holds the host leaves out the mods
+            // that name it (ForgeEventPairs.RELEASE_EVENTS in the Forge bridge).
+            "net/minecraftforge/event/entity/player/ItemTooltipEvent",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",
             "net/minecraftforge/event/server/ServerStoppingEvent",

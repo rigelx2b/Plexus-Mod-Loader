@@ -137,6 +137,39 @@ class ForgeOnNeoForgeLibrariesTest {
         assertEquals(2, log.size(), log::toString);
     }
 
+    /**
+     * ADR-0051 25: a mod that names a Forge event the release does not pass on is declined with what its shapes lack
+     * (the mods that require it are declined as for any declined mod, {@link #aModThatRequiresADeclinedModIsDeclinedToo}).
+     * The event here is the {@code @Mod} annotation, which every test mod class names.
+     */
+    @Test
+    void aModThatNamesAnEventNotPassedOnIsDeclined() throws Exception {
+        Path names = jar("javafml", "names_event", true);
+        List<String> log = new ArrayList<>();
+        Path mavenArtifact = Path.of(Class.forName("org.apache.maven.artifact.versioning.VersionRange")
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
+
+        ForgeOnNeoForgeLibraries.Checked checked = ForgeOnNeoForgeLibraries.check(
+                "26.2",
+                GameSide.DEDICATED_SERVER,
+                log::add,
+                mavenArtifact,
+                "65.1.5",
+                List.of(names),
+                false,
+                java.util.Map.of("net/minecraftforge/fml/common/Mod", "no getDisplay()"));
+
+        assertEquals(List.of(), checked.kept());
+        assertEquals(
+                List.of("net/minecraftforge/fml/common/Mod is not passed on with this NeoForge and Forge release"
+                        + " (no getDisplay())"),
+                checked.declined().get(names));
+        assertEquals(1, log.size(), log::toString);
+    }
+
     private Path jar(String modLoader, String modId, boolean modClass) throws IOException {
         return jar(modLoader, modId, modClass, null);
     }

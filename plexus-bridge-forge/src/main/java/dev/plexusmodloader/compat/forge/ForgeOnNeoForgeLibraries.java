@@ -93,6 +93,7 @@ final class ForgeOnNeoForgeLibraries {
         }
         List<Path> libraries;
         String forgeVersion;
+        Map<String, String> unpassed;
         try {
             ForgeInstallation.Release release = ForgeInstallation.release(request.gameVersion())
                     .orElseThrow(() -> new IOException(
@@ -112,6 +113,8 @@ final class ForgeOnNeoForgeLibraries {
             if (!unpaired.isEmpty()) {
                 return declineAll(request, jars, "game event pairs do not hold: " + String.join("; ", unpaired));
             }
+            unpassed = ForgeEventPairCheck.unshaped(
+                    ForgeEventPairs.RELEASE_EVENTS, neoForgeUniversal, libraries.getLast());
             List<String> unreloaded =
                     ForgeEventPairCheck.missingReloadListeners(neoForgeUniversal, libraries.getLast());
             if (!unreloaded.isEmpty()) {
@@ -188,7 +191,8 @@ final class ForgeOnNeoForgeLibraries {
                     mavenArtifact,
                     forgeVersion,
                     jars,
-                    ForgePackMetadataCheck.stopsOnRejectedMetadata(neoForgeUniversal));
+                    ForgePackMetadataCheck.stopsOnRejectedMetadata(neoForgeUniversal),
+                    unpassed);
         } catch (IOException | ReflectiveOperationException e) {
             return declineAll(request, jars, e.toString());
         }
@@ -216,13 +220,15 @@ final class ForgeOnNeoForgeLibraries {
             String forgeVersion,
             List<Path> jars)
             throws IOException, ReflectiveOperationException {
-        return check(gameVersion, side, log, mavenArtifact, forgeVersion, jars, false);
+        return check(gameVersion, side, log, mavenArtifact, forgeVersion, jars, false, Map.of());
     }
 
     /**
      * As {@link #check(String, GameSide, Consumer, Path, String, List)}; with {@code strictPackMetadata} (a NeoForge
      * release that reads mod pack metadata without a fallback, {@link ForgePackMetadataCheck#stopsOnRejectedMetadata}),
-     * a mod whose {@code pack.mcmeta} would stop it is declined too ({@link ForgePackMetadataCheck#reasons}).
+     * a mod whose {@code pack.mcmeta} would stop it is declined too ({@link ForgePackMetadataCheck#reasons}); and so is
+     * a mod that names a Forge event of {@code unpassedEvents} (internal name to what its shapes lack, {@link
+     * ForgeEventPairCheck#unshaped}), which this release does not pass on (ADR-0051 25).
      */
     static Checked check(
             String gameVersion,
@@ -231,7 +237,8 @@ final class ForgeOnNeoForgeLibraries {
             Path mavenArtifact,
             String forgeVersion,
             List<Path> jars,
-            boolean strictPackMetadata)
+            boolean strictPackMetadata,
+            Map<String, String> unpassedEvents)
             throws IOException, ReflectiveOperationException {
         List<Path> candidates = new ArrayList<>(jars);
         Map<Path, List<String>> declined = new LinkedHashMap<>();
@@ -255,6 +262,10 @@ final class ForgeOnNeoForgeLibraries {
                     List<String> reasons = new ArrayList<>(languageReasons(jar));
                     if (strictPackMetadata) {
                         reasons.addAll(ForgePackMetadataCheck.reasons(jar));
+                    }
+                    for (String event : ForgeEventPairCheck.named(jar, unpassedEvents.keySet())) {
+                        reasons.add(event + " is not passed on with this NeoForge and Forge release ("
+                                + unpassedEvents.get(event) + ")");
                     }
                     if (!reasons.isEmpty()) {
                         candidates.remove(jar);
