@@ -217,6 +217,9 @@ class ForgeEventPairCheckTest {
     })
     void theFirstShapeThatHoldsIsTheOnlyOne(String neoForge, String forge, int arguments) throws IOException {
         for (ForgeEventPairs.Shaped shaped : ForgeEventPairs.RELEASE_EVENTS) {
+            if (!shaped.forge().endsWith("ItemTooltipEvent")) {
+                continue;
+            }
             List<ForgeEventPairs.Pair> holding = shaped.shapes().stream()
                     .filter(shape -> {
                         try {
@@ -230,6 +233,34 @@ class ForgeEventPairCheckTest {
             assertEquals(1, holding.size(), shaped.forge());
             assertEquals(arguments, holding.getFirst().arguments().size(), shaped.forge());
         }
+    }
+
+    /**
+     * ADR-0051 29: each screen and input event has one shape, passed on in a client game only, and it holds on every
+     * 26.x release, so no Forge mod is left out for naming one.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-",
+        "neoforge-26.1.1., forge-26.1.1-",
+        "neoforge-26.1.2., forge-26.1.2-",
+        "neoforge-26.2., forge-26.2-",
+        "neoforge-26.3., forge-26.3-"
+    })
+    void theScreenAndInputEventsHoldOnEveryRelease(String neoForge, String forge) throws IOException {
+        List<ForgeEventPairs.Shaped> input = ForgeEventPairs.RELEASE_EVENTS.stream()
+                .filter(shaped -> shaped.forge().startsWith("net.minecraftforge.client.event."))
+                .toList();
+        assertEquals(14, input.size());
+        for (ForgeEventPairs.Shaped shaped : input) {
+            assertEquals(1, shaped.shapes().size(), shaped.forge());
+            assertEquals(
+                    ForgeEventPairs.Where.CLIENT, shaped.shapes().getFirst().where(), shaped.forge());
+        }
+        assertEquals(
+                List.of(),
+                ForgeEventPairCheck.missing(
+                        input.stream().map(shaped -> shaped.shapes().getFirst()).toList(), jar(neoForge), jar(forge)));
     }
 
     /** The jar check finds a Forge class named in a descriptor or as an inner class, and not a longer class name. */

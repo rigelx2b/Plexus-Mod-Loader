@@ -262,8 +262,81 @@ public final class ForgeEventPairs {
 
     private static final String ITEM_TOOLTIP = FORGE + "entity.player.ItemTooltipEvent";
 
+    private static final String SCREEN = "ScreenEvent$";
+    private static final List<Argument> MOUSE_BUTTON = List.of(
+            new Getter("getScreen"),
+            new Getter("getMouseX"),
+            new Getter("getMouseY"),
+            new Getter("getMouseButtonEvent"));
+    private static final List<Argument> MOUSE_RELEASE =
+            List.of(new Getter("getScreen"), new Getter("getMouseX"), new Getter("getMouseY"), new Getter("getButton"));
+    private static final List<Argument> MOUSE_DRAG = List.of(
+            new Getter("getScreen"),
+            new Getter("getMouseX"),
+            new Getter("getMouseY"),
+            new Getter("getMouseButton"),
+            new Getter("getDragX"),
+            new Getter("getDragY"));
+    private static final List<Argument> MOUSE_SCROLL = List.of(
+            new Getter("getScreen"),
+            new Getter("getMouseX"),
+            new Getter("getMouseY"),
+            new Getter("getScrollDeltaX"),
+            new Getter("getScrollDeltaY"));
+    private static final List<Argument> SCREEN_KEY = List.of(new Getter("getScreen"), new Getter("getKeyEvent"));
+
+    /** A client event of one shape whose Forge and NeoForge class have the same name under their event packages. */
+    private static Shaped client(String name, List<Argument> arguments) {
+        return new Shaped(
+                FORGE_CLIENT + name,
+                List.of(new Pair(NEOFORGE_CLIENT + name, FORGE_CLIENT + name, arguments, Where.CLIENT)));
+    }
+
     /**
-     * The game bus events passed on with the shape their release has. {@code ItemTooltipEvent}: Forge {@code 62.0.9}
+     * Screen and input events (ADR-0051 29), passed on in a client game. Each is built from getters only and none
+     * carries a result back: Forge's {@code MouseButtonPressed$Post} and {@code MouseButtonReleased$Post} take a result
+     * holder that NeoForge's events answer with {@code setResult}, and are not here, nor are the events whose listeners
+     * change the screen ({@code Opening}, {@code Init}).
+     *
+     * <p>Where they are posted was compared with {@code javap} on the 26.2 patched client jars (Forge {@code 26.2-65.1.5},
+     * NeoForge {@code 26.2.0.93}, 2026-11-24): {@code MouseHandler.onButton} (the input event's {@code Pre}, the screen's
+     * pressed and released {@code Pre}, the input event's {@code Post}), {@code MouseHandler.onScroll} (the screen's
+     * scroll {@code Pre} and {@code Post} around {@code Screen.mouseScrolled}, then the input scroll event), {@code
+     * MouseHandler.handleAccumulatedMovement} (drag {@code Pre} before {@code Screen.mouseDragged}), {@code
+     * KeyboardHandler.keyPress} (the screen key events, then {@code InputEvent$Key}) and {@code Gui.setScreen} ({@code
+     * Closing}). In both games a cancelled {@code Pre} skips the screen's handler and the {@code Post}, and the {@code
+     * Post} runs only when the screen did not handle the key. The other releases were checked for the shapes only
+     * ({@code ForgeEventPairCheck}), not for where the events are posted.
+     */
+    private static final List<Shaped> SCREEN_AND_INPUT_EVENTS = List.of(
+            client(SCREEN + "MouseButtonPressed$Pre", MOUSE_BUTTON),
+            client(SCREEN + "MouseButtonReleased$Pre", MOUSE_RELEASE),
+            client(SCREEN + "MouseDragged$Pre", MOUSE_DRAG),
+            client(SCREEN + "MouseScrolled$Pre", MOUSE_SCROLL),
+            client(SCREEN + "MouseScrolled$Post", MOUSE_SCROLL),
+            client(SCREEN + "KeyPressed$Pre", SCREEN_KEY),
+            client(SCREEN + "KeyPressed$Post", SCREEN_KEY),
+            client(SCREEN + "KeyReleased$Pre", SCREEN_KEY),
+            client(SCREEN + "KeyReleased$Post", SCREEN_KEY),
+            client(SCREEN + "Closing", List.of(new Getter("getScreen"))),
+            client("InputEvent$Key", List.of(new Getter("getKeyEvent"), new Getter("getAction"))),
+            client("InputEvent$MouseButton$Pre", List.of(new Getter("getMouseButtonInfo"), new Getter("getAction"))),
+            client("InputEvent$MouseButton$Post", List.of(new Getter("getMouseButtonInfo"), new Getter("getAction"))),
+            client(
+                    "InputEvent$MouseScrollingEvent",
+                    List.of(
+                            new Getter("getScrollDeltaX"),
+                            new Getter("getScrollDeltaY"),
+                            new Getter("isLeftDown"),
+                            new Getter("isMiddleDown"),
+                            new Getter("isRightDown"),
+                            new Getter("getMouseX"),
+                            new Getter("getMouseY"))));
+
+    /**
+     * The game bus events passed on with the shape their release has, and the screen and input events of ADR-0051 29,
+     * whose one shape is checked the same way, so that a release where one does not hold leaves out only the Forge mods
+     * that name it. {@code ItemTooltipEvent}: Forge {@code 62.0.9}
      * ({@code 26.1}) and {@code 63.0.2} ({@code 26.1.1}) build it from the stack, player, lines and flag; Forge {@code
      * 64.1.5} ({@code 26.1.2}) and later also from the tooltip context and display, which NeoForge's event has from
      * {@code 26.2.0.93} on (NeoForge {@code 26.1.2.122} has no {@code getDisplay()}, so no shape holds on {@code
@@ -271,7 +344,9 @@ public final class ForgeEventPairs {
      * patched client jar, NeoForge {@code 26.1.1.15-beta} and {@code 26.2.0.93} patched server jars, 2026-11-24), and
      * NeoForge's listeners get the same list as Forge's.
      */
-    public static final List<Shaped> RELEASE_EVENTS = List.of(new Shaped(
+    public static final List<Shaped> RELEASE_EVENTS;
+
+    private static final Shaped TOOLTIP = new Shaped(
             ITEM_TOOLTIP,
             List.of(
                     new Pair(
@@ -291,7 +366,14 @@ public final class ForgeEventPairs {
                                     new Getter("getToolTip"),
                                     new Getter("getFlags"),
                                     new Getter("getContext"),
-                                    new Getter("getDisplay"))))));
+                                    new Getter("getDisplay")))));
+
+    static {
+        List<Shaped> events = new java.util.ArrayList<>();
+        events.add(TOOLTIP);
+        events.addAll(SCREEN_AND_INPUT_EVENTS);
+        RELEASE_EVENTS = List.copyOf(events);
+    }
 
     private ForgeEventPairs() {}
 }

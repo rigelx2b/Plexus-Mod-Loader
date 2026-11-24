@@ -1170,7 +1170,7 @@ if (minecraft.startsWith("26.")) {
             unexpectedOutput.add("[forge_on_neoforge_tooltip] constructed")
         } else {
             expectedOutput.addAll(
-                "net.minecraftforge.event.entity.player.ItemTooltipEvent passed on with the shape of",
+                "net.minecraftforge.event.entity.player.ItemTooltipEvent is passed on with its ",
                 "[forge_on_neoforge_tooltip] constructed",
                 "[forge_on_neoforge_tooltip] ItemTooltipEvent listener calls 1, line added to the tooltip true",
                 "All 1 required tests passed",
@@ -3602,6 +3602,8 @@ if (minecraft == "26.2") {
             ":test-mods:forge-on-neoforge-event-subscriber",
             ":test-mods:forge-on-neoforge-config",
             ":test-mods:forge-on-neoforge-network",
+            ":test-mods:forge-on-neoforge-input",
+            ":test-mods:neoforge-input-driver",
         ))
         systemProperties.add("plexus.forgeOnNeoForge=on")
         worldName.set("plexus_forge_on_neoforge_client")
@@ -3632,6 +3634,14 @@ if (minecraft == "26.2") {
             "Forge on NeoForge: NeoForge's key mapping registration passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_key_mapping] RegisterKeyMappingsEvent received",
             "[forge_on_neoforge_key_mapping] key mapping in the game's options: true",
+            // ADR-0051 29: NeoForge's screen and input events, posted by the NeoForge driver once in the world, reach
+            // the Forge mod's listeners with their values, and the Forge listener's cancel comes back to NeoForge's.
+            "[forge_on_neoforge_input] constructed",
+            "[forge_on_neoforge_input] ScreenEvent.MouseScrolled.Post at 1.0,2.0 by 3.0",
+            "[forge_on_neoforge_input] ScreenEvent.KeyPressed.Pre for key 65",
+            "[forge_on_neoforge_input] InputEvent.MouseButton.Pre for button 1, action 1",
+            "[forge_on_neoforge_input] ScreenEvent.Closing for input driver screen",
+            "[neoforge_input_driver] key 65 press cancelled by the Forge listener: true, key 66 press cancelled: false",
             "[forge_on_neoforge_event_subscriber] client only subscriber got ServerStartedEvent",
             "[forge_on_neoforge_event_subscriber] mod bus subscriber got FMLCommonSetupEvent",
             // F-N6: Forge's config tracker on a client (CLIENT and COMMON configs, then the integrated server's SERVER

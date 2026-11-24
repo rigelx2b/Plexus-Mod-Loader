@@ -1,5 +1,6 @@
 package dev.plexusmodloader.compat.forge.fml;
 
+import dev.plexusmodloader.compat.forge.ForgeEventGetters;
 import dev.plexusmodloader.compat.forge.ForgeEventPairs;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -81,16 +82,19 @@ final class ForgeGameEvents {
         }
         int paired = forwardings.size();
         for (ForgeEventPairs.Shaped shaped : ForgeEventPairs.RELEASE_EVENTS) {
+            if (!client && shaped.shapes().stream().allMatch(shape -> shape.where() == ForgeEventPairs.Where.CLIENT)) {
+                continue;
+            }
             List<String> unfit = new ArrayList<>();
             java.util.Optional<Forwarding> forwarding = shaped(shaped, game, lookup, unfit);
             if (forwarding.isPresent()) {
                 forwardings.add(forwarding.get());
-                log.accept("Forge on NeoForge: " + shaped.forge() + " passed on with the shape of "
-                        + forwarding.get().arguments() + " constructor argument(s) (ADR-0051 25)");
+                log.accept("Forge on NeoForge: " + shaped.forge() + " is passed on with its "
+                        + forwarding.get().arguments() + "-argument constructor (ADR-0051 25)");
             } else {
                 log.accept("Forge on NeoForge: " + shaped.forge()
-                        + " is not passed on: no shape of it holds for this NeoForge and Forge release, and the"
-                        + " Forge mods that name it are left out (ADR-0051 25): " + String.join(" / ", unfit));
+                        + " is not passed on, because none of its constructors fits this NeoForge and Forge release;"
+                        + " the Forge mods that name it are left out (ADR-0051 25): " + String.join(" / ", unfit));
             }
         }
         forwardings.forEach(forwarding -> forwarding.listen(neoForge));
@@ -134,7 +138,7 @@ final class ForgeGameEvents {
                 for (ForgeEventPairs.Argument argument : pair.arguments()) {
                     switch (argument) {
                         case ForgeEventPairs.Getter getter -> {
-                            Method method = getter(neoForge, getter.method());
+                            Method method = ForgeEventGetters.getter(neoForge, getter.method());
                             types.add(method.getReturnType());
                             values.add(lookup.unreflect(method)
                                     .asType(MethodType.methodType(method.getReturnType(), Object.class)));
@@ -196,27 +200,6 @@ final class ForgeGameEvents {
                 ((ICancellableEvent) event).setCanceled(true);
             }
         }
-    }
-
-    /**
-     * The public no-argument method {@code name} of {@code type}, not a bridge method, as the pre-launch check reads it
-     * ({@code ForgeEventPairCheck}): NeoForge's player events declare {@code getEntity()} bridges returning {@code
-     * LivingEntity} and {@code Entity}, and {@link Class#getMethod} may return one of them instead of the getter that
-     * returns the player.
-     */
-    private static Method getter(Class<?> type, String name) throws NoSuchMethodException {
-        Method found = null;
-        for (Method method : type.getMethods()) {
-            if (method.getName().equals(name) && method.getParameterCount() == 0 && !method.isBridge()) {
-                if (found == null || found.getReturnType().isAssignableFrom(method.getReturnType())) {
-                    found = method;
-                }
-            }
-        }
-        if (found == null) {
-            throw new NoSuchMethodException(type.getName() + "." + name + "()");
-        }
-        return found;
     }
 
     /** Posts {@code event} to Forge's {@code bus}; whether a listener cancelled it. */
