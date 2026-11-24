@@ -48,9 +48,12 @@ import java.util.zip.ZipEntry;
  * injector ({@code @Inject}, {@code @Redirect}, {@code @ModifyArg}, {@code @ModifyArgs}) or {@code @Overwrite} names,
  * declared by the target; each call, field access or object creation its {@code @At} (and {@code @Slice}) names, in that method's code;
  * each member an {@code @Accessor} or {@code @Invoker} names, declared by the target; and each {@code @Shadow} member, in
- * the target or its supertypes. What it does not read leaves the mod out instead of being trusted: a configuration
- * plugin or a reference map the jar has, MixinExtras, {@code @ModifyVariable} and {@code @ModifyConstant} (whose local
- * and constant selectors it does not read), selector patterns, captured locals and other injection points.
+ * the target or its supertypes; and for a {@code @ModifyConstant} (ADR-0051 26), each constant its {@code @Constant}s
+ * name by value, in each method's code, with a handler that takes and returns the constant's type. What it does not
+ * read leaves the mod out instead of being trusted: a configuration plugin or a reference map the jar has, MixinExtras,
+ * {@code @ModifyVariable} (whose local selectors it does not read), a {@code @ModifyConstant} without constants or with
+ * {@code ordinal}, {@code slice}, {@code expandZeroConditions}, {@code classValue} or {@code nullValue}, selector
+ * patterns, captured locals and other injection points.
  *
  * <p>Thread: stateless.
  */
@@ -65,6 +68,7 @@ public final class ForgeOnNeoForgeMixins {
     private static final String INVOKER = MIXIN_PACKAGE + "gen/Invoker;";
     private static final String INJECTION = MIXIN_PACKAGE + "injection/";
     private static final String MIXIN_EXTRAS = "Lcom/llamalad7/mixinextras/";
+    private static final String MODIFY_CONSTANT = INJECTION + "ModifyConstant;";
 
     /** The injectors whose {@code method} and {@code at} the check reads. */
     private static final Set<String> INJECTORS =
@@ -245,6 +249,8 @@ public final class ForgeOnNeoForgeMixins {
             String descriptor = method.methodType().stringValue();
             if (INJECTORS.contains(type)) {
                 checkInjector(simpleName(type), annotation, targets);
+            } else if (type.equals(MODIFY_CONSTANT)) {
+                checkModifyConstant(annotation, method, targets);
             } else if (type.equals(SHADOW) || type.equals(OVERWRITE)) {
                 for (ClassModel target : targets) {
                     if (!hasMethod(target, name, descriptor, type.equals(SHADOW))) {
@@ -321,6 +327,82 @@ public final class ForgeOnNeoForgeMixins {
                     }
                     for (Annotation point : points) {
                         checkPoint(injector, point, target, methods);
+                    }
+                }
+            }
+        }
+
+        /**
+         * A {@code @ModifyConstant} with typed constants (ADR-0051 26): each method it names has each constant, and its
+         * handler takes the constant's type (then, optionally, the leading parameters of the method) and returns it; at
+         * least {@code require} constants are found when it says so.
+         */
+        private void checkModifyConstant(Annotation annotation, MethodModel handler, List<ClassModel> targets) {
+            String injector = "@ModifyConstant";
+            for (String unread : List.of("target", "slice", "locals")) {
+                if (element(annotation, unread).isPresent()) {
+                    problems.add(where + ": " + injector + " " + unread + " is not checked");
+                    return;
+                }
+            }
+            List<Annotation> constants = nestedAnnotations(element(annotation, "constant"));
+            if (constants.isEmpty()) {
+                problems.add(where + ": " + injector + " without a @Constant is not checked");
+                return;
+            }
+            List<Constant> wanted = new ArrayList<>();
+            for (Annotation constant : constants) {
+                Optional<Constant> parsed = Constant.parse(constant);
+                if (parsed.isEmpty()) {
+                    problems.add(where + ": " + injector + " @Constant "
+                            + constant.elements().stream()
+                                    .map(element -> element.name().stringValue())
+                                    .toList()
+                            + " is not checked");
+                    return;
+                }
+                wanted.add(parsed.get());
+            }
+            MethodTypeDesc signature = handler.methodTypeSymbol();
+            int require = element(annotation, "require")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .orElse(1);
+            for (String selector : strings(element(annotation, "method"))) {
+                Optional<Selector> parsed = Selector.parse(selector);
+                if (parsed.isEmpty()) {
+                    problems.add(where + ": " + injector + " method " + selector + " is not checked");
+                    continue;
+                }
+                for (ClassModel target : targets) {
+                    List<MethodModel> methods = parsed.get().in(target);
+                    if (methods.isEmpty()) {
+                        missing(injector + " method " + selector, target);
+                        continue;
+                    }
+                    String owner = dotted(target.thisClass().asInternalName());
+                    int found = 0;
+                    for (MethodModel method : methods) {
+                        String in = owner + "#" + method.methodName().stringValue();
+                        for (Constant constant : wanted) {
+                            if (!constant.handledBy(signature, method.methodTypeSymbol())) {
+                                problems.add(where + ": " + injector + " handler " + signature.descriptorString()
+                                        + " does not take and return "
+                                        + constant.type().descriptorString() + " for "
+                                        + in);
+                                continue;
+                            }
+                            int count = constant.count(method);
+                            if (count == 0) {
+                                problems.add(
+                                        where + ": " + injector + " constant " + constant.value() + " is not in " + in);
+                            }
+                            found += count;
+                        }
+                    }
+                    if (found < require) {
+                        problems.add(where + ": " + injector + " finds " + found + " constant(s) in " + owner
+                                + ", fewer than require " + require);
                     }
                 }
             }
@@ -427,6 +509,85 @@ public final class ForgeOnNeoForgeMixins {
                         .forEach(entry -> gameClass(entry.asInternalName()).ifPresent(pending::add));
             }
             return false;
+        }
+    }
+
+    /** One {@code @Constant} with a typed value: an {@code int}, {@code float}, {@code long}, {@code double} or string. */
+    private record Constant(java.lang.constant.ConstantDesc value, ClassDesc type) {
+
+        /** The constant, or empty for what the check does not read (other elements, or not exactly one value). */
+        static Optional<Constant> parse(Annotation constant) {
+            Constant found = null;
+            for (AnnotationElement element : constant.elements()) {
+                AnnotationValue value = element.value();
+                if (element.name().equalsString("log")) {
+                    // Logging changes nothing the injection does.
+                    continue;
+                }
+                Constant next = switch (element.name().stringValue()) {
+                    case "intValue" ->
+                        value instanceof AnnotationValue.OfInt v
+                                ? new Constant(v.intValue(), java.lang.constant.ConstantDescs.CD_int)
+                                : null;
+                    case "floatValue" ->
+                        value instanceof AnnotationValue.OfFloat v
+                                ? new Constant(v.floatValue(), java.lang.constant.ConstantDescs.CD_float)
+                                : null;
+                    case "longValue" ->
+                        value instanceof AnnotationValue.OfLong v
+                                ? new Constant(v.longValue(), java.lang.constant.ConstantDescs.CD_long)
+                                : null;
+                    case "doubleValue" ->
+                        value instanceof AnnotationValue.OfDouble v
+                                ? new Constant(v.doubleValue(), java.lang.constant.ConstantDescs.CD_double)
+                                : null;
+                    case "stringValue" ->
+                        value instanceof AnnotationValue.OfString v
+                                ? new Constant(v.stringValue(), java.lang.constant.ConstantDescs.CD_String)
+                                : null;
+                    default -> null;
+                };
+                if (next == null || found != null) {
+                    return Optional.empty();
+                }
+                found = next;
+            }
+            return Optional.ofNullable(found);
+        }
+
+        /**
+         * Whether {@code handler} takes this constant's type, then none or the leading parameters of {@code target}, and
+         * returns the constant's type.
+         */
+        boolean handledBy(MethodTypeDesc handler, MethodTypeDesc target) {
+            if (handler.parameterCount() == 0
+                    || !handler.parameterType(0).equals(type)
+                    || !handler.returnType().equals(type)
+                    || handler.parameterCount() - 1 > target.parameterCount()) {
+                return false;
+            }
+            for (int i = 1; i < handler.parameterCount(); i++) {
+                if (!handler.parameterType(i).equals(target.parameterType(i - 1))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** How many times {@code method}'s code loads this constant ({@code ldc}, {@code fconst_1}, {@code bipush}...). */
+        int count(MethodModel method) {
+            Optional<CodeAttribute> code = method.findAttribute(Attributes.code());
+            if (code.isEmpty()) {
+                return 0;
+            }
+            int count = 0;
+            for (CodeElement element : code.get().elementList()) {
+                if (element instanceof java.lang.classfile.instruction.ConstantInstruction load
+                        && value.equals(load.constantValue())) {
+                    count++;
+                }
+            }
+            return count;
         }
     }
 

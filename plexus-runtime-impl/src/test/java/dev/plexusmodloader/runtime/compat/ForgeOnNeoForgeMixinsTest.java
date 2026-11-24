@@ -1,6 +1,7 @@
 package dev.plexusmodloader.runtime.compat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.plexusmodloader.api.runtime.GameSide;
 import java.io.IOException;
@@ -179,7 +180,92 @@ class ForgeOnNeoForgeMixinsTest {
                         name -> name.equals(library) ? Optional.of(libraryClass) : Optional.empty()));
     }
 
-    /** The local and constant selectors of {@code @ModifyVariable} and {@code @ModifyConstant} are not read. */
+    /**
+     * ADR-0051 26: a {@code @ModifyConstant} of a typed constant fits when the method has it and the handler takes and
+     * returns its type (alone or with the method's leading parameters).
+     */
+    @Test
+    void aModifyConstantOfAConstantTheMethodHasFits() throws IOException {
+        Path jar = modJar(
+                config("\"mixins\": [\"Mixin\"]"),
+                Map.of(
+                        "example/mixin/Mixin",
+                        constantMixin(
+                                MethodTypeDesc.of(
+                                        ConstantDescs.CD_float, ConstantDescs.CD_float, ConstantDescs.CD_float),
+                                AnnotationElement.of("floatValue", AnnotationValue.ofFloat(16.0f)))));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
+    }
+
+    /** A constant the method does not load, or a handler of another type, leaves the mod out with what is wrong. */
+    @Test
+    void aModifyConstantThatDoesNotFitIsNamed() throws IOException {
+        Path absent = modJar(
+                config("\"mixins\": [\"Mixin\"]"),
+                Map.of(
+                        "example/mixin/Mixin",
+                        constantMixin(
+                                MethodTypeDesc.of(ConstantDescs.CD_float, ConstantDescs.CD_float),
+                                AnnotationElement.of("floatValue", AnnotationValue.ofFloat(8.0f)))));
+        assertEquals(
+                List.of(
+                        "example.mixins.json Mixin: @ModifyConstant constant 8.0 is not in net.minecraft.server.Server#range",
+                        "example.mixins.json Mixin: @ModifyConstant finds 0 constant(s) in net.minecraft.server.Server,"
+                                + " fewer than require 1"),
+                ForgeOnNeoForgeMixins.unfit(absent, GameSide.DEDICATED_SERVER, game()));
+        Path wrongType = modJar(
+                config("\"mixins\": [\"Mixin\"]"),
+                Map.of(
+                        "example/mixin/Mixin",
+                        constantMixin(
+                                MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int),
+                                AnnotationElement.of("floatValue", AnnotationValue.ofFloat(16.0f)))));
+        List<String> problems = ForgeOnNeoForgeMixins.unfit(wrongType, GameSide.DEDICATED_SERVER, game());
+        assertTrue(
+                problems.contains("example.mixins.json Mixin: @ModifyConstant handler (I)I does not take and return F"
+                        + " for net.minecraft.server.Server#range"),
+                problems::toString);
+    }
+
+    /** What the check does not read of a constant (here {@code ordinal}) and a {@code require} above what is found. */
+    @Test
+    void aModifyConstantTheCheckDoesNotReadOrThatFindsTooFewIsNamed() throws IOException {
+        Path ordinal = modJar(
+                config("\"mixins\": [\"Mixin\"]"),
+                Map.of(
+                        "example/mixin/Mixin",
+                        constantMixin(
+                                MethodTypeDesc.of(ConstantDescs.CD_float, ConstantDescs.CD_float),
+                                AnnotationElement.of("floatValue", AnnotationValue.ofFloat(16.0f)),
+                                AnnotationElement.of("ordinal", AnnotationValue.ofInt(1)))));
+        assertEquals(
+                List.of("example.mixins.json Mixin: @ModifyConstant @Constant [floatValue, ordinal] is not checked"),
+                ForgeOnNeoForgeMixins.unfit(ordinal, GameSide.DEDICATED_SERVER, game()));
+        byte[] requireThree = ClassFile.of().build(ClassDesc.of("example.mixin.Mixin"), type -> {
+            type.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT);
+            type.with(mixinAnnotation(SERVER));
+            type.withMethod(
+                    "modify",
+                    MethodTypeDesc.of(ConstantDescs.CD_float, ConstantDescs.CD_float),
+                    ClassFile.ACC_PRIVATE,
+                    method -> method.with(RuntimeInvisibleAnnotationsAttribute.of(modifyConstant(
+                                    AnnotationElement.of("require", AnnotationValue.ofInt(3)),
+                                    AnnotationElement.of("floatValue", AnnotationValue.ofFloat(16.0f)))))
+                            .withCode(code -> {
+                                code.fload(1);
+                                code.freturn();
+                            }));
+        });
+        assertEquals(
+                List.of("example.mixins.json Mixin: @ModifyConstant finds 2 constant(s) in net.minecraft.server.Server,"
+                        + " fewer than require 3"),
+                ForgeOnNeoForgeMixins.unfit(
+                        modJar(config("\"mixins\": [\"Mixin\"]"), Map.of("example/mixin/Mixin", requireThree)),
+                        GameSide.DEDICATED_SERVER,
+                        game()));
+    }
+
+    /** The local selectors of {@code @ModifyVariable} and a {@code @ModifyConstant} without a constant are not read. */
     @Test
     void modifyVariableAndModifyConstantAreNamed() throws IOException {
         Path jar = modJar(config("\"mixins\": [\"Modify\"]"), Map.of("example/mixin/Modify", mixin(SERVER, type -> {
@@ -202,7 +288,7 @@ class ForgeOnNeoForgeMixinsTest {
         assertEquals(
                 List.of(
                         "example.mixins.json Modify: @ModifyVariable is not checked",
-                        "example.mixins.json Modify: @ModifyConstant is not checked"),
+                        "example.mixins.json Modify: @ModifyConstant without a @Constant is not checked"),
                 ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
     }
 
@@ -248,6 +334,19 @@ class ForgeOnNeoForgeMixinsTest {
                     code -> code.return_());
             type.withMethodBody(
                     "save", MethodTypeDesc.of(ConstantDescs.CD_void), ClassFile.ACC_PRIVATE, code -> code.return_());
+            // As Minecraft's SoundEvent.getRange: the constant 16.0f loaded twice.
+            type.withMethodBody(
+                    "range",
+                    MethodTypeDesc.of(ConstantDescs.CD_float, ConstantDescs.CD_float),
+                    ClassFile.ACC_PUBLIC,
+                    code -> {
+                        code.ldc(16.0f);
+                        code.fload(1);
+                        code.fmul();
+                        code.ldc(16.0f);
+                        code.fadd();
+                        code.freturn();
+                    });
         });
         return name -> name.equals(SERVER) ? Optional.of(server) : Optional.empty();
     }
@@ -300,6 +399,45 @@ class ForgeOnNeoForgeMixinsTest {
                     method -> method.with(
                             RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(ClassDesc.ofDescriptor(SHADOW)))));
         });
+    }
+
+    /** A mixin of {@code Server} with a {@code @ModifyConstant} of {@code range} with one {@code @Constant}. */
+    private static byte[] constantMixin(MethodTypeDesc handler, AnnotationElement... constant) {
+        return mixin(
+                SERVER,
+                type -> type.withMethod(
+                        "modify",
+                        handler,
+                        ClassFile.ACC_PRIVATE,
+                        method -> method.with(RuntimeInvisibleAnnotationsAttribute.of(modifyConstant(constant)))
+                                .withCode(code -> {
+                                    if (handler.returnType().equals(ConstantDescs.CD_int)) {
+                                        code.iload(1);
+                                        code.ireturn();
+                                    } else {
+                                        code.fload(1);
+                                        code.freturn();
+                                    }
+                                })));
+    }
+
+    /**
+     * {@code @ModifyConstant(method = "range", constant = @Constant(...))}; a {@code require} element among {@code
+     * elements} goes to the injector, the others to the constant.
+     */
+    private static Annotation modifyConstant(AnnotationElement... elements) {
+        List<AnnotationElement> injector = new java.util.ArrayList<>();
+        injector.add(AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString("range"))));
+        List<AnnotationElement> constant = new java.util.ArrayList<>();
+        for (AnnotationElement element : elements) {
+            (element.name().equalsString("require") ? injector : constant).add(element);
+        }
+        injector.add(AnnotationElement.of(
+                "constant",
+                AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                        ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Constant;"), constant)))));
+        return Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/ModifyConstant;"), injector);
     }
 
     private static byte[] mixin(String target, Consumer<ClassBuilder> members) {
