@@ -119,6 +119,20 @@ class ForgeOnNeoForgeJarInJarTest {
         }
     }
 
+    /**
+     * A nested modular library's {@code module-info.class} is no clash, though the host has one too (PhysX's jars in
+     * Physics Mod were named for it before).
+     */
+    @Test
+    void aModuleInfoIsNoClash() throws IOException {
+        Path jar = outer("modular.jar", library(Map.of("module-info.class", "not read"), null, null));
+        try (JarFile file = new JarFile(jar.toFile())) {
+            assertEquals(
+                    List.of(),
+                    ForgeOnNeoForgeJarInJar.clashes(file, Map.of(), name -> name.equals("module-info.class")));
+        }
+    }
+
     /** A mod jar with one class and {@code nested} at {@link #NESTED}, named by its metadata. */
     private Path outer(String name, byte[] nested) throws IOException {
         Path jar = directory.resolve(name);

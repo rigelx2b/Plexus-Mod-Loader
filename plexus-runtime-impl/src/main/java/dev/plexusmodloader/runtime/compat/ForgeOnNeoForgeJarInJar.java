@@ -197,7 +197,11 @@ public final class ForgeOnNeoForgeJarInJar {
             try (JarInputStream input = new JarInputStream(new ByteArrayInputStream(bytes))) {
                 for (JarEntry inner = input.getNextJarEntry(); inner != null; inner = input.getNextJarEntry()) {
                     String name = inner.getName();
-                    if (name.endsWith(".class") && !name.startsWith("META-INF/") && hostHas.test(name)) {
+                    // Every modular jar has a module-info.class; it names the jar's module, not a class of a package.
+                    if (name.endsWith(".class")
+                            && !name.startsWith("META-INF/")
+                            && !name.endsWith("module-info.class")
+                            && hostHas.test(name)) {
                         reasons.add(library.path() + " has " + name + ", which the host has already");
                         break;
                     }
