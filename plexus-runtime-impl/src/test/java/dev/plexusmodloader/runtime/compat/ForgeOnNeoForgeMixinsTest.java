@@ -265,6 +265,60 @@ class ForgeOnNeoForgeMixinsTest {
                         game()));
     }
 
+    /**
+     * Mixin's limits are read: the configuration's {@code defaultRequire} (above what is found), {@code allow} (below
+     * it), and a static handler for an instance method.
+     */
+    @Test
+    void aModifyConstantOutsideMixinsLimitsIsNamed() throws IOException {
+        byte[] plain = constantMixin(
+                MethodTypeDesc.of(ConstantDescs.CD_float, ConstantDescs.CD_float),
+                AnnotationElement.of("floatValue", AnnotationValue.ofFloat(16.0f)));
+        assertEquals(
+                List.of("example.mixins.json Mixin: @ModifyConstant finds 2 constant(s) in net.minecraft.server.Server,"
+                        + " fewer than require 3"),
+                ForgeOnNeoForgeMixins.unfit(
+                        modJar(
+                                config("\"injectors\": {\"defaultRequire\": 3}, \"mixins\": [\"Mixin\"]"),
+                                Map.of("example/mixin/Mixin", plain)),
+                        GameSide.DEDICATED_SERVER,
+                        game()));
+        byte[] allowOne = ClassFile.of().build(ClassDesc.of("example.mixin.Mixin"), type -> {
+            type.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT);
+            type.with(mixinAnnotation(SERVER));
+            type.withMethod(
+                    "modify",
+                    MethodTypeDesc.of(ConstantDescs.CD_float, ConstantDescs.CD_float),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                    method -> method.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                    ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/ModifyConstant;"),
+                                    AnnotationElement.of(
+                                            "method", AnnotationValue.ofArray(AnnotationValue.ofString("range"))),
+                                    AnnotationElement.of("allow", AnnotationValue.ofInt(1)),
+                                    AnnotationElement.of(
+                                            "constant",
+                                            AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                                    ClassDesc.ofDescriptor(
+                                                            "Lorg/spongepowered/asm/mixin/injection/Constant;"),
+                                                    AnnotationElement.of(
+                                                            "floatValue", AnnotationValue.ofFloat(16.0f)))))))))
+                            .withCode(code -> {
+                                code.fload(0);
+                                code.freturn();
+                            }));
+        });
+        assertEquals(
+                List.of(
+                        "example.mixins.json Mixin: @ModifyConstant handler is static, unlike"
+                                + " net.minecraft.server.Server#range",
+                        "example.mixins.json Mixin: @ModifyConstant finds 2 constant(s) in net.minecraft.server.Server,"
+                                + " more than allow 1"),
+                ForgeOnNeoForgeMixins.unfit(
+                        modJar(config("\"mixins\": [\"Mixin\"]"), Map.of("example/mixin/Mixin", allowOne)),
+                        GameSide.DEDICATED_SERVER,
+                        game()));
+    }
+
     /** The local selectors of {@code @ModifyVariable} and a {@code @ModifyConstant} without a constant are not read. */
     @Test
     void modifyVariableAndModifyConstantAreNamed() throws IOException {

@@ -176,6 +176,15 @@ public final class ForgeOnNeoForgeMixins {
         String mixinPackage = json.has("package") ? text(json.get("package")) : "";
         List<String> mixins = new ArrayList<>(names(json.get("mixins")));
         mixins.addAll(names(json.get(side == GameSide.CLIENT ? "client" : "server")));
+        int defaultRequire = 1;
+        if (json.get("injectors") instanceof JsonObject injectors && injectors.has("defaultRequire")) {
+            try {
+                defaultRequire = injectors.get("defaultRequire").getAsInt();
+            } catch (NumberFormatException | UnsupportedOperationException | IllegalStateException e) {
+                problems.add(
+                        config + ": injectors.defaultRequire " + injectors.get("defaultRequire") + " is not checked");
+            }
+        }
         for (String mixin : mixins) {
             String className = (mixinPackage.isEmpty() ? mixin : mixinPackage + "." + mixin).replace('.', '/');
             Optional<byte[]> classBytes = read(file, className + ".class");
@@ -184,17 +193,25 @@ public final class ForgeOnNeoForgeMixins {
                 problems.add(where + ": the mixin class is not in the jar");
                 continue;
             }
-            new MixinCheck(where, ClassFile.of().parse(classBytes.get()), targetClasses, typeClasses, problems).run();
+            new MixinCheck(
+                            where,
+                            ClassFile.of().parse(classBytes.get()),
+                            targetClasses,
+                            typeClasses,
+                            problems,
+                            defaultRequire)
+                    .run();
         }
     }
 
-    /** One mixin class against the game. */
+    /** One mixin class against the game; {@code defaultRequire} is its configuration's {@code injectors} default. */
     private record MixinCheck(
             String where,
             ClassModel mixin,
             Function<String, Optional<byte[]>> targetClasses,
             Function<String, Optional<byte[]>> typeClasses,
-            List<String> problems) {
+            List<String> problems,
+            int defaultRequire) {
 
         void run() {
             List<Annotation> annotations = annotations(mixin.attributes());
@@ -334,8 +351,9 @@ public final class ForgeOnNeoForgeMixins {
 
         /**
          * A {@code @ModifyConstant} with typed constants (ADR-0051 26): each method it names has each constant, and its
-         * handler takes the constant's type (then, optionally, the leading parameters of the method) and returns it; at
-         * least {@code require} constants are found when it says so.
+         * handler takes the constant's type (then, optionally, the leading parameters of the method) and returns it, and
+         * is static when the method is; at least {@code require} (default: the configuration's {@code defaultRequire},
+         * else 1) and at most {@code allow} constants are found.
          */
         private void checkModifyConstant(Annotation annotation, MethodModel handler, List<ClassModel> targets) {
             String injector = "@ModifyConstant";
@@ -367,7 +385,14 @@ public final class ForgeOnNeoForgeMixins {
             int require = element(annotation, "require")
                     .filter(value -> value instanceof AnnotationValue.OfInt)
                     .map(value -> ((AnnotationValue.OfInt) value).intValue())
-                    .orElse(1);
+                    .filter(value -> value >= 0)
+                    .orElse(defaultRequire);
+            // Mixin's allow: at most this many injections (-1: no limit).
+            int allow = element(annotation, "allow")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .orElse(-1);
+            boolean staticHandler = handler.flags().has(java.lang.reflect.AccessFlag.STATIC);
             for (String selector : strings(element(annotation, "method"))) {
                 Optional<Selector> parsed = Selector.parse(selector);
                 if (parsed.isEmpty()) {
@@ -384,6 +409,10 @@ public final class ForgeOnNeoForgeMixins {
                     int found = 0;
                     for (MethodModel method : methods) {
                         String in = owner + "#" + method.methodName().stringValue();
+                        if (staticHandler != method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                            problems.add(where + ": " + injector + " handler is " + (staticHandler ? "" : "not ")
+                                    + "static, unlike " + in);
+                        }
                         for (Constant constant : wanted) {
                             if (!constant.handledBy(signature, method.methodTypeSymbol())) {
                                 problems.add(where + ": " + injector + " handler " + signature.descriptorString()
@@ -403,6 +432,10 @@ public final class ForgeOnNeoForgeMixins {
                     if (found < require) {
                         problems.add(where + ": " + injector + " finds " + found + " constant(s) in " + owner
                                 + ", fewer than require " + require);
+                    }
+                    if (allow >= 0 && found > allow) {
+                        problems.add(where + ": " + injector + " finds " + found + " constant(s) in " + owner
+                                + ", more than allow " + allow);
                     }
                 }
             }
