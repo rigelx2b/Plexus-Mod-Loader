@@ -247,6 +247,7 @@ final class ForgeOnNeoForgeLibraries {
         Map<Path, List<String>> found = new LinkedHashMap<>();
         for (Path jar : jars) {
             List<String> reasons = new ArrayList<>(requirements.getOrDefault(jar, List.of()));
+            reasons.addAll(sideReasons(jar, side));
             List<String> language = languageReasons(jar);
             // A jar without a mods.toml has its requirement reason already (a client-only Fabric jar).
             if (reasons.isEmpty() || !language.equals(List.of(NeoForgeModRequirements.LEGACY_METADATA))) {
@@ -321,7 +322,8 @@ final class ForgeOnNeoForgeLibraries {
                             + String.join("; ", excluded.reasons()));
                 }
                 for (Path jar : result.kept()) {
-                    List<String> reasons = new ArrayList<>(languageReasons(jar));
+                    List<String> reasons = new ArrayList<>(sideReasons(jar, side));
+                    reasons.addAll(languageReasons(jar));
                     if (strictPackMetadata) {
                         reasons.addAll(ForgePackMetadataCheck.reasons(jar));
                     }
@@ -346,6 +348,24 @@ final class ForgeOnNeoForgeLibraries {
             }
         }
         return new Checked(candidates, declined);
+    }
+
+    /**
+     * On a dedicated server, {@link ForgeModRequirements#CLIENT_SIDE_ONLY} for a mod whose {@code mods.toml} says {@code
+     * clientSideOnly = true}: MinecraftForge skips it there, so NeoForge hosting the game does not run it either (ADR-0051
+     * 28). Empty on a client.
+     */
+    static List<String> sideReasons(Path jar, GameSide side) {
+        if (side == GameSide.CLIENT) {
+            return List.of();
+        }
+        try {
+            return ForgeModRequirements.clientSideOnly(jar)
+                    ? List.of(ForgeModRequirements.CLIENT_SIDE_ONLY)
+                    : List.of();
+        } catch (IOException | IllegalArgumentException e) {
+            return List.of("its META-INF/mods.toml cannot be read (" + e.getMessage() + ")");
+        }
     }
 
     /** Why a mod that names {@code event}, which this release does not pass on ({@code lacks}), is left out. */

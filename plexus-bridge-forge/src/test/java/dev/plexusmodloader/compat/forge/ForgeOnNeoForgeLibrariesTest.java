@@ -208,13 +208,56 @@ class ForgeOnNeoForgeLibrariesTest {
         assertEquals(1, log.size(), log::toString);
     }
 
+    /**
+     * ADR-0051 28: a mod whose {@code mods.toml} says {@code clientSideOnly = true} is declined on a dedicated server, as
+     * MinecraftForge's discovery skips it there, and kept on a client; a mod that requires it is declined with it.
+     */
+    @Test
+    void aClientSideOnlyModIsDeclinedOnAServerOnly() throws Exception {
+        Path clientOnly = jar("javafml", "client_only", true, null, "clientSideOnly = true\n");
+        Path needsIt = jar("javafml", "needs_client_only", true, "client_only");
+        List<String> log = new ArrayList<>();
+        Path mavenArtifact = Path.of(Class.forName("org.apache.maven.artifact.versioning.VersionRange")
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
+
+        ForgeOnNeoForgeLibraries.Checked server = ForgeOnNeoForgeLibraries.check(
+                "26.2", GameSide.DEDICATED_SERVER, log::add, mavenArtifact, "65.1.5", List.of(clientOnly, needsIt));
+        ForgeOnNeoForgeLibraries.Checked client = ForgeOnNeoForgeLibraries.check(
+                "26.2", GameSide.CLIENT, log::add, mavenArtifact, "65.1.5", List.of(clientOnly, needsIt));
+
+        assertEquals(List.of(), server.kept());
+        assertEquals(
+                List.of(ForgeModRequirements.CLIENT_SIDE_ONLY),
+                server.declined().get(clientOnly));
+        assertEquals(List.of(clientOnly, needsIt), client.kept());
+        assertEquals(
+                java.util.Map.of(clientOnly, List.of(ForgeModRequirements.CLIENT_SIDE_ONLY)),
+                ForgeOnNeoForgeLibraries.diagnose(
+                        "26.2",
+                        GameSide.DEDICATED_SERVER,
+                        mavenArtifact,
+                        "65.1.5",
+                        List.of(clientOnly),
+                        false,
+                        java.util.Map.of()));
+    }
+
     private Path jar(String modLoader, String modId, boolean modClass) throws IOException {
         return jar(modLoader, modId, modClass, null);
     }
 
     private Path jar(String modLoader, String modId, boolean modClass, String requires) throws IOException {
-        String toml = "modLoader = \"" + modLoader + "\"\nloaderVersion = \"[65,)\"\nlicense = \"MIT\"\n\n[[mods]]\n"
-                + "modId = \"" + modId + "\"\nversion = \"1.0.0\"\n";
+        return jar(modLoader, modId, modClass, requires, "");
+    }
+
+    private Path jar(String modLoader, String modId, boolean modClass, String requires, String topLevel)
+            throws IOException {
+        String toml = topLevel + "modLoader = \"" + modLoader
+                + "\"\nloaderVersion = \"[65,)\"\nlicense = \"MIT\"\n\n[[mods]]\n" + "modId = \"" + modId
+                + "\"\nversion = \"1.0.0\"\n";
         if (requires != null) {
             toml += "\n[[dependencies." + modId + "]]\nmodId = \"" + requires + "\"\nmandatory = true\n"
                     + "versionRange = \"*\"\nordering = \"NONE\"\nside = \"BOTH\"\n";
