@@ -1885,6 +1885,11 @@ if (minecraft.startsWith("26.")) {
         dependsOn(modCorpus)
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
+        // ADR-0051 27: -PforgeOnNeoForgeDiagnose logs every reason of every Forge mod, one line each; the same mods run.
+        if (providers.gradleProperty("forgeOnNeoForgeDiagnose").isPresent) {
+            systemProperty("plexus.forgeOnNeoForge.diagnose", "all")
+            expectedOutput.add("Forge on NeoForge diagnosis: ")
+        }
         expectedOutput.addAll(
             "Forge on NeoForge: NeoForge's FML runs ",
             "All 1 required tests passed",

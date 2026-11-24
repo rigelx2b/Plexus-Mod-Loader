@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,8 @@ final class NeoForgeGameHost implements GameHost {
     private final List<Path> forgeLibraries;
     /** The Forge release whose API the Forge mods get, without the Minecraft version ({@code 65.1.5}). */
     private final String forgeVersion;
+    /** The Forge mod checks this release needs ({@link ForgeOnNeoForgeLibraries.Mods}), for {@link #diagnoseForgeMods}. */
+    private final ForgeOnNeoForgeLibraries.Mods forgeMods;
 
     private final List<BridgeLaunchContext.LoadedMod> hostMods;
     private final List<String> leftOutMods;
@@ -89,7 +92,7 @@ final class NeoForgeGameHost implements GameHost {
             List<Path> modJars,
             List<Path> forgeModJars,
             List<Path> forgeLibraries,
-            String forgeVersion,
+            ForgeOnNeoForgeLibraries.Mods forgeMods,
             List<BridgeLaunchContext.LoadedMod> hostMods,
             List<Path> declined,
             List<String> leftOutMods) {
@@ -101,7 +104,8 @@ final class NeoForgeGameHost implements GameHost {
         this.modJars = List.copyOf(modJars);
         this.forgeModJars = List.copyOf(forgeModJars);
         this.forgeLibraries = List.copyOf(forgeLibraries);
-        this.forgeVersion = forgeVersion;
+        this.forgeVersion = forgeMods.forgeVersion();
+        this.forgeMods = forgeMods;
         this.hostMods = List.copyOf(hostMods);
         this.leftOutMods = List.copyOf(leftOutMods);
         this.declined = List.copyOf(declined);
@@ -177,7 +181,7 @@ final class NeoForgeGameHost implements GameHost {
                 runnable,
                 forgeMods.kept(),
                 forgeMods.libraries(),
-                forgeMods.forgeVersion(),
+                forgeMods,
                 NeoForgeModRequirements.hostMods(requirements.kept()),
                 declined,
                 leftOut);
@@ -369,6 +373,36 @@ final class NeoForgeGameHost implements GameHost {
                     .toList();
         }
         return dependents;
+    }
+
+    /**
+     * The {@code mods.toml}, language loader, pack metadata and event checks of {@link ForgeOnNeoForgeLibraries#diagnose}
+     * on {@code jars}; when Forge's jars were not prepared, or a pair of hooks every Forge mod needs does not hold, every
+     * jar is named with that, as each was left out with it (logged when the host was created).
+     */
+    @Override
+    public Map<Path, List<String>> diagnoseForgeMods(List<Path> jars) {
+        if (jars.isEmpty()) {
+            return Map.of();
+        }
+        if (forgeVersion.isEmpty()) {
+            Map<Path, List<String>> all = new LinkedHashMap<>();
+            jars.forEach(jar -> all.put(
+                    jar, List.of("every Forge mod is left out on this host (see the PLEXUS-COMPAT-229 lines above)")));
+            return all;
+        }
+        try {
+            return ForgeOnNeoForgeLibraries.diagnose(
+                    request.gameVersion(),
+                    request.side(),
+                    library(files, "maven-artifact-"),
+                    forgeVersion,
+                    jars,
+                    forgeMods.strictPackMetadata(),
+                    forgeMods.unpassedEvents());
+        } catch (IOException | ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot diagnose the Forge mods " + jars + ": " + e, e);
+        }
     }
 
     @Override

@@ -33,6 +33,7 @@ import dev.plexusmodloader.runtime.compat.CrossLoaderLoadOrder;
 import dev.plexusmodloader.runtime.compat.CrossLoaderModResolver;
 import dev.plexusmodloader.runtime.compat.ForeignAccessWidenings;
 import dev.plexusmodloader.runtime.compat.ForeignModPacks;
+import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeDiagnosis;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeLinks;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeScope;
 import dev.plexusmodloader.runtime.compat.HostBuildMatcher;
@@ -187,6 +188,8 @@ public final class PlexusRuntime {
                 ? ForgeOnNeoForgeScope.split(
                         onlyForgeJars(files), gameVersion, fabricModsBesides(files, neoForgeJars) > 0)
                 : new ForgeOnNeoForgeScope.Split(List.of(), List.of());
+        // What the scope check alone found, for the opt-in diagnosis (ADR-0051 27).
+        ForgeOnNeoForgeScope.Split scoped = forgeOnNeoForge;
         if (forge) {
             reportNeoForgeBesideForge(files);
         }
@@ -249,6 +252,16 @@ public final class PlexusRuntime {
                 forgeOnNeoForge = forgeOnNeoForge.without(leftOut);
             }
             reportForgeBesideNeoForge(forgeOnNeoForge);
+            if (ForgeOnNeoForgeDiagnosis.enabled()) {
+                diagnoseForgeOnNeoForge(
+                        chosenHost.orElseThrow(),
+                        configuration,
+                        onlyForgeJars(files),
+                        scoped,
+                        forgeOnNeoForge.runnable(),
+                        neoForgeJars,
+                        foreignMods);
+            }
         }
         boolean forgeModsBesideNeoForge = neoForgeHostsForge;
         Map<Path, List<String>> forgeLeftOut = new HashMap<>();
@@ -1562,6 +1575,61 @@ public final class PlexusRuntime {
                 "Forge on NeoForge",
                 "NeoForge hosts the game, and this MinecraftForge mod is not loaded due to: "
                         + String.join(", ", unsupported));
+    }
+
+    /**
+     * The opt-in diagnosis of ADR-0051 27 ({@link ForgeOnNeoForgeDiagnosis}): the host's metadata checks and the link
+     * checks run on every Forge mod of the launch, whether or not an earlier check left it out, and one line per mod
+     * logged with all its reasons. Changes nothing that runs; a check that cannot be run is logged instead of its
+     * findings.
+     */
+    private static void diagnoseForgeOnNeoForge(
+            GameHost host,
+            LaunchConfiguration configuration,
+            List<Path> forgeJars,
+            ForgeOnNeoForgeScope.Split scoped,
+            List<Path> runs,
+            List<Path> neoForgeJars,
+            ForeignModResolver foreignMods) {
+        Map<Path, List<String>> scope = new HashMap<>();
+        scoped.leftOut().forEach(left -> scope.put(left.jar(), left.unsupported()));
+        Map<Path, List<String>> metadata = Map.of();
+        try {
+            metadata = host.diagnoseForgeMods(forgeJars);
+        } catch (IllegalStateException e) {
+            LOGGER.warn(
+                    "[Plexus Mod Loader] Forge on NeoForge diagnosis: the host's checks could not be run: {}",
+                    e.toString());
+        }
+        Map<Path, List<String>> link = Map.of();
+        Optional<ModLoaderBridge> forgeBridge = foreignMods.bridges().stream()
+                .filter(bridge -> bridge.loaderName().equals("MinecraftForge"))
+                .findFirst();
+        if (forgeBridge.isPresent()) {
+            try {
+                link = ForgeOnNeoForgeLinks.check(
+                        host,
+                        hostedLaunch(host, configuration.gameJar()),
+                        configuration.gameJar(),
+                        configuration.side(),
+                        forgeJars,
+                        neoForgeJars,
+                        forgeBridge.get(),
+                        PlexusRuntime.class.getClassLoader());
+            } catch (UncheckedIOException | IllegalStateException e) {
+                LOGGER.warn(
+                        "[Plexus Mod Loader] Forge on NeoForge diagnosis: the link checks could not be run: {}",
+                        e.toString());
+            }
+        }
+        List<ForgeOnNeoForgeDiagnosis.Finding> findings =
+                ForgeOnNeoForgeDiagnosis.findings(forgeJars, runs, scope, metadata, link);
+        findings.forEach(finding -> LOGGER.info("[Plexus Mod Loader] {}", finding.line()));
+        LOGGER.info(
+                "[Plexus Mod Loader] Forge on NeoForge diagnosis: {} Forge mod file(s), {} run, {} pass every check themselves (a mod that requires one left out still does not run) (ADR-0051 27)",
+                findings.size(),
+                runs.size(),
+                findings.stream().filter(ForgeOnNeoForgeDiagnosis.Finding::fits).count());
     }
 
     /** The jars with only Forge's metadata ({@link ModFileKind#FORGE}, not built for NeoForge too). */

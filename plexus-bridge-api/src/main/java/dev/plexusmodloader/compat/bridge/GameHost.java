@@ -318,6 +318,19 @@ public interface GameHost {
     }
 
     /**
+     * The diagnosis of Forge on NeoForge (ADR-0051 27, opt-in with {@code -Dplexus.forgeOnNeoForge.diagnose=all}): what
+     * the host's own checks of a Forge mod's metadata find in each of {@code jars}, checked together and whether or not
+     * the runtime handed them over, so that every reason a mod has is named and not only the first one. Changes nothing
+     * the host runs and logs nothing. Empty by default and for a mod without reasons.
+     *
+     * @param jars MinecraftForge mod jars of the launch
+     * @throws IllegalStateException when the host cannot read what it checks them with
+     */
+    default Map<Path, List<String>> diagnoseForgeMods(List<Path> jars) {
+        return Map.of();
+    }
+
+    /**
      * Tells the host every mod Plexus Mod Loader runs besides it in this launch (Plexus Mods and other loaders' mods),
      * once, before {@link #prepare}. The host may answer its mods' presence queries for them (Forge's {@code
      * ModList.getModFileById}, ADR-0025), but must not run them, construct them or send them its lifecycle events.

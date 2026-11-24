@@ -13,6 +13,8 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### Improvements & Fixes
 
+- Add an opt-in diagnosis for Forge on NeoForge (ADR-0051 decision 27): with `-Dplexus.forgeOnNeoForge.diagnose=all` (or `corpusForgeOnNeoForge -PforgeOnNeoForgeDiagnose`), every check runs on every Forge mod of the launch and each mod gets one log line with all its reasons, not only the first check it fails. The mods that run are the same with or without it.
+
 - Decline only affected mods when a release-shaped Forge event has no holding shape (commit `e7027e87`): `ForgeEventPairCheck.unshaped` and `ForgeEventPairCheck.named(jar, classes)` let `ForgeOnNeoForgeLibraries.check` decline under `PLEXUS-COMPAT-229` only mods whose constant pool names an unshaped event (and mods requiring them), with `"<event> is not passed on with this NeoForge and Forge release (<what the shapes lack>)"`, instead of declining all Forge mods on releases such as `26.1.2`.
 - Add test mods `forge-on-neoforge-tooltip`, `forge-on-neoforge-constant`, and `forge-on-neoforge-constant-unfit` and `26.x` `compatibilityMatrix` scenarios `forgeOnNeoForgeTooltip` and `forgeOnNeoForgeModifyConstant` (commit `613cfcef`).
 

@@ -170,6 +170,44 @@ class ForgeOnNeoForgeLibrariesTest {
         assertEquals(1, log.size(), log::toString);
     }
 
+    /**
+     * ADR-0051 27: the diagnosis names every reason a mod has. {@link ForgeOnNeoForgeLibraries#check} stops at the
+     * first failing check (a missing required mod), and never reads the events the mod names; the diagnosis names both,
+     * logs nothing, and leaves a mod without reasons out of its answer (every test mod names {@code @Mod}, the
+     * event here).
+     */
+    @Test
+    void theDiagnosisNamesEveryReason() throws Exception {
+        Path both = jar("javafml", "both", true, "absent");
+        Path fine = jar("javafml", "fine", true);
+        List<String> log = new ArrayList<>();
+        Path mavenArtifact = Path.of(Class.forName("org.apache.maven.artifact.versioning.VersionRange")
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
+        java.util.Map<String, String> unpassed =
+                java.util.Map.of("net/minecraftforge/fml/common/Mod", "no getDisplay()");
+
+        ForgeOnNeoForgeLibraries.Checked checked = ForgeOnNeoForgeLibraries.check(
+                "26.2", GameSide.DEDICATED_SERVER, log::add, mavenArtifact, "65.1.5", List.of(both), false, unpassed);
+        java.util.Map<Path, List<String>> diagnosed = ForgeOnNeoForgeLibraries.diagnose(
+                "26.2", GameSide.DEDICATED_SERVER, mavenArtifact, "65.1.5", List.of(both, fine), false, unpassed);
+        java.util.Map<Path, List<String>> fits = ForgeOnNeoForgeLibraries.diagnose(
+                "26.2", GameSide.DEDICATED_SERVER, mavenArtifact, "65.1.5", List.of(fine), false, java.util.Map.of());
+
+        assertEquals(1, checked.declined().get(both).size(), checked.declined()::toString);
+        assertEquals(java.util.Map.of(), fits);
+        List<String> reasons = diagnosed.get(both);
+        assertEquals(2, reasons.size(), reasons::toString);
+        assertEquals(checked.declined().get(both).getFirst(), reasons.getFirst());
+        assertEquals(
+                "net/minecraftforge/fml/common/Mod is not passed on with this NeoForge and Forge release"
+                        + " (no getDisplay())",
+                reasons.get(1));
+        assertEquals(1, log.size(), log::toString);
+    }
+
     private Path jar(String modLoader, String modId, boolean modClass) throws IOException {
         return jar(modLoader, modId, modClass, null);
     }
