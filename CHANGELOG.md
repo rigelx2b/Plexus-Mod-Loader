@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Summary
+
+Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, Minecraft `26.1` to `26.3`, verified server side only), Plexus now passes `ItemTooltipEvent` with the constructor shape of the running release and checks typed `@ModifyConstant` mixins against NeoForge's patched game, allowing `durabilitytooltip` on `26.2` and Sound Physics Remastered on `26.1.2`, `26.2`, and `26.3` to run on the game test server.
+
+### What's New
+
+- Pass Forge game events with release-specific constructor shapes under `-Dplexus.forgeOnNeoForge=on` (Minecraft `26.1`, `26.1.1`, `26.1.2`, `26.2`, and `26.3`, ADR-0051 decision 25, commit `e7027e87`): added `ForgeEventPairs.Shaped` and `RELEASE_EVENTS` for `ItemTooltipEvent` (4-argument shape on `26.1` and `26.1.1`, 6-argument shape on `26.2` and `26.3`, no holding shape on `26.1.2` where NeoForge has no `getDisplay()`), allowed `ItemTooltipEvent` in `ForgeOnNeoForgeScope`, and updated `ForgeGameEvents` to install the first holding shape while keeping the `"N NeoForge game event(s) passed on"` count restricted to `GAME_EVENTS` (`20` server / `27` client).
+- Check Forge mods' `@ModifyConstant` mixins against NeoForge's patched game under `-Dplexus.forgeOnNeoForge=on` (Minecraft `26.1`, `26.1.1`, `26.1.2`, `26.2`, and `26.3`, ADR-0051 decision 26, commit `3c01737c`): `ForgeOnNeoForgeMixins` verifies typed single-value `@Constant` entries (`int`, `float`, `long`, `double`, or `string`), checking that each selected target method loads the constant (`ldc`, `xconst_n`, `bipush`, `sipush`), the handler takes and returns the constant's type (with none or the target method's leading parameters), and the match count reaches `require` (default `1`). Unchecked `@ModifyConstant` features (`slice`, `@Desc` targets, `locals`, missing constants, and `@Constant` with `ordinal`, `slice`, `expandZeroConditions`, `classValue`, `nullValue`, or multiple values) continue to leave the mod out.
+
+### Improvements & Fixes
+
+- Decline only affected mods when a release-shaped Forge event has no holding shape (commit `e7027e87`): `ForgeEventPairCheck.unshaped` and `ForgeEventPairCheck.named(jar, classes)` let `ForgeOnNeoForgeLibraries.check` decline under `PLEXUS-COMPAT-229` only mods whose constant pool names an unshaped event (and mods requiring them), with `"<event> is not passed on with this NeoForge and Forge release (<what the shapes lack>)"`, instead of declining all Forge mods on releases such as `26.1.2`.
+- Add test mods `forge-on-neoforge-tooltip`, `forge-on-neoforge-constant`, and `forge-on-neoforge-constant-unfit` and `26.x` `compatibilityMatrix` scenarios `forgeOnNeoForgeTooltip` and `forgeOnNeoForgeModifyConstant` (commit `613cfcef`).
+
+### Verification
+
+- Unit tests and `check`: at `613cfcef`, root `check` passed (exit 0, `208 s`), including `ForgeEventPairCheckTest` (39 tests), `ForgeOnNeoForgeLibrariesTest` (8 tests), `ForgeOnNeoForgeMixinsTest` (14 tests), and `ForgeOnNeoForgeScopeTest` (28 tests).
+- Server-side integration and corpus runs (game test server only, Java 25, Windows 11, `2026-11-24`, at `613cfcef`, one Gradle run at a time with `--no-daemon`, `-Xmx2g`, `--max-workers=1`; no client window run):
+  - `26.2`: `forgeOnNeoForgeTooltip`, `forgeOnNeoForgeModifyConstant`, and `corpusForgeOnNeoForge` exited 0 (`336 s`); full `compatibilityMatrix` (mixed-loader and regression scenarios with the flag off, all 24 `forgeOnNeoForge*` scenarios, plus `forgeOnNeoForgeChunky`) exited 0 (`1047 s`), confirming default flag-off behaviour is unchanged.
+  - `26.3` (`269 s`), `26.1.2` (`253 s`), `26.1.1` (`241 s`), and `26.1` (`258 s`): `forgeOnNeoForgeTooltip`, `forgeOnNeoForgeModifyConstant`, `forgeOnNeoForgeEvents`, `forgeOnNeoForgeMixin`, `forgeOnNeoForgeChunky`, and `corpusForgeOnNeoForge` all exited 0 (`ItemTooltipEvent` 4-argument shape on `26.1`/`26.1.1`, 6-argument shape on `26.3`, tooltip test mod left out before construction on `26.1.2`; `32.0` constant result on all five).
+  - Server-side `corpusForgeOnNeoForge` Forge mods running (baseline `819310c8`/`a3e6299b` -> `613cfcef`): `26.1` `4/30` -> `4/30`, `26.1.1` `4/30` -> `4/30`, `26.1.2` `5/30` -> `6/30` (`+ Sound Physics Remastered 1.5.2+26.1.2`), `26.2` `8/33` -> `10/33` (`+ durabilitytooltip 1.2.0a`, `+ Sound Physics Remastered 1.5.1+26.2`), `26.3` `7/31` -> `8/31` (`+ Sound Physics Remastered 1.5.2+26.3`). Every previously running mod still runs on each version.
+  - Not run: full `compatibilityMatrix` on `26.1`, `26.1.1`, `26.1.2`, and `26.3` (only the Forge on NeoForge scenarios listed above), `compatibilityCorpus`, versions before `26.1`, client window tasks, and benchmarks.
+
 ## 2.4.1 — 2026-11-24
 
 ### Summary
