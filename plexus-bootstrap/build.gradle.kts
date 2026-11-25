@@ -1118,12 +1118,18 @@ if (minecraft.startsWith("26.")) {
             ":test-mods:forge-on-neoforge-mod-list-peer",
         ),
     ) {
-        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, two Forge mods read Forge's ModList (isLoaded, getModContainerById, size) and ModLoadingContext.get() in their constructors and common setup, on the game test server of the selected Minecraft version."
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, two Forge mods read Forge's ModList (isLoaded, getModContainerById, size, mod files, scan data), its loading mod list and ModLoadingContext.get() in their constructors and common setup, on the game test server of the selected Minecraft version."
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
             "[forge_on_neoforge_mod_list] ModList.isLoaded(forge_on_neoforge_mod_list_peer) = true, ModList.isLoaded(neoforge_gametest_harness) = false, ModList.size() = 2",
             "[forge_on_neoforge_mod_list] ModList.getModContainerById(forge_on_neoforge_mod_list): forge_on_neoforge_mod_list 1.0.0 \"Forge on NeoForge Mod List\"",
+            // ADR-0051 38: Forge's own records of the mod files, from Forge's parser and scan.
+            "Forge on NeoForge: Forge's loading mod list has Forge's records of 2 Forge mod file(s)",
+            "[forge_on_neoforge_mod_list] ModList.getModFileById: own file forge-on-neoforge-mod-list",
+            "same as LoadingModList's: true, peer's mods [forge_on_neoforge_mod_list_peer], forge: null",
+            "[forge_on_neoforge_mod_list] own file has mods.toml: true, container's dependencies: [forge!, minecraft!]",
+            "[forge_on_neoforge_mod_list] ModList.getAllScanData() in common setup: 2 file(s), this mod's @Mod found: true",
             "[forge_on_neoforge_mod_list] ModLoadingContext.get() in the constructor: active namespace forge_on_neoforge_mod_list, container forge_on_neoforge_mod_list",
             "[forge_on_neoforge_mod_list] ModLoadingContext.get() in common setup: active namespace forge_on_neoforge_mod_list",
             "[forge_on_neoforge_mod_list] ModList.getMods() in common setup: [forge_on_neoforge_mod_list, forge_on_neoforge_mod_list_peer]",

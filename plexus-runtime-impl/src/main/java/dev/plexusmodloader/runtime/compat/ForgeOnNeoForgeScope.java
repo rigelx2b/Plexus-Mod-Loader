@@ -160,6 +160,21 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/fml/ModLoadingContext",
             "net/minecraftforge/fml/ModContainer",
             "net/minecraftforge/forgespi/language/IModInfo",
+            // ADR-0051 38: Forge's own records of the Forge mods' files, which the host builds with Forge's parser and
+            // scan (ForgeModFiles in the Forge bridge's host) and gives Forge's loading mod list.
+            "net/minecraftforge/fml/loading/LoadingModList",
+            "net/minecraftforge/fml/loading/moddiscovery/ModFile",
+            "net/minecraftforge/fml/loading/moddiscovery/ModFileInfo",
+            "net/minecraftforge/fml/loading/moddiscovery/ModInfo",
+            "net/minecraftforge/forgespi/locating/IModFile",
+            "net/minecraftforge/forgespi/language/IModFileInfo",
+            "net/minecraftforge/forgespi/language/IModInfo$ModVersion",
+            "net/minecraftforge/forgespi/language/IModInfo$Ordering",
+            "net/minecraftforge/forgespi/language/IModInfo$DependencySide",
+            "net/minecraftforge/forgespi/language/ModFileScanData",
+            "net/minecraftforge/forgespi/language/ModFileScanData$AnnotationData",
+            "net/minecraftforge/forgespi/language/ModFileScanData$ClassData",
+            "net/minecraftforge/forgespi/language/ModFileScanData$EnumData",
             // F-N6: configs, kept and loaded by Forge's own config tracker (ForgeConfigs in the Forge bridge's host).
             "net/minecraftforge/common/ForgeConfigSpec",
             "net/minecraftforge/common/ForgeConfigSpec$Builder",
@@ -227,6 +242,32 @@ public final class ForgeOnNeoForgeScope {
             "getModBusGroup",
             "addConfig");
 
+    /** What a Forge mod may use of a mod's information: from its {@code mods.toml} and Forge's own records of its file. */
+    private static final Set<String> MOD_INFO_MEMBERS = Set.of(
+            "getModId",
+            "getDisplayName",
+            "getDescription",
+            "getVersion",
+            "getNamespace",
+            // ADR-0051 38
+            "getOwningFile",
+            "getDependencies");
+
+    /** What a Forge mod may use of Forge's own record of a Forge mod's file (ADR-0051 38). */
+    private static final Set<String> MOD_FILE_MEMBERS = Set.of(
+            "getFilePath",
+            "getFileName",
+            "findResource",
+            "getModInfos",
+            "getModFileInfo",
+            "getScanResult",
+            "getType",
+            "getSubstitutionMap");
+
+    /** What a Forge mod may use of the information Forge's parser read from a Forge mod's {@code mods.toml} (ADR-0051 38). */
+    private static final Set<String> MOD_FILE_INFO_MEMBERS =
+            Set.of("getMods", "getFile", "versionString", "getLicense", "getConfig", "getFileProperties");
+
     /**
      * Allowed classes of which only some members may be used: Forge's {@code FMLEnvironment} and {@code FMLLoader} keep
      * the state of Forge's launch, which does not run; the host sets the side and the game directory from NeoForge's
@@ -239,11 +280,15 @@ public final class ForgeOnNeoForgeScope {
      *
      * <p>Forge's {@code ModList} holds the containers of the Forge mods the host runs ({@code ForgeModList} in the Forge
      * bridge): its members that read those containers, and {@code getMods()}, which the host answers with their mod
-     * infos (ADR-0051 24); not those that read Forge's loading mod list (mod files, scan data), which stays empty. Forge's {@code ModLoadingContext} has the mod's container as the
-     * active one while the mod is constructed and while it gets a lifecycle event; its config ({@code registerConfig},
-     * F-N6) and language extension ({@code extension}) are not set. Of a Forge mod container and its {@code IModInfo},
-     * what Forge's own {@code FMLModContainer} and the host's view of the mod's {@code mods.toml} answer; not the mod's
-     * file or dependencies, which that view does not have, and not its configs.
+     * infos (ADR-0051 24). Its mod file members, and Forge's loading mod list, read Forge's own records of the Forge mods'
+     * files (ADR-0051 38): Forge's {@code ModFile}, {@code ModFileInfo} and {@code ModInfo}, made by Forge's parser, and
+     * Forge's scan of each file. Of those, the members that read the jar or what its {@code mods.toml} declares; not the
+     * jar's signature data, its language providers, locator, access transformers or module name, which Forge's launch
+     * sets and the host does not, and not the loading errors and broken files. Forge's {@code ModLoadingContext} has the
+     * mod's container as the active one while the mod is constructed and while it gets a lifecycle event; its config
+     * ({@code registerConfig}, F-N6) and language extension ({@code extension}) are not set. Of a Forge mod container and
+     * its {@code IModInfo}, what Forge's own {@code FMLModContainer} and the host's view of the mod's {@code mods.toml}
+     * answer, the mod's file and dependencies from Forge's own {@code ModInfo}; not its configs.
      *
      * <p>Forge's {@code ForgeRegistries} (F-N4): its {@code IForgeRegistry} fields of registries the game has among its
      * built-in ones, which the host makes views of those registries ({@code ForgeRegistriesPatch} in the Forge bridge);
@@ -280,7 +325,24 @@ public final class ForgeOnNeoForgeScope {
                             "applyForEachModContainer",
                             "size",
                             // ADR-0051 24: the mod infos of those containers (ForgeModInfosPatch in the Forge bridge).
-                            "getMods")),
+                            "getMods",
+                            // ADR-0051 38: Forge's own files of the Forge mods, and Forge's scans of them.
+                            "getModFiles",
+                            "getModFileById",
+                            "getAllScanData",
+                            "forEachModFile",
+                            "applyForEachModFile")),
+            Map.entry(
+                    "net/minecraftforge/fml/loading/LoadingModList",
+                    Set.of("getModFileById", "getModFiles", "getMods", "findResource")),
+            Map.entry("net/minecraftforge/forgespi/locating/IModFile", MOD_FILE_MEMBERS),
+            Map.entry("net/minecraftforge/fml/loading/moddiscovery/ModFile", MOD_FILE_MEMBERS),
+            Map.entry("net/minecraftforge/forgespi/language/IModFileInfo", MOD_FILE_INFO_MEMBERS),
+            Map.entry("net/minecraftforge/fml/loading/moddiscovery/ModFileInfo", MOD_FILE_INFO_MEMBERS),
+            Map.entry("net/minecraftforge/fml/loading/moddiscovery/ModInfo", MOD_INFO_MEMBERS),
+            Map.entry(
+                    "net/minecraftforge/forgespi/language/ModFileScanData",
+                    Set.of("getAnnotations", "getClasses", "getIModInfoData")),
             Map.entry(
                     "net/minecraftforge/fml/ModLoadingContext",
                     Set.of(
@@ -292,9 +354,7 @@ public final class ForgeOnNeoForgeScope {
                             "registerConfig")),
             Map.entry("net/minecraftforge/fml/ModContainer", CONTAINER_MEMBERS),
             Map.entry("net/minecraftforge/fml/javafmlmod/FMLModContainer", CONTAINER_MEMBERS),
-            Map.entry(
-                    "net/minecraftforge/forgespi/language/IModInfo",
-                    Set.of("getModId", "getDisplayName", "getDescription", "getVersion", "getNamespace")),
+            Map.entry("net/minecraftforge/forgespi/language/IModInfo", MOD_INFO_MEMBERS),
             Map.entry(
                     "net/minecraftforge/registries/ForgeRegistries",
                     Set.of(

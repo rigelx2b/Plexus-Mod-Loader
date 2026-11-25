@@ -59,7 +59,7 @@ final class ForgeModContainer extends ModContainer {
             ModuleLayer gameLayer,
             net.minecraftforge.forgespi.language.ModFileScanData scanData) {
         super(info);
-        this.forge = new FMLModContainer(new ForgeModView(info), modClass, scanData, gameLayer);
+        this.forge = new FMLModContainer(new ForgeModView(info, ForgeModFiles.of(info)), modClass, scanData, gameLayer);
         this.eventBus = BusBuilder.builder()
                 .markerType(IModBusEvent.class)
                 .allowPerPhasePost()

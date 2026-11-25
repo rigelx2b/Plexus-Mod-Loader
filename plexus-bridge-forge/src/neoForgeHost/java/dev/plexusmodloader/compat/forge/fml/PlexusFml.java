@@ -93,7 +93,8 @@ public final class PlexusFml implements NeoForgeLaunch {
         ForeignModList.install(request.otherMods());
         if (!request.forgeModJars().isEmpty()) {
             // Forge on NeoForge: Forge's side and game directory, before any Forge mod's mixin can read them.
-            ForgeEnvironment.set(request.dist(), request.gameDirectory());
+            ForgeEnvironment.set(
+                    request.dist(), request.gameDirectory(), request.forgeModJars(), request.hiddenPackages());
         }
         FMLLoader loader = FMLLoader.create(null, arguments);
         ModuleLayer layer = gameLayer;

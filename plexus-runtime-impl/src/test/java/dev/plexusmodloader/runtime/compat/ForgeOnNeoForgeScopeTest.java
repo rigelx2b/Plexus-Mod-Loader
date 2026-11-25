@@ -162,12 +162,12 @@ class ForgeOnNeoForgeScopeTest {
 
     @Test
     void anotherForgeClassIsNamed() throws IOException {
-        ClassDesc modList = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/LoadingModList");
+        ClassDesc config = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/FMLConfig");
         Path jar = jar("loading.jar", Map.of(), null, code -> {
-            code.ldc(modList);
+            code.ldc(config);
             code.pop();
         });
-        assertEquals(List.of("net/minecraftforge/fml/loading/LoadingModList"), ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of("net/minecraftforge/fml/loading/FMLConfig"), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /**
@@ -313,26 +313,64 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
-     * Forge's mod list here holds the Forge mods' containers only: what reads Forge's loading mod list (mod files, scan
-     * data), a mod's file and dependencies, and config registration (F-N6) are named. The mod infos of the containers
-     * ({@code getMods}, ADR-0051 24) are not.
+     * ADR-0051 38, as Iceberg, Simple Voice Chat and Physics Mod: Forge's own records of the Forge mods' files run, through
+     * Forge's {@code ModList} and loading mod list, with a mod's file, dependencies and scan data. Named: what Forge's
+     * launch sets and the host does not (the jar's signature data, its language providers, its module name, the loading
+     * errors), and config registration on the loading context (F-N6). The mod infos of the containers ({@code getMods},
+     * ADR-0051 24) run.
      */
     @Test
-    void whatForgesModListDoesNotHoldIsNamed() throws IOException {
+    void forgesModFilesRunAndWhatTheirLaunchSetsIsNamed() throws IOException {
         ClassDesc modFileInfo = ClassDesc.ofInternalName("net/minecraftforge/forgespi/language/IModFileInfo");
+        ClassDesc modFile = ClassDesc.ofInternalName("net/minecraftforge/forgespi/locating/IModFile");
+        ClassDesc loadingModList = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/LoadingModList");
+        ClassDesc forgeModFileInfo =
+                ClassDesc.ofInternalName("net/minecraftforge/fml/loading/moddiscovery/ModFileInfo");
+        ClassDesc scanData = ClassDesc.ofInternalName("net/minecraftforge/forgespi/language/ModFileScanData");
+        ClassDesc annotation =
+                ClassDesc.ofInternalName("net/minecraftforge/forgespi/language/ModFileScanData$AnnotationData");
+        ClassDesc version = ClassDesc.ofInternalName("net/minecraftforge/forgespi/language/IModInfo$ModVersion");
         Path jar = jar("modfiles.jar", Map.of(), null, code -> {
             code.invokestatic(MOD_LIST, "getMods", MethodTypeDesc.of(ConstantDescs.CD_List));
             code.pop();
             code.ldc("x");
             code.invokestatic(MOD_LIST, "getModFileById", MethodTypeDesc.of(modFileInfo, STRING));
+            code.invokeinterface(modFileInfo, "versionString", MethodTypeDesc.of(STRING));
             code.pop();
             code.invokestatic(MOD_LIST, "getAllScanData", MethodTypeDesc.of(ConstantDescs.CD_List));
             code.pop();
             code.aconst_null();
+            code.invokevirtual(scanData, "getAnnotations", MethodTypeDesc.of(ConstantDescs.CD_Set));
+            code.pop();
+            code.aconst_null();
+            code.invokevirtual(annotation, "memberName", MethodTypeDesc.of(STRING));
+            code.pop();
+            code.ldc("x");
+            code.invokestatic(loadingModList, "getModFileById", MethodTypeDesc.of(forgeModFileInfo, STRING), true);
+            code.pop();
+            code.aconst_null();
             code.invokeinterface(MOD_INFO, "getOwningFile", MethodTypeDesc.of(modFileInfo));
+            code.invokeinterface(modFileInfo, "getFile", MethodTypeDesc.of(modFile));
+            code.ldc("x");
+            code.invokeinterface(
+                    modFile, "findResource", MethodTypeDesc.of(ClassDesc.of("java.nio.file.Path"), STRING));
             code.pop();
             code.aconst_null();
             code.invokeinterface(MOD_INFO, "getDependencies", MethodTypeDesc.of(ConstantDescs.CD_List));
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(version, "isMandatory", MethodTypeDesc.of(ConstantDescs.CD_boolean));
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(modFileInfo, "getCodeSigningFingerprint", MethodTypeDesc.of(ConstantDescs.CD_Object));
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(modFileInfo, "moduleName", MethodTypeDesc.of(STRING));
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(modFile, "getLoaders", MethodTypeDesc.of(ConstantDescs.CD_List));
+            code.pop();
+            code.invokestatic(loadingModList, "getErrors", MethodTypeDesc.of(ConstantDescs.CD_List), true);
             code.pop();
             code.invokestatic(MOD_LOADING_CONTEXT, "get", MethodTypeDesc.of(MOD_LOADING_CONTEXT));
             code.invokevirtual(MOD_LOADING_CONTEXT, "extension", MethodTypeDesc.of(ConstantDescs.CD_Object));
@@ -340,12 +378,11 @@ class ForgeOnNeoForgeScopeTest {
         });
         assertEquals(
                 List.of(
-                        "net/minecraftforge/fml/ModList.getAllScanData",
-                        "net/minecraftforge/fml/ModList.getModFileById",
                         "net/minecraftforge/fml/ModLoadingContext.extension",
-                        "net/minecraftforge/forgespi/language/IModFileInfo",
-                        "net/minecraftforge/forgespi/language/IModInfo.getDependencies",
-                        "net/minecraftforge/forgespi/language/IModInfo.getOwningFile"),
+                        "net/minecraftforge/fml/loading/LoadingModList.getErrors",
+                        "net/minecraftforge/forgespi/language/IModFileInfo.getCodeSigningFingerprint",
+                        "net/minecraftforge/forgespi/language/IModFileInfo.moduleName",
+                        "net/minecraftforge/forgespi/locating/IModFile.getLoaders"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
@@ -692,14 +729,16 @@ class ForgeOnNeoForgeScopeTest {
     @Test
     void splitKeepsTheOrderAndTheReasons() throws IOException {
         Path runs = jar("runs.jar", Map.of(), null, code -> {});
+        ClassDesc loadingModList = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/LoadingModList");
         Path left = jar("left.jar", Map.of(), null, code -> {
-            code.invokestatic(MOD_LIST, "getAllScanData", MethodTypeDesc.of(ConstantDescs.CD_List));
+            code.invokestatic(loadingModList, "getErrors", MethodTypeDesc.of(ConstantDescs.CD_List), true);
             code.pop();
         });
         ForgeOnNeoForgeScope.Split split = ForgeOnNeoForgeScope.split(List.of(left, runs), "26.2", false);
         assertEquals(List.of(runs), split.runnable());
         assertEquals(
-                List.of(new ForgeOnNeoForgeScope.Left(left, List.of("net/minecraftforge/fml/ModList.getAllScanData"))),
+                List.of(new ForgeOnNeoForgeScope.Left(
+                        left, List.of("net/minecraftforge/fml/loading/LoadingModList.getErrors"))),
                 split.leftOut());
         ForgeOnNeoForgeScope.Split declined = split.without(List.of(runs), ForgeOnNeoForgeScope.DECLINED_BY_HOST);
         assertEquals(List.of(), declined.runnable());

@@ -3,8 +3,11 @@ package dev.plexusmodloader.compat.forge.fml;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.minecraftforge.fml.ModContainer;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.ModLoadingContext;
@@ -13,8 +16,9 @@ import net.minecraftforge.forgespi.language.IModInfo;
 /**
  * Forge on NeoForge (ADR-0051): Forge's {@code ModList} and {@code ModLoadingContext} for the Forge mods the host runs.
  * Forge's launch, which fills its loading mod list and its {@code ModList}, does not run on NeoForge. Before FML starts,
- * the host gives Forge's loading mod list an empty state ({@code LoadingModListImpl.temp}), so that {@code ModList} can
- * be initialised (a mixin may touch it before any mod is constructed), and an empty list of loaded mods; when FML
+ * the host gives Forge's loading mod list the state Forge's launch would ({@code LoadingModListImpl.temp}): Forge's own
+ * files of the Forge mods it hands to FML ({@link ForgeModFiles}, ADR-0051 38), so that {@code ModList} can be
+ * initialised (a mixin may touch it before any mod is constructed) with them, and an empty list of loaded mods; when FML
  * constructs the first Forge mod, all Forge mods' containers exist (FML builds every container first), and {@code
  * ModList} gets Forge's own {@code FMLModContainer} of each ({@code setLoadedMods}). Forge's {@code ModList} so lists
  * the Forge mods the host runs: not NeoForge's mods, not other loaders' mods, and not the {@code minecraft} and {@code
@@ -35,21 +39,29 @@ final class ForgeModList {
     private ForgeModList() {}
 
     /**
-     * Gives Forge's loading mod list an empty state and Forge's {@code ModList} no loaded mods yet.
+     * Gives Forge's loading mod list the state of Forge's files of the Forge mod {@code jars} ({@link ForgeModFiles},
+     * ADR-0051 38; each without the classes of its {@code hidden} packages) and Forge's {@code ModList} no loaded mods
+     * yet.
      *
      * @throws ReflectiveOperationException when Forge's classes are not the ones checked before launch
      * @throws LinkageError when Forge's {@code ModList} does not link or initialise
+     * @throws IllegalStateException with {@code PLEXUS-COMPAT-230} when Forge's parser finds no mods in a jar or two
+     *     jars declare one mod ID
      */
-    static void prepare() throws Throwable {
+    static void prepare(List<Path> jars, Map<Path, Set<String>> hidden) throws Throwable {
         ClassLoader loader = ModList.class.getClassLoader();
         Class<?> state = Class.forName("net.minecraftforge.fml.loading.ModSorter$State", false, loader);
         Class<?> impl = Class.forName("net.minecraftforge.fml.loading.LoadingModListImpl", false, loader);
-        Object empty = MethodHandles.privateLookupIn(state, MethodHandles.lookup())
+        ForgeModFiles.Read files = ForgeModFiles.read(jars, hidden);
+        Object sorted = MethodHandles.privateLookupIn(state, MethodHandles.lookup())
                 .findConstructor(state, MethodType.methodType(void.class, List.class, List.class))
-                .invoke(List.of(), List.of());
+                .invoke(files.files(), files.mods());
         MethodHandles.privateLookupIn(impl, MethodHandles.lookup())
                 .findStaticSetter(impl, "temp", state)
-                .invoke(empty);
+                .invoke(sorted);
+        PlexusFml.log("Forge on NeoForge: Forge's loading mod list has Forge's records of "
+                + files.files().size()
+                + " Forge mod file(s), from Forge's own mods.toml parser and scan (ADR-0051 38)");
         setLoadedMods(List.of());
     }
 
