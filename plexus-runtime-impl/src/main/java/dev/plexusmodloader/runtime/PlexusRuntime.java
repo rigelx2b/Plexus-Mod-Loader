@@ -186,7 +186,10 @@ public final class PlexusRuntime {
         // out (229) with what they use beyond it.
         ForgeOnNeoForgeScope.Split forgeOnNeoForge = neoForgeHostsForge
                 ? ForgeOnNeoForgeScope.split(
-                        onlyForgeJars(files), gameVersion, fabricModsBesides(files, neoForgeJars) > 0)
+                        onlyForgeJars(files),
+                        gameVersion,
+                        fabricModsBesides(files, neoForgeJars) > 0,
+                        configuration.side() != dev.plexusmodloader.api.runtime.GameSide.CLIENT)
                 : new ForgeOnNeoForgeScope.Split(List.of(), List.of());
         // What the scope check alone found, for the opt-in diagnosis (ADR-0051 27).
         ForgeOnNeoForgeScope.Split scoped = forgeOnNeoForge;

@@ -1233,9 +1233,11 @@ if (minecraft.startsWith("26.")) {
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
             "[forge_on_neoforge_network] channel built: forge_on_neoforge_network:main",
-            "Forge on NeoForge: 1 Forge channel(s) carried as NeoForge payloads [forge_on_neoforge_network:main] (ADR-0051 22)",
+            "Forge on NeoForge: 2 Forge channel(s) carried as NeoForge payloads ",
             "[forge_on_neoforge_network] sent to ALL with no players",
             "[forge_on_neoforge_network] mock player got 2 packet(s) on the channel",
+            // ADR-0051 32: an event channel's send, and the remote check answered from NeoForge's negotiation.
+            "[forge_on_neoforge_network] event channel: mock player got 1 packet(s), remote present true",
             "[forge_on_neoforge_network] codec round trip: id forge_on_neoforge_network:main, ",
             "read to the end true, written again the same true",
             "All 1 required tests passed",
@@ -3671,7 +3673,7 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_config] NeoForge's mod list gets the config screen: Forge on NeoForge Config settings",
             "[forge_on_neoforge_config] server started: SERVER config in the world's serverconfig folder true, file exists true",
             // F-N6 networking: the client's ping and the server's three answers over NeoForge's payloads (in memory).
-            "Forge on NeoForge: 1 Forge channel(s) carried as NeoForge payloads [forge_on_neoforge_network:main] (ADR-0051 22)",
+            "Forge on NeoForge: 2 Forge channel(s) carried as NeoForge payloads ",
             "Forge on NeoForge: client handlers for 1 Forge channel(s) (ADR-0051 22)",
             "[forge_on_neoforge_network] client logged in; sending ping 1 to the server",
             "[forge_on_neoforge_network] server got ping 1 on the server thread: true, from a player: true, server side: true",

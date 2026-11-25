@@ -198,6 +198,9 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/network/Channel$VersionTest$Status",
             "net/minecraftforge/network/SimpleChannel",
             "net/minecraftforge/network/SimpleChannel$MessageBuilder",
+            // ADR-0051 32: event channels, whose payloads reach their listeners through Forge's NetworkInstance as the
+            // SimpleChannel's do.
+            "net/minecraftforge/network/EventNetworkChannel",
             "net/minecraftforge/network/PacketDistributor",
             "net/minecraftforge/network/PacketDistributor$PacketTarget",
             "net/minecraftforge/event/network/CustomPayloadEvent",
@@ -323,15 +326,28 @@ public final class ForgeOnNeoForgeScope {
                             "spliterator")),
             Map.entry(
                     "net/minecraftforge/network/ChannelBuilder",
-                    Set.of("named", "networkProtocolVersion", "optional", "acceptedVersions", "simpleChannel")),
-            Map.entry("net/minecraftforge/network/Channel", Set.of("send", "reply")),
-            Map.entry("net/minecraftforge/network/SimpleChannel", Set.of("messageBuilder", "build", "send", "reply")),
+                    Set.of(
+                            "named",
+                            "networkProtocolVersion",
+                            "optional",
+                            "acceptedVersions",
+                            "simpleChannel",
+                            "eventNetworkChannel")),
+            Map.entry("net/minecraftforge/network/Channel", Set.of("send", "reply", "isRemotePresent")),
+            Map.entry(
+                    "net/minecraftforge/network/SimpleChannel",
+                    Set.of("messageBuilder", "build", "send", "reply", "isRemotePresent")),
+            Map.entry(
+                    "net/minecraftforge/network/EventNetworkChannel",
+                    Set.of("addListener", "send", "reply", "isRemotePresent")),
             Map.entry(
                     "net/minecraftforge/network/SimpleChannel$MessageBuilder",
                     Set.of("encoder", "decoder", "consumerMainThread", "consumerNetworkThread", "add")),
             Map.entry(
                     "net/minecraftforge/network/PacketDistributor", Set.of("PLAYER", "SERVER", "ALL", "with", "noArg")),
-            Map.entry("net/minecraftforge/event/network/CustomPayloadEvent", Set.of()),
+            Map.entry(
+                    "net/minecraftforge/event/network/CustomPayloadEvent",
+                    Set.of("getChannel", "getPayload", "getSource")),
             Map.entry(
                     "net/minecraftforge/event/network/CustomPayloadEvent$Context",
                     Set.of(
@@ -406,6 +422,16 @@ public final class ForgeOnNeoForgeScope {
      * @throws IOException when the jar or one of its classes cannot be read
      */
     public static List<String> unsupported(Path jar) throws IOException {
+        return unsupported(jar, false);
+    }
+
+    /**
+     * As {@link #unsupported(Path)}; on a server ({@code server}) Forge's client events are not named ({@link
+     * #allowed(String, boolean)}).
+     *
+     * @throws IOException when the jar or one of its classes cannot be read
+     */
+    public static List<String> unsupported(Path jar, boolean server) throws IOException {
         Set<String> found = new TreeSet<>();
         try (JarFile file = new JarFile(jar.toFile())) {
             for (String name : FILES) {
@@ -425,7 +451,7 @@ public final class ForgeOnNeoForgeScope {
                 try (InputStream input = file.getInputStream(entry)) {
                     bytes = input.readAllBytes();
                 }
-                collect(bytes, found);
+                collect(bytes, found, server);
             }
         } catch (IllegalArgumentException e) {
             throw new IOException(jar.getFileName() + ": " + e, e);
@@ -441,15 +467,20 @@ public final class ForgeOnNeoForgeScope {
         }
     }
 
-    /** Adds what {@code classBytes} uses beyond F-N2's Forge API to {@code found}. */
+    /** Adds what {@code classBytes} uses beyond F-N2's Forge API to {@code found}, as on a client. */
     static void collect(byte[] classBytes, Set<String> found) {
+        collect(classBytes, found, false);
+    }
+
+    /** Adds what {@code classBytes} uses beyond F-N2's Forge API to {@code found}; on a server as {@link #allowed(String, boolean)}. */
+    static void collect(byte[] classBytes, Set<String> found, boolean server) {
         ClassModel model = ClassFile.of().parse(classBytes);
         for (PoolEntry entry : model.constantPool()) {
             if (entry instanceof Utf8Entry utf8) {
                 Matcher matcher = FORGE_CLASS.matcher(utf8.stringValue());
                 while (matcher.find()) {
                     String owner = matcher.group();
-                    if (!allowed(owner)) {
+                    if (!allowed(owner, server)) {
                         found.add(owner);
                     }
                 }
@@ -468,6 +499,19 @@ public final class ForgeOnNeoForgeScope {
     /** Whether a Forge mod handed to NeoForge may name {@code forgeClass} (an internal name). */
     public static boolean allowed(String forgeClass) {
         return CLASSES.contains(forgeClass) || forgeClass.startsWith(EVENT_BUS_API);
+    }
+
+    /** Forge's client events ({@code net.minecraftforge.client.event}), none of which Forge posts on a server. */
+    static final String CLIENT_EVENTS = "net/minecraftforge/client/event/";
+
+    /**
+     * As {@link #allowed(String)}, and on a server ({@code server}) also Forge's client events (ADR-0051 33): Forge
+     * never posts them on a dedicated server, so a listener of one never runs there under MinecraftForge either. On a
+     * client they stay named until the host passes them on.
+     */
+    static boolean allowed(String forgeClass, boolean server) {
+        return allowed(forgeClass)
+                || (server && forgeClass.startsWith(CLIENT_EVENTS) && !forgeClass.contains("Factory"));
     }
 
     /** {@code jars} split by {@link #unsupported}. */
@@ -538,6 +582,11 @@ public final class ForgeOnNeoForgeScope {
      * names Mixin configurations is left out with {@link #SHARED_MIXIN}.
      */
     public static Split split(List<Path> jars, String gameVersion, boolean sharedMixin) {
+        return split(jars, gameVersion, sharedMixin, false);
+    }
+
+    /** As {@link #split(List, String, boolean)}, on a server when {@code server} ({@link #unsupported(Path, boolean)}). */
+    public static Split split(List<Path> jars, String gameVersion, boolean sharedMixin, boolean server) {
         List<Path> runnable = new ArrayList<>();
         List<Left> leftOut = new ArrayList<>();
         if (!VERIFIED_MINECRAFT.contains(gameVersion)) {
@@ -546,7 +595,7 @@ public final class ForgeOnNeoForgeScope {
         }
         for (Path jar : jars) {
             try {
-                List<String> unsupported = new ArrayList<>(unsupported(jar));
+                List<String> unsupported = new ArrayList<>(unsupported(jar, server));
                 if (sharedMixin && hasMixinConfigs(jar)) {
                     unsupported.add(SHARED_MIXIN);
                 }

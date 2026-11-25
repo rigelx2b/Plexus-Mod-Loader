@@ -720,8 +720,8 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
-     * What the first networking slice does not carry is named: other phases' protocols and directions, event channels,
-     * the remote check, the event bus of all payloads, and targets that are not PLAYER, SERVER or ALL.
+     * What the networking slice does not carry is named: other phases' protocols and directions, the event bus of all
+     * payloads, and targets that are not PLAYER, SERVER or ALL. Event channels and the remote check run (ADR-0051 32).
      */
     @Test
     void networkingBeyondThePlayPhasesSimpleChannelIsNamed() throws IOException {
@@ -752,12 +752,32 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of(
                         "net/minecraftforge/event/network/CustomPayloadEvent.BUS",
-                        "net/minecraftforge/network/ChannelBuilder.eventNetworkChannel",
-                        "net/minecraftforge/network/EventNetworkChannel",
                         "net/minecraftforge/network/NetworkProtocol",
-                        "net/minecraftforge/network/PacketDistributor.TRACKING_ENTITY",
-                        "net/minecraftforge/network/SimpleChannel.isRemotePresent"),
+                        "net/minecraftforge/network/PacketDistributor.TRACKING_ENTITY"),
                 ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 33: Forge's client events are named on a client, where the host does not pass them all on, and not on a
+     * server, where Forge never posts them; other client classes are named on both.
+     */
+    @Test
+    void clientEventsAreNamedOnAClientOnly() throws IOException {
+        ClassDesc commands = ClassDesc.ofInternalName("net/minecraftforge/client/event/RegisterClientCommandsEvent");
+        ClassDesc hooks = ClassDesc.ofInternalName("net/minecraftforge/client/ForgeHooksClient");
+        Path jar = jar("client-events.jar", Map.of(), null, code -> {
+            code.getstatic(commands, "BUS", EVENT_BUS);
+            code.pop();
+            code.ldc(hooks);
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/client/ForgeHooksClient",
+                        "net/minecraftforge/client/event/RegisterClientCommandsEvent"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(
+                List.of("net/minecraftforge/client/ForgeHooksClient"), ForgeOnNeoForgeScope.unsupported(jar, true));
     }
 
     private interface Body {
