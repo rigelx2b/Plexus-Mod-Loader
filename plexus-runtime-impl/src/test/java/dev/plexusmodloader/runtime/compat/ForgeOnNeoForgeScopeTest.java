@@ -107,7 +107,10 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
-    /** The context's other members need Forge's loading context state, or hand out Forge's mod container. */
+    /**
+     * The context's other members need Forge's loading context state; its mod container (ADR-0051 36) is Forge's own
+     * {@code FMLModContainer}, which the host constructed.
+     */
     @Test
     void theContextsOtherMembersAreNamed() throws IOException {
         Path jar = jar("context.jar", Map.of(), null, code -> {
@@ -123,8 +126,37 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of(
                         "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.get",
-                        "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getActiveNamespace",
-                        "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getContainer"),
+                        "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getActiveNamespace"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 36, as Iceberg's constructor: the mod's own FMLModContainer, with what a ModContainer may use, and Forge's
+     * log markers; FMLModContainer's other members are named.
+     */
+    @Test
+    void theModsOwnContainerAndForgesLogMarkersAreNotNamed() throws IOException {
+        ClassDesc container = ClassDesc.ofInternalName("net/minecraftforge/fml/javafmlmod/FMLModContainer");
+        ClassDesc logging = ClassDesc.ofInternalName("net/minecraftforge/fml/Logging");
+        ClassDesc marker = ClassDesc.of("org.apache.logging.log4j.Marker");
+        Path jar = jar("container.jar", Map.of(), null, code -> {
+            code.aload(1);
+            code.invokevirtual(CONTEXT, "getContainer", MethodTypeDesc.of(container));
+            code.invokevirtual(container, "getModBusGroup", MethodTypeDesc.of(BUS_GROUP));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(
+                    container,
+                    "dispatchConfigEvent",
+                    MethodTypeDesc.of(
+                            ConstantDescs.CD_void,
+                            ClassDesc.ofInternalName("net/minecraftforge/fml/config/IConfigEvent")));
+            code.getstatic(logging, "CORE", marker);
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/fml/javafmlmod/FMLModContainer.dispatchConfigEvent"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 

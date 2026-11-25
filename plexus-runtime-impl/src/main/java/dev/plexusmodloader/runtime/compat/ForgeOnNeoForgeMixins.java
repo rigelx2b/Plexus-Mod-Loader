@@ -17,11 +17,15 @@ import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.CodeElement;
 import java.lang.classfile.FieldModel;
+import java.lang.classfile.Instruction;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.attribute.CodeAttribute;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.LabelTarget;
+import java.lang.classfile.instruction.LocalVariable;
 import java.lang.classfile.instruction.NewObjectInstruction;
+import java.lang.classfile.instruction.ReturnInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
 import java.nio.charset.StandardCharsets;
@@ -53,7 +57,8 @@ import java.util.zip.ZipEntry;
  * read leaves the mod out instead of being trusted: a configuration plugin or a reference map the jar has, MixinExtras,
  * {@code @ModifyVariable} (whose local selectors it does not read), a {@code @ModifyConstant} without constants or with
  * {@code ordinal}, {@code slice}, {@code expandZeroConditions}, {@code classValue} or {@code nullValue}, selector
- * patterns, captured locals and other injection points.
+ * patterns, captured locals other than an {@code @Inject}'s at {@code HEAD}, {@code TAIL} or {@code RETURN} (ADR-0051 36,
+ * read from the target method's local variable table), and other injection points.
  *
  * <p>Thread: stateless.
  */
@@ -89,6 +94,51 @@ public final class ForgeOnNeoForgeMixins {
             Set.of("HEAD", "RETURN", "TAIL", "LOAD", "STORE", "JUMP", "CONSTANT");
 
     private static final Set<String> CALL_POINTS = Set.of("INVOKE", "INVOKE_ASSIGN", "INVOKE_STRING");
+
+    /** The captures checked (ADR-0051 36): those that inject; {@code PRINT} only prints the locals. */
+    private static final Set<String> CHECKED_CAPTURES =
+            Set.of("CAPTURE_FAILHARD", "CAPTURE_FAILEXCEPTION", "CAPTURE_FAILSOFT");
+
+    /** The injection points whose instructions the captured locals check finds without a target member. */
+    private static final Set<String> LOCAL_POINTS = Set.of("HEAD", "TAIL", "RETURN");
+
+    /**
+     * Whether the captured locals check reads {@code at}: a point of {@link #LOCAL_POINTS} with nothing else, or an
+     * {@code INVOKE} with a target and at most an {@code ordinal} and a {@code shift} of {@code BEFORE} or {@code AFTER}.
+     */
+    private static boolean localsReadable(Annotation at) {
+        String value = element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
+        if (LOCAL_POINTS.contains(value)) {
+            return at.elements().size() == 1;
+        }
+        if (!value.equals("INVOKE") || element(at, "target").isEmpty()) {
+            return false;
+        }
+        Set<String> allowed = Set.of("value", "target", "ordinal", "shift");
+        boolean shiftRead = element(at, "shift")
+                .map(shift -> shift instanceof AnnotationValue.OfEnum kind
+                        && Set.of("BEFORE", "AFTER")
+                                .contains(kind.constantName().stringValue()))
+                .orElse(true);
+        return shiftRead
+                && at.elements().stream()
+                        .allMatch(e -> allowed.contains(e.name().stringValue()));
+    }
+
+    private static final String CALLBACK_INFO = "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo";
+
+    /** The handler's parameters after its {@code CallbackInfo} (or {@code CallbackInfoReturnable}); null without one. */
+    private static List<String> capturedLocals(MethodTypeDesc handler) {
+        List<ClassDesc> parameters = handler.parameterList();
+        for (int i = 0; i < parameters.size(); i++) {
+            if (parameters.get(i).descriptorString().startsWith(CALLBACK_INFO)) {
+                return parameters.subList(i + 1, parameters.size()).stream()
+                        .map(ClassDesc::descriptorString)
+                        .toList();
+            }
+        }
+        return null;
+    }
 
     private ForgeOnNeoForgeMixins() {}
 
@@ -265,7 +315,7 @@ public final class ForgeOnNeoForgeMixins {
             String name = method.methodName().stringValue();
             String descriptor = method.methodType().stringValue();
             if (INJECTORS.contains(type)) {
-                checkInjector(simpleName(type), annotation, targets);
+                checkInjector(simpleName(type), annotation, method, targets);
             } else if (type.equals(MODIFY_CONSTANT)) {
                 checkModifyConstant(annotation, method, targets);
             } else if (type.equals(SHADOW) || type.equals(OVERWRITE)) {
@@ -313,17 +363,32 @@ public final class ForgeOnNeoForgeMixins {
             }
         }
 
-        private void checkInjector(String injector, Annotation annotation, List<ClassModel> targets) {
+        private void checkInjector(
+                String injector, Annotation annotation, MethodModel handler, List<ClassModel> targets) {
             if (element(annotation, "target").isPresent()) {
                 problems.add(where + ": " + injector + " target (@Desc) is not checked");
                 return;
             }
-            if (element(annotation, "locals")
-                    .filter(value -> value instanceof AnnotationValue.OfEnum locals
-                            && !locals.constantName().stringValue().equals("NO_CAPTURE"))
-                    .isPresent()) {
-                problems.add(where + ": " + injector + " captured locals are not checked");
-                return;
+            Optional<String> capture = element(annotation, "locals")
+                    .filter(value -> value instanceof AnnotationValue.OfEnum)
+                    .map(value ->
+                            ((AnnotationValue.OfEnum) value).constantName().stringValue())
+                    .filter(name -> !name.equals("NO_CAPTURE"));
+            // ADR-0051 36: an @Inject that captures locals at HEAD, TAIL, RETURN or a call (INVOKE, with its ordinal
+            // and shift), without a slice, is checked against the local variable table of the method in NeoForge's
+            // patched game; other captures are not read.
+            List<Annotation> capturePoints = new ArrayList<>();
+            if (capture.isPresent()) {
+                capturePoints = nestedAnnotations(element(annotation, "at"));
+                boolean readable = injector.equals("@Inject")
+                        && CHECKED_CAPTURES.contains(capture.get())
+                        && element(annotation, "slice").isEmpty()
+                        && !capturePoints.isEmpty()
+                        && capturePoints.stream().allMatch(ForgeOnNeoForgeMixins::localsReadable);
+                if (!readable) {
+                    problems.add(where + ": " + injector + " captured locals are not checked");
+                    return;
+                }
             }
             List<Annotation> points = new ArrayList<>(nestedAnnotations(element(annotation, "at")));
             for (Annotation slice : nestedAnnotations(element(annotation, "slice"))) {
@@ -345,6 +410,122 @@ public final class ForgeOnNeoForgeMixins {
                     for (Annotation point : points) {
                         checkPoint(injector, point, target, methods);
                     }
+                    if (capture.isPresent()) {
+                        for (MethodModel method : methods) {
+                            for (Annotation point : capturePoints) {
+                                checkLocals(handler, target, method, point);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        /**
+         * The locals {@code handler} captures (its parameters after the {@code CallbackInfo}) are, in order, the first
+         * locals in scope after {@code method}'s parameters at each instruction {@code at} injects before (HEAD: the
+         * first; TAIL: the last return; RETURN: every return; INVOKE: each matching call, or the given ordinal of them,
+         * or with {@code shift = AFTER} the instruction after it), by the method's local variable table, as Mixin's
+         * capture finds them; a method without that table is not checked.
+         */
+        private void checkLocals(MethodModel handler, ClassModel target, MethodModel method, Annotation at) {
+            String point =
+                    element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
+            String call =
+                    element(at, "target").map(ForgeOnNeoForgeMixins::string).orElse("");
+            int ordinal = element(at, "ordinal")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .orElse(-1);
+            boolean after = element(at, "shift")
+                    .filter(value -> value instanceof AnnotationValue.OfEnum shift
+                            && shift.constantName().equalsString("AFTER"))
+                    .isPresent();
+            String in = dotted(target.thisClass().asInternalName()) + "#"
+                    + method.methodName().stringValue();
+            List<String> captured = capturedLocals(handler.methodTypeSymbol());
+            if (captured == null) {
+                problems.add(where + ": @Inject captured locals without a CallbackInfo parameter are not checked");
+                return;
+            }
+            Optional<CodeAttribute> code = method.findAttribute(Attributes.code());
+            if (code.isEmpty()) {
+                return;
+            }
+            List<LocalVariable> table = new ArrayList<>();
+            List<Integer> offsets = new ArrayList<>();
+            int calls = 0;
+            boolean afterCall = false;
+            java.util.Map<java.lang.classfile.Label, Integer> labels = new java.util.HashMap<>();
+            int offset = 0;
+            for (CodeElement element : code.get().elementList()) {
+                if (element instanceof LocalVariable local) {
+                    table.add(local);
+                } else if (element instanceof LabelTarget bound) {
+                    labels.put(bound.label(), offset);
+                } else if (element instanceof Instruction instruction) {
+                    if (afterCall) {
+                        offsets.add(offset);
+                        afterCall = false;
+                    }
+                    boolean here = switch (point) {
+                        case "HEAD" -> offsets.isEmpty() && calls == 0;
+                        case "INVOKE" ->
+                            instruction instanceof InvokeInstruction invoke
+                                    && matches(
+                                            call,
+                                            invoke.owner().asInternalName(),
+                                            invoke.name().stringValue(),
+                                            invoke.type().stringValue())
+                                    && (ordinal < 0 || calls++ == ordinal);
+                        default -> instruction instanceof ReturnInstruction;
+                    };
+                    if (point.equals("HEAD")) {
+                        calls = 1;
+                    }
+                    if (here && point.equals("INVOKE") && after) {
+                        afterCall = true;
+                    } else if (here) {
+                        offsets.add(offset);
+                    }
+                    offset += instruction.sizeInBytes();
+                }
+            }
+            if (offsets.isEmpty()) {
+                // The point itself is checked with the injector's other points; nothing to capture at.
+                return;
+            }
+            if (table.isEmpty()) {
+                problems.add(where + ": @Inject captured locals in " + in + ", which has no local variable table, are"
+                        + " not checked");
+                return;
+            }
+            if (point.equals("TAIL") && !offsets.isEmpty()) {
+                offsets = List.of(offsets.getLast());
+            }
+            int first = method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? 0 : 1;
+            for (ClassDesc parameter : method.methodTypeSymbol().parameterList()) {
+                first += parameter.descriptorString().equals("J")
+                                || parameter.descriptorString().equals("D")
+                        ? 2
+                        : 1;
+            }
+            for (int position : offsets) {
+                java.util.TreeMap<Integer, String> live = new java.util.TreeMap<>();
+                for (LocalVariable local : table) {
+                    int start = labels.getOrDefault(local.startScope(), -1);
+                    int end = labels.getOrDefault(local.endScope(), offset);
+                    if (local.slot() >= first && start <= position && position < end) {
+                        live.put(local.slot(), local.typeSymbol().descriptorString());
+                    }
+                }
+                List<String> locals = List.copyOf(live.values());
+                if (captured.size() > locals.size()
+                        || !locals.subList(0, captured.size()).equals(captured)) {
+                    problems.add(where + ": @Inject captures " + captured + " at " + point
+                            + (call.isEmpty() ? "" : " " + call + (after ? " (after)" : "")) + " of " + in
+                            + ", where the locals are " + locals);
+                    return;
                 }
             }
         }

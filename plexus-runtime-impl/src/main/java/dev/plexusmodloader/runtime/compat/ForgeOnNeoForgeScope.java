@@ -178,6 +178,10 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/fml/config/ModConfig",
             "net/minecraftforge/fml/config/ModConfig$Type",
             "net/minecraftforge/fml/config/ConfigTracker",
+            // ADR-0051 36: Forge's log markers (static Marker constants), and Forge's own mod container, which the
+            // host constructs for each Forge mod (its members as ModContainer's below).
+            "net/minecraftforge/fml/Logging",
+            "net/minecraftforge/fml/javafmlmod/FMLModContainer",
             "net/minecraftforge/fml/event/config/ModConfigEvent",
             "net/minecraftforge/fml/event/config/ModConfigEvent$Loading",
             "net/minecraftforge/fml/event/config/ModConfigEvent$Reloading",
@@ -207,15 +211,28 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/event/network/CustomPayloadEvent",
             "net/minecraftforge/event/network/CustomPayloadEvent$Context");
 
+    /** The members of a Forge mod container that Forge's own {@code FMLModContainer} answers as on Forge. */
+    private static final Set<String> CONTAINER_MEMBERS = Set.of(
+            "getModId",
+            "getNamespace",
+            "getModInfo",
+            "getMod",
+            "matches",
+            "getCustomExtension",
+            "registerExtensionPoint",
+            "registerDisplayTest",
+            "getModBusGroup",
+            "addConfig");
+
     /**
      * Allowed classes of which only some members may be used: Forge's {@code FMLEnvironment} and {@code FMLLoader} keep
      * the state of Forge's launch, which does not run; the host sets the side and the game directory from NeoForge's
      * before FML starts ({@code ForgeEnvironment} in the Forge bridge), and every other member stays unset. Of the mod's
      * {@code FMLJavaModLoadingContext}: its mod bus group (F-N2) and its extension points, which Forge's own {@code
      * FMLModContainer} keeps (with Forge's {@code IExtensionPoint.DisplayTest}, the only extension point class allowed;
-     * nothing on NeoForge reads them). Its other members need Forge's {@code ModLoadingContext} state ({@code get()},
-     * {@code getActiveNamespace()}), Forge's config tracking ({@code registerConfig}) or hand out Forge's mod container,
-     * whose members are not checked ({@code getContainer()}).
+     * nothing on NeoForge reads them), its configs, and the container itself ({@code getContainer()}, ADR-0051 36), of
+     * which only what a {@code ModContainer} may use is allowed. Its other members need Forge's {@code ModLoadingContext}
+     * state ({@code get()}, {@code getActiveNamespace()}).
      *
      * <p>Forge's {@code ModList} holds the containers of the Forge mods the host runs ({@code ForgeModList} in the Forge
      * bridge): its members that read those containers, and {@code getMods()}, which the host answers with their mod
@@ -240,7 +257,13 @@ public final class ForgeOnNeoForgeScope {
             Map.entry("net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath", "isProduction")),
             Map.entry(
                     "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
-                    Set.of("getModBusGroup", "registerExtensionPoint", "registerDisplayTest", "registerConfig")),
+                    Set.of(
+                            "getModBusGroup",
+                            "registerExtensionPoint",
+                            "registerDisplayTest",
+                            "registerConfig",
+                            // ADR-0051 36: the mod's own container, Forge's FMLModContainer that the host constructed.
+                            "getContainer")),
             Map.entry(
                     "net/minecraftforge/fml/ModList",
                     Set.of(
@@ -264,19 +287,8 @@ public final class ForgeOnNeoForgeScope {
                             "registerExtensionPoint",
                             "registerDisplayTest",
                             "registerConfig")),
-            Map.entry(
-                    "net/minecraftforge/fml/ModContainer",
-                    Set.of(
-                            "getModId",
-                            "getNamespace",
-                            "getModInfo",
-                            "getMod",
-                            "matches",
-                            "getCustomExtension",
-                            "registerExtensionPoint",
-                            "registerDisplayTest",
-                            "getModBusGroup",
-                            "addConfig")),
+            Map.entry("net/minecraftforge/fml/ModContainer", CONTAINER_MEMBERS),
+            Map.entry("net/minecraftforge/fml/javafmlmod/FMLModContainer", CONTAINER_MEMBERS),
             Map.entry(
                     "net/minecraftforge/forgespi/language/IModInfo",
                     Set.of("getModId", "getDisplayName", "getDescription", "getVersion", "getNamespace")),

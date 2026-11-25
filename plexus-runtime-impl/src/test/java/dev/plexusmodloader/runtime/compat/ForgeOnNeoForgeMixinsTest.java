@@ -365,6 +365,148 @@ class ForgeOnNeoForgeMixinsTest {
         assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
     }
 
+    /**
+     * ADR-0051 36, as Iceberg's PlayerAdvancementsMixin: an @Inject at TAIL that captures the first local after the
+     * method's parameters, by the local variable table of NeoForge's patched method.
+     */
+    @Test
+    void capturedLocalsThatMatchTheTableFit() throws IOException {
+        Path jar = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", localsMixin(ConstantDescs.CD_boolean, "TAIL", "CAPTURE_FAILEXCEPTION")));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, localsGame(true)));
+    }
+
+    @Test
+    void capturedLocalsThatDoNotMatchAreNamed() throws IOException {
+        Path jar = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", localsMixin(ConstantDescs.CD_int, "RETURN", "CAPTURE_FAILHARD")));
+        assertEquals(
+                List.of(
+                        "example.mixins.json Locals: @Inject captures [I] at RETURN of net.minecraft.server.Server#award,"
+                                + " where the locals are [Z]"),
+                ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, localsGame(true)));
+    }
+
+    /** As SuperMartijn642's Core Lib: a capture at a call, before it and after it. */
+    @Test
+    void capturedLocalsAtACallAreChecked() throws IOException {
+        Path before = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", localsMixin(ConstantDescs.CD_boolean, "INVOKE", "CAPTURE_FAILHARD")));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(before, GameSide.DEDICATED_SERVER, localsGame(true)));
+        Path after = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", localsMixin(ConstantDescs.CD_int, "INVOKE:AFTER", "CAPTURE_FAILHARD")));
+        assertEquals(
+                List.of("example.mixins.json Locals: @Inject captures [I] at INVOKE Ljava/lang/String;length()I (after)"
+                        + " of net.minecraft.server.Server#award, where the locals are [Z]"),
+                ForgeOnNeoForgeMixins.unfit(after, GameSide.DEDICATED_SERVER, localsGame(true)));
+    }
+
+    /** A capture at INVOKE_ASSIGN, PRINT, and a method without a local variable table are not read. */
+    @Test
+    void capturedLocalsTheCheckDoesNotReadAreNamed() throws IOException {
+        Path atCall = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of(
+                        "example/mixin/Locals",
+                        localsMixin(ConstantDescs.CD_boolean, "INVOKE_ASSIGN", "CAPTURE_FAILHARD")));
+        assertEquals(
+                List.of("example.mixins.json Locals: @Inject captured locals are not checked"),
+                ForgeOnNeoForgeMixins.unfit(atCall, GameSide.DEDICATED_SERVER, localsGame(true)));
+        Path print = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", localsMixin(ConstantDescs.CD_boolean, "TAIL", "PRINT")));
+        assertEquals(
+                List.of("example.mixins.json Locals: @Inject captured locals are not checked"),
+                ForgeOnNeoForgeMixins.unfit(print, GameSide.DEDICATED_SERVER, localsGame(true)));
+        Path noTable = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", localsMixin(ConstantDescs.CD_boolean, "TAIL", "CAPTURE_FAILHARD")));
+        assertEquals(
+                List.of("example.mixins.json Locals: @Inject captured locals in net.minecraft.server.Server#award,"
+                        + " which has no local variable table, are not checked"),
+                ForgeOnNeoForgeMixins.unfit(noTable, GameSide.DEDICATED_SERVER, localsGame(false)));
+    }
+
+    /**
+     * The game: {@code Server.award(String)Z} storing a boolean {@code result} in slot 2, calling {@code
+     * String.length()} and returning it, as {@code PlayerAdvancements.award} does; with or without its local variable
+     * table.
+     */
+    private static java.util.function.Function<String, Optional<byte[]>> localsGame(boolean table) {
+        byte[] server = ClassFile.of()
+                .build(
+                        SERVER_DESC,
+                        type -> type.withMethodBody(
+                                "award",
+                                MethodTypeDesc.of(ConstantDescs.CD_boolean, ConstantDescs.CD_String),
+                                ClassFile.ACC_PUBLIC,
+                                code -> {
+                                    java.lang.classfile.Label start = code.newLabel();
+                                    java.lang.classfile.Label stored = code.newLabel();
+                                    java.lang.classfile.Label end = code.newLabel();
+                                    code.labelBinding(start);
+                                    code.iconst_0();
+                                    code.istore(2);
+                                    code.labelBinding(stored);
+                                    code.aload(1);
+                                    code.invokevirtual(
+                                            ConstantDescs.CD_String, "length", MethodTypeDesc.of(ConstantDescs.CD_int));
+                                    code.pop();
+                                    code.iload(2);
+                                    code.ireturn();
+                                    code.labelBinding(end);
+                                    if (table) {
+                                        code.localVariable(0, "this", SERVER_DESC, start, end);
+                                        code.localVariable(1, "criterion", ConstantDescs.CD_String, start, end);
+                                        code.localVariable(2, "result", ConstantDescs.CD_boolean, stored, end);
+                                    }
+                                }));
+        return name -> name.equals(SERVER) ? Optional.of(server) : Optional.empty();
+    }
+
+    /** {@code @Inject(method = "award", at = @At(point), locals = capture)} with a handler capturing {@code local}. */
+    private static byte[] localsMixin(ClassDesc local, String point, String capture) {
+        List<AnnotationElement> at = new java.util.ArrayList<>();
+        String value = point.split(":")[0];
+        at.add(AnnotationElement.ofString("value", value));
+        if (value.startsWith("INVOKE")) {
+            at.add(AnnotationElement.ofString("target", "Ljava/lang/String;length()I"));
+        }
+        if (point.endsWith(":AFTER")) {
+            at.add(AnnotationElement.of(
+                    "shift",
+                    AnnotationValue.ofEnum(
+                            ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At$Shift;"), "AFTER")));
+        }
+        ClassDesc returnable =
+                ClassDesc.ofInternalName("org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable");
+        return mixin(
+                SERVER,
+                type -> type.withMethod(
+                        "onAward",
+                        MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_String, returnable, local),
+                        ClassFile.ACC_PRIVATE,
+                        builder -> builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                        ClassDesc.ofDescriptor(INJECT),
+                                        AnnotationElement.of(
+                                                "method", AnnotationValue.ofArray(AnnotationValue.ofString("award"))),
+                                        AnnotationElement.of(
+                                                "at",
+                                                AnnotationValue.ofArray(AnnotationValue.ofAnnotation(
+                                                        Annotation.of(ClassDesc.ofDescriptor(AT), at)))),
+                                        AnnotationElement.of(
+                                                "locals",
+                                                AnnotationValue.ofEnum(
+                                                        ClassDesc.ofDescriptor(
+                                                                "Lorg/spongepowered/asm/mixin/injection/callback/LocalCapture;"),
+                                                        capture)))))
+                                .withCode(code -> code.return_())));
+    }
+
     private static String config(String lists) {
         return "{\"required\": true, \"package\": \"example.mixin\", " + lists + "}";
     }
