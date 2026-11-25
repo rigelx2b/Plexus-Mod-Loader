@@ -177,6 +177,7 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/fml/config/IConfigEvent",
             "net/minecraftforge/fml/config/ModConfig",
             "net/minecraftforge/fml/config/ModConfig$Type",
+            "net/minecraftforge/fml/config/ConfigTracker",
             "net/minecraftforge/fml/event/config/ModConfigEvent",
             "net/minecraftforge/fml/event/config/ModConfigEvent$Loading",
             "net/minecraftforge/fml/event/config/ModConfigEvent$Reloading",
@@ -232,6 +233,9 @@ public final class ForgeOnNeoForgeScope {
      * {@code getDelegateOrThrow}.
      */
     private static final Map<String, Set<String>> ONLY_MEMBERS = Map.ofEntries(
+            // ADR-0051 35: the host runs Forge's own config tracker (decision 19), so a mod reading its configs or
+            // unloading the SERVER ones reaches the same tracker it would under Forge.
+            Map.entry("net/minecraftforge/fml/config/ConfigTracker", Set.of("fileMap", "unloadConfigs")),
             Map.entry("net/minecraftforge/fml/loading/FMLEnvironment", Set.of("dist", "production")),
             Map.entry("net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath", "isProduction")),
             Map.entry(

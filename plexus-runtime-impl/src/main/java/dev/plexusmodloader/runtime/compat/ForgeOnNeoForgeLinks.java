@@ -3,6 +3,7 @@ package dev.plexusmodloader.runtime.compat;
 import dev.plexusmodloader.api.runtime.GameSide;
 import dev.plexusmodloader.compat.bridge.CompatibilityFinding;
 import dev.plexusmodloader.compat.bridge.GameHost;
+import dev.plexusmodloader.compat.bridge.HostClassCopies;
 import dev.plexusmodloader.compat.bridge.HostedLaunch;
 import dev.plexusmodloader.compat.bridge.ModLoaderBridge;
 import java.io.IOException;
@@ -15,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
@@ -178,6 +180,8 @@ public final class ForgeOnNeoForgeLinks {
                 nestedBy.put(jar, List.of());
             }
         }
+        // ADR-0051 35: classes in packages the host's own loader jars define, which FML gets hidden when they match.
+        Set<String> hostPackages = HostClassCopies.packages(host.loaderJars());
         try (GameClassFiles classes =
                         new GameClassFiles(mixinTargets.stream().distinct().toList());
                 GameClassFiles libraries = new GameClassFiles(host.loaderJars());
@@ -198,6 +202,14 @@ public final class ForgeOnNeoForgeLinks {
                     reasons.computeIfAbsent(jar, key -> new ArrayList<>())
                             .add(clashes.size() + " nested librar(ies) that do not fit next to " + hosted.hostName()
                                     + "'s: " + String.join("; ", clashes));
+                }
+                List<String> copies =
+                        HostClassCopies.of(jar, hostPackages, libraries::read).mismatches();
+                if (!copies.isEmpty()) {
+                    reasons.computeIfAbsent(jar, key -> new ArrayList<>())
+                            .add(copies.size() + " class(es) in packages " + hosted.hostName()
+                                    + "'s own jars define, which differ from " + hosted.hostName() + "'s: "
+                                    + String.join("; ", copies));
                 }
                 List<String> unfit = ForgeOnNeoForgeMixins.unfit(jar, side, classes::read, libraries::read);
                 if (!unfit.isEmpty()) {

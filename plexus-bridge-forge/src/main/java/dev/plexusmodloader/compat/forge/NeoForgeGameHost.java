@@ -6,6 +6,7 @@ import dev.plexusmodloader.compat.bridge.BridgeLaunchContext;
 import dev.plexusmodloader.compat.bridge.GameClassBytes;
 import dev.plexusmodloader.compat.bridge.GameHost;
 import dev.plexusmodloader.compat.bridge.GameModuleLayers;
+import dev.plexusmodloader.compat.bridge.HostClassCopies;
 import dev.plexusmodloader.compat.bridge.InjectionPointReplacement;
 import dev.plexusmodloader.compat.bridge.SharedMixinConfig;
 import dev.plexusmodloader.internal.transform.TransformRuleDefinition;
@@ -453,7 +454,8 @@ final class NeoForgeGameHost implements GameHost {
                                         otherMods,
                                         request.sharedMixin(),
                                         request.log(),
-                                        forgeModJars));
+                                        forgeModJars,
+                                        hiddenPackages()));
             } catch (InvocationTargetException e) {
                 NeoForgeLoaderPatch.Result result = patch.get();
                 if (result != null && !result.complete()) {
@@ -807,6 +809,29 @@ final class NeoForgeGameHost implements GameHost {
             return List.of(files.universal());
         }
         return List.of(files.universal(), forgeLibraries.getLast());
+    }
+
+    /**
+     * ADR-0051 35: for each Forge mod that carries copies of classes in packages the loader jars define, those packages;
+     * the link check left out the mods whose copies differ, so FML gets the others without them.
+     */
+    private Map<Path, Set<String>> hiddenPackages() {
+        if (forgeModJars.isEmpty()) {
+            return Map.of();
+        }
+        Set<String> hostPackages = HostClassCopies.packages(loaderJars());
+        Map<Path, Set<String>> hidden = new LinkedHashMap<>();
+        for (Path jar : forgeModJars) {
+            Set<String> packages = HostClassCopies.copiedPackages(jar, hostPackages);
+            if (!packages.isEmpty()) {
+                hidden.put(jar.toAbsolutePath().normalize(), packages);
+                request.log()
+                        .accept("Forge on NeoForge: " + jar.getFileName() + " carries copies of classes in "
+                                + String.join(", ", packages) + ", which NeoForge's own jars define and which match"
+                                + " them; FML gets the jar without those packages (ADR-0051 35)");
+            }
+        }
+        return hidden;
     }
 
     @Override

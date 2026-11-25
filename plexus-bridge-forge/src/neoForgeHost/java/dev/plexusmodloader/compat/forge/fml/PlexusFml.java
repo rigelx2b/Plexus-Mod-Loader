@@ -233,7 +233,7 @@ public final class PlexusFml implements NeoForgeLaunch {
         if (current == null) {
             throw new IllegalStateException("Plexus Mod Loader's FML host was not started");
         }
-        return new PlexusModsLocator(current.modJars());
+        return new PlexusModsLocator(current.modJars(), current.hiddenPackages());
     }
 
     /** Writes {@code line} to the launch's log; nothing before the launch started. */

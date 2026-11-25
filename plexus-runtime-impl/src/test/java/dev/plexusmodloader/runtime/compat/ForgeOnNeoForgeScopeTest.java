@@ -130,12 +130,37 @@ class ForgeOnNeoForgeScopeTest {
 
     @Test
     void anotherForgeClassIsNamed() throws IOException {
-        ClassDesc tracker = ClassDesc.ofInternalName("net/minecraftforge/fml/config/ConfigTracker");
-        Path jar = jar("tracker.jar", Map.of(), null, code -> {
-            code.ldc(tracker);
+        ClassDesc modList = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/LoadingModList");
+        Path jar = jar("loading.jar", Map.of(), null, code -> {
+            code.ldc(modList);
             code.pop();
         });
-        assertEquals(List.of("net/minecraftforge/fml/config/ConfigTracker"), ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of("net/minecraftforge/fml/loading/LoadingModList"), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 35, as Forge Config API Port: the config files of Forge's own tracker, which the host runs, and unloading
+     * the SERVER ones; loading configs stays the host's.
+     */
+    @Test
+    void theConfigTrackersFilesAndUnloadingAreNotNamed() throws IOException {
+        ClassDesc tracker = ClassDesc.ofInternalName("net/minecraftforge/fml/config/ConfigTracker");
+        ClassDesc type = ClassDesc.ofInternalName("net/minecraftforge/fml/config/ModConfig$Type");
+        ClassDesc path = ClassDesc.of("java.nio.file.Path");
+        Path jar = jar("tracker.jar", Map.of(), null, code -> {
+            code.invokestatic(
+                    tracker, "fileMap", MethodTypeDesc.of(ClassDesc.of("java.util.concurrent.ConcurrentHashMap")));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(tracker, "unloadConfigs", MethodTypeDesc.of(ConstantDescs.CD_void, type, path));
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(tracker, "loadConfigs", MethodTypeDesc.of(ConstantDescs.CD_void, type, path));
+        });
+        assertEquals(
+                List.of("net/minecraftforge/fml/config/ConfigTracker.loadConfigs"),
+                ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /**
