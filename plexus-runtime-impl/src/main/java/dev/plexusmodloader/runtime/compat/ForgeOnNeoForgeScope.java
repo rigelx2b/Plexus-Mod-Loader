@@ -584,13 +584,25 @@ public final class ForgeOnNeoForgeScope {
     static final String CLIENT_EVENTS = "net/minecraftforge/client/event/";
 
     /**
+     * Forge's client item extensions (ADR-0051 39): Forge's {@code IClientItemExtensions} names client classes in its
+     * methods, so on a server it fails to link, under MinecraftForge as here (both run Forge's own class from its {@code
+     * universal} jar on a game without client classes), and a mod uses it on a client only. On a client, where Forge's
+     * items set their extensions in {@code initializeClient} and the host does not call that, it stays named.
+     */
+    static final Set<String> SERVER_CLASSES = Set.of(
+            "net/minecraftforge/client/extensions/common/IClientItemExtensions",
+            "net/minecraftforge/client/extensions/common/IClientItemExtensions$FontContext");
+
+    /**
      * As {@link #allowed(String)}, and on a server ({@code server}) also Forge's client events (ADR-0051 33): Forge
      * never posts them on a dedicated server, so a listener of one never runs there under MinecraftForge either. On a
-     * client they stay named until the host passes them on.
+     * client they stay named until the host passes them on. On a server also {@link #SERVER_CLASSES}.
      */
     static boolean allowed(String forgeClass, boolean server) {
         return allowed(forgeClass)
-                || (server && forgeClass.startsWith(CLIENT_EVENTS) && !forgeClass.contains("Factory"));
+                || (server
+                        && ((forgeClass.startsWith(CLIENT_EVENTS) && !forgeClass.contains("Factory"))
+                                || SERVER_CLASSES.contains(forgeClass)));
     }
 
     /** {@code jars} split by {@link #unsupported}. */

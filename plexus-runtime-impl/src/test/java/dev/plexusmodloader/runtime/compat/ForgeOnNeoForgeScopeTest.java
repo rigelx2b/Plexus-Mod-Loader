@@ -877,6 +877,34 @@ class ForgeOnNeoForgeScopeTest {
                 List.of("net/minecraftforge/client/ForgeHooksClient"), ForgeOnNeoForgeScope.unsupported(jar, true));
     }
 
+    /**
+     * ADR-0051 39, as Iceberg: Forge's client item extensions run on a server, where Forge's {@code of} answers its
+     * default and the host makes it answer so; on a client, where Forge's items set them, they are named.
+     */
+    @Test
+    void clientItemExtensionsAreNamedOnAClientOnly() throws IOException {
+        ClassDesc extensions =
+                ClassDesc.ofInternalName("net/minecraftforge/client/extensions/common/IClientItemExtensions");
+        ClassDesc fontContext = ClassDesc.ofInternalName(
+                "net/minecraftforge/client/extensions/common/IClientItemExtensions$FontContext");
+        Path jar = jar("item-extensions.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.invokestatic(
+                    extensions,
+                    "of",
+                    MethodTypeDesc.of(extensions, ClassDesc.of("net.minecraft.world.item.ItemStack")),
+                    true);
+            code.getstatic(fontContext, "TOOLTIP", fontContext);
+            code.pop2();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/client/extensions/common/IClientItemExtensions",
+                        "net/minecraftforge/client/extensions/common/IClientItemExtensions$FontContext"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar, true));
+    }
+
     private interface Body {
         void emit(CodeBuilder code);
     }

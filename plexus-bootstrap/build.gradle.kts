@@ -1139,6 +1139,29 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge (ADR-0051 39): on a server, Forge's IClientItemExtensions names client classes the server does not
+    // have, so a call of it fails as it does on MinecraftForge's own server (forgeItemExtensions, 26.2).
+    val itemExtensionsOnAServer =
+        "[forge_on_neoforge_item_extensions] IClientItemExtensions.of(stone) on a server: NoClassDefFoundError net/minecraft/client/renderer/entity/state/LivingEntityRenderState"
+    scenarios.gameTest(
+        "forgeOnNeoForgeItemExtensions",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-item-extensions"),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod asks Forge's IClientItemExtensions for stone's client extensions on the game test server of the selected Minecraft version, which fails as on MinecraftForge's server."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(itemExtensionsOnAServer, "All 1 required tests passed", worldsSavedLine)
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
+    if (minecraft == "26.2") {
+        // The same mod on MinecraftForge itself, the reference for forgeOnNeoForgeItemExtensions (ADR-0051 39).
+        scenarios.gameTest("forgeItemExtensions", modJars(":test-mods:forge-on-neoforge-item-extensions")) {
+            classpath(forgeClassPath)
+            description = "Runs MinecraftForge through Plexus Mod Loader on the game test server with a Forge mod that asks Forge's IClientItemExtensions for stone's client extensions on the server."
+            systemProperty("plexus.forge", "always")
+            expectedOutput.addAll(itemExtensionsOnAServer, worldsSavedLine)
+        }
+    }
     // Forge on NeoForge (ADR-0051 23): a data-only Forge mod (modLoader lowcodefml, no classes) is loaded by NeoForge's
     // FML with its default language loader, and its damage type is in the game's registry once the server has started.
     scenarios.gameTest(
@@ -4465,11 +4488,14 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions", "forgeOnNeoForgeEventSubscriber",
             "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
-            "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar",
+            "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeItemExtensions",
         )
     }
     if (minecraft == "26.2") {
-        dependsOn("forgeOnNeoForgeHello", "forgeOnNeoForgeDiagnosed", "forgeOnNeoForgeFallback", "forgeBesideNeoForge")
+        dependsOn(
+            "forgeOnNeoForgeHello", "forgeOnNeoForgeDiagnosed", "forgeOnNeoForgeFallback", "forgeBesideNeoForge",
+            "forgeItemExtensions",
+        )
     }
 }
 

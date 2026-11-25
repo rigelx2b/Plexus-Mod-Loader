@@ -8,6 +8,7 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### What's New
 
+- Let Forge mods name Forge's `IClientItemExtensions` on a server under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 39). The interface fails to link on a server, on MinecraftForge's own server as well, so a mod uses it on a client only. Iceberg, Advancement Plaques and Highlighter now run on the `26.2` and `26.3` game test servers.
 - Give Forge's loading mod list Forge's own records of the Forge mods' files under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 38), made with Forge's `mods.toml` parser and scan before FML starts. Forge mods may now read their files, dependencies and scan data through `ModList` and `LoadingModList`. Lookups of `forge`, `minecraft` and NeoForge mods answer `null`.
 - Run Forge's own `RuntimeDistCleaner` on the classes of Forge mods under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 37), through a class processor of the host jar, so Forge's `@OnlyIn` behaves as on Forge. Forge mods may now name `OnlyIn`.
 - Check the captured locals of a Forge mod's `@Inject` against NeoForge's patched game under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 36), at `HEAD`, `TAIL`, `RETURN` and calls, instead of leaving every such mod out. Forge mods may also use their own `FMLModContainer` through `FMLJavaModLoadingContext.getContainer` and Forge's log markers.
