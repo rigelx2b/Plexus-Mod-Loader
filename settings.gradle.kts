@@ -141,6 +141,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-constant",
     "test-mods:forge-on-neoforge-constant-unfit",
     "test-mods:forge-on-neoforge-item-extensions",
+    "test-mods:forge-on-neoforge-versions",
     "test-mods:neoforge-data-probe",
     "test-mods:neoforge-hello",
     "test-mods:neoforge-fml4-hello",

@@ -171,6 +171,28 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
+     * ADR-0051 41, as spark's platform information: the Forge and Minecraft versions; not the update check's status and
+     * target, which read the forge mod's file in Forge's ModList.
+     */
+    @Test
+    void forgesVersionsAreNotNamedButItsUpdateCheckIs() throws IOException {
+        ClassDesc forge = ClassDesc.ofInternalName("net/minecraftforge/versions/forge/ForgeVersion");
+        ClassDesc mcp = ClassDesc.ofInternalName("net/minecraftforge/versions/mcp/MCPVersion");
+        MethodTypeDesc text = MethodTypeDesc.of(ConstantDescs.CD_String);
+        Path jar = jar("versions.jar", Map.of(), null, code -> {
+            code.invokestatic(forge, "getVersion", text);
+            code.pop();
+            code.invokestatic(mcp, "getMCVersion", text);
+            code.pop();
+            code.invokestatic(forge, "getTarget", text);
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/versions/forge/ForgeVersion.getTarget"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
      * ADR-0051 35, as Forge Config API Port: the config files of Forge's own tracker, which the host runs, and unloading
      * the SERVER ones; loading configs stays the host's.
      */

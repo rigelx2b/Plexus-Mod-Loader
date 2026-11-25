@@ -1173,6 +1173,29 @@ if (minecraft.startsWith("26.")) {
             expectedOutput.addAll(itemExtensionsOnAServer, worldsSavedLine)
         }
     }
+    // Forge on NeoForge (ADR-0051 41): Forge's ForgeVersion and MCPVersion read the versions of their packages in Forge's
+    // universal jar's manifest, under NeoForge as on MinecraftForge's own server (forgeVersions, 26.2): both log "Forge
+    // 65.1.5 (spec 65.1), Minecraft 26.2" there.
+    val versionsOnAServer = "[forge_on_neoforge_versions] versions on a server: Forge "
+    scenarios.gameTest(
+        "forgeOnNeoForgeVersions",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-versions"),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod reads the Forge and Minecraft versions from Forge's ForgeVersion and MCPVersion on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(versionsOnAServer, "), Minecraft $minecraft", "All 1 required tests passed", worldsSavedLine)
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", "ExceptionInInitializerError")
+    }
+    if (minecraft == "26.2") {
+        // The same mod on MinecraftForge itself, the reference for forgeOnNeoForgeVersions (ADR-0051 41).
+        scenarios.gameTest("forgeVersions", modJars(":test-mods:forge-on-neoforge-versions")) {
+            classpath(forgeClassPath)
+            description = "Runs MinecraftForge through Plexus Mod Loader on the game test server with a Forge mod that reads the Forge and Minecraft versions from Forge's ForgeVersion and MCPVersion."
+            systemProperty("plexus.forge", "always")
+            expectedOutput.addAll(versionsOnAServer, "), Minecraft $minecraft", worldsSavedLine)
+        }
+    }
     // Forge on NeoForge (ADR-0051 23): a data-only Forge mod (modLoader lowcodefml, no classes) is loaded by NeoForge's
     // FML with its default language loader, and its damage type is in the game's registry once the server has started.
     scenarios.gameTest(
@@ -4500,12 +4523,13 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions", "forgeOnNeoForgeEventSubscriber",
             "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
             "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeItemExtensions",
+            "forgeOnNeoForgeVersions",
         )
     }
     if (minecraft == "26.2") {
         dependsOn(
             "forgeOnNeoForgeHello", "forgeOnNeoForgeDiagnosed", "forgeOnNeoForgeFallback", "forgeBesideNeoForge",
-            "forgeItemExtensions",
+            "forgeItemExtensions", "forgeVersions",
         )
     }
 }

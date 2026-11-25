@@ -175,6 +175,9 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/forgespi/language/ModFileScanData$AnnotationData",
             "net/minecraftforge/forgespi/language/ModFileScanData$ClassData",
             "net/minecraftforge/forgespi/language/ModFileScanData$EnumData",
+            // ADR-0051 41: Forge's version classes, which read the versions of their packages in Forge's universal jar.
+            "net/minecraftforge/versions/forge/ForgeVersion",
+            "net/minecraftforge/versions/mcp/MCPVersion",
             // F-N6: configs, kept and loaded by Forge's own config tracker (ForgeConfigs in the Forge bridge's host).
             "net/minecraftforge/common/ForgeConfigSpec",
             "net/minecraftforge/common/ForgeConfigSpec$Builder",
@@ -353,6 +356,14 @@ public final class ForgeOnNeoForgeScope {
                             "registerDisplayTest",
                             "registerConfig")),
             Map.entry("net/minecraftforge/fml/ModContainer", CONTAINER_MEMBERS),
+            // ADR-0051 41: the versions; not getStatus or getTarget, which read the forge mod's file in Forge's
+            // ModList.
+            Map.entry(
+                    "net/minecraftforge/versions/forge/ForgeVersion",
+                    Set.of("MOD_ID", "getVersion", "getSpec", "getGroup")),
+            Map.entry(
+                    "net/minecraftforge/versions/mcp/MCPVersion",
+                    Set.of("getMCVersion", "getMCPVersion", "getMCPandMCVersion")),
             Map.entry("net/minecraftforge/fml/javafmlmod/FMLModContainer", CONTAINER_MEMBERS),
             Map.entry("net/minecraftforge/forgespi/language/IModInfo", MOD_INFO_MEMBERS),
             Map.entry(
