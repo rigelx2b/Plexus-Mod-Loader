@@ -3839,6 +3839,38 @@ clientWorldReload("corpusNeoForgeClient") {
     }
 }
 
+// Forge on NeoForge in a client (ADR-0051 27, F-N8; opens a window, run it alone after the headless checks): every
+// Forge mod of the corpus on NeoForge's client with -Dplexus.forgeOnNeoForge=on and the diagnosis on, so that each
+// Forge mod's client-side reasons are logged and those that fit are constructed in a real client; neoforge-client-session
+// plays 200 ticks in the saved world and quits. Its first run (26.2, 2026-11-25) logged the diagnosis of 35 Forge jars
+// and then stopped at JourneyMap's Fabric stub, which stops the game on purpose as under Fabric Loader (as in
+// notOnGameTestServer); that jar is left out since, and the task has not been run again.
+clientWorldReload("corpusForgeOnNeoForgeClient") {
+    description = "Forge on NeoForge (F-N8 measurement): opens the saved world in a NeoForge client with every Forge mod of the corpus, with -Dplexus.forgeOnNeoForge=on and the diagnosis of ADR-0051 27 (opens a window)."
+    dependsOn(modCorpus)
+    javaAgents.from(plexusAgentJar)
+    devModJars.from(modJars(clientSession("neoforge")))
+    devModJars.from(corpusRoot.map {
+        it.dir("forge").asFileTree.matching {
+            include("*.jar"); exclude(brokenUnderForge)
+            // A multi-loader jar NeoForge runs as a NeoForge mod (corpusForgeOnNeoForge), not a Forge mod.
+            exclude("cwb-*.jar")
+            exclude("journeymap-forge-*.jar")
+        }
+    })
+    systemProperties.add("plexus.forgeOnNeoForge=on")
+    systemProperties.add("plexus.forgeOnNeoForge.diagnose=all")
+    worldName.set("plexus_forge_on_neoforge_corpus")
+    runDirectory.set(layout.buildDirectory.dir("plexus/corpus-forge-on-neoforge-client-$minecraft"))
+    timeoutSeconds.set(400)
+    expectedOutput.addAll(
+        "Forge on NeoForge: NeoForge's FML runs ",
+        "Forge on NeoForge diagnosis: ",
+        "joined the game",
+    )
+    expectedOutput.addAll(clientSessionLines("neoforge"))
+}
+
 // The corpus's Fabric and NeoForge mods in one NeoForge client (ADR-0026 30; opens a window, run it alone after the
 // headless checks, corpusFabricNeoForgeClientMixins first): one Mixin serves both, neoforge-client-session plays 200
 // ticks in the saved world and quits.
