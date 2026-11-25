@@ -67,6 +67,32 @@ class ForgeOnNeoForgeAccessTransformersTest {
                 unfit(jar, GameSide.DEDICATED_SERVER));
     }
 
+    /**
+     * Lines no game of these Forge releases could match are not checked (ADR-0051 40): SRG names, and a method with a
+     * game class that is not in the game, as TerraBlender's for Forge 26.1.1 to 26.3. A client class in a descriptor
+     * does not count: a dedicated server lacks it, MinecraftForge's game may have it.
+     */
+    @Test
+    void linesNoForgeGameCouldMatchAreNotChecked() throws IOException {
+        Path jar = jar("""
+                public net.minecraft.server.Bootstrap f_64606_
+                public net.minecraft.server.Bootstrap m_64674_()Lcom/mojang/serialization/DataResult;
+                public net.minecraft.server.Bootstrap <init>(Lnet/minecraft/world/level/StructureFeatureManager;)V
+                public net.minecraft.server.Bootstrap <init>([Lnet/minecraft/world/level/StructureFeatureManager;I)V
+                public net.minecraft.server.Bootstrap <init>(Lnet/minecraft/client/Minecraft;)V
+                public net.minecraft.server.Bootstrap <init>(Ljava/lang/String;)V
+                public net.minecraft.server.Bootstrap f_64606
+                """, null);
+        assertEquals(
+                List.of(
+                        "accesstransformer.cfg line 5: method <init>(Lnet/minecraft/client/Minecraft;)V is not in"
+                                + " net.minecraft.server.Bootstrap",
+                        "accesstransformer.cfg line 6: method <init>(Ljava/lang/String;)V is not in"
+                                + " net.minecraft.server.Bootstrap",
+                        "accesstransformer.cfg line 7: field f_64606 is not in net.minecraft.server.Bootstrap"),
+                unfit(jar, GameSide.DEDICATED_SERVER));
+    }
+
     /** A dedicated server has no client classes; a client does, so there the class must be found. */
     @Test
     void clientClassesAreNotCheckedOnADedicatedServerOnly() throws IOException {

@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
+import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -26,6 +27,13 @@ import java.util.regex.Pattern;
  * patched game, the other mods, the mod itself), or is only in the loader libraries; a field, method or constructor the
  * class does not declare (such as a member only MinecraftForge's patches add). On a dedicated server, a class of the
  * game's client-only packages is not there and its lines are not checked: the class never loads, as on MinecraftForge.
+ *
+ * <p>A member line that MinecraftForge's game could not match either is not checked (ADR-0051 40): one whose member has
+ * an SRG name ({@code f_64606_}, {@code m_64674_}), which these Forge releases' games no longer use, or a method whose
+ * descriptor names a game class ({@code net.minecraft}, {@code com.mojang}) that is not in the game. Both engines skip a
+ * line no member matches, NeoForge's as MinecraftForge's, so on both the line does nothing (TerraBlender's lines for
+ * {@code Beardifier(StructureFeatureManager, ChunkAccess)} and {@code WorldGenSettings.f_64606_}, which Forge 26.2's game
+ * does not have, are such lines).
  * Access transformers named in {@code mods.toml} ({@code [[accessTransformers]]}) are not read, so a mod with them is
  * left out too.
  *
@@ -46,6 +54,12 @@ public final class ForgeOnNeoForgeAccessTransformers {
      * absent from a dedicated server's game.
      */
     private static final List<String> CLIENT_ONLY_PACKAGES = ModLinkVerifier.CLIENT_PACKAGES;
+
+    /** An SRG member name, which the games of the Forge releases Plexus Mod Loader pins do not use (ADR-0051 40). */
+    private static final Pattern SRG_NAME = Pattern.compile("[fm]_\\d+_");
+
+    /** The game's packages, whose classes MinecraftForge's patches do not add to (ADR-0051 40). */
+    private static final List<String> GAME_PACKAGES = List.of("net/minecraft/", "com/mojang/");
 
     private ForgeOnNeoForgeAccessTransformers() {}
 
@@ -136,7 +150,52 @@ public final class ForgeOnNeoForgeAccessTransformers {
         } catch (IllegalArgumentException e) {
             return "class " + parts[1] + " cannot be read: " + e.getMessage();
         }
-        return member(model, parts[1], parts[2]);
+        String problem = member(model, parts[1], parts[2]);
+        return problem == null || noGameCouldMatch(parts[2], side, transformedClasses, libraryClasses) ? null : problem;
+    }
+
+    /**
+     * Whether MinecraftForge's game could not have {@code member} either (ADR-0051 40): an SRG name, or a method
+     * descriptor with a game class that is neither in the game nor client-only (a dedicated server lacks those).
+     */
+    static boolean noGameCouldMatch(
+            String member,
+            GameSide side,
+            Function<String, Optional<byte[]>> transformedClasses,
+            Function<String, Optional<byte[]>> libraryClasses) {
+        int open = member.indexOf('(');
+        String name = open < 0 ? member : member.substring(0, open);
+        if (SRG_NAME.matcher(name).matches()) {
+            return true;
+        }
+        if (open < 0) {
+            return false;
+        }
+        MethodTypeDesc type;
+        try {
+            type = MethodTypeDesc.ofDescriptor(member.substring(open));
+        } catch (IllegalArgumentException e) {
+            return false; // named as a line without a valid descriptor
+        }
+        List<ClassDesc> types = new ArrayList<>(type.parameterList());
+        types.add(type.returnType());
+        for (ClassDesc desc : types) {
+            while (desc.isArray()) {
+                desc = desc.componentType();
+            }
+            if (desc.isPrimitive()) {
+                continue;
+            }
+            String internal =
+                    desc.descriptorString().substring(1, desc.descriptorString().length() - 1);
+            if (GAME_PACKAGES.stream().anyMatch(internal::startsWith)
+                    && CLIENT_ONLY_PACKAGES.stream().noneMatch(internal::startsWith)
+                    && transformedClasses.apply(internal).isEmpty()
+                    && libraryClasses.apply(internal).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String member(ClassModel model, String className, String member) {

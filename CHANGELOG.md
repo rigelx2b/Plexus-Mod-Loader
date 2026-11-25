@@ -8,6 +8,7 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### What's New
 
+- Stop leaving out Forge mods under `-Dplexus.forgeOnNeoForge=on` for access transformer lines that no Forge game could match (ADR-0051 decision 40): a member with an SRG name, or a method whose descriptor names a game class the game does not have. Both loaders skip such a line. TerraBlender now runs on the `26.1.1` game test server.
 - Let Forge mods name Forge's `IClientItemExtensions` on a server under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 39). The interface fails to link on a server, on MinecraftForge's own server as well, so a mod uses it on a client only. Iceberg, Advancement Plaques and Highlighter now run on the `26.2` and `26.3` game test servers.
 - Give Forge's loading mod list Forge's own records of the Forge mods' files under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 38), made with Forge's `mods.toml` parser and scan before FML starts. Forge mods may now read their files, dependencies and scan data through `ModList` and `LoadingModList`. Lookups of `forge`, `minecraft` and NeoForge mods answer `null`.
 - Run Forge's own `RuntimeDistCleaner` on the classes of Forge mods under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 37), through a class processor of the host jar, so Forge's `@OnlyIn` behaves as on Forge. Forge mods may now name `OnlyIn`.
