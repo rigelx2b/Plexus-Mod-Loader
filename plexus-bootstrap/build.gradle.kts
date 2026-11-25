@@ -601,10 +601,16 @@ if (minecraft == "26.2") {
     }
     // Forge on NeoForge, F-N1 (docs/plans/FORGE_ON_NEOFORGE.md, experimental, off by default): with
     // -Dplexus.forgeOnNeoForge=on and Forge and NeoForge mods together, NeoForge hosts the game, its mod runs, and the
-    // Forge mod is left out with PLEXUS-COMPAT-229 (Forge mods do not run on NeoForge yet) instead of Forge hosting it.
+    // Forge mod is left out with PLEXUS-COMPAT-229 instead of Forge hosting it. Since ADR-0051 38 forge-hello runs on
+    // NeoForge, so the mod left out is one whose mixin does not fit NeoForge's game.
     scenarios.gameTest(
         "forgeOnNeoForgeDiagnosed",
-        modJars(":test-mods:neoforge-hello", ":test-mods:neoforge-gametest-harness", ":test-mods:forge-hello", native),
+        modJars(
+            ":test-mods:neoforge-hello",
+            ":test-mods:neoforge-gametest-harness",
+            ":test-mods:forge-on-neoforge-constant-unfit",
+            native,
+        ),
     ) {
         description = "Forge on NeoForge (F-N1): with -Dplexus.forgeOnNeoForge=on, NeoForge hosts a game with a Forge mod and a NeoForge mod; the Forge mod is diagnosed (PLEXUS-COMPAT-229) and left out."
         runsNeoForge()
@@ -617,13 +623,14 @@ if (minecraft == "26.2") {
             nativeHello,
             "All 1 required tests passed",
         )
-        unexpectedOutput.addAll("PLEXUS-COMPAT-221", "[forge_hello] Constructed by FML", "loads 1 Forge mod(s) itself")
+        unexpectedOutput.addAll("PLEXUS-COMPAT-221", "loads 1 Forge mod(s) itself")
         expectedFiles.add("universe/gametestworld/level.dat")
     }
     // Forge on NeoForge, F-N2: a Forge mod that uses only @Mod, FMLJavaModLoadingContext, its mod bus group and
     // FMLCommonSetupEvent runs on NeoForge: FML reads its mods.toml through Plexus Mod Loader's reader, constructs it with
     // Forge's own FMLModContainer (Forge's API jars among NeoForge's loader libraries) and passes FMLCommonSetupEvent on.
-    // forge-hello uses more of Forge (DeferredRegister, ModList) and stays left out (229).
+    // forge-hello, which also reads Forge's ModList and its own mod file, runs too since ADR-0051 38; a mod whose mixin
+    // does not fit NeoForge's game stays left out (229).
     scenarios.gameTest(
         "forgeOnNeoForgeHello",
         modJars(
@@ -631,24 +638,28 @@ if (minecraft == "26.2") {
             ":test-mods:neoforge-gametest-harness",
             ":test-mods:forge-on-neoforge-hello",
             ":test-mods:forge-hello",
+            ":test-mods:forge-on-neoforge-constant-unfit",
             native,
         ),
     ) {
-        description = "Forge on NeoForge (F-N2): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs a Forge mod that uses only @Mod, its mod bus and FMLCommonSetupEvent with Forge's own FMLModContainer; forge-hello, which uses more, is left out (PLEXUS-COMPAT-229)."
+        description = "Forge on NeoForge (F-N2): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs a Forge mod that uses only @Mod, its mod bus and FMLCommonSetupEvent with Forge's own FMLModContainer, and forge-hello, which also reads Forge's ModList; a mod whose mixin does not fit is left out (PLEXUS-COMPAT-229)."
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
             "[Plexus Mod Loader] Forge on NeoForge: ",
             "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
-            "net/minecraftforge/fml/ModList",
+            "@ModifyConstant constant 17.0 is not in",
             "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.93 starts the game",
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
             "[forge_on_neoforge_hello] constructed in module ",
             "[forge_on_neoforge_hello] FMLCommonSetupEvent received",
+            // ADR-0051 38: forge-hello reads Forge's ModList and finds no file for a mod that is not there.
+            "[forge_hello] Common setup: item forge_hello:hello_item is registered",
+            "[forge_hello] ModList.getModFileById(\"fabric_lib\") = null",
             nativeHello,
             "All 1 required tests passed",
         )
-        unexpectedOutput.addAll("PLEXUS-COMPAT-221", "[forge_hello] Constructed by FML")
+        unexpectedOutput.add("PLEXUS-COMPAT-221")
         expectedFiles.add("universe/gametestworld/level.dat")
     }
     // With the setting but NeoForge turned off (as when NeoForge cannot host the game): MinecraftForge hosts it as without
