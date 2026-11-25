@@ -126,6 +126,8 @@ class ForgeOnNeoForgeAccessTransformersTest {
                 public
                 public net.minecraft.server.Bootstrap isBootstrapped extra
                 public net.minecraft.server.Bootstrap wrapStreams(V
+                public net.minecraft.server.Bootstrap m_1_(V
+                public net.minecraft.server.Bootstrap bad-name(Lnet/minecraft/world/level/StructureFeatureManager;)V
                 """, null);
         assertEquals(
                 List.of(
@@ -136,7 +138,11 @@ class ForgeOnNeoForgeAccessTransformersTest {
                         "accesstransformer.cfg line 3: 'public' is not <access> <class> [<member>]",
                         "accesstransformer.cfg line 4: 'public net.minecraft.server.Bootstrap isBootstrapped extra'"
                                 + " is not <access> <class> [<member>]",
-                        "accesstransformer.cfg line 5: 'wrapStreams(V' has no valid descriptor"),
+                        "accesstransformer.cfg line 5: 'wrapStreams(V' has no valid descriptor",
+                        // ADR-0051 40 applies to well-formed lines only.
+                        "accesstransformer.cfg line 6: 'm_1_(V' has no valid descriptor",
+                        "accesstransformer.cfg line 7: 'bad-name(Lnet/minecraft/world/level/StructureFeatureManager;)V'"
+                                + " is not a method"),
                 unfit(jar, GameSide.DEDICATED_SERVER));
     }
 

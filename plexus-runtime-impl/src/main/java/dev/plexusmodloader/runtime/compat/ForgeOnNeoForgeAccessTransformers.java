@@ -151,7 +151,10 @@ public final class ForgeOnNeoForgeAccessTransformers {
             return "class " + parts[1] + " cannot be read: " + e.getMessage();
         }
         String problem = member(model, parts[1], parts[2]);
-        return problem == null || noGameCouldMatch(parts[2], side, transformedClasses, libraryClasses) ? null : problem;
+        // Only a well-formed line whose member the class lacks ("field ..."/"method ... is not in"); a malformed one
+        // stays named, as NeoForge's parser may read it differently.
+        boolean missing = problem != null && (problem.startsWith("field ") || problem.startsWith("method "));
+        return missing && noGameCouldMatch(parts[2], side, transformedClasses, libraryClasses) ? null : problem;
     }
 
     /**
