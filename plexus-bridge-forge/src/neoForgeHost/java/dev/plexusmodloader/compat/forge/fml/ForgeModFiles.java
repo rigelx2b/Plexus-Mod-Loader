@@ -72,8 +72,7 @@ final class ForgeModFiles {
      * packages.
      *
      * @throws IllegalStateException with {@code PLEXUS-COMPAT-230} when Forge's parser finds no {@code mods.toml} in a
-     *     jar, or two jars declare the same mod ID
-     * @throws RuntimeException whatever Forge's parser throws for a {@code mods.toml} it rejects
+     *     jar, rejects a jar's {@code mods.toml}, or two jars declare the same mod ID
      */
     static Read read(List<Path> jars, Map<Path, Set<String>> hidden) {
         // NightConfig picks the format of mods.toml by its extension, among the formats it has loaded.
@@ -83,7 +82,17 @@ final class ForgeModFiles {
         Map<String, Path> declared = new HashMap<>();
         for (Path jar : jars) {
             ForgeModJar secureJar = new ForgeModJar(jar, hidden.getOrDefault(jar, Set.of()));
-            ModFile file = new ModFile(secureJar, PROVIDER, ModFileParser::modsTomlParser);
+            ModFile file;
+            try {
+                file = new ModFile(secureJar, PROVIDER, ModFileParser::modsTomlParser);
+            } catch (RuntimeException e) {
+                // Forge's parser rejects the mods.toml (its InvalidModFileException among them), as Forge's launch
+                // would.
+                throw new IllegalStateException(
+                        "PLEXUS-COMPAT-230 Forge's mods.toml parser rejects " + jar.getFileName()
+                                + ", which Forge on NeoForge handed to FML; stopping launch: " + e,
+                        e);
+            }
             if (file.getModFileInfo() == null || file.getModInfos().isEmpty()) {
                 throw new IllegalStateException("PLEXUS-COMPAT-230 Forge's mods.toml parser found no mods in "
                         + jar.getFileName() + ", which Forge on NeoForge handed to FML; stopping launch");
