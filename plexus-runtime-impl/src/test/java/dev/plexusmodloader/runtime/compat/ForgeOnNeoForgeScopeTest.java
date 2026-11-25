@@ -927,6 +927,36 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar, true));
     }
 
+    /**
+     * ADR-0051 42, as Simple Voice Chat and spark: Forge's GUI layers and client command handler behave on a server as
+     * on MinecraftForge's; on a client they stay named.
+     */
+    @Test
+    void guiLayersAndClientCommandsAreNamedOnAClientOnly() throws IOException {
+        ClassDesc draw = ClassDesc.ofInternalName("net/minecraftforge/client/gui/overlay/ForgeLayeredDraw");
+        ClassDesc layer = ClassDesc.ofInternalName("net/minecraftforge/client/gui/overlay/ForgeLayer");
+        ClassDesc handler = ClassDesc.ofInternalName("net/minecraftforge/client/ClientCommandHandler");
+        ClassDesc source = ClassDesc.ofInternalName("net/minecraftforge/client/ClientCommandSourceStack");
+        ClassDesc identifier = ClassDesc.of("net.minecraft.resources.Identifier");
+        Path jar = jar("client-classes.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(draw, "add", MethodTypeDesc.of(draw, identifier, layer));
+            code.pop();
+            code.invokestatic(handler, "getSource", MethodTypeDesc.of(source));
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/client/ClientCommandHandler",
+                        "net/minecraftforge/client/ClientCommandSourceStack",
+                        "net/minecraftforge/client/gui/overlay/ForgeLayer",
+                        "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar, true));
+    }
+
     private interface Body {
         void emit(CodeBuilder code);
     }

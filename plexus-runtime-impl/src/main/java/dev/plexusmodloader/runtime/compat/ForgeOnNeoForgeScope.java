@@ -602,7 +602,13 @@ public final class ForgeOnNeoForgeScope {
      */
     static final Set<String> SERVER_CLASSES = Set.of(
             "net/minecraftforge/client/extensions/common/IClientItemExtensions",
-            "net/minecraftforge/client/extensions/common/IClientItemExtensions$FontContext");
+            "net/minecraftforge/client/extensions/common/IClientItemExtensions$FontContext",
+            // ADR-0051 42: Forge's GUI layers and client command handler, which behave on a server as on
+            // MinecraftForge's.
+            "net/minecraftforge/client/gui/overlay/ForgeLayer",
+            "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw",
+            "net/minecraftforge/client/ClientCommandHandler",
+            "net/minecraftforge/client/ClientCommandSourceStack");
 
     /**
      * As {@link #allowed(String)}, and on a server ({@code server}) also Forge's client events (ADR-0051 33): Forge

@@ -1196,6 +1196,33 @@ if (minecraft.startsWith("26.")) {
             expectedOutput.addAll(versionsOnAServer, "), Minecraft $minecraft", worldsSavedLine)
         }
     }
+    // Forge on NeoForge (ADR-0051 42): on a server, Forge's GUI layers and client command handler behave as on
+    // MinecraftForge's own server (forgeClientClasses, 26.2); the expected lines come from that run.
+    val clientClassesOnAServer = listOf(
+        "[forge_on_neoforge_client_classes] ForgeLayeredDraw on a server: made forge_on_neoforge_client_classes:probe",
+        "[forge_on_neoforge_client_classes] ClientCommandHandler.getSource() on a server: fails (",
+    )
+    scenarios.gameTest(
+        "forgeOnNeoForgeClientClasses",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-client-classes"),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod makes a stack of Forge's GUI layers and asks Forge's client command handler for its source on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(clientClassesOnAServer)
+        expectedOutput.addAll("All 1 required tests passed", worldsSavedLine)
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
+    if (minecraft == "26.2") {
+        // The same mod on MinecraftForge itself, the reference for forgeOnNeoForgeClientClasses (ADR-0051 42).
+        scenarios.gameTest("forgeClientClasses", modJars(":test-mods:forge-on-neoforge-client-classes")) {
+            classpath(forgeClassPath)
+            description = "Runs MinecraftForge through Plexus Mod Loader on the game test server with a Forge mod that makes a stack of Forge's GUI layers and asks Forge's client command handler for its source on the server."
+            systemProperty("plexus.forge", "always")
+            expectedOutput.addAll(clientClassesOnAServer)
+            expectedOutput.add(worldsSavedLine)
+        }
+    }
     // Forge on NeoForge (ADR-0051 23): a data-only Forge mod (modLoader lowcodefml, no classes) is loaded by NeoForge's
     // FML with its default language loader, and its damage type is in the game's registry once the server has started.
     scenarios.gameTest(
@@ -4523,13 +4550,13 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions", "forgeOnNeoForgeEventSubscriber",
             "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
             "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeItemExtensions",
-            "forgeOnNeoForgeVersions",
+            "forgeOnNeoForgeVersions", "forgeOnNeoForgeClientClasses",
         )
     }
     if (minecraft == "26.2") {
         dependsOn(
             "forgeOnNeoForgeHello", "forgeOnNeoForgeDiagnosed", "forgeOnNeoForgeFallback", "forgeBesideNeoForge",
-            "forgeItemExtensions", "forgeVersions",
+            "forgeItemExtensions", "forgeVersions", "forgeClientClasses",
         )
     }
 }
