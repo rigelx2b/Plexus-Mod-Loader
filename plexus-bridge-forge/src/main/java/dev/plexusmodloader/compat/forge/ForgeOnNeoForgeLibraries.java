@@ -54,6 +54,9 @@ final class ForgeOnNeoForgeLibraries {
      * @param declined the Forge mods left out, each logged with why ({@code PLEXUS-COMPAT-229}); the runtime reports them
      * @param forgeVersion the Forge release whose API the mods get, without the Minecraft version ({@code 65.1.5}); empty
      *     when Forge's jars were not prepared
+     * @param strictPackMetadata whether a mod's pack metadata that this NeoForge release would stop on leaves it out
+     * @param packMetadataFallback whether the host gives this NeoForge release the pack metadata fallback of later ones
+     *     ({@link NeoForgePackMetadataFallback}, ADR-0051 34)
      */
     record Mods(
             List<Path> libraries,
@@ -61,6 +64,7 @@ final class ForgeOnNeoForgeLibraries {
             List<Path> declined,
             String forgeVersion,
             boolean strictPackMetadata,
+            boolean packMetadataFallback,
             Map<String, String> unpassedEvents) {
         Mods {
             libraries = List.copyOf(libraries);
@@ -70,7 +74,7 @@ final class ForgeOnNeoForgeLibraries {
         }
 
         Mods(List<Path> libraries, List<Path> kept, List<Path> declined, String forgeVersion) {
-            this(libraries, kept, declined, forgeVersion, false, Map.of());
+            this(libraries, kept, declined, forgeVersion, false, false, Map.of());
         }
     }
 
@@ -194,9 +198,13 @@ final class ForgeOnNeoForgeLibraries {
             return declineAll(request, jars, e.toString());
         }
         boolean strictPackMetadata;
+        boolean packMetadataFallback;
         Checked checked;
         try {
-            strictPackMetadata = ForgePackMetadataCheck.stopsOnRejectedMetadata(neoForgeUniversal);
+            // ADR-0051 34: a release without its own fallback gets the later releases' one, when its call fits.
+            boolean stops = ForgePackMetadataCheck.stopsOnRejectedMetadata(neoForgeUniversal);
+            packMetadataFallback = stops && NeoForgePackMetadataFallback.fits(neoForgeUniversal);
+            strictPackMetadata = stops && !packMetadataFallback;
             checked = check(
                     request.gameVersion(),
                     request.side(),
@@ -209,12 +217,20 @@ final class ForgeOnNeoForgeLibraries {
         } catch (IOException | ReflectiveOperationException e) {
             return declineAll(request, jars, e.toString());
         }
+        if (packMetadataFallback && !checked.kept().isEmpty()) {
+            request.log()
+                    .accept("Forge on NeoForge: this NeoForge release reads mod pack metadata that Minecraft rejects"
+                            + " as NeoForge 26.1.2 does, with the fallback type ("
+                            + NeoForgePackMetadataFallback.RULE_ID
+                            + ", ADR-0051 34)");
+        }
         return new Mods(
                 checked.kept().isEmpty() ? List.of() : libraries,
                 checked.kept(),
                 List.copyOf(checked.declined().keySet()),
                 forgeVersion,
                 strictPackMetadata,
+                !checked.kept().isEmpty() && packMetadataFallback,
                 unpassed);
     }
 

@@ -8,6 +8,7 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### What's New
 
+- Run Forge mods whose `pack.mcmeta` NeoForge `26.1.0` and `26.1.1` would stop on, under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 34). Those releases now read such metadata as NeoForge `26.1.2` does, with Minecraft's fallback type. UniLib, CraftPresence and Sound Physics Remastered now run on the `26.1` and `26.1.1` game test servers.
 - Run Forge mods with event network channels and `isRemotePresent` under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 32). The remote check is answered from NeoForge's channel negotiation, since Forge's own handshake does not run. On a server, Forge's client events no longer leave a mod out, as Forge never posts them there (decision 33). Ping-Wheel now runs on the `26.1`, `26.1.1`, `26.2` and `26.3` game test servers.
 - Run Forge mods that nest plain libraries with Forge's jar-in-jar under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 30). NeoForge's FML loads the nested libraries itself. A mod is still left out when a nested jar is a mod, an FML jar, a loader service or has Mixin configurations, when a nested library has a class the host already has, or when another jar nests the same library with another version.
 - Pass Forge's `ScreenEvent.MouseButtonPressed.Post` and `MouseButtonReleased.Post` on in a client game, with the result Forge's listeners set written back to NeoForge's event (ADR-0051 decision 31). With decision 30, libIPN `6.9.0` now runs on the `26.1.2` and `26.2` game test servers.

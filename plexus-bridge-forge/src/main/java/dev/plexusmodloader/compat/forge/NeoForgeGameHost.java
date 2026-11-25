@@ -790,6 +790,10 @@ final class NeoForgeGameHost implements GameHost {
             // Forge on NeoForge, F-N6: Forge's network classes without MinecraftForge's patched game (ADR-0051 22).
             rules.addAll(ForgeNetworkRules.rules(request.gameVersion(), gameLayerPackage));
         }
+        if (forgeMods.packMetadataFallback()) {
+            // ADR-0051 34: this NeoForge release reads rejected mod pack metadata as later ones do.
+            rules.add(NeoForgePackMetadataFallback.rule(request.gameVersion(), gameLayerPackage));
+        }
         return List.copyOf(rules);
     }
 
