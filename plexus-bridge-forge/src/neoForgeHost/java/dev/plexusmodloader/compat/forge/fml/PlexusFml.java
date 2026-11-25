@@ -4,6 +4,8 @@ import dev.plexusmodloader.compat.bridge.BridgeClassTransformer;
 import dev.plexusmodloader.compat.bridge.SharedMixinConfig;
 import dev.plexusmodloader.compat.forge.NeoForgeLaunch;
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -17,6 +19,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.classloading.JarContentsModule;
 import net.neoforged.fml.classloading.JarContentsModuleFinder;
@@ -262,6 +266,33 @@ public final class PlexusFml implements NeoForgeLaunch {
         Path path = jar.toAbsolutePath().normalize();
         return current.forgeModJars().stream()
                 .anyMatch(forge -> forge.toAbsolutePath().normalize().equals(path));
+    }
+
+    /**
+     * The classes (internal names) of the MinecraftForge mods handed to FML, for Forge's dist cleaner ({@link
+     * ForgeDistCleaning}, ADR-0051 37); empty without Forge mods or before the launch started.
+     *
+     * @throws UncheckedIOException when a Forge mod jar cannot be read
+     */
+    static Set<String> forgeModClasses() {
+        Request current = request;
+        if (current == null || current.forgeModJars().isEmpty()) {
+            return Set.of();
+        }
+        Set<String> classes = new HashSet<>();
+        for (Path jar : current.forgeModJars()) {
+            try (JarFile file = new JarFile(jar.toFile())) {
+                file.stream()
+                        .map(JarEntry::getName)
+                        .filter(name -> name.endsWith(".class")
+                                && !name.startsWith("META-INF/")
+                                && !name.equals("module-info.class"))
+                        .forEach(name -> classes.add(name.substring(0, name.length() - ".class".length())));
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to read the Forge mod " + jar, e);
+            }
+        }
+        return Set.copyOf(classes);
     }
 
     private static void set(FMLLoader loader, String name, Object value) throws ReflectiveOperationException {

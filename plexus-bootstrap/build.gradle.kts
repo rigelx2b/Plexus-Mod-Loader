@@ -1076,13 +1076,16 @@ if (minecraft.startsWith("26.")) {
         "forgeOnNeoForgeEnvironment",
         modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-environment"),
     ) {
-        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod reads the dedicated server side from Forge's FMLEnvironment.dist and FMLLoader.getDist(), in a mixin of Bootstrap.bootStrap and in its constructor, and the game directory from FMLLoader.getGamePath(), on the game test server of the selected Minecraft version."
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod reads the dedicated server side from Forge's FMLEnvironment.dist and FMLLoader.getDist(), in a mixin of Bootstrap.bootStrap and in its constructor, and the game directory from FMLLoader.getGamePath(), and keeps its @OnlyIn(Dist.DEDICATED_SERVER) method under Forge's dist cleaner, on the game test server of the selected Minecraft version."
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
             "[forge_on_neoforge_environment] Bootstrap.bootStrap: FMLEnvironment.dist = DEDICATED_SERVER",
             "[forge_on_neoforge_environment] constructed: FMLEnvironment.dist = DEDICATED_SERVER, FMLLoader.getDist() = DEDICATED_SERVER, isDedicatedServer() = true",
             "[forge_on_neoforge_environment] FMLLoader.getGamePath() is FMLPaths.GAMEDIR: true",
+            // ADR-0051 37: Forge's dist cleaner runs on the mod's classes and keeps what is marked for this side.
+            "Forge's dist cleaner runs on the classes of the Forge mods",
+            "[forge_on_neoforge_environment] @OnlyIn(DEDICATED_SERVER) method kept: true",
             "All 1 required tests passed",
             worldsSavedLine,
         )

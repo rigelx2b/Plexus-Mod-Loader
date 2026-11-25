@@ -664,9 +664,12 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
-    /** The rest of Forge's launch state stays unset, so its members are named; so is Forge's {@code OnlyIn}. */
+    /**
+     * The rest of Forge's launch state stays unset, so its members are named; Forge's {@code OnlyIn} is not, since the
+     * host runs Forge's dist cleaner (ADR-0051 37).
+     */
     @Test
-    void forgesOtherLaunchStateAndOnlyInAreNamed() throws IOException {
+    void forgesOtherLaunchStateIsNamedAndOnlyInIsNot() throws IOException {
         ClassDesc onlyIn = ClassDesc.ofInternalName("net/minecraftforge/api/distmarker/OnlyIn");
         Path jar = jar("launch.jar", Map.of(), null, code -> {
             code.invokestatic(FML_LOADER, "getLoadingModList", MethodTypeDesc.of(ConstantDescs.CD_Object));
@@ -675,9 +678,7 @@ class ForgeOnNeoForgeScopeTest {
             code.pop();
         });
         assertEquals(
-                List.of(
-                        "net/minecraftforge/api/distmarker/OnlyIn",
-                        "net/minecraftforge/fml/loading/FMLLoader.getLoadingModList"),
+                List.of("net/minecraftforge/fml/loading/FMLLoader.getLoadingModList"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 

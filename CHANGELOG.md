@@ -8,6 +8,7 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### What's New
 
+- Run Forge's own `RuntimeDistCleaner` on the classes of Forge mods under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 37), through a class processor of the host jar, so Forge's `@OnlyIn` behaves as on Forge. Forge mods may now name `OnlyIn`.
 - Check the captured locals of a Forge mod's `@Inject` against NeoForge's patched game under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 36), at `HEAD`, `TAIL`, `RETURN` and calls, instead of leaving every such mod out. Forge mods may also use their own `FMLModContainer` through `FMLJavaModLoadingContext.getContainer` and Forge's log markers.
 - Run Forge Config API Port under `-Dplexus.forgeOnNeoForge=on` on every `26.x` version (ADR-0051 decision 35). The mod carries a copy of NeoForge's config API for Forge, which stopped NeoForge with a module clash. When such copies match NeoForge's own classes, FML now gets the jar without them, and the mod links to NeoForge's real API. Copies that differ leave the mod out with `PLEXUS-COMPAT-229`.
 - Run Forge mods whose `pack.mcmeta` NeoForge `26.1.0` and `26.1.1` would stop on, under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 34). Those releases now read such metadata as NeoForge `26.1.2` does, with Minecraft's fallback type. UniLib, CraftPresence and Sound Physics Remastered now run on the `26.1` and `26.1.1` game test servers.

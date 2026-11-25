@@ -45,8 +45,9 @@ public final class ForgeOnNeoForgeScope {
      * MinecraftForge.EVENT_BUS}, an {@code EventBusMigrationHelper} that registers a mod's listeners on the static
      * buses of the events passed on) and Forge's paths ({@code FMLPaths}, from Forge's {@code fmlloader} jar, which the
      * host sets to the game's paths), and the side and game directory the mod runs with: Forge's {@code Dist} (from
-     * Forge's {@code mergetool-api} jar) and the members of {@link #ONLY_MEMBERS}. Forge's {@code OnlyIn} is not here:
-     * nothing strips the members it marks when NeoForge hosts the game.
+     * Forge's {@code mergetool-api} jar) and the members of {@link #ONLY_MEMBERS}. Forge's {@code OnlyIn} and {@code
+     * OnlyIns} too (ADR-0051 37): the host runs Forge's own dist cleaner on the Forge mods' classes, which strips what they
+     * mark for the other side, as Forge's launch does.
      */
     private static final Set<String> CLASSES = Set.of(
             "net/minecraftforge/fml/common/Mod",
@@ -149,6 +150,8 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/common/EventBusMigrationHelper",
             "net/minecraftforge/fml/loading/FMLPaths",
             "net/minecraftforge/api/distmarker/Dist",
+            "net/minecraftforge/api/distmarker/OnlyIn",
+            "net/minecraftforge/api/distmarker/OnlyIns",
             "net/minecraftforge/fml/loading/FMLEnvironment",
             "net/minecraftforge/fml/loading/FMLLoader",
             "net/minecraftforge/fml/IExtensionPoint",
