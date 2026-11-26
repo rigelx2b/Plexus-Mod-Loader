@@ -186,7 +186,7 @@ public final class PlexusRuntime {
         // out (229) with what they use beyond it.
         ForgeOnNeoForgeScope.Split forgeOnNeoForge = neoForgeHostsForge
                 ? ForgeOnNeoForgeScope.split(
-                        onlyForgeJars(files),
+                        forgeOnNeoForgeJars(files),
                         gameVersion,
                         fabricModsBesides(files, neoForgeJars) > 0,
                         configuration.side() != dev.plexusmodloader.api.runtime.GameSide.CLIENT)
@@ -194,6 +194,7 @@ public final class PlexusRuntime {
         // What the scope check alone found, for the opt-in diagnosis (ADR-0051 27).
         ForgeOnNeoForgeScope.Split scoped = forgeOnNeoForge;
         if (forge) {
+            reportForgeRunsJarsForSeveralLoaders(files, forgeJars);
             reportNeoForgeBesideForge(files);
         }
         if (forge) {
@@ -222,6 +223,7 @@ public final class PlexusRuntime {
             forge = true;
             neoForgeJars = List.of();
             forgeOnNeoForge = new ForgeOnNeoForgeScope.Split(List.of(), List.of());
+            reportForgeRunsJarsForSeveralLoaders(files, forgeJars);
             reportNeoForgeBesideForge(files);
             startup.hostStarting("Forge");
             chosenHost =
@@ -259,7 +261,7 @@ public final class PlexusRuntime {
                 diagnoseForgeOnNeoForge(
                         chosenHost.orElseThrow(),
                         configuration,
-                        onlyForgeJars(files),
+                        forgeOnNeoForgeJars(files),
                         scoped,
                         forgeOnNeoForge.runnable(),
                         neoForgeJars,
@@ -1379,11 +1381,6 @@ public final class PlexusRuntime {
             if (file.kind() == ModFileKind.FORGE) {
                 jars.add(file.path());
             } else if (file.isFor(ModFileKind.FORGE) && file.kind() != ModFileKind.PLEXUS_NATIVE) {
-                LOGGER.info(
-                        "[Plexus Mod Loader] {} is built for several loaders ({} and Forge); MinecraftForge runs it, as it"
-                                + " runs the installed Forge mods",
-                        file.path().getFileName(),
-                        file.kind());
                 jars.add(file.path());
             }
         }
@@ -1635,12 +1632,34 @@ public final class PlexusRuntime {
                 findings.stream().filter(ForgeOnNeoForgeDiagnosis.Finding::fits).count());
     }
 
-    /** The jars with only Forge's metadata ({@link ModFileKind#FORGE}, not built for NeoForge too). */
-    static List<Path> onlyForgeJars(List<DiscoveredModFile> files) {
+    /**
+     * The jars Forge on NeoForge offers to Forge's mod container: those with Forge's metadata and not NeoForge's, the
+     * jars built for Fabric or Quilt and Forge among them, which MinecraftForge runs as Forge mods too ({@link
+     * #forgeJars}). NeoForge runs a jar that has its own metadata; a Fabric or Quilt jar left out here goes to its own
+     * bridge, as without Forge on NeoForge.
+     */
+    static List<Path> forgeOnNeoForgeJars(List<DiscoveredModFile> files) {
         return files.stream()
-                .filter(file -> file.kind() == ModFileKind.FORGE && !file.isFor(ModFileKind.NEOFORGE))
+                .filter(file -> file.isFor(ModFileKind.FORGE)
+                        && !file.isFor(ModFileKind.NEOFORGE)
+                        && (file.kind() == ModFileKind.FORGE
+                                || file.kind() == ModFileKind.FABRIC
+                                || file.kind() == ModFileKind.QUILT))
                 .map(DiscoveredModFile::path)
                 .toList();
+    }
+
+    /** With MinecraftForge hosting: one line for each jar built for several loaders that Forge runs ({@link #forgeJars}). */
+    private static void reportForgeRunsJarsForSeveralLoaders(List<DiscoveredModFile> files, List<Path> forgeJars) {
+        for (DiscoveredModFile file : files) {
+            if (file.kind() != ModFileKind.FORGE && forgeJars.contains(file.path())) {
+                LOGGER.info(
+                        "[Plexus Mod Loader] {} is built for several loaders ({} and Forge); MinecraftForge runs it, as it"
+                                + " runs the installed Forge mods",
+                        file.path().getFileName(),
+                        file.kind());
+            }
+        }
     }
 
     /** With Forge on NeoForge ({@link #forgeOnNeoForge}): one line about the Forge mods it runs, one about those left out. */
