@@ -33,7 +33,8 @@ final class PlexusModsLocator implements IModFileCandidateLocator {
      * FML already located is left to FML, as its own mods folder locator does: an early service jar (FML loaded it
      * before discovery and takes the mods nested in it from its JarJar), which FML would otherwise also see as a library
      * that hides the mod nested in it. A jar with {@code hiddenPackages} goes to FML without them (ADR-0051 35), so that its
-     * module does not export packages the host's own modules export.
+     * module does not export packages the host's own modules export, and without the entries named there exactly (its
+     * service provider files that name no class it has, ADR-0051 44).
      */
     @Override
     public void findCandidates(ILaunchContext context, IDiscoveryPipeline pipeline) {
@@ -50,7 +51,9 @@ final class PlexusModsLocator implements IModFileCandidateLocator {
             JarContents contents;
             try {
                 contents = JarContents.ofFilteredPaths(List.of(new JarContents.FilteredPath(
-                        path, entry -> !HostClassCopies.inPackages(trimmed(entry), hidden))));
+                        path,
+                        entry -> !HostClassCopies.inPackages(trimmed(entry), hidden)
+                                && !hidden.contains(trimmed(entry)))));
             } catch (IOException e) {
                 throw new UncheckedIOException("Failed to open " + path, e);
             }

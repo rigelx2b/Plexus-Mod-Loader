@@ -130,6 +130,15 @@ final class ForgeOnNeoForgeLibraries {
             }
             unpassed = ForgeEventPairCheck.unshaped(
                     ForgeEventPairs.RELEASE_EVENTS, neoForgeUniversal, libraries.getLast());
+            // ADR-0051 43: Forge's permission API answered by NeoForge's; without its hooks the mods naming it go.
+            List<String> unpermitted = ForgePermissionCheck.missing(libraries.getLast(), neoForgeUniversal);
+            if (!unpermitted.isEmpty()) {
+                Map<String, String> withPermissions = new LinkedHashMap<>(unpassed);
+                for (String permission : ForgePermissionCheck.FORGE_CLASSES) {
+                    withPermissions.put(permission, "permission hooks missing: " + String.join("; ", unpermitted));
+                }
+                unpassed = Map.copyOf(withPermissions);
+            }
             List<String> unreloaded =
                     ForgeEventPairCheck.missingReloadListeners(neoForgeUniversal, libraries.getLast());
             if (!unreloaded.isEmpty()) {

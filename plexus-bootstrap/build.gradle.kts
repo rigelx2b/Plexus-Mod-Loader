@@ -1094,8 +1094,9 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_environment] Bootstrap.bootStrap: FMLEnvironment.dist = DEDICATED_SERVER",
             "[forge_on_neoforge_environment] constructed: FMLEnvironment.dist = DEDICATED_SERVER, FMLLoader.getDist() = DEDICATED_SERVER, isDedicatedServer() = true",
             "[forge_on_neoforge_environment] FMLLoader.getGamePath() is FMLPaths.GAMEDIR: true",
-            // ADR-0051 37: Forge's dist cleaner runs on the mod's classes and keeps what is marked for this side.
-            "Forge's dist cleaner runs on the classes of the Forge mods",
+            // ADR-0051 37, 45: Forge's dist cleaner is offered the mod's classes, selects as on Forge and keeps what is
+            // marked for this side.
+            "Forge's dist cleaner is offered the classes of the Forge mods",
             "[forge_on_neoforge_environment] @OnlyIn(DEDICATED_SERVER) method kept: true",
             "All 1 required tests passed",
             worldsSavedLine,
@@ -1221,6 +1222,69 @@ if (minecraft.startsWith("26.")) {
             systemProperty("plexus.forge", "always")
             expectedOutput.addAll(clientClassesOnAServer)
             expectedOutput.add(worldsSavedLine)
+        }
+    }
+    // Forge on NeoForge (ADR-0051 43): Forge's permission API answered by NeoForge's. Without a permission mod the
+    // answers are the Forge nodes' defaults, as with MinecraftForge's default handler (forgePermission, 26.2); with a
+    // NeoForge permission mod (neoforge-permission-handler) its handler gets the Forge nodes and decides for them.
+    val permissionDefaults = "probe.allowed = true, probe.limit = 7, probe.limit in the nether = 3"
+    val permissionNodes = "[forge_on_neoforge_permission] nodes registered: true"
+    val permissionBridge = "Forge permission node(s) given to NeoForge's permission API, which answers Forge's (ADR-0051 43)"
+    scenarios.gameTest(
+        "forgeOnNeoForgePermission",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-permission"),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod's permission nodes are NeoForge's too, and without a permission mod Forge's PermissionAPI gives their defaults on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            permissionBridge,
+            permissionNodes,
+            "[forge_on_neoforge_permission] $permissionDefaults",
+            "[forge_on_neoforge_permission] permission handler: neoforge:default_handler",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
+    scenarios.gameTest(
+        "forgeOnNeoForgePermissionHandler",
+        modJars(
+            ":test-mods:neoforge-gametest-harness",
+            ":test-mods:forge-on-neoforge-permission",
+            ":test-mods:neoforge-permission-handler",
+        ),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on and a NeoForge permission mod, that mod's handler gets a Forge mod's permission nodes and Forge's PermissionAPI gives its answers on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            permissionBridge,
+            "[neoforge_permission_handler] handler made for ",
+            "has forge_on_neoforge_permission.probe.allowed: true",
+            permissionNodes,
+            "[forge_on_neoforge_permission] probe.allowed = false, probe.limit = 7, probe.limit in the nether = 3",
+            "[forge_on_neoforge_permission] permission handler: neoforge_permission_handler:test",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
+    if (minecraft == "26.2") {
+        // The reference for forgeOnNeoForgePermission (ADR-0051 43): on MinecraftForge itself Forge's own default
+        // handler, made as Forge's initializePermissionAPI makes it, which Forge does not run on the game test server.
+        scenarios.gameTest(
+            "forgePermission",
+            modJars(":test-mods:forge-on-neoforge-permission", ":test-mods:forge-permission-reference"),
+        ) {
+            classpath(forgeClassPath)
+            description = "Runs MinecraftForge through Plexus Mod Loader on the game test server with a Forge mod that registers permission nodes and one that asks Forge's own default permission handler for them."
+            systemProperty("plexus.forge", "always")
+            expectedOutput.addAll(
+                "[forge_on_neoforge_permission] Forge's permission API is not initialised on this server",
+                "[forge_permission_reference] forge:default_handler gives $permissionDefaults",
+                worldsSavedLine,
+            )
         }
     }
     // Forge on NeoForge (ADR-0051 23): a data-only Forge mod (modLoader lowcodefml, no classes) is loaded by NeoForge's
@@ -4550,13 +4614,14 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions", "forgeOnNeoForgeEventSubscriber",
             "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
             "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeItemExtensions",
-            "forgeOnNeoForgeVersions", "forgeOnNeoForgeClientClasses",
+            "forgeOnNeoForgeVersions", "forgeOnNeoForgeClientClasses", "forgeOnNeoForgePermission",
+            "forgeOnNeoForgePermissionHandler",
         )
     }
     if (minecraft == "26.2") {
         dependsOn(
             "forgeOnNeoForgeHello", "forgeOnNeoForgeDiagnosed", "forgeOnNeoForgeFallback", "forgeBesideNeoForge",
-            "forgeItemExtensions", "forgeVersions", "forgeClientClasses",
+            "forgeItemExtensions", "forgeVersions", "forgeClientClasses", "forgePermission",
         )
     }
 }

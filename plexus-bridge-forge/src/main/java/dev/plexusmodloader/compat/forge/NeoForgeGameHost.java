@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -813,7 +814,8 @@ final class NeoForgeGameHost implements GameHost {
 
     /**
      * ADR-0051 35: for each Forge mod that carries copies of classes in packages the loader jars define, those packages;
-     * the link check left out the mods whose copies differ, so FML gets the others without them.
+     * the link check left out the mods whose copies differ, so FML gets the others without them. ADR-0051 44: also its
+     * service provider files that name no class it has ({@link ForgeServiceFiles}), as entry names.
      */
     private Map<Path, Set<String>> hiddenPackages() {
         if (forgeModJars.isEmpty()) {
@@ -824,11 +826,26 @@ final class NeoForgeGameHost implements GameHost {
         for (Path jar : forgeModJars) {
             Set<String> packages = HostClassCopies.copiedPackages(jar, hostPackages);
             if (!packages.isEmpty()) {
-                hidden.put(jar.toAbsolutePath().normalize(), packages);
+                hidden.computeIfAbsent(jar.toAbsolutePath().normalize(), key -> new TreeSet<>())
+                        .addAll(packages);
                 request.log()
                         .accept("Forge on NeoForge: " + jar.getFileName() + " carries copies of classes in "
                                 + String.join(", ", packages) + ", which NeoForge's own jars define and which match"
                                 + " them; FML gets the jar without those packages (ADR-0051 35)");
+            }
+            Set<String> services;
+            try {
+                services = ForgeServiceFiles.unprovided(jar);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to read " + jar, e);
+            }
+            if (!services.isEmpty()) {
+                hidden.computeIfAbsent(jar.toAbsolutePath().normalize(), key -> new TreeSet<>())
+                        .addAll(services);
+                request.log()
+                        .accept("Forge on NeoForge: " + jar.getFileName() + " has service provider file(s) naming no"
+                                + " class it has (" + String.join(", ", services) + "), which NeoForge's FML would"
+                                + " refuse; FML gets the jar without them (ADR-0051 44)");
             }
         }
         return hidden;

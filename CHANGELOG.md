@@ -8,6 +8,9 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### What's New
 
+- Answer Forge's permission API with NeoForge's under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 43). Forge mods' permission nodes become NeoForge nodes, so NeoForge's permission handler, or a permission mod's such as LuckPerms, decides for them; without one the answers are the nodes' defaults, as on MinecraftForge. Simple Voice Chat and spark now run on the game test server.
+- Give FML a Forge mod jar without its service provider files that name no class the jar has (ADR-0051 decision 44), which NeoForge's FML refuses and MinecraftForge accepts (spark's relocated adventure files).
+- Let Forge's dist cleaner choose the Forge mods' classes it cleans as it does on MinecraftForge (ADR-0051 decision 45). On a player's Forge it leaves a mod's classes alone, so a member marked `@OnlyIn` for the other side no longer stops a mod such as Simple Voice Chat.
 - Let Forge mods name Forge's GUI layers (`ForgeLayer`, `ForgeLayeredDraw`) and client command handler (`ClientCommandHandler`, `ClientCommandSourceStack`) on a server under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 42). They behave there as on MinecraftForge's own server: the layers work, and the command source fails on a client class.
 - Let Forge mods read the Forge and Minecraft versions from Forge's `ForgeVersion` and `MCPVersion` under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 41). They give the same values as on MinecraftForge. `ForgeVersion.getStatus` and `getTarget` are still left out.
 - Stop leaving out Forge mods under `-Dplexus.forgeOnNeoForge=on` for access transformer lines that no Forge game could match (ADR-0051 decision 40): a member with an SRG name, or a method whose descriptor names a game class the game does not have. Both loaders skip such a line. TerraBlender now runs on the `26.1.1` game test server.

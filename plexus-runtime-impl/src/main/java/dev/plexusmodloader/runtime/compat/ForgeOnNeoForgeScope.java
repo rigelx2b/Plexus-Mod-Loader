@@ -175,6 +175,19 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/forgespi/language/ModFileScanData$AnnotationData",
             "net/minecraftforge/forgespi/language/ModFileScanData$ClassData",
             "net/minecraftforge/forgespi/language/ModFileScanData$EnumData",
+            // ADR-0051 43: Forge's permission API, answered by NeoForge's (ForgePermissions in the Forge bridge's
+            // host);
+            // not Forge's handler choice (PermissionGatherEvent.Handler and the handler interfaces), which NeoForge's
+            // setting makes.
+            "net/minecraftforge/server/permission/PermissionAPI",
+            "net/minecraftforge/server/permission/events/PermissionGatherEvent",
+            "net/minecraftforge/server/permission/events/PermissionGatherEvent$Nodes",
+            "net/minecraftforge/server/permission/nodes/PermissionDynamicContext",
+            "net/minecraftforge/server/permission/nodes/PermissionDynamicContextKey",
+            "net/minecraftforge/server/permission/nodes/PermissionNode",
+            "net/minecraftforge/server/permission/nodes/PermissionNode$PermissionResolver",
+            "net/minecraftforge/server/permission/nodes/PermissionType",
+            "net/minecraftforge/server/permission/nodes/PermissionTypes",
             // ADR-0051 41: Forge's version classes, which read the versions of their packages in Forge's universal jar.
             "net/minecraftforge/versions/forge/ForgeVersion",
             "net/minecraftforge/versions/mcp/MCPVersion",

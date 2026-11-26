@@ -957,6 +957,41 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar, true));
     }
 
+    /**
+     * ADR-0051 43, as Simple Voice Chat and spark: Forge's permission API, which NeoForge's answers; Forge's own handler
+     * choice stays named, as NeoForge's setting chooses the handler.
+     */
+    @Test
+    void permissionNodesAreNotNamedButHandlerChoiceIs() throws IOException {
+        ClassDesc api = ClassDesc.ofInternalName("net/minecraftforge/server/permission/PermissionAPI");
+        ClassDesc nodes =
+                ClassDesc.ofInternalName("net/minecraftforge/server/permission/events/PermissionGatherEvent$Nodes");
+        ClassDesc handlers =
+                ClassDesc.ofInternalName("net/minecraftforge/server/permission/events/PermissionGatherEvent$Handler");
+        ClassDesc node = ClassDesc.ofInternalName("net/minecraftforge/server/permission/nodes/PermissionNode");
+        ClassDesc context =
+                ClassDesc.ofInternalName("net/minecraftforge/server/permission/nodes/PermissionDynamicContext");
+        ClassDesc bus = ClassDesc.ofInternalName("net/minecraftforge/eventbus/api/bus/EventBus");
+        Path jar = jar("permission.jar", Map.of(), null, code -> {
+            code.getstatic(nodes, "BUS", bus);
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(
+                    api,
+                    "getOfflinePermission",
+                    MethodTypeDesc.of(
+                            ConstantDescs.CD_Object, ClassDesc.of("java.util.UUID"), node, context.arrayType()));
+            code.pop();
+            code.getstatic(handlers, "BUS", bus);
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/server/permission/events/PermissionGatherEvent$Handler"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
     private interface Body {
         void emit(CodeBuilder code);
     }

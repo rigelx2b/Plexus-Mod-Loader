@@ -139,6 +139,7 @@ final class ForgeModContainer extends ModContainer {
             ForgePaths.setToGameDirectory();
             ForgeGameEvents.install(gameClassLoader, PlexusFml.isClient(), PlexusFml::log);
             ForgeReloadListeners.install(gameClassLoader, PlexusFml::log);
+            ForgePermissions.install(gameClassLoader, PlexusFml::log);
             ForgeConfigs.installServer(gameClassLoader, PlexusFml::log);
             if (PlexusFml.isClient()) {
                 ForgeKeyMappings.listen(eventBus, gameClassLoader, PlexusFml::log);
