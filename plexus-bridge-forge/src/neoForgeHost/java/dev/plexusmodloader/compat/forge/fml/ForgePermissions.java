@@ -191,10 +191,9 @@ final class ForgePermissions {
     }
 
     /**
-     * Adds the listener once, to NeoForge's {@code NeoForge.EVENT_BUS}.
-     *
-     * @throws IllegalStateException when a class or member is not in this NeoForge or Forge release ({@code
-     *     ForgePermissionCheck} leaves out the mods that name Forge's permission classes before that)
+     * Adds the listener once, to NeoForge's {@code NeoForge.EVENT_BUS}. When a class or member is not in this NeoForge
+     * or Forge release, it logs that and adds nothing: {@code ForgePermissionCheck} has already left out the mods that
+     * name Forge's permission classes, so the other Forge mods run without it.
      */
     @SuppressWarnings("unchecked")
     static synchronized void install(ClassLoader game, Consumer<String> log) {
@@ -212,6 +211,11 @@ final class ForgePermissions {
             nodesEvent = Class.forName(NEOFORGE + "events.PermissionGatherEvent$Nodes", false, game)
                     .asSubclass(Event.class);
             permissions = new ForgePermissions(game, lookup, log);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            log.accept("Forge on NeoForge: Forge's permission API is not answered by NeoForge's in this release (" + e
+                    + "); the mods that name it are left out (ADR-0051 43)");
+            installed = true;
+            return;
         } catch (Throwable e) {
             throw new IllegalStateException("Cannot answer Forge's permission API with NeoForge's: " + e, e);
         }

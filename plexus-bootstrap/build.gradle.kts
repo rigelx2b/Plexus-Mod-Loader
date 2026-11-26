@@ -1224,6 +1224,28 @@ if (minecraft.startsWith("26.")) {
             expectedOutput.add(worldsSavedLine)
         }
     }
+    // Forge on NeoForge (ADR-0051 45): on a player's Forge the dist cleaner leaves a mod's classes alone, so a loaded mod
+    // class keeps its member marked @OnlyIn for the other side, under NeoForge as on MinecraftForge (forgeOnlyIn, 26.2).
+    val onlyInKept = "[forge_on_neoforge_only_in] on a server, a loaded class keeps its @OnlyIn(CLIENT) method: true"
+    scenarios.gameTest(
+        "forgeOnNeoForgeOnlyIn",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-only-in"),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod loads a class with a method marked @OnlyIn(Dist.CLIENT) on the game test server of the selected Minecraft version, which keeps the method as on MinecraftForge."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(onlyInKept, "All 1 required tests passed", worldsSavedLine)
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", "is annotated with @OnlyIn")
+    }
+    if (minecraft == "26.2") {
+        // The same mod on MinecraftForge itself, the reference for forgeOnNeoForgeOnlyIn (ADR-0051 45).
+        scenarios.gameTest("forgeOnlyIn", modJars(":test-mods:forge-on-neoforge-only-in")) {
+            classpath(forgeClassPath)
+            description = "Runs MinecraftForge through Plexus Mod Loader on the game test server with a Forge mod that loads a class with a method marked @OnlyIn(Dist.CLIENT)."
+            systemProperty("plexus.forge", "always")
+            expectedOutput.addAll(onlyInKept, worldsSavedLine)
+        }
+    }
     // Forge on NeoForge (ADR-0051 43): Forge's permission API answered by NeoForge's. Without a permission mod the
     // answers are the Forge nodes' defaults, as with MinecraftForge's default handler (forgePermission, 26.2); with a
     // NeoForge permission mod (neoforge-permission-handler) its handler gets the Forge nodes and decides for them.
@@ -4615,13 +4637,13 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
             "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeItemExtensions",
             "forgeOnNeoForgeVersions", "forgeOnNeoForgeClientClasses", "forgeOnNeoForgePermission",
-            "forgeOnNeoForgePermissionHandler",
+            "forgeOnNeoForgePermissionHandler", "forgeOnNeoForgeOnlyIn",
         )
     }
     if (minecraft == "26.2") {
         dependsOn(
             "forgeOnNeoForgeHello", "forgeOnNeoForgeDiagnosed", "forgeOnNeoForgeFallback", "forgeBesideNeoForge",
-            "forgeItemExtensions", "forgeVersions", "forgeClientClasses", "forgePermission",
+            "forgeItemExtensions", "forgeVersions", "forgeClientClasses", "forgePermission", "forgeOnlyIn",
         )
     }
 }
