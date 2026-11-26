@@ -159,7 +159,8 @@ public final class ForgeOnNeoForgeAccessTransformers {
 
     /**
      * Whether MinecraftForge's game could not have {@code member} either (ADR-0051 40): an SRG name, or a method
-     * descriptor with a game class that is neither in the game nor client-only (a dedicated server lacks those).
+     * descriptor with a game class that is not in the game. On a dedicated server a client-only class does not count,
+     * since the server lacks them all; a client has them, so there a missing one counts too (ADR-0051 48).
      */
     static boolean noGameCouldMatch(
             String member,
@@ -192,7 +193,7 @@ public final class ForgeOnNeoForgeAccessTransformers {
             String internal =
                     desc.descriptorString().substring(1, desc.descriptorString().length() - 1);
             if (GAME_PACKAGES.stream().anyMatch(internal::startsWith)
-                    && CLIENT_ONLY_PACKAGES.stream().noneMatch(internal::startsWith)
+                    && (side == GameSide.CLIENT || CLIENT_ONLY_PACKAGES.stream().noneMatch(internal::startsWith))
                     && transformedClasses.apply(internal).isEmpty()
                     && libraryClasses.apply(internal).isEmpty()) {
                 return true;

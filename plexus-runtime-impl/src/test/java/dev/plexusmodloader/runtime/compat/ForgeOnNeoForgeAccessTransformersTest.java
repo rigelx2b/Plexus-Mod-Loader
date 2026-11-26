@@ -93,6 +93,22 @@ class ForgeOnNeoForgeAccessTransformersTest {
                 unfit(jar, GameSide.DEDICATED_SERVER));
     }
 
+    /**
+     * A client has the client classes, so a method that takes one the client lacks is in no Forge game either (No Chat
+     * Reports' {@code AbstractWidget.render(GuiGraphics, ...)}, a class 26.x renamed); a dedicated server lacks every
+     * client class, so there it proves nothing and the line is named.
+     */
+    @Test
+    void aMethodTakingAClientClassTheClientLacksIsNotCheckedOnAClient() throws IOException {
+        Path jar =
+                jar("public net.minecraft.server.Bootstrap <init>(Lnet/minecraft/client/gui/GuiGraphics;IIF)V\n", null);
+        assertEquals(List.of(), unfit(jar, GameSide.CLIENT));
+        assertEquals(
+                List.of("accesstransformer.cfg line 1: method <init>(Lnet/minecraft/client/gui/GuiGraphics;IIF)V is not"
+                        + " in net.minecraft.server.Bootstrap"),
+                unfit(jar, GameSide.DEDICATED_SERVER));
+    }
+
     /** A dedicated server has no client classes; a client does, so there the class must be found. */
     @Test
     void clientClassesAreNotCheckedOnADedicatedServerOnly() throws IOException {

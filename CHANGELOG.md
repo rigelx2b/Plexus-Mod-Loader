@@ -8,6 +8,7 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### What's New
 
+- On a client, skip an access transformer line whose method takes a client class the client does not have under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 48), as decision 40 already does for other game classes. Only a dedicated server, which lacks every client class, still names such a line.
 - Offer Forge's mod container the jars built for Fabric or Quilt and Forge under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 46), as MinecraftForge runs them as Forge mods (CustomSkinLoader Universal). When the Forge checks leave such a jar out, its Fabric or Quilt side runs as before.
 - Check a Forge mixin into a class of the game's libraries, such as authlib or Brigadier, against that class instead of leaving the mod out under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 47). MinecraftForge's Mixin leaves those classes as they are, and the mod runs without the change; No Chat Reports does this on the client.
 - Answer Forge's permission API with NeoForge's under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 43). Forge mods' permission nodes become NeoForge nodes, so NeoForge's permission handler, or a permission mod's such as LuckPerms, decides for them; without one the answers are the nodes' defaults, as on MinecraftForge. Simple Voice Chat and spark now run on the game test server.
