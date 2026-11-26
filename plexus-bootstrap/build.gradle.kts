@@ -4025,7 +4025,8 @@ clientWorldReload("corpusNeoForgeClient") {
 // Forge mod's client-side reasons are logged and those that fit are constructed in a real client; neoforge-client-session
 // plays 200 ticks in the saved world and quits. Its first run (26.2, 2026-11-25) logged the diagnosis of 35 Forge jars
 // and then stopped at JourneyMap's Fabric stub, which stops the game on purpose as under Fabric Loader (as in
-// notOnGameTestServer); that jar is left out since, and the task has not been run again.
+// notOnGameTestServer); that jar is left out since. The client baseline of F-N9 (2026-11-26) runs it on every 26.x
+// version next to corpusForgeClient.
 clientWorldReload("corpusForgeOnNeoForgeClient") {
     description = "Forge on NeoForge (F-N8 measurement): opens the saved world in a NeoForge client with every Forge mod of the corpus, with -Dplexus.forgeOnNeoForge=on and the diagnosis of ADR-0051 27 (opens a window)."
     dependsOn(modCorpus)
@@ -4034,9 +4035,13 @@ clientWorldReload("corpusForgeOnNeoForgeClient") {
     devModJars.from(corpusRoot.map {
         it.dir("forge").asFileTree.matching {
             include("*.jar"); exclude(brokenUnderForge)
-            // A multi-loader jar NeoForge runs as a NeoForge mod (corpusForgeOnNeoForge), not a Forge mod.
-            exclude("cwb-*.jar")
+            // CWB is a multi-loader jar NeoForge runs as a NeoForge mod. corpusForgeOnNeoForge leaves it out only
+            // because its config reaches the client class Window on the game test server; a client has that class.
             exclude("journeymap-forge-*.jar")
+            // A measurement run can leave out more jars, one that stops the client among them, so that the others
+            // are measured (-PforgeOnNeoForgeClientLeaveOut=a-*.jar,b.jar).
+            (findProperty("forgeOnNeoForgeClientLeaveOut") as String?)
+                ?.split(",")?.filter { it.isNotBlank() }?.forEach { exclude(it.trim()) }
         }
     })
     systemProperties.add("plexus.forgeOnNeoForge=on")
