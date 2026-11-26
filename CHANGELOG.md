@@ -8,6 +8,8 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### What's New
 
+- Offer Forge's mod container the jars built for Fabric or Quilt and Forge under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 46), as MinecraftForge runs them as Forge mods (CustomSkinLoader Universal). When the Forge checks leave such a jar out, its Fabric or Quilt side runs as before.
+- Check a Forge mixin into a class of the game's libraries, such as authlib or Brigadier, against that class instead of leaving the mod out under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 47). MinecraftForge's Mixin leaves those classes as they are, and the mod runs without the change; No Chat Reports does this on the client.
 - Answer Forge's permission API with NeoForge's under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 43). Forge mods' permission nodes become NeoForge nodes, so NeoForge's permission handler, or a permission mod's such as LuckPerms, decides for them; without one the answers are the nodes' defaults, as on MinecraftForge. Simple Voice Chat and spark now run on the game test server.
 - Give FML a Forge mod jar without its service provider files that name no class the jar has (ADR-0051 decision 44), which NeoForge's FML refuses and MinecraftForge accepts (spark's relocated adventure files).
 - Let Forge's dist cleaner choose the Forge mods' classes it cleans as it does on MinecraftForge (ADR-0051 decision 45). On a player's Forge it leaves a mod's classes alone, so a member marked `@OnlyIn` for the other side no longer stops a mod such as Simple Voice Chat.

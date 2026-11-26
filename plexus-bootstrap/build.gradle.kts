@@ -1246,6 +1246,31 @@ if (minecraft.startsWith("26.")) {
             expectedOutput.addAll(onlyInKept, worldsSavedLine)
         }
     }
+    // Forge on NeoForge (ADR-0051 47): a Forge mixin into a class of one of the game's libraries (Brigadier's
+    // CommandDispatcher), as No Chat Reports mixes into authlib. MinecraftForge's Mixin does not change the class and
+    // the mod runs without it (forgeLibraryMixin, 26.2); under NeoForge the mod runs the same way, not left out.
+    val libraryMixinRan = "[forge_on_neoforge_library_mixin] a Forge mixin into the library class CommandDispatcher ran"
+    scenarios.gameTest(
+        "forgeOnNeoForgeLibraryMixin",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-library-mixin"),
+    ) {
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod whose Mixin names a class of one of the game's libraries (Brigadier's CommandDispatcher) runs on the game test server of the selected Minecraft version, and the class is left as on MinecraftForge."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "NeoForge's FML runs 1 MinecraftForge mod file(s)", "All 1 required tests passed", worldsSavedLine)
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", libraryMixinRan)
+    }
+    if (minecraft == "26.2") {
+        // The same mod on MinecraftForge itself, the reference for forgeOnNeoForgeLibraryMixin.
+        scenarios.gameTest("forgeLibraryMixin", modJars(":test-mods:forge-on-neoforge-library-mixin")) {
+            classpath(forgeClassPath)
+            description = "Runs MinecraftForge through Plexus Mod Loader on the game test server with a Forge mod whose Mixin names a class of one of the game's libraries (Brigadier's CommandDispatcher), which Forge's Mixin leaves as it is."
+            systemProperty("plexus.forge", "always")
+            expectedOutput.addAll("Forge mod loading, version ", worldsSavedLine)
+            unexpectedOutput.add(libraryMixinRan)
+        }
+    }
     // Forge on NeoForge (ADR-0051 43): Forge's permission API answered by NeoForge's. Without a permission mod the
     // answers are the Forge nodes' defaults, as with MinecraftForge's default handler (forgePermission, 26.2); with a
     // NeoForge permission mod (neoforge-permission-handler) its handler gets the Forge nodes and decides for them.
@@ -4642,13 +4667,14 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
             "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeItemExtensions",
             "forgeOnNeoForgeVersions", "forgeOnNeoForgeClientClasses", "forgeOnNeoForgePermission",
-            "forgeOnNeoForgePermissionHandler", "forgeOnNeoForgeOnlyIn",
+            "forgeOnNeoForgePermissionHandler", "forgeOnNeoForgeOnlyIn", "forgeOnNeoForgeLibraryMixin",
         )
     }
     if (minecraft == "26.2") {
         dependsOn(
             "forgeOnNeoForgeHello", "forgeOnNeoForgeDiagnosed", "forgeOnNeoForgeFallback", "forgeBesideNeoForge",
             "forgeItemExtensions", "forgeVersions", "forgeClientClasses", "forgePermission", "forgeOnlyIn",
+            "forgeLibraryMixin",
         )
     }
 }

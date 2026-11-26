@@ -55,6 +55,29 @@ public final class ForgeOnNeoForgeLinks {
         }
     }
 
+    /** Packages of the JDK and of Plexus Mod Loader itself, which {@code platform} has but the game's libraries do not. */
+    private static final List<String> NOT_GAME_LIBRARIES =
+            List.of("java/", "javax/", "jdk/", "sun/", "com/sun/", "dev/plexusmodloader/");
+
+    /**
+     * The class file of {@code internalName} in the game's libraries ({@code platform}, which has them on Plexus Mod
+     * Loader's class path), when neither the JDK, Plexus Mod Loader nor the host's loader libraries have it. Never
+     * defines a class.
+     */
+    private static Optional<byte[]> gameLibraryClass(
+            ClassLoader platform, String internalName, GameClassFiles loaderLibraries) {
+        if (NOT_GAME_LIBRARIES.stream().anyMatch(internalName::startsWith)
+                || loaderLibraries.read(internalName).isPresent()) {
+            return Optional.empty();
+        }
+        String name = internalName + ".class";
+        try (InputStream input = platform.getResourceAsStream(name)) {
+            return input == null ? Optional.empty() : Optional.of(input.readAllBytes());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read " + name + " from the game's libraries", e);
+        }
+    }
+
     /** Class files from jars, first jar first. Never defines a class. */
     private static final class GameClassFiles implements AutoCloseable {
 
@@ -211,7 +234,15 @@ public final class ForgeOnNeoForgeLinks {
                                     + "'s own jars define, which differ from " + hosted.hostName() + "'s: "
                                     + String.join("; ", copies));
                 }
-                List<String> unfit = ForgeOnNeoForgeMixins.unfit(jar, side, classes::read, libraries::read);
+                // ADR-0051 47: a mixin into a class of the game's libraries (authlib, Brigadier) is checked against
+                // that
+                // class too. MinecraftForge's Mixin does not change those classes and the mixin then does nothing, as
+                // forgeLibraryMixin shows; it is not a reason to leave the mod out, only a mixin that does not fit is.
+                List<String> unfit = ForgeOnNeoForgeMixins.unfit(
+                        jar,
+                        side,
+                        name -> classes.read(name).or(() -> gameLibraryClass(platform, name, libraries)),
+                        libraries::read);
                 if (!unfit.isEmpty()) {
                     reasons.computeIfAbsent(jar, key -> new ArrayList<>())
                             .add(unfit.size() + " mixin part(s) that do not fit " + hosted.hostName()

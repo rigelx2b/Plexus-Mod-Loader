@@ -145,6 +145,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-client-classes",
     "test-mods:forge-on-neoforge-permission",
     "test-mods:forge-on-neoforge-only-in",
+    "test-mods:forge-on-neoforge-library-mixin",
     "test-mods:forge-permission-reference",
     "test-mods:neoforge-permission-handler",
     "test-mods:neoforge-data-probe",
