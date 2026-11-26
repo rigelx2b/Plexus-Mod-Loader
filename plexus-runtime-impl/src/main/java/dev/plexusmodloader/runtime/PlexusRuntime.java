@@ -334,7 +334,11 @@ public final class PlexusRuntime {
                 continue;
             }
             Optional<ForeignModResolver.ForeignMod> foreign = foreignMods.assess(file, configuration.side());
-            if (forgeModsBesideNeoForge && file.kind() == ModFileKind.FORGE) {
+            // A jar for Fabric or Quilt and Forge that Forge on NeoForge leaves out does not go to its other bridge
+            // either (ADR-0051 46): MinecraftForge would run it as a Forge mod and never its other side, which here
+            // would start a second Mixin next to FML's, and may be only a stub that stops the game (JourneyMap's).
+            if (forgeModsBesideNeoForge
+                    && (file.kind() == ModFileKind.FORGE || forgeLeftOut.containsKey(file.path()))) {
                 List<String> unsupported = forgeLeftOut.getOrDefault(file.path(), List.of());
                 foreign = foreign.map(mod -> mod.withFindings(List.of(forgeOnNeoForgeFinding(unsupported))));
             }
@@ -1635,8 +1639,8 @@ public final class PlexusRuntime {
     /**
      * The jars Forge on NeoForge offers to Forge's mod container: those with Forge's metadata and not NeoForge's, the
      * jars built for Fabric or Quilt and Forge among them, which MinecraftForge runs as Forge mods too ({@link
-     * #forgeJars}). NeoForge runs a jar that has its own metadata; a Fabric or Quilt jar left out here goes to its own
-     * bridge, as without Forge on NeoForge.
+     * #forgeJars}). NeoForge runs a jar that has its own metadata. A jar for Fabric or Quilt and Forge that the checks
+     * leave out is left out (PLEXUS-COMPAT-229), not run by its other bridge, as MinecraftForge would not run it either.
      */
     static List<Path> forgeOnNeoForgeJars(List<DiscoveredModFile> files) {
         return files.stream()
