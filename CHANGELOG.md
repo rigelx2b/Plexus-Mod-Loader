@@ -8,6 +8,7 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### What's New
 
+- Pass Forge's client command registration and client reload listener events on to Forge mods in a NeoForge client under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 49), and let them use Forge's client command source. With them spark runs in the Forge on NeoForge client on all five `26.x` versions.
 - On a client, skip an access transformer line whose method takes a client class the client does not have under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 48), as decision 40 already does for other game classes. Only a dedicated server, which lacks every client class, still names such a line.
 - Offer Forge's mod container the jars built for Fabric or Quilt and Forge under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 46), as MinecraftForge runs them as Forge mods (CustomSkinLoader Universal). When the Forge checks leave such a jar out, it is left out: its other side does not run either, as on MinecraftForge, so no second Mixin starts next to FML's and a Fabric side that is only a stub, such as JourneyMap's, does not run.
 - Check a Forge mixin into a class of the game's libraries, such as authlib or Brigadier, against that class instead of leaving the mod out under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 47). On MinecraftForge's game test server without Fabric mods, Forge's Mixin left such a class as it was and the mod ran on; No Chat Reports now runs in a 26.3 client.
