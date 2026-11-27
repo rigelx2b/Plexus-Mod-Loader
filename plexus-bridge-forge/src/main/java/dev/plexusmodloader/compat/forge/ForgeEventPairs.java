@@ -367,8 +367,18 @@ public final class ForgeEventPairs {
                             new Getter("getMouseY"))));
 
     /**
-     * The game bus events passed on with the shape their release has, and the screen and input events of ADR-0051 29,
-     * whose one shape is checked the same way, so that a release where one does not hold leaves out only the Forge mods
+     * Client command registration (ADR-0051 49), passed on in a client game: both loaders' {@code
+     * ClientCommandHandler.mergeServerCommands} builds its event on a new dispatcher and the command context, called from
+     * {@code ClientPacketListener.handleCommands} and from the handler's own login listener (compared with {@code javap}
+     * on the 26.2 patched client and universal jars, 2026-11-27). The commands Forge's listeners register go into
+     * NeoForge's client dispatcher, which runs them with NeoForge's client command source.
+     */
+    private static final Shaped CLIENT_COMMANDS =
+            client("RegisterClientCommandsEvent", List.of(new Getter("getDispatcher"), new Getter("getBuildContext")));
+
+    /**
+     * The game bus events passed on with the shape their release has, and the screen and input events of ADR-0051 29
+     * and the client command registration of ADR-0051 49, whose one shape is checked the same way, so that a release where one does not hold leaves out only the Forge mods
      * that name it. {@code ItemTooltipEvent}: Forge {@code 62.0.9}
      * ({@code 26.1}) and {@code 63.0.2} ({@code 26.1.1}) build it from the stack, player, lines and flag; Forge {@code
      * 64.1.5} ({@code 26.1.2}) and later also from the tooltip context and display, which NeoForge's event has from
@@ -405,6 +415,7 @@ public final class ForgeEventPairs {
         List<Shaped> events = new java.util.ArrayList<>();
         events.add(TOOLTIP);
         events.addAll(SCREEN_AND_INPUT_EVENTS);
+        events.add(CLIENT_COMMANDS);
         RELEASE_EVENTS = List.copyOf(events);
     }
 

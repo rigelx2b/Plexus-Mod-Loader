@@ -385,6 +385,64 @@ final class ForgeEventPairCheck {
         }
     }
 
+    private static final String NEOFORGE_CLIENT_RELOAD_EVENT =
+            "net/neoforged/neoforge/client/event/AddClientReloadListenersEvent";
+    static final String FORGE_CLIENT_RELOAD_EVENT =
+            "net/minecraftforge/client/event/RegisterClientReloadListenersEvent";
+    private static final String RESOURCE_MANAGER = "Lnet/minecraft/server/packs/resources/ReloadableResourceManager;";
+
+    /**
+     * What passing NeoForge's client reload listener event on as Forge's ({@code ForgeClientReloadListeners} in the host,
+     * ADR-0051 49) needs of NeoForge's {@code neoForgeUniversal} and Forge's {@code forgeUniversal} jars and they lack;
+     * empty when it holds. NeoForge's {@code AddClientReloadListenersEvent} is a mod bus event with, in its superclass,
+     * {@code addListener(Identifier, PreparableReloadListener)}; Forge's {@code RegisterClientReloadListenersEvent} has
+     * the public constructor taking a resource manager and a public static {@code BUS}. The resource manager's {@code
+     * getListeners()}, which the host reads, is a member of NeoForge's patched game, which is not in these jars.
+     *
+     * @throws IOException when a jar or one of the classes cannot be read
+     */
+    static List<String> missingClientReloadListeners(Path neoForgeUniversal, Path forgeUniversal) throws IOException {
+        try (JarFile neoForgeJar = new JarFile(neoForgeUniversal.toFile());
+                JarFile forgeJar = new JarFile(forgeUniversal.toFile())) {
+            Classes neoForge = new Classes(neoForgeJar);
+            Classes forge = new Classes(forgeJar);
+            List<String> missing = new ArrayList<>();
+            if (neoForge.get(NEOFORGE_CLIENT_RELOAD_EVENT).isEmpty()) {
+                missing.add("no " + NEOFORGE_CLIENT_RELOAD_EVENT);
+            } else {
+                if (!inherits(neoForge, NEOFORGE_CLIENT_RELOAD_EVENT, "addListener", NEOFORGE_ADD_LISTENER)) {
+                    missing.add(NEOFORGE_CLIENT_RELOAD_EVENT + ": no addListener" + NEOFORGE_ADD_LISTENER);
+                }
+                if (!implementsInterface(neoForge, NEOFORGE_CLIENT_RELOAD_EVENT, NEOFORGE_MOD_BUS_EVENT)) {
+                    missing.add(NEOFORGE_CLIENT_RELOAD_EVENT + ": not " + NEOFORGE_MOD_BUS_EVENT);
+                }
+            }
+            Optional<ClassModel> forgeEvent = forge.get(FORGE_CLIENT_RELOAD_EVENT);
+            if (forgeEvent.isEmpty()) {
+                missing.add("no " + FORGE_CLIENT_RELOAD_EVENT);
+            } else {
+                ClassModel model = forgeEvent.get();
+                String constructor = "(" + RESOURCE_MANAGER + ")V";
+                if (model.methods().stream()
+                        .noneMatch(method -> method.methodName().equalsString("<init>")
+                                && method.methodType().equalsString(constructor)
+                                && method.flags().has(AccessFlag.PUBLIC))) {
+                    missing.add(FORGE_CLIENT_RELOAD_EVENT + ": no public <init>" + constructor);
+                }
+                if (model.fields().stream()
+                        .noneMatch(field -> field.fieldName().equalsString("BUS")
+                                && field.fieldType().equalsString(EVENT_BUS)
+                                && field.flags().has(AccessFlag.PUBLIC)
+                                && field.flags().has(AccessFlag.STATIC))) {
+                    missing.add(FORGE_CLIENT_RELOAD_EVENT + ": no public static BUS");
+                }
+            }
+            return List.copyOf(missing);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
+    }
+
     /** Whether {@code owner} or a superclass in the jar declares the public method {@code name}{@code descriptor}. */
     private static boolean inherits(Classes classes, String owner, String name, String descriptor) throws IOException {
         Optional<ClassModel> model = classes.get(owner);

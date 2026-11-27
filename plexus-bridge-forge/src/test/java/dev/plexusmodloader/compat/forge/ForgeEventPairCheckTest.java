@@ -101,6 +101,31 @@ class ForgeEventPairCheckTest {
         assertEquals(List.of(), ForgeEventPairCheck.missingKeyMappings(jar(neoForge), jar(forge)));
     }
 
+    /**
+     * ADR-0051 49: NeoForge's and Forge's client reload listener events have what the host passes on, on every 26.x
+     * release.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-",
+        "neoforge-26.1.1., forge-26.1.1-",
+        "neoforge-26.1.2., forge-26.1.2-",
+        "neoforge-26.2., forge-26.2-",
+        "neoforge-26.3., forge-26.3-"
+    })
+    void clientReloadListenersHold(String neoForge, String forge) throws IOException {
+        assertEquals(List.of(), ForgeEventPairCheck.missingClientReloadListeners(jar(neoForge), jar(forge)));
+    }
+
+    @Test
+    void clientReloadListenersThatDoNotHoldAreNamed() throws IOException {
+        assertEquals(
+                List.of(
+                        "no net/neoforged/neoforge/client/event/AddClientReloadListenersEvent",
+                        "no net/minecraftforge/client/event/RegisterClientReloadListenersEvent"),
+                ForgeEventPairCheck.missingClientReloadListeners(jar("forge-26.2-"), jar("neoforge-26.2.")));
+    }
+
     @Test
     void keyMappingsThatDoNotHoldAreNamed() throws IOException {
         assertEquals(
@@ -236,8 +261,8 @@ class ForgeEventPairCheckTest {
     }
 
     /**
-     * ADR-0051 29: each screen and input event has one shape, passed on in a client game only, and it holds on every
-     * 26.x release, so no Forge mod is left out for naming one.
+     * ADR-0051 29: each screen and input event, and the client command registration (ADR-0051 49), has one shape,
+     * passed on in a client game only, and it holds on every 26.x release, so no Forge mod is left out for naming one.
      */
     @ParameterizedTest
     @CsvSource({
@@ -251,7 +276,7 @@ class ForgeEventPairCheckTest {
         List<ForgeEventPairs.Shaped> input = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().startsWith("net.minecraftforge.client.event."))
                 .toList();
-        assertEquals(16, input.size());
+        assertEquals(17, input.size());
         for (ForgeEventPairs.Shaped shaped : input) {
             assertEquals(1, shaped.shapes().size(), shaped.forge());
             assertEquals(

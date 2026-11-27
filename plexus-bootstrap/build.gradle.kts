@@ -3856,6 +3856,16 @@ if (minecraft == "26.2") {
             "Forge on NeoForge: NeoForge's key mapping registration passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_key_mapping] RegisterKeyMappingsEvent received",
             "[forge_on_neoforge_key_mapping] key mapping in the game's options: true",
+            // ADR-0051 49: a Forge client reload listener runs in the game's first resource reload, and a Forge client
+            // command reaches the game's commands and runs with Forge's client command source.
+            "Forge on NeoForge: NeoForge's client reload listener event passed on to Forge mods (experimental, F-N3)",
+            "[forge_on_neoforge_key_mapping] RegisterClientReloadListenersEvent received",
+            "Forge on NeoForge: 1 Forge client reload listener(s) added to NeoForge's client reload",
+            "[forge_on_neoforge_key_mapping] client reload listener applied: prepared",
+            "net.minecraftforge.client.event.RegisterClientCommandsEvent is passed on with its 2-argument constructor",
+            "[forge_on_neoforge_key_mapping] RegisterClientCommandsEvent received",
+            "[forge_on_neoforge_key_mapping] client command in the game's commands: true",
+            "[forge_on_neoforge_key_mapping] client command ran for ",
             // ADR-0051 29: NeoForge's screen and input events, posted by the NeoForge driver once in the world, reach
             // the Forge mod's listeners with their values, and the Forge listener's cancel comes back to NeoForge's.
             "[forge_on_neoforge_input] constructed",
@@ -3899,6 +3909,8 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_event_subscriber] server only subscriber",
             "NeoForge's mod list gets no config screen",
             "was not handled",
+            "client command failed",
+            "client reload listener event is not passed on",
         )
     }
 }

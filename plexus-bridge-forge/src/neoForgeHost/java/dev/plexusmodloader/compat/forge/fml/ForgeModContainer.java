@@ -143,6 +143,7 @@ final class ForgeModContainer extends ModContainer {
             ForgeConfigs.installServer(gameClassLoader, PlexusFml::log);
             if (PlexusFml.isClient()) {
                 ForgeKeyMappings.listen(eventBus, gameClassLoader, PlexusFml::log);
+                ForgeClientReloadListeners.listen(eventBus, gameClassLoader, PlexusFml::log);
             }
             ForgeRegistration.of(gameClassLoader).listen(eventBus, forge.getModBusGroup());
             // F-N6 networking: Forge channels as NeoForge payloads, Forge's work queues (ADR-0051 22).

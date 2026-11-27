@@ -139,6 +139,17 @@ final class ForgeOnNeoForgeLibraries {
                 }
                 unpassed = Map.copyOf(withPermissions);
             }
+            // ADR-0051 49: without what passing on the client reload listener event needs, the mods naming it go.
+            List<String> unreloadedClient =
+                    ForgeEventPairCheck.missingClientReloadListeners(neoForgeUniversal, libraries.getLast());
+            if (!unreloadedClient.isEmpty()) {
+                Map<String, String> withClientReload = new LinkedHashMap<>(unpassed);
+                withClientReload.put(
+                        ForgeEventPairCheck.FORGE_CLIENT_RELOAD_EVENT,
+                        "client reload listener event forwarding hooks missing: "
+                                + String.join("; ", unreloadedClient));
+                unpassed = Map.copyOf(withClientReload);
+            }
             List<String> unreloaded =
                     ForgeEventPairCheck.missingReloadListeners(neoForgeUniversal, libraries.getLast());
             if (!unreloaded.isEmpty()) {

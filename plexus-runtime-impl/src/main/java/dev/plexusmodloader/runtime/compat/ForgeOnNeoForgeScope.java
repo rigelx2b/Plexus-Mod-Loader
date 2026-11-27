@@ -134,6 +134,13 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/event/InputEvent$MouseButton$Pre",
             "net/minecraftforge/client/event/InputEvent$MouseButton$Post",
             "net/minecraftforge/client/event/InputEvent$MouseScrollingEvent",
+            // ADR-0051 49: client command registration (ForgeEventPairs.RELEASE_EVENTS) and client reload listeners
+            // (ForgeClientReloadListeners in the Forge bridge's host), passed on in a client game; Forge's own client
+            // command source, and of Forge's client command handler only getSource (see ONLY_MEMBERS).
+            "net/minecraftforge/client/event/RegisterClientCommandsEvent",
+            "net/minecraftforge/client/event/RegisterClientReloadListenersEvent",
+            "net/minecraftforge/client/ClientCommandSourceStack",
+            "net/minecraftforge/client/ClientCommandHandler",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",
             "net/minecraftforge/event/server/ServerStoppingEvent",
@@ -369,6 +376,10 @@ public final class ForgeOnNeoForgeScope {
                             "registerDisplayTest",
                             "registerConfig")),
             Map.entry("net/minecraftforge/fml/ModContainer", CONTAINER_MEMBERS),
+            // ADR-0051 49: a client command source for the local player, built from the game alone. Not getDispatcher,
+            // runCommand or mergeServerCommands, which read or fill Forge's own client dispatcher; nothing fills it
+            // here, as NeoForge's handler keeps the client commands.
+            Map.entry("net/minecraftforge/client/ClientCommandHandler", Set.of("getSource")),
             // ADR-0051 41: the versions; not getStatus or getTarget, which read the forge mod's file in Forge's
             // ModList.
             Map.entry(
@@ -590,7 +601,8 @@ public final class ForgeOnNeoForgeScope {
             } else if (entry instanceof MemberRefEntry member) {
                 String owner = member.owner().asInternalName();
                 String reference = owner + "." + member.name().stringValue();
-                Set<String> only = ONLY_MEMBERS.get(owner);
+                // On a server a class of SERVER_CLASSES behaves as on MinecraftForge's, all its members too.
+                Set<String> only = server && SERVER_CLASSES.contains(owner) ? null : ONLY_MEMBERS.get(owner);
                 if (MEMBERS.contains(reference)
                         || (only != null && !only.contains(member.name().stringValue()))) {
                     found.add(reference);

@@ -632,6 +632,29 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
+     * ADR-0051 49: of Forge's client command handler only the local player's command source is used; its dispatcher,
+     * which nothing fills under NeoForge, is named.
+     */
+    @Test
+    void onlyTheSourceOfForgesClientCommandHandlerIsUsed() throws IOException {
+        ClassDesc handler = ClassDesc.ofInternalName("net/minecraftforge/client/ClientCommandHandler");
+        ClassDesc source = ClassDesc.ofInternalName("net/minecraftforge/client/ClientCommandSourceStack");
+        ClassDesc dispatcher = ClassDesc.ofInternalName("com/mojang/brigadier/CommandDispatcher");
+        Path sources = jar("client-command-source.jar", Map.of(), null, code -> {
+            code.invokestatic(handler, "getSource", MethodTypeDesc.of(source));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(sources));
+        Path dispatches = jar("client-command-dispatcher.jar", Map.of(), null, code -> {
+            code.invokestatic(handler, "getDispatcher", MethodTypeDesc.of(dispatcher));
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/client/ClientCommandHandler.getDispatcher"),
+                ForgeOnNeoForgeScope.unsupported(dispatches));
+    }
+
+    /**
      * Access transformers and coremods are named; Mixin configurations are not, since FML applies them (the Mixin check
      * of the link check decides whether they fit).
      */
@@ -882,10 +905,10 @@ class ForgeOnNeoForgeScopeTest {
      */
     @Test
     void clientEventsAreNamedOnAClientOnly() throws IOException {
-        ClassDesc commands = ClassDesc.ofInternalName("net/minecraftforge/client/event/RegisterClientCommandsEvent");
+        ClassDesc overlays = ClassDesc.ofInternalName("net/minecraftforge/client/event/AddGuiOverlayLayersEvent");
         ClassDesc hooks = ClassDesc.ofInternalName("net/minecraftforge/client/ForgeHooksClient");
         Path jar = jar("client-events.jar", Map.of(), null, code -> {
-            code.getstatic(commands, "BUS", EVENT_BUS);
+            code.getstatic(overlays, "BUS", EVENT_BUS);
             code.pop();
             code.ldc(hooks);
             code.pop();
@@ -893,7 +916,7 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of(
                         "net/minecraftforge/client/ForgeHooksClient",
-                        "net/minecraftforge/client/event/RegisterClientCommandsEvent"),
+                        "net/minecraftforge/client/event/AddGuiOverlayLayersEvent"),
                 ForgeOnNeoForgeScope.unsupported(jar));
         assertEquals(
                 List.of("net/minecraftforge/client/ForgeHooksClient"), ForgeOnNeoForgeScope.unsupported(jar, true));
@@ -929,7 +952,8 @@ class ForgeOnNeoForgeScopeTest {
 
     /**
      * ADR-0051 42, as Simple Voice Chat and spark: Forge's GUI layers and client command handler behave on a server as
-     * on MinecraftForge's; on a client they stay named.
+     * on MinecraftForge's; on a client the GUI layers stay named, and of the client command handler its dispatcher
+     * (ADR-0051 49), which a server does not name.
      */
     @Test
     void guiLayersAndClientCommandsAreNamedOnAClientOnly() throws IOException {
@@ -946,11 +970,15 @@ class ForgeOnNeoForgeScopeTest {
             code.pop();
             code.invokestatic(handler, "getSource", MethodTypeDesc.of(source));
             code.pop();
+            code.invokestatic(
+                    handler,
+                    "getDispatcher",
+                    MethodTypeDesc.of(ClassDesc.of("com.mojang.brigadier.CommandDispatcher")));
+            code.pop();
         });
         assertEquals(
                 List.of(
-                        "net/minecraftforge/client/ClientCommandHandler",
-                        "net/minecraftforge/client/ClientCommandSourceStack",
+                        "net/minecraftforge/client/ClientCommandHandler.getDispatcher",
                         "net/minecraftforge/client/gui/overlay/ForgeLayer",
                         "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw"),
                 ForgeOnNeoForgeScope.unsupported(jar));
