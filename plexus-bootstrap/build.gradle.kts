@@ -3888,7 +3888,8 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_config] server started: SERVER config in the world's serverconfig folder true, file exists true",
             // F-N6 networking: the client's ping and the server's three answers over NeoForge's payloads (in memory).
             "Forge on NeoForge: 2 Forge channel(s) carried as NeoForge payloads ",
-            "Forge on NeoForge: client handlers for 1 Forge channel(s) (ADR-0051 22)",
+            // The SimpleChannel and, since ADR-0051 32, the test mod's event channel.
+            "Forge on NeoForge: client handlers for 2 Forge channel(s) (ADR-0051 22)",
             "[forge_on_neoforge_network] client logged in; sending ping 1 to the server",
             "[forge_on_neoforge_network] server got ping 1 on the server thread: true, from a player: true, server side: true",
             "[forge_on_neoforge_network] client got pong 2, client side: true",
