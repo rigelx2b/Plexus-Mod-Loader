@@ -141,6 +141,15 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/event/RegisterClientReloadListenersEvent",
             "net/minecraftforge/client/ClientCommandSourceStack",
             "net/minecraftforge/client/ClientCommandHandler",
+            // ADR-0051 52: Forge's GUI overlay layers, added to a mirror of Forge's vanilla tree and drawn by
+            // NeoForge's
+            // GUI layers (ForgeGuiLayers), and Forge's name tag event (ForgeNameTags); only some members, see
+            // ONLY_MEMBERS.
+            "net/minecraftforge/client/event/AddGuiOverlayLayersEvent",
+            "net/minecraftforge/client/gui/overlay/ForgeLayer",
+            "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw",
+            "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw$LayerOffset",
+            "net/minecraftforge/client/event/RenderNameTagEvent",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",
             "net/minecraftforge/event/server/ServerStoppingEvent",
@@ -265,6 +274,44 @@ public final class ForgeOnNeoForgeScope {
             "getModBusGroup",
             "addConfig");
 
+    /** What a Forge mod may use of Forge's {@code ForgeLayeredDraw} (ADR-0051 52): its vanilla names and layer moves. */
+    private static final Set<String> LAYERED_DRAW_MEMBERS = Set.of(
+            "add",
+            "addAbove",
+            "addBelow",
+            "addWithCondition",
+            "putAbove",
+            "putBelow",
+            "move",
+            "getName",
+            "VANILLA_ROOT",
+            "PRE_SLEEP_STACK",
+            "POST_SLEEP_STACK",
+            "SLEEP_OVERLAY",
+            "CAMERA_OVERLAY",
+            "CROSSHAIR",
+            "CHANGE_STRATUM",
+            "HOTBAR_AND_DECOS",
+            "ITEM_HOTBAR",
+            "SPECTATOR_HOTBAR",
+            "HEALTH_BAR",
+            "VEHICLE_HEALTH",
+            "BACKGROUND",
+            "EXPERIENCE_LEVEL",
+            "CONTEXTUAL_INFO",
+            "SELECTED_ITEM_NAME",
+            "SPECTATOR_ACTION",
+            "POTION_EFFECTS",
+            "BOSS_OVERLAY",
+            "DEMO_OVERLAY",
+            "DEBUG_OVERLAY",
+            "SCOREBOARD",
+            "HOTBAR_MESSAGE",
+            "TITLE_OVERLAY",
+            "CHAT_OVERLAY",
+            "TAB_LIST",
+            "SUBTITLE_OVERLAY");
+
     /** What a Forge mod may use of a mod's information: from its {@code mods.toml} and Forge's own records of its file. */
     private static final Set<String> MOD_INFO_MEMBERS = Set.of(
             "getModId",
@@ -380,6 +427,24 @@ public final class ForgeOnNeoForgeScope {
             // runCommand or mergeServerCommands, which read or fill Forge's own client dispatcher; nothing fills it
             // here, as NeoForge's handler keeps the client commands.
             Map.entry("net/minecraftforge/client/ClientCommandHandler", Set.of("getSource")),
+            // ADR-0051 52: the vanilla names and the members that add a mod's layers or move them; not replace,
+            // addConditionTo, getChild, locateStack, getLayer, resolveLayers, extract, init or a new stack, which
+            // change Forge's vanilla layers or reach the host's placeholders.
+            Map.entry("net/minecraftforge/client/gui/overlay/ForgeLayeredDraw", LAYERED_DRAW_MEMBERS),
+            // Forge's patch reads the contents it shows from the event, which NeoForge's does not take back.
+            Map.entry(
+                    "net/minecraftforge/client/event/RenderNameTagEvent",
+                    Set.of(
+                            "BUS",
+                            "getState",
+                            "getEntityRenderer",
+                            "getPoseStack",
+                            "getNodeCollector",
+                            "getCameraState",
+                            "getContent",
+                            "getScoreContent",
+                            "getOriginalContent",
+                            "getOriginalScore")),
             // ADR-0051 41: the versions; not getStatus or getTarget, which read the forge mod's file in Forge's
             // ModList.
             Map.entry(

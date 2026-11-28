@@ -150,6 +150,15 @@ final class ForgeOnNeoForgeLibraries {
                                 + String.join("; ", unreloadedClient));
                 unpassed = Map.copyOf(withClientReload);
             }
+            // ADR-0051 52: without Forge's layer tree in this release, the mods naming Forge's layer classes go.
+            String unlayered = ForgeEventPairCheck.missingGuiLayers(libraries.getLast());
+            if (unlayered != null) {
+                Map<String, String> withLayers = new LinkedHashMap<>(unpassed);
+                for (String layerClass : ForgeEventPairCheck.FORGE_LAYER_CLASSES) {
+                    withLayers.put(layerClass, "GUI layer hooks missing: " + unlayered);
+                }
+                unpassed = Map.copyOf(withLayers);
+            }
             List<String> unreloaded =
                     ForgeEventPairCheck.missingReloadListeners(neoForgeUniversal, libraries.getLast());
             if (!unreloaded.isEmpty()) {

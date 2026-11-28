@@ -3878,6 +3878,16 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_input] ScreenEvent.MouseButtonPressed.Post for button 2, handled false",
             "[forge_on_neoforge_input] ScreenEvent.MouseButtonReleased.Post for button 2, handled true",
             "[neoforge_input_driver] unhandled press handled after the Forge listener: true, handled release handled after it: false",
+            // ADR-0051 52: a Forge GUI layer added in Forge's overlay event is drawn by NeoForge's HUD, and NeoForge's
+            // name tag events give one Forge event per entity (two for the scored one, one for the plain one).
+            "Forge on NeoForge: Forge's GUI overlay layers passed on to NeoForge's GUI layers (experimental, ADR-0051 52)",
+            "[forge_on_neoforge_key_mapping] AddGuiOverlayLayersEvent received",
+            "Forge on NeoForge: 1 Forge GUI layer(s) added to NeoForge's GUI layers",
+            "[forge_on_neoforge_key_mapping] GUI layer forge_on_neoforge_key_mapping:test_layer drawn",
+            "Forge on NeoForge: NeoForge's name tag event passed on to Forge mods (experimental, ADR-0051 52)",
+            "[forge_on_neoforge_key_mapping] RenderNameTagEvent 1 for Driver Name",
+            "[forge_on_neoforge_key_mapping] RenderNameTagEvent 2 for Driver Plain",
+            "[neoforge_input_driver] name tag events posted for 2 entities",
             "[forge_on_neoforge_event_subscriber] client only subscriber got ServerStartedEvent",
             "[forge_on_neoforge_event_subscriber] mod bus subscriber got FMLCommonSetupEvent",
             // F-N6: Forge's config tracker on a client (CLIENT and COMMON configs, then the integrated server's SERVER

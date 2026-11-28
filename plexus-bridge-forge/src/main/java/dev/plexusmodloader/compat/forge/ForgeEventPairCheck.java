@@ -443,6 +443,34 @@ final class ForgeEventPairCheck {
         }
     }
 
+    /** Forge's GUI layer classes a mod names, left out together when {@link #missingGuiLayers} names a problem. */
+    static final List<String> FORGE_LAYER_CLASSES = List.of(
+            "net/minecraftforge/client/event/AddGuiOverlayLayersEvent",
+            "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw",
+            "net/minecraftforge/client/gui/overlay/ForgeLayer");
+
+    /**
+     * What passing Forge's GUI overlay layers on to NeoForge's (ADR-0051 52, {@code ForgeGuiLayers} in the host) lacks
+     * in Forge's {@code forgeUniversal} jar, or {@code null} when it holds: the vanilla layer tree its {@code
+     * ForgeLayeredDraw.init} builds must be one {@link ForgeGuiLayerTree} reads.
+     *
+     * @throws IOException when the jar cannot be read
+     */
+    static String missingGuiLayers(Path forgeUniversal) throws IOException {
+        try (JarFile jar = new JarFile(forgeUniversal.toFile())) {
+            JarEntry entry = jar.getJarEntry(ForgeGuiLayerTree.DRAW + ".class");
+            if (entry == null) {
+                return "no " + ForgeGuiLayerTree.DRAW;
+            }
+            try (InputStream input = jar.getInputStream(entry)) {
+                ForgeGuiLayerTree.parse(input.readAllBytes());
+                return null;
+            } catch (IllegalArgumentException e) {
+                return e.getMessage();
+            }
+        }
+    }
+
     /** Whether {@code owner} or a superclass in the jar declares the public method {@code name}{@code descriptor}. */
     private static boolean inherits(Classes classes, String owner, String name, String descriptor) throws IOException {
         Optional<ClassModel> model = classes.get(owner);

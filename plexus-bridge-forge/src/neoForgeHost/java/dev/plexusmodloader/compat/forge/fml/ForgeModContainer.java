@@ -144,6 +144,9 @@ final class ForgeModContainer extends ModContainer {
             if (PlexusFml.isClient()) {
                 ForgeKeyMappings.listen(eventBus, gameClassLoader, PlexusFml::log);
                 ForgeClientReloadListeners.listen(eventBus, gameClassLoader, PlexusFml::log);
+                // ADR-0051 52: Forge's GUI overlay layers and name tag event.
+                ForgeGuiLayers.listen(eventBus, gameClassLoader, PlexusFml::log);
+                ForgeNameTags.install(gameClassLoader, PlexusFml::log);
             }
             ForgeRegistration.of(gameClassLoader).listen(eventBus, forge.getModBusGroup());
             // F-N6 networking: Forge channels as NeoForge payloads, Forge's work queues (ADR-0051 22).

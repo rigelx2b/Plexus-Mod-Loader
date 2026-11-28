@@ -905,10 +905,10 @@ class ForgeOnNeoForgeScopeTest {
      */
     @Test
     void clientEventsAreNamedOnAClientOnly() throws IOException {
-        ClassDesc overlays = ClassDesc.ofInternalName("net/minecraftforge/client/event/AddGuiOverlayLayersEvent");
+        ClassDesc tooltips = ClassDesc.ofInternalName("net/minecraftforge/client/event/RenderTooltipEvent");
         ClassDesc hooks = ClassDesc.ofInternalName("net/minecraftforge/client/ForgeHooksClient");
         Path jar = jar("client-events.jar", Map.of(), null, code -> {
-            code.getstatic(overlays, "BUS", EVENT_BUS);
+            code.getstatic(tooltips, "BUS", EVENT_BUS);
             code.pop();
             code.ldc(hooks);
             code.pop();
@@ -916,7 +916,7 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of(
                         "net/minecraftforge/client/ForgeHooksClient",
-                        "net/minecraftforge/client/event/AddGuiOverlayLayersEvent"),
+                        "net/minecraftforge/client/event/RenderTooltipEvent"),
                 ForgeOnNeoForgeScope.unsupported(jar));
         assertEquals(
                 List.of("net/minecraftforge/client/ForgeHooksClient"), ForgeOnNeoForgeScope.unsupported(jar, true));
@@ -952,8 +952,8 @@ class ForgeOnNeoForgeScopeTest {
 
     /**
      * ADR-0051 42, as Simple Voice Chat and spark: Forge's GUI layers and client command handler behave on a server as
-     * on MinecraftForge's; on a client the GUI layers stay named, and of the client command handler its dispatcher
-     * (ADR-0051 49), which a server does not name.
+     * on MinecraftForge's; on a client, of the GUI layers what the host does not pass on (ADR-0051 52) is named, and of
+     * the client command handler its dispatcher (ADR-0051 49), which a server does not name.
      */
     @Test
     void guiLayersAndClientCommandsAreNamedOnAClientOnly() throws IOException {
@@ -967,6 +967,10 @@ class ForgeOnNeoForgeScopeTest {
             code.aconst_null();
             code.aconst_null();
             code.invokevirtual(draw, "add", MethodTypeDesc.of(draw, identifier, layer));
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(draw, "replace", MethodTypeDesc.of(draw, identifier, identifier, layer));
             code.pop();
             code.invokestatic(handler, "getSource", MethodTypeDesc.of(source));
             code.pop();
@@ -979,10 +983,48 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of(
                         "net/minecraftforge/client/ClientCommandHandler.getDispatcher",
-                        "net/minecraftforge/client/gui/overlay/ForgeLayer",
-                        "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw"),
+                        "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw.replace"),
                 ForgeOnNeoForgeScope.unsupported(jar));
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar, true));
+    }
+
+    /**
+     * ADR-0051 52, as Simple Voice Chat: on a client, adding a GUI layer in Forge's overlay event, moving it among the
+     * vanilla names, and reading the name tag event are passed on; changing a name tag's text is not, so it is named.
+     */
+    @Test
+    void guiLayerAddsAndNameTagReadsAreNotNamedOnAClient() throws IOException {
+        ClassDesc overlays = ClassDesc.ofInternalName("net/minecraftforge/client/event/AddGuiOverlayLayersEvent");
+        ClassDesc draw = ClassDesc.ofInternalName("net/minecraftforge/client/gui/overlay/ForgeLayeredDraw");
+        ClassDesc layer = ClassDesc.ofInternalName("net/minecraftforge/client/gui/overlay/ForgeLayer");
+        ClassDesc tags = ClassDesc.ofInternalName("net/minecraftforge/client/event/RenderNameTagEvent");
+        ClassDesc identifier = ClassDesc.of("net.minecraft.resources.Identifier");
+        ClassDesc component = ClassDesc.of("net.minecraft.network.chat.Component");
+        ClassDesc state = ClassDesc.of("net.minecraft.client.renderer.entity.state.EntityRenderState");
+        Path jar = jar("voice-chat-like.jar", Map.of(), null, code -> {
+            code.getstatic(overlays, "BUS", EVENT_BUS);
+            code.getstatic(tags, "BUS", EVENT_BUS);
+            code.pop2();
+            code.aconst_null();
+            code.invokevirtual(overlays, "getLayeredDraw", MethodTypeDesc.of(draw));
+            code.getstatic(draw, "VANILLA_ROOT", identifier);
+            code.aconst_null();
+            code.getstatic(draw, "POTION_EFFECTS", identifier);
+            code.invokevirtual(draw, "putBelow", MethodTypeDesc.of(draw, identifier, identifier, identifier));
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(draw, "add", MethodTypeDesc.of(draw, identifier, layer));
+            code.pop();
+            code.aconst_null();
+            code.invokevirtual(tags, "getState", MethodTypeDesc.of(state));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(tags, "setContent", MethodTypeDesc.of(ConstantDescs.CD_void, component));
+        });
+        assertEquals(
+                List.of("net/minecraftforge/client/event/RenderNameTagEvent.setContent"),
+                ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /**
