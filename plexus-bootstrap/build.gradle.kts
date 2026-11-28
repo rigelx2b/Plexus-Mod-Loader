@@ -3921,7 +3921,9 @@ if (minecraft == "26.2" || minecraft == "26.3") {
             " (see logs/latest.log)",
             // Back on the title screen the notice of mods not loaded stays until the player closes it (screenshots/title.png).
             "[Plexus Mod Loader] Notice of mods not loaded shown over the title screen: Some mods were not loaded | ",
-            "neoforge_unmet | The reason for each mod is in logs/latest.log.",
+            // Each installed mod that is not loaded by name, loader, code and a one-line reason (ADR-0060).
+            "neoforge_unmet (NeoForge) - NeoForge left it out: a mod it needs is missing or has the wrong version | The reason for each mod is in logs/latest.log.",
+            "[Plexus Mod Loader] Mod list button added to the title screen",
             "[neoforge_client_session] screenshot title.png",
             "[Plexus Mod Loader] Notice of mods not loaded closed by the player",
         )
