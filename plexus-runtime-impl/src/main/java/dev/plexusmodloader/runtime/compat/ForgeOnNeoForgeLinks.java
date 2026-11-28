@@ -143,6 +143,26 @@ public final class ForgeOnNeoForgeLinks {
             List<Path> otherJars,
             ModLoaderBridge forgeBridge,
             ClassLoader platform) {
+        return check(host, hosted, vanillaGameJar, side, forgeMods, otherJars, forgeBridge, platform, warning -> {});
+    }
+
+    /**
+     * As {@link #check(GameHost, HostedLaunch, Path, GameSide, List, List, ModLoaderBridge, ClassLoader)}, with what is
+     * skipped but not a reason to leave a mod out (an access transformer line naming something the game does not have,
+     * ADR-0051 51) passed to {@code warnings}, one line each.
+     *
+     * @throws java.io.UncheckedIOException when a jar cannot be read
+     */
+    public static Map<Path, List<String>> check(
+            GameHost host,
+            HostedLaunch hosted,
+            Path vanillaGameJar,
+            GameSide side,
+            List<Path> forgeMods,
+            List<Path> otherJars,
+            ModLoaderBridge forgeBridge,
+            ClassLoader platform,
+            java.util.function.Consumer<String> warnings) {
         List<Path> gameJars = new ArrayList<>();
         gameJars.add(host.gameJar());
         gameJars.addAll(host.classBytesJars());
@@ -157,6 +177,8 @@ public final class ForgeOnNeoForgeLinks {
             verifier.hostLoaderJars(host.loaderJars());
             verifier.builtForAnotherPatch(
                     "added by MinecraftForge patches absent from NeoForge, or the mod was built for another Minecraft version");
+            // ADR-0051 50: calls the host rewrites to NeoForge's member of the same effect.
+            verifier.answeredByHost(dev.plexusmodloader.compat.bridge.ForgePatchMembers.MEMBERS);
             for (Path jar : forgeMods) {
                 List<Path> others =
                         installed.stream().filter(other -> !other.equals(jar)).toList();
@@ -249,11 +271,18 @@ public final class ForgeOnNeoForgeLinks {
                                     + "'s patched game: " + String.join("; ", unfit));
                 }
                 // FML's access transformers apply to the same classes as its Mixin.
-                List<String> lines = ForgeOnNeoForgeAccessTransformers.unfit(jar, side, classes::read, libraries::read);
+                ForgeOnNeoForgeAccessTransformers.Lines atLines =
+                        ForgeOnNeoForgeAccessTransformers.lines(jar, side, classes::read, libraries::read);
+                List<String> lines = atLines.unfit();
                 if (!lines.isEmpty()) {
                     reasons.computeIfAbsent(jar, key -> new ArrayList<>())
                             .add(lines.size() + " access transformer line(s) that do not fit " + hosted.hostName()
                                     + "'s patched game: " + String.join("; ", lines));
+                }
+                // ADR-0051 51: lines naming what the game does not have are skipped; each is reported once.
+                for (String skipped : atLines.skipped()) {
+                    warnings.accept(jar.getFileName() + ": " + skipped + "; skipped, as MinecraftForge's and "
+                            + hosted.hostName() + "'s engines apply such a line to nothing (ADR-0051 51)");
                 }
                 List<ForgeOnNeoForgeExtensions.Unfit> overrides = ForgeOnNeoForgeExtensions.unfit(
                         jar,

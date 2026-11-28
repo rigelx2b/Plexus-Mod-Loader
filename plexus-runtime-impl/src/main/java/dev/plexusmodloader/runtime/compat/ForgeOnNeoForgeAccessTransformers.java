@@ -37,6 +37,11 @@ import java.util.regex.Pattern;
  * Access transformers named in {@code mods.toml} ({@code [[accessTransformers]]}) are not read, so a mod with them is
  * left out too.
  *
+ * <p>ADR-0051 51 (owner decision, 2026-11-27): a well-formed line whose class or member the game does not have is no
+ * longer a reason to leave the mod out either. Both engines apply it to nothing, as they do the lines of decision 40;
+ * every such line is skipped and reported ({@link #lines}), so that the log names the mod and the line. A mod that then
+ * uses such a member directly is still left out by the link check; only a use by name through reflection is not caught.
+ *
  * <p>Thread: stateless.
  */
 public final class ForgeOnNeoForgeAccessTransformers {
@@ -78,7 +83,35 @@ public final class ForgeOnNeoForgeAccessTransformers {
             Function<String, Optional<byte[]>> transformedClasses,
             Function<String, Optional<byte[]>> libraryClasses)
             throws IOException {
+        return lines(jar, side, transformedClasses, libraryClasses).unfit();
+    }
+
+    /**
+     * {@code jar}'s access transformer lines that keep it from running ({@link #unfit}), and the lines that name a
+     * class or member the game does not have ({@code skipped}, ADR-0051 51, owner decision of 2026-11-27): MinecraftForge's
+     * and NeoForge's engines apply such a line to nothing, so it is skipped here too, and the caller logs each one.
+     * Each line is {@code accesstransformer.cfg line <n> '<entry>': <what>}.
+     */
+    public record Lines(List<String> unfit, List<String> skipped) {
+        public Lines {
+            unfit = List.copyOf(unfit);
+            skipped = List.copyOf(skipped);
+        }
+    }
+
+    /**
+     * As {@link #unfit}, with the lines skipped because they name a class or member the game does not have.
+     *
+     * @throws IOException when the jar cannot be read
+     */
+    public static Lines lines(
+            Path jar,
+            GameSide side,
+            Function<String, Optional<byte[]>> transformedClasses,
+            Function<String, Optional<byte[]>> libraryClasses)
+            throws IOException {
         List<String> problems = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
         try (JarFile file = new JarFile(jar.toFile())) {
             Optional<String> modsToml = text(file, "META-INF/mods.toml");
             if (modsToml.isPresent()
@@ -87,11 +120,11 @@ public final class ForgeOnNeoForgeAccessTransformers {
             }
             Optional<String> config = text(file, FILE);
             if (config.isEmpty()) {
-                return List.copyOf(problems);
+                return new Lines(problems, skipped);
             }
             String[] lines = config.get().split("\\R", -1);
             for (int i = 0; i < lines.length; i++) {
-                String problem = check(
+                Verdict verdict = check(
                         lines[i],
                         side,
                         name -> {
@@ -99,62 +132,94 @@ public final class ForgeOnNeoForgeAccessTransformers {
                             return game.isPresent() ? game : ownClass(file, name);
                         },
                         libraryClasses);
-                if (problem != null) {
-                    problems.add("accesstransformer.cfg line " + (i + 1) + ": " + problem);
+                if (verdict.problem() != null) {
+                    problems.add("accesstransformer.cfg line " + (i + 1) + ": " + verdict.problem());
+                } else if (verdict.absent() != null) {
+                    skipped.add("accesstransformer.cfg line " + (i + 1) + " '" + entry(lines[i]) + "': "
+                            + verdict.absent());
                 }
             }
         }
-        return List.copyOf(problems);
+        return new Lines(problems, skipped);
     }
 
-    /** What keeps one access transformer line from applying, or {@code null} when it applies or is empty. */
-    static String check(
+    /**
+     * One line's outcome: what keeps it from applying ({@code problem}), or why it names nothing the game has ({@code
+     * absent}, skipped), or neither when it applies, is empty, or is a client class's line on a dedicated server.
+     */
+    record Verdict(String problem, String absent) {
+        static final Verdict FITS = new Verdict(null, null);
+
+        static Verdict problem(String problem) {
+            return new Verdict(problem, null);
+        }
+
+        static Verdict absent(String absent) {
+            return new Verdict(null, absent);
+        }
+    }
+
+    private static String entry(String line) {
+        int comment = line.indexOf('#');
+        return (comment >= 0 ? line.substring(0, comment) : line).strip();
+    }
+
+    /** What keeps one access transformer line from applying, or that it names nothing the game has. */
+    static Verdict check(
             String line,
             GameSide side,
             Function<String, Optional<byte[]>> transformedClasses,
             Function<String, Optional<byte[]>> libraryClasses) {
-        int comment = line.indexOf('#');
-        String entry = (comment >= 0 ? line.substring(0, comment) : line).strip();
+        String entry = entry(line);
         if (entry.isEmpty()) {
-            return null;
+            return Verdict.FITS;
         }
         String[] parts = entry.split("\\s+");
         if (parts.length < 2 || parts.length > 3) {
-            return "'" + entry + "' is not <access> <class> [<member>]";
+            return Verdict.problem("'" + entry + "' is not <access> <class> [<member>]");
         }
         if (!ACCESS.matcher(parts[0]).matches()) {
-            return "access '" + parts[0] + "' is not checked (only public or protected, with or without -f)";
+            return Verdict.problem(
+                    "access '" + parts[0] + "' is not checked (only public or protected, with or without -f)");
         }
         if (!CLASS_NAME.matcher(parts[1]).matches()) {
-            return "'" + parts[1] + "' is not a class name";
+            return Verdict.problem("'" + parts[1] + "' is not a class name");
         }
         String owner = parts[1].replace('.', '/');
         Optional<byte[]> bytes = transformedClasses.apply(owner);
         if (bytes.isEmpty()) {
             if (libraryClasses.apply(owner).isPresent()) {
-                return "class " + parts[1] + " is in the loader libraries, which FML's access transformers do not"
-                        + " transform";
+                return Verdict.problem("class " + parts[1] + " is in the loader libraries, which FML's access"
+                        + " transformers do not transform");
             }
             if (side == GameSide.DEDICATED_SERVER
                     && CLIENT_ONLY_PACKAGES.stream().anyMatch(owner::startsWith)) {
-                return null;
+                return Verdict.FITS;
             }
-            return "class " + parts[1] + " is not in the game";
+            // ADR-0051 51: both engines apply a line for a class the game does not have to nothing.
+            return Verdict.absent("class " + parts[1] + " is not in the game");
         }
         if (parts.length == 2) {
-            return null;
+            return Verdict.FITS;
         }
         ClassModel model;
         try {
             model = ClassFile.of().parse(bytes.get());
         } catch (IllegalArgumentException e) {
-            return "class " + parts[1] + " cannot be read: " + e.getMessage();
+            return Verdict.problem("class " + parts[1] + " cannot be read: " + e.getMessage());
         }
         String problem = member(model, parts[1], parts[2]);
         // Only a well-formed line whose member the class lacks ("field ..."/"method ... is not in"); a malformed one
         // stays named, as NeoForge's parser may read it differently.
         boolean missing = problem != null && (problem.startsWith("field ") || problem.startsWith("method "));
-        return missing && noGameCouldMatch(parts[2], side, transformedClasses, libraryClasses) ? null : problem;
+        if (!missing) {
+            return problem == null ? Verdict.FITS : Verdict.problem(problem);
+        }
+        // ADR-0051 40 and 48: no Forge game could match it either; ADR-0051 51: the game lacks the member, which both
+        // engines then match to nothing. Either way the line is skipped and reported.
+        return noGameCouldMatch(parts[2], side, transformedClasses, libraryClasses)
+                ? Verdict.absent(problem + " (no Forge game has it either)")
+                : Verdict.absent(problem);
     }
 
     /**

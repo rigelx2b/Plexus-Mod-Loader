@@ -275,6 +275,30 @@ public final class ModLinkVerifier implements AutoCloseable {
         this.inheritedGameMembers = true;
     }
 
+    private final List<dev.plexusmodloader.compat.bridge.ForgePatchMembers.Member> answeredByHost = new ArrayList<>();
+
+    /**
+     * Forge on NeoForge (ADR-0051 50): calls of {@code members}' Forge members that the host rewrites, as a Forge mod's
+     * classes load, to call the member's NeoForge counterpart. Such a call links when the game has that counterpart, in
+     * the same class; it is checked as any other call otherwise. Call before {@link #verify}.
+     */
+    public void answeredByHost(List<dev.plexusmodloader.compat.bridge.ForgePatchMembers.Member> members) {
+        answeredByHost.addAll(members);
+    }
+
+    /** Whether the call {@code owner.name descriptor} is one {@link #answeredByHost} rewrites and the game answers. */
+    private boolean answered(String owner, String name, String descriptor) {
+        for (dev.plexusmodloader.compat.bridge.ForgePatchMembers.Member member : answeredByHost) {
+            if (member.owner().equals(owner)
+                    && member.name().equals(name)
+                    && member.descriptor().equals(descriptor)
+                    && hasMember(owner, member.neoForgeName(), member.neoForgeDescriptor(), false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Whether {@code className} is in a package the host loader's own classes hold ({@link #hostLoaderJars}). */
     private boolean hostOwned(String className) {
         return !hostPackages.isEmpty() && hostPackages.contains(packageOf(className));
@@ -458,7 +482,8 @@ public final class ModLinkVerifier implements AutoCloseable {
                         boolean field = member instanceof FieldRefEntry;
                         String name = member.name().stringValue();
                         String descriptor = member.type().stringValue();
-                        if (!hasMember(owner, name, descriptor, field)) {
+                        if (!hasMember(owner, name, descriptor, field)
+                                && (field || !answered(owner, name, descriptor))) {
                             // A member whose type names a class nothing installed has belongs to an optional
                             // integration (another loader's code path in a multi-loader jar): it fails only if run.
                             // So does any member a class of another loader's code path uses.

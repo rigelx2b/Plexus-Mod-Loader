@@ -23,6 +23,7 @@ import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeBuilder;
 import java.lang.constant.ClassDesc;
+import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -278,6 +279,54 @@ class ModLinkVerifierTest {
             assertTrue(
                     all.contains("(only the other loader's patches add them): com.example.sub.Sub#canUpdate()Z"), all);
             assertTrue(!all.contains("tick"), all);
+        }
+    }
+
+    /**
+     * ADR-0051 50: a call of a Forge patch member that the host rewrites ({@link ModLinkVerifier#answeredByHost}) links
+     * when the game has the member's NeoForge counterpart, and blocks as before when it does not.
+     */
+    @Test
+    void aForgePatchMemberTheHostAnswersLinksOnlyWhenTheGameHasItsCounterpart() throws IOException {
+        ClassDesc registry = ClassDesc.of("net.minecraft.core.MappedRegistry");
+        byte[] caller = ClassFile.of(ClassFile.StackMapsOption.DROP_STACK_MAPS)
+                .build(
+                        ClassDesc.of("com.example.unfreeze.Caller"),
+                        cb -> cb.withMethodBody(
+                                "open",
+                                MethodTypeDesc.of(CD_void, registry),
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                code -> {
+                                    code.aload(0);
+                                    code.invokevirtual(registry, "unfreeze", MethodTypeDesc.of(CD_void));
+                                    code.return_();
+                                }));
+        Path mod = jar("unfreeze.jar", Map.of("com/example/unfreeze/Caller", caller));
+        Path withCounterpart = jar(
+                "neoforge-game.jar",
+                Map.of(
+                        "net/minecraft/core/MappedRegistry",
+                        ClassFile.of()
+                                .build(
+                                        registry,
+                                        type -> type.withMethodBody(
+                                                "unfreeze",
+                                                MethodTypeDesc.of(CD_void, ConstantDescs.CD_boolean),
+                                                ClassFile.ACC_PUBLIC,
+                                                CodeBuilder::return_))));
+        Path withoutCounterpart = jar(
+                "other-game.jar",
+                Map.of("net/minecraft/core/MappedRegistry", ClassFile.of().build(registry, type -> {})));
+        for (Path game : List.of(withCounterpart, withoutCounterpart)) {
+            try (ModLinkVerifier verifier =
+                    new ModLinkVerifier(List.of(game), getClass().getClassLoader(), GameSide.CLIENT)) {
+                verifier.builtForAnotherPatch("only the other loader's patches add them");
+                verifier.answeredByHost(dev.plexusmodloader.compat.bridge.ForgePatchMembers.MEMBERS);
+                assertEquals(
+                        game == withCounterpart ? List.of() : List.of("PLEXUS-COMPAT-112"),
+                        blockingCodes(verifier.verify(mod, List.of(), FABRIC_LIKE, List.of())),
+                        game.getFileName().toString());
+            }
         }
     }
 

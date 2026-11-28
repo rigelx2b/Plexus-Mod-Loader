@@ -792,6 +792,9 @@ final class NeoForgeGameHost implements GameHost {
         if (!forgeLibraries.isEmpty()) {
             // Forge on NeoForge, F-N6: Forge's network classes without MinecraftForge's patched game (ADR-0051 22).
             rules.addAll(ForgeNetworkRules.rules(request.gameVersion(), gameLayerPackage));
+            // ADR-0051 50: calls of Forge patch members in the Forge mods, to NeoForge's members of the same effect.
+            rules.addAll(ForgePatchMemberRules.rules(
+                    request.gameVersion(), gameLayerPackage, ForgePatchMemberRules.callSites(forgeModJars)));
         }
         if (forgeMods.packMetadataFallback()) {
             // ADR-0051 34: this NeoForge release reads rejected mod pack metadata as later ones do.
@@ -802,14 +805,21 @@ final class NeoForgeGameHost implements GameHost {
 
     /**
      * NeoForge's universal jar, which has the class {@link NeoForgeTitleBranding}'s rule targets, and with Forge mods
-     * handed over Forge's universal jar, whose network classes {@link ForgeNetworkRules} target.
+     * handed over Forge's universal jar, whose network classes {@link ForgeNetworkRules} target, and the Forge mods
+     * that call a Forge patch member {@link ForgePatchMemberRules} rewrites (ADR-0051 50).
      */
     @Override
     public List<Path> transformTargetJars() {
         if (forgeLibraries.isEmpty()) {
             return List.of(files.universal());
         }
-        return List.of(files.universal(), forgeLibraries.getLast());
+        List<Path> jars = new ArrayList<>(List.of(files.universal(), forgeLibraries.getLast()));
+        for (Path jar : forgeModJars) {
+            if (!ForgePatchMemberRules.callSites(List.of(jar)).isEmpty()) {
+                jars.add(jar);
+            }
+        }
+        return List.copyOf(jars);
     }
 
     /**
