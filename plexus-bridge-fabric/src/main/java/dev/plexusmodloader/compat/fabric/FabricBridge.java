@@ -365,7 +365,8 @@ public final class FabricBridge implements ModLoaderBridge {
                 .withAccessWidenings(tweaks.widenings())
                 .withInjectedInterfaces(
                         java.util.stream.Stream.concat(tweaks.injections().stream(), mixinSupertypes.stream())
-                                .toList());
+                                .toList())
+                .withName(string(root, "name", id));
     }
 
     /**

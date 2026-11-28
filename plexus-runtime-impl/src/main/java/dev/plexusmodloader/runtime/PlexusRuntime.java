@@ -17,6 +17,7 @@ import dev.plexusmodloader.game.version.ModInitializationCall;
 import dev.plexusmodloader.game.version.layer.GameLayer;
 import dev.plexusmodloader.game.version.layer.GameLayerContext;
 import dev.plexusmodloader.game.version.layer.LoadedModCounts;
+import dev.plexusmodloader.game.version.layer.ModListEntry;
 import dev.plexusmodloader.game.version.layer.ModResourcePack;
 import dev.plexusmodloader.internal.transform.AccessWidening;
 import dev.plexusmodloader.internal.transform.AccessWideningProblem;
@@ -333,6 +334,8 @@ public final class PlexusRuntime {
             }
             assessedForeignMods.add(foreign.get());
         }
+        // A Fabric mod for Minecraft before 26.1 runs from its copy in Mojang's names (ADR-0037): still installed.
+        installedJars.addAll(LaunchedModList.installedJars(files, assessedForeignMods));
         // Jar-in-jar: every nested jar is a mod of its own (Fabric Loader's model), extracted by content hash.
         NestedJarExtractor.Result nestedJars = new NestedJarExtractor(
                         foreignMods, configuration.reportDirectory().resolve("nested-jars"), configuration.side())
@@ -342,9 +345,10 @@ public final class PlexusRuntime {
         // in for them, to those IDs (ADR-0026 37).
         Map<String, String> hostStandIns = new LinkedHashMap<>();
         Map<String, Set<String>> hostAliases = new HashMap<>();
+        List<ForeignModResolver.ForeignMod> hostBuiltMods = new ArrayList<>();
         if (host.isPresent()) {
-            assessedForeignMods =
-                    withoutHostMods(host.get(), assessedForeignMods, blockedFiles, hostStandIns, hostAliases);
+            assessedForeignMods = withoutHostMods(
+                    host.get(), assessedForeignMods, blockedFiles, hostStandIns, hostAliases, hostBuiltMods);
             // Mods whose code does not fit the host's patch are not loaded, rather than run with parts left out
             // (ADR-0030); the dependency check below then leaves out the mods that need them.
             List<Path> patchedJars = new ArrayList<>();
@@ -562,6 +566,14 @@ public final class PlexusRuntime {
                 .map(mod -> mod.assessment().modId())
                 .distinct()
                 .toList();
+        // A module bundled in an installed mod (Fabric API's) is left out as expected: its container's row in the mod
+        // list says so, and the title screen, loading screens and notice count only the mods the player installed.
+        List<String> hostIncompatibleInstalled = foreignResolution.mods().stream()
+                .filter(mod -> mod.assessment().blockingCodes().contains(HostPatchCheck.CODE))
+                .filter(mod -> installedJars.contains(mod.jar()))
+                .map(mod -> mod.assessment().modId())
+                .distinct()
+                .toList();
         if (!hostIncompatible.isEmpty()) {
             LOGGER.warn(
                     "[Plexus Mod Loader] {} {} mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on"
@@ -583,7 +595,7 @@ public final class PlexusRuntime {
                                 .filter(id -> !hostNeoForgeModIds.contains(id))
                                 .toList(),
                         hostNeoForgeModIds)
-                .withHostIncompatibleMods(hostIncompatible);
+                .withHostIncompatibleMods(hostIncompatibleInstalled);
         // The mods from jars in the mods folder, not nested in one: the count the player expects, the rest bundled.
         LoadedModCounts installedCounts = LoadedModCounter.count(
                 plexusModIds,
@@ -615,7 +627,45 @@ public final class PlexusRuntime {
                     leftOutMods.size(),
                     String.join(", ", leftOutMods));
         }
+        String hostLoader = host.map(found ->
+                        found.name().startsWith(LoadedModCounter.NEOFORGE) ? LoadedModCounter.NEOFORGE : "Forge")
+                .orElse("");
+        Set<String> notified = new HashSet<>(leftOutMods);
+        notified.addAll(hostIncompatibleInstalled);
+        List<ModListEntry> modList = new LaunchedModList(
+                        resolution.loadOrder().stream()
+                                .map(mod -> new ModListEntry(
+                                        mod.id().value(),
+                                        mod.name(),
+                                        String.valueOf(mod.version()),
+                                        "Plexus",
+                                        ModListEntry.State.LOADED,
+                                        "",
+                                        ""))
+                                .toList(),
+                        hostMods,
+                        hostNeoForgeModIds,
+                        foreignResolution.mods(),
+                        bridgedMods,
+                        hostBuiltMods,
+                        installedJars,
+                        blockedFiles,
+                        host.map(GameHost::leftOutMods).orElse(List.of()),
+                        hostLoader,
+                        notified)
+                .entries();
+        long quietlyLeftOut = modList.stream()
+                .filter(mod -> mod.state() == ModListEntry.State.LEFT_OUT)
+                .count();
+        if (quietlyLeftOut > 0) {
+            LOGGER.info(
+                    "[Plexus Mod Loader] Mod list: {} mod(s), {} left out as expected (bundled modules, other builds or"
+                            + " copies, other side; ADR-0060), not in the notice",
+                    modList.size(),
+                    quietlyLeftOut);
+        }
         modCounts = modCounts
+                .withMods(modList, hostLoader)
                 .withInstalled(new LoadedModCounts.Installed(
                         installedCounts.plexusMods(),
                         installedCounts.fabricMods(),
@@ -1389,7 +1439,8 @@ public final class PlexusRuntime {
             List<ForeignModResolver.ForeignMod> mods,
             List<StartupReport.BlockedFile> blockedFiles,
             Map<String, String> standIns,
-            Map<String, Set<String>> aliases) {
+            Map<String, Set<String>> aliases,
+            List<ForeignModResolver.ForeignMod> hostBuilt) {
         HostBuildMatcher matcher = new HostBuildMatcher(host.mods());
         Set<String> hostIds = host.modIds();
         for (BridgeLaunchContext.LoadedMod hostMod : host.mods()) {
@@ -1431,6 +1482,7 @@ public final class PlexusRuntime {
                     : mod.containerJar().getFileName() + "!/" + mod.nestedEntry();
             blockedFiles.add(
                     new StartupReport.BlockedFile(file, mod.bridge().loaderName(), "Blocked", "PLEXUS-COMPAT-139"));
+            hostBuilt.add(mod);
             if (match.isEmpty() || match.get().evidence() == HostBuildMatcher.Evidence.SAME_ID) {
                 LOGGER.warn(
                         "[Plexus Mod Loader] PLEXUS-COMPAT-139 {} mod {} ({}) is NOT loaded: {} loads its own build of {},"
