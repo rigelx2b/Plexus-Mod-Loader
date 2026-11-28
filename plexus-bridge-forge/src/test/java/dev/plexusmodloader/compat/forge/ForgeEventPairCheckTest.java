@@ -126,6 +126,21 @@ class ForgeEventPairCheckTest {
                 ForgeEventPairCheck.missingClientReloadListeners(jar("forge-26.2-"), jar("neoforge-26.2.")));
     }
 
+    /** ADR-0051 52: the layer tree of each release's {@code ForgeLayeredDraw.init} is one the host reads. */
+    @ParameterizedTest
+    @CsvSource({"forge-26.1-", "forge-26.1.1-", "forge-26.1.2-", "forge-26.2-", "forge-26.3-"})
+    void guiLayersHold(String forge) throws IOException {
+        assertEquals(null, ForgeEventPairCheck.missingGuiLayers(jar(forge)));
+    }
+
+    /** A jar without Forge's layer tree (NeoForge's) is named; the Forge mods naming the layer classes are left out. */
+    @Test
+    void guiLayersThatDoNotHoldAreNamed() throws IOException {
+        assertEquals(
+                "no net/minecraftforge/client/gui/overlay/ForgeLayeredDraw",
+                ForgeEventPairCheck.missingGuiLayers(jar("neoforge-26.2.")));
+    }
+
     @Test
     void keyMappingsThatDoNotHoldAreNamed() throws IOException {
         assertEquals(

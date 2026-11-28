@@ -153,8 +153,9 @@ final class ForgeGuiLayers {
 
     /**
      * Adds the listener to a Forge mod's NeoForge mod bus {@code modBus}; the classes are found the first time. When they
-     * are not in this NeoForge or Forge release, or this release's tree cannot be read, nothing is passed on: the
-     * pre-launch check left out the mods that name Forge's layer classes, and the reason is logged here.
+     * are not in this NeoForge or Forge release, or this release's tree cannot be read, nothing is passed on and the
+     * reason is logged here. The pre-launch check reads the same tree from the Forge jar and leaves out the mods that
+     * name Forge's layer classes when it does not read; it does not look at NeoForge's classes.
      */
     static synchronized void listen(IEventBus modBus, ClassLoader game, Consumer<String> log) {
         if (!looked) {

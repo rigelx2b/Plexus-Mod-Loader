@@ -80,7 +80,8 @@ final class ForgeNameTags {
 
     /**
      * Adds the listener once, to NeoForge's {@code NeoForge.EVENT_BUS}. When an event or member is not in this release,
-     * nothing is passed on: the pre-launch check left out the mods that name Forge's event, and the reason is logged.
+     * nothing is passed on and the reason is logged; no pre-launch check looks at these classes, so the mods that name
+     * Forge's event still run, without it.
      */
     @SuppressWarnings("unchecked")
     static synchronized void install(ClassLoader game, Consumer<String> log) {
