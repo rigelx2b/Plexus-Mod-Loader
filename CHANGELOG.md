@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.4.2 — 2026-11-29
 
 ### Summary
 
@@ -15,7 +15,11 @@ Plexus Mod Loader 2.4.2 adds one mod list for every loader's mods, opened from t
 
 - Keep expected exclusions out of the notice and the title and loading-screen counts: modules bundled in an installed mod (such as the Fabric API modules left out next to NeoForge 21.1), mods for the other side, other copies of a mod, and mods the host's own build replaces now show only in the mod list and in `logs/latest.log` (`ADR-0060`). The log keeps every line it had.
 - Count a Fabric mod for Minecraft 1.20.1, 1.20.4, 1.21.1 and 1.21.11 as installed when it runs from its copy translated to Mojang's names. Before, such a mod that did not load (Zoomify without Fabric API, `PLEXUS-COMPAT-111`) got no notice, and loaded ones were counted as bundled on the title screen.
-- Wrap the notice to the window and keep it on screen in small or narrow windows (a 9:16 window included): when the text does not fit, the list of mods stops with a pointer to the mod list, and the buttons stack in a narrow window.
+- Wrap the notice to the window so that it stays readable in narrow windows (checked in 9:16 windows of 506x900 and 360x640 on 1.21.1). When the text does not fit the window's height, the list of mods stops with a pointer to the mod list.
+
+### Verification
+
+- Release verification (`2026-11-28` to `2026-11-29`, Java 25, Windows 11, source `fc048aac`, record `docs/verification/2.4.2/release.md`): `check --rerun-tasks` (333 s), `build-logic` `check` (34 s), the headless suite, `serverInstallTest`, and `compatibilityCorpus` on all 9 versions, and 36 client window tasks (the 34 of earlier releases plus `neoForgeModCountClient` on 26.2 and 26.3) passed on the first run. Corpus load / not-loaded counts match 2.3.2, 2.4.0 and 2.4.1 for every task. The notice, the mod list and both Plexus Mods buttons were checked in real 1.21.1 NeoForge windows with Fabric mods, at 1600x900, in 9:16 windows of 506x900 and 360x640, and in Korean.
 
 ## 2.4.1 — 2026-11-24
 
