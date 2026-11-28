@@ -2,6 +2,7 @@ package dev.plexusmodloader.runtime.compat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.plexusmodloader.api.runtime.GameSide;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.classfile.Annotation;
@@ -62,6 +63,22 @@ class ForgeOnNeoForgeConstructionTest {
         assertEquals(
                 Optional.of("ExampleMod.<init> -> Helper.initialize calls Minecraft.getInstance()"),
                 ForgeOnNeoForgeConstruction.readsMinecraft(jar(classes)));
+    }
+
+    /** The pre-launch check's reason, on a client only: a dedicated server has no {@code Minecraft} to read. */
+    @Test
+    void theReasonIsGivenOnAClientOnly() throws IOException {
+        Map<ClassDesc, byte[]> classes = new LinkedHashMap<>();
+        classes.put(MOD, mod(code -> {
+            code.invokestatic(MINECRAFT, "getInstance", GET_INSTANCE);
+            code.pop();
+        }));
+        Path jar = jar(classes);
+        assertEquals(
+                Optional.of("construction reads the client's Minecraft, which NeoForge makes only after constructing"
+                        + " mods (ExampleMod.<init> calls Minecraft.getInstance(); ADR-0051 53)"),
+                ForgeOnNeoForgeConstruction.reason(jar, GameSide.CLIENT, "NeoForge"));
+        assertEquals(Optional.empty(), ForgeOnNeoForgeConstruction.reason(jar, GameSide.DEDICATED_SERVER, "NeoForge"));
     }
 
     /**

@@ -302,12 +302,9 @@ public final class ForgeOnNeoForgeLinks {
                 }
                 // ADR-0051 53: until the host constructs Forge mods where MinecraftForge does, a client leaves out the
                 // mods whose construction reads the Minecraft that NeoForge has not made yet.
-                if (side == dev.plexusmodloader.api.runtime.GameSide.CLIENT) {
-                    ForgeOnNeoForgeConstruction.readsMinecraft(jar)
-                            .ifPresent(chain -> reasons.computeIfAbsent(jar, key -> new ArrayList<>())
-                                    .add("construction reads the client's Minecraft, which " + hosted.hostName()
-                                            + " makes only after constructing mods (" + chain + "; ADR-0051 53)"));
-                }
+                ForgeOnNeoForgeConstruction.reason(jar, side, hosted.hostName())
+                        .ifPresent(reason -> reasons.computeIfAbsent(jar, key -> new ArrayList<>())
+                                .add(reason));
             }
         } catch (IOException e) {
             throw new UncheckedIOException(

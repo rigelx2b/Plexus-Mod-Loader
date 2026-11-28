@@ -61,6 +61,21 @@ final class ForgeOnNeoForgeConstruction {
     }
 
     /**
+     * The pre-launch check's reason to leave {@code jar} out on {@code side} when {@code host} hosts the game, or empty:
+     * only a client has a {@code Minecraft} to read, so a server gives none.
+     *
+     * @throws UncheckedIOException when the jar cannot be read
+     */
+    static Optional<String> reason(Path jar, dev.plexusmodloader.api.runtime.GameSide side, String host) {
+        if (side != dev.plexusmodloader.api.runtime.GameSide.CLIENT) {
+            return Optional.empty();
+        }
+        return readsMinecraft(jar)
+                .map(chain -> "construction reads the client's Minecraft, which " + host
+                        + " makes only after constructing mods (" + chain + "; ADR-0051 53)");
+    }
+
+    /**
      * The call chain by which constructing a {@code @Mod} class of {@code jar} reaches the client's {@code Minecraft},
      * from the {@code @Mod} class to the method that reads it, or empty when no construction does.
      *
