@@ -23,7 +23,7 @@ README_VERSIONS = {
 }
 
 # Paths that never reach the installer or the SDK.
-NOT_IN_BUILD = ('site/', 'docs/', 'examples/', '.claude/', '.github/')
+NOT_IN_BUILD = ('site/', 'docs/', 'examples/', 'rust/', '.claude/', '.github/')
 
 
 def git(*args):

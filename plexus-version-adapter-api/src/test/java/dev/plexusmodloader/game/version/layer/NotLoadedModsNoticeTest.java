@@ -80,7 +80,9 @@ class NotLoadedModsNoticeTest {
                         2,
                         new LoadedModCounts.Installed(0, 0, 0, 0, 0),
                         List.of(),
-                        List.of("only_one")));
+                        List.of("only_one"),
+                        List.of(),
+                        ""));
     }
 
     private static Map<String, String> bundled(String language) throws IOException {

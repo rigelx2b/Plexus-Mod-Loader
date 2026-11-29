@@ -38,12 +38,16 @@ abstract class FmlModsTomlBridge implements ModLoaderBridge {
         }
         List<String> ids = new ArrayList<>();
         String version = "?";
+        String displayName = "";
         if (toml.get("mods") instanceof TomlArray mods) {
             for (int i = 0; i < mods.size(); i++) {
                 if (mods.get(i) instanceof TomlTable mod && mod.get("modId") instanceof String modId) {
                     ids.add(modId);
                     if (i == 0 && mod.get("version") instanceof String text) {
                         version = text;
+                    }
+                    if (i == 0 && mod.get("displayName") instanceof String text) {
+                        displayName = text;
                     }
                 }
             }
@@ -76,7 +80,15 @@ abstract class FmlModsTomlBridge implements ModLoaderBridge {
         String modId = ids.isEmpty() ? "?" : ids.getFirst();
         List<String> provided = ids.size() > 1 ? ids.subList(1, ids.size()) : List.of();
         return BridgeAssessment.of(
-                loaderName(), modId, version, findings, List.of(), provided, List.of(), CompatibilityStatus.BLOCKED);
+                        loaderName(),
+                        modId,
+                        version,
+                        findings,
+                        List.of(),
+                        provided,
+                        List.of(),
+                        CompatibilityStatus.BLOCKED)
+                .withName(displayName);
     }
 
     private static String text(Object value) {

@@ -58,6 +58,7 @@ __pycache__/
 /docs/
 /examples/
 /test-mods/
+/rust/
 /MinecraftFiles/
 /tools/
 /plexus-bootstrap/compat/

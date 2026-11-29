@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.4.2 — 2026-11-29
+
+### Summary
+
+Plexus Mod Loader 2.4.2 adds one mod list for every loader's mods, opened from the title screen or the NeoForge and Forge mods screen, and makes the notice of mods that did not load name only the mods you added, by name, with an error code and a one-line reason.
+
+### What's New
+
+- Add a mod list that shows every mod Plexus Mod Loader ran or found in this launch, whatever its loader (Plexus, Fabric, Quilt, Forge, NeoForge), with its version, a loader badge and whether it runs; mods that do not run show their `PLEXUS-*` code and a one-line reason, and mods bundled in another mod sit under it (`ADR-0060`). Open it with the Plexus Mods button at the top left of the title screen or the top right of NeoForge's and Forge's own Mods screen, or with the Mod list button on the notice.
+- Name each mod you installed that did not load in the title-screen notice by its display name, version and loader, with its code and a one-line reason (for example `Mod Menu 11.0.5 (Fabric) - PLEXUS-COMPAT-224: Plexus Mod Loader cannot run it on the game as NeoForge patches it yet`). The notice names up to six mods and points to the mod list for the rest. English and Korean texts.
+
+### Improvements & Fixes
+
+- Keep expected exclusions out of the notice and the title and loading-screen counts: modules bundled in an installed mod (such as the Fabric API modules left out next to NeoForge 21.1), mods for the other side, other copies of a mod, and mods the host's own build replaces now show only in the mod list and in `logs/latest.log` (`ADR-0060`). The log keeps every line it had.
+- Count a Fabric mod for Minecraft 1.20.1, 1.20.4, 1.21.1 and 1.21.11 as installed when it runs from its copy translated to Mojang's names. Before, such a mod that did not load (Zoomify without Fabric API, `PLEXUS-COMPAT-111`) got no notice, and loaded ones were counted as bundled on the title screen.
+- Wrap the notice to the window so that it stays readable in narrow windows (checked in 9:16 windows of 506x900 and 360x640 on 1.21.1). When the text does not fit the window's height, the list of mods stops with a pointer to the mod list.
+
+### Verification
+
+- Release verification (`2026-11-28` to `2026-11-29`, Java 25, Windows 11, source `fc048aac`, record `docs/verification/2.4.2/release.md`): `check --rerun-tasks` (333 s), `build-logic` `check` (34 s), the headless suite, `serverInstallTest`, and `compatibilityCorpus` on all 9 versions, and 36 client window tasks (the 34 of earlier releases plus `neoForgeModCountClient` on 26.2 and 26.3) passed on the first run. Corpus load / not-loaded counts match 2.3.2, 2.4.0 and 2.4.1 for every task. The notice, the mod list and both Plexus Mods buttons were checked in real 1.21.1 NeoForge windows with Fabric mods, at 1600x900, in 9:16 windows of 506x900 and 360x640, and in Korean.
+
 ## 2.4.1 — 2026-11-24
 
 ### Summary

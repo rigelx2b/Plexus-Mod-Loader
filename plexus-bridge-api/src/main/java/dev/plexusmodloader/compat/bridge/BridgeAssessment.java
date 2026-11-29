@@ -27,6 +27,8 @@ import java.util.Map;
  *     provides} objects with a {@code version}); every other provided ID has {@code version}
  * @param loadOnlyIfRequired whether the mod, when it is nested in another mod's jar, loads only while a loaded mod
  *     needs it (Quilt {@code load_type} {@code if_required}); a directly installed mod is always a candidate
+ * @param name the mod's display name from its metadata (Fabric's and Quilt's {@code name}, FML's {@code
+ *     displayName}), for the player; the mod ID when the metadata has none
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public record BridgeAssessment(
@@ -42,9 +44,13 @@ public record BridgeAssessment(
         List<BridgedAccessWidening> accessWidenings,
         List<BridgedInterfaceInjection> injectedInterfaces,
         Map<String, String> providedVersions,
-        boolean loadOnlyIfRequired) {
+        boolean loadOnlyIfRequired,
+        String name) {
 
     public BridgeAssessment {
+        if (name == null || name.isBlank()) {
+            name = modId;
+        }
         findings = List.copyOf(findings);
         entrypoints = List.copyOf(entrypoints);
         providedIds = List.copyOf(providedIds);
@@ -81,7 +87,8 @@ public record BridgeAssessment(
                 accessWidenings,
                 injectedInterfaces,
                 Map.of(),
-                false);
+                false,
+                modId);
     }
 
     /** Builds an assessment without declared relationships; the status follows from the findings. */
@@ -158,7 +165,8 @@ public record BridgeAssessment(
                 widenings,
                 injectedInterfaces,
                 providedVersions,
-                loadOnlyIfRequired);
+                loadOnlyIfRequired,
+                name);
     }
 
     /** This assessment with {@code injections} as its interface injections (replacing any it had). */
@@ -176,7 +184,8 @@ public record BridgeAssessment(
                 accessWidenings,
                 injections,
                 providedVersions,
-                loadOnlyIfRequired);
+                loadOnlyIfRequired,
+                name);
     }
 
     /** This assessment with {@code added} findings; a blocking one makes it {@link CompatibilityStatus#BLOCKED}. */
@@ -200,7 +209,8 @@ public record BridgeAssessment(
                 accessWidenings,
                 injectedInterfaces,
                 providedVersions,
-                loadOnlyIfRequired);
+                loadOnlyIfRequired,
+                name);
     }
 
     /**
@@ -221,7 +231,8 @@ public record BridgeAssessment(
                 accessWidenings,
                 injectedInterfaces,
                 versions,
-                loadOnlyIfRequired);
+                loadOnlyIfRequired,
+                name);
     }
 
     /** This assessment, loading when nested only while a loaded mod needs it ({@code onlyIfRequired}). */
@@ -239,7 +250,27 @@ public record BridgeAssessment(
                 accessWidenings,
                 injectedInterfaces,
                 providedVersions,
-                onlyIfRequired);
+                onlyIfRequired,
+                name);
+    }
+
+    /** This assessment with {@code displayName} as the mod's display name; the mod ID when blank. */
+    public BridgeAssessment withName(String displayName) {
+        return new BridgeAssessment(
+                loader,
+                modId,
+                version,
+                status,
+                findings,
+                entrypoints,
+                providedIds,
+                dependencies,
+                nestedJars,
+                accessWidenings,
+                injectedInterfaces,
+                providedVersions,
+                loadOnlyIfRequired,
+                displayName);
     }
 
     /** The version of {@code id}: a provided version if the mod declares one for it, otherwise the mod's version. */

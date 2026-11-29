@@ -29,6 +29,9 @@ import java.util.Objects;
  *     name; a mod the launch runs in another form (another copy, the host's build of it) or that is for the other side is
  *     not among them
  * @param hostIncompatibleModIds the IDs of the {@code hostIncompatibleMods}, when known; empty otherwise
+ * @param mods every mod of the launch, loaded or not, for the mod list ({@link ModListRows}) and the notice ({@link
+ *     NotLoadedModsNotice}); empty when the runtime did not list them
+ * @param host the host loader's name ({@code NeoForge}) for the reasons that name it; empty without a host
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public record LoadedModCounts(
@@ -40,7 +43,9 @@ public record LoadedModCounts(
         int hostIncompatibleMods,
         Installed installed,
         List<String> leftOutMods,
-        List<String> hostIncompatibleModIds) {
+        List<String> hostIncompatibleModIds,
+        List<ModListEntry> mods,
+        String host) {
 
     /** No mods of any loader. */
     public static final LoadedModCounts NONE = new LoadedModCounts(0, 0, 0, 0, 0, 0);
@@ -68,6 +73,8 @@ public record LoadedModCounts(
         Objects.requireNonNull(installed, "installed");
         leftOutMods = List.copyOf(leftOutMods);
         hostIncompatibleModIds = List.copyOf(hostIncompatibleModIds);
+        mods = List.copyOf(mods);
+        Objects.requireNonNull(host, "host");
         if (!hostIncompatibleModIds.isEmpty() && hostIncompatibleModIds.size() != hostIncompatibleMods) {
             throw new IllegalArgumentException("the IDs of " + hostIncompatibleMods + " mods left out for the host's"
                     + " patch are " + hostIncompatibleModIds);
@@ -102,7 +109,9 @@ public record LoadedModCounts(
                 hostIncompatibleMods,
                 new Installed(plexusMods, fabricMods, forgeMods, quiltMods, neoForgeMods),
                 List.of(),
-                List.of());
+                List.of(),
+                List.of(),
+                "");
     }
 
     /** Counts of loaded mods, none left out for the host's patch. */
@@ -123,13 +132,33 @@ public record LoadedModCounts(
     /** These counts with {@code count} mods left out for the host's patch ({@code PLEXUS-COMPAT-224}). */
     public LoadedModCounts withHostIncompatibleMods(int count) {
         return new LoadedModCounts(
-                plexusMods, fabricMods, forgeMods, quiltMods, neoForgeMods, count, installed, leftOutMods, List.of());
+                plexusMods,
+                fabricMods,
+                forgeMods,
+                quiltMods,
+                neoForgeMods,
+                count,
+                installed,
+                leftOutMods,
+                List.of(),
+                mods,
+                host);
     }
 
     /** These counts with the mods of {@code ids} left out for the host's patch ({@code PLEXUS-COMPAT-224}). */
     public LoadedModCounts withHostIncompatibleMods(List<String> ids) {
         return new LoadedModCounts(
-                plexusMods, fabricMods, forgeMods, quiltMods, neoForgeMods, ids.size(), installed, leftOutMods, ids);
+                plexusMods,
+                fabricMods,
+                forgeMods,
+                quiltMods,
+                neoForgeMods,
+                ids.size(),
+                installed,
+                leftOutMods,
+                ids,
+                mods,
+                host);
     }
 
     /** These counts with {@code mods} of them installed in the mods folder, the others bundled inside those. */
@@ -143,7 +172,9 @@ public record LoadedModCounts(
                 hostIncompatibleMods,
                 mods,
                 leftOutMods,
-                hostIncompatibleModIds);
+                hostIncompatibleModIds,
+                this.mods,
+                host);
     }
 
     /** These counts with {@code mods} in the mods folder left out ({@link #leftOutMods}). */
@@ -157,6 +188,27 @@ public record LoadedModCounts(
                 hostIncompatibleMods,
                 installed,
                 mods,
-                hostIncompatibleModIds);
+                hostIncompatibleModIds,
+                this.mods,
+                host);
+    }
+
+    /**
+     * These counts with {@code entries} as every mod of the launch ({@link #mods}) and {@code hostName} as the host's
+     * name ({@link #host}).
+     */
+    public LoadedModCounts withMods(List<ModListEntry> entries, String hostName) {
+        return new LoadedModCounts(
+                plexusMods,
+                fabricMods,
+                forgeMods,
+                quiltMods,
+                neoForgeMods,
+                hostIncompatibleMods,
+                installed,
+                leftOutMods,
+                hostIncompatibleModIds,
+                entries,
+                hostName);
     }
 }

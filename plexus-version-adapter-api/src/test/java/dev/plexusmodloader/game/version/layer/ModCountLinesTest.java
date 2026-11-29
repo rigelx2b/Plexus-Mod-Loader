@@ -53,9 +53,13 @@ class ModCountLinesTest {
                             NotLoadedModsNotice.HOST_INCOMPATIBLE_KEY,
                             NotLoadedModsNotice.LEFT_OUT_KEY,
                             NotLoadedModsNotice.DETAILS_KEY),
-                    List.copyOf(bundled(language).keySet()),
+                    List.copyOf(bundled(language).keySet()).subList(0, 12),
                     language);
         }
+        // The mod list's keys follow (ModListRowsTest); both files have the same keys in the same order.
+        assertEquals(
+                List.copyOf(bundled("en_us").keySet()),
+                List.copyOf(bundled("ko_kr").keySet()));
     }
 
     @Test
