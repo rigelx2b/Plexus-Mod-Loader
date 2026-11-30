@@ -45,7 +45,7 @@ import java.util.jar.JarFile;
  *
  * <p>Thread: any; nothing is shared.
  */
-final class ForgeOnNeoForgeConstruction {
+public final class ForgeOnNeoForgeConstruction {
 
     static final String MINECRAFT = "net/minecraft/client/Minecraft";
     private static final String MOD = "Lnet/minecraftforge/fml/common/Mod;";
@@ -73,6 +73,26 @@ final class ForgeOnNeoForgeConstruction {
         return readsMinecraft(jar)
                 .map(chain -> "construction reads the client's Minecraft, which " + host
                         + " makes only after constructing mods (" + chain + "; ADR-0051 53)");
+    }
+
+    /**
+     * Of {@code jars}, those whose construction reads the client's {@code Minecraft} on {@code side}, with the call chain
+     * that does, in {@code jars} order; none on a server. A host that constructs Forge mods where MinecraftForge does
+     * holds these back to construct them there (ADR-0051 54, {@code GameHost.constructForgeModsLate}), instead of the
+     * runtime leaving them out (decision 53, {@link #reason}). The same walk names both, so its false positives (a call
+     * behind a branch that is false at construction) take the late path too, as the owner approved.
+     *
+     * @throws UncheckedIOException when a jar cannot be read
+     */
+    public static Map<Path, String> late(List<Path> jars, dev.plexusmodloader.api.runtime.GameSide side) {
+        Map<Path, String> late = new LinkedHashMap<>();
+        if (side != dev.plexusmodloader.api.runtime.GameSide.CLIENT) {
+            return late;
+        }
+        for (Path jar : jars) {
+            readsMinecraft(jar).ifPresent(chain -> late.put(jar, chain));
+        }
+        return late;
     }
 
     /**

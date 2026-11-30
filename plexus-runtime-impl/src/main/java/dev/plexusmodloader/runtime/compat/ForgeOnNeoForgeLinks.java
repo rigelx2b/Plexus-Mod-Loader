@@ -300,11 +300,14 @@ public final class ForgeOnNeoForgeLinks {
                                                     .map(ForgeOnNeoForgeExtensions.Unfit::toString)
                                                     .toList()));
                 }
-                // ADR-0051 53: until the host constructs Forge mods where MinecraftForge does, a client leaves out the
-                // mods whose construction reads the Minecraft that NeoForge has not made yet.
-                ForgeOnNeoForgeConstruction.reason(jar, side, hosted.hostName())
-                        .ifPresent(reason -> reasons.computeIfAbsent(jar, key -> new ArrayList<>())
-                                .add(reason));
+                // ADR-0051 53: a client whose host cannot construct Forge mods where MinecraftForge does leaves out the
+                // mods whose construction reads the Minecraft that NeoForge has not made yet; a host that can
+                // constructs them there instead (ADR-0051 54, ForgeOnNeoForgeConstruction.late).
+                if (!host.constructsForgeModsLate()) {
+                    ForgeOnNeoForgeConstruction.reason(jar, side, hosted.hostName())
+                            .ifPresent(reason -> reasons.computeIfAbsent(jar, key -> new ArrayList<>())
+                                    .add(reason));
+                }
             }
         } catch (IOException e) {
             throw new UncheckedIOException(

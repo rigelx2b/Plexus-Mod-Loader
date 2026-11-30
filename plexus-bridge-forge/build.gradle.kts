@@ -304,6 +304,8 @@ tasks.test {
         "forgePatchedClient", "forgeClientInstaller", "forgeVanillaClient", "forgeUniversal",
         "neoForgeInstaller", "neoForgeVanillaJar", "neoForgePatchedJar", "neoForgeSide",
         "neoForgePatchedClient", "neoForgeUniversal",
+        // ForgeLateConstructionTest: <version>=<minecraft-client-patched-*.jar> pairs, ';'-separated (ADR-0051 54).
+        "neoForgePatchedClients",
     )) {
         providers.gradleProperty(name).orNull?.let { systemProperty("plexus.$name", it) }
     }

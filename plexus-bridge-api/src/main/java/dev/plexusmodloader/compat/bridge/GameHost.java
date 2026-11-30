@@ -318,6 +318,32 @@ public interface GameHost {
     }
 
     /**
+     * Whether this host constructs the MinecraftForge mods whose construction reads the client's {@code Minecraft} where
+     * MinecraftForge does, after the {@code Minecraft} exists (Forge on NeoForge, ADR-0051 54), instead of having them
+     * left out (decision 53). False by default.
+     */
+    default boolean constructsForgeModsLate() {
+        return false;
+    }
+
+    /**
+     * Holds {@code jars}, MinecraftForge mods of {@link Request#forgeModJars()} whose construction reads the client's
+     * {@code Minecraft}, back from the loader's construction and constructs them later (ADR-0051 54), once, before
+     * {@link #prepare} and after {@link #leaveOutForgeMods}.
+     *
+     * @return every mod held back, {@code jars} and the handed-over Forge mods that require one of them (their {@code
+     *     mods.toml}), each with why
+     * @throws UnsupportedOperationException when {@code jars} is not empty and {@link #constructsForgeModsLate()} is
+     *     false
+     */
+    default Map<Path, String> constructForgeModsLate(List<Path> jars) {
+        if (!jars.isEmpty()) {
+            throw new UnsupportedOperationException(name() + " does not construct MinecraftForge mods late: " + jars);
+        }
+        return Map.of();
+    }
+
+    /**
      * The diagnosis of Forge on NeoForge (ADR-0051 27, opt-in with {@code -Dplexus.forgeOnNeoForge.diagnose=all}): what
      * the host's own checks of a Forge mod's metadata find in each of {@code jars}, checked together and whether or not
      * the runtime handed them over, so that every reason a mod has is named and not only the first one. Changes nothing

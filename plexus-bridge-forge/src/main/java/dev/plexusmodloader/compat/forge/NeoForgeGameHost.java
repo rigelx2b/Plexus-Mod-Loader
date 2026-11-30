@@ -84,6 +84,10 @@ final class NeoForgeGameHost implements GameHost {
     private final List<Path> declined;
     private ForeignModIndex otherMods = ForeignModIndex.EMPTY;
     private NeoForgeLaunch launch;
+    /** Where this client constructs Forge mods late (ADR-0051 54), found once; {@code null} before it is looked for. */
+    private Optional<ForgeLateConstruction.Anchor> lateAnchor;
+    /** The Forge mods FML holds back and constructs at {@link #lateAnchor} (ADR-0051 54), in {@link #forgeModJars} order. */
+    private List<Path> lateForgeModJars = List.of();
 
     private NeoForgeGameHost(
             GameHost.Request request,
@@ -378,6 +382,95 @@ final class NeoForgeGameHost implements GameHost {
     }
 
     /**
+     * On a client with Forge mods, unless {@link ForgeLateConstruction#SWITCH} is off: whether NeoForge's patched {@code
+     * Minecraft} constructor has the call the late path's hook runs before ({@link ForgeLateConstruction#anchor}). Without
+     * it, the runtime leaves such mods out (ADR-0051 53); the line saying so is logged once.
+     */
+    @Override
+    public boolean constructsForgeModsLate() {
+        return lateAnchor().isPresent();
+    }
+
+    private synchronized Optional<ForgeLateConstruction.Anchor> lateAnchor() {
+        if (lateAnchor != null) {
+            return lateAnchor;
+        }
+        lateAnchor = Optional.empty();
+        if (request.side() != GameSide.CLIENT || forgeLibraries.isEmpty()) {
+            return lateAnchor;
+        }
+        if (!ForgeLateConstruction.enabled()) {
+            request.log()
+                    .accept("Forge on NeoForge: -D" + ForgeLateConstruction.SWITCH + "=off; Forge mods whose"
+                            + " construction reads the client's Minecraft are left out (ADR-0051 53)");
+            return lateAnchor;
+        }
+        try {
+            lateAnchor = ForgeLateConstruction.anchor(files.patchedGame());
+        } catch (IOException e) {
+            request.log()
+                    .accept("Forge on NeoForge: NeoForge's patched game could not be read for where Forge mods are"
+                            + " constructed late (" + e + "); such mods are left out (ADR-0051 53)");
+            return lateAnchor;
+        }
+        if (lateAnchor.isEmpty()) {
+            request.log()
+                    .accept("Forge on NeoForge: NeoForge " + files.release().neoForgeVersion() + "'s Minecraft"
+                            + " constructor does not call ClientModLoader.setupModResourcePacks or finish(PackRepository,"
+                            + " ReloadableResourceManager) exactly once; Forge mods whose construction reads the"
+                            + " client's Minecraft are left out (ADR-0051 53)");
+        }
+        return lateAnchor;
+    }
+
+    /**
+     * Holds {@code jars} and the handed-over Forge mods whose {@code mods.toml} requires one of them back from FML's
+     * construction (ADR-0051 54): a mod constructed early would be constructed before a mod it requires. FML constructs
+     * them at {@link #lateAnchor} instead, through the host's {@code ForgeLateMods}.
+     *
+     * @throws IllegalStateException when the Forge mods left early cannot be checked again
+     */
+    @Override
+    public Map<Path, String> constructForgeModsLate(List<Path> jars) {
+        if (jars.isEmpty()) {
+            return Map.of();
+        }
+        if (!constructsForgeModsLate()) {
+            throw new UnsupportedOperationException("NeoForge does not construct Forge mods late here: " + jars);
+        }
+        if (!forgeModJars.containsAll(jars)) {
+            throw new IllegalArgumentException("Not MinecraftForge mods this host runs: " + jars);
+        }
+        Map<Path, String> late = new LinkedHashMap<>();
+        jars.forEach(jar -> late.put(jar, "its construction reads the client's Minecraft"));
+        while (true) {
+            List<Path> early =
+                    forgeModJars.stream().filter(jar -> !late.containsKey(jar)).toList();
+            Map<Path, List<String>> dependents;
+            try {
+                dependents = ForgeOnNeoForgeLibraries.check(
+                                request.gameVersion(),
+                                request.side(),
+                                line -> {},
+                                library(files, "maven-artifact-"),
+                                forgeVersion,
+                                early)
+                        .declined();
+            } catch (IOException | ReflectiveOperationException e) {
+                throw new IllegalStateException(
+                        "Cannot check the Forge mods constructed before " + late.keySet() + ": " + e, e);
+            }
+            if (dependents.isEmpty()) {
+                break;
+            }
+            dependents.forEach((jar, reasons) ->
+                    late.put(jar, "it requires a Forge mod constructed late (" + String.join("; ", reasons) + ")"));
+        }
+        lateForgeModJars = forgeModJars.stream().filter(late::containsKey).toList();
+        return late;
+    }
+
+    /**
      * The {@code mods.toml}, language loader, pack metadata and event checks of {@link ForgeOnNeoForgeLibraries#diagnose}
      * on {@code jars}; when Forge's jars were not prepared, or a pair of hooks every Forge mod needs does not hold, every
      * jar is named with that, as each was left out with it (logged when the host was created).
@@ -456,6 +549,7 @@ final class NeoForgeGameHost implements GameHost {
                                         request.sharedMixin(),
                                         request.log(),
                                         forgeModJars,
+                                        lateForgeModJars,
                                         hiddenPackages()));
             } catch (InvocationTargetException e) {
                 NeoForgeLoaderPatch.Result result = patch.get();
@@ -795,6 +889,11 @@ final class NeoForgeGameHost implements GameHost {
             // ADR-0051 50: calls of Forge patch members in the Forge mods, to NeoForge's members of the same effect.
             rules.addAll(ForgePatchMemberRules.rules(
                     request.gameVersion(), gameLayerPackage, ForgePatchMemberRules.callSites(forgeModJars)));
+            // ADR-0051 54: the Forge mods held back are constructed where MinecraftForge constructs its mods.
+            if (!lateForgeModJars.isEmpty()) {
+                rules.add(ForgeLateConstruction.rule(
+                        request.gameVersion(), gameLayerPackage, lateAnchor().orElseThrow()));
+            }
         }
         if (forgeMods.packMetadataFallback()) {
             // ADR-0051 34: this NeoForge release reads rejected mod pack metadata as later ones do.

@@ -33,6 +33,7 @@ import dev.plexusmodloader.runtime.compat.CrossLoaderLoadOrder;
 import dev.plexusmodloader.runtime.compat.CrossLoaderModResolver;
 import dev.plexusmodloader.runtime.compat.ForeignAccessWidenings;
 import dev.plexusmodloader.runtime.compat.ForeignModPacks;
+import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeConstruction;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeDiagnosis;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeLinks;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeScope;
@@ -256,6 +257,20 @@ public final class PlexusRuntime {
                 Map<Path, List<String>> leftOut = new LinkedHashMap<>(unlinked);
                 leftOut.putAll(neoForgeHost.leaveOutForgeMods(List.copyOf(unlinked.keySet())));
                 forgeOnNeoForge = forgeOnNeoForge.without(leftOut);
+                // ADR-0051 54: the Forge mods whose construction reads the client's Minecraft are constructed where
+                // MinecraftForge constructs its mods, with those that require them.
+                if (neoForgeHost.constructsForgeModsLate()) {
+                    Map<Path, String> late =
+                            ForgeOnNeoForgeConstruction.late(forgeOnNeoForge.runnable(), configuration.side());
+                    neoForgeHost
+                            .constructForgeModsLate(List.copyOf(late.keySet()))
+                            .forEach((jar, why) -> LOGGER.info(
+                                    "[Plexus Mod Loader] Forge on NeoForge: {} is constructed in Minecraft's"
+                                            + " constructor, where MinecraftForge constructs its mods: {}{} (ADR-0051 54)",
+                                    jar.getFileName(),
+                                    why,
+                                    late.containsKey(jar) ? " (" + late.get(jar) + ")" : ""));
+                }
             }
             reportForgeBesideNeoForge(forgeOnNeoForge);
             if (ForgeOnNeoForgeDiagnosis.enabled()) {

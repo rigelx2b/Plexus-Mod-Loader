@@ -270,6 +270,20 @@ public final class PlexusFml implements NeoForgeLaunch {
     }
 
     /**
+     * Whether {@code jar} is a MinecraftForge mod whose construction FML's construct stage holds back, for the host to
+     * construct in {@code Minecraft}'s constructor ({@link ForgeLateMods}, ADR-0051 54).
+     */
+    static boolean isLateForgeMod(Path jar) {
+        Request current = request;
+        if (current == null) {
+            return false;
+        }
+        Path path = jar.toAbsolutePath().normalize();
+        return current.lateForgeModJars().stream()
+                .anyMatch(late -> late.toAbsolutePath().normalize().equals(path));
+    }
+
+    /**
      * The classes (internal names) of the MinecraftForge mods handed to FML, for Forge's dist cleaner ({@link
      * ForgeDistCleaning}, ADR-0051 37); empty without Forge mods or before the launch started.
      *

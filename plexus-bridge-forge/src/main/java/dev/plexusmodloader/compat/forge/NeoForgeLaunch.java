@@ -47,6 +47,8 @@ public interface NeoForgeLaunch {
      *     not start its own, and the game layer leaves out the MixinExtras that Plexus Mod Loader's class path has
      * @param forgeModJars the MinecraftForge mods among {@code modJars} (Forge on NeoForge, ADR-0051): FML reads them
      *     through the host's reader of Forge's {@code mods.toml} and constructs them with Forge's own mod container
+     * @param lateForgeModJars the Forge mods among {@code forgeModJars} that FML's construct stage holds back and the
+     *     host constructs in {@code Minecraft}'s constructor, where MinecraftForge constructs its mods (ADR-0051 54)
      * @param hiddenPackages by mod jar, the packages FML gets the jar without: copies of the host's own classes that the
      *     pre-launch check found matching ({@code HostClassCopies}, ADR-0051 35)
      */
@@ -67,6 +69,7 @@ public interface NeoForgeLaunch {
             boolean sharedMixin,
             Consumer<String> log,
             List<Path> forgeModJars,
+            List<Path> lateForgeModJars,
             Map<Path, Set<String>> hiddenPackages) {
         public Request {
             hiddenPackages = Map.copyOf(hiddenPackages);
@@ -74,6 +77,10 @@ public interface NeoForgeLaunch {
             claimedFiles = Set.copyOf(claimedFiles);
             modJars = List.copyOf(modJars);
             forgeModJars = List.copyOf(forgeModJars);
+            lateForgeModJars = List.copyOf(lateForgeModJars);
+            if (!forgeModJars.containsAll(lateForgeModJars)) {
+                throw new IllegalArgumentException("Late Forge mods that are not handed over: " + lateForgeModJars);
+            }
             Objects.requireNonNull(libraryLayer, "libraryLayer");
             Objects.requireNonNull(gameClassLoader, "gameClassLoader");
             Objects.requireNonNull(openJdk, "openJdk");

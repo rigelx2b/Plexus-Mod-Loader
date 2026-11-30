@@ -82,6 +82,29 @@ class ForgeOnNeoForgeConstructionTest {
     }
 
     /**
+     * ADR-0051 54: on a client, the jars a host holds back to construct where MinecraftForge does, with their chains, in
+     * the order given; a mod that does not read {@code Minecraft} at construction and every mod on a server are not.
+     */
+    @Test
+    void theModsReadingMinecraftAtConstructionTakeTheLatePathOnAClientOnly() throws IOException {
+        Map<ClassDesc, byte[]> reads = new LinkedHashMap<>();
+        reads.put(MOD, mod(code -> {
+            code.invokestatic(MINECRAFT, "getInstance", GET_INSTANCE);
+            code.pop();
+        }));
+        Path late = Files.move(jar(reads), directory.resolve("late.jar"));
+        Map<ClassDesc, byte[]> plain = new LinkedHashMap<>();
+        plain.put(MOD, mod(code -> {}));
+        Path early = Files.move(jar(plain), directory.resolve("early.jar"));
+
+        assertEquals(
+                Map.of(late, "ExampleMod.<init> calls Minecraft.getInstance()"),
+                ForgeOnNeoForgeConstruction.late(java.util.List.of(early, late), GameSide.CLIENT));
+        assertEquals(
+                Map.of(), ForgeOnNeoForgeConstruction.late(java.util.List.of(early, late), GameSide.DEDICATED_SERVER));
+    }
+
+    /**
      * As Simple Voice Chat: the constructor calls a method of an abstract class, whose subclass (made by a service
      * loader, which the walk does not see) took {@code Minecraft} in its constructor.
      */
