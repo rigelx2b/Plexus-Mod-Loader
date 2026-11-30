@@ -83,6 +83,8 @@ class ForgeLateConstructionTest {
         assertEquals(ForgeLateConstruction.RULE_ID, rule.ruleId());
         assertEquals(Set.of(GameSide.CLIENT), rule.sides());
         assertEquals(TransformFailurePolicy.ABORT_STARTUP, rule.failurePolicy());
+        // After the version adapter's rule on the same constructor: without an order the engine rejects both.
+        assertEquals(List.of("plexus:mod_initialization_client"), rule.after());
         assertEquals(
                 new MethodTarget(
                         "net/minecraft/client/Minecraft", "<init>", "(Lnet/minecraft/client/main/GameConfig;)V"),
@@ -139,9 +141,24 @@ class ForgeLateConstructionTest {
             try (JarFile jar = new JarFile(client.getValue().toFile())) {
                 TransformRuleDefinition rule =
                         ForgeLateConstruction.rule("test", "dev/plexusmodloader/game/layer/test", expected);
+                // With the version adapter's rule on the same constructor, as in a launch: both must be accepted.
+                TransformRuleDefinition modInitialization = new TransformRuleDefinition(
+                        ForgeLateConstruction.MOD_INITIALIZATION_RULE_ID,
+                        "plexus",
+                        "test",
+                        Set.of(GameSide.CLIENT),
+                        new MethodTarget(
+                                ForgeLateConstruction.MINECRAFT, "<init>", ForgeLateConstruction.MINECRAFT_CONSTRUCTOR),
+                        new InvokeHookAtCall(
+                                new MethodTarget("java/lang/Thread", "currentThread", "()Ljava/lang/Thread;"),
+                                0,
+                                InvokeHookAtCall.Timing.BEFORE,
+                                "dev/plexusmodloader/game/layer/test/GameHooks",
+                                "onModInitialization"),
+                        TransformFailurePolicy.ABORT_STARTUP);
                 TransformPlan plan = new ClassTransformPlanner()
-                        .plan(List.of(rule), "test", GameSide.CLIENT, name -> read(jar, name));
-                assertEquals(1, plan.acceptedRuleCount(), client.getKey() + ": " + plan.rejected());
+                        .plan(List.of(modInitialization, rule), "test", GameSide.CLIENT, name -> read(jar, name));
+                assertEquals(2, plan.acceptedRuleCount(), client.getKey() + ": " + plan.rejected());
                 byte[] original = read(jar, ForgeLateConstruction.MINECRAFT).orElseThrow();
                 byte[] transformed = new ClassTransformExecutor(plan, Optional.empty(), line -> {})
                         .transform(ForgeLateConstruction.MINECRAFT, original);

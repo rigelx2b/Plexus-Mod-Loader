@@ -3868,7 +3868,7 @@ if (minecraft == "26.2") {
             "Forge on NeoForge: 1 key mapping(s) of Forge mods constructed late added, ",
             "Forge on NeoForge: 1 Forge mod(s) constructed in Minecraft's constructor (forge_on_neoforge_late_construction; ADR-0051 54)",
             "[forge_on_neoforge_late_construction] block registered: true, block item registered: true, block placed: true, block state id: true",
-            "[forge_on_neoforge_late_construction] key mapping in the game's options 1 time(s); saved key ",
+            "[forge_on_neoforge_late_construction] key mapping in the game's options 1 time(s); key ",
             "[forge_on_neoforge_late_construction] creative tab among the sorted tabs: true, search tabs: 1",
             // ADR-0051 49: a Forge client reload listener runs in the game's first resource reload, and a Forge client
             // command reaches the game's commands and runs with Forge's client command source.
@@ -3969,6 +3969,41 @@ scenarios.gameTest(
         "Mixin audit: ",
         " Mixin configuration(s) loaded through FML's class loader, 0 failed",
     ))
+}
+
+// ADR-0051 54, headless: a client launch with Forge on NeoForge and a Forge mod whose constructor reads Minecraft, run
+// up to FML's start without a window (-Dplexus.neoforge.mixinAudit=true). The pre-launch steps run as on a client: the
+// link check passes the mod, the patched Minecraft has the call the late path needs, and the mod is held back. FML then
+// stops before Minecraft exists, so the late construction itself is not run (forgeOnNeoForgeClient on 26.2 opens the
+// window for that).
+if (minecraft.startsWith("26.")) {
+    scenarios.gameTest(
+        "forgeOnNeoForgeLateConstructionCheck",
+        modJars(":test-mods:neoforge-client-session", ":test-mods:forge-on-neoforge-late-construction"),
+    ) {
+        dependsOn("prepareMinecraftClient")
+        description = "Checks before launch that a NeoForge client holds a Forge mod that reads Minecraft at construction back, without a window (ADR-0051 54)."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        systemProperty("plexus.neoforge.mixinAudit", "true")
+        launchSpecFile.set(tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
+            .flatMap { it.launchSpecFile })
+        launchTarget.set("client")
+        gameArgumentOverrides.set(listOf<String>())
+        // Both rules on Minecraft's constructor must be planned: without an order the engine rejects both.
+        unexpectedOutput.addAll(
+            "PLEXUS-COMPAT-229",
+            "ADR-0051 53",
+            "rule=plexus:forge_on_neoforge_late_construction",
+            "rule=plexus:mod_initialization_client",
+        )
+        expectedOutput.set(listOf(
+            "[Plexus Mod Loader] Forge on NeoForge: forge-on-neoforge-late-construction",
+            "is constructed in Minecraft's constructor, where MinecraftForge constructs its mods: its construction reads the client's Minecraft (ForgeOnNeoForgeLateConstruction.<init> calls Minecraft.getInstance()) (ADR-0051 54)",
+            "Not loading early display in headless mode.",
+            "Mixin audit: ",
+        ))
+    }
 }
 
 // The client classes that the corpus's Fabric and NeoForge mods' Mixins target, loaded through NeoForge on the client

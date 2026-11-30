@@ -8,6 +8,7 @@ import dev.plexusmodloader.internal.transform.TransformRuleDefinition;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.jar.JarFile;
@@ -51,6 +52,12 @@ public final class ForgeLateConstruction {
     static final String MINECRAFT_CONSTRUCTOR = "(Lnet/minecraft/client/main/GameConfig;)V";
     static final String CLIENT_MOD_LOADER = "net/neoforged/neoforge/client/loading/ClientModLoader";
     static final String HOOKS = "ForgeLateConstructionHooks";
+
+    /**
+     * The version adapter's rule on the same constructor (other loaders' mod initialization); two rules on one method
+     * need an order, or the engine rejects both.
+     */
+    static final String MOD_INITIALIZATION_RULE_ID = "plexus:mod_initialization_client";
 
     /** The call in {@code Minecraft}'s constructor the hook runs before, and the hook of the same parameters. */
     public enum Anchor {
@@ -176,6 +183,7 @@ public final class ForgeLateConstruction {
                         InvokeHookAtCall.Timing.BEFORE,
                         gameLayerPackage + "/" + HOOKS,
                         anchor.hook()),
-                TransformFailurePolicy.ABORT_STARTUP);
+                TransformFailurePolicy.ABORT_STARTUP,
+                List.of(MOD_INITIALIZATION_RULE_ID));
     }
 }

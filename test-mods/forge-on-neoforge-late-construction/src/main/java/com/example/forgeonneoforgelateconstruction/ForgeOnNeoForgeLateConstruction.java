@@ -1,11 +1,7 @@
 package com.example.forgeonneoforgelateconstruction;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.Arrays;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -43,7 +39,8 @@ import org.slf4j.LoggerFactory;
  * constructs its mods. It registers a block, its block item and a creative tab holding the item with Forge's {@code
  * DeferredRegister}, and a key mapping with Forge's {@code RegisterKeyMappingsEvent}, and checks them: the block and
  * item on the integrated server, placed in the world; the tab among the game's sorted tabs, with one search tab; the key
- * mapping in the game's options, once, with the key {@code options.txt} saved for it. The tab has no items: its item
+ * mapping in the game's options, once. It binds the mapping to K and saves the options when it is unbound, so a second
+ * launch shows the key read back from {@code options.txt}. The tab has no items: its item
  * generator's output type is not public in the game classes the mod compiles against.
  */
 @Mod(ForgeOnNeoForgeLateConstruction.MOD_ID)
@@ -126,13 +123,15 @@ public final class ForgeOnNeoForgeLateConstruction {
         long inOptions = Arrays.stream(minecraft.options.keyMappings)
                 .filter(mapping -> mapping.getName().equals(KEY_NAME))
                 .count();
-        Optional<String> saved = savedKey(minecraft.gameDirectory.toPath().resolve("options.txt"));
-        LOGGER.info(
-                "[{}] key mapping in the game's options {} time(s); saved key {}, key {}",
-                MOD_ID,
-                inOptions,
-                saved.orElse("none"),
-                KEY.saveString());
+        // The key the host read for the mapping from options.txt as it was before Minecraft's constructor saved the
+        // options; on a later launch it is the one set below, unless the player changed it.
+        LOGGER.info("[{}] key mapping in the game's options {} time(s); key {}", MOD_ID, inOptions, KEY.saveString());
+        if (KEY.isUnbound()) {
+            KEY.setKey(InputConstants.getKey("key.keyboard.k"));
+            KeyMapping.resetMapping();
+            minecraft.options.save();
+            LOGGER.info("[{}] key set to key.keyboard.k and saved for the next launch", MOD_ID);
+        }
         CreativeModeTabs.tryRebuildTabContents(connection.enabledFeatures(), true, connection.registryAccess());
         CreativeModeTab tab = TAB.get();
         long searchTabs = CreativeModeTabs.allTabs().stream()
@@ -143,17 +142,5 @@ public final class ForgeOnNeoForgeLateConstruction {
                 MOD_ID,
                 CreativeModeTabs.allTabs().contains(tab),
                 searchTabs);
-    }
-
-    /** The key {@code options.txt} saved for the mapping, as the game read it at start, when it has one. */
-    private static Optional<String> savedKey(Path options) {
-        try {
-            return Files.readAllLines(options, StandardCharsets.UTF_8).stream()
-                    .filter(line -> line.startsWith("key_" + KEY_NAME + ":"))
-                    .map(line -> line.substring(("key_" + KEY_NAME + ":").length()))
-                    .findFirst();
-        } catch (IOException e) {
-            return Optional.empty();
-        }
     }
 }

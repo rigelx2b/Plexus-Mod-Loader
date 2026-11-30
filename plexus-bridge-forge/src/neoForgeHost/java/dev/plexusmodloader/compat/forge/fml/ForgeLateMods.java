@@ -2,7 +2,6 @@ package dev.plexusmodloader.compat.forge.fml;
 
 import dev.plexusmodloader.compat.bridge.HostLateConstruction;
 import dev.plexusmodloader.compat.forge.NeoForgeRegistryOpening;
-import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -54,6 +53,12 @@ final class ForgeLateMods {
 
     private static final List<ForgeModContainer> HELD = new ArrayList<>();
     private static ClassLoader game;
+    /**
+     * The {@code key_} lines of {@code options.txt} as they were before {@code Minecraft} existed: its constructor saves
+     * the options before the hook ({@code Options.save()} after {@code new Options}, javap on all five releases), and
+     * NeoForge's save writes only the mappings the options have, which drops the lines of the held mods' mappings.
+     */
+    private static Map<String, String> savedKeys = Map.of();
 
     private ForgeLateMods() {}
 
@@ -61,6 +66,7 @@ final class ForgeLateMods {
     static synchronized void hold(ForgeModContainer container) {
         if (HELD.isEmpty()) {
             HostLateConstruction.defer(ForgeLateMods::construct);
+            savedKeys = SavedKeys.read(PlexusFml.gameDirectory().resolve("options.txt"), PlexusFml::log);
         }
         HELD.add(container);
         game = container.gameClassLoader();
@@ -93,6 +99,7 @@ final class ForgeLateMods {
         List<ForgeModContainer> mods = held();
         ClassLoader classes = game;
         Object[] current = new Object[1];
+        Throwable[] failure = new Throwable[1];
         int tabs;
         try {
             tabs = creativeTabCount(classes);
@@ -101,17 +108,25 @@ final class ForgeLateMods {
         }
         try {
             NeoForgeRegistryOpening.run(classes, () -> {
-                for (ForgeModContainer mod : mods) {
-                    current[0] = mod;
-                    runConstructWork(mod::constructLate);
+                try {
+                    for (ForgeModContainer mod : mods) {
+                        current[0] = mod;
+                        runConstructWork(mod::constructLate);
+                    }
+                    register(classes, mods, current);
+                } catch (RuntimeException | Error e) {
+                    // Kept: closing the registries after it may fail too, which would hide it.
+                    failure[0] = e;
+                    throw e;
                 }
-                register(classes, mods, current);
             });
-        } catch (ReflectiveOperationException e) {
-            throw mods.getFirst().failure(e);
-        } catch (RuntimeException | Error e) {
+        } catch (ReflectiveOperationException | RuntimeException | Error e) {
             ForgeModContainer failed = current[0] instanceof ForgeModContainer mod ? mod : mods.getFirst();
-            throw failed.failure(e);
+            Throwable cause = failure[0] == null ? e : failure[0];
+            if (cause != e) {
+                cause.addSuppressed(e);
+            }
+            throw failed.failure(cause);
         }
         try {
             sortCreativeTabs(classes, tabs);
@@ -217,8 +232,9 @@ final class ForgeLateMods {
     /**
      * Forge's {@code RegisterKeyMappingsEvent} again, for the held mods: Forge's event has one static bus, so the
      * mods constructed earlier get it again too; of what it adds, only mappings of names the options did not have are
-     * kept. Their saved keys are then read from {@code options.txt}, as MinecraftForge reads the keys again after its
-     * event ({@code Options.load(true)}), which NeoForge's {@code Options} does not have.
+     * kept. Their saved keys are then set from {@link #savedKeys}, read before the {@code Minecraft} constructor saved
+     * the options, as MinecraftForge reads the keys again after its event ({@code Options.load(true)}, which keeps the
+     * lines of unknown mappings), which NeoForge's {@code Options} does not have.
      */
     private static void keyMappings(ClassLoader classes) throws ReflectiveOperationException {
         Class<?> forgeEvent = Class.forName(ForgeKeyMappings.FORGE_EVENT, true, classes);
@@ -254,8 +270,7 @@ final class ForgeLateMods {
         if (added.isEmpty()) {
             return;
         }
-        File directory = (File) minecraftClass.getField("gameDirectory").get(minecraft);
-        Map<String, String> saved = SavedKeys.read(directory.toPath().resolve("options.txt"), PlexusFml::log);
+        Map<String, String> saved = savedKeys;
         Class<?> modifier = Class.forName("net.neoforged.neoforge.client.settings.KeyModifier", true, classes);
         Class<?> inputConstants = Class.forName("com.mojang.blaze3d.platform.InputConstants", true, classes);
         Class<?> key = Class.forName("com.mojang.blaze3d.platform.InputConstants$Key", true, classes);

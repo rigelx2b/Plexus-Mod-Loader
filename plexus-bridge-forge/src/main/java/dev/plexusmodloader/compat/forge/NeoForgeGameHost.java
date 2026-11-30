@@ -38,6 +38,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.jar.JarFile;
@@ -441,14 +442,9 @@ final class NeoForgeGameHost implements GameHost {
         if (!forgeModJars.containsAll(jars)) {
             throw new IllegalArgumentException("Not MinecraftForge mods this host runs: " + jars);
         }
-        Map<Path, String> late = new LinkedHashMap<>();
-        jars.forEach(jar -> late.put(jar, "its construction reads the client's Minecraft"));
-        while (true) {
-            List<Path> early =
-                    forgeModJars.stream().filter(jar -> !late.containsKey(jar)).toList();
-            Map<Path, List<String>> dependents;
+        Map<Path, String> late = withDependents(forgeModJars, jars, early -> {
             try {
-                dependents = ForgeOnNeoForgeLibraries.check(
+                return ForgeOnNeoForgeLibraries.check(
                                 request.gameVersion(),
                                 request.side(),
                                 line -> {},
@@ -457,17 +453,34 @@ final class NeoForgeGameHost implements GameHost {
                                 early)
                         .declined();
             } catch (IOException | ReflectiveOperationException e) {
-                throw new IllegalStateException(
-                        "Cannot check the Forge mods constructed before " + late.keySet() + ": " + e, e);
+                throw new IllegalStateException("Cannot check the Forge mods constructed before " + jars + ": " + e, e);
             }
+        });
+        lateForgeModJars = forgeModJars.stream().filter(late::containsKey).toList();
+        return late;
+    }
+
+    /**
+     * {@code jars} and, of {@code all}, every mod that requires one of them, directly or through another, each with why.
+     * {@code declined} answers, for the mods given, those whose {@code mods.toml} requirements the given mods do not
+     * meet, with the reasons; the mods left early are checked again without the late ones until none more is declined.
+     * Every mod of {@code all} met its requirements before, so a mod declined now requires a late one.
+     */
+    static Map<Path, String> withDependents(
+            List<Path> all, List<Path> jars, Function<List<Path>, Map<Path, List<String>>> declined) {
+        Map<Path, String> late = new LinkedHashMap<>();
+        jars.forEach(jar -> late.put(jar, "its construction reads the client's Minecraft"));
+        while (true) {
+            List<Path> early =
+                    all.stream().filter(jar -> !late.containsKey(jar)).toList();
+            Map<Path, List<String>> dependents = new LinkedHashMap<>(declined.apply(early));
+            dependents.keySet().removeIf(jar -> !early.contains(jar));
             if (dependents.isEmpty()) {
-                break;
+                return late;
             }
             dependents.forEach((jar, reasons) ->
                     late.put(jar, "it requires a Forge mod constructed late (" + String.join("; ", reasons) + ")"));
         }
-        lateForgeModJars = forgeModJars.stream().filter(late::containsKey).toList();
-        return late;
     }
 
     /**

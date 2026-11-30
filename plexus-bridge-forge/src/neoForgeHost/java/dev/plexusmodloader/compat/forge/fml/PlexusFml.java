@@ -270,6 +270,19 @@ public final class PlexusFml implements NeoForgeLaunch {
     }
 
     /**
+     * The game directory of the launch, where {@code options.txt} is.
+     *
+     * @throws IllegalStateException before the launch started
+     */
+    static Path gameDirectory() {
+        Request current = request;
+        if (current == null) {
+            throw new IllegalStateException("FML was not started");
+        }
+        return current.gameDirectory();
+    }
+
+    /**
      * Whether {@code jar} is a MinecraftForge mod whose construction FML's construct stage holds back, for the host to
      * construct in {@code Minecraft}'s constructor ({@link ForgeLateMods}, ADR-0051 54).
      */
