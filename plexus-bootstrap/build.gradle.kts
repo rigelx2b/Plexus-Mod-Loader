@@ -3826,6 +3826,7 @@ if (minecraft == "26.2") {
             ":test-mods:forge-on-neoforge-network",
             ":test-mods:forge-on-neoforge-input",
             ":test-mods:neoforge-input-driver",
+            ":test-mods:forge-on-neoforge-late-construction",
         ))
         systemProperties.add("plexus.forgeOnNeoForge=on")
         worldName.set("plexus_forge_on_neoforge_client")
@@ -3856,6 +3857,19 @@ if (minecraft == "26.2") {
             "Forge on NeoForge: NeoForge's key mapping registration passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_key_mapping] RegisterKeyMappingsEvent received",
             "[forge_on_neoforge_key_mapping] key mapping in the game's options: true",
+            // ADR-0051 54: a Forge mod whose constructor reads Minecraft is constructed in Minecraft's constructor, where
+            // MinecraftForge constructs its mods, and registers a block, its item, a creative tab and a key mapping there.
+            "[Plexus Mod Loader] Forge on NeoForge: forge-on-neoforge-late-construction",
+            "Forge on NeoForge: forge_on_neoforge_late_construction is constructed in Minecraft's constructor",
+            "[forge_on_neoforge_late_construction] constructed; Minecraft present: true, pack repository present: true",
+            "[forge_on_neoforge_late_construction] FMLConstructModEvent received",
+            "Forge on NeoForge: creative tabs sorted again after Forge mods constructed late added 1 (ADR-0051 54)",
+            "[forge_on_neoforge_late_construction] RegisterKeyMappingsEvent received",
+            "Forge on NeoForge: 1 key mapping(s) of Forge mods constructed late added, ",
+            "Forge on NeoForge: 1 Forge mod(s) constructed in Minecraft's constructor (forge_on_neoforge_late_construction; ADR-0051 54)",
+            "[forge_on_neoforge_late_construction] block registered: true, block item registered: true, block placed: true, block state id: true",
+            "[forge_on_neoforge_late_construction] key mapping in the game's options 1 time(s); saved key ",
+            "[forge_on_neoforge_late_construction] creative tab among the sorted tabs: true, search tabs: 1",
             // ADR-0051 49: a Forge client reload listener runs in the game's first resource reload, and a Forge client
             // command reaches the game's commands and runs with Forge's client command source.
             "Forge on NeoForge: NeoForge's client reload listener event passed on to Forge mods (experimental, F-N3)",
