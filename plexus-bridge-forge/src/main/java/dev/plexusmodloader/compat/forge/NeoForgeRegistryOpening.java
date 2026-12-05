@@ -71,7 +71,7 @@ public final class NeoForgeRegistryOpening {
      * taken by {@code freezeData} with the new entries in it, to the synced registries: each is cleared (which clears the
      * map), refilled with the same IDs and frozen. NeoForge's {@code Minecraft.disconnect} calls it whenever a client
      * leaves a world. Checked with {@code javap} on NeoForge 26.1.0.19-beta, 26.1.1.15-beta, 26.1.2.122, 26.2.0.93,
-     * 26.3.0.98 and 21.1.267; a NeoForge without the method (20.4 was not checked) keeps the IDs as they are.
+     * 26.3.0.98, 21.1.267 and 20.4.253; a NeoForge without the method keeps the IDs as they are.
      */
     private static void renumberBlockStates(ClassLoader game) throws ReflectiveOperationException {
         Method revert;
