@@ -31,7 +31,7 @@ Plexus Mod Loader 2.4.3 lets Plexus mods extend a system instead of replacing it
 
 ### Verification
 
-- Release verification (`2026-12-05` to `2026-12-06`, Java 25, Windows 11, source `8abdb536`, record `docs/verification/2.4.3/release.md`): `check --rerun-tasks` (588 s), `build-logic` `check`, the headless suite and `serverInstallTest` on all 9 versions, `compatibilityCorpus` on all 9 versions, `neoForgeFabricGameTest` on 26.2 (highest block state ID 32365 of 32366 states) and `realJarTests` passed. Corpus counts match 2.4.2 apart from the QSL change on 1.20.1 and tasks added since. A stalled download failed one 26.1 corpus task once and it passed on rerun; `ForgeInjectionPointsTest` was fixed to run against a real Forge client jar (`cf8514db`, test only). No client window task ran.
+- Release verification (`2026-12-05` to `2026-12-06`, Java 25, Windows 11, source `8abdb536`, record `docs/verification/2.4.3/release.md`): `check --rerun-tasks` (588 s), `build-logic` `check`, the headless suite and `serverInstallTest` on all 9 versions, `compatibilityCorpus` on all 9 versions, `neoForgeFabricGameTest` on 26.2 (highest block state ID 32365 of 32366 states), `corpusFabricNeoForge` on 1.21.1 and 1.20.4, and `realJarTests` passed. Corpus counts match 2.4.2 apart from the QSL change on 1.20.1 and tasks added since. A stalled download failed one 26.1 corpus task once and it passed on rerun; `ForgeInjectionPointsTest` was fixed to run against a real Forge client jar (`cf8514db`, `8ae56ba5`, test only). No client window task ran.
 
 ## 2.4.2 — 2026-11-29
 
