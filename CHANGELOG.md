@@ -21,6 +21,10 @@
 - Give FML's Java language loader the version NeoForge's class path gives it (`11.0`, not the file name's `11.0.16`), so a `loaderVersion` range between the two behaves as under NeoForge and matches the `PLEXUS-COMPAT-217` check.
 - Check a MinecraftForge mod's Mixin configurations as Forge's Mixin 0.8.7 finds them: a configuration shipped by another installed jar keeps the mod, and a `MixinConfigs` name with `.json@`, which Mixin refuses, leaves the mod out with `PLEXUS-COMPAT-209`.
 
+### Release Workflow
+
+- Announce each new release in the project's Discord channel with a bot (`.github/scripts/announce-discord.py`, set up in `docs/RELEASE_AND_DEPLOY.md`). This part stays out of the release notes.
+
 ## 2.4.2 — 2026-11-29
 
 ### Summary
