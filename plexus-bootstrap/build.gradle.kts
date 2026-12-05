@@ -2160,7 +2160,7 @@ val corpusScenarios = listOf(
                 corpusCounts(
                     "PLEXUS-COMPAT-224 1 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury.",
                     "mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge ",
-                    // Forge 62.0.9 lacks the hooks the host builds of these Fabric API modules run on (ADR-0031).
+                    // On 26.1 three Fabric API modules are left out with architectury; on 26.2 only architectury is.
                     "PLEXUS-COMPAT-224 4 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.1-62.0.9 patches it: architectury, fabric-content-registries-v0, fabric-data-generation-api-v1, fabric-entity-events-v1.",
                 ),
                 // Fabric API features whose mixins meet members Forge's patch added or changed (test-mods/fabric-host-patch-probe).
