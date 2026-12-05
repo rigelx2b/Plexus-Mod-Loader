@@ -43,6 +43,7 @@ public final class ModMetadataReader {
             "capabilities",
             "provides",
             "replacesSystems",
+            "extendsSystems",
             "transforms",
             "accessWidenings");
     private static final Set<String> NOT_SUPPORTED_YET = Set.of("provides");
@@ -56,6 +57,9 @@ public final class ModMetadataReader {
     /** Capability that must be requested before declaring {@code replacesSystems}. */
     public static final String REPLACE_SYSTEMS_CAPABILITY = "system.provider.replace";
 
+    /** Capability that must be requested before declaring {@code extendsSystems} (ADR-0056). */
+    public static final String EXTEND_SYSTEMS_CAPABILITY = "system.provider.extend";
+
     /** Capability IDs defined by design doc §5.4.1. Others are reported as warnings. */
     public static final Set<String> KNOWN_CAPABILITIES = Set.of(
             "content.registry.register",
@@ -63,6 +67,7 @@ public final class ModMetadataReader {
             "worldgen.provider.replace",
             "render.pipeline.extend",
             REPLACE_SYSTEMS_CAPABILITY,
+            EXTEND_SYSTEMS_CAPABILITY,
             "internal.member.access",
             "internal.callsite.intercept",
             "internal.bytecode.transform",
@@ -71,6 +76,7 @@ public final class ModMetadataReader {
             "world.data.migrate");
 
     private static final Pattern SYSTEM_ID = Pattern.compile("[a-z][a-z0-9_]*:[a-z0-9_/]+");
+    private static final Pattern POINT_NAME = Pattern.compile("[a-z][a-z0-9_]{0,63}");
     private static final Set<String> ENTRYPOINT_SIDES = Set.of("common", "client", "server");
 
     /**
@@ -181,6 +187,13 @@ public final class ModMetadataReader {
                     "$.capabilities",
                     "declaring replacesSystems requires the capability '" + REPLACE_SYSTEMS_CAPABILITY + "'"));
         }
+        List<SystemExtensionDeclaration> extendsSystems = extendsSystems(root, problems);
+        if (!extendsSystems.isEmpty() && !capabilities.contains(EXTEND_SYSTEMS_CAPABILITY)) {
+            problems.add(new MetadataProblem(
+                    MetadataProblemCode.MISSING_CAPABILITY,
+                    "$.capabilities",
+                    "declaring extendsSystems requires the capability '" + EXTEND_SYSTEMS_CAPABILITY + "'"));
+        }
         for (String field : NOT_SUPPORTED_YET) {
             if (root.has(field)
                     && !(root.get(field).isJsonArray()
@@ -237,7 +250,8 @@ public final class ModMetadataReader {
                         capabilities,
                         replacesSystems,
                         transforms,
-                        accessWidenings)),
+                        accessWidenings,
+                        extendsSystems)),
                 problems);
     }
 
@@ -354,7 +368,7 @@ public final class ModMetadataReader {
             problems.add(new MetadataProblem(
                     MetadataProblemCode.WRONG_TYPE,
                     "$.replacesSystems",
-                    "Expected an array of {system, provider, override?} objects"));
+                    "Expected an array of {system, point?, provider, override?} objects"));
             return declarations;
         }
         JsonArray array = element.getAsJsonArray();
@@ -392,11 +406,107 @@ public final class ModMetadataReader {
                         "'" + provider.get() + "' is not a fully qualified Java class name"));
                 continue;
             }
+            Optional<String> point = optionalString(entry, "point", problems, path);
+            if (point.isPresent() && !POINT_NAME.matcher(point.get()).matches()) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_SYSTEM_REPLACEMENT,
+                        path + ".point",
+                        "'" + point.get() + "' is not a point name (lower case letters, digits and '_')"));
+                continue;
+            }
             if (system.isPresent() && provider.isPresent()) {
-                declarations.add(new SystemReplacementDeclaration(system.get(), provider.get(), override));
+                declarations.add(
+                        new SystemReplacementDeclaration(system.get(), provider.get(), override, point.orElse("")));
             }
         }
         return declarations;
+    }
+
+    private static List<SystemExtensionDeclaration> extendsSystems(JsonObject root, List<MetadataProblem> problems) {
+        List<SystemExtensionDeclaration> declarations = new ArrayList<>();
+        JsonElement element = root.get("extendsSystems");
+        if (element == null) {
+            return declarations;
+        }
+        if (!element.isJsonArray()) {
+            problems.add(new MetadataProblem(
+                    MetadataProblemCode.WRONG_TYPE,
+                    "$.extendsSystems",
+                    "Expected an array of {system, point, extension, before?, after?} objects"));
+            return declarations;
+        }
+        JsonArray array = element.getAsJsonArray();
+        for (int i = 0; i < array.size(); i++) {
+            String path = "$.extendsSystems[" + i + "]";
+            if (!array.get(i).isJsonObject()) {
+                problems.add(new MetadataProblem(MetadataProblemCode.WRONG_TYPE, path, "Expected an object"));
+                continue;
+            }
+            JsonObject entry = array.get(i).getAsJsonObject();
+            Optional<String> system = requiredString(entry, "system", problems, path);
+            Optional<String> point = requiredString(entry, "point", problems, path);
+            Optional<String> extension = requiredString(entry, "extension", problems, path);
+            List<String> before = modIdArray(entry, "before", path, problems);
+            List<String> after = modIdArray(entry, "after", path, problems);
+            boolean valid = system.isPresent() && point.isPresent() && extension.isPresent();
+            if (system.isPresent() && !SYSTEM_ID.matcher(system.get()).matches()) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_SYSTEM_EXTENSION,
+                        path + ".system",
+                        "'" + system.get() + "' is not a system ID (namespace:path)"));
+                valid = false;
+            }
+            if (point.isPresent() && !POINT_NAME.matcher(point.get()).matches()) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_SYSTEM_EXTENSION,
+                        path + ".point",
+                        "'" + point.get() + "' is not a point name (lower case letters, digits and '_')"));
+                valid = false;
+            }
+            if (extension.isPresent()
+                    && !JAVA_BINARY_NAME.matcher(extension.get()).matches()) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_SYSTEM_EXTENSION,
+                        path + ".extension",
+                        "'" + extension.get() + "' is not a fully qualified Java class name"));
+                valid = false;
+            }
+            if (valid) {
+                declarations.add(
+                        new SystemExtensionDeclaration(system.get(), point.get(), extension.get(), before, after));
+            }
+        }
+        return declarations;
+    }
+
+    private static List<String> modIdArray(
+            JsonObject entry, String field, String path, List<MetadataProblem> problems) {
+        List<String> ids = new ArrayList<>();
+        if (!entry.has(field)) {
+            return ids;
+        }
+        JsonElement value = entry.get(field);
+        if (!value.isJsonArray()) {
+            problems.add(new MetadataProblem(
+                    MetadataProblemCode.WRONG_TYPE, path + "." + field, "Expected an array of mod IDs"));
+            return ids;
+        }
+        JsonArray array = value.getAsJsonArray();
+        for (int i = 0; i < array.size(); i++) {
+            JsonElement item = array.get(i);
+            String itemPath = path + "." + field + "[" + i + "]";
+            if (!item.isJsonPrimitive() || !item.getAsJsonPrimitive().isString()) {
+                problems.add(new MetadataProblem(MetadataProblemCode.WRONG_TYPE, itemPath, "Expected a mod ID"));
+            } else if (ModId.parse(item.getAsString()).isEmpty()) {
+                problems.add(new MetadataProblem(
+                        MetadataProblemCode.INVALID_SYSTEM_EXTENSION,
+                        itemPath,
+                        "'" + item.getAsString() + "' is not a mod ID (" + ModId.format() + ")"));
+            } else {
+                ids.add(item.getAsString());
+            }
+        }
+        return ids;
     }
 
     private static List<TransformDeclaration> transforms(

@@ -687,10 +687,11 @@ public final class PlexusRuntime {
         SystemReplacementResolver.Result replacements =
                 new SystemReplacementResolver().resolve(resolution.loadOrder(), systemDefinitions);
         LOGGER.info(
-                "[Plexus Mod Loader] Phase {}: {} system(s), {} replacement(s)",
+                "[Plexus Mod Loader] Phase {}: {} system(s), {} replacement(s), {} extension(s)",
                 RuntimePhase.CONFLICT_RESOLUTION,
                 systemDefinitions.size(),
-                replacements.replacements().size());
+                replacements.replacements().size(),
+                replacements.extensionCount());
         failIfAny(RuntimePhase.CONFLICT_RESOLUTION, replacements.problems());
 
         // TRANSFORMATION_PLANNING
@@ -893,10 +894,17 @@ public final class PlexusRuntime {
         for (SystemRegistry.ActiveSystem system : systems.activeSystems()) {
             LOGGER.info(
                     "[Plexus Mod Loader] System {}: {} from {}{}",
-                    system.systemId(),
+                    system.label(),
                     system.providerClass(),
                     system.isDefault() ? "plexus (default)" : system.providerModId(),
                     system.overriddenModIds().isEmpty() ? "" : ", overriding " + system.overriddenModIds());
+            for (SystemRegistry.ActiveExtension extension : system.extensions()) {
+                LOGGER.info(
+                        "[Plexus Mod Loader] System {} extension: {} from {}",
+                        system.label(),
+                        extension.extensionClass(),
+                        extension.modId());
+            }
         }
         adapter.bindSystems(systems);
         EventBus events = new EventBus();
@@ -929,6 +937,13 @@ public final class PlexusRuntime {
                 "write transformation report",
                 () -> new TransformationReport(gameVersion, executor.report())
                         .writeTo(configuration.reportDirectory()));
+        // Registered before any mod's task, so systems stop after the mods' own shutdown tasks, in reverse start order.
+        for (SystemRegistry.StartedSystem started : systems.startedSystems()) {
+            shutdown.register(
+                    started.providerModId(),
+                    "stop system " + started.systemId(),
+                    () -> started.lifecycle().stop());
+        }
         NativeRegistrations registrations = new NativeRegistrations(configuration.side());
         EntrypointInvoker invoker = new EntrypointInvoker(
                 gameClassLoader,
@@ -1094,7 +1109,12 @@ public final class PlexusRuntime {
                                 system.systemId().value(),
                                 system.providerClass(),
                                 system.providerModId(),
-                                system.overriddenModIds()))
+                                system.overriddenModIds(),
+                                system.point(),
+                                system.extensions().stream()
+                                        .map(extension -> new StartupReport.SystemExtension(
+                                                extension.extensionClass(), extension.modId()))
+                                        .toList()))
                         .toList(),
                 plan.rulesByClass().values().stream()
                         .flatMap(List::stream)

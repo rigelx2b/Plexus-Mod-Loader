@@ -140,6 +140,72 @@ class ModMetadataReaderTest {
                 result.problems().stream().map(MetadataProblem::code).toList());
     }
 
+    @Test
+    void aReplacementMayNameOnePoint() {
+        ModMetadataReader.Result result = reader.read(VALID.replace(
+                "\"replacesSystems\": []",
+                "\"capabilities\": [\"system.provider.replace\"], \"replacesSystems\": [{\"system\": "
+                        + "\"plexus:game_brand\", \"point\": \"brand\", \"provider\": \"com.example.Brand\"}]"));
+
+        assertEquals(List.of(), result.problems());
+        SystemReplacementDeclaration declaration =
+                result.metadata().orElseThrow().replacesSystems().getFirst();
+        assertEquals(
+                new SystemReplacementDeclaration("plexus:game_brand", "com.example.Brand", false, "brand"),
+                declaration);
+        assertTrue(!declaration.wholeSystem());
+    }
+
+    @Test
+    void readsSystemExtensions() {
+        ModMetadataReader.Result result = reader.read(VALID.replace(
+                "\"replacesSystems\": []",
+                "\"capabilities\": [\"system.provider.extend\"], \"extendsSystems\": [{\"system\": "
+                        + "\"plexus:game_brand\", \"point\": \"brand\", \"extension\": \"com.example.Suffix\", "
+                        + "\"before\": [\"late_mod\"], \"after\": [\"early_mod\"]}]"));
+
+        assertEquals(List.of(), result.problems());
+        assertEquals(
+                List.of(new SystemExtensionDeclaration(
+                        "plexus:game_brand", "brand", "com.example.Suffix", List.of("late_mod"), List.of("early_mod"))),
+                result.metadata().orElseThrow().extendsSystems());
+    }
+
+    @Test
+    void systemExtensionsRequireTheExtendCapability() {
+        ModMetadataReader.Result result = reader.read(VALID.replace(
+                "\"replacesSystems\": []",
+                "\"extendsSystems\": [{\"system\": \"plexus:game_brand\", \"point\": \"brand\", "
+                        + "\"extension\": \"com.example.Suffix\"}]"));
+
+        assertTrue(result.metadata().isEmpty());
+        assertEquals(
+                List.of(MetadataProblemCode.MISSING_CAPABILITY),
+                result.problems().stream().map(MetadataProblem::code).toList());
+        assertTrue(result.problems().getFirst().message().contains("system.provider.extend"));
+    }
+
+    @Test
+    void invalidSystemExtensionEntriesAreRejected() {
+        ModMetadataReader.Result result = reader.read(VALID.replace(
+                "\"replacesSystems\": []",
+                "\"capabilities\": [\"system.provider.extend\"], \"extendsSystems\": [{\"system\": "
+                        + "\"plexus:game_brand\", \"point\": \"Brand\", \"extension\": \"com.example.Suffix\"}, "
+                        + "{\"system\": \"plexus:game_brand\", \"extension\": \"x.Y\"}, "
+                        + "{\"system\": \"plexus:game_brand\", \"point\": \"brand\", \"extension\": \"x.Y\", "
+                        + "\"before\": [\"Not A Mod\"]}]"));
+
+        assertEquals(
+                List.of(
+                        MetadataProblemCode.INVALID_SYSTEM_EXTENSION,
+                        MetadataProblemCode.MISSING_FIELD,
+                        MetadataProblemCode.INVALID_SYSTEM_EXTENSION),
+                result.problems().stream().map(MetadataProblem::code).toList());
+        assertEquals(
+                List.of("$.extendsSystems[0].point", "$.extendsSystems[1].point", "$.extendsSystems[2].before[0]"),
+                result.problems().stream().map(MetadataProblem::field).toList());
+    }
+
     private static final String TRANSFORM = """
             {"id": "example_copper_tools:storage_name", "minecraft": "26.2", "sides": ["dedicated_server"],
              "target": {"owner": "net/minecraft/world/level/storage/LevelStorageSource", "method": "getName",

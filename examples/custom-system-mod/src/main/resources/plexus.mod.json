@@ -14,8 +14,11 @@
   "depends": {
     "plexus": ">=2.0.0 <3.0.0"
   },
-  "capabilities": ["system.provider.replace"],
+  "capabilities": ["system.provider.replace", "system.provider.extend"],
   "replacesSystems": [
     { "system": "plexus:game_brand", "provider": "com.example.plexus.brand.ExampleBrandProvider" }
+  ],
+  "extendsSystems": [
+    { "system": "plexus:game_brand", "point": "brand", "extension": "com.example.plexus.brand.ExampleBrandExtension" }
   ]
 }
