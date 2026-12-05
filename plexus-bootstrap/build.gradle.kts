@@ -3836,8 +3836,8 @@ if (minecraft == "26.2") {
         // there before launch; Minecraft's constructor saves the options before the late mod exists, which drops the
         // line, and the host must still give the mapping this key.
         // Without a version line Minecraft reads the file as data version 0 and runs every options fixer, and the LWJGL 3
-        // key fixer fails on a key name (NumberFormatException, 26.2 window run 2026-12-05); a version above the game's
-        // leaves the lines as they are.
+        // key fixer fails on a key name (NumberFormatException, 26.2 window run 2026-12-05). A version above the game's is
+        // meant to leave the lines as they are; not yet seen in a window run.
         gameOptions.add("version:100000")
         gameOptions.add("key_key.forge_on_neoforge_late_construction.probe:key.keyboard.k")
         expectedOutput.addAll(
