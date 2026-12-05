@@ -1957,11 +1957,16 @@ fun fabricCorpusBesideNeoForgeServer(): FileCollection =
         }
     })
 // The counts below are those of the committed 26.2 corpus (nested mods included), reviewed mod by mod in
-// docs/COMPATIBILITY.md; with -PmodCorpusRefresh they change. Other versions' corpora are checked for a clean start,
-// world save and server start, without fixed counts, until their counts are reviewed the same way.
+// docs/COMPATIBILITY.md; with -PmodCorpusRefresh they change. The 26.1 corpus's counts (on26_1) are reviewed the same
+// way ("26.1 묶음 모드 수 검토"); 26.1.1 and 26.1.2 have their own corpora. Other versions' corpora are checked for a
+// clean start, world save and server start, without fixed counts, until their counts are reviewed the same way.
 val reviewedCorpus = minecraft == "26.2"
-fun corpusCounts(reviewed: String, otherwise: String = "[Plexus Mod Loader] Foreign mods: "): String =
-    if (reviewedCorpus) reviewed else otherwise
+fun corpusCounts(reviewed: String, otherwise: String = "[Plexus Mod Loader] Foreign mods: ", on26_1: String? = null): String =
+    when {
+        reviewedCorpus -> reviewed
+        minecraft == "26.1" && on26_1 != null -> on26_1
+        else -> otherwise
+    }
 val corpusFabricMods = if (minecraft.startsWith("1.")) {
     gameTestCorpus("fabric")
 } else {
@@ -1973,7 +1978,7 @@ val corpusScenarios = listOf(
     scenarios.gameTest("corpusFabric", corpusFabricMods) {
         dependsOn(modCorpus)
         expectedOutput.addAll(
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 98 loaded, 73 not loaded"),
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 98 loaded, 73 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 91 loaded, 71 not loaded"),
             worldsSavedLine,
         )
         if (!minecraft.startsWith("1.")) {
@@ -1988,8 +1993,8 @@ val corpusScenarios = listOf(
         gameArgumentOverrides.set(listOf<String>())
         expectedOutput.set(
             listOf(
-                corpusCounts("[Plexus Mod Loader] Foreign mods: 100 loaded, 74 not loaded"),
-                corpusCounts("[Plexus Mod Loader] Initialising 100 foreign mod(s)", "[Plexus Mod Loader] Initialising "),
+                corpusCounts("[Plexus Mod Loader] Foreign mods: 100 loaded, 74 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 93 loaded, 72 not loaded"),
+                corpusCounts("[Plexus Mod Loader] Initialising 100 foreign mod(s)", "[Plexus Mod Loader] Initialising ", "[Plexus Mod Loader] Initialising 93 foreign mod(s)"),
                 "You need to agree to the EULA",
             ),
         )
@@ -2032,9 +2037,10 @@ val corpusScenarios = listOf(
             corpusCounts(
                 "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 38 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                 "[Plexus Mod Loader] NeoForge ",
+                "[Plexus Mod Loader] NeoForge 26.1.0.19-beta loads 35 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
             ),
             // The same 56 modules NeoForge's own installation builds its game content class loader from, and the probe.
-            corpusCounts("FML 11.0 loaded 50 mod(s); game layer of 57 module(s)", "[Plexus Mod Loader] FML "),
+            corpusCounts("FML 11.0 loaded 50 mod(s); game layer of 57 module(s)", "[Plexus Mod Loader] FML ", "FML 11.0 loaded 40 mod(s); game layer of 46 module(s)"),
             "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
             "All 1 required tests passed",
             worldsSavedLine,
@@ -2064,6 +2070,7 @@ val corpusScenarios = listOf(
                 corpusCounts(
                     "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 36 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                     "[Plexus Mod Loader] NeoForge ",
+                    "[Plexus Mod Loader] NeoForge 26.1.0.19-beta loads 33 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                 ),
                 if (neoForgeOnModLauncher) "[Plexus Mod Loader] FML's game layer:" else "[Plexus Mod Loader] FML ",
                 "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
@@ -2083,6 +2090,7 @@ val corpusScenarios = listOf(
             corpusCounts(
                 "MinecraftForge 26.2-65.1.5: 32 of 38 Forge mod file(s) meet their requirements; 6 left out",
                 "MinecraftForge $minecraft-",
+                "MinecraftForge 26.1-62.0.9: 18 of 36 Forge mod file(s) meet their requirements; 18 left out",
             ),
             "Forge mod loading, version ",
             "All 1 required tests passed",
@@ -2133,7 +2141,7 @@ val corpusScenarios = listOf(
             // the host modules stand for count once).
             // 2026-11-01: fabric-rendering-fluids-v1 runs as Plexus Mod Loader's build too (Forge's fluid overlay check);
             // its two copies in the corpus count once (75 -> 74 not loaded).
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 91 loaded, 74 not loaded"),
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 91 loaded, 74 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 75 loaded, 81 not loaded"),
             // Without a pinned Forge release for this version (forge-releases.properties) Forge does not start; only Fabric runs.
             *(if (hasForgeRelease) arrayOf("share Fabric's Mixin", "Forge mod loading, version ") else arrayOf<String>()),
             "All 1 required tests passed",
@@ -2152,6 +2160,8 @@ val corpusScenarios = listOf(
                 corpusCounts(
                     "PLEXUS-COMPAT-224 1 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury.",
                     "mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge ",
+                    // Forge 62.0.9 lacks the hooks the host builds of these Fabric API modules run on (ADR-0031).
+                    "PLEXUS-COMPAT-224 4 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.1-62.0.9 patches it: architectury, fabric-content-registries-v0, fabric-data-generation-api-v1, fabric-entity-events-v1.",
                 ),
                 // Fabric API features whose mixins meet members Forge's patch added or changed (test-mods/fabric-host-patch-probe).
                 // Forge's own getConnection() serves Fabric's accessor; the rest of that accessor mixin applies (212).
@@ -2345,7 +2355,7 @@ val corpusScenarios = listOf(
         dependsOn(modCorpus)
         // With Forge mods, NeoForge does not run (ADR-0026 34): its mods are named with the reason, then diagnosed.
         expectedOutput.add("NeoForge mod file(s) are NOT loaded: MinecraftForge mods are in the same game")
-        expectedOutput.addAll(nativeHello, fabricHello, corpusCounts("[Plexus Mod Loader] Foreign mods: 98 loaded, 160 not loaded"), corpusCounts("[Plexus Mod Loader] Initialising 98 foreign mod(s)", "[Plexus Mod Loader] Initialising "), worldsSavedLine)
+        expectedOutput.addAll(nativeHello, fabricHello, corpusCounts("[Plexus Mod Loader] Foreign mods: 98 loaded, 160 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 92 loaded, 157 not loaded"), corpusCounts("[Plexus Mod Loader] Initialising 98 foreign mod(s)", "[Plexus Mod Loader] Initialising ", "[Plexus Mod Loader] Initialising 92 foreign mod(s)"), worldsSavedLine)
     },
 )
 
@@ -2695,10 +2705,10 @@ val quiltCorpusScenarios = listOf(
         // 26.2: 114 Quilt-only builds and 3 required mods, nested mods included; every mod left out is compared with
         // real Quilt Loader in docs/COMPATIBILITY.md ("Quilt 완전 지원 점검").
         expectedOutput.addAll(
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 135 loaded, 125 not loaded"),
-            corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 55 Fabric, 80 Quilt, 0 Forge", "[Plexus Mod Loader] Loaded mods per loader: "),
-            corpusCounts("[Plexus Mod Loader] Mixin: 55 configuration(s) from 42 Fabric mod(s) and 12 Quilt mod(s) for DEDICATED_SERVER", "[Plexus Mod Loader] Mixin: "),
-            corpusCounts("[Plexus Mod Loader] Initialising 135 foreign mod(s)", "[Plexus Mod Loader] Initialising "),
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 135 loaded, 125 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 118 loaded, 115 not loaded"),
+            corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 55 Fabric, 80 Quilt, 0 Forge", "[Plexus Mod Loader] Loaded mods per loader: ", "[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 49 Fabric, 69 Quilt, 0 Forge"),
+            corpusCounts("[Plexus Mod Loader] Mixin: 55 configuration(s) from 42 Fabric mod(s) and 12 Quilt mod(s) for DEDICATED_SERVER", "[Plexus Mod Loader] Mixin: ", "[Plexus Mod Loader] Mixin: 49 configuration(s) from 38 Fabric mod(s) and 10 Quilt mod(s) for DEDICATED_SERVER"),
+            corpusCounts("[Plexus Mod Loader] Initialising 135 foreign mod(s)", "[Plexus Mod Loader] Initialising ", "[Plexus Mod Loader] Initialising 118 foreign mod(s)"),
             corpusCounts(
                 "[voicechat] Voice chat server started at port",
                 if (minecraft.startsWith("1.")) "[Plexus Mod Loader] Initialising " else "All 1 required tests passed",
@@ -2728,8 +2738,8 @@ val quiltCorpusScenarios = listOf(
         gameArgumentOverrides.set(listOf<String>())
         expectedOutput.set(
             listOf(
-                corpusCounts("[Plexus Mod Loader] Foreign mods: 133 loaded, 80 not loaded"),
-                corpusCounts("[Plexus Mod Loader] Initialising 133 foreign mod(s)", "[Plexus Mod Loader] Initialising "),
+                corpusCounts("[Plexus Mod Loader] Foreign mods: 133 loaded, 80 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 116 loaded, 72 not loaded"),
+                corpusCounts("[Plexus Mod Loader] Initialising 133 foreign mod(s)", "[Plexus Mod Loader] Initialising ", "[Plexus Mod Loader] Initialising 116 foreign mod(s)"),
                 corpusCounts("[voicechat] Compatibility version 20", "[Plexus Mod Loader] Loaded mods per loader: "),
                 "You need to agree to the EULA",
             ),
@@ -2828,7 +2838,7 @@ val quiltCorpusScenarios = listOf(
             // "another copy of 'fabric-rendering-fluids-v1' is used" (PLEXUS-COMPAT-122); the host build stands for the
             // module now, so no nested copy is counted and the module's class tweaker and Mixin lines (129, 131) are
             // gone with it. Nothing else of the PLEXUS-COMPAT lines differs.
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 121 not loaded"),
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 121 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 103 loaded, 125 not loaded"),
             // FusionFix (Quilt) needs Fusion; Forge's build of Fusion, mostly the same classes, stands in for the Fabric
             // build it leaves out (ADR-0026 37).
             corpusCounts("mods that need fusion use MinecraftForge 26.2-65.1.5's build fusion 1.3.16", "share Fabric's Mixin"),
@@ -2836,8 +2846,9 @@ val quiltCorpusScenarios = listOf(
             corpusCounts(
                 "MinecraftForge 26.2-65.1.5: 41 of 47 Forge mod file(s) meet their requirements; 6 left out",
                 "MinecraftForge $minecraft-",
+                "MinecraftForge 26.1-62.0.9: 24 of 40 Forge mod file(s) meet their requirements; 16 left out",
             ),
-            corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 51 Fabric, 71 Quilt, 42 Forge", "[Plexus Mod Loader] Loaded mods per loader: "),
+            corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 51 Fabric, 71 Quilt, 42 Forge", "[Plexus Mod Loader] Loaded mods per loader: ", "[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 40 Fabric, 63 Quilt, 25 Forge"),
             corpusCounts("b-side-1.0.jar is built for several loaders (QUILT and Forge); MinecraftForge runs it", "share Fabric's Mixin"),
             corpusCounts("PLEXUS-COMPAT-139 Quilt mod voicechat (voicechat-quilt-2.6.25+26.2.jar) is NOT loaded: MinecraftForge 26.2-65.1.5 loads its own build of voicechat", "share Fabric's Mixin"),
             "share Fabric's Mixin",
