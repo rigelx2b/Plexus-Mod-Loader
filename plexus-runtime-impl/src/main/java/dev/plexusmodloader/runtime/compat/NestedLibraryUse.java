@@ -1,19 +1,25 @@
 package dev.plexusmodloader.runtime.compat;
 
+import dev.plexusmodloader.api.runtime.GameSide;
+import dev.plexusmodloader.runtime.discovery.ForeignModResolver.ForeignMod;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.classfile.constantpool.PoolEntry;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
@@ -38,6 +44,39 @@ public final class NestedLibraryUse {
     private final Map<Path, Set<String>> classes = new HashMap<>();
     /** Classes each class of a mod jar refers to, by jar and class. */
     private final Map<Path, Map<String, Set<String>>> references = new HashMap<>();
+
+    /**
+     * The classes of {@code missingJars} that the entrypoints of {@code mod} reach on {@code side}: those Plexus Mod
+     * Loader runs ({@link dev.plexusmodloader.compat.bridge.BridgeAssessment#entrypoints()}) and those another mod
+     * runs ({@link dev.plexusmodloader.compat.bridge.ModLoaderBridge#entrypointsRunByOtherMods}, such as Quilt's {@code
+     * init}, which QSL runs), read from the mod's metadata file.
+     *
+     * @see #usedClasses(Path, Collection, Collection, Collection)
+     */
+    public Map<Path, Set<String>> usedClasses(
+            ForeignMod mod, GameSide side, Collection<Path> missingJars, Collection<Path> loadedJars) {
+        List<String> entrypoints = new ArrayList<>();
+        mod.assessment().entrypoints().forEach(entrypoint -> entrypoints.add(entrypoint.className()));
+        metadataOf(mod)
+                .ifPresent(metadata -> entrypoints.addAll(mod.bridge().entrypointsRunByOtherMods(metadata, side)));
+        return usedClasses(mod.jar(), entrypoints, missingJars, loadedJars);
+    }
+
+    /** The metadata file of {@code mod}, or empty when its jar has none or cannot be read. */
+    private static Optional<String> metadataOf(ForeignMod mod) {
+        try (JarFile jar = new JarFile(mod.jar().toFile())) {
+            JarEntry entry = jar.getJarEntry(mod.bridge().metadataPath());
+            if (entry == null) {
+                return Optional.empty();
+            }
+            try (InputStream in = jar.getInputStream(entry)) {
+                return Optional.of(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        } catch (IOException e) {
+            // The jar was read when the mod was assessed; if it cannot be read now, only its own entrypoints count.
+            return Optional.empty();
+        }
+    }
 
     /**
      * The classes of {@code missingJars} that {@code modJar}'s entrypoints reach, by the missing jar that holds each.

@@ -503,13 +503,8 @@ public final class PlexusRuntime {
                                             .toList(),
                                     mod.assessment().accessWidenings(),
                                     mod.assessment().injectedInterfaces()),
-                            (mod, missingJars, loadedJars) -> nestedLibraryUse.usedClasses(
-                                    mod.jar(),
-                                    mod.assessment().entrypoints().stream()
-                                            .map(BridgedEntrypoint::className)
-                                            .toList(),
-                                    missingJars,
-                                    loadedJars));
+                            (mod, missingJars, loadedJars) ->
+                                    nestedLibraryUse.usedClasses(mod, configuration.side(), missingJars, loadedJars));
         }
         List<ForeignModResolver.ForeignMod> bridgedMods = foreignResolution.loadable();
         for (ForeignModResolver.ForeignMod mod : foreignResolution.mods()) {

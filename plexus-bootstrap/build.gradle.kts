@@ -2623,10 +2623,10 @@ val quiltBrokenOnServer = when (minecraft) {
 //   MCFT 1.0.4.6 names a class its jar does not hold (PlatformImpl), Mobs Are Friends 1.0.3 uses Cloth Config's
 //   AutoConfig without declaring or nesting it, and ProxyFox Debug 1.0.0 needs the Kotlin standard library without
 //   declaring it. Tools of Perseus starts there (1.20.1's ItemStack still has the field its accessor names).
-//   Engination 2.1.3 and Moue's Milkshakes 1.4.1 use their nested LibGui 8.0.0 and Milk 1.2.60 in init, which are not
-//   loaded here (114 for their own dependencies; the parents load in part, 124), and Scrying Statues 1.0.0 uses GeckoLib
-//   without declaring or nesting it, so init stops with NoClassDefFoundError (corpusQuiltServer 1.20.1, 2026-12-05;
-//   Quilt Loader refuses Scrying Statues earlier, for a missing icon). ConfigAPI-CJ 2.0.0 starts its config file watcher
+//   Scrying Statues 1.0.0 uses GeckoLib without declaring or nesting it, so init stops with NoClassDefFoundError
+//   (corpusQuiltServer 1.20.1, 2026-12-05; Quilt Loader refuses it earlier, for a missing icon). Engination 2.1.3 and
+//   Moue's Milkshakes 1.4.1 stopped there the same way, on their nested LibGui 8.0.0 and Milk 1.2.60, which are not
+//   loaded here; since then Plexus Mod Loader blocks them up front (146), so they stay in the runs. ConfigAPI-CJ 2.0.0 starts its config file watcher
 //   (ConfigTracker$ConfigWatcher, not a daemon) in init: the dedicated server stays alive after the EULA check (thread
 //   dump), and on the game test server the watcher throws NullPointerException (ConfigData.getConfigValues) once the
 //   world saves.
@@ -2642,8 +2642,7 @@ val quiltBrokenWithQsl = listOf(
     "CustomPlayerModels-Quilt-1.21-*.jar",
 ) + listOf("tools_of_perseus-*.jar").filter { minecraft != "1.20.1" } + listOf(
     "inventorylock-1.0.0+1.20.1.jar", "mcft-quilt-1.0.4.6-backport.jar", "mods_are_friends-1.0.3.jar",
-    "proxyfox-debug-1.0.0.jar", "Engination-2.1.3.jar", "moue_milkshakes-mc1.20.1-1.4.1+build.30.jar",
-    "scryingstatues-1.0.0+1.20.1.jar", "cristellib-1.1.2-quilt.jar", "ConfigAPI-CJ-quilt-mc-1.20-2.0.0.jar",
+    "proxyfox-debug-1.0.0.jar", "scryingstatues-1.0.0+1.20.1.jar", "cristellib-1.1.2-quilt.jar", "ConfigAPI-CJ-quilt-mc-1.20-2.0.0.jar",
 ).filter { minecraft == "1.20.1" }
 // Left out of the game test server runs only, where QSL is: QSL runs server_init entrypoints from its mixin into
 // net.minecraft.server.Main (quilt_base server.MainMixin), and the game test server does not start through Main.

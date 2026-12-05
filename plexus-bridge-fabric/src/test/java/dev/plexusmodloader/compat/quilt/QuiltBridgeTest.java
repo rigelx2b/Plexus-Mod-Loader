@@ -190,6 +190,31 @@ class QuiltBridgeTest {
     }
 
     @Test
+    void qslEntrypointsAreTheOnesOtherModsRun() {
+        // QSL runs init, client_init and server_init (Engination 2.1.3's init uses its nested LibGui, 146).
+        String json = withLoader("""
+                "entrypoints": {
+                  "main": "a.Main",
+                  "init": ["a.Init", "a.Init2"],
+                  "client_init": "a.ClientInit",
+                  "server_init": "a.ServerInit"
+                }""");
+        QuiltBridge bridge = new QuiltBridge();
+
+        assertEquals(
+                List.of("a.Init", "a.Init2", "a.ServerInit"),
+                bridge.entrypointsRunByOtherMods(json, GameSide.DEDICATED_SERVER).stream()
+                        .sorted()
+                        .toList());
+        assertEquals(
+                List.of("a.ClientInit", "a.Init", "a.Init2"),
+                bridge.entrypointsRunByOtherMods(json, GameSide.CLIENT).stream()
+                        .sorted()
+                        .toList());
+        assertEquals(List.of(), bridge.entrypointsRunByOtherMods("{", GameSide.CLIENT));
+    }
+
+    @Test
     void malformedEntrypointsAreRefused() {
         refused(withLoader("\"entrypoints\": []"), "entrypoints must be an object");
         refused(withLoader("\"entrypoints\": {\"main\": 5}"), "must be a string or object");
