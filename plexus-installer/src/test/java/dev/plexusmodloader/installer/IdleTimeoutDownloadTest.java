@@ -302,7 +302,8 @@ class IdleTimeoutDownloadTest {
 
     private static void pause(Duration duration) {
         try {
-            Thread.sleep(duration);
+            // Thread.sleep(Duration) is Java 19; installerJava17Test compiles these tests for Java 17.
+            Thread.sleep(duration.toMillis());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
