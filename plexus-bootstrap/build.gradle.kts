@@ -815,6 +815,42 @@ scenarios.gameTest("forgeWorldTest", files()) {
     )
 }
 
+
+// Exercise Forge 26.3's Prediction-based selected-slot toss and the cancellable event on a real game server.
+if (minecraft == "26.3") {
+    scenarios.gameTest("forgeDropTest", modJars(":test-mods:forge-hello")) {
+        classpath(forgeClassPath)
+        description = "Checks normal and cancelled player item tosses through the real Forge 26.3 game host."
+        systemProperty("plexus.test.forgeDrop", "true")
+        systemProperty("plexus.forge", "always")
+        expectedOutput.addAll(
+            "Forge mod loading, version 66.1.0",
+            "[forge_drop_probe] normal toss spawned one item; cancelled toss spawned none",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+    }
+
+    val puzzlesDropMods = providers.gradleProperty("plexusPuzzlesDropMods").orNull
+    if (puzzlesDropMods != null) {
+        scenarios.gameTest("forgePuzzlesDropTest", modJars(":test-mods:forge-hello") + fileTree(puzzlesDropMods) {
+            include("*.jar")
+        }) {
+            classpath(forgeClassPath)
+            description = "Verifies the actual Puzzles Lib Fabric item-toss callback beside Forge 26.3."
+            systemProperty("plexus.test.forgeDrop", "true")
+            systemProperty("plexus.test.puzzlesDrop", "true")
+            systemProperty("plexus.forge", "always")
+            expectedOutput.addAll(
+                "[forge_drop_probe] Puzzles Lib cancelled before Forge toss",
+                "All 1 required tests passed",
+                worldsSavedLine,
+            )
+        }
+    }
+
+}
+
 // NeoForge on every supported version (ADR-0026, N10): NeoForge's own mod loading with only the game test harness (built
 // against 26.2's NeoForge, but asking for NeoForge 26.1 or newer), a world, a game test, saving.
 // NeoForge 21.1 and 20.4 (FML 4 on ModLauncher, ADR-0043) have no harness build: NeoForge alone, as forgeWorldTest runs Forge.

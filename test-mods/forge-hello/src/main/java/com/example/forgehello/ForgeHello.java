@@ -27,6 +27,7 @@ public final class ForgeHello {
     public ForgeHello(FMLJavaModLoadingContext context) {
         BusGroup modBus = context.getModBusGroup();
         ITEMS.register(modBus);
+        if (Boolean.getBoolean("plexus.test.forgeDrop")) new ForgeDropProbe().register();
         FMLCommonSetupEvent.getBus(modBus).addListener(this::commonSetup);
         LOGGER.info(
                 "[forge_hello] Constructed by FML in module {}",

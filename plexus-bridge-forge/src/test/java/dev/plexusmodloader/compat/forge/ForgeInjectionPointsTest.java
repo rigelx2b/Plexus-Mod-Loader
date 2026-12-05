@@ -531,6 +531,38 @@ class ForgeInjectionPointsTest {
                 .filter(candidate ->
                         candidate.name.equals(point.method()) && (moved == null || !isMethod(candidate, moved)))
                 .toList();
+
+        // Forge 26.3 keeps the vanilla selected-slot call and posts the toss event lower in Player.drop.
+        // Verify the entire new chain instead of exempting a missing replacement.
+        if (point.targetClass().equals("net/minecraft/server/level/ServerPlayer")
+                && point.method().equals("drop")
+                && point.replacement().contains("ForgeHooks;onPlayerTossEvent(")) {
+            String predictionDrop = "drop(Lnet/minecraft/world/item/ItemStack;ZLnet/minecraft/util/Prediction;)"
+                    + "Lnet/minecraft/world/entity/item/ItemEntity;";
+            if (methods.stream().anyMatch(method -> makes(method, "L" + point.targetClass() + ";" + predictionDrop))) {
+                String player = "net/minecraft/world/entity/player/Player";
+                assertTrue(
+                        methods.stream()
+                                .filter(method -> method.desc.equals("(Z)V"))
+                                .anyMatch(method -> makes(method, "L" + point.targetClass() + ";" + predictionDrop)),
+                        "selected-slot drop does not keep the vanilla Prediction overload");
+                assertTrue(
+                        methods.stream()
+                                .filter(method -> isMethod(method, predictionDrop))
+                                .anyMatch(method -> makes(method, "L" + player + ";" + predictionDrop)),
+                        "ServerPlayer does not delegate the toss to Player.drop");
+                ClassNode playerClass = read(jar, player).orElseThrow(() -> new AssertionError("missing Player"));
+                String tossHook = "Lnet/minecraftforge/common/ForgeHooks;onPlayerTossEvent(L" + player
+                        + ";Lnet/minecraft/world/entity/item/ItemEntity;)Lnet/minecraft/world/entity/item/ItemEntity;";
+                assertTrue(
+                        playerClass.methods.stream()
+                                .filter(method -> isMethod(method, predictionDrop))
+                                .anyMatch(method -> makes(method, tossHook)),
+                        "Player.drop does not post the Forge toss event");
+                return true;
+            }
+        }
+
         // HOST_NEUTRAL_ARGUMENT: <call>#<owner>;<field>; the call is the replacement made in the method.
         String replacementCall = point.placement() == Placement.HOST_NEUTRAL_ARGUMENT
                 ? point.replacement().substring(0, point.replacement().indexOf('#'))
