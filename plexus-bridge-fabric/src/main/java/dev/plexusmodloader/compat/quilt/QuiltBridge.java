@@ -217,7 +217,8 @@ public final class QuiltBridge implements ModLoaderBridge {
                 .withAccessWidenings(widenings)
                 .withInjectedInterfaces(injections)
                 .withProvidedVersions(providedVersions)
-                .withLoadOnlyIfRequired(mod.loadOnlyIfRequired());
+                .withLoadOnlyIfRequired(mod.loadOnlyIfRequired())
+                .withName(mod.name());
     }
 
     /** The entrypoints Plexus Mod Loader runs or links on {@code side}, in file order. */
