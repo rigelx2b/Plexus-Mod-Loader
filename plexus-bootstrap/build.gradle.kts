@@ -4004,6 +4004,47 @@ if (minecraft.startsWith("26.")) {
             "Mixin audit: ",
         ))
     }
+
+    // ADR-0051 54, headless: the Forge jars of corpusForgeOnNeoForgeClient in a client launch run up to FML's start
+    // without a window, as forgeOnNeoForgeLateConstructionCheck. The diagnosis line of every Forge jar and the jars
+    // held back for the late path are logged as in the window task, so the client's pre-launch table can be compared
+    // with an earlier window run before a window opens. Neither construction nor the late path runs here.
+    scenarios.gameTest(
+        "corpusForgeOnNeoForgeClientCheck",
+        modJars(clientSession("neoforge")) +
+            files(corpusRoot.map {
+                it.dir("forge").asFileTree.matching {
+                    include("*.jar"); exclude(brokenUnderForge)
+                    (findProperty("forgeOnNeoForgeClientLeaveOut") as String?)
+                        ?.split(",")?.filter { it.isNotBlank() }?.forEach { exclude(it.trim()) }
+                }
+            }),
+    ) {
+        dependsOn(modCorpus, "prepareMinecraftClient")
+        description = "Checks the corpus's Forge mods before launch in a NeoForge client with -Dplexus.forgeOnNeoForge=on and the diagnosis on, without a window (ADR-0051 54)."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        systemProperty("plexus.forgeOnNeoForge.diagnose", "all")
+        systemProperty("plexus.neoforge.mixinAudit", "true")
+        launchSpecFile.set(tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftClient")
+            .flatMap { it.launchSpecFile })
+        launchTarget.set("client")
+        gameArgumentOverrides.set(listOf<String>())
+        // Decision 53's reason would mean the host found no place for the late path and left the mods out instead.
+        unexpectedOutput.addAll(
+            "ADR-0051 53",
+            "rule=plexus:forge_on_neoforge_late_construction",
+            "rule=plexus:mod_initialization_client",
+        )
+        expectedOutput.set(listOf(
+            "Forge on NeoForge: NeoForge's FML runs ",
+            "Forge on NeoForge diagnosis: ",
+            // Simple Voice Chat on every 26.x version.
+            "is constructed in Minecraft's constructor, where MinecraftForge constructs its mods",
+            "Not loading early display in headless mode.",
+            "Mixin audit: ",
+        ))
+    }
 }
 
 // The client classes that the corpus's Fabric and NeoForge mods' Mixins target, loaded through NeoForge on the client
@@ -4742,6 +4783,8 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeItemExtensions",
             "forgeOnNeoForgeVersions", "forgeOnNeoForgeClientClasses", "forgeOnNeoForgePermission",
             "forgeOnNeoForgePermissionHandler", "forgeOnNeoForgeOnlyIn", "forgeOnNeoForgeLibraryMixin",
+            // A client launch without a window (ADR-0051 54): the late path's rule is planned next to the adapter's.
+            "forgeOnNeoForgeLateConstructionCheck",
         )
     }
     if (minecraft == "26.2") {
