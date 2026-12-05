@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### What's New
+
+- Warn with `PLEXUS-COMPAT-231` when a NeoForge mod names NeoForge classes that the running NeoForge release does not have (for example 26.1 Lambda Dynamic Lights on NeoForge 26.1.0.19-beta). The mod still loads, as under NeoForge, but may stop with `NoClassDefFoundError` where it uses them (ADR-0026 29).
+- Give the less common codes their own one-line reason in the mod list and the not-loaded notice: a loader that does not run in this game, MinecraftForge with NeoForge, another Minecraft or Java version, a damaged mod file, game code changes that cannot be applied, host class copies that do not match, failed name translation, and Quilt mods that load only when needed.
+
+### Improvements & Fixes
+
+- Ask again after 2, 5 and 10 seconds when a pinned download (MinecraftForge, Fabric API, intermediary mappings, the server installer's files) answers HTTP 404, 408, 429 or 5xx. A short Forge Maven outage no longer leaves the Forge mods out with `PLEXUS-COMPAT-206`; an outage longer than about 17 seconds still does.
+- Give FML's Java language loader the version NeoForge's class path gives it (`11.0`, not the file name's `11.0.16`), so a `loaderVersion` range between the two behaves as under NeoForge and matches the `PLEXUS-COMPAT-217` check.
+- Check a MinecraftForge mod's Mixin configurations as Forge's Mixin 0.8.7 finds them: a configuration shipped by another installed jar keeps the mod, and a `MixinConfigs` name with `.json@`, which Mixin refuses, leaves the mod out with `PLEXUS-COMPAT-209`.
+
 ## 2.4.2 — 2026-11-29
 
 ### Summary
