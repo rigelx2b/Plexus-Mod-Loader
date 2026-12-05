@@ -147,14 +147,18 @@ public final class RuntimeModAttribution implements ModAttribution {
     /**
      * One line naming the mods on {@code error}'s stack, for an error log (ADR-0055 point 5): each mod with its precision
      * and the first frame that names it, then the Mixins and rules that changed methods on the stack. The game's own
-     * classes and classes no file names (Java, libraries) are left out.
+     * classes and classes no file names (Java, libraries) are left out, and so is Plexus Mod Loader below a mod already
+     * named: it calls every mod, so naming it there says nothing.
      */
     public String describe(Throwable error) {
         Map<String, String> entries = new LinkedHashMap<>();
+        boolean modNamed = false;
         for (FrameOwner frame : ownersOf(error)) {
             String at = frame.frame().getClassName() + "." + frame.frame().getMethodName();
             ClassOwner owner = frame.owner();
-            if (isNamed(owner)) {
+            boolean plexus = isPlexus(owner);
+            if (isNamed(owner) && !(plexus && modNamed)) {
+                modNamed = modNamed || !plexus;
                 entries.putIfAbsent(
                         "class " + String.join("+", owner.modIds()),
                         String.join("+", owner.modIds()) + " (" + precision(owner) + ", at " + at + ")");
@@ -163,6 +167,9 @@ public final class RuntimeModAttribution implements ModAttribution {
                         "generated " + at, "a class " + owner.generatedBy() + " generated (GENERATED, at " + at + ")");
             }
             for (MethodChange change : frame.changes()) {
+                if (modNamed && isPlexus(change.owner())) {
+                    continue;
+                }
                 String mods = isNamed(change.owner())
                         ? String.join("+", change.owner().modIds()) + " (" + precision(change.owner()) + ")"
                         : "an unknown mod (UNKNOWN)";
@@ -181,6 +188,10 @@ public final class RuntimeModAttribution implements ModAttribution {
         return "mods on the stack: "
                 + String.join(", ", shown.subList(0, Math.min(shown.size(), MAX_SUMMARY_ENTRIES)))
                 + more;
+    }
+
+    private static boolean isPlexus(ClassOwner owner) {
+        return owner.modIds().equals(List.of("plexus"));
     }
 
     private static boolean isNamed(ClassOwner owner) {

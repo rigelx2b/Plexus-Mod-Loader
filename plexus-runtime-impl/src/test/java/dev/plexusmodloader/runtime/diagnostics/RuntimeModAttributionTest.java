@@ -198,6 +198,37 @@ class RuntimeModAttributionTest {
     }
 
     @Test
+    void plexusIsNamedWhereItThrowsButNotBelowAMod() throws Exception {
+        Path plexus = jar(
+                "plexus-runtime.jar",
+                Map.of(
+                        "plx/Hook",
+                        throwingClass("plx/Hook"),
+                        "plx/Invoker",
+                        callingClass("plx/Invoker", "mod/Caller")));
+        Path mod = jar("caller.jar", Map.of("mod/Caller", callingClass("mod/Caller", "plx/Hook")));
+        ModAttributionIndex index = ModAttributionIndex.builder()
+                .add(plexus, "plexus-runtime.jar", "plexus", "plexus")
+                .add(mod, "caller.jar", "fabric", "caller")
+                .build();
+        try (GameClassLoader loader = loader(List.of(plexus, mod))) {
+            RuntimeModAttribution attribution = attribution(index, loader, List.of());
+
+            // Plexus code threw, called by the mod: both are named, the thrower first.
+            assertEquals(
+                    "mods on the stack: plexus (EXACT, at plx.Hook.tick), caller (EXACT, at mod.Caller.tick)",
+                    attribution.describe(invokeTick(loader.loadClass("plx.Invoker"))));
+            // The mod threw, called by Plexus code: only the mod.
+            Throwable fromMod = new IllegalStateException("mod");
+            fromMod.setStackTrace(new StackTraceElement[] {
+                new StackTraceElement(loader.getName(), null, null, "mod.Caller", "tick", null, -1),
+                new StackTraceElement(loader.getName(), null, null, "plx.Invoker", "tick", null, -1)
+            });
+            assertEquals("mods on the stack: caller (EXACT, at mod.Caller.tick)", attribution.describe(fromMod));
+        }
+    }
+
+    @Test
     void anErrorWithNoModOnItsStackSaysSo() {
         RuntimeModAttribution attribution = attribution(ModAttributionIndex.empty(), null, List.of());
         assertTrue(attribution.describe(new IllegalStateException("x")).startsWith("no mod is on the stack"));
@@ -255,6 +286,20 @@ class RuntimeModAttributionTest {
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
         MethodVisitor tick = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "tick", "()V", null, null);
         throwNew(tick);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** A public class with a static {@code tick()} that calls {@code callee.tick()}. */
+    private static byte[] callingClass(String internalName, String callee) {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        MethodVisitor tick = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "tick", "()V", null, null);
+        tick.visitCode();
+        tick.visitMethodInsn(Opcodes.INVOKESTATIC, callee, "tick", "()V", false);
+        tick.visitInsn(Opcodes.RETURN);
+        tick.visitMaxs(0, 0);
+        tick.visitEnd();
         writer.visitEnd();
         return writer.toByteArray();
     }
