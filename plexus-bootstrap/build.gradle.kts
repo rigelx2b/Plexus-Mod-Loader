@@ -4068,6 +4068,95 @@ if (minecraft.startsWith("26.")) {
         ))
     }
 
+    // ADR-0051 54, both sides: forge-on-neoforge-late-sync reads Minecraft at construction on a client only, behind a
+    // check of Forge's side. On a server it is constructed at FML's stage like any Forge mod, and logs the numeric IDs of
+    // its block, block state and item there.
+    scenarios.gameTest(
+        "forgeOnNeoForgeLateSyncServer",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-late-sync"),
+    ) {
+        description = "Constructs the both-sides late test mod on the game test server at FML's stage and logs its block and item IDs (ADR-0051 54)."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_late_sync] constructed on DEDICATED_SERVER",
+            "[forge_on_neoforge_late_sync] server ids: block ",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.addAll(
+            "PLEXUS-COMPAT-229",
+            "is constructed in Minecraft's constructor",
+            "client half constructed",
+        )
+    }
+
+    // The client side of the same mod in a client window: the client holds it back and constructs it in Minecraft's
+    // constructor; its block and item are registered there, and in the saved world the integrated server places the block
+    // and gives the item, which the client then finds. The mod adds no creative tab, so the tab sort of ADR-0051 54 does
+    // not run.
+    val lateSyncClientLines = listOf(
+        "Forge on NeoForge: forge_on_neoforge_late_sync is constructed in Minecraft's constructor",
+        "[forge_on_neoforge_late_sync] constructed on CLIENT",
+        "[forge_on_neoforge_late_sync] client half constructed; Minecraft present: true",
+        "Forge on NeoForge: 1 Forge mod(s) constructed in Minecraft's constructor (forge_on_neoforge_late_sync; ADR-0051 54)",
+        "[forge_on_neoforge_late_sync] client ids before joining: block ",
+        "[forge_on_neoforge_late_sync] client ids in the world: block ",
+        "[forge_on_neoforge_late_sync] client sees the server's block: forge_on_neoforge_late_sync:sync_block",
+        "[forge_on_neoforge_late_sync] client has the server's item: forge_on_neoforge_late_sync:sync_block",
+        "[neoforge_client_session] 200 client ticks in the world; save and quit",
+        "[neoforge_client_session] left the saved world; stopping the client",
+    )
+    clientWorldReload("forgeOnNeoForgeLateSyncClient") {
+        description = "Opens the saved world in a NeoForge client with a Forge mod constructed late that registers a block and an item, and finds them in the world and the inventory (ADR-0051 54; opens a window)."
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(modJars(":test-mods:neoforge-client-session", ":test-mods:forge-on-neoforge-late-sync"))
+        systemProperties.add("plexus.forgeOnNeoForge=on")
+        worldName.set("plexus_forge_on_neoforge_late_sync")
+        runDirectory.set(layout.buildDirectory.dir("plexus/forge-on-neoforge-late-sync-client-$minecraft"))
+        timeoutSeconds.set(300)
+        expectedOutput.addAll(lateSyncClientLines)
+        expectedOutput.addAll(
+            "[forge_on_neoforge_late_sync] server ids: block ",
+            "[forge_on_neoforge_late_sync] player logged in: block placed 3 blocks above them: true, block item given: true",
+        )
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", "creative tabs sorted again")
+    }
+
+    // The two-process check of ADR-0051 54: a dedicated server constructs the mod at FML's stage, a client constructs it
+    // late and joins the server. The client must find the block the server placed and the item it gave, which arrive as
+    // numeric IDs, and its IDs in the world must be the server's. The dedicated server needs the EULA accepted by the user
+    // in the server folder (Plexus Mod Loader does not accept it); the task keeps that file. Opens a window.
+    tasks.register<dev.plexusmodloader.devtools.gradle.minecraft.ClientJoinServerTask>("forgeOnNeoForgeLateSyncJoin") {
+        group = "verification"
+        description = "Starts a dedicated server and a client that joins it, with a Forge mod the client constructs late, and checks that both agree on its block and item IDs (ADR-0051 54; needs eula.txt from the user; opens a window)."
+        val reload = tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
+        dependsOn("prepareMinecraftClient", "prepareMinecraftServer")
+        classpath.from(Callable { reload.get().classpath })
+        javaLauncher.set(reload.flatMap { it.javaLauncher })
+        transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
+        clientLaunchSpecFile.set(reload.flatMap { it.launchSpecFile })
+        serverLaunchSpecFile.set(tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftServer")
+            .flatMap { it.launchSpecFile })
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(modJars(":test-mods:neoforge-client-session", ":test-mods:forge-on-neoforge-late-sync"))
+        systemProperties.add("plexus.forgeOnNeoForge=on")
+        // A folder outside the scenario folders, which other tasks clear: it keeps the user's eula.txt.
+        serverRunDirectory.set(layout.buildDirectory.dir("plexus/late-sync-join-server-$minecraft"))
+        clientRunDirectory.set(layout.buildDirectory.dir("plexus/late-sync-join-client-$minecraft"))
+        port.set(25599)
+        timeoutSeconds.set(420)
+        expectedServerOutput.addAll(
+            "[forge_on_neoforge_late_sync] constructed on DEDICATED_SERVER",
+            "[forge_on_neoforge_late_sync] server ids: block ",
+            "[forge_on_neoforge_late_sync] player logged in: block placed 3 blocks above them: true, block item given: true",
+        )
+        expectedClientOutput.addAll(lateSyncClientLines)
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", "creative tabs sorted again")
+        sameOnBothSides.put(
+            "[forge_on_neoforge_late_sync] server ids:", "[forge_on_neoforge_late_sync] client ids in the world:")
+    }
+
     // ADR-0051 54, headless: the Forge jars of corpusForgeOnNeoForgeClient in a client launch run up to FML's start
     // without a window, as forgeOnNeoForgeLateConstructionCheck. The diagnosis line of every Forge jar and the jars
     // held back for the late path are logged as in the window task, so the client's pre-launch table can be compared
@@ -4848,6 +4937,8 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgePermissionHandler", "forgeOnNeoForgeOnlyIn", "forgeOnNeoForgeLibraryMixin",
             // A client launch without a window (ADR-0051 54): the late path's rule is planned next to the adapter's.
             "forgeOnNeoForgeLateConstructionCheck",
+            // The both-sides late mod on a server, where it is constructed at FML's stage (ADR-0051 54).
+            "forgeOnNeoForgeLateSyncServer",
         )
     }
     if (minecraft == "26.2") {
