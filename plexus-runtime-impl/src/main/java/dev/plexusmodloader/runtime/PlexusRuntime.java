@@ -39,6 +39,7 @@ import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeScope;
 import dev.plexusmodloader.runtime.compat.HostBuildMatcher;
 import dev.plexusmodloader.runtime.compat.HostPatchCheck;
 import dev.plexusmodloader.runtime.compat.ModLinkVerifier;
+import dev.plexusmodloader.runtime.compat.NestedLibraryUse;
 import dev.plexusmodloader.runtime.dependency.DependencyProblem;
 import dev.plexusmodloader.runtime.dependency.ModDependencyResolver;
 import dev.plexusmodloader.runtime.diagnostics.PlexusLaunchException;
@@ -469,6 +470,8 @@ public final class PlexusRuntime {
             linkGameJars.addAll(found.resourceJars());
         });
         linkGameJars.add(configuration.gameJar());
+        // A mod whose entrypoints use classes of its nested mods that are not loaded is blocked (146, ADR-0048).
+        NestedLibraryUse nestedLibraryUse = new NestedLibraryUse();
         try (ModLinkVerifier linkVerifier = new ModLinkVerifier(
                 linkGameJars.stream().distinct().toList(),
                 PlexusRuntime.class.getClassLoader(),
@@ -499,7 +502,14 @@ public final class PlexusRuntime {
                                             .map(BridgedEntrypoint::className)
                                             .toList(),
                                     mod.assessment().accessWidenings(),
-                                    mod.assessment().injectedInterfaces()));
+                                    mod.assessment().injectedInterfaces()),
+                            (mod, missingJars, loadedJars) -> nestedLibraryUse.usedClasses(
+                                    mod.jar(),
+                                    mod.assessment().entrypoints().stream()
+                                            .map(BridgedEntrypoint::className)
+                                            .toList(),
+                                    missingJars,
+                                    loadedJars));
         }
         List<ForeignModResolver.ForeignMod> bridgedMods = foreignResolution.loadable();
         for (ForeignModResolver.ForeignMod mod : foreignResolution.mods()) {

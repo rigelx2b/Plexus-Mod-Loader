@@ -13,8 +13,10 @@ import dev.plexusmodloader.compat.bridge.ModLoaderBridge;
 import dev.plexusmodloader.runtime.discovery.ForeignModResolver.ForeignMod;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class CrossLoaderModResolverTest {
@@ -770,5 +772,118 @@ class CrossLoaderModResolverTest {
         CrossLoaderModResolver.Result quiltResolved = resolve(List.of(quiltUser, quiltProvider), Map.of());
         assertEquals(List.of(), find(quiltResolved, "quilt_user").blockingCodes());
         assertEquals(List.of(), find(quiltResolved, "quilt_kotlin").blockingCodes());
+    }
+
+    private static CrossLoaderModResolver.Result resolveWithNestedCheck(
+            List<ForeignMod> mods,
+            CrossLoaderModResolver.LinkCheck linkCheck,
+            CrossLoaderModResolver.NestedLibraryCheck nestedCheck) {
+        return new CrossLoaderModResolver()
+                .resolve(mods, Map.of(), Map.of(), List.of(), "26.2", "25", linkCheck, nestedCheck);
+    }
+
+    /** A check under which the entrypoints of {@code user} use class {@code lib.Gui} of every missing jar given. */
+    private static CrossLoaderModResolver.NestedLibraryCheck uses(String user, List<List<Path>> asked) {
+        return (mod, missingJars, loadedJars) -> {
+            if (!mod.assessment().modId().equals(user)) {
+                return Map.of();
+            }
+            asked.add(List.copyOf(missingJars));
+            Map<Path, Set<String>> used = new LinkedHashMap<>();
+            missingJars.forEach(jar -> used.put(jar, Set.of("lib.Gui")));
+            return used;
+        };
+    }
+
+    @Test
+    void aModWhoseEntrypointsUseABlockedNestedModIsBlocked() {
+        // Moue's Milkshakes 1.4.1 on 1.20.1: its init entrypoint calls nested Milk, which is blocked (114); the mod
+        // stopped in init with NoClassDefFoundError while it loaded with 124.
+        ForeignMod bundle = mod("bundle", "1.0.0", List.of());
+        ForeignMod blockedChild = new ForeignMod(
+                Path.of("bundle-milk.jar"), bundle.bridge(), blocked("milk").assessment(), bundle.jar());
+        ForeignMod user = mod("user", "1.0.0", List.of(), requires("bundle", "*"));
+        List<List<Path>> asked = new ArrayList<>();
+        CrossLoaderModResolver.Result result = resolveWithNestedCheck(
+                List.of(bundle, nested(bundle, "lib", "1.0.0"), blockedChild, user), null, uses("bundle", asked));
+
+        assertEquals(
+                List.of(
+                        "bundle@1.0.0=BLOCKED[PLEXUS-COMPAT-146]",
+                        "lib@1.0.0=BLOCKED[PLEXUS-COMPAT-121]",
+                        "milk@1.0.0=BLOCKED[PLEXUS-COMPAT-101]",
+                        "user@1.0.0=BLOCKED[PLEXUS-COMPAT-114]"),
+                statuses(result));
+        assertEquals(
+                List.of("its entrypoints use classes of nested mods that are not loaded, so it would fail when it"
+                        + " starts: milk 1.0.0 [PLEXUS-COMPAT-101] (lib.Gui)"),
+                details(find(result, "bundle"), "PLEXUS-COMPAT-146"));
+        assertEquals(List.of(), details(find(result, "bundle"), "PLEXUS-COMPAT-124"));
+        assertTrue(asked.stream().allMatch(jars -> jars.equals(List.of(Path.of("bundle-milk.jar")))), asked::toString);
+    }
+
+    @Test
+    void aModWhoseEntrypointsDoNotUseTheBlockedNestedModStillLoadsInPart() {
+        ForeignMod bundle = mod("bundle", "1.0.0", List.of());
+        ForeignMod blockedChild = new ForeignMod(
+                Path.of("bundle-mixins.jar"), bundle.bridge(), blocked("mixins").assessment(), bundle.jar());
+        CrossLoaderModResolver.Result result = resolveWithNestedCheck(
+                List.of(bundle, nested(bundle, "lib", "1.0.0"), blockedChild),
+                null,
+                (mod, missingJars, loadedJars) -> Map.of());
+
+        assertEquals(CompatibilityStatus.EXPERIMENTAL, find(result, "bundle").status());
+        assertEquals(
+                List.of("1 of its 2 nested mods are not loaded, so it works only in part: mixins [PLEXUS-COMPAT-101]"),
+                details(find(result, "bundle"), "PLEXUS-COMPAT-124"));
+    }
+
+    @Test
+    void aNestedModTheLinkCheckBlocksLaterBlocksItsUserToo() {
+        // LibGui 8.0.0 under Engination: the nested mod passes the metadata checks and fails a later check.
+        ForeignMod bundle = mod("bundle", "1.0.0", List.of());
+        ForeignMod child = nested(bundle, "libgui", "8.0.0");
+        CrossLoaderModResolver.LinkCheck linkCheck =
+                (mod, others) -> mod.assessment().modId().equals("libgui")
+                        ? List.of(new CompatibilityFinding("PLEXUS-COMPAT-111", true, "links", "missing class"))
+                        : List.of();
+        List<List<Path>> asked = new ArrayList<>();
+        CrossLoaderModResolver.Result result =
+                resolveWithNestedCheck(List.of(bundle, child), linkCheck, uses("bundle", asked));
+
+        assertEquals(
+                List.of("bundle@1.0.0=BLOCKED[PLEXUS-COMPAT-146]", "libgui@8.0.0=BLOCKED[PLEXUS-COMPAT-111]"),
+                statuses(result));
+        assertTrue(details(find(result, "bundle"), "PLEXUS-COMPAT-146")
+                .getFirst()
+                .endsWith("libgui 8.0.0 [PLEXUS-COMPAT-111] (lib.Gui)"));
+    }
+
+    @Test
+    void nestedModsLeftOutOnPurposeAreNotCheckedForUse() {
+        // Another copy is used (122), or the nested mod is for the other side only (108): the mod works in full.
+        ForeignMod bundle = mod("bundle", "1.0.0", List.of());
+        ForeignMod clientModule = new ForeignMod(
+                Path.of("bundle-client.jar"),
+                bundle.bridge(),
+                mod(
+                                "client_module",
+                                "1.0.0",
+                                List.of(),
+                                List.of(new CompatibilityFinding(
+                                        "PLEXUS-COMPAT-108",
+                                        true,
+                                        "environment",
+                                        "mod is client-only, process is DEDICATED_SERVER")))
+                        .assessment(),
+                bundle.jar());
+        List<List<Path>> asked = new ArrayList<>();
+        CrossLoaderModResolver.Result result = resolveWithNestedCheck(
+                List.of(bundle, nested(bundle, "lib", "1.0.0"), mod("lib", "2.0.0", List.of()), clientModule),
+                null,
+                uses("bundle", asked));
+
+        assertEquals(List.of(), find(result, "bundle").blockingCodes());
+        assertEquals(List.of(), asked);
     }
 }
