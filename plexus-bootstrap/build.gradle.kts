@@ -724,6 +724,10 @@ if (minecraft == "26.2") {
             // still there after NeoForge's own registration and freezing.
             "[fabric_registry] onInitialize registered item fabric_registry:fabric_item (raw id assigned: true)",
             "[fabric_registry] first server tick: item fabric_registry:fabric_item in the registry: true",
+            // Freezing again after the Fabric mods' registration bakes the block registry a second time, and NeoForge's
+            // bake appends every block state to the state ID map: the IDs then ran past the state count (32366 states,
+            // highest ID 64731 on 26.2) until NeoForgeRegistryOpening applied NeoForge's frozen snapshot again.
+            "[fabric_registry] first server tick: every block state ID is below the state count: true",
             // A jar built for both whose NeoForge side FML would refuse runs by its Fabric metadata (ADR-0026 35).
             "PLEXUS-COMPAT-217 NeoForge mod multi_loader_fallback (multi-loader-fallback-$testModVersion.jar) is NOT loaded: it requires neoforge [99,)",
             "does not run multi-loader-fallback-$testModVersion.jar, which is built for FABRIC too; the FABRIC bridge runs it",
