@@ -306,8 +306,11 @@ public final class RuntimeModAttribution implements ModAttribution {
         }
     }
 
-    /** The owner of a Mixin class, from the file its class file is in; Mixin classes are never defined as classes. */
-    private ClassOwner mixinOwner(String mixin) {
+    /**
+     * The owner of a Mixin class (binary name), from the file its class file is in; Mixin classes are never defined as
+     * classes. Reads a resource of the game class loader, so call it outside class loading.
+     */
+    public ClassOwner mixinOwner(String mixin) {
         if (gameClassLoader == null) {
             return ClassOwner.unknown();
         }

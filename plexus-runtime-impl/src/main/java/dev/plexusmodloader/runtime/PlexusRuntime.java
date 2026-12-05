@@ -121,6 +121,23 @@ public final class PlexusRuntime {
         return Optional.ofNullable(attribution);
     }
 
+    /** The classes the bridges' transformers changed, with the mods whose Mixins merged into them (ADR-0055). */
+    private static List<TransformationReport.BridgeTransformedClass> bridgeReport(
+            GameClassLoader loader, RuntimeModAttribution attribution) {
+        Map<String, List<String>> ownersByMixin = new HashMap<>();
+        List<TransformationReport.BridgeTransformedClass> classes = new ArrayList<>();
+        for (GameClassLoader.BridgeChange change : loader.bridgeChanges()) {
+            Set<String> owners = new LinkedHashSet<>();
+            for (String mixin : change.mixins()) {
+                owners.addAll(ownersByMixin.computeIfAbsent(
+                        mixin, name -> attribution.mixinOwner(name).modIds()));
+            }
+            classes.add(new TransformationReport.BridgeTransformedClass(
+                    change.className(), change.transformers(), change.mixins(), List.copyOf(owners)));
+        }
+        return classes;
+    }
+
     /**
      * Starts Minecraft through Plexus Mod Loader and returns when the game's {@code main} returns. The dedicated
      * server keeps running on its own threads after that, so callers must not close the returned
@@ -953,7 +970,8 @@ public final class PlexusRuntime {
         shutdown.register(
                 "plexus",
                 "write transformation report",
-                () -> new TransformationReport(gameVersion, executor.report())
+                () -> new TransformationReport(
+                                gameVersion, executor.report(), bridgeReport(gameClassLoader, modAttribution))
                         .writeTo(configuration.reportDirectory()));
         // Registered before any mod's task, so systems stop after the mods' own shutdown tasks, in reverse start order.
         for (SystemRegistry.StartedSystem started : systems.startedSystems()) {
