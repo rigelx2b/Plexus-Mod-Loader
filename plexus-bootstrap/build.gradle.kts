@@ -147,7 +147,7 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("
         "[Plexus Mod Loader] Startup report:",
         *transformationPlanLines.toTypedArray(),
         "[Plexus Mod Loader] Access widenings: 1 accepted, 0 rejected",
-        "[Plexus Mod Loader] Native declarations: 8 block(s), 18 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 96 game test(s)",
+        "[Plexus Mod Loader] Native declarations: 8 block(s), 18 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 97 game test(s)",
         "[Plexus Mod Loader] Game layer $gameLayer started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[Plexus Mod Loader] Phase GAME_LAUNCH: net.minecraft.server.Main",
@@ -1626,7 +1626,7 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
     gameArgumentOverrides.set(listOf("--universe", "universe", "--tests", "native_showcase:*"))
     expectedOutput.set(
         listOf(
-            "[Plexus Mod Loader] Native declarations: 8 block(s), 18 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 96 game test(s)",
+            "[Plexus Mod Loader] Native declarations: 8 block(s), 18 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 97 game test(s)",
             "[Plexus Mod Loader] Registered 8 block(s) and 18 item(s) from mods",
             "[Plexus Mod Loader] Registered 1 creative tab(s) from mods on 1 extra page(s)",
             "[Plexus Mod Loader] Transformed net/minecraft/commands/Commands with [plexus:commands]",
@@ -1634,7 +1634,7 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
             "[Plexus Mod Loader] Added 2 natural spawn(s) to",
             "[native_showcase] Loaded 2 showcase message(s)",
             "[native_showcase] Every mod is initialised",
-            "All 96 required tests passed",
+            "All 97 required tests passed",
             "[native_showcase] Mod attributes verified on a cow and a player",
             "[native_showcase] Server starting (dedicated=false)",
             "[native_showcase] Tick lifecycle verified: 10 server ticks, alternating world ticks: true",
