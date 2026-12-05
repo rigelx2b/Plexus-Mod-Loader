@@ -10,8 +10,9 @@ import java.util.List;
  * @param precision how sure the answer is
  * @param modIds the mods the class's file declares: one for {@link AttributionPrecision#EXACT}, several for {@link
  *     AttributionPrecision#FILE}, none for {@link AttributionPrecision#GENERATED} and {@link
- *     AttributionPrecision#UNKNOWN}. The game's own classes answer {@code minecraft}, Plexus Mod Loader's own classes
- *     {@code plexus}
+ *     AttributionPrecision#UNKNOWN}. The game's own classes answer {@code minecraft}; classes of Plexus Mod Loader's
+ *     runtime, version adapter, game layer and bridges answer {@code plexus} (its other jars, such as the API's, are
+ *     not indexed yet)
  * @param loader the loader that runs those mods, in lower case as {@code LoadedMods.Mod.loader()} names it ({@code
  *     plexus}, {@code fabric}, {@code neoforge}, ...), {@code minecraft} for the game; empty when unknown
  * @param file the file the player installed, by name only (a nested jar as {@code container.jar!/path/inner.jar}), even
