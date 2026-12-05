@@ -172,6 +172,12 @@ class PlexusRuntimeTest {
         assertTrue(!entry(first, "fakegame/StorageName").fromCache(), "first launch transforms");
         assertTrue(entry(second, "fakegame/StorageName").fromCache(), "second launch reuses the cache");
         assertEquals(
+                List.of("transform_mod"), entry(first, "fakegame/StorageName").ownerModIds());
+        assertEquals(
+                List.of("transform_mod"),
+                entry(second, "fakegame/StorageName").ownerModIds(),
+                "a cached class keeps its owner");
+        assertEquals(
                 entry(first, "fakegame/StorageName").sha256After(),
                 entry(second, "fakegame/StorageName").sha256After());
     }

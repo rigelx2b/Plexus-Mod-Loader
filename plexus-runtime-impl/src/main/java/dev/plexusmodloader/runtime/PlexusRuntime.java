@@ -823,9 +823,10 @@ public final class PlexusRuntime {
                 plan,
                 configuration.transformDumpDirectory(),
                 entry -> LOGGER.info(
-                        "[Plexus Mod Loader] Transformed {} with {} (sha256 {} -> {}){}",
+                        "[Plexus Mod Loader] Transformed {} with {} by {} (sha256 {} -> {}){}",
                         entry.className(),
                         entry.appliedRuleIds(),
+                        entry.ownerModIds(),
                         entry.sha256Before(),
                         entry.sha256After(),
                         entry.fromCache() ? " from cache" : ""),
