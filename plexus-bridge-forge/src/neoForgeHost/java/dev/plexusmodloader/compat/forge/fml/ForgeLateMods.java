@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraftforge.eventbus.api.bus.EventBus;
+import net.minecraftforge.eventbus.internal.AbstractEventBusImpl;
 import net.minecraftforge.fml.DeferredWorkQueue;
 import net.minecraftforge.fml.ModLoadingStage;
 import net.neoforged.fml.ModContainer;
@@ -215,15 +216,22 @@ final class ForgeLateMods {
 
     /**
      * When the held mods added creative tabs ({@code before} tabs then), NeoForge's tab order again: {@code
-     * CreativeModeTabRegistry.sortTabs()} after emptying its default tab list ({@code getDefaultTabs()} answers that
-     * list itself), to which {@code sortTabs} only adds.
+     * CreativeModeTabRegistry.sortTabs()} after emptying its default tab list, the private {@code DEFAULT_TABS}, to
+     * which {@code sortTabs} only adds ({@code getDefaultTabs()} answers an unmodifiable view of it). Every NeoForge
+     * 26.x release checked (26.1.0.19-beta to 26.3.0.98) has that field as an {@code ArrayList}; another shape fails
+     * the launch rather than leaving the tabs unsorted.
      */
     private static void sortCreativeTabs(ClassLoader classes, int before) throws ReflectiveOperationException {
         if (creativeTabCount(classes) == before) {
             return;
         }
         Class<?> registry = Class.forName("net.neoforged.neoforge.common.CreativeModeTabRegistry", true, classes);
-        ((List<?>) registry.getMethod("getDefaultTabs").invoke(null)).clear();
+        Field defaultTabs = registry.getDeclaredField("DEFAULT_TABS");
+        defaultTabs.setAccessible(true);
+        if (!(defaultTabs.get(null) instanceof List<?> tabs)) {
+            throw new IllegalStateException("NeoForge's CreativeModeTabRegistry.DEFAULT_TABS is not a list");
+        }
+        tabs.clear();
         registry.getMethod("sortTabs").invoke(null);
         PlexusFml.log("Forge on NeoForge: creative tabs sorted again after Forge mods constructed late added "
                 + (creativeTabCount(classes) - before) + " (ADR-0051 54)");
@@ -239,6 +247,7 @@ final class ForgeLateMods {
     private static void keyMappings(ClassLoader classes) throws ReflectiveOperationException {
         Class<?> forgeEvent = Class.forName(ForgeKeyMappings.FORGE_EVENT, true, classes);
         EventBus<?> bus = (EventBus<?>) forgeEvent.getField("BUS").get(null);
+        reopen(bus);
         if (!bus.hasListeners()) {
             return;
         }
@@ -294,5 +303,22 @@ final class ForgeLateMods {
         keyMapping.getMethod("resetMapping").invoke(null);
         PlexusFml.log("Forge on NeoForge: " + added.size() + " key mapping(s) of Forge mods constructed late added, "
                 + read + " with a saved key (ADR-0051 54)");
+    }
+
+    /**
+     * Opens Forge's key mapping bus again when its first post closed it. Forge's {@code RegisterKeyMappingsEvent} is
+     * {@code SelfDestructing} (all five Forge 26.x releases, {@code javap}): when the bus had listeners at its first
+     * post, EventBus 7 disposes it after that post, dropping those listeners and keeping a no-op invoker, so a listener
+     * a late mod adds afterwards is kept but never called. {@code startup()} builds the invoker again from the listeners
+     * added since, which are the late mods' only; the next post disposes the bus again.
+     */
+    private static void reopen(EventBus<?> bus) {
+        if (!(bus instanceof AbstractEventBusImpl<?, ?> impl)) {
+            throw new IllegalStateException("Forge's RegisterKeyMappingsEvent.BUS is not EventBus 7's implementation: "
+                    + bus.getClass().getName());
+        }
+        if (impl.shutdownFlag().get()) {
+            impl.startup();
+        }
     }
 }
