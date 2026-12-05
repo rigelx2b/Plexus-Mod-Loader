@@ -96,6 +96,17 @@ final class NeoForgeApiReferences {
         return missing;
     }
 
+    /**
+     * One warning per mod file name: a jar built for several loaders comes in twice when it is installed for each of
+     * them (the corpus's fabric/ and neoforge/ copies of Lambda Dynamic Lights), and the warning names only the file.
+     */
+    static List<String> warnings(Map<Path, SortedSet<String>> missing, String neoForgeVersion) {
+        return missing.entrySet().stream()
+                .map(entry -> warning(entry.getKey(), neoForgeVersion, entry.getValue()))
+                .distinct()
+                .toList();
+    }
+
     /** The log line for {@code jar}, which names {@code classes} that NeoForge {@code neoForgeVersion} lacks. */
     static String warning(Path jar, String neoForgeVersion, SortedSet<String> classes) {
         List<String> examples = classes.stream()

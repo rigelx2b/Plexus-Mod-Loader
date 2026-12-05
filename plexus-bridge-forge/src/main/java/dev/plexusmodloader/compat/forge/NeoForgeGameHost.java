@@ -280,9 +280,8 @@ final class NeoForgeGameHost implements GameHost {
         neoForgeJars.add(files.universal());
         String version = files.release().neoForgeVersion();
         try {
-            NeoForgeApiReferences.missing(modJars, neoForgeJars)
-                    .forEach((jar, classes) ->
-                            request.log().accept(NeoForgeApiReferences.warning(jar, version, classes)));
+            NeoForgeApiReferences.warnings(NeoForgeApiReferences.missing(modJars, neoForgeJars), version)
+                    .forEach(request.log());
         } catch (IOException e) {
             // Only a warning depends on it; FML reads the same jars next and reports a damaged one itself.
             request.log()

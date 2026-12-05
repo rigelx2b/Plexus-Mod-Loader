@@ -73,6 +73,25 @@ class NeoForgeApiReferencesTest {
         assertTrue(line.contains("Absent4 and 2 more."), line);
     }
 
+    @Test
+    void aJarInstalledForTwoLoadersIsNamedOnce() throws IOException {
+        Path neoForge = jar(
+                "neoforge-universal.jar",
+                Map.of(
+                        "net/neoforged/neoforge/common/NeoForge.class", new byte[0],
+                        "net/neoforged/bus/api/IEventBus.class", new byte[0]));
+        Files.createDirectories(folder.resolve("fabric"));
+        Files.createDirectories(folder.resolve("neoforge"));
+        byte[] lights = jarBytes(Map.of("com/example/Lights.class", lightsClass()));
+        Path fabricCopy = Files.write(folder.resolve("fabric/lambdynlights.jar"), lights);
+        Path neoForgeCopy = Files.write(folder.resolve("neoforge/lambdynlights.jar"), lights);
+
+        List<String> warnings = NeoForgeApiReferences.warnings(
+                NeoForgeApiReferences.missing(List.of(fabricCopy, neoForgeCopy), List.of(neoForge)), "26.1.0.19-beta");
+
+        assertEquals(1, warnings.size(), warnings.toString());
+    }
+
     /** A listener taking the newer event (method descriptor) next to a field read of a class the release has. */
     private static byte[] lightsClass() {
         return ClassFile.of()
