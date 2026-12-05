@@ -694,6 +694,14 @@ public final class PlexusRuntime {
                 replacements.extensionCount());
         failIfAny(RuntimePhase.CONFLICT_RESOLUTION, replacements.problems());
 
+        // The host learns the mods Plexus Mod Loader runs beside it before it gives its rules: one of them may depend
+        // on
+        // those mods (Sodium's FRAPI on NeoForge, ADR-0025).
+        List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
+        List<BridgeLaunchContext.LoadedMod> plexusRunMods =
+                order.stream().map(mod -> loadedMod(mod, modJars)).toList();
+        host.ifPresent(found -> tellHostOtherMods(found, plexusRunMods));
+
         // TRANSFORMATION_PLANNING
         startup.preparing();
         List<TransformRuleDefinition> rules =
@@ -800,6 +808,11 @@ public final class PlexusRuntime {
             }
         }
         failIfAny(RuntimePhase.TRANSFORMATION_PLANNING, aborting);
+        Set<String> acceptedRuleIds = new HashSet<>();
+        plan.rulesByClass()
+                .values()
+                .forEach(classRules -> classRules.forEach(rule -> acceptedRuleIds.add(rule.ruleId())));
+        host.ifPresent(found -> found.transformRulesAccepted(Set.copyOf(acceptedRuleIds)));
         Optional<TransformCache> cache = configuration
                 .transformCacheDirectory()
                 .map(directory -> new DirectoryTransformCache(
@@ -855,9 +868,6 @@ public final class PlexusRuntime {
 
         // Bridges that emulate their loader's runtime API (Fabric's FabricLoader) see every loaded mod first, and
         // bridges whose loader transforms classes (Fabric's Mixin) install that before any class is defined.
-        List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
-        List<BridgeLaunchContext.LoadedMod> plexusRunMods =
-                order.stream().map(mod -> loadedMod(mod, modJars)).toList();
         // Each loader's mod list shows the other loaders' mods too (ADR-0025): the host's mods come first, so that on
         // the other loaders' side a host mod's ID is not taken by another mod's provided ID.
         List<BridgeLaunchContext.LoadedMod> everyMod = new ArrayList<>();
@@ -878,7 +888,7 @@ public final class PlexusRuntime {
         // The host defines its loader's layers (Forge's mods) before code that runs before the game: a Mixin shared
         // with the host's mods finds their configurations' classes there.
         if (host.isPresent()) {
-            prepareHost(host.get(), plexusRunMods, gameClassLoader);
+            prepareHost(host.get(), gameClassLoader);
             // A host whose loader found its mods' Mixin configurations while it started (NeoForge's FML) has them now.
             bridgeContext = withHostMixinConfigs(bridgeContext, host.get());
         }
@@ -1565,7 +1575,8 @@ public final class PlexusRuntime {
                 mod.jar(),
                 mod.containerJar(),
                 mod.nestedEntry(),
-                mod.runByHost());
+                mod.runByHost(),
+                mod.customValues());
     }
 
     /**
@@ -1708,13 +1719,23 @@ public final class PlexusRuntime {
     }
 
     /**
-     * Tells the host the mods Plexus Mod Loader runs ({@code otherMods}, so that its mod list answers for them, ADR-0025),
-     * then runs the host's own setup before any game class is defined; a failure stops the launch ({@code 208}).
+     * Tells the host the mods Plexus Mod Loader runs ({@code otherMods}, so that its mod list answers for them, ADR-0025);
+     * a failure stops the launch ({@code 208}).
      */
-    private static void prepareHost(
-            GameHost host, List<BridgeLaunchContext.LoadedMod> otherMods, GameClassLoader gameClassLoader) {
+    private static void tellHostOtherMods(GameHost host, List<BridgeLaunchContext.LoadedMod> otherMods) {
         try {
             host.otherMods(otherMods);
+        } catch (RuntimeException | LinkageError e) {
+            throw new PlexusLaunchException(
+                    RuntimePhase.TRANSFORMATION_PLANNING.name(),
+                    "PLEXUS-COMPAT-208 " + host.name() + " could not start its loader: " + e,
+                    e);
+        }
+    }
+
+    /** Runs the host's own setup before any game class is defined; a failure stops the launch ({@code 208}). */
+    private static void prepareHost(GameHost host, GameClassLoader gameClassLoader) {
+        try {
             host.prepare(gameClassLoader, gameClassLoader);
         } catch (Exception | LinkageError e) {
             throw new PlexusLaunchException(

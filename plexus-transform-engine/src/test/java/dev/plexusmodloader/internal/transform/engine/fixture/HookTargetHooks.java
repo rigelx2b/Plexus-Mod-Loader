@@ -32,6 +32,11 @@ public final class HookTargetHooks {
         return returned + 100;
     }
 
+    /** As {@link #countReturned}, for a hook that cannot name the target's class. */
+    public static int countReturnedFromObject(Object target, int returned) {
+        return ((HookTarget) target).log.size() + returned + 200;
+    }
+
     public static Integer countOverride(HookTarget target) {
         return target.log.contains("override") ? 42 : null;
     }

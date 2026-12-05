@@ -292,10 +292,14 @@ final class MethodActionApplier {
         return Type.getMethodDescriptor(returnType, receiverAndArguments(ownerInternalName, method));
     }
 
-    /** The descriptor an {@link InvokeHookBeforeReturn} hook must have for {@code method}. */
-    static String returnHookDescriptor(String ownerInternalName, MethodNode method) {
+    /**
+     * The descriptor an {@link InvokeHookBeforeReturn} hook must have for {@code method}: the receiver as {@code Object}
+     * if the hook asks for that.
+     */
+    static String returnHookDescriptor(InvokeHookBeforeReturn hook, String ownerInternalName, MethodNode method) {
         Type returned = Type.getReturnType(method.desc);
-        List<Type> parameters = new ArrayList<>(List.of(receiverAndArguments(ownerInternalName, method)));
+        String receiver = hook.receiverAsObject() ? "java/lang/Object" : ownerInternalName;
+        List<Type> parameters = new ArrayList<>(List.of(receiverAndArguments(receiver, method)));
         if (returned.getSort() != Type.VOID) {
             parameters.add(returned);
         }
@@ -371,7 +375,7 @@ final class MethodActionApplier {
     private static void applyReturnHook(InvokeHookBeforeReturn hook, String ownerInternalName, MethodNode method) {
         Type returned = Type.getReturnType(method.desc);
         int returnOpcode = returned.getOpcode(Opcodes.IRETURN);
-        String descriptor = returnHookDescriptor(ownerInternalName, method);
+        String descriptor = returnHookDescriptor(hook, ownerInternalName, method);
         int parked = method.maxLocals;
         List<AbstractInsnNode> returns = new ArrayList<>();
         for (AbstractInsnNode instruction : method.instructions) {
