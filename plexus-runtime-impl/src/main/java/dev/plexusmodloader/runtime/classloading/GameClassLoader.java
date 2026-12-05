@@ -92,6 +92,9 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
 
     private final Map<String, OwnedModule> modulesByPackage = new ConcurrentHashMap<>();
 
+    /** The classes a bridge transformer generated (no jar holds them), by binary name, to that transformer's name. */
+    private final Map<String, String> generatedBy = new ConcurrentHashMap<>();
+
     /** Asked last for classes and resources ({@link #addFallback}). */
     private final List<ClassLoader> fallbacks = new CopyOnWriteArrayList<>();
 
@@ -645,10 +648,28 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         for (BridgeClassTransformer bridgeTransformer : bridgeTransformers) {
             byte[] bytes = bridgeTransformer.generate(name);
             if (bytes != null) {
+                generatedBy.put(name, bridgeTransformer.name());
                 return bytes;
             }
         }
         return null;
+    }
+
+    /**
+     * The name of the bridge transformer that generated {@code className} ({@link BridgeClassTransformer#generate}), or
+     * empty for a class read from a jar or a module, or not defined here. Attribution names that transformer as the
+     * class's source (ADR-0055 point 2, {@code GENERATED}).
+     */
+    public Optional<String> generatorOf(String className) {
+        return Optional.ofNullable(generatedBy.get(className));
+    }
+
+    /**
+     * The class this loader already defined with {@code className}, or empty; never loads or transforms a class, so
+     * error reporting can call it (ADR-0055 point 3).
+     */
+    public Optional<Class<?>> definedClass(String className) {
+        return Optional.ofNullable(findLoadedClass(className));
     }
 
     private byte[] bridgeTransform(String name, byte[] bytes) {

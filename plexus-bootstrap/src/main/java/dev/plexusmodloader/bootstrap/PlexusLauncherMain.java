@@ -46,17 +46,34 @@ public final class PlexusLauncherMain {
             System.exit(2);
             return;
         }
+        PlexusRuntime runtime = new PlexusRuntime();
         try {
-            new PlexusRuntime().launch(configuration, args);
+            runtime.launch(configuration, args);
         } catch (PlexusLaunchException e) {
-            LOGGER.error("[Plexus Mod Loader] {}", e.getMessage(), e.getCause());
+            LOGGER.error("[Plexus Mod Loader] {}{}", e.getMessage(), modsOnStack(runtime, e.getCause()), e.getCause());
             System.exit(1);
         } catch (Throwable e) {
             // The game's main method failed. Threads that mods started (executors that are not daemons) would keep
             // the process running without a game, so it ends here.
-            LOGGER.error("[Plexus Mod Loader] PLEXUS-BOOTSTRAP-007 the game stopped with an error; exiting", e);
+            LOGGER.error(
+                    "[Plexus Mod Loader] PLEXUS-BOOTSTRAP-007 the game stopped with an error; exiting{}",
+                    modsOnStack(runtime, e),
+                    e);
             System.exit(1);
         }
+    }
+
+    /**
+     * The mods on {@code error}'s stack as a line to append to its report (ADR-0055 point 5), or nothing when there is no
+     * error or the launch stopped before the attribution index was built.
+     */
+    static String modsOnStack(PlexusRuntime runtime, Throwable error) {
+        if (error == null) {
+            return "";
+        }
+        return runtime.attribution()
+                .map(attribution -> System.lineSeparator() + "  " + attribution.describe(error))
+                .orElse("");
     }
 
     static LaunchConfiguration readConfiguration() {

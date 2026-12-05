@@ -40,6 +40,22 @@ public final class EventBus implements EventPublisher {
 
     private final Map<EventKey<?>, List<Registration<?>>> listeners = new ConcurrentHashMap<>();
 
+    /** Names the mods on a failure's stack for the {@code PLEXUS-EVENT-001} line (ADR-0055); empty adds nothing. */
+    private final Function<Throwable, String> describeFailure;
+
+    /** A bus whose failure reports name only the listener's mod. */
+    public EventBus() {
+        this(failure -> "");
+    }
+
+    /**
+     * @param describeFailure names the mods on a failing listener's stack, added to its {@code PLEXUS-EVENT-001} line;
+     *     must not throw
+     */
+    public EventBus(Function<Throwable, String> describeFailure) {
+        this.describeFailure = Objects.requireNonNull(describeFailure, "describeFailure");
+    }
+
     /** A registry that records {@code modId} as the owner of every listener it registers. */
     public EventRegistry registryFor(String modId) {
         return new EventRegistry() {
@@ -124,14 +140,16 @@ public final class EventBus implements EventPublisher {
         return undecided;
     }
 
-    private static void disable(EventKey<?> event, Registration<?> registration, Throwable failure) {
+    private void disable(EventKey<?> event, Registration<?> registration, Throwable failure) {
         registration.enabled = false;
+        String mods = describeFailure.apply(failure);
         LOGGER.error(
-                "[Plexus Mod Loader] PLEXUS-EVENT-001 mod={} event={} listener {} threw {}; the listener is disabled",
+                "[Plexus Mod Loader] PLEXUS-EVENT-001 mod={} event={} listener {} threw {}; the listener is disabled{}",
                 registration.modId,
                 event,
                 registration.listener.getClass().getName(),
                 failure.toString(),
+                mods.isEmpty() ? "" : "; " + mods,
                 failure);
     }
 
