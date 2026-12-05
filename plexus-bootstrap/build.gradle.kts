@@ -168,6 +168,8 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("
         "[Plexus Mod Loader] Transformed net/minecraft/server/MinecraftServer with [plexus:server_brand, plexus:server_tick_events, plexus:server_running, plexus:server_stopping_event, plexus:world_unloaded, plexus:worldgen_features, access widening by transform_demo_mod]",
         "[Plexus Mod Loader] Transformed net/minecraft/server/MinecraftServer with [plexus:server_tick_end, transform_demo_mod:tick_start_nanos, plexus:server_stopped, plexus:world_loaded]",
         "[Plexus Mod Loader] System plexus:game_brand: com.example.plexus.brand.ExampleBrandProvider from custom_system_mod",
+        // The example's brand extension runs around its replacement when the server asks for its brand (ADR-0056).
+        "[custom_system_mod] Brand extension saw 'plexus/example' (DEDICATED_SERVER)",
         "[Plexus Mod Loader] Transformed net/minecraft/world/level/storage/LevelStorageSource with [transform_demo_mod:storage_format_name]",
         "[transform_demo_mod] tickServer start time comes from the mod hook; MinecraftServer.tickCount is public: true",
         "[minimal_native_mod] Server started (dedicated=false, tick=0, players=0)",

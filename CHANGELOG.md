@@ -4,6 +4,11 @@
 
 ### What's New
 
+- Let mods extend a system instead of replacing it (`ADR-0056`). A mod lists extension classes under `extendsSystems` in `plexus.mod.json` and requests the capability `system.provider.extend`. Any number of mods may extend the same point, and Plexus Mod Loader calls their extensions around whichever implementation is active, so a replacement cannot drop them. The order is fixed before start: `before` and `after`, then mod dependencies, then mod ID. An extension that throws while the game runs is turned off on its own (`PLEXUS-SYSTEM-011`). New PREVIEW types: `SystemExtension`, `GameBrandExtension`.
+- Split systems into points that are replaced one by one: a `replacesSystems` entry may name a `point`, and an entry without one still replaces the whole system, so existing mods keep working. `plexus:game_brand` has one point, `brand`, and now accepts extensions there.
+- Let systems require other systems. Plexus Mod Loader creates them in that order, a provider can look up only the systems its system requires (`SystemContext.systems()`), and implementations that implement the new `SystemLifecycle` start before any mod entrypoint and stop after the mods' shutdown tasks, in reverse order.
+- List every system point in `.plexus/startup-report.json` with its extensions in call order, and log each extension at start.
+
 - Warn with `PLEXUS-COMPAT-231` when a NeoForge mod names NeoForge classes that the running NeoForge release does not have (for example 26.1 Lambda Dynamic Lights on NeoForge 26.1.0.19-beta). The mod still loads, as under NeoForge, but may stop with `NoClassDefFoundError` where it uses them (ADR-0026 29).
 - Give the less common codes their own one-line reason in the mod list and the not-loaded notice: a loader that does not run in this game, MinecraftForge with NeoForge, another Minecraft or Java version, a damaged mod file, game code changes that cannot be applied, host class copies that do not match, failed name translation, and Quilt mods that load only when needed.
 
