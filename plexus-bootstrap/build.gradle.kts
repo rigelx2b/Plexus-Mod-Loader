@@ -3107,10 +3107,12 @@ val fabricApiEvents = if (minecraft == "26.2") {
         //   that, the recipes behind Fabric conditions were not read at all (1585 recipes instead of 1586, 2026-10-29).
         // - Its PlayerBlockBreakEvents.AFTER injection sits in NeoForge's removeBlock at Block.destroy and reads the block
         //   entity there, after BlockState.onDestroyedByPlayer has removed the block, so a chest's AFTER has none. Fabric
-        //   API's own build captures the block entity before the break. Forgified Fabric API does this on NeoForge
-        //   whatever loads it; Plexus Mod Loader does not change a NeoForge mod's code.
-        // - Its IItemExtensionMixin.isPrimaryItemFor does not ask EnchantmentEvents.ALLOW_ENCHANTING, so a listener's
-        //   FALSE does not take sharpness off the enchanting table's offers for a diamond sword. Plexus Mod Loader's
+        //   API's own build captures the block entity before the break. Judged from the bytecode (IBlockExtension sets
+        //   the fluid's block there), not run on NeoForge without Plexus Mod Loader; Plexus Mod Loader does not change a
+        //   NeoForge mod's code.
+        // - Its IItemExtensionMixin.isPrimaryItemFor asks EnchantmentEvents.ALLOW_ENCHANTING but only ever turns
+        //   NeoForge's answer to true, so a listener's FALSE does not take sharpness off the enchanting table's offers
+        //   for a diamond sword. Plexus Mod Loader's
         //   build of the item module (plexus-fabric-api-neoforge-v26_2) asks it first, as Fabric API does.
         scenarios.gameTest(
             "neoForgeForgifiedFabricApiGameTest",
