@@ -2818,7 +2818,7 @@ fun bringsQsl(jar: File): Boolean = try {
 } catch (e: IOException) {
     false
 }
-val qslInCorpus = minecraft in setOf("1.20.4", "1.21.1")
+val qslInCorpus = minecraft in setOf("1.20.1", "1.20.4", "1.21.1")
 fun leavesQslOut(besideHost: Boolean) = minecraft.startsWith("1.") && (besideHost || !qslInCorpus)
 // Quilt corpus builds that stop every start, as they would under Quilt Loader (the same Mixin; Quilt Loader itself was
 // not run on these versions):
@@ -2837,8 +2837,6 @@ fun leavesQslOut(besideHost: Boolean) = minecraft.startsWith("1.") && (besideHos
 // - OpenLink 1.1.1 for 1.21 (1.21.1) loads a client class in its main initialiser (fod, the obfuscated name the
 //   server's mappings do not list), so a server stops with NoClassDefFoundError.
 // - Tritium 1.3.2 (1.20.1, 1.21.1) loads its client config screen class in its main initialiser.
-// - Modpack Update Checker 0.12.2 (1.20.1) registers commands through QSL's CommandRegistrationCallback without
-//   declaring QSL, so without QSL its server initialiser stops with NoClassDefFoundError.
 // - Graphene 1.5.0 (1.20.1) loads a client class (enn, which the server's mappings do not list) in its server tick
 //   handler (MemoryCleaner.cleanupResources), so the game test server stops at the first tick.
 // - LAN Properties 1.0.0 (1.20.4) is left out of every run, not only the client's (brokenOnQuiltClient, which says why):
@@ -2847,7 +2845,6 @@ fun leavesQslOut(besideHost: Boolean) = minecraft.startsWith("1.") && (besideHos
 val quiltBrokenOnGame = when (minecraft) {
     "1.20.1" -> listOf(
         "Little-Star-1.0.0-quilt.jar", "pride_land-1.1.3-1.20.1-quilt.jar", "tritium-quilt-1.20.1-1.3.2.jar",
-        "modpack-update-checker-1.20.1-quilt-0.12.2.jar",
         "Graphene-fabric-quilt-1.20.1-1.5.0.jar",
     )
     "1.20.4" -> listOf(
@@ -2874,7 +2871,8 @@ val quiltBrokenOnGame = when (minecraft) {
 // same (its Eula mixin asks "By answering 'true' ..." and its Scanner finds no console input, NoSuchElementException,
 // corpusQuiltServer 1.20.1, 2026-11-09, after MainMixin had moved).
 val quiltBrokenOnServer = when (minecraft) {
-    "1.20.1" -> listOf("owo-lib-0.11.2+1.20.jar")
+    // ArstArmorHud 0.2.0 (1.20.1) needs owo-lib's config classes in init, so it goes with owo-lib.
+    "1.20.1" -> listOf("owo-lib-0.11.2+1.20.jar", "arstarmorhud-0.2.0+1.20.1.jar")
     "1.20.4" -> listOf("owo-lib-0.12.6+1.20.3.jar")
     "1.21.1" -> listOf("xdlib-3.1.0-neo+quilt.jar")
     else -> listOf()
@@ -2901,12 +2899,35 @@ val quiltBrokenOnServer = when (minecraft) {
 //   implement QSL's ModInitializer.
 // - Custom Player Models 0.6.27a for 1.21 (1.21.1) uses QSL's ServerLifecycleEvents in its init entrypoint without
 //   declaring QSL's lifecycle_events module, which Quilted Fabric API 11.0.0-alpha.3 does not hold.
+// - On 1.20.1 (2026-12-05; real Quilt Loader with Quilted Fabric API 7.7.0 stops the same way before the EULA check,
+//   quiltLoaderReference -PquiltReferenceWith=qfapi-*.jar): Inventory Lock 1.0.0's init entrypoint loads QSL's
+//   @ClientOnly ClientPlayNetworking, and its Inventory.swapPaint @Overwrite takes the constant that Ennui's Bigger
+//   Inventories 0.1.0 modifies there, so with both Mixin stops when Inventory loads, on either loader (the same Mixin);
+//   MCFT 1.0.4.6 names a class its jar does not hold (PlatformImpl), Mobs Are Friends 1.0.3 uses Cloth Config's
+//   AutoConfig without declaring or nesting it, and ProxyFox Debug 1.0.0 needs the Kotlin standard library without
+//   declaring it. Tools of Perseus starts there (1.20.1's ItemStack still has the field its accessor names).
+//   Engination 2.1.3 and Moue's Milkshakes 1.4.1 use their nested LibGui 8.0.0 and Milk 1.2.60 in init, which are not
+//   loaded here (114 for their own dependencies; the parents load in part, 124), and Scrying Statues 1.0.0 uses GeckoLib
+//   without declaring or nesting it, so init stops with NoClassDefFoundError (corpusQuiltServer 1.20.1, 2026-12-05;
+//   Quilt Loader refuses Scrying Statues earlier, for a missing icon). ConfigAPI-CJ 2.0.0 starts its config file watcher
+//   (ConfigTracker$ConfigWatcher, not a daemon) in init: the dedicated server stays alive after the EULA check (thread
+//   dump), and on the game test server the watcher throws NullPointerException (ConfigData.getConfigValues) once the
+//   world saves.
+//   A Plexus Mod Loader limit, not the mod's: with CristelLib 1.1.2, QSL's resource loader Mixin is not applied to
+//   PackResources (no transformation is logged for it), so QSL's own Pack hook stops Bootstrap with NoSuchMethodError
+//   (PackResources.getActivationType, from Language.loadDefault). CristelLib's Mixin plugin loads its platform class
+//   while Mixin prepares the configurations, which loads PackResources before QSL's Mixin is ready. Real Quilt Loader
+//   with Quilted Fabric API and CristelLib reaches the EULA check (quiltLoaderReference, 2026-12-05). ADR-0048.
 val quiltBrokenWithQsl = listOf(
     "regedit-*.jar", "openlink*.jar", "quilt_crasher-*.jar", "ghost_state-*.jar", "mcfetch-*.jar",
-    "constantmusic-quilt-*.jar", "mcwifipnp-*.jar", "tools_of_perseus-*.jar", "itemsnstuff-*.jar", "nouiontab-*.jar",
+    "constantmusic-quilt-*.jar", "mcwifipnp-*.jar", "itemsnstuff-*.jar", "nouiontab-*.jar",
     "voicechat-quilt-1.21.1-*.jar", "a-anticrash-quilt-*.jar", "crashmod-quilt-*.jar",
     "CustomPlayerModels-Quilt-1.21-*.jar",
-)
+) + listOf("tools_of_perseus-*.jar").filter { minecraft != "1.20.1" } + listOf(
+    "inventorylock-1.0.0+1.20.1.jar", "mcft-quilt-1.0.4.6-backport.jar", "mods_are_friends-1.0.3.jar",
+    "proxyfox-debug-1.0.0.jar", "Engination-2.1.3.jar", "moue_milkshakes-mc1.20.1-1.4.1+build.30.jar",
+    "scryingstatues-1.0.0+1.20.1.jar", "cristellib-1.1.2-quilt.jar", "ConfigAPI-CJ-quilt-mc-1.20-2.0.0.jar",
+).filter { minecraft == "1.20.1" }
 // Left out of the game test server runs only, where QSL is: QSL runs server_init entrypoints from its mixin into
 // net.minecraft.server.Main (quilt_base server.MainMixin), and the game test server does not start through Main.
 // Boring Default Game Rules 1.1.0 loads its configuration in server_init and checks it when GameRules is first made
@@ -2914,6 +2935,15 @@ val quiltBrokenWithQsl = listOf(
 val qslServerInitOnly = listOf("boring_default_game_rules-*.jar").filter { qslInCorpus }
 // Quilt corpus mods that load client classes on a server, left out of the game test server and the dedicated server
 // runs (the client window run keeps them):
+// - On 1.20.1, with QSL (2026-12-05; real Quilt Loader with Quilted Fabric API stops the same way, quiltLoaderReference
+//   -PquiltReferenceWith=qfapi-*.jar): somft 0.7.0's NoteBlockMixin merges a handler that calls Minecraft.setScreen into
+//   NoteBlock, so the server stops verifying NoteBlock from Blocks.<clinit> (NoClassDefFoundError for the client class
+//   Screen); Build Box 1.0.3 loads LocalPlayer, Refulgence 0.1.1 RenderType, and Emi's Random Additions 1.0.1 QSL's
+//   @ClientOnly ClientPlayNetworking in their init entrypoints. On the game test server, init also stops for Creator
+//   Minecraft 1.0.0 and Backrooms 0.2.1 (Screen), ItemTransformHelper (fld) and VR Jester API 1.0.0 (enl), client classes
+//   the server's mappings do not list, Eternis Plush 1.2.0 (Fabric API's client BlockRenderLayerMap; Quilt Loader stops
+//   the same way), and TranslateOverlay 1.2.0, Registry Dumper 3000 1.1.0 and RPMTW Platform Mod 1.5.8 (client-only
+//   classes, stripped on a server, 133: Architectury's ClientLifecycleEvent, RPMTW's @Environment(CLIENT) ConfigObject) (corpusQuilt 1.20.1, 2026-12-05).
 // - Build Box 1.0.3+1.20.1 (1.20.4 corpus) loads a client class (fsj) from its init entrypoint (BuildBoxInit), so both
 //   servers stop with NoClassDefFoundError (corpusQuilt and corpusQuiltServer 1.20.4, 2026-11-12, once the link check
 //   no longer left it out for Fabric API's client API).
@@ -2923,6 +2953,13 @@ val qslServerInitOnly = listOf("boring_default_game_rules-*.jar").filter { qslIn
 //   client API there, and QSL's init entrypoints run on the 1.21.1 game test server since its start calls
 //   BuiltInRegistries.bootStrap (corpusQuiltServer 1.21.1, 2026-11-12).
 val quiltClientClassesOnServer = when (minecraft) {
+    "1.20.1" -> listOf(
+        "somft-0.7.0+1.20.1.jar", "build_box-1.0.3+1.20.1.jar", "emis_random_additions-1.0.1+1.20.1.jar",
+        "refulgence-0.1.1+1.20.1.jar", "creatorminecraft-quilt-1.20.1-1.0.0-pre-alpha.jar", "eternis_plush-1.2.0+1.20.1.jar",
+        "itemtransformhelper-quilt-1.20.jar", "VRJesterAPI-1.20.1-1.0.0-quilt.jar", "backrooms-0.2.1+1.20.1.jar",
+        "TranslateOverlay-quilt-1.2.0-MC1.20.1.jar", "registry_dumper_3000-quilt-1.1.0.jar",
+        "rpmtw-platform-mod-1.20-1.5.8-quilt.jar",
+    )
     "1.20.4" -> listOf("build_box-1.0.3+1.20.1.jar")
     "1.21.1" -> listOf("betterparry-2.0+1.21.jar", "Icarus-Quilt-4.2.0.jar")
     else -> listOf()
@@ -3166,6 +3203,11 @@ dependencies {
     quiltLoaderReferenceClasspath(libs.quilt.reference.asm.util)
     quiltLoaderReferenceClasspath(libs.quilt.config)
     quiltLoaderReferenceClasspath(libs.quilt.loader)
+    // Before 26.1 the profile also lists FabricMC's intermediary for the game version: Quilt Loader runs the obfuscated
+    // jar and maps mods from intermediary names to it.
+    if (minecraft.startsWith("1.")) {
+        quiltLoaderReferenceClasspath("net.fabricmc:intermediary:$minecraft")
+    }
 }
 val quiltCorpusLock = layout.projectDirectory.file("compat/mod-corpus-quilt-$minecraft.json").asFile
 /** The jar files of the Quilt corpus whose lock entry's reason matches [quiltOnly] (a Quilt-only build, or required). */
@@ -3186,8 +3228,23 @@ tasks.register<dev.plexusmodloader.devtools.gradle.minecraft.QuiltLoaderReferenc
     launchSpecFile.set(tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftServer")
         .flatMap { it.launchSpecFile })
     quiltLoaderClasspath.from(quiltLoaderReferenceClasspath)
-    base.from(quiltCorpusJars(false))
-    eachAlone.from(quiltCorpusJars(true))
+    if (minecraft.startsWith("1.")) {
+        // The server jar out of Mojang's bundler, before it is remapped to Mojang's names (ADR-0019).
+        gameJar.set(File(gradle.gradleUserHomeDir, "caches/plexus-minecraft/versions/$minecraft/server/versions/$minecraft/server-$minecraft.jar"))
+    }
+    // -PquiltReferenceWith=<file globs, comma-separated> makes those corpus jars the base instead of every required
+    // jar (for example Quilted Fabric API, which then stands for Fabric API as with Quilt Loader, and the libraries of
+    // the mods to check), and -PquiltReferenceOnly=<file globs> runs only those jars on top, instead of every Quilt-only
+    // build.
+    val with = providers.gradleProperty("quiltReferenceWith").map { it.split(',').map(String::trim) }
+    val only = providers.gradleProperty("quiltReferenceOnly").map { it.split(',').map(String::trim) }
+    val withJars = files(corpusRoot.map { it.dir("quilt").asFileTree.matching { include(with.getOrElse(listOf("none"))) } })
+    base.from(if (with.isPresent) withJars else quiltCorpusJars(false))
+    eachAlone.from(quiltCorpusJars(true).filter { jar ->
+        jar !in withJars.files && (!only.isPresent || only.get().any { glob ->
+            glob.split('*').joinToString(".*") { Regex.escape(it) }.toRegex().matches(jar.name)
+        })
+    })
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     runDirectory.set(layout.buildDirectory.dir("plexus/quilt-loader-reference/$minecraft"))
     reportFile.set(layout.buildDirectory.file("reports/plexus/quilt-loader-reference-$minecraft.txt"))
