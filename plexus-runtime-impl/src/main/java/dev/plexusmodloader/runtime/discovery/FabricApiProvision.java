@@ -307,7 +307,7 @@ public final class FabricApiProvision {
                     .build();
             try {
                 HttpResponse<Path> response =
-                        IdleTimeoutDownload.send(client, request, IdleTimeoutDownload.fileBody(target));
+                        IdleTimeoutDownload.download(client, request, IdleTimeoutDownload.fileBody(target));
                 if (response.statusCode() != 200) {
                     Files.deleteIfExists(target);
                     throw new IOException("HTTP " + response.statusCode() + " for " + uri);

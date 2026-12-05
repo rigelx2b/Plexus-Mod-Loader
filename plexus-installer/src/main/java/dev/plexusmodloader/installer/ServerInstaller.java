@@ -362,7 +362,7 @@ final class ServerInstaller {
                     .build();
             HttpResponse<Path> response;
             try {
-                response = IdleTimeoutDownload.send(client, request, IdleTimeoutDownload.fileBody(target));
+                response = IdleTimeoutDownload.download(client, request, IdleTimeoutDownload.fileBody(target));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IOException("Download of " + uri + " was interrupted", e);
