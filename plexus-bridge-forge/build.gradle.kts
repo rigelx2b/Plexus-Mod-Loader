@@ -305,3 +305,25 @@ tasks.test {
         providers.gradleProperty(name).orNull?.let { systemProperty("plexus.$name", it) }
     }
 }
+
+// Release verification (docs/RELEASE_AND_DEPLOY.md): the tests above skip themselves without their jars, so a plain
+// `test` passes without them. realJarTests runs `test` only when every jar is given, so none of them is skipped.
+val realJarProperties = listOf(
+    "forgeInstaller", "forgeVanillaServer", "forgePatchedServer", "forgePatchedClient", "forgeUniversal",
+    "neoForgeInstaller", "neoForgeVanillaJar", "neoForgePatchedJar", "neoForgeSide", "neoForgePatchedClient",
+    "neoForgeUniversal",
+)
+val realJarTests = tasks.register("realJarTests") {
+    group = "verification"
+    description = "Runs the tests against real Forge and NeoForge jars (-PforgeInstaller=... and the rest; release verification)."
+    dependsOn(tasks.test)
+}
+// Checked before anything runs, so `test` never runs (and skips the real-jar tests) for realJarTests without its jars.
+gradle.taskGraph.whenReady {
+    if (hasTask(realJarTests.get())) {
+        val missing = realJarProperties.filter { !providers.gradleProperty(it).isPresent }
+        if (missing.isNotEmpty()) {
+            throw GradleException("realJarTests needs ${missing.joinToString { "-P$it" }} (docs/RELEASE_AND_DEPLOY.md)")
+        }
+    }
+}
