@@ -387,6 +387,8 @@ val neoforge = ":test-mods:neoforge-blocked"
 val nativeHello = "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER"
 val fabricHello = "[fabric_hello] Fabric main entrypoint ran (loaded by plexus-game)"
 val nativeLib = ":test-mods:native-library"
+// Logs how host-defined classes are attributed (ADR-0055); scenarios name the classes in plexus.test.attributionProbe.
+val attributionProbe = ":test-mods:native-attribution-probe"
 val fabricLib = ":test-mods:fabric-library"
 val gameTestHarness = ":test-mods:fabric-gametest-harness"
 // A file in the mods folder that is not a readable jar, like a cut-off download.
@@ -519,10 +521,11 @@ if (minecraft == "26.2") {
     // Forge and a Forge mod on the game test server, which needs no EULA: FML loads Forge and forge_hello
     // (ServerModLoader), the mod's constructor and setup listener run and its item is registered, a world is created,
     // Mojang's always_pass test runs and the world is saved.
-    scenarios.gameTest("forgeGameTest", modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native)) {
+    scenarios.gameTest("forgeGameTest", modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native, attributionProbe)) {
         classpath(forgeClassPath)
         description = "Runs MinecraftForge and a Forge mod through Plexus Mod Loader on the game test server: Forge's mod loading, the mod's events and item, a world, a GameTest, saving."
         systemProperty("plexus.forge", "always")
+        systemProperty("plexus.test.attributionProbe", "com.example.forgehello.ForgeHello")
         // -PplexusTransformDisable=<rule IDs or *> for diagnosing a rule that conflicts with Forge's patches.
         providers.gradleProperty("plexusTransformDisable").orNull?.let { systemProperty("plexus.transform.disable", it) }
         expectedOutput.addAll(
@@ -537,7 +540,7 @@ if (minecraft == "26.2") {
             "[forge_mixin] tickServer @Inject ran; getServerModName() = ",
             "+forge_mixin",
             // FML loads the three Forge test mods; the Plexus mod is Plexus Mod Loader's (title screen counts).
-            "[Plexus Mod Loader] Loaded mods per loader: 1 Plexus, 0 Fabric, 0 Quilt, 3 Forge",
+            "[Plexus Mod Loader] Loaded mods per loader: 2 Plexus, 0 Fabric, 0 Quilt, 3 Forge",
             // Forge sets the server brand itself: Plexus Mod Loader's optional rule is off, reported without a warning.
             "[Plexus Mod Loader] MinecraftForge 26.2-65.1.5 patched the target of Plexus Mod Loader's optional rule plexus:server_brand; that rule is off",
             // FML's ModList answers for the Plexus mod too (ADR-0025); there is no Fabric mod here.
@@ -545,6 +548,8 @@ if (minecraft == "26.2") {
             "[forge_hello] ModList.getModFileById(\"fabric_lib\") = null",
             "[forge_hello] Plexus mod minimal_native_mod: isLoaded = true; getModContainerById(\"fabric_lib\") present = false",
             nativeHello,
+            // Forge's module location names the whole jar (jar:file:...!/); it is attributed to that jar (ADR-0055).
+            "[attribution_probe] com.example.forgehello.ForgeHello: EXACT [forge_hello] loader=minecraftforge file=forge-hello-$testModVersion.jar",
         )
         expectedFiles.add("universe/gametestworld/level.dat")
     }
@@ -570,10 +575,11 @@ if (minecraft == "26.2") {
     // too; the test harness mod ticks them (NEOFORGE_FULL_SUPPORT.md "N6").
     scenarios.gameTest(
         "neoForgeGameTest",
-        modJars(":test-mods:neoforge-hello", ":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-unmet", native, nativeLib),
+        modJars(":test-mods:neoforge-hello", ":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-unmet", native, nativeLib, attributionProbe),
     ) {
         description = "Runs NeoForge and a NeoForge mod through Plexus Mod Loader on the game test server: FML's mod loading, the mod's events and item, a world, a GameTest, saving."
         runsNeoForge()
+        systemProperty("plexus.test.attributionProbe", "com.example.neoforgehello.NeoForgeHello")
         expectedOutput.addAll(
             "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 3 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
             // A mod FML 11 would refuse is left out before FML starts, so the others still run.
@@ -586,17 +592,19 @@ if (minecraft == "26.2") {
             "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
             "[neoforge_hello] ModList.isLoaded(\"neoforge\") = true",
             // FML's ModList answers for the Plexus Mods too (ADR-0025); a mod container stays FML's own.
-            "[Plexus Mod Loader] FML's ModList [getModFileById, isLoaded] also answers for 2 Plexus Mod(s) and other loaders' mod(s) (ADR-0025)",
+            "[Plexus Mod Loader] FML's ModList [getModFileById, isLoaded] also answers for 3 Plexus Mod(s) and other loaders' mod(s) (ADR-0025)",
             "[neoforge_hello] Plexus Mod native_lib: isLoaded = true; getModFileById = Native Library 2.1.0 (mod native_lib); getModContainerById present = false",
             "[neoforge_hello] ModList.isLoaded(\"not_installed_lib\") = false; getModFileById = null",
             // No Fabric or Quilt mods run: as under NeoForge, Fabric Loader's API is not there for mods that look.
             "[neoforge_hello] Fabric Loader API visible: false",
             "[neoforge_hello] own jar contents: ",
-            // FML runs the two NeoForge mods that meet their requirements; Plexus Mod Loader the two Plexus Mods.
-            "[Plexus Mod Loader] Loaded mods per loader: 2 Plexus, 0 Fabric, 0 Quilt, 0 Forge, 2 NeoForge",
+            // FML runs the two NeoForge mods that meet their requirements; Plexus Mod Loader the three Plexus Mods.
+            "[Plexus Mod Loader] Loaded mods per loader: 3 Plexus, 0 Fabric, 0 Quilt, 0 Forge, 2 NeoForge",
             "[neoforge_gametest_harness] NeoForge runs in production and does not tick game tests; the harness ticks them",
             // A Plexus Mod sees the mods FML runs (GameHost.mods(), ADR-0025).
             "[native_lib] sees neoforge_hello: neoforge 1.0.0",
+            // A class FML's mod defines on Plexus Mod Loader's game class loader is attributed to its jar (ADR-0055).
+            "[attribution_probe] com.example.neoforgehello.NeoForgeHello: EXACT [neoforge_hello] loader=neoforge file=neoforge-hello-$testModVersion.jar",
             nativeHello,
             "All 1 required tests passed",
         )

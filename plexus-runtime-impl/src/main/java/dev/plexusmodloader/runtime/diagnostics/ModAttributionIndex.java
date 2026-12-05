@@ -4,6 +4,7 @@ import dev.plexusmodloader.compat.bridge.BridgeLaunchContext;
 import dev.plexusmodloader.runtime.lifecycle.RuntimeLoadedMods;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.FileSystemNotFoundException;
@@ -106,12 +107,28 @@ public final class ModAttributionIndex {
         return pathOf(location).flatMap(this::find);
     }
 
-    /** {@code location} as a local path, or empty for another scheme ({@code jrt:}, a union file system). */
+    /**
+     * {@code location} as a local path: a {@code file:} URL, or a {@code jar:file:...!/} URL naming a whole local jar
+     * (Forge's module locations on 26.x). Empty for another scheme ({@code jrt:}, a union file system) and for a
+     * location inside a jar.
+     */
     public static Optional<Path> pathOf(URL location) {
-        if (location == null || !"file".equalsIgnoreCase(location.getProtocol())) {
+        if (location == null) {
             return Optional.empty();
         }
         try {
+            if ("jar".equalsIgnoreCase(location.getProtocol())) {
+                String spec = location.getFile();
+                int separator = spec.indexOf("!/");
+                if (separator < 0 || separator != spec.length() - 2) {
+                    return Optional.empty();
+                }
+                URI jar = new URI(spec.substring(0, separator));
+                return "file".equalsIgnoreCase(jar.getScheme()) ? Optional.of(Path.of(jar)) : Optional.empty();
+            }
+            if (!"file".equalsIgnoreCase(location.getProtocol())) {
+                return Optional.empty();
+            }
             return Optional.of(Path.of(location.toURI()));
         } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException e) {
             return Optional.empty();
