@@ -14,6 +14,8 @@
 
 ### Improvements & Fixes
 
+- Run the Minecraft 1.20.1 Quilt corpus with QSL (Quilted Fabric API 7.7.0). `corpusQuilt` loads 440 mods (was 190) and `corpusQuiltServer` loads 372 (was 192). Mods that stop a server with QSL are left out with their reasons, most checked against real Quilt Loader. CristelLib 1.1.2 stays out because of a Plexus Mod Loader limit: QSL's resource loader Mixin does not reach `PackResources` when CristelLib is installed.
+- `quiltLoaderReference` runs real Quilt Loader on versions before 26.1 too (the obfuscated server jar with FabricMC's intermediary), and `-PquiltReferenceWith` and `-PquiltReferenceOnly` pick the jars to compare.
 - Check Forgified Fabric API next to NeoForge 26.2 in the corpus run (`neoForgeForgifiedFabricApiGameTest`). A Fabric mod's recipes behind Fabric conditions load as with Fabric API, from the data pack Plexus Mod Loader has added since 2.1.9. Two results differ from Fabric API: a chest's `PlayerBlockBreakEvents.AFTER` gets no block entity, and an `ALLOW_ENCHANTING` refusal does not reach the enchanting table. Both come from Forgified Fabric API's own code, and Plexus Mod Loader leaves them as they are.
 - Ask again after 2, 5 and 10 seconds when a pinned download (MinecraftForge, Fabric API, intermediary mappings, the server installer's files) answers HTTP 404, 408, 429 or 5xx. A short Forge Maven outage no longer leaves the Forge mods out with `PLEXUS-COMPAT-206`; an outage longer than about 17 seconds still does.
 - Give FML's Java language loader the version NeoForge's class path gives it (`11.0`, not the file name's `11.0.16`), so a `loaderVersion` range between the two behaves as under NeoForge and matches the `PLEXUS-COMPAT-217` check.
