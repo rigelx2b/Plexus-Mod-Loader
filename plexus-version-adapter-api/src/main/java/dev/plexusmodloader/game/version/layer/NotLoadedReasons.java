@@ -12,8 +12,9 @@ import java.util.function.Function;
  * has the full reason; this line only sorts the codes into a few kinds a player can act on: a mod that needs another
  * one, a mod Plexus Mod Loader cannot run next to the host loader yet, a file that is not a mod, and so on.
  *
- * <p>Each kind is a translation key ({@code plexus.mod_list.reason.<kind>}) whose text may take the host loader's name
- * ({@code %s}); a key without text, or text that does not format, falls back to English.
+ * <p>Each kind is a translation key ({@code plexus.mod_list.reason.<kind>}) whose text may take one loader's name
+ * ({@code %s}): the host loader's, or for a mod whose own loader does not run in this game, that loader's. A key
+ * without text, or text that does not format, falls back to English.
  *
  * <p>Thread: any; no state.
  */
@@ -23,7 +24,12 @@ public final class NotLoadedReasons {
     /** Prefix of every reason key; the kind follows. */
     public static final String KEY_PREFIX = "plexus.mod_list.reason.";
 
-    private record Kind(String key, String english) {}
+    /** One kind of reason; {@code ownLoader}: its {@code %s} is the mod's own loader rather than the host's. */
+    private record Kind(String key, String english, boolean ownLoader) {
+        Kind(String key, String english) {
+            this(key, english, false);
+        }
+    }
 
     private static final Kind HOST_PATCH =
             new Kind("host_patch", "Plexus Mod Loader cannot run it on the game as %s patches it yet");
@@ -40,6 +46,22 @@ public final class NotLoadedReasons {
             new Kind("host_requirement", "%s left it out: a mod it needs is missing or has the wrong version");
     private static final Kind NO_BRIDGE = new Kind("no_bridge", "Plexus Mod Loader does not run mods of this kind");
     private static final Kind UNREADABLE = new Kind("unreadable", "Not a mod file Plexus Mod Loader can read");
+    private static final Kind LOADER_NOT_RUNNING =
+            new Kind("loader_not_running", "%s does not run in this game, so its mods do not either", true);
+    private static final Kind FORGE_AND_NEOFORGE =
+            new Kind("forge_and_neoforge", "MinecraftForge and NeoForge mods cannot run in one game");
+    private static final Kind GAME_VERSION = new Kind("game_version", "Made for a different Minecraft version");
+    private static final Kind JAVA_VERSION = new Kind("java_version", "Built for a different Java version");
+    private static final Kind DAMAGED =
+            new Kind("damaged", "The mod file is damaged or its mod information is invalid");
+    private static final Kind GAME_CODE =
+            new Kind("game_code", "Changes game code in a way Plexus Mod Loader cannot apply");
+    private static final Kind HOST_CLASSES =
+            new Kind("host_classes", "Its own copy of some %s classes does not match the real ones");
+    private static final Kind NAMES =
+            new Kind("names", "Could not be translated to Mojang's names for this Minecraft version");
+    private static final Kind NOT_REQUIRED =
+            new Kind("not_required", "Loads only when a mod needs it, and no installed mod does");
     private static final Kind UNSUPPORTED = new Kind("unsupported", "Uses something Plexus Mod Loader cannot run yet");
 
     private static final Map<String, Kind> BY_CODE = Map.ofEntries(
@@ -56,7 +78,35 @@ public final class NotLoadedReasons {
             Map.entry("PLEXUS-COMPAT-209", HOST_REQUIREMENT),
             Map.entry("PLEXUS-COMPAT-217", HOST_REQUIREMENT),
             Map.entry("PLEXUS-COMPAT-001", NO_BRIDGE),
-            Map.entry("PLEXUS-COMPAT-205", NO_BRIDGE));
+            Map.entry("PLEXUS-COMPAT-205", NO_BRIDGE),
+            // The less common codes (2.4.3): each has its own line instead of the general one.
+            Map.entry("PLEXUS-COMPAT-305", OTHER_SIDE),
+            Map.entry("PLEXUS-COMPAT-308", MISSING_MOD),
+            Map.entry("PLEXUS-COMPAT-312", MISSING_MOD),
+            Map.entry("PLEXUS-COMPAT-201", LOADER_NOT_RUNNING),
+            Map.entry("PLEXUS-COMPAT-202", LOADER_NOT_RUNNING),
+            Map.entry("PLEXUS-COMPAT-203", LOADER_NOT_RUNNING),
+            Map.entry("PLEXUS-COMPAT-206", LOADER_NOT_RUNNING),
+            Map.entry("PLEXUS-COMPAT-216", LOADER_NOT_RUNNING),
+            Map.entry("PLEXUS-COMPAT-221", FORGE_AND_NEOFORGE),
+            Map.entry("PLEXUS-COMPAT-112", GAME_VERSION),
+            Map.entry("PLEXUS-COMPAT-118", JAVA_VERSION),
+            Map.entry("PLEXUS-COMPAT-002", DAMAGED),
+            Map.entry("PLEXUS-COMPAT-100", DAMAGED),
+            Map.entry("PLEXUS-COMPAT-119", DAMAGED),
+            Map.entry("PLEXUS-COMPAT-123", DAMAGED),
+            Map.entry("PLEXUS-COMPAT-125", DAMAGED),
+            Map.entry("PLEXUS-COMPAT-132", DAMAGED),
+            Map.entry("PLEXUS-COMPAT-200", DAMAGED),
+            Map.entry("PLEXUS-COMPAT-300", DAMAGED),
+            Map.entry("PLEXUS-COMPAT-126", GAME_CODE),
+            Map.entry("PLEXUS-COMPAT-128", GAME_CODE),
+            Map.entry("PLEXUS-COMPAT-135", GAME_CODE),
+            Map.entry("PLEXUS-COMPAT-140", GAME_CODE),
+            Map.entry("PLEXUS-COMPAT-141", HOST_CLASSES),
+            Map.entry("PLEXUS-COMPAT-143", NAMES),
+            Map.entry("PLEXUS-COMPAT-144", NAMES),
+            Map.entry("PLEXUS-COMPAT-307", NOT_REQUIRED));
 
     private NotLoadedReasons() {}
 
@@ -72,15 +122,16 @@ public final class NotLoadedReasons {
         }
         Kind kind = kind(entry);
         String hostName = host.isBlank() ? (entry.loader().isEmpty() ? "the host loader" : entry.loader()) : host;
+        String name = kind.ownLoader() ? (entry.loader().isEmpty() ? "Its loader" : entry.loader()) : hostName;
         String text = translations.apply(KEY_PREFIX + kind.key());
         if (text != null) {
             try {
-                return String.format(Locale.ROOT, text, hostName);
+                return String.format(Locale.ROOT, text, name);
             } catch (IllegalFormatException e) {
                 // A resource pack's text that does not take the host's name; the English text is shown instead.
             }
         }
-        return String.format(Locale.ROOT, kind.english(), hostName);
+        return String.format(Locale.ROOT, kind.english(), name);
     }
 
     /** The key of {@code entry}'s reason, for tests and language files. */
@@ -103,6 +154,15 @@ public final class NotLoadedReasons {
                 english(HOST_REQUIREMENT),
                 english(NO_BRIDGE),
                 english(UNREADABLE),
+                english(LOADER_NOT_RUNNING),
+                english(FORGE_AND_NEOFORGE),
+                english(GAME_VERSION),
+                english(JAVA_VERSION),
+                english(DAMAGED),
+                english(GAME_CODE),
+                english(HOST_CLASSES),
+                english(NAMES),
+                english(NOT_REQUIRED),
                 english(UNSUPPORTED));
     }
 
