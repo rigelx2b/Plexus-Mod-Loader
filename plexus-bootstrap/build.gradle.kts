@@ -1467,22 +1467,22 @@ if (minecraft.startsWith("26.")) {
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
     // The same mod with an access transformer line for a member only MinecraftForge's patches add (Entity.canUpdate()):
-    // the link check leaves it out before it runs, naming the line.
+    // since ADR-0051 51 the line is skipped with one warning naming it, as both loaders' engines apply such a line to
+    // nothing, and the mod runs with its other lines applied.
     scenarios.gameTest(
         "forgeOnNeoForgeAccessTransformerUnfit",
         modJars(":test-mods:neoforge-gametest-harness") + files(forgeAccessTransformerModUnfit),
     ) {
-        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod whose access transformer names a member only MinecraftForge's patches add is left out (PLEXUS-COMPAT-229), on the game test server of the selected Minecraft version."
+        description = "Forge on NeoForge: with -Dplexus.forgeOnNeoForge=on, a Forge mod whose access transformer names a member only MinecraftForge's patches add runs, with that line skipped and named in a warning (ADR-0051 51), on the game test server of the selected Minecraft version."
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
-            "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
-            "access transformer line(s) that do not fit",
-            "accesstransformer.cfg line 6: method canUpdate()Z is not in net.minecraft.world.entity.Entity",
+            "accesstransformer.cfg line 6 'public net.minecraft.world.entity.Entity canUpdate()Z': method canUpdate()Z is not in net.minecraft.world.entity.Entity; skipped",
+            "[forge_on_neoforge_access_transformer] Bootstrap.isBootstrapped public: true, Bootstrap.wrapStreams public: true, DetectedVersion.createFromJson public: true",
             "All 1 required tests passed",
             worldsSavedLine,
         )
-        unexpectedOutput.add("[forge_on_neoforge_access_transformer] Bootstrap.isBootstrapped public:")
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
     // Forge on NeoForge with a Fabric mod: NeoForge's mods share Fabric's Mixin (ADR-0026 30), which Forge mods'
     // Mixin configurations have not been run with, so forge-mixin is left out naming that.
