@@ -13,6 +13,8 @@
 - List the mods behind each class in `.plexus/transformation-report.json` (`ownerModIds`) and in the "Transformed" log line, for classes read from the transformation cache too.
 - List the classes a loader bridge changed in the same report (`bridgeTransformedClasses`): the bridge transformer, the Mixins whose methods were merged in, and the mods those Mixins come from. Mixins that a Forge or NeoForge host applies itself are not listed.
 - Leave Plexus Mod Loader out of the mods on the stack when it only called the mod that failed. It is still named when its own code threw.
+- Attribute Forge mod classes on 26.x, whose module locations are `jar:file:...!/` URLs. They were `UNKNOWN` before.
+- Attribute NeoForge mods that run from a jar nested in their own, as Sodium's NeoForge build does, from the copy FML extracts.
 
 - Warn with `PLEXUS-COMPAT-231` when a NeoForge mod names NeoForge classes that the running NeoForge release does not have (for example 26.1 Lambda Dynamic Lights on NeoForge 26.1.0.19-beta). The mod still loads, as under NeoForge, but may stop with `NoClassDefFoundError` where it uses them (ADR-0026 29).
 - Give the less common codes their own one-line reason in the mod list and the not-loaded notice: a loader that does not run in this game, MinecraftForge with NeoForge, another Minecraft or Java version, a damaged mod file, game code changes that cannot be applied, host class copies that do not match, failed name translation, and Quilt mods that load only when needed.
