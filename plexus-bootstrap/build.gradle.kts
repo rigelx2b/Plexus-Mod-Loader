@@ -3832,6 +3832,10 @@ if (minecraft == "26.2") {
         worldName.set("plexus_forge_on_neoforge_client")
         runDirectory.set(layout.buildDirectory.dir("plexus/forge-on-neoforge-client-$minecraft"))
         timeoutSeconds.set(300)
+        // ADR-0051 54: the late mod's saved key. The task writes options.txt anew on each run, so the saved key is put
+        // there before launch; Minecraft's constructor saves the options before the late mod exists, which drops the
+        // line, and the host must still give the mapping this key.
+        gameOptions.add("key_key.forge_on_neoforge_late_construction.probe:key.keyboard.k")
         expectedOutput.addAll(
             "[Plexus Mod Loader] Forge on NeoForge: ",
             "[forge_on_neoforge_hello] constructed in module forge_on_neoforge_hello",
@@ -3865,10 +3869,10 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_late_construction] FMLConstructModEvent received",
             "Forge on NeoForge: creative tabs sorted again after Forge mods constructed late added 1 (ADR-0051 54)",
             "[forge_on_neoforge_late_construction] RegisterKeyMappingsEvent received",
-            "Forge on NeoForge: 1 key mapping(s) of Forge mods constructed late added, ",
+            "Forge on NeoForge: 1 key mapping(s) of Forge mods constructed late added, 1 with a saved key (ADR-0051 54)",
             "Forge on NeoForge: 1 Forge mod(s) constructed in Minecraft's constructor (forge_on_neoforge_late_construction; ADR-0051 54)",
             "[forge_on_neoforge_late_construction] block registered: true, block item registered: true, block placed: true, block state id: true",
-            "[forge_on_neoforge_late_construction] key mapping in the game's options 1 time(s); key ",
+            "[forge_on_neoforge_late_construction] key mapping in the game's options 1 time(s); key key.keyboard.k",
             "[forge_on_neoforge_late_construction] creative tab among the sorted tabs: true, search tabs: 1",
             // ADR-0051 49: a Forge client reload listener runs in the game's first resource reload, and a Forge client
             // command reaches the game's commands and runs with Forge's client command source.
