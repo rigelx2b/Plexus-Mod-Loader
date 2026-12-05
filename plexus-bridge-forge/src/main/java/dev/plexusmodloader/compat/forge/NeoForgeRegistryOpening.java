@@ -58,7 +58,30 @@ public final class NeoForgeRegistryOpening {
             if (rootFrozen && !frozen.getBoolean(root)) {
                 freeze.invoke(root);
             }
+            renumberBlockStates(game);
         }
+    }
+
+    /**
+     * Gives the block states their IDs again from 0. Freezing bakes the block registry a second time, and NeoForge's bake
+     * adds every block state to the block state ID map without clearing it (only the registry's clear does), so after
+     * the first opening each state's ID is the state count higher than before: the IDs no longer fit the chunk sections'
+     * global palette, which sizes itself by the state count, and differ from a dedicated server's or a client's that
+     * applied a server's registries. {@code RegistryManager.revertToFrozen()} applies NeoForge's frozen snapshot, just
+     * taken by {@code freezeData} with the new entries in it, to the synced registries: each is cleared (which clears the
+     * map), refilled with the same IDs and frozen. NeoForge's {@code Minecraft.disconnect} calls it whenever a client
+     * leaves a world. Checked with {@code javap} on NeoForge 26.1.0.19-beta, 26.1.1.15-beta, 26.1.2.122, 26.2.0.93,
+     * 26.3.0.98 and 21.1.267; a NeoForge without the method (20.4 was not checked) keeps the IDs as they are.
+     */
+    private static void renumberBlockStates(ClassLoader game) throws ReflectiveOperationException {
+        Method revert;
+        try {
+            revert = Class.forName("net.neoforged.neoforge.registries.RegistryManager", true, game)
+                    .getMethod("revertToFrozen");
+        } catch (NoSuchMethodException absent) {
+            return;
+        }
+        revert.invoke(null);
     }
 
     /**

@@ -4,6 +4,8 @@ import com.example.fabricregistry.FabricRegistry;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -27,6 +29,16 @@ public abstract class MinecraftServerMixin {
             fabricRegistry$reported = true;
             System.out.println("[fabric_registry] first server tick: item " + FabricRegistry.ITEM_KEY.identifier()
                     + " in the registry: " + BuiltInRegistries.ITEM.containsKey(FabricRegistry.ITEM_KEY));
+            int states = Block.BLOCK_STATE_REGISTRY.size();
+            int highest = -1;
+            for (Block block : BuiltInRegistries.BLOCK) {
+                for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+                    highest = Math.max(highest, Block.getId(state));
+                }
+            }
+            // Chunk sections size their global palette by the state count; an ID at or above it does not fit there.
+            System.out.println("[fabric_registry] first server tick: every block state ID is below the state count: "
+                    + (highest < states) + " (" + states + " states, highest ID " + highest + ")");
         }
     }
 }

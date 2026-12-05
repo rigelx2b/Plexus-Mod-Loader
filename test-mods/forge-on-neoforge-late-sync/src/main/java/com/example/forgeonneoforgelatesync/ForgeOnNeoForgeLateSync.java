@@ -9,6 +9,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
@@ -57,7 +58,10 @@ public final class ForgeOnNeoForgeLateSync {
         BusGroup modBus = context.getModBusGroup();
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
-        ServerStartedEvent.BUS.addListener(event -> LOGGER.info("[{}] server ids: {}", MOD_ID, ids()));
+        ServerStartedEvent.BUS.addListener(event -> {
+            LOGGER.info("[{}] server ids: {}", MOD_ID, ids());
+            LOGGER.info("[{}] every block state ID is below the state count: {}", MOD_ID, statesFit());
+        });
         PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> playerLoggedIn(event.getEntity()));
         if (side == Dist.CLIENT) {
             LateSyncClient.construct();
@@ -69,6 +73,21 @@ public final class ForgeOnNeoForgeLateSync {
         Block block = BLOCK.get();
         return "block " + BuiltInRegistries.BLOCK.getId(block) + ", block state "
                 + Block.getId(block.defaultBlockState()) + ", item " + BuiltInRegistries.ITEM.getId(ITEM.get());
+    }
+
+    /**
+     * Whether every block state's ID is below the number of states, with both numbers. Chunk sections size their global
+     * palette by the state count, so an ID at or above it does not fit there.
+     */
+    static String statesFit() {
+        int states = Block.BLOCK_STATE_REGISTRY.size();
+        int highest = -1;
+        for (Block block : BuiltInRegistries.BLOCK) {
+            for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+                highest = Math.max(highest, Block.getId(state));
+            }
+        }
+        return (highest < states) + " (" + states + " states, highest ID " + highest + ")";
     }
 
     private static void playerLoggedIn(Player player) {
