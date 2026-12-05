@@ -475,9 +475,10 @@ class ForgeInjectionPointsTest {
      * Against Forge's patched client classes ({@code -PforgePatchedClient=<forge-<version>-client.jar>}): each declared
      * method no longer makes the replaced call and makes the replacement call, and each helper of an {@code
      * AFTER_TRUE_RESULT} point makes the replaced call. Run for every pinned Forge release whose client jar is at hand.
-     * {@link ForgeInjectionPoints#all()} holds the points of every pinned release: a point whose method this release
-     * does not have, or that still makes the replaced call and not the replacement, is another release's, and the
-     * output lists it as not checked with this jar.
+     * {@link ForgeInjectionPoints#all()} holds the points of every pinned release: a point whose class or method this
+     * release does not have, whose replaced call this release replaces as another point for the same call says, or
+     * (FIELD_THEN_HOST_ENTRIES) whose field read is still there, is another release's, and the output lists it as not
+     * checked with this jar.
      */
     @Test
     @EnabledIfSystemProperty(named = "plexus.forgePatchedClient", matches = ".+")
@@ -548,7 +549,8 @@ class ForgeInjectionPointsTest {
                 : methods.stream().noneMatch(method -> makes(method, replacementCall))
                         && (siblingApplies
                                 || methods.isEmpty()
-                                || methods.stream().anyMatch(method -> makes(method, point.replaced())));
+                                || point.placement() == Placement.FIELD_THEN_HOST_ENTRIES
+                                        && methods.stream().anyMatch(method -> makes(method, point.replaced())));
         if (otherRelease) {
             // A release without this change, such as forWorldLayer and getWorldAndDimensionRegistries (26.3's) or
             // Forge 49's changeDimension lambda.
