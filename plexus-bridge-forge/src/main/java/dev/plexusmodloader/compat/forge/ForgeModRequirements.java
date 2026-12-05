@@ -119,15 +119,24 @@ final class ForgeModRequirements {
         Map<Path, ModsToml> mods = new LinkedHashMap<>();
         Map<Path, List<String>> failures = new LinkedHashMap<>();
         Map<Path, String> otherIds = new HashMap<>();
+        // Per jar, the Mixin configurations only other jars have, with those jars.
+        Map<Path, Map<String, List<Path>>> borrowedConfigs = new LinkedHashMap<>();
         for (Path jar : jars) {
             try {
                 ModsToml toml = ModsToml.read(jar);
                 if (toml != null) {
                     mods.put(jar, toml);
-                    List<String> mixinReasons = mixinReasons(mixinConfigs(jar), mixinLevels);
+                    MixinNames names = mixinConfigs(jar);
+                    Map<String, List<Path>> borrowed = findElsewhere(names.configs(), jar, jars);
+                    List<String> mixinReasons = mixinReasons(names, mixinLevels);
                     if (!mixinReasons.isEmpty()) {
                         failures.put(jar, mixinReasons);
-                    } else if (missingModClassRefused(forgeVersion) && "javafml".equals(toml.modLoader())) {
+                        continue;
+                    }
+                    if (!borrowed.isEmpty()) {
+                        borrowedConfigs.put(jar, borrowed);
+                    }
+                    if (missingModClassRefused(forgeVersion) && "javafml".equals(toml.modLoader())) {
                         List<String> missing =
                                 modIdsWithoutModClass(jar, toml.versions().keySet());
                         if (!missing.isEmpty()) {
@@ -156,6 +165,22 @@ final class ForgeModRequirements {
         boolean changed = true;
         while (changed) {
             changed = false;
+            for (Map.Entry<Path, Map<String, List<Path>>> entry : borrowedConfigs.entrySet()) {
+                if (failures.containsKey(entry.getKey())) {
+                    continue;
+                }
+                List<String> lost = entry.getValue().entrySet().stream()
+                        .filter(config -> failures.keySet().containsAll(config.getValue()))
+                        .map(Map.Entry::getKey)
+                        .toList();
+                if (!lost.isEmpty()) {
+                    failures.put(
+                            entry.getKey(),
+                            List.of("its manifest names the Mixin configuration(s) " + String.join(", ", lost)
+                                    + ", which only jars that are left out have; Mixin would stop the launch on them"));
+                    changed = true;
+                }
+            }
             Map<String, String> installed = new HashMap<>();
             installed.put("minecraft", minecraftVersion);
             installed.put("forge", forgeVersion);
@@ -207,12 +232,16 @@ final class ForgeModRequirements {
      * ({@code MixinConfig.create} throws, {@code Config.create} turns it into a {@code MixinInitialisationError}), or one
      * whose {@code compatibilityLevel}, trimmed and upper-case, is not among {@code levels}
      * ({@code MixinConfig.initCompatibilityLevel}). Both are an {@code Error} that {@code Mixins.createConfiguration}
-     * does not catch, so the launch stops before Minecraft starts. Empty {@code levels}: levels are not checked.
+     * does not catch, so the launch stops before Minecraft starts. Empty {@code levels}: levels are not checked. Before
+     * either, a manifest name that does not end in {@code .json} but contains {@code .json@} (a configuration with a
+     * phase) stops the launch with a {@code MixinError} from {@code MixinPlatformManager.addConfig} ("Setting config
+     * phase via manifest is no longer supported"; Mixin 0.8.5 and 0.8.7), which {@code MixinContainer.prepare} and
+     * {@code MixinPlatformManager.scanForContainers} do not catch.
      */
-    private static List<String> mixinReasons(Map<String, String> configs, Set<String> levels) {
+    private static List<String> mixinReasons(MixinNames names, Set<String> levels) {
         List<String> missing = new ArrayList<>();
         List<String> reasons = new ArrayList<>();
-        for (Map.Entry<String, String> config : configs.entrySet()) {
+        for (Map.Entry<String, String> config : names.configs().entrySet()) {
             if (config.getValue() == null) {
                 missing.add(config.getKey());
                 continue;
@@ -234,19 +263,108 @@ final class ForgeModRequirements {
         }
         if (!missing.isEmpty()) {
             reasons.addFirst("its manifest names the Mixin configuration(s) " + String.join(", ", missing)
-                    + ", which the jar does not have; Mixin would stop the launch on them");
+                    + ", which no installed jar has; Mixin would stop the launch on them");
+        }
+        if (!names.phased().isEmpty()) {
+            reasons.addFirst("its manifest names the Mixin configuration(s) " + String.join(", ", names.phased())
+                    + " with a phase after '@', which Mixin no longer supports; Mixin would stop the launch on them");
         }
         return reasons;
     }
 
     /**
+     * The Mixin configuration names of a jar and of the jars nested in it: those Mixin registers ({@code configs}, each
+     * with its text or {@code null}), and those with a phase that Mixin stops on ({@code phased}).
+     */
+    record MixinNames(Map<String, String> configs, List<String> phased) {}
+
+    /**
+     * Looks for each configuration of {@code configs} that its own jar does not have ({@code null}) where Mixin's
+     * ModLauncher service looks: {@code MixinServiceModLauncher.getResourceAsStream} asks the thread's context class
+     * loader, which ModLauncher 10.2.4's {@code Launcher.run} sets to its {@code TransformingClassLoader} of the game
+     * layer before the launch, so a configuration in another jar FML gets is found. The rest of {@code jar} is searched
+     * first (its own entries, then its nested jars), then the other jars in order; the first copy found becomes the
+     * text in {@code configs} (which copy the class loader returns when several jars have it is not modelled). Every
+     * nested jar counts, also one FML's JarJar would not pick. Returns the configurations found only in other jars,
+     * with those jars: when all of them are left out, Mixin finds nothing again.
+     */
+    private static Map<String, List<Path>> findElsewhere(Map<String, String> configs, Path jar, List<Path> jars)
+            throws IOException {
+        Map<String, List<Path>> borrowed = new LinkedHashMap<>();
+        for (Map.Entry<String, String> config : configs.entrySet()) {
+            if (config.getValue() != null) {
+                continue;
+            }
+            String own = resource(jar, config.getKey());
+            if (own != null) {
+                config.setValue(own);
+                continue;
+            }
+            List<Path> providers = new ArrayList<>();
+            for (Path other : jars) {
+                if (other.equals(jar)) {
+                    continue;
+                }
+                String text;
+                try {
+                    text = resource(other, config.getKey());
+                } catch (IOException e) {
+                    // An unreadable jar is excluded for itself (ModsToml.read); it gives no configuration.
+                    continue;
+                }
+                if (text != null) {
+                    if (config.getValue() == null) {
+                        config.setValue(text);
+                    }
+                    providers.add(other);
+                }
+            }
+            if (!providers.isEmpty()) {
+                borrowed.put(config.getKey(), List.copyOf(providers));
+            }
+        }
+        return borrowed;
+    }
+
+    /** The text of {@code name} in {@code jar} or in a jar nested in it ({@code META-INF/jarjar/}), or {@code null}. */
+    private static String resource(Path jar, String name) throws IOException {
+        try (JarFile file = new JarFile(jar.toFile())) {
+            ZipEntry entry = file.getEntry(name);
+            if (entry != null) {
+                try (InputStream input = file.getInputStream(entry)) {
+                    return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                }
+            }
+            for (var entries = file.entries(); entries.hasMoreElements(); ) {
+                ZipEntry inner = entries.nextElement();
+                if (!inner.getName().startsWith("META-INF/jarjar/")
+                        || !inner.getName().endsWith(".jar")) {
+                    continue;
+                }
+                try (JarInputStream nested = new JarInputStream(file.getInputStream(inner))) {
+                    for (ZipEntry found = nested.getNextEntry(); found != null; found = nested.getNextEntry()) {
+                        if (found.getName().equals(name)) {
+                            return new String(nested.readAllBytes(), StandardCharsets.UTF_8);
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * The Mixin configurations that Mixin registers from the manifest of {@code jar} and of each jar nested in it
      * ({@code META-INF/jarjar/}, which FML adds as a mod of its own), each with its text, or {@code null} when that jar
-     * does not have it (kuma-api-forge 26.1.0.2 in Balm names {@code kuma_api.api.mixins.json}).
+     * does not have it (kuma-api-forge 26.1.0.2 in Balm names {@code kuma_api.api.mixins.json}), and the names with a
+     * phase ({@link ForgeMixinConfigs#phased}). Every nested jar is read, also one FML's JarJar would not pick because
+     * another version of it is installed.
      */
-    static Map<String, String> mixinConfigs(Path jar) throws IOException {
+    static MixinNames mixinConfigs(Path jar) throws IOException {
         Map<String, String> configs = new LinkedHashMap<>();
+        List<String> phased = new ArrayList<>();
         try (JarFile file = new JarFile(jar.toFile())) {
+            phased.addAll(ForgeMixinConfigs.phased(file.getManifest()));
             for (String name : ForgeMixinConfigs.registered(file.getManifest())) {
                 ZipEntry entry = file.getEntry(name);
                 String text = null;
@@ -266,6 +384,7 @@ final class ForgeModRequirements {
                 }
                 try (JarInputStream nested = new JarInputStream(file.getInputStream(entry))) {
                     Map<String, String> named = new LinkedHashMap<>();
+                    phased.addAll(ForgeMixinConfigs.phased(nested.getManifest()));
                     for (String name : ForgeMixinConfigs.registered(nested.getManifest())) {
                         named.put(name, null);
                     }
@@ -278,7 +397,7 @@ final class ForgeModRequirements {
                 }
             }
         }
-        return configs;
+        return new MixinNames(configs, List.copyOf(phased));
     }
 
     /**
