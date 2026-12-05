@@ -23,7 +23,7 @@
 
 ### Release Workflow
 
-- Announce each new release in the project's Discord channel with a bot (`.github/scripts/announce-discord.py`, set up in `docs/RELEASE_AND_DEPLOY.md`). This part stays out of the release notes.
+- Announce each new release in the project's Discord channel with a bot (`.github/scripts/announce-discord.py`, set up in `docs/RELEASE_AND_DEPLOY.md`).
 
 ## 2.4.2 — 2026-11-29
 
