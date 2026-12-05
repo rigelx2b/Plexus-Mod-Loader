@@ -25,6 +25,7 @@ import java.util.Map;
  * @param replacesSystems systems this mod replaces
  * @param transforms class transformation rules this mod declares
  * @param accessWidenings game classes and members this mod needs wider access to
+ * @param extendsSystems system points this mod extends (ADR-0056)
  */
 public record ModMetadata(
         int schemaVersion,
@@ -39,7 +40,8 @@ public record ModMetadata(
         List<String> capabilities,
         List<SystemReplacementDeclaration> replacesSystems,
         List<TransformDeclaration> transforms,
-        List<AccessWideningDeclaration> accessWidenings) {
+        List<AccessWideningDeclaration> accessWidenings,
+        List<SystemExtensionDeclaration> extendsSystems) {
 
     /** File name Plexus Mod Loader looks for at the root of a mod jar. */
     public static final String FILE_NAME = "plexus.mod.json";
@@ -53,9 +55,42 @@ public record ModMetadata(
         replacesSystems = List.copyOf(replacesSystems);
         transforms = List.copyOf(transforms);
         accessWidenings = List.copyOf(accessWidenings);
+        extendsSystems = List.copyOf(extendsSystems);
     }
 
-    /** Metadata without access widenings. */
+    /** Metadata without system extensions. */
+    public ModMetadata(
+            int schemaVersion,
+            ModId id,
+            SemanticVersion version,
+            String name,
+            ModEnvironment environment,
+            List<String> minecraftVersions,
+            ModEntrypoints entrypoints,
+            Map<String, VersionRange> depends,
+            List<String> conflicts,
+            List<String> capabilities,
+            List<SystemReplacementDeclaration> replacesSystems,
+            List<TransformDeclaration> transforms,
+            List<AccessWideningDeclaration> accessWidenings) {
+        this(
+                schemaVersion,
+                id,
+                version,
+                name,
+                environment,
+                minecraftVersions,
+                entrypoints,
+                depends,
+                conflicts,
+                capabilities,
+                replacesSystems,
+                transforms,
+                accessWidenings,
+                List.of());
+    }
+
+    /** Metadata without access widenings or system extensions. */
     public ModMetadata(
             int schemaVersion,
             ModId id,
@@ -82,6 +117,7 @@ public record ModMetadata(
                 capabilities,
                 replacesSystems,
                 transforms,
+                List.of(),
                 List.of());
     }
 }

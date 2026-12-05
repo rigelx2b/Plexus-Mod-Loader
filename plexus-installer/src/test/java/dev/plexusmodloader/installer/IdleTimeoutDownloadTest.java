@@ -4,23 +4,31 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +40,7 @@ class IdleTimeoutDownloadTest {
     private static final Duration IDLE = Duration.ofMillis(500);
     private static final byte[] BODY = new byte[100];
 
+    private static final List<Duration> SHORT_WAITS = List.of(Duration.ofMillis(10), Duration.ofMillis(10));
     private static final byte[] SHORT = new byte[BODY.length / 2];
 
     static {
@@ -91,6 +100,27 @@ class IdleTimeoutDownloadTest {
                 out.write(SHORT);
             }
         });
+        server.createContext("/missingOnce", exchange -> {
+            if (requests.incrementAndGet() == 1) {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+                return;
+            }
+            exchange.sendResponseHeaders(200, BODY.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(BODY);
+            }
+        });
+        server.createContext("/missing", exchange -> {
+            requests.incrementAndGet();
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        server.createContext("/forbidden", exchange -> {
+            requests.incrementAndGet();
+            exchange.sendResponseHeaders(403, -1);
+            exchange.close();
+        });
         server.start();
         client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     }
@@ -147,6 +177,113 @@ class IdleTimeoutDownloadTest {
         assertEquals(2, requests.get());
     }
 
+    @Test
+    void aFileMissingForAMomentIsAskedForAgain() throws Exception {
+        Path target = folder.resolve("mirrored.jar");
+        HttpResponse<Path> response = assertTimeoutPreemptively(
+                Duration.ofSeconds(20),
+                () -> IdleTimeoutDownload.download(
+                        client, request("/missingOnce"), IdleTimeoutDownload.fileBody(target), IDLE, 1, SHORT_WAITS));
+        assertEquals(200, response.statusCode());
+        assertArrayEquals(BODY, Files.readAllBytes(target));
+        assertEquals(2, requests.get());
+    }
+
+    @Test
+    void aStatusThatStaysIsReturnedOnceTheWaitsRunOut() throws Exception {
+        HttpResponse<byte[]> response = assertTimeoutPreemptively(
+                Duration.ofSeconds(20),
+                () -> IdleTimeoutDownload.download(
+                        client, request("/missing"), HttpResponse.BodyHandlers.ofByteArray(), IDLE, 1, SHORT_WAITS));
+        assertEquals(404, response.statusCode());
+        assertEquals(1 + SHORT_WAITS.size(), requests.get());
+    }
+
+    @Test
+    void aStatusThatDoesNotPassIsNotAskedForAgain() throws Exception {
+        HttpResponse<byte[]> response = assertTimeoutPreemptively(
+                Duration.ofSeconds(20),
+                () -> IdleTimeoutDownload.download(
+                        client, request("/forbidden"), HttpResponse.BodyHandlers.ofByteArray(), IDLE, 1, SHORT_WAITS));
+        assertEquals(403, response.statusCode());
+        assertEquals(1, requests.get());
+    }
+
+    @Test
+    void sendDoesNotAskAgainForAMissingFile() throws Exception {
+        HttpResponse<byte[]> response =
+                IdleTimeoutDownload.send(client, request("/missing"), HttpResponse.BodyHandlers.ofByteArray(), IDLE, 2);
+        assertEquals(404, response.statusCode());
+        assertEquals(1, requests.get());
+    }
+
+    /**
+     * A plain socket that sends headers and part of the body, then neither sends nor closes: the attempt is given up and
+     * the client closes the connection, so the server sees it end instead of holding it open.
+     */
+    @Test
+    void aConnectionThatStopsSendingIsClosedByTheClient() throws Exception {
+        CountDownLatch closedByClient = new CountDownLatch(1);
+        AtomicInteger connections = new AtomicInteger();
+        try (ServerSocket socketServer = new ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress())) {
+            Thread acceptor = new Thread(() -> {
+                while (!socketServer.isClosed()) {
+                    Socket socket;
+                    try {
+                        socket = socketServer.accept();
+                    } catch (IOException closed) {
+                        return;
+                    }
+                    connections.incrementAndGet();
+                    executor.execute(() -> holdOpen(socket, closedByClient));
+                }
+            });
+            acceptor.setDaemon(true);
+            acceptor.start();
+            HttpRequest request = HttpRequest.newBuilder(
+                            URI.create("http://127.0.0.1:" + socketServer.getLocalPort() + "/held"))
+                    .timeout(Duration.ofSeconds(10))
+                    .build();
+
+            assertTimeoutPreemptively(
+                    Duration.ofSeconds(20),
+                    () -> assertThrows(
+                            HttpTimeoutException.class,
+                            () -> IdleTimeoutDownload.download(
+                                    client, request, HttpResponse.BodyHandlers.ofByteArray(), IDLE, 1, SHORT_WAITS)));
+            assertEquals(1, connections.get(), "a stalled body is not a status to ask again for");
+            assertTrue(closedByClient.await(10, TimeUnit.SECONDS), "the client closed the stalled connection");
+        }
+    }
+
+    private static void holdOpen(Socket socket, CountDownLatch closedByClient) {
+        boolean sent = false;
+        try (socket) {
+            InputStream in = socket.getInputStream();
+            // The request's headers end with an empty line.
+            StringBuilder head = new StringBuilder();
+            while (!head.toString().endsWith("\r\n\r\n")) {
+                int read = in.read();
+                if (read < 0) {
+                    return;
+                }
+                head.append((char) read);
+            }
+            OutputStream out = socket.getOutputStream();
+            out.write("HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+            out.write(BODY);
+            out.flush();
+            sent = true;
+            // Nothing more is sent; a read ends (-1 or a reset) once the client closes its side.
+            in.read();
+            closedByClient.countDown();
+        } catch (IOException reset) {
+            if (sent) {
+                closedByClient.countDown();
+            }
+        }
+    }
+
     private HttpRequest request(String path) {
         return HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + server.getAddress().getPort() + path))
@@ -165,7 +302,8 @@ class IdleTimeoutDownloadTest {
 
     private static void pause(Duration duration) {
         try {
-            Thread.sleep(duration);
+            // Thread.sleep(Duration) is Java 19; installerJava17Test compiles these tests for Java 17.
+            Thread.sleep(duration.toMillis());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

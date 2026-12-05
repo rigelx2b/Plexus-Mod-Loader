@@ -15,6 +15,38 @@ tasks.compileJava {
     options.release = 17
 }
 
+// The build and `test` run on Java 25, so nothing tried the installer on the Java 17 it is built for. With
+// -PplexusJava17=<the folder of a Java 17 runtime> (for example the one the Minecraft Launcher keeps), installerJava17Test
+// compiles the tests for Java 17 and runs them, with the installer's classes, on that runtime. Nothing is downloaded.
+val java17Home = providers.gradleProperty("plexusJava17")
+val compileTestJava17 = tasks.register<JavaCompile>("compileTestJava17") {
+    description = "Compiles the installer's tests for Java 17 (installerJava17Test)."
+    source(sourceSets.test.map { it.java })
+    classpath = sourceSets.test.get().compileClasspath
+    destinationDirectory = layout.buildDirectory.dir("classes/java/test17")
+    options.release = 17
+}
+tasks.register<Test>("installerJava17Test") {
+    group = "verification"
+    description = "Runs the installer's tests on the Java 17 runtime that -PplexusJava17 names."
+    val test = sourceSets.test.get()
+    testClassesDirs = files(compileTestJava17)
+    classpath = files(compileTestJava17) + files(test.output.resourcesDir) + sourceSets.main.get().output +
+        configurations.testRuntimeClasspath.get()
+    dependsOn(tasks.processTestResources)
+    if (java17Home.isPresent) {
+        val home = file(java17Home.get())
+        executable = home.resolve(if (System.getProperty("os.name").startsWith("Windows")) "bin/java.exe" else "bin/java").path
+    }
+    doFirst {
+        if (!java17Home.isPresent) {
+            throw GradleException("installerJava17Test needs -PplexusJava17=<the folder of a Java 17 runtime>.")
+        }
+    }
+    // JavaRuntimeTest fails unless the tests really run on Java 17.
+    systemProperty("plexus.expectedJava", "17")
+}
+
 dependencies {
     implementation(libs.gson)
     // Remaps the game jar of an obfuscated version (before 26.1) to Mojang names on the player's machine (ADR-0019

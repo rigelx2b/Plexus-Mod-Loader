@@ -21,7 +21,7 @@ import java.util.List;
  * @param mods loaded mods in initialisation order
  * @param blockedFiles discovered jars that were not loaded, with the reason
  * @param foreignMods mods for other loaders that a bridge assessed
- * @param systems active provider per system
+ * @param systems active provider and extensions per system point
  * @param acceptedTransformations accepted transformation rules
  * @param rejectedTransformations problems for rejected rules
  */
@@ -77,14 +77,30 @@ public record StartupReport(
             String loader, String modId, String version, String file, String status, List<String> findings) {}
 
     /**
-     * The active provider of a system.
+     * The active provider of one system point and the point's extensions (ADR-0056).
      *
      * @param system system ID
      * @param provider provider class
      * @param providerMod {@code plexus} for the default
      * @param overriddenMods mods whose replacement was overridden
+     * @param point the point
+     * @param extensions the point's extensions in call order
      */
-    public record ActiveSystem(String system, String provider, String providerMod, List<String> overriddenMods) {}
+    public record ActiveSystem(
+            String system,
+            String provider,
+            String providerMod,
+            List<String> overriddenMods,
+            String point,
+            List<SystemExtension> extensions) {}
+
+    /**
+     * An extension at a system point.
+     *
+     * @param extension extension class
+     * @param mod the mod that declared it
+     */
+    public record SystemExtension(String extension, String mod) {}
 
     /**
      * An accepted transformation rule.

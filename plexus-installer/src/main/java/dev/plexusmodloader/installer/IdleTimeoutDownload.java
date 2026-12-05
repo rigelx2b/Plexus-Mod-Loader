@@ -11,6 +11,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
@@ -22,7 +23,8 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * {@link HttpClient#send} with an idle timeout on the response body. {@link HttpRequest#timeout()} ends once the
  * response headers arrive, so a transfer that stops afterwards would wait forever; this cancels an attempt after
- * {@code idle} without body data and tries again, up to {@code attempts} times.
+ * {@code idle} without body data and tries again, up to {@code attempts} times. {@link #download} also asks again,
+ * after a short wait, when the server answers with a status that often passes ({@link #PASSING_STATUSES}).
  *
  * <p>Thread: any; blocks the calling thread like {@link HttpClient#send}.
  */
@@ -34,6 +36,17 @@ final class IdleTimeoutDownload {
 
     /** How many times a request whose body stalls is sent. */
     static final int ATTEMPTS = 3;
+
+    /**
+     * Statuses a file server may answer for a short while about a file it does have, so {@link #download} asks
+     * again: {@code 404} (Forge's Maven answered it for a jar for a few minutes while the jar's {@code .pom}
+     * answered {@code 200}, 2.3.2 release check), a request timeout, rate limiting and server errors.
+     */
+    static final Set<Integer> PASSING_STATUSES = Set.of(404, 408, 429, 500, 502, 503, 504);
+
+    /** The waits before {@link #download} asks again after a status in {@link #PASSING_STATUSES}, 17 seconds in all. */
+    static final List<Duration> STATUS_RETRY_DELAYS =
+            List.of(Duration.ofSeconds(2), Duration.ofSeconds(5), Duration.ofSeconds(10));
 
     // Sentinel: response headers not received yet, so only HttpRequest.timeout() applies.
     private static final long NOT_STARTED = Long.MIN_VALUE;
@@ -73,6 +86,43 @@ final class IdleTimeoutDownload {
                 }
             }
         }
+    }
+
+    /**
+     * {@link #download(HttpClient, HttpRequest, HttpResponse.BodyHandler, Duration, int, List)} with {@link #IDLE},
+     * {@link #ATTEMPTS} and {@link #STATUS_RETRY_DELAYS}.
+     */
+    static <T> HttpResponse<T> download(HttpClient client, HttpRequest request, HttpResponse.BodyHandler<T> handler)
+            throws IOException, InterruptedException {
+        return download(client, request, handler, IDLE, ATTEMPTS, STATUS_RETRY_DELAYS);
+    }
+
+    /**
+     * As {@link #send(HttpClient, HttpRequest, HttpResponse.BodyHandler, Duration, int)}, but a response whose status
+     * is in {@link #PASSING_STATUSES} is asked for again after each wait in {@code statusDelays} in turn. Returns the
+     * first response with another status, or the last response once the waits run out, so the caller still decides
+     * what a status means. Use it for files that are known to exist, such as pinned releases.
+     *
+     * @throws HttpTimeoutException as {@code send} does, for any of the requests
+     * @throws IOException when a request fails otherwise
+     */
+    static <T> HttpResponse<T> download(
+            HttpClient client,
+            HttpRequest request,
+            HttpResponse.BodyHandler<T> handler,
+            Duration idle,
+            int attempts,
+            List<Duration> statusDelays)
+            throws IOException, InterruptedException {
+        HttpResponse<T> response = send(client, request, handler, idle, attempts);
+        for (Duration delay : statusDelays) {
+            if (!PASSING_STATUSES.contains(response.statusCode())) {
+                return response;
+            }
+            Thread.sleep(delay.toMillis());
+            response = send(client, request, handler, idle, attempts);
+        }
+        return response;
     }
 
     /**
