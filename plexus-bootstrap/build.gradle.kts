@@ -3099,6 +3099,45 @@ val fabricApiEvents = if (minecraft == "26.2") {
             )
             unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure")
         },
+        // Path A of docs/plans/FABRIC_API_ON_HOST.md: the player put Forgified Fabric API (the build pinned in
+        // compat/connector-reference-26.2.json) next to NeoForge instead of Fabric API. Its 47 nested modules are NeoForge
+        // mods FML runs, and they meet the test mod's Fabric API dependencies (fabric:provides, 122).
+        // - Its resource loader makes no packs for mods FML does not load (ModResourcePackCreator.loadPacks registers only
+        //   the built-in packs), so Plexus Mod Loader makes the Fabric mod's pack (ForeignModPacks, ADR-0043); before
+        //   that, the recipes behind Fabric conditions were not read at all (1585 recipes instead of 1586, 2026-10-29).
+        // - Its PlayerBlockBreakEvents.AFTER injection sits in NeoForge's removeBlock at Block.destroy and reads the block
+        //   entity there, after BlockState.onDestroyedByPlayer has removed the block, so a chest's AFTER has none. Fabric
+        //   API's own build captures the block entity before the break. Forgified Fabric API does this on NeoForge
+        //   whatever loads it; Plexus Mod Loader does not change a NeoForge mod's code.
+        // - Its IItemExtensionMixin.isPrimaryItemFor does not ask EnchantmentEvents.ALLOW_ENCHANTING, so a listener's
+        //   FALSE does not take sharpness off the enchanting table's offers for a diamond sword. Plexus Mod Loader's
+        //   build of the item module (plexus-fabric-api-neoforge-v26_2) asks it first, as Fabric API does.
+        scenarios.gameTest(
+            "neoForgeForgifiedFabricApiGameTest",
+            files(corpusRoot.map { it.dir("connector").asFileTree.matching { include("forgified-fabric-api-*.jar") } }) +
+                // No fabric-gametest-harness: Forgified Fabric API's registry sync is a NeoForge mod, and the registries
+                // freeze as NeoForge freezes them.
+                modJars(":test-mods:fabric-api-events", ":test-mods:neoforge-gametest-harness"),
+        ) {
+            dependsOn("modCorpusConnector")
+            runsNeoForge()
+            description = "Real Fabric API's block break events, resource conditions and crafting remainders next to NeoForge, served by Forgified Fabric API instead of Fabric API."
+            val forgifiedDifferences = mapOf(
+                "[fabric_api_events] PlayerBlockBreakEvents.AFTER minecraft:chest, block entity minecraft:chest" to
+                    "[fabric_api_events] PlayerBlockBreakEvents.AFTER minecraft:chest, block entity none",
+                "[fabric_api_events] enchanting table offers minecraft:sharpness for minecraft:diamond_sword: false" to
+                    "[fabric_api_events] enchanting table offers minecraft:sharpness for minecraft:diamond_sword: true",
+            )
+            check(forgifiedDifferences.keys.all { it in lines }) { "fabric_api_events' expected lines were edited" }
+            expectedOutput.addAll(lines.map { forgifiedDifferences[it] ?: it })
+            unexpectedOutput.addAll(forgifiedDifferences.keys)
+            expectedOutput.addAll(
+                "Fabric mod fabric_api_events 1.0.0 (fabric-api-events-",
+                "Forgified Fabric API",
+                "[Plexus Mod Loader] Adding resource and data packs for 1 Fabric and Quilt mods not made by NeoForge 26.2.0.93's fabric-resource-loader-v0",
+            )
+            unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure", "PLEXUS-COMPAT-114")
+        },
     )
 } else if (minecraft == "26.3") {
     // On 26.3, Fabric API's block, item, registry sync, object builder, content registries, resource conditions and
