@@ -2,11 +2,13 @@ package dev.plexusmodloader.runtime.diagnostics;
 
 import dev.plexusmodloader.compat.bridge.BridgeLaunchContext;
 import dev.plexusmodloader.runtime.lifecycle.RuntimeLoadedMods;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -26,7 +28,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarFile;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * Every file Plexus Mod Loader hands to a class loader or a host loader, mapped to the file the player installed, the
@@ -59,16 +64,25 @@ public final class ModAttributionIndex {
     /** A host's nested mod known only by its container and entry; the host extracts it where it chooses. */
     private record HostNestedEntry(Path container, String entry, String loader, List<String> modIds) {}
 
+    /** A jar installed directly whose mods the host runs; a jar nested in it may hold them instead. */
+    private record HostJar(Path jar, String loader, List<String> modIds) {}
+
+    private static final String NESTED = "META-INF/jarjar/";
+    private static final Pattern MOD_ID = Pattern.compile("modId\\s*=\\s*[\"']([^\"']+)[\"']");
+
     private final Map<Path, IndexedFile> byFile;
     private final List<HostNestedEntry> hostNested;
+    private final List<HostJar> hostJars;
     /** Files not in {@link #byFile}, once looked up by content. */
     private final Map<Path, Optional<IndexedFile>> byContent = new ConcurrentHashMap<>();
     /** SHA-256 of each host nested entry, computed on the first miss. */
     private volatile Map<String, HostNestedEntry> hostNestedByHash;
 
-    private ModAttributionIndex(Map<Path, IndexedFile> byFile, List<HostNestedEntry> hostNested) {
+    private ModAttributionIndex(
+            Map<Path, IndexedFile> byFile, List<HostNestedEntry> hostNested, List<HostJar> hostJars) {
         this.byFile = Collections.unmodifiableMap(new LinkedHashMap<>(byFile));
         this.hostNested = List.copyOf(hostNested);
+        this.hostJars = List.copyOf(hostJars);
     }
 
     /** A new, empty builder. */
@@ -96,7 +110,7 @@ public final class ModAttributionIndex {
         if (direct != null) {
             return Optional.of(direct);
         }
-        if (hostNested.isEmpty()) {
+        if (hostNested.isEmpty() && hostJars.isEmpty()) {
             return Optional.empty();
         }
         return byContent.computeIfAbsent(key, this::findByContent);
@@ -161,12 +175,59 @@ public final class ModAttributionIndex {
                         entrySha256(entry.container(), entry.entry())
                                 .ifPresent(hash -> computed.putIfAbsent(hash, entry));
                     }
+                    for (HostJar jar : hostJars) {
+                        nestedDeclaringItsMods(jar, computed);
+                    }
                     hashes = Map.copyOf(computed);
                     hostNestedByHash = hashes;
                 }
             }
         }
         return hashes;
+    }
+
+    /**
+     * Adds to {@code hashes} each jar nested in {@code jar} ({@code META-INF/jarjar/}) that declares one of the mods the
+     * host runs from {@code jar}, with those mods. Sodium's NeoForge build is a library jar whose mod, declared in
+     * both, runs from the nested jar, which the host's mod list does not name.
+     */
+    private static void nestedDeclaringItsMods(HostJar jar, Map<String, HostNestedEntry> hashes) {
+        try (JarFile outer = new JarFile(jar.jar().toFile())) {
+            for (ZipEntry entry : Collections.list(outer.entries())) {
+                if (!entry.getName().startsWith(NESTED) || !entry.getName().endsWith(".jar")) {
+                    continue;
+                }
+                byte[] bytes;
+                try (InputStream input = outer.getInputStream(entry)) {
+                    bytes = input.readAllBytes();
+                }
+                List<String> mods = new ArrayList<>(declaredMods(bytes));
+                mods.retainAll(jar.modIds());
+                if (!mods.isEmpty()) {
+                    String hash = digest(new ByteArrayInputStream(bytes));
+                    hashes.putIfAbsent(hash, new HostNestedEntry(jar.jar(), entry.getName(), jar.loader(), mods));
+                }
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            // A jar that cannot be read leaves its nested copies UNKNOWN, never another mod's.
+        }
+    }
+
+    /** The mod IDs a jar's {@code META-INF/neoforge.mods.toml} or {@code META-INF/mods.toml} declares. */
+    private static Set<String> declaredMods(byte[] jar) throws IOException {
+        Set<String> ids = new LinkedHashSet<>();
+        try (ZipInputStream input = new ZipInputStream(new ByteArrayInputStream(jar))) {
+            for (ZipEntry entry = input.getNextEntry(); entry != null; entry = input.getNextEntry()) {
+                if (entry.getName().equals("META-INF/neoforge.mods.toml")
+                        || entry.getName().equals("META-INF/mods.toml")) {
+                    Matcher matcher = MOD_ID.matcher(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+                    while (matcher.find()) {
+                        ids.add(matcher.group(1));
+                    }
+                }
+            }
+        }
+        return ids;
     }
 
     /** {@code file}, absolute and normalised: the form both sides of a lookup use. */
@@ -222,6 +283,7 @@ public final class ModAttributionIndex {
 
         private final Map<Path, Pending> files = new LinkedHashMap<>();
         private final List<HostNestedEntry> hostNested = new ArrayList<>();
+        private final List<HostJar> hostJars = new ArrayList<>();
 
         private Builder() {}
 
@@ -291,8 +353,26 @@ public final class ModAttributionIndex {
                 }
                 return add(mod.jar(), nestedName(mod.containerJar(), mod.nestedEntry()), loader, mod.modId());
             }
+            if (mod.runByHost()) {
+                addHostJar(mod.jar(), loader, mod.modId());
+            }
             Path installed = preparedCopies.getOrDefault(mod.jar(), mod.jar());
             return add(mod.jar(), String.valueOf(installed.getFileName()), loader, mod.modId());
+        }
+
+        private void addHostJar(Path jar, String loader, String modId) {
+            for (int i = 0; i < hostJars.size(); i++) {
+                HostJar existing = hostJars.get(i);
+                if (existing.jar().equals(jar)) {
+                    if (!existing.modIds().contains(modId)) {
+                        List<String> ids = new ArrayList<>(existing.modIds());
+                        ids.add(modId);
+                        hostJars.set(i, new HostJar(jar, existing.loader(), ids));
+                    }
+                    return;
+                }
+            }
+            hostJars.add(new HostJar(jar, loader, List.of(modId)));
         }
 
         /**
@@ -317,7 +397,7 @@ public final class ModAttributionIndex {
             files.forEach((file, pending) -> built.put(
                     file,
                     new IndexedFile(file, pending.installedFile(), pending.loader(), List.copyOf(pending.modIds()))));
-            return new ModAttributionIndex(built, hostNested);
+            return new ModAttributionIndex(built, hostNested, hostJars);
         }
     }
 }

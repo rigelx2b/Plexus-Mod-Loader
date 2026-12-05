@@ -1330,10 +1330,12 @@ val matrix = listOfNotNull(
     // [21.11,)), and FML 4 has no graphics bootstrap plugins of this shape. Sodium's 1.21.1 build is an ordinary mod.
     if (neoForgeOnModLauncher) null else scenarios.gameTest(
         "neoForgeEarlyService",
-        modJars(":test-mods:neoforge-early-service", ":test-mods:neoforge-gametest-harness"),
+        modJars(":test-mods:neoforge-early-service", ":test-mods:neoforge-gametest-harness") +
+            (if (hasNeoForgeRelease && minecraftModules.startsWith("26.")) modJars(attributionProbe) else files()),
     ) {
         description = "Runs a NeoForge mod nested in an early service jar, as Sodium ships, through Plexus Mod Loader on the game test server."
         runsNeoForge()
+        systemProperty("plexus.test.attributionProbe", "com.example.neoforgeearly.NeoForgeEarlyService")
         if (!hasNeoForgeRelease) {
             // No NeoForge release for this version (such as 1.21.11): the mods are reported and left out, the game runs.
             expectedOutput.addAll(
@@ -1347,6 +1349,12 @@ val matrix = listOfNotNull(
                 "[neoforge_early_service] Constructed by FML from the jar nested in the early service jar",
                 "All 1 required tests passed",
             )
+            if (minecraftModules.startsWith("26.")) {
+                // FML defines the mod from its own copy of the nested jar (.cache/jij/); found by content (ADR-0055).
+                expectedOutput.add(
+                    "[attribution_probe] com.example.neoforgeearly.NeoForgeEarlyService: EXACT [neoforge_early_service] loader=neoforge file=neoforge-early-service-$testModVersion.jar!/META-INF/jarjar/",
+                )
+            }
             if (minecraftModules == "26.1" || minecraftModules == "26.2" || minecraftModules == "1.21.11") {
                 // FML 10 (NeoForge 21.11, Minecraft 1.21.11, ADR-0038) and FML 11 run graphics bootstrap plugins before
                 // they decide not to open the early window on a server.
