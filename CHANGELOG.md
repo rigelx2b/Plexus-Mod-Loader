@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.4.3 — Unreleased
+
+### Summary
+
+Plexus Mod Loader 2.4.3 lets Plexus mods extend a system instead of replacing it, warns about NeoForge mods that name classes the running NeoForge lacks, and fixes block state IDs that ran past the state count when Fabric mods run next to NeoForge.
 
 ### What's New
 
@@ -8,12 +12,12 @@
 - Split systems into points that are replaced one by one: a `replacesSystems` entry may name a `point`, and an entry without one still replaces the whole system, so existing mods keep working. `plexus:game_brand` has one point, `brand`, and now accepts extensions there.
 - Let systems require other systems. Plexus Mod Loader creates them in that order, a provider can look up only the systems its system requires (`SystemContext.systems()`), and implementations that implement the new `SystemLifecycle` start before any mod entrypoint and stop after the mods' shutdown tasks, in reverse order.
 - List every system point in `.plexus/startup-report.json` with its extensions in call order, and log each extension at start.
-
 - Warn with `PLEXUS-COMPAT-231` when a NeoForge mod names NeoForge classes that the running NeoForge release does not have (for example 26.1 Lambda Dynamic Lights on NeoForge 26.1.0.19-beta). The mod still loads, as under NeoForge, but may stop with `NoClassDefFoundError` where it uses them (ADR-0026 29).
 - Give the less common codes their own one-line reason in the mod list and the not-loaded notice: a loader that does not run in this game, MinecraftForge with NeoForge, another Minecraft or Java version, a damaged mod file, game code changes that cannot be applied, host class copies that do not match, failed name translation, and Quilt mods that load only when needed.
 
 ### Improvements & Fixes
 
+- Fix block state IDs when Fabric mods run next to NeoForge (ADR-0026 31). Opening NeoForge's registries for the Fabric mods and freezing them again baked the block registry a second time, and every state's ID ended up the state count higher (on 26.2, 32366 states with a highest ID of 64731). Plexus Mod Loader now applies NeoForge's frozen registry snapshot again afterwards, as NeoForge does when a client leaves a world, so the IDs start from 0 again.
 - Run the Minecraft 1.20.1 Quilt corpus with QSL (Quilted Fabric API 7.7.0). `corpusQuilt` loads 440 mods (was 190) and `corpusQuiltServer` loads 372 (was 192). Mods that stop a server with QSL are left out with their reasons, most checked against real Quilt Loader. CristelLib 1.1.2 stays out because of a Plexus Mod Loader limit: QSL's resource loader Mixin does not reach `PackResources` when CristelLib is installed.
 - `quiltLoaderReference` runs real Quilt Loader on versions before 26.1 too (the obfuscated server jar with FabricMC's intermediary), and `-PquiltReferenceWith` and `-PquiltReferenceOnly` pick the jars to compare.
 - Check Forgified Fabric API next to NeoForge 26.2 in the corpus run (`neoForgeForgifiedFabricApiGameTest`). A Fabric mod's recipes behind Fabric conditions load as with Fabric API, from the data pack Plexus Mod Loader has added since 2.1.9. Two results differ from Fabric API: a chest's `PlayerBlockBreakEvents.AFTER` gets no block entity, and an `ALLOW_ENCHANTING` refusal does not reach the enchanting table. Both come from Forgified Fabric API's own code, and Plexus Mod Loader leaves them as they are.
