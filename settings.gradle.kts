@@ -119,6 +119,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-hello",
     "test-mods:forge-on-neoforge-content",
     "test-mods:forge-on-neoforge-registries",
+    "test-mods:forge-on-neoforge-new-registries",
     "test-mods:forge-on-neoforge-extension-override",
     "test-mods:forge-on-neoforge-extension-unfit",
     "test-mods:forge-on-neoforge-event-subscriber",

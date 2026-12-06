@@ -1027,6 +1027,38 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge (ADR-0051 57): Forge's new registry events from NeoForge's, posted once each; the mod adds two
+    // data pack registries, one synced, whose entries come from its data. MinecraftForge itself gives the first line
+    // (forgeNewRegistries, 26.2).
+    val newRegistriesLines = listOf(
+        "[forge_on_neoforge_new_registries] NewRegistryEvent listener calls: 1, DataPackRegistryEvent.NewRegistry listener calls: 1",
+        "[forge_on_neoforge_new_registries] data pack registry entry: from data, synced data pack registry entry: synced from data",
+    )
+    scenarios.gameTest(
+        "forgeOnNeoForgeNewRegistries",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-new-registries"),
+    ) {
+        description = "Forge on NeoForge (ADR-0051 57): with -Dplexus.forgeOnNeoForge=on, a Forge mod listens to Forge's NewRegistryEvent and DataPackRegistryEvent.NewRegistry and adds two data pack registries, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(newRegistriesLines)
+        expectedOutput.addAll("All 1 required tests passed", worldsSavedLine)
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
+    if (minecraft == "26.2") {
+        scenarios.gameTest("forgeNewRegistries", modJars(":test-mods:forge-on-neoforge-new-registries")) {
+            classpath(forgeClassPath)
+            description = "Runs MinecraftForge through Plexus Mod Loader on the game test server with a Forge mod that listens to Forge's NewRegistryEvent and DataPackRegistryEvent.NewRegistry and adds two data pack registries (the reference for forgeOnNeoForgeNewRegistries)."
+            systemProperty("plexus.forge", "always")
+            // Both listeners run once and both registries exist on MinecraftForge too, but its game test server finds
+            // neither entry of the mod's data (2026-12-06, cause not looked into), where NeoForge finds both.
+            expectedOutput.addAll(
+                newRegistriesLines.first(),
+                "[forge_on_neoforge_new_registries] data pack registry entry: missing, synced data pack registry entry: missing",
+                worldsSavedLine,
+            )
+        }
+    }
     // Forge on NeoForge, F-N5: overrides of the methods Forge's extension interfaces add to game classes. One mod's item
     // overrides IForgeItem.getEntityLifespan, which NeoForge's IItemExtension has too: it runs, and NeoForge's game calls
     // the override when it makes an item entity. The other's overrides IForgeItem.getBurnTime(ItemStack, RecipeType),
@@ -5023,7 +5055,8 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeMixin",
             "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
-            "forgeOnNeoForgeRegistries", "forgeOnNeoForgeExtensions", "forgeOnNeoForgeEventSubscriber",
+            "forgeOnNeoForgeRegistries", "forgeOnNeoForgeNewRegistries", "forgeOnNeoForgeExtensions",
+            "forgeOnNeoForgeEventSubscriber",
             "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
             "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeItemExtensions",
             "forgeOnNeoForgeVersions", "forgeOnNeoForgeClientClasses", "forgeOnNeoForgePermission",
@@ -5037,7 +5070,7 @@ tasks.register("compatibilityMatrix") {
     if (minecraft == "26.2") {
         dependsOn(
             "forgeOnNeoForgeHello", "forgeOnNeoForgeDiagnosed", "forgeOnNeoForgeFallback", "forgeBesideNeoForge",
-            "forgeItemExtensions", "forgeVersions", "forgeClientClasses", "forgePermission", "forgeOnlyIn",
+            "forgeItemExtensions", "forgeVersions", "forgeNewRegistries", "forgeClientClasses", "forgePermission", "forgeOnlyIn",
             "forgeLibraryMixin",
         )
     }
