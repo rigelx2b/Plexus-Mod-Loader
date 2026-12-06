@@ -938,7 +938,7 @@ if (minecraft.startsWith("26.")) {
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
-            "Forge on NeoForge: 20 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "Forge on NeoForge: 21 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_events] constructed",
             "[forge_on_neoforge_events] FMLConstructModEvent received",
             "[forge_on_neoforge_events] FMLDedicatedServerSetupEvent received",
@@ -1586,7 +1586,7 @@ if (minecraft.startsWith("26.")) {
         expectedOutput.addAll(
             "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
             "NeoForge hosts the game, and this MinecraftForge mod is not loaded due to: 2 Minecraft method(s) or field(s) this game version does not have (added by MinecraftForge patches absent from NeoForge, or the mod was built for another Minecraft version): com.example.forgeonneoforgepatchmember.PatchMemberEntity#canUpdate()Z, net.minecraft.world.entity.Entity#canUpdate()Z",
-            "Forge on NeoForge: 20 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "Forge on NeoForge: 21 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_events] constructed",
             "[forge_on_neoforge_events] EntityJoinLevelEvent: tagged entity joined false, untagged entity joined true",
             "All 1 required tests passed",
@@ -4027,7 +4027,7 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_events] LevelTickEvent.Pre on SERVER received",
             "[forge_on_neoforge_events] LevelTickEvent.Pre on CLIENT received",
             "[forge_on_neoforge_events] ServerTickEvent.Pre received",
-            "Forge on NeoForge: 27 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "Forge on NeoForge: 28 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_events] ClientPlayerNetworkEvent.LoggingIn (player present true) received",
             "[forge_on_neoforge_events] ClientTickEvent.Pre received",
             "[forge_on_neoforge_events] ClientTickEvent.Post received",

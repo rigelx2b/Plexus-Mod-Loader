@@ -159,6 +159,13 @@ public final class ForgeEventPairs {
                     NEOFORGE + "entity.EntityJoinLevelEvent",
                     FORGE + "entity.EntityJoinLevelEvent",
                     List.of(new Getter("getEntity"), new Getter("getLevel"), new Getter("loadedFromDisk"))),
+            // Player.drop: ForgeHooks.onPlayerTossEvent / CommonHooks.onPlayerTossEvent, the same code around the post;
+            // a
+            // cancelled event keeps the item out of the world in both (javap, 26.2 universal jars, 2026-12-06).
+            new Pair(
+                    NEOFORGE + "entity.item.ItemTossEvent",
+                    FORGE + "entity.item.ItemTossEvent",
+                    List.of(new Getter("getEntity"), new Getter("getPlayer"))),
             // The pairs below were compared on the 26.2 patched client jars, as above (2026-11-22).
             // PlayerList.placeNewPlayer: ForgeEventFactory.firePlayerLoggedIn / EventHooks.firePlayerLoggedIn.
             new Pair(
