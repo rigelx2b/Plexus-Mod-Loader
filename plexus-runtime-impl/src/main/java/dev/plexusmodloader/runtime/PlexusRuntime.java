@@ -37,6 +37,7 @@ import dev.plexusmodloader.runtime.compat.ForeignModPacks;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeConstruction;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeDiagnosis;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeLinks;
+import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeNestedMods;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeScope;
 import dev.plexusmodloader.runtime.compat.HostBuildMatcher;
 import dev.plexusmodloader.runtime.compat.HostPatchCheck;
@@ -217,12 +218,23 @@ public final class PlexusRuntime {
         List<Path> neoForgeJars = forge ? List.of() : neoForgeJars(files);
         // F-N2: the Forge mods that use only the Forge API NeoForge's host runs are handed to it; the others stay left
         // out (229) with what they use beyond it.
-        ForgeOnNeoForgeScope.Split forgeOnNeoForge = neoForgeHostsForge
-                ? ForgeOnNeoForgeScope.split(
+        // ADR-0051 60: the Forge mods those nest, handed over as mods of their own and checked as the others are.
+        ForgeOnNeoForgeNestedMods.Expansion nestedForgeMods = neoForgeHostsForge
+                ? ForgeOnNeoForgeNestedMods.expand(
                         forgeOnNeoForgeJars(files),
-                        gameVersion,
-                        fabricModsBesides(files, neoForgeJars) > 0,
-                        configuration.side() != dev.plexusmodloader.api.runtime.GameSide.CLIENT)
+                        neoForgeJars,
+                        configuration.reportDirectory().resolve("nested-jars").resolve("forge-on-neoforge"))
+                : ForgeOnNeoForgeNestedMods.Expansion.none(List.of());
+        ForgeOnNeoForgeScope.Split forgeOnNeoForge = neoForgeHostsForge
+                ? coupleNestedForgeMods(
+                        ForgeOnNeoForgeScope.split(
+                                        nestedForgeMods.jars(),
+                                        gameVersion,
+                                        fabricModsBesides(files, neoForgeJars) > 0,
+                                        configuration.side() != dev.plexusmodloader.api.runtime.GameSide.CLIENT)
+                                .without(nestedForgeMods.leftOut()),
+                        nestedForgeMods,
+                        Optional.empty())
                 : new ForgeOnNeoForgeScope.Split(List.of(), List.of());
         // What the scope check alone found, for the opt-in diagnosis (ADR-0051 27).
         ForgeOnNeoForgeScope.Split scoped = forgeOnNeoForge;
@@ -264,8 +276,12 @@ public final class PlexusRuntime {
         }
         if (neoForgeHostsForge) {
             // The host leaves out the Forge mods whose mods.toml FML would refuse (logged there with why).
-            forgeOnNeoForge = forgeOnNeoForge.without(
-                    chosenHost.map(GameHost::declinedJars).orElse(List.of()), ForgeOnNeoForgeScope.DECLINED_BY_HOST);
+            forgeOnNeoForge = coupleNestedForgeMods(
+                    forgeOnNeoForge.without(
+                            chosenHost.map(GameHost::declinedJars).orElse(List.of()),
+                            ForgeOnNeoForgeScope.DECLINED_BY_HOST),
+                    nestedForgeMods,
+                    chosenHost);
             // The Forge mods that call what NeoForge's game lacks (members only Forge's patches add) are left out
             // before they run, as other loaders' mods are by the link check (ADR-0014).
             if (!forgeOnNeoForge.runnable().isEmpty()) {
@@ -288,7 +304,7 @@ public final class PlexusRuntime {
                 // A Forge mod that requires one left out is left out too (the host checks its mods.toml again).
                 Map<Path, List<String>> leftOut = new LinkedHashMap<>(unlinked);
                 leftOut.putAll(neoForgeHost.leaveOutForgeMods(List.copyOf(unlinked.keySet())));
-                forgeOnNeoForge = forgeOnNeoForge.without(leftOut);
+                forgeOnNeoForge = coupleNestedForgeMods(forgeOnNeoForge.without(leftOut), nestedForgeMods, chosenHost);
                 // ADR-0051 54: the Forge mods whose construction reads the client's Minecraft are constructed where
                 // MinecraftForge constructs its mods, with those that require them.
                 if (neoForgeHost.constructsForgeModsLate()) {
@@ -309,7 +325,7 @@ public final class PlexusRuntime {
                 diagnoseForgeOnNeoForge(
                         chosenHost.orElseThrow(),
                         configuration,
-                        forgeOnNeoForgeJars(files),
+                        nestedForgeMods.jars(),
                         scoped,
                         forgeOnNeoForge.runnable(),
                         neoForgeJars,
@@ -1818,6 +1834,25 @@ public final class PlexusRuntime {
                 findings.size(),
                 runs.size(),
                 findings.stream().filter(ForgeOnNeoForgeDiagnosis.Finding::fits).count());
+    }
+
+    /**
+     * {@code split} without what keeps a nested Forge mod from running with a jar that nests it, or a jar with the mods it
+     * nests (ADR-0051 60), and without what {@code host} then leaves out for requiring those, until nothing changes.
+     */
+    private static ForgeOnNeoForgeScope.Split coupleNestedForgeMods(
+            ForgeOnNeoForgeScope.Split split, ForgeOnNeoForgeNestedMods.Expansion nested, Optional<GameHost> host) {
+        ForgeOnNeoForgeScope.Split current = split;
+        Map<Path, List<String>> out = nested.coupled(current.runnable());
+        while (!out.isEmpty()) {
+            Map<Path, List<String>> leftOut = new LinkedHashMap<>(out);
+            if (host.isPresent()) {
+                leftOut.putAll(host.get().leaveOutForgeMods(List.copyOf(out.keySet())));
+            }
+            current = current.without(leftOut);
+            out = nested.coupled(current.runnable());
+        }
+        return current;
     }
 
     /**

@@ -132,6 +132,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-late-sync",
     "test-mods:forge-on-neoforge-input",
     "test-mods:forge-on-neoforge-jarjar",
+    "test-mods:forge-on-neoforge-nested-mod",
     "test-mods:forge-on-neoforge-patch-member",
     "test-mods:forge-on-neoforge-needs-patch-member",
     "test-mods:forge-on-neoforge-patched-mixin",

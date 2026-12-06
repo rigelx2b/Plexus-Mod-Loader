@@ -199,13 +199,12 @@ final class ForgeOnNeoForgeLibraries {
                                 + " Bindings.getForgeBus() call(s)");
             }
             List<String> unconfigurable = new ArrayList<>();
-            ForgeConfigPatch.calls(only(libraries, name -> name.startsWith("fmlcore-"), "fmlcore-*.jar"))
-                    .forEach((redirect, calls) -> {
-                        if (calls != 1) {
-                            unconfigurable.add(redirect.classFile() + " has " + calls + " " + redirect.owner() + "."
-                                    + redirect.name() + " call(s)");
-                        }
-                    });
+            ForgeConfigPatch.calls(libraries).forEach((redirect, calls) -> {
+                if (calls != 1) {
+                    unconfigurable.add(redirect.classFile() + " has " + calls + " " + redirect.owner() + "."
+                            + redirect.name() + " call(s)");
+                }
+            });
             if (!unconfigurable.isEmpty()) {
                 return declineAll(request, jars, "config hooks missing: " + String.join("; ", unconfigurable));
             }

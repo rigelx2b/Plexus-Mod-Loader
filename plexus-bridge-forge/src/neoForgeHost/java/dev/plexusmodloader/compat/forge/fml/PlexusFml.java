@@ -13,6 +13,7 @@ import java.lang.module.Configuration;
 import java.lang.module.ModuleFinder;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -32,6 +33,7 @@ import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.fml.loading.mixin.MixinFacade;
 import net.neoforged.fml.startup.StartupArgs;
 import net.neoforged.neoforgespi.language.IModFileInfo;
+import net.neoforged.neoforgespi.locating.IModFile;
 import net.neoforged.neoforgespi.locating.IModFileCandidateLocator;
 import net.neoforged.neoforgespi.transformation.ClassProcessor;
 
@@ -267,6 +269,29 @@ public final class PlexusFml implements NeoForgeLaunch {
         Path path = jar.toAbsolutePath().normalize();
         return current.forgeModJars().stream()
                 .anyMatch(forge -> forge.toAbsolutePath().normalize().equals(path));
+    }
+
+    /**
+     * Whether {@code jar}, which FML's jar-in-jar locator extracted from {@code parent}, is a copy of a Forge mod Plexus
+     * Mod Loader handed to FML (ADR-0051 60): {@code parent} is a handed-over Forge mod, and a handed-over jar of the same
+     * file name has the same bytes.
+     */
+    static boolean isNestedForgeModCopy(Path jar, IModFile parent) {
+        Request current = request;
+        if (current == null || parent == null || !isForgeMod(parent.getFilePath())) {
+            return false;
+        }
+        String name = jar.getFileName().toString();
+        for (Path forge : current.forgeModJars()) {
+            try {
+                if (forge.getFileName().toString().equals(name) && Files.mismatch(forge, jar) == -1L) {
+                    return true;
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to compare the nested Forge mod " + jar + " with " + forge, e);
+            }
+        }
+        return false;
     }
 
     /**

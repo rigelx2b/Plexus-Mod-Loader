@@ -28,6 +28,13 @@ import org.junit.jupiter.api.io.TempDir;
 class ForgeOnNeoForgeJarInJarTest {
 
     private static final String NESTED = "META-INF/jarjar/library-1.0.jar";
+    private static final String MODS_TOML = """
+            modLoader = "javafml" #mandatory
+            [[mods]]
+                modId = "nested_child" #mandatory
+            [[dependencies.nested_child]]
+                modId = "forge"
+            """;
 
     @TempDir
     Path directory;
@@ -39,14 +46,77 @@ class ForgeOnNeoForgeJarInJarTest {
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
-    /** A nested Forge mod would be loaded as a library and never constructed, so the mod that nests it is left out. */
+    /**
+     * ADR-0051 60: a nested Forge mod is handed over as a mod of its own (ForgeOnNeoForgeNestedMods), so the scope check
+     * of the jar that nests it does not name it; a nested NeoForge mod, which FML would load as its own, still is.
+     */
     @Test
-    void aNestedModIsNamed() throws IOException {
-        Path jar = outer("mod.jar", library(Map.of("META-INF/mods.toml", "modLoader = \"javafml\"\n"), null, null));
+    void aNestedForgeModIsNotNamedButANestedNeoForgeModIs() throws IOException {
+        Path forge = outer("mod.jar", library(Map.of("META-INF/mods.toml", MODS_TOML), null, null));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(forge));
+        Path neoForge = outer("neoforge.jar", library(Map.of("META-INF/neoforge.mods.toml", MODS_TOML), null, null));
         assertEquals(
-                List.of("META-INF/jarjar/metadata.json (" + NESTED + " is a mod (META-INF/mods.toml), which NeoForge"
-                        + " would load as a library and never construct)"),
-                ForgeOnNeoForgeScope.unsupported(jar));
+                List.of("META-INF/jarjar/metadata.json (" + NESTED + " is a mod (META-INF/neoforge.mods.toml), which"
+                        + " NeoForge would load as a library and never construct)"),
+                ForgeOnNeoForgeScope.unsupported(neoForge));
+    }
+
+    /**
+     * ADR-0051 60: the nested Forge mod is extracted once and runs only with a jar that nests it; the jar runs only with
+     * it.
+     */
+    @Test
+    void aNestedForgeModIsHandedOverAndCoupledToItsJar() throws IOException {
+        byte[] child = library(Map.of("META-INF/mods.toml", MODS_TOML), null, null);
+        Path first = outer("first.jar", child);
+        Path second = outer("second.jar", child);
+        ForgeOnNeoForgeNestedMods.Expansion expansion =
+                ForgeOnNeoForgeNestedMods.expand(List.of(first, second), List.of(), directory.resolve("nested"));
+        assertEquals(3, expansion.jars().size());
+        Path copy = expansion.jars().getLast();
+        assertEquals("library-1.0.jar", copy.getFileName().toString());
+        assertEquals(-1L, Files.mismatch(copy, writeTo(directory.resolve("child.jar"), child)));
+        assertEquals(Map.of(copy, java.util.Set.of(first, second)), expansion.parents());
+        assertEquals(Map.of(), expansion.coupled(expansion.jars()));
+        assertEquals(Map.of(), expansion.coupled(List.of(second, copy)));
+        assertEquals(
+                Map.of(
+                        first,
+                        List.of("META-INF/jarjar/metadata.json (library-1.0.jar, a Forge mod it nests, is left out)"),
+                        second,
+                        List.of("META-INF/jarjar/metadata.json (library-1.0.jar, a Forge mod it nests, is left out)")),
+                expansion.coupled(List.of(first, second)));
+        assertEquals(
+                Map.of(copy, List.of("nested in first.jar, second.jar, which is left out")),
+                expansion.coupled(List.of(copy)));
+    }
+
+    /** ADR-0051 60: two mod files of one mod ID would stop FML, so the jar whose nested mod repeats one is left out. */
+    @Test
+    void aNestedForgeModWhoseIdIsTakenLeavesItsJarOut() throws IOException {
+        Path jar = outer("mod.jar", library(Map.of("META-INF/mods.toml", MODS_TOML), null, null));
+        Path other = writeTo(
+                directory.resolve("other.jar"), library(Map.of("META-INF/neoforge.mods.toml", MODS_TOML), null, null));
+        ForgeOnNeoForgeNestedMods.Expansion expansion =
+                ForgeOnNeoForgeNestedMods.expand(List.of(jar), List.of(other), directory.resolve("nested"));
+        assertEquals(List.of(jar), expansion.jars());
+        assertEquals(
+                Map.of(
+                        jar,
+                        List.of("META-INF/jarjar/metadata.json (" + NESTED + " declares the mod nested_child, which"
+                                + " other.jar declares too)")),
+                expansion.leftOut());
+    }
+
+    /** The mod IDs of a mods.toml are those of its [[mods]] tables, not of its dependencies. */
+    @Test
+    void onlyTheModsTablesDeclareMods() {
+        assertEquals(java.util.Set.of("nested_child"), ForgeOnNeoForgeNestedMods.modIds(MODS_TOML));
+    }
+
+    private static Path writeTo(Path file, byte[] bytes) throws IOException {
+        Files.write(file, bytes);
+        return file;
     }
 
     /** A nested jar FML would load as a game library, or one with a loader service, is not a plain library. */

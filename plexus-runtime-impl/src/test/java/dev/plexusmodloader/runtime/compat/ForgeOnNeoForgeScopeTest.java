@@ -162,12 +162,45 @@ class ForgeOnNeoForgeScopeTest {
 
     @Test
     void anotherForgeClassIsNamed() throws IOException {
-        ClassDesc config = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/FMLConfig");
+        ClassDesc discoverer = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/moddiscovery/ModDiscoverer");
         Path jar = jar("loading.jar", Map.of(), null, code -> {
-            code.ldc(config);
+            code.ldc(discoverer);
             code.pop();
         });
-        assertEquals(List.of("net/minecraftforge/fml/loading/FMLConfig"), ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(
+                List.of("net/minecraftforge/fml/loading/moddiscovery/ModDiscoverer"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 60, as SpectreLib's config and network setup: Forge's folder of default config files and each side's
+     * channel version test; not the rest of Forge's FMLConfig, which only Forge's launch loads.
+     */
+    @Test
+    void theDefaultConfigFolderAndEachSidesVersionTestAreNotNamedButOtherSettingsAre() throws IOException {
+        ClassDesc config = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/FMLConfig");
+        ClassDesc value = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/FMLConfig$ConfigValue");
+        ClassDesc builder = ClassDesc.ofInternalName("net/minecraftforge/network/ChannelBuilder");
+        ClassDesc test = ClassDesc.ofInternalName("net/minecraftforge/network/Channel$VersionTest");
+        MethodTypeDesc versions = MethodTypeDesc.of(builder, test);
+        Path jar = jar("spectre.jar", Map.of(), null, code -> {
+            code.invokestatic(config, "defaultConfigPath", MethodTypeDesc.of(ConstantDescs.CD_String));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(builder, "clientAcceptedVersions", versions);
+            code.aconst_null();
+            code.invokevirtual(builder, "serverAcceptedVersions", versions);
+            code.pop();
+            code.aconst_null();
+            code.invokestatic(config, "getConfigValue", MethodTypeDesc.of(ConstantDescs.CD_String, value));
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/fml/loading/FMLConfig$ConfigValue",
+                        "net/minecraftforge/fml/loading/FMLConfig.getConfigValue"),
+                ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /**

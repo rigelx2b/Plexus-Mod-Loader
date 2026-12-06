@@ -1454,6 +1454,33 @@ if (minecraft.startsWith("26.")) {
         )
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge (ADR-0051 60): a Forge mod that nests a Forge mod of its own, as Cherished Worlds nests
+    // SpectreLib. MinecraftForge loads the nested jar as a mod (forgeNestedMod, 26.2); the runtime hands it over too, and
+    // the nested mod reads Forge's default config folder and builds a channel with each side's version test.
+    val nestedModLines = listOf(
+        "[forge_on_neoforge_nested_child] constructed; default config folder: defaultconfigs; channel built: true",
+        "[forge_on_neoforge_nested_mod] constructed; the nested mod is loaded: true",
+    )
+    scenarios.gameTest(
+        "forgeOnNeoForgeNestedMod",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-nested-mod"),
+    ) {
+        description = "Forge on NeoForge (ADR-0051 60): with -Dplexus.forgeOnNeoForge=on, a Forge mod nesting a Forge mod with Forge's jar-in-jar runs with the nested mod constructed, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(nestedModLines)
+        expectedOutput.addAll("All 1 required tests passed", worldsSavedLine)
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
+    if (minecraft == "26.2") {
+        scenarios.gameTest("forgeNestedMod", modJars(":test-mods:forge-on-neoforge-nested-mod")) {
+            classpath(forgeClassPath)
+            description = "Runs MinecraftForge through Plexus Mod Loader on the game test server with a Forge mod that nests a Forge mod (the reference for forgeOnNeoForgeNestedMod)."
+            systemProperty("plexus.forge", "always")
+            expectedOutput.addAll(nestedModLines)
+            expectedOutput.add(worldsSavedLine)
+        }
+    }
     // Forge on NeoForge (ADR-0051 25): Forge's ItemTooltipEvent is passed on with the constructor shape of the release.
     // The server builds a stack's tooltip and the Forge listener's line is in it. On 26.1.2 (NeoForge 26.1.2.122 has no
     // getDisplay()) the shape takes the display from the stack (ADR-0051 55).
@@ -5073,7 +5100,7 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeNewRegistries", "forgeOnNeoForgeExtensions",
             "forgeOnNeoForgeEventSubscriber",
             "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
-            "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeItemExtensions",
+            "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeNestedMod", "forgeOnNeoForgeItemExtensions",
             "forgeOnNeoForgeVersions", "forgeOnNeoForgeClientClasses", "forgeOnNeoForgePermission",
             "forgeOnNeoForgePermissionHandler", "forgeOnNeoForgeOnlyIn", "forgeOnNeoForgeLibraryMixin",
             // A client launch without a window (ADR-0051 54): the late path's rule is planned next to the adapter's.
@@ -5085,7 +5112,7 @@ tasks.register("compatibilityMatrix") {
     if (minecraft == "26.2") {
         dependsOn(
             "forgeOnNeoForgeHello", "forgeOnNeoForgeDiagnosed", "forgeOnNeoForgeFallback", "forgeBesideNeoForge",
-            "forgeItemExtensions", "forgeVersions", "forgeNewRegistries", "forgeClientClasses", "forgePermission", "forgeOnlyIn",
+            "forgeItemExtensions", "forgeVersions", "forgeNewRegistries", "forgeNestedMod", "forgeClientClasses", "forgePermission", "forgeOnlyIn",
             "forgeLibraryMixin",
         )
     }

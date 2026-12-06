@@ -16,6 +16,7 @@ import java.lang.classfile.attribute.CodeAttribute;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.jar.JarFile;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,7 +24,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Forge on NeoForge, F-N6: the host's patch of Forge's config classes ({@code IConfigEvent}, {@code
- * ConfigFileTypeHandler}) in the {@code fmlcore} jars of the Forge releases Plexus Mod Loader pins for Minecraft 26.2 and
+ * ConfigFileTypeHandler}) in the {@code fmlcore} jars, and of {@code FMLConfig.defaultConfigPath()} in the {@code
+ * fmlloader} jars (ADR-0051 60), of the Forge releases Plexus Mod Loader pins for Minecraft 26.2 and
  * 26.3 ({@code plexus.forgeEnvironment262}, {@code plexus.forgeEnvironment263}).
  */
 class ForgeConfigPatchTest {
@@ -31,12 +33,12 @@ class ForgeConfigPatchTest {
     @ParameterizedTest
     @ValueSource(strings = {"plexus.forgeEnvironment262", "plexus.forgeEnvironment263"})
     void eachLaunchStateCallGoesToTheHostAndNothingElseChanges(String property) throws IOException {
-        Path jar = fmlcore(property);
-        Map<ForgeConfigPatch.Redirect, Integer> calls = ForgeConfigPatch.calls(jar);
+        List<Path> libraries = libraries(property);
+        Map<ForgeConfigPatch.Redirect, Integer> calls = ForgeConfigPatch.calls(libraries);
         assertEquals(ForgeConfigPatch.REDIRECTS.size(), calls.size());
         calls.forEach((redirect, count) -> assertEquals(1, count, redirect::classFile));
         for (ForgeConfigPatch.Redirect redirect : ForgeConfigPatch.REDIRECTS) {
-            byte[] original = classFile(jar, redirect.classFile());
+            byte[] original = classFile(library(libraries, redirect.library()), redirect.classFile());
 
             byte[] patched = ForgeConfigPatch.apply(original, redirect);
 
@@ -80,13 +82,16 @@ class ForgeConfigPatchTest {
         }
     }
 
-    private static Path fmlcore(String property) {
+    private static List<Path> libraries(String property) {
         String jars = System.getProperty(property);
-        assertNotNull(jars, "the build names Forge's fmlcore jar in " + property);
-        return Arrays.stream(jars.split(File.pathSeparator))
-                .map(Path::of)
-                .filter(jar -> jar.getFileName().toString().startsWith("fmlcore-"))
+        assertNotNull(jars, "the build names Forge's fmlloader and fmlcore jars in " + property);
+        return Arrays.stream(jars.split(File.pathSeparator)).map(Path::of).toList();
+    }
+
+    private static Path library(List<Path> libraries, String prefix) {
+        return libraries.stream()
+                .filter(jar -> jar.getFileName().toString().startsWith(prefix))
                 .findFirst()
-                .orElseThrow(() -> new IllegalStateException("No fmlcore-* in " + jars));
+                .orElseThrow(() -> new IllegalStateException("No " + prefix + "* in " + libraries));
     }
 }
