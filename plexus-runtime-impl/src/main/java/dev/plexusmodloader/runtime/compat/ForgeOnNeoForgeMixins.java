@@ -56,7 +56,8 @@ import java.util.zip.ZipEntry;
  * the target or its supertypes; and for a {@code @ModifyConstant} (ADR-0051 26), each constant its {@code @Constant}s
  * name by value, in each method's code, with a handler that takes and returns the constant's type. What it does not
  * read leaves the mod out instead of being trusted: a configuration plugin or a reference map the jar has, MixinExtras
- * other than an {@code @Inject} handler's {@code @Local} parameters, a {@code @ModifyVariable} other than those below, a
+ * other than an {@code @Inject} handler's {@code @Local} parameters and the injectors below, a {@code
+ * @ModifyVariable} other than those below, a
  * {@code @ModifyConstant} without constants or with {@code ordinal}, {@code slice}, {@code expandZeroConditions}, {@code
  * classValue} or {@code nullValue}, selector patterns, captured locals other than an {@code @Inject}'s at {@code HEAD},
  * {@code TAIL}, {@code RETURN}, a call or a field access (ADR-0051 36 and 56, read from the target method's local variable
@@ -69,6 +70,13 @@ import java.util.zip.ZipEntry;
  * among the locals from {@code this} on (or the arguments only), the one of the given ordinal among those of its type,
  * the one in the given slot, the first with one of the given names, or, with none of these, the only one of its type. The
  * locals at a point are those the target method's local variable table has in scope there, as for captured locals.
+ *
+ * <p>ADR-0051 59: MixinExtras' {@code @WrapOperation} of a method call and {@code @ModifyExpressionValue} of a call's
+ * value or a field's read (MixinExtras {@code 0.5.5}, which NeoForge bundles, javap), as TerraBlender's mixins of {@code
+ * MultiNoiseBiomeSource} and {@code ChunkGenerator} on 26.3 have: {@code method} may be one name pattern {@code
+ * /regex/}, found in the method names with {@code find} as Mixin's {@code MemberMatcher} does; the single {@code @At}
+ * names the call or field in full; the handler takes the call's receiver, arguments and an {@code Operation}, or the
+ * value, then {@code @Local} parameters, checked as above at the instruction.
  *
  * <p>Thread: stateless.
  */
@@ -87,6 +95,14 @@ public final class ForgeOnNeoForgeMixins {
     private static final String MODIFY_VARIABLE = INJECTION + "ModifyVariable;";
     /** MixinExtras' {@code @Local}, on a handler parameter (ADR-0051 56). */
     private static final String LOCAL = MIXIN_EXTRAS + "sugar/Local;";
+    /** MixinExtras' {@code @WrapOperation} (ADR-0051 59). */
+    private static final String WRAP_OPERATION = MIXIN_EXTRAS + "injector/wrapoperation/WrapOperation;";
+    /** MixinExtras' {@code @ModifyExpressionValue} (ADR-0051 59). */
+    private static final String MODIFY_EXPRESSION_VALUE = MIXIN_EXTRAS + "injector/ModifyExpressionValue;";
+    /** The MixinExtras injectors {@code checkExpressionInjector} reads (ADR-0051 59). */
+    private static final Set<String> EXPRESSION_INJECTORS = Set.of(WRAP_OPERATION, MODIFY_EXPRESSION_VALUE);
+    /** The {@code Operation} a {@code @WrapOperation} handler takes after the call's receiver and arguments. */
+    private static final String OPERATION = MIXIN_EXTRAS + "injector/wrapoperation/Operation;";
     /** The elements of a {@code @Local} or {@code @ModifyVariable} that select its local (ADR-0051 56). */
     private static final Set<String> DISCRIMINATOR = Set.of("ordinal", "index", "name", "argsOnly");
 
@@ -330,7 +346,9 @@ public final class ForgeOnNeoForgeMixins {
                 // The injectors read their handler's @Local parameters themselves (ADR-0051 56).
                 boolean localsRead = annotations(method.attributes()).stream()
                         .map(annotation -> annotation.className().stringValue())
-                        .anyMatch(type -> INJECTORS.contains(type) || type.equals(MODIFY_VARIABLE));
+                        .anyMatch(type -> INJECTORS.contains(type)
+                                || type.equals(MODIFY_VARIABLE)
+                                || EXPRESSION_INJECTORS.contains(type));
                 checkParameters(method, localsRead);
                 for (Annotation annotation : annotations(method.attributes())) {
                     checkMethod(method, annotation, targets);
@@ -348,6 +366,8 @@ public final class ForgeOnNeoForgeMixins {
                 checkModifyConstant(annotation, method, targets);
             } else if (type.equals(MODIFY_VARIABLE)) {
                 checkModifyVariable(annotation, method, targets);
+            } else if (EXPRESSION_INJECTORS.contains(type)) {
+                checkExpressionInjector(type, annotation, method, targets);
             } else if (type.equals(SHADOW) || type.equals(OVERWRITE)) {
                 for (ClassModel target : targets) {
                     if (!hasMethod(target, name, descriptor, type.equals(SHADOW))) {
@@ -621,6 +641,166 @@ public final class ForgeOnNeoForgeMixins {
                         }
                         checkLocalSelector(local, target, method, at);
                     }
+                }
+            }
+        }
+
+        /**
+         * ADR-0051 59: MixinExtras' {@code @WrapOperation} of a method call and {@code @ModifyExpressionValue} of a
+         * call's value or a field's read, with only {@code method} (names, or a name pattern {@code /regex/} matched as
+         * Mixin's {@code MemberMatcher} matches one) and one {@code @At} ({@code INVOKE}, or {@code FIELD} for {@code
+         * @ModifyExpressionValue}) with a full target and at most an {@code ordinal}. A {@code @WrapOperation} handler
+         * takes the call's receiver (unless the call is static) and arguments, then an {@code Operation}, and returns the
+         * call's type; a {@code @ModifyExpressionValue} handler takes and returns the value's type, and each instruction
+         * it selects has a value (a call that is not {@code void}, a field read), as MixinExtras' {@code
+         * checkTargetReturnsAValue} asks. Then come only {@code @Local} parameters the check reads; the handler is static
+         * when the method is, as Mixin's {@code checkTargetModifiers} asks. Each method it names has the instruction (and
+         * its ordinal), and each {@code @Local} finds its local there, as MixinExtras' {@code LocalSugarApplicator} finds
+         * it with Mixin's {@code LocalVariableDiscriminator}.
+         */
+        private void checkExpressionInjector(
+                String type, Annotation annotation, MethodModel handler, List<ClassModel> targets) {
+            boolean wrap = type.equals(WRAP_OPERATION);
+            String injector = simpleName(type);
+            for (AnnotationElement element : annotation.elements()) {
+                String name = element.name().stringValue();
+                if (!Set.of("method", "at", "remap", "require", "allow").contains(name)) {
+                    problems.add(where + ": " + injector + " " + name + " is not checked");
+                    return;
+                }
+            }
+            List<Annotation> points = nestedAnnotations(element(annotation, "at"));
+            if (points.size() != 1) {
+                problems.add(where + ": " + injector + " without one @At is not checked");
+                return;
+            }
+            Annotation at = points.getFirst();
+            Optional<Access> access =
+                    element(at, "target").map(ForgeOnNeoForgeMixins::string).flatMap(Access::parse);
+            String point =
+                    element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
+            boolean readable = access.isPresent()
+                    && (point.equals("INVOKE") && access.get().call() != null
+                            || !wrap && point.equals("FIELD") && access.get().field() != null)
+                    && at.elements().stream()
+                            .allMatch(e -> Set.of("value", "target", "ordinal", "remap")
+                                    .contains(e.name().stringValue()));
+            if (!readable) {
+                problems.add(where + ": " + injector + " at " + pointText(at) + " is not checked");
+                return;
+            }
+            Map<Integer, Optional<LocalSelector>> sugar = localSugar(handler);
+            if (sugar.values().stream().anyMatch(Optional::isEmpty)) {
+                other(LOCAL);
+                return;
+            }
+            List<ClassDesc> parameters = handler.methodTypeSymbol().parameterList();
+            int leading = parameters.size() - sugar.size();
+            if (sugar.keySet().stream().anyMatch(index -> index < leading)) {
+                problems.add(where + ": " + injector + " handler with @Local before other parameters is not checked");
+                return;
+            }
+            List<ClassDesc> taken = parameters.subList(0, leading);
+            boolean staticHandler = handler.flags().has(java.lang.reflect.AccessFlag.STATIC);
+            int ordinal = element(at, "ordinal")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .orElse(-1);
+            // Mixin counts the injections into one target class against require and allow.
+            int require = element(annotation, "require")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .filter(value -> value >= 0)
+                    .orElse(defaultRequire);
+            int allow = element(annotation, "allow")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .orElse(-1);
+            List<Selector> selectors = new ArrayList<>();
+            for (String selector : strings(element(annotation, "method"))) {
+                Optional<Selector> parsed = Selector.parse(selector).or(() -> Selector.namePattern(selector));
+                if (parsed.isEmpty()) {
+                    problems.add(where + ": " + injector + " method " + selector + " is not checked");
+                    return;
+                }
+                selectors.add(parsed.get());
+            }
+            for (ClassModel target : targets) {
+                String owner = dotted(target.thisClass().asInternalName());
+                java.util.LinkedHashMap<String, MethodModel> methods = new java.util.LinkedHashMap<>();
+                for (Selector selector : selectors) {
+                    List<MethodModel> matched = selector.in(target);
+                    if (matched.isEmpty()) {
+                        missing(injector + " method " + selector.name(), target);
+                    }
+                    matched.forEach(method -> methods.putIfAbsent(
+                            method.methodName().stringValue()
+                                    + method.methodType().stringValue(),
+                            method));
+                }
+                int injections = 0;
+                for (MethodModel method : methods.values()) {
+                    String in = owner + "#" + method.methodName().stringValue();
+                    List<Instruction> found = access.get().in(method);
+                    List<Instruction> selected =
+                            ordinal < 0 ? found : ordinal < found.size() ? List.of(found.get(ordinal)) : List.of();
+                    if (selected.isEmpty()) {
+                        continue;
+                    }
+                    injections += selected.size();
+                    if (!staticHandler && method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                        problems.add(where + ": " + injector + " handler is not static, unlike " + in);
+                        continue;
+                    }
+                    List<ClassDesc> wanted = new ArrayList<>();
+                    ClassDesc returned;
+                    if (wrap) {
+                        if (selected.getFirst().opcode() != java.lang.classfile.Opcode.INVOKESTATIC) {
+                            wanted.add(access.get().owner());
+                        }
+                        wanted.addAll(access.get().call().parameterList());
+                        wanted.add(ClassDesc.ofDescriptor(OPERATION));
+                        returned = access.get().call().returnType();
+                    } else {
+                        if (selected.stream()
+                                .anyMatch(instruction -> !access.get().hasValue(instruction))) {
+                            problems.add(where + ": " + injector + " at " + pointText(at) + " selects an"
+                                    + " instruction without a value in " + in);
+                            continue;
+                        }
+                        returned = access.get().valueType();
+                        wanted.add(returned);
+                    }
+                    // After what the injector passes, Mixin's validateParams lets the handler take the leading
+                    // arguments of the method (captureTargetArgs).
+                    List<ClassDesc> arguments = method.methodTypeSymbol().parameterList();
+                    boolean fits = taken.size() >= wanted.size()
+                            && taken.subList(0, wanted.size()).equals(wanted)
+                            && taken.size() - wanted.size() <= arguments.size()
+                            && taken.subList(wanted.size(), taken.size())
+                                    .equals(arguments.subList(0, taken.size() - wanted.size()))
+                            && handler.methodTypeSymbol().returnType().equals(returned);
+                    if (!fits) {
+                        problems.add(where + ": " + injector + " handler "
+                                + handler.methodTypeSymbol().descriptorString() + " does not take "
+                                + wanted.stream()
+                                        .map(ClassDesc::descriptorString)
+                                        .toList()
+                                + " (then leading arguments of the method) and return " + returned.descriptorString()
+                                + " for " + in);
+                        continue;
+                    }
+                    for (Optional<LocalSelector> local : sugar.values()) {
+                        checkLocalSelector(local.orElseThrow(), target, method, at);
+                    }
+                }
+                if (injections < require) {
+                    problems.add(where + ": " + injector + " at " + pointText(at) + " finds " + injections
+                            + " instruction(s) in " + owner + ", fewer than require " + require);
+                }
+                if (allow >= 0 && injections > allow) {
+                    problems.add(where + ": " + injector + " at " + pointText(at) + " finds " + injections
+                            + " instruction(s) in " + owner + ", more than allow " + allow);
                 }
             }
         }
@@ -1226,8 +1406,106 @@ public final class ForgeOnNeoForgeMixins {
         }
     }
 
-    /** A {@code method} selector: an optional owner, a name, and an optional descriptor. */
-    private record Selector(String name, String descriptor) {
+    /**
+     * A call or a field an {@code @At} names in full ({@code Lowner;name(arguments)return} or {@code Lowner;name:type}):
+     * {@code call} is the call's type, {@code field} the field's, the other null.
+     */
+    private record Access(ClassDesc owner, String name, MethodTypeDesc call, ClassDesc field) {
+
+        /** The call or field, or empty when {@code target} lacks the owner or the descriptor. */
+        static Optional<Access> parse(String target) {
+            int end = target.indexOf(';');
+            if (!target.startsWith("L") || end < 0) {
+                return Optional.empty();
+            }
+            String rest = target.substring(end + 1);
+            int parenthesis = rest.indexOf('(');
+            int colon = rest.indexOf(':');
+            try {
+                ClassDesc owner = ClassDesc.ofDescriptor(target.substring(0, end + 1));
+                if (parenthesis > 0 && colon < 0) {
+                    return Optional.of(new Access(
+                            owner,
+                            rest.substring(0, parenthesis),
+                            MethodTypeDesc.ofDescriptor(rest.substring(parenthesis)),
+                            null));
+                }
+                if (colon > 0 && parenthesis < 0) {
+                    return Optional.of(new Access(
+                            owner, rest.substring(0, colon), null, ClassDesc.ofDescriptor(rest.substring(colon + 1))));
+                }
+            } catch (IllegalArgumentException e) {
+                return Optional.empty();
+            }
+            return Optional.empty();
+        }
+
+        /** The instructions of {@code method} that make this call or access this field (read or write), in order. */
+        List<Instruction> in(MethodModel method) {
+            List<Instruction> found = new ArrayList<>();
+            method.findAttribute(Attributes.code()).ifPresent(code -> {
+                for (CodeElement element : code.elementList()) {
+                    boolean here = call != null
+                            ? element instanceof InvokeInstruction invoke
+                                    && invoke.owner().asSymbol().equals(owner)
+                                    && invoke.name().equalsString(name)
+                                    && invoke.typeSymbol().equals(call)
+                            : element instanceof FieldInstruction access
+                                    && access.owner().asSymbol().equals(owner)
+                                    && access.name().equalsString(name)
+                                    && access.typeSymbol().equals(field);
+                    if (here) {
+                        found.add((Instruction) element);
+                    }
+                }
+            });
+            return found;
+        }
+
+        /** The type of the value this call returns or this field holds. */
+        ClassDesc valueType() {
+            return call != null ? call.returnType() : field;
+        }
+
+        /** Whether {@code instruction} (one of {@link #in}) leaves a value: a call that is not void, a field read. */
+        boolean hasValue(Instruction instruction) {
+            if (call != null) {
+                return !call.returnType().equals(java.lang.constant.ConstantDescs.CD_void);
+            }
+            return instruction.opcode() == java.lang.classfile.Opcode.GETFIELD
+                    || instruction.opcode() == java.lang.classfile.Opcode.GETSTATIC;
+        }
+    }
+
+    /**
+     * A {@code method} selector: an optional owner, a name, and an optional descriptor; or (ADR-0051 59, for {@code
+     * @WrapOperation} and {@code @ModifyExpressionValue} only) a name pattern.
+     */
+    private record Selector(String name, String descriptor, java.util.regex.Pattern pattern) {
+
+        Selector(String name, String descriptor) {
+            this(name, descriptor, null);
+        }
+
+        /**
+         * A selector that is one name pattern, {@code /regex/} (no {@code owner=}, {@code name=} or {@code desc=} key,
+         * no other {@code /}), which Mixin's {@code MemberMatcher} matches against the method's name with {@code
+         * Matcher.find}; empty otherwise or when the expression does not compile.
+         */
+        static Optional<Selector> namePattern(String selector) {
+            if (selector.length() < 2
+                    || !selector.startsWith("/")
+                    || !selector.endsWith("/")
+                    || selector.substring(1, selector.length() - 1).contains("/")) {
+                return Optional.empty();
+            }
+            try {
+                return Optional.of(new Selector(
+                        selector, null, java.util.regex.Pattern.compile(selector.substring(1, selector.length() - 1))));
+            } catch (java.util.regex.PatternSyntaxException e) {
+                return Optional.empty();
+            }
+        }
 
         /** The selector, or empty for what the check does not read (patterns, regular expressions, quantifiers). */
         static Optional<Selector> parse(String selector) {
@@ -1246,8 +1524,11 @@ public final class ForgeOnNeoForgeMixins {
 
         List<MethodModel> in(ClassModel target) {
             return target.methods().stream()
-                    .filter(method -> method.methodName().equalsString(name)
-                            && (descriptor == null || method.methodType().equalsString(descriptor)))
+                    .filter(method -> pattern != null
+                            ? pattern.matcher(method.methodName().stringValue()).find()
+                            : method.methodName().equalsString(name)
+                                    && (descriptor == null
+                                            || method.methodType().equalsString(descriptor)))
                     .toList();
         }
     }

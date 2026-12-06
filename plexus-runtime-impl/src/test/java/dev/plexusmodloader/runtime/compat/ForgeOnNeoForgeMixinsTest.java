@@ -133,13 +133,13 @@ class ForgeOnNeoForgeMixinsTest {
                                                         RuntimeInvisibleAnnotationsAttribute.of(
                                                                 Annotation.of(
                                                                         ClassDesc.ofDescriptor(
-                                                                                "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"))))
+                                                                                "Lcom/llamalad7/mixinextras/injector/v2/WrapWithCondition;"))))
                                                 .withCode(code -> code.return_())))));
         assertEquals(
                 List.of(
                         "example.mixins.json: plugin example.Plugin is not checked",
                         "example.mixins.json: refmap example.refmap.json is not checked",
-                        "example.mixins.json Extras: @WrapOperation (MixinExtras) is not checked"),
+                        "example.mixins.json Extras: @WrapWithCondition (MixinExtras) is not checked"),
                 ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
     }
 
@@ -514,6 +514,373 @@ class ForgeOnNeoForgeMixinsTest {
         assertEquals(
                 List.of("example.mixins.json Locals: @Local (MixinExtras) is not checked"),
                 ForgeOnNeoForgeMixins.unfit(print, GameSide.DEDICATED_SERVER, localsGame(true)));
+    }
+
+    private static final String SCORE = "Lnet/minecraft/server/Server;score(Ljava/lang/String;)I";
+    private static final String PARSE = "Ljava/lang/Integer;parseInt(Ljava/lang/String;)I";
+    private static final String RESOLVER = "/^lambda\\$createResolver\\$.*/";
+    private static final ClassDesc OPERATION =
+            ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;");
+
+    /**
+     * ADR-0051 59, as TerraBlender's MixinMultiNoiseBiomeSource on 26.3: a @WrapOperation of a call in a lambda named by
+     * a pattern, whose handler takes the receiver, the argument, the Operation and two int arguments of the lambda with
+     * @Local(argsOnly); and one of a static call in a static lambda.
+     */
+    @Test
+    void aWrapOperationThatFitsTheCallFits() throws IOException {
+        Path instance = modJar(
+                config("\"mixins\": [\"Wrap\"]"),
+                Map.of("example/mixin/Wrap", wrapMixin(RESOLVER, SCORE, false, 0, 1)));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(instance, GameSide.DEDICATED_SERVER, wrapGame()));
+        Path staticCall = modJar(
+                config("\"mixins\": [\"Wrap\"]"),
+                Map.of("example/mixin/Wrap", wrapMixin("/^lambda\\$static\\$/", PARSE, true)));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(staticCall, GameSide.DEDICATED_SERVER, wrapGame()));
+    }
+
+    @Test
+    void aWrapOperationThatDoesNotFitIsNamed() throws IOException {
+        String prefix = "example.mixins.json Wrap: @WrapOperation ";
+        assertEquals(
+                List.of(
+                        prefix + "method /^lambda\\$missing\\$/ is not in net.minecraft.server.Server",
+                        prefix + "at INVOKE " + SCORE
+                                + " finds 0 instruction(s) in net.minecraft.server.Server, fewer than require 1"),
+                wrapUnfit(wrapMixin("/^lambda\\$missing\\$/", SCORE, false, 0)));
+        assertEquals(
+                List.of(prefix + "at INVOKE " + PARSE
+                        + " finds 0 instruction(s) in net.minecraft.server.Server, fewer than require 1"),
+                wrapUnfit(wrapMixin(RESOLVER, PARSE, false)));
+        assertEquals(
+                List.of("example.mixins.json Wrap: @Local I (ordinal 2, argsOnly) finds no local at INVOKE " + SCORE
+                        + " of net.minecraft.server.Server#lambda$createResolver$0, where the locals are"
+                        + " [?:Lnet/minecraft/server/Server;, ?:Ljava/lang/String;, ?:I, ?:I]"),
+                wrapUnfit(wrapMixin(RESOLVER, SCORE, false, 2)));
+        assertEquals(
+                List.of(prefix + "handler is not static, unlike net.minecraft.server.Server#lambda$static$0"),
+                wrapUnfit(wrapMixin("/^lambda\\$static\\$/", PARSE, false)));
+        assertEquals(
+                List.of(prefix
+                        + "handler (Ljava/lang/String;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)I"
+                        + " does not take [Lnet/minecraft/server/Server;, Ljava/lang/String;,"
+                        + " Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;] (then leading arguments of"
+                        + " the method) and return I for"
+                        + " net.minecraft.server.Server#lambda$createResolver$0"),
+                wrapUnfit(wrapMixin(RESOLVER, SCORE, true)));
+        assertEquals(
+                List.of(prefix + "at INVOKE " + SCORE
+                        + " finds 0 instruction(s) in net.minecraft.server.Server, fewer than require 1"),
+                wrapUnfit(wrapMixin(RESOLVER, SCORE, false, AnnotationElement.ofInt("ordinal", 1))));
+    }
+
+    /** What the @WrapOperation check does not read: other elements, several patterns, a call without its owner. */
+    @Test
+    void aWrapOperationTheCheckDoesNotReadIsNamed() throws IOException {
+        String prefix = "example.mixins.json Wrap: @WrapOperation ";
+        assertEquals(
+                List.of(prefix + "expect is not checked"),
+                wrapUnfit(wrapMixin(RESOLVER, SCORE, false, List.of(AnnotationElement.ofInt("expect", 2)), List.of())));
+        // A keyed pattern is read as a plain name, as for the other injectors, and no method has it.
+        assertEquals(
+                List.of(
+                        prefix + "method name=/^lambda/ is not in net.minecraft.server.Server",
+                        prefix + "at INVOKE " + SCORE
+                                + " finds 0 instruction(s) in net.minecraft.server.Server, fewer than require 1"),
+                wrapUnfit(wrapMixin("name=/^lambda/", SCORE, false)));
+        assertEquals(
+                List.of(prefix + "method /^lambda/desc=/I/ is not checked"),
+                wrapUnfit(wrapMixin("/^lambda/desc=/I/", SCORE, false)));
+        assertEquals(
+                List.of(prefix + "at INVOKE score is not checked"), wrapUnfit(wrapMixin(RESOLVER, "score", false)));
+        byte[] withoutAt = mixin(
+                SERVER,
+                type -> type.withMethod(
+                        "wrap",
+                        MethodTypeDesc.of(ConstantDescs.CD_void),
+                        ClassFile.ACC_PRIVATE,
+                        method -> method.with(
+                                        RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(ClassDesc.ofDescriptor(
+                                                "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"))))
+                                .withCode(code -> code.return_())));
+        assertEquals(List.of(prefix + "without one @At is not checked"), wrapUnfit(withoutAt));
+    }
+
+    private List<String> wrapUnfit(byte[] mixin) throws IOException {
+        Path jar = modJar(config("\"mixins\": [\"Wrap\"]"), Map.of("example/mixin/Wrap", mixin));
+        return ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, wrapGame());
+    }
+
+    /**
+     * The game: {@code Server} with {@code score(String)I}, an instance lambda {@code lambda$createResolver$0(String, int,
+     * int)I} calling it once, and a static lambda {@code lambda$static$0(String)I} calling {@code Integer.parseInt}; no
+     * local variable tables.
+     */
+    private static java.util.function.Function<String, Optional<byte[]>> wrapGame() {
+        MethodTypeDesc score = MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_String);
+        byte[] server = ClassFile.of().build(SERVER_DESC, type -> {
+            type.withMethodBody("score", score, ClassFile.ACC_PUBLIC, code -> {
+                code.iconst_0();
+                code.ireturn();
+            });
+            type.withMethodBody(
+                    "lambda$createResolver$0",
+                    MethodTypeDesc.of(
+                            ConstantDescs.CD_int, ConstantDescs.CD_String, ConstantDescs.CD_int, ConstantDescs.CD_int),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_SYNTHETIC,
+                    code -> {
+                        code.aload(0);
+                        code.aload(1);
+                        code.invokevirtual(SERVER_DESC, "score", score);
+                        code.ireturn();
+                    });
+            type.withMethodBody(
+                    "lambda$static$0",
+                    score,
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC | ClassFile.ACC_SYNTHETIC,
+                    code -> {
+                        code.aload(0);
+                        code.invokestatic(ClassDesc.of("java.lang.Integer"), "parseInt", score);
+                        code.ireturn();
+                    });
+            type.withField("ticks", ConstantDescs.CD_int, ClassFile.ACC_PRIVATE);
+            type.withMethodBody("read", MethodTypeDesc.of(ConstantDescs.CD_int), ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.getfield(SERVER_DESC, "ticks", ConstantDescs.CD_int);
+                code.ireturn();
+            });
+            // A write of the field, then a read.
+            type.withMethodBody("write", MethodTypeDesc.of(ConstantDescs.CD_void), ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.iconst_1();
+                code.putfield(SERVER_DESC, "ticks", ConstantDescs.CD_int);
+                code.aload(0);
+                code.getfield(SERVER_DESC, "ticks", ConstantDescs.CD_int);
+                code.pop();
+                code.return_();
+            });
+        });
+        return name -> name.equals(SERVER) ? Optional.of(server) : Optional.empty();
+    }
+
+    private static final String TICKS = "Lnet/minecraft/server/Server;ticks:I";
+
+    /**
+     * ADR-0051 59, as TerraBlender's MixinChunkGeneratorBiomeSource on 26.3: a @ModifyExpressionValue of a field read,
+     * and of a call's value; its handler takes and returns the value's type.
+     */
+    @Test
+    void aModifyExpressionValueOfAValueFits() throws IOException {
+        assertEquals(List.of(), wrapUnfit(expressionMixin("read", "FIELD", TICKS, ConstantDescs.CD_int)));
+        assertEquals(List.of(), wrapUnfit(expressionMixin(RESOLVER, "INVOKE", SCORE, ConstantDescs.CD_int)));
+        // The second access of the field in write is its read.
+        assertEquals(
+                List.of(),
+                wrapUnfit(expressionMixin(
+                        "write", "FIELD", TICKS, ConstantDescs.CD_int, AnnotationElement.ofInt("ordinal", 1))));
+    }
+
+    @Test
+    void aModifyExpressionValueThatDoesNotFitIsNamed() throws IOException {
+        String prefix = "example.mixins.json Wrap: @ModifyExpressionValue ";
+        // MixinExtras refuses an instruction without a value: here the write of the field.
+        assertEquals(
+                List.of(prefix + "at FIELD " + TICKS + " selects an instruction without a value in"
+                        + " net.minecraft.server.Server#write"),
+                wrapUnfit(expressionMixin("write", "FIELD", TICKS, ConstantDescs.CD_int)));
+        assertEquals(
+                List.of(prefix + "handler (J)J does not take [I] (then leading arguments of the method) and return I"
+                        + " for net.minecraft.server.Server#read"),
+                wrapUnfit(expressionMixin("read", "FIELD", TICKS, ConstantDescs.CD_long)));
+        assertEquals(
+                List.of(prefix + "at FIELD " + TICKS
+                        + " finds 0 instruction(s) in net.minecraft.server.Server, fewer than require 1"),
+                wrapUnfit(expressionMixin(RESOLVER, "FIELD", TICKS, ConstantDescs.CD_int)));
+        assertEquals(
+                List.of(prefix + "at NEW Lnet/minecraft/server/Server; is not checked"),
+                wrapUnfit(expressionMixin("read", "NEW", "Lnet/minecraft/server/Server;", SERVER_DESC)));
+        // A handler that takes arguments the method does not lead with.
+        assertEquals(
+                List.of(prefix + "handler (II)I does not take [I] (then leading arguments of the method) and return I"
+                        + " for net.minecraft.server.Server#lambda$createResolver$0"),
+                wrapUnfit(expressionMixin(
+                        RESOLVER, "INVOKE", SCORE, ConstantDescs.CD_int, List.of(ConstantDescs.CD_int))));
+    }
+
+    /**
+     * ADR-0051 59, as GlitchCore's MixinBlockTransformer: require and allow count the injections into the target class
+     * over every method the selectors name, and a handler may take the method's leading arguments after the value.
+     */
+    @Test
+    void anExpressionInjectorsCountAndCapturedArgumentsAreChecked() throws IOException {
+        String prefix = "example.mixins.json Wrap: @ModifyExpressionValue ";
+        // read has the field read, write has it at ordinal 1 only; allow 2 and require 2 hold over both.
+        byte[] both = expressionMixin(
+                List.of("read", "write"),
+                "FIELD",
+                TICKS,
+                ConstantDescs.CD_int,
+                List.of(),
+                List.of(AnnotationElement.ofInt("require", 2), AnnotationElement.ofInt("allow", 2)),
+                AnnotationElement.ofInt("ordinal", 1));
+        // ordinal 1 is not in read: one injection, into write.
+        assertEquals(
+                List.of(prefix + "at FIELD " + TICKS + " finds 1 instruction(s) in net.minecraft.server.Server,"
+                        + " fewer than require 2"),
+                wrapUnfit(both));
+        byte[] allowNone = expressionMixin(
+                List.of("read"),
+                "FIELD",
+                TICKS,
+                ConstantDescs.CD_int,
+                List.of(),
+                List.of(AnnotationElement.ofInt("allow", 0)));
+        assertEquals(
+                List.of(prefix + "at FIELD " + TICKS + " finds 1 instruction(s) in net.minecraft.server.Server,"
+                        + " more than allow 0"),
+                wrapUnfit(allowNone));
+        byte[] requireNone = expressionMixin(
+                List.of("read", RESOLVER),
+                "FIELD",
+                TICKS,
+                ConstantDescs.CD_int,
+                List.of(),
+                List.of(AnnotationElement.ofInt("allow", 1)));
+        assertEquals(List.of(), wrapUnfit(requireNone));
+        // The lambda's leading argument, a String, after the value.
+        assertEquals(
+                List.of(),
+                wrapUnfit(expressionMixin(
+                        RESOLVER, "INVOKE", SCORE, ConstantDescs.CD_int, List.of(ConstantDescs.CD_String))));
+    }
+
+    /**
+     * {@code @ModifyExpressionValue(method = method, at = @At(value = point, target = member, ...))} with a non-static
+     * handler {@code (type)type}.
+     */
+    private static byte[] expressionMixin(
+            String method, String point, String member, ClassDesc type, AnnotationElement... atElements) {
+        return expressionMixin(List.of(method), point, member, type, List.of(), List.of(), atElements);
+    }
+
+    private static byte[] expressionMixin(
+            String method, String point, String member, ClassDesc type, List<ClassDesc> captured) {
+        return expressionMixin(List.of(method), point, member, type, captured, List.of());
+    }
+
+    /**
+     * {@code @ModifyExpressionValue(method = methods, at = @At(value = point, target = member, atElements...),
+     * injectorElements...)} with a non-static handler {@code (type, captured...)type}.
+     */
+    private static byte[] expressionMixin(
+            List<String> methods,
+            String point,
+            String member,
+            ClassDesc type,
+            List<ClassDesc> captured,
+            List<AnnotationElement> injectorElements,
+            AnnotationElement... atElements) {
+        List<ClassDesc> parameters = new java.util.ArrayList<>(List.of(type));
+        parameters.addAll(captured);
+        List<AnnotationElement> injector = new java.util.ArrayList<>();
+        injector.add(AnnotationElement.of(
+                "method",
+                AnnotationValue.ofArray(
+                        methods.stream().map(AnnotationValue::ofString).toArray(AnnotationValue[]::new))));
+        List<AnnotationElement> at = new java.util.ArrayList<>();
+        at.add(AnnotationElement.ofString("value", point));
+        at.add(AnnotationElement.ofString("target", member));
+        at.addAll(List.of(atElements));
+        injector.add(AnnotationElement.of(
+                "at",
+                AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(ClassDesc.ofDescriptor(AT), at)))));
+        injector.addAll(injectorElements);
+        return mixin(
+                SERVER,
+                members -> members.withMethod(
+                        "modify",
+                        MethodTypeDesc.of(type, parameters),
+                        ClassFile.ACC_PRIVATE,
+                        builder -> builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                        ClassDesc.ofDescriptor(
+                                                "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;"),
+                                        injector)))
+                                .withCode(code -> {
+                                    if (type.equals(ConstantDescs.CD_int)) {
+                                        code.iload(1);
+                                        code.ireturn();
+                                    } else if (type.equals(ConstantDescs.CD_long)) {
+                                        code.lload(1);
+                                        code.lreturn();
+                                    } else {
+                                        code.aload(1);
+                                        code.areturn();
+                                    }
+                                })));
+    }
+
+    private static byte[] wrapMixin(String method, String call, boolean staticHandler, int... argumentOrdinals) {
+        return wrapMixin(method, call, staticHandler, List.of(), List.of(), argumentOrdinals);
+    }
+
+    private static byte[] wrapMixin(String method, String call, boolean staticHandler, AnnotationElement atElement) {
+        return wrapMixin(method, call, staticHandler, List.of(), List.of(atElement));
+    }
+
+    /**
+     * {@code @WrapOperation(method = method, at = @At(value = "INVOKE", target = call))} with a handler {@code ([Server,]
+     * String, Operation, @Local(argsOnly = true, ordinal = o) int...)I}: without the receiver when {@code
+     * staticHandler}.
+     */
+    private static byte[] wrapMixin(
+            String method,
+            String call,
+            boolean staticHandler,
+            List<AnnotationElement> injectorElements,
+            List<AnnotationElement> atElements,
+            int... argumentOrdinals) {
+        List<ClassDesc> parameters = new java.util.ArrayList<>();
+        List<List<Annotation>> annotations = new java.util.ArrayList<>();
+        if (!staticHandler) {
+            parameters.add(SERVER_DESC);
+            annotations.add(List.of());
+        }
+        parameters.add(ConstantDescs.CD_String);
+        parameters.add(OPERATION);
+        annotations.add(List.of());
+        annotations.add(List.of());
+        for (int ordinal : argumentOrdinals) {
+            parameters.add(ConstantDescs.CD_int);
+            annotations.add(List.of(Annotation.of(
+                    ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/sugar/Local;"),
+                    AnnotationElement.ofBoolean("argsOnly", true),
+                    AnnotationElement.ofInt("ordinal", ordinal))));
+        }
+        List<AnnotationElement> at = new java.util.ArrayList<>();
+        at.add(AnnotationElement.ofString("value", "INVOKE"));
+        at.add(AnnotationElement.ofString("target", call));
+        at.addAll(atElements);
+        List<AnnotationElement> injector = new java.util.ArrayList<>();
+        injector.add(AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString(method))));
+        injector.add(AnnotationElement.of(
+                "at",
+                AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(ClassDesc.ofDescriptor(AT), at)))));
+        injector.addAll(injectorElements);
+        return mixin(
+                SERVER,
+                type -> type.withMethod(
+                        "wrap",
+                        MethodTypeDesc.of(ConstantDescs.CD_int, parameters),
+                        ClassFile.ACC_PRIVATE | (staticHandler ? ClassFile.ACC_STATIC : 0),
+                        builder -> builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                        ClassDesc.ofDescriptor(
+                                                "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;"),
+                                        injector)))
+                                .with(RuntimeInvisibleParameterAnnotationsAttribute.of(annotations))
+                                .withCode(code -> {
+                                    code.iconst_0();
+                                    code.ireturn();
+                                })));
     }
 
     /**
