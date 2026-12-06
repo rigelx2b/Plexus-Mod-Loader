@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
  * handed over as a Forge mod of its own, with all the checks of the others; the host takes FML's own copy of it for the
  * same mod, which FML's jar-in-jar selection then drops for the one handed over.
  *
- * <p>A nested mod runs only with a jar that nests it, and a jar runs only with the mods it nests ({@link #coupled}). A
+ * <p>A nested mod runs only with a jar that nests it, and a jar runs only with the mods it nests ({@link Expansion#coupled}). A
  * jar is left out when its nested mod declares a mod ID another jar of the launch declares too, as two mod files of one
  * ID would stop FML.
  *
