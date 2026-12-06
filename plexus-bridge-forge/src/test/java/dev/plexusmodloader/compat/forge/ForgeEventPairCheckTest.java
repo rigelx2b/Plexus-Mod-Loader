@@ -220,59 +220,73 @@ class ForgeEventPairCheckTest {
     }
 
     /**
-     * ADR-0051 25: Forge's {@code ItemTooltipEvent} has a shape that holds on every 26.x release but 26.1.2, where Forge
-     * builds it with the tooltip display that NeoForge {@code 26.1.2.122}'s event has no getter for; the game event pairs
-     * still all hold there, so only the mods that name the event are left out.
+     * ADR-0051 25 and 55: Forge's {@code ItemTooltipEvent} has a shape that holds on every 26.x release. On 26.1.2 Forge
+     * builds it with the tooltip display that NeoForge {@code 26.1.2.122}'s event has no getter for, and the shape that
+     * holds there takes the display from the stack the way the game does.
      */
     @ParameterizedTest
     @CsvSource({
-        "neoforge-26.1.0., forge-26.1-, true",
-        "neoforge-26.1.1., forge-26.1.1-, true",
-        "neoforge-26.1.2., forge-26.1.2-, false",
-        "neoforge-26.2., forge-26.2-, true",
-        "neoforge-26.3., forge-26.3-, true"
+        "neoforge-26.1.0., forge-26.1-",
+        "neoforge-26.1.1., forge-26.1.1-",
+        "neoforge-26.1.2., forge-26.1.2-",
+        "neoforge-26.2., forge-26.2-",
+        "neoforge-26.3., forge-26.3-"
     })
-    void theTooltipEventHasAShapeOnEveryReleaseBut2612(String neoForge, String forge, boolean holds)
-            throws IOException {
-        java.util.Map<String, String> unshaped =
-                ForgeEventPairCheck.unshaped(ForgeEventPairs.RELEASE_EVENTS, jar(neoForge), jar(forge));
-        if (holds) {
-            assertEquals(java.util.Map.of(), unshaped);
-        } else {
-            assertEquals(
-                    java.util.Set.of("net/minecraftforge/event/entity/player/ItemTooltipEvent"), unshaped.keySet());
-            assertTrue(unshaped.values().iterator().next().contains("no getDisplay()"), unshaped::toString);
-            assertEquals(
-                    List.of(), ForgeEventPairCheck.missing(ForgeEventPairs.GAME_EVENTS, jar(neoForge), jar(forge)));
-        }
+    void theTooltipEventHasAShapeOnEveryRelease(String neoForge, String forge) throws IOException {
+        assertEquals(
+                java.util.Map.of(),
+                ForgeEventPairCheck.unshaped(ForgeEventPairs.RELEASE_EVENTS, jar(neoForge), jar(forge)));
     }
 
-    /** Only one shape of each release event holds on a release, so the host and the check pick the same one. */
+    /**
+     * The first shape of the tooltip event that holds on a release, which the host also picks as it tries the shapes in
+     * the same order: the 4 getters on 26.1 and 26.1.1, the display from the stack on 26.1.2 (ADR-0051 55), and the
+     * display getter on 26.2 and 26.3, where the shape with the display from the stack holds too but comes later.
+     */
     @ParameterizedTest
     @CsvSource({
-        "neoforge-26.1.0., forge-26.1-, 4",
-        "neoforge-26.1.1., forge-26.1.1-, 4",
-        "neoforge-26.2., forge-26.2-, 6",
-        "neoforge-26.3., forge-26.3-, 6"
+        "neoforge-26.1.0., forge-26.1-, 0",
+        "neoforge-26.1.1., forge-26.1.1-, 0",
+        "neoforge-26.1.2., forge-26.1.2-, 2",
+        "neoforge-26.2., forge-26.2-, 1",
+        "neoforge-26.3., forge-26.3-, 1"
     })
-    void theFirstShapeThatHoldsIsTheOnlyOne(String neoForge, String forge, int arguments) throws IOException {
-        for (ForgeEventPairs.Shaped shaped : ForgeEventPairs.RELEASE_EVENTS) {
-            if (!shaped.forge().endsWith("ItemTooltipEvent")) {
-                continue;
+    void theHostAndTheCheckPickTheSameTooltipShape(String neoForge, String forge, int first) throws IOException {
+        ForgeEventPairs.Shaped tooltip = ForgeEventPairs.RELEASE_EVENTS.stream()
+                .filter(shaped -> shaped.forge().endsWith("ItemTooltipEvent"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(3, tooltip.shapes().size());
+        int holding = -1;
+        for (int i = 0; i < tooltip.shapes().size() && holding < 0; i++) {
+            if (ForgeEventPairCheck.missing(List.of(tooltip.shapes().get(i)), jar(neoForge), jar(forge))
+                    .isEmpty()) {
+                holding = i;
             }
-            List<ForgeEventPairs.Pair> holding = shaped.shapes().stream()
-                    .filter(shape -> {
-                        try {
-                            return ForgeEventPairCheck.missing(List.of(shape), jar(neoForge), jar(forge))
-                                    .isEmpty();
-                        } catch (IOException e) {
-                            throw new java.io.UncheckedIOException(e);
-                        }
-                    })
-                    .toList();
-            assertEquals(1, holding.size(), shaped.forge());
-            assertEquals(arguments, holding.getFirst().arguments().size(), shaped.forge());
         }
+        assertEquals(first, holding);
+    }
+
+    /**
+     * ADR-0051 55: the display from the stack needs the NeoForge getter to return Minecraft's {@code ItemStack}; a getter
+     * of another type does not hold, and says why.
+     */
+    @Test
+    void theDisplayFromTheStackNeedsAStackGetter() throws IOException {
+        ForgeEventPairs.Pair wrong = new ForgeEventPairs.Pair(
+                "net.neoforged.neoforge.event.entity.player.ItemTooltipEvent",
+                "net.minecraftforge.event.entity.player.ItemTooltipEvent",
+                List.of(
+                        new ForgeEventPairs.Getter("getItemStack"),
+                        new ForgeEventPairs.Getter("getEntity"),
+                        new ForgeEventPairs.Getter("getToolTip"),
+                        new ForgeEventPairs.Getter("getFlags"),
+                        new ForgeEventPairs.Getter("getContext"),
+                        new ForgeEventPairs.StackTooltipDisplay("getFlags")));
+        List<String> missing =
+                ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.1.2."), jar("forge-26.1.2-"));
+        assertEquals(1, missing.size(), missing::toString);
+        assertTrue(missing.getFirst().contains("getFlags() does not return an item stack"), missing::toString);
     }
 
     /**

@@ -491,6 +491,8 @@ final class ForgeEventPairCheck {
     }
 
     private static final String RESULT_HOLDER = "Lnet/minecraftforge/common/util/Result$Holder;";
+    private static final String ITEM_STACK = "Lnet/minecraft/world/item/ItemStack;";
+    private static final String TOOLTIP_DISPLAY = "Lnet/minecraft/world/item/component/TooltipDisplay;";
 
     /**
      * What a {@link ForgeEventPairs.HeldResult} lacks (ADR-0051 31): Forge's event must have the public {@code
@@ -588,6 +590,15 @@ final class ForgeEventPairCheck {
                 case ForgeEventPairs.HeldResult held -> {
                     descriptor.append(RESULT_HOLDER);
                     reasons.addAll(heldResult(held, neoForge, neoForgeName, forge, forgeName));
+                }
+                case ForgeEventPairs.StackTooltipDisplay display -> {
+                    Optional<String> type = getter(neoForge, neoForgeName, display.stackGetter());
+                    if (type.isEmpty()) {
+                        reasons.add("no " + display.stackGetter() + "()");
+                    } else if (!type.get().equals(ITEM_STACK)) {
+                        reasons.add(display.stackGetter() + "() does not return an item stack");
+                    }
+                    descriptor.append(TOOLTIP_DISPLAY);
                 }
             }
         }

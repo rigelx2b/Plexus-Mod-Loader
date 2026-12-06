@@ -1415,32 +1415,23 @@ if (minecraft.startsWith("26.")) {
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
     // Forge on NeoForge (ADR-0051 25): Forge's ItemTooltipEvent is passed on with the constructor shape of the release.
-    // The server builds a stack's tooltip and the Forge listener's line is in it; on 26.1.2 no shape holds (NeoForge
-    // 26.1.2.122 has no getDisplay()), so the mod that names the event is left out instead.
+    // The server builds a stack's tooltip and the Forge listener's line is in it. On 26.1.2 (NeoForge 26.1.2.122 has no
+    // getDisplay()) the shape takes the display from the stack (ADR-0051 55).
     scenarios.gameTest(
         "forgeOnNeoForgeTooltip",
         modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-tooltip"),
     ) {
-        description = "Forge on NeoForge (ADR-0051 25): with -Dplexus.forgeOnNeoForge=on, a Forge mod's ItemTooltipEvent listener adds a line to the tooltip the server builds (left out on 26.1.2, where no shape of the event holds), on the game test server of the selected Minecraft version."
+        description = "Forge on NeoForge (ADR-0051 25, 55): with -Dplexus.forgeOnNeoForge=on, a Forge mod's ItemTooltipEvent listener adds a line to the tooltip the server builds, on the game test server of the selected Minecraft version."
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
-        if (minecraft == "26.1.2") {
-            expectedOutput.addAll(
-                "net/minecraftforge/event/entity/player/ItemTooltipEvent is not passed on with this NeoForge and Forge release",
-                "All 1 required tests passed",
-                worldsSavedLine,
-            )
-            unexpectedOutput.add("[forge_on_neoforge_tooltip] constructed")
-        } else {
-            expectedOutput.addAll(
-                "net.minecraftforge.event.entity.player.ItemTooltipEvent is passed on with its ",
-                "[forge_on_neoforge_tooltip] constructed",
-                "[forge_on_neoforge_tooltip] ItemTooltipEvent listener calls 1, line added to the tooltip true",
-                "All 1 required tests passed",
-                worldsSavedLine,
-            )
-            unexpectedOutput.add("PLEXUS-COMPAT-229")
-        }
+        expectedOutput.addAll(
+            "net.minecraftforge.event.entity.player.ItemTooltipEvent is passed on with its ",
+            "[forge_on_neoforge_tooltip] constructed",
+            "[forge_on_neoforge_tooltip] ItemTooltipEvent listener calls 1, line added to the tooltip true",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
     // Forge on NeoForge, F-N6: a Forge mod's COMMON and SERVER configs (Forge's ForgeConfigSpec), kept and loaded by
     // Forge's own config tracker: a value read in the constructor is its default (production), the COMMON file the mod

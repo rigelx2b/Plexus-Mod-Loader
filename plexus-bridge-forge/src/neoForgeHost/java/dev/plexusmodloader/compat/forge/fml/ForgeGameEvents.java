@@ -113,11 +113,70 @@ final class ForgeGameEvents {
         for (ForgeEventPairs.Pair shape : shaped.shapes()) {
             try {
                 return java.util.Optional.of(Forwarding.of(shape, game, lookup));
+            } catch (GameMismatch e) {
+                // The pre-launch check read only the universal jars and let in the mods naming the event: carrying on
+                // would run them with a listener that is never called.
+                throw e;
             } catch (IllegalStateException e) {
                 unfit.add(e.getMessage());
             }
         }
         return java.util.Optional.empty();
+    }
+
+    /**
+     * A shape that the pre-launch check found to hold in the universal jars needs a game member that the game does not
+     * have; the Forge mods naming the event were let in, so the construction fails instead of leaving them a listener
+     * that is never called.
+     */
+    private static final class GameMismatch extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        GameMismatch(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /**
+     * ADR-0051 55 ({@link ForgeEventPairs.StackTooltipDisplay}): from an item stack, the tooltip display the game's
+     * {@code ItemStack.getTooltipLines} reads before it builds the event, {@code stack.getOrDefault(
+     * DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT)} ({@code javap}, Forge {@code 26.2} patched client jar
+     * and the Minecraft {@code 26.1.2} client jar, 2026-12-06). The game's classes are found by name and not
+     * initialized here (this runs at FML's construct stage); the two static fields are read on each call.
+     */
+    private static final class StackDisplay {
+        private static final String COMPONENTS = "net.minecraft.core.component.DataComponents";
+        private static final String COMPONENT_TYPE = "net.minecraft.core.component.DataComponentType";
+        private static final String DISPLAY = "net.minecraft.world.item.component.TooltipDisplay";
+
+        private StackDisplay() {}
+
+        /**
+         * A handle taking the stack ({@code stack}) and returning the display, typed as the game's {@code
+         * TooltipDisplay}.
+         *
+         * @throws GameMismatch when the game lacks one of the members
+         */
+        static MethodHandle of(Class<?> stack, ClassLoader game, MethodHandles.Lookup lookup) {
+            try {
+                Class<?> components = Class.forName(COMPONENTS, false, game);
+                Class<?> componentType = Class.forName(COMPONENT_TYPE, false, game);
+                Class<?> display = Class.forName(DISPLAY, false, game);
+                MethodHandle getOrDefault = lookup.findVirtual(
+                        stack, "getOrDefault", MethodType.methodType(Object.class, componentType, Object.class));
+                MethodHandle component = lookup.findStaticGetter(components, "TOOLTIP_DISPLAY", componentType);
+                MethodHandle fallback = lookup.findStaticGetter(display, "DEFAULT", display)
+                        .asType(MethodType.methodType(Object.class));
+                MethodHandle withFallback = MethodHandles.collectArguments(getOrDefault, 2, fallback);
+                return MethodHandles.collectArguments(withFallback, 1, component)
+                        .asType(MethodType.methodType(display, stack));
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                throw new GameMismatch(
+                        "Forge on NeoForge cannot take the tooltip display from the item stack in this game, which"
+                                + " the pre-launch check expects (ADR-0051 55): " + e,
+                        e);
+            }
+        }
     }
 
     /** A NeoForge event and how its Forge event is built (from {@code arguments} values) and posted. */
@@ -169,6 +228,16 @@ final class ForgeGameEvents {
                                     Object.class));
                             result = ResultWriteBack.of(neoForge, forge, held.setter(), lookup);
                         }
+                        case ForgeEventPairs.StackTooltipDisplay display -> {
+                            Method stack = ForgeEventGetters.getter(neoForge, display.stackGetter());
+                            MethodHandle fromStack = StackDisplay.of(stack.getReturnType(), game, lookup);
+                            types.add(fromStack.type().returnType());
+                            values.add(MethodHandles.filterArguments(
+                                    fromStack,
+                                    0,
+                                    lookup.unreflect(stack)
+                                            .asType(MethodType.methodType(stack.getReturnType(), Object.class))));
+                        }
                     }
                 }
                 MethodHandle constructor = lookup.findConstructor(forge, MethodType.methodType(void.class, types));
@@ -184,6 +253,8 @@ final class ForgeGameEvents {
                             pair.forge() + " " + "is cancellable, unlike" + " " + pair.neoForge());
                 }
                 return new Forwarding(neoForge, bus, factory, cancellable, types.size(), result);
+            } catch (GameMismatch e) {
+                throw e;
             } catch (ReflectiveOperationException | RuntimeException e) {
                 throw new IllegalStateException(
                         "Cannot pass on " + pair.neoForge() + " -> " + pair.forge() + ": " + e, e);

@@ -19,7 +19,7 @@ import java.util.Objects;
 public final class ForgeEventPairs {
 
     /** One constructor argument of the Forge event. */
-    public sealed interface Argument permits Getter, TimeLeft, Side, HeldResult {}
+    public sealed interface Argument permits Getter, TimeLeft, Side, HeldResult, StackTooltipDisplay {}
 
     /** The value of the NeoForge event's public no-argument method {@code method}, of the same type. */
     public record Getter(String method) implements Argument {
@@ -55,6 +55,19 @@ public final class ForgeEventPairs {
     public record HeldResult(String setter) implements Argument {
         public HeldResult {
             Objects.requireNonNull(setter, "setter");
+        }
+    }
+
+    /**
+     * The tooltip display of the item stack the NeoForge event's public no-argument method {@code stackGetter} returns,
+     * as the game's {@code ItemStack.getTooltipLines} takes it before it builds the event: the stack's tooltip display
+     * component, or the default display when the stack has none (ADR-0051 55). For a release whose NeoForge event has
+     * no getter for the display that Forge's event is built with. The host looks the game's members up by name (in
+     * {@code ForgeGameEvents}), so this table still names no Minecraft class.
+     */
+    public record StackTooltipDisplay(String stackGetter) implements Argument {
+        public StackTooltipDisplay {
+            Objects.requireNonNull(stackGetter, "stackGetter");
         }
     }
 
@@ -382,10 +395,15 @@ public final class ForgeEventPairs {
      * that name it. {@code ItemTooltipEvent}: Forge {@code 62.0.9}
      * ({@code 26.1}) and {@code 63.0.2} ({@code 26.1.1}) build it from the stack, player, lines and flag; Forge {@code
      * 64.1.5} ({@code 26.1.2}) and later also from the tooltip context and display, which NeoForge's event has from
-     * {@code 26.2.0.93} on (NeoForge {@code 26.1.2.122} has no {@code getDisplay()}, so no shape holds on {@code
-     * 26.1.2}). Both games build their event in {@code ItemStack.getTooltipLines} on either side (Forge {@code 26.1}
-     * patched client jar, NeoForge {@code 26.1.1.15-beta} and {@code 26.2.0.93} patched server jars, 2026-11-24), and
-     * NeoForge's listeners get the same list as Forge's.
+     * {@code 26.2.0.93} on. NeoForge {@code 26.1.2.122} has no {@code getDisplay()}, so on {@code 26.1.2} the third
+     * shape takes the display from the stack ({@link StackTooltipDisplay}, ADR-0051 55): Forge's patched {@code
+     * ItemStack.getTooltipLines} passes {@code onItemTooltip} the local it read with {@code getOrDefault(TOOLTIP_DISPLAY,
+     * DEFAULT)} at its start and never changes ({@code javap}, Forge {@code 26.2} patched client jar, and the Minecraft
+     * {@code 26.1.2} client jar reads it the same way, 2026-12-06). The shapes are tried in order, by the check and the
+     * host alike, so {@code 26.2} and {@code 26.3}, where the third holds too, keep NeoForge's display. Both games build
+     * their event in {@code ItemStack.getTooltipLines} on either side (Forge {@code 26.1} patched client jar, NeoForge
+     * {@code 26.1.1.15-beta} and {@code 26.2.0.93} patched server jars, 2026-11-24), and NeoForge's listeners get the
+     * same list as Forge's.
      */
     public static final List<Shaped> RELEASE_EVENTS;
 
@@ -409,7 +427,17 @@ public final class ForgeEventPairs {
                                     new Getter("getToolTip"),
                                     new Getter("getFlags"),
                                     new Getter("getContext"),
-                                    new Getter("getDisplay")))));
+                                    new Getter("getDisplay"))),
+                    new Pair(
+                            NEOFORGE + "entity.player.ItemTooltipEvent",
+                            ITEM_TOOLTIP,
+                            List.of(
+                                    new Getter("getItemStack"),
+                                    new Getter("getEntity"),
+                                    new Getter("getToolTip"),
+                                    new Getter("getFlags"),
+                                    new Getter("getContext"),
+                                    new StackTooltipDisplay("getItemStack")))));
 
     static {
         List<Shaped> events = new java.util.ArrayList<>();
