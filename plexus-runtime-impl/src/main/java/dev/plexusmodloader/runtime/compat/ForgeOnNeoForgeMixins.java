@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -54,11 +55,20 @@ import java.util.zip.ZipEntry;
  * each member an {@code @Accessor} or {@code @Invoker} names, declared by the target; and each {@code @Shadow} member, in
  * the target or its supertypes; and for a {@code @ModifyConstant} (ADR-0051 26), each constant its {@code @Constant}s
  * name by value, in each method's code, with a handler that takes and returns the constant's type. What it does not
- * read leaves the mod out instead of being trusted: a configuration plugin or a reference map the jar has, MixinExtras,
- * {@code @ModifyVariable} (whose local selectors it does not read), a {@code @ModifyConstant} without constants or with
- * {@code ordinal}, {@code slice}, {@code expandZeroConditions}, {@code classValue} or {@code nullValue}, selector
- * patterns, captured locals other than an {@code @Inject}'s at {@code HEAD}, {@code TAIL} or {@code RETURN} (ADR-0051 36,
- * read from the target method's local variable table), and other injection points.
+ * read leaves the mod out instead of being trusted: a configuration plugin or a reference map the jar has, MixinExtras
+ * other than an {@code @Inject} handler's {@code @Local} parameters, a {@code @ModifyVariable} other than those below, a
+ * {@code @ModifyConstant} without constants or with {@code ordinal}, {@code slice}, {@code expandZeroConditions}, {@code
+ * classValue} or {@code nullValue}, selector patterns, captured locals other than an {@code @Inject}'s at {@code HEAD},
+ * {@code TAIL}, {@code RETURN}, a call or a field access (ADR-0051 36 and 56, read from the target method's local variable
+ * table), and other injection points.
+ *
+ * <p>ADR-0051 56: a {@code @ModifyVariable} (with {@code ordinal}, {@code index}, {@code name} and {@code argsOnly}
+ * only, a handler that takes and returns the variable's type, at a point the captured locals check reads) and the {@code
+ * @Local} parameters of an {@code @Inject} handler (with the same elements) are checked as Mixin's {@code
+ * LocalVariableDiscriminator} (sponge-mixin {@code 0.17.4+mixin.0.8.7}, javap) finds their local at each injection point:
+ * among the locals from {@code this} on (or the arguments only), the one of the given ordinal among those of its type,
+ * the one in the given slot, the first with one of the given names, or, with none of these, the only one of its type. The
+ * locals at a point are those the target method's local variable table has in scope there, as for captured locals.
  *
  * <p>Thread: stateless.
  */
@@ -74,6 +84,11 @@ public final class ForgeOnNeoForgeMixins {
     private static final String INJECTION = MIXIN_PACKAGE + "injection/";
     private static final String MIXIN_EXTRAS = "Lcom/llamalad7/mixinextras/";
     private static final String MODIFY_CONSTANT = INJECTION + "ModifyConstant;";
+    private static final String MODIFY_VARIABLE = INJECTION + "ModifyVariable;";
+    /** MixinExtras' {@code @Local}, on a handler parameter (ADR-0051 56). */
+    private static final String LOCAL = MIXIN_EXTRAS + "sugar/Local;";
+    /** The elements of a {@code @Local} or {@code @ModifyVariable} that select its local (ADR-0051 56). */
+    private static final Set<String> DISCRIMINATOR = Set.of("ordinal", "index", "name", "argsOnly");
 
     /** The injectors whose {@code method} and {@code at} the check reads. */
     private static final Set<String> INJECTORS =
@@ -104,14 +119,16 @@ public final class ForgeOnNeoForgeMixins {
 
     /**
      * Whether the captured locals check reads {@code at}: a point of {@link #LOCAL_POINTS} with nothing else, or an
-     * {@code INVOKE} with a target and at most an {@code ordinal} and a {@code shift} of {@code BEFORE} or {@code AFTER}.
+     * {@code INVOKE} or (ADR-0051 56) a {@code FIELD} with a target and at most an {@code ordinal} and a {@code shift} of
+     * {@code BEFORE} or {@code AFTER}.
      */
     private static boolean localsReadable(Annotation at) {
         String value = element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
         if (LOCAL_POINTS.contains(value)) {
             return at.elements().size() == 1;
         }
-        if (!value.equals("INVOKE") || element(at, "target").isEmpty()) {
+        if (!(value.equals("INVOKE") || value.equals("FIELD"))
+                || element(at, "target").isEmpty()) {
             return false;
         }
         Set<String> allowed = Set.of("value", "target", "ordinal", "shift");
@@ -127,14 +144,21 @@ public final class ForgeOnNeoForgeMixins {
 
     private static final String CALLBACK_INFO = "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo";
 
-    /** The handler's parameters after its {@code CallbackInfo} (or {@code CallbackInfoReturnable}); null without one. */
-    private static List<String> capturedLocals(MethodTypeDesc handler) {
+    /**
+     * The handler's parameters after its {@code CallbackInfo} (or {@code CallbackInfoReturnable}), but for those in
+     * {@code sugar} (MixinExtras', which Mixin does not see); null without one.
+     */
+    private static List<String> capturedLocals(MethodTypeDesc handler, Set<Integer> sugar) {
         List<ClassDesc> parameters = handler.parameterList();
         for (int i = 0; i < parameters.size(); i++) {
             if (parameters.get(i).descriptorString().startsWith(CALLBACK_INFO)) {
-                return parameters.subList(i + 1, parameters.size()).stream()
-                        .map(ClassDesc::descriptorString)
-                        .toList();
+                List<String> captured = new ArrayList<>();
+                for (int j = i + 1; j < parameters.size(); j++) {
+                    if (!sugar.contains(j)) {
+                        captured.add(parameters.get(j).descriptorString());
+                    }
+                }
+                return captured;
             }
         }
         return null;
@@ -303,7 +327,11 @@ public final class ForgeOnNeoForgeMixins {
                 }
             }
             for (MethodModel method : mixin.methods()) {
-                checkParameters(method);
+                // The injectors read their handler's @Local parameters themselves (ADR-0051 56).
+                boolean localsRead = annotations(method.attributes()).stream()
+                        .map(annotation -> annotation.className().stringValue())
+                        .anyMatch(type -> INJECTORS.contains(type) || type.equals(MODIFY_VARIABLE));
+                checkParameters(method, localsRead);
                 for (Annotation annotation : annotations(method.attributes())) {
                     checkMethod(method, annotation, targets);
                 }
@@ -318,6 +346,8 @@ public final class ForgeOnNeoForgeMixins {
                 checkInjector(simpleName(type), annotation, method, targets);
             } else if (type.equals(MODIFY_CONSTANT)) {
                 checkModifyConstant(annotation, method, targets);
+            } else if (type.equals(MODIFY_VARIABLE)) {
+                checkModifyVariable(annotation, method, targets);
             } else if (type.equals(SHADOW) || type.equals(OVERWRITE)) {
                 for (ClassModel target : targets) {
                     if (!hasMethod(target, name, descriptor, type.equals(SHADOW))) {
@@ -365,9 +395,24 @@ public final class ForgeOnNeoForgeMixins {
 
         private void checkInjector(
                 String injector, Annotation annotation, MethodModel handler, List<ClassModel> targets) {
+            Map<Integer, Optional<LocalSelector>> sugar = localSugar(handler);
             if (element(annotation, "target").isPresent()) {
                 problems.add(where + ": " + injector + " target (@Desc) is not checked");
                 return;
+            }
+            // ADR-0051 56: an @Inject handler's @Local parameters, at points the captured locals check reads, without a
+            // slice; MixinExtras' other injectors and other @Local uses are not read.
+            List<Annotation> atPoints = nestedAnnotations(element(annotation, "at"));
+            boolean sugarRead = injector.equals("@Inject")
+                    && element(annotation, "slice").isEmpty()
+                    && atPoints.stream().allMatch(ForgeOnNeoForgeMixins::localsReadable);
+            List<LocalSelector> locals = new ArrayList<>();
+            for (Optional<LocalSelector> local : sugar.values()) {
+                if (sugarRead && local.isPresent()) {
+                    locals.add(local.get());
+                } else {
+                    other(LOCAL);
+                }
             }
             Optional<String> capture = element(annotation, "locals")
                     .filter(value -> value instanceof AnnotationValue.OfEnum)
@@ -413,7 +458,14 @@ public final class ForgeOnNeoForgeMixins {
                     if (capture.isPresent()) {
                         for (MethodModel method : methods) {
                             for (Annotation point : capturePoints) {
-                                checkLocals(handler, target, method, point);
+                                checkLocals(handler, sugar.keySet(), target, method, point);
+                            }
+                        }
+                    }
+                    for (LocalSelector local : locals) {
+                        for (MethodModel method : methods) {
+                            for (Annotation point : atPoints) {
+                                checkLocalSelector(local, target, method, point);
                             }
                         }
                     }
@@ -428,106 +480,174 @@ public final class ForgeOnNeoForgeMixins {
          * or with {@code shift = AFTER} the instruction after it), by the method's local variable table, as Mixin's
          * capture finds them; a method without that table is not checked.
          */
-        private void checkLocals(MethodModel handler, ClassModel target, MethodModel method, Annotation at) {
-            String point =
-                    element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
-            String call =
-                    element(at, "target").map(ForgeOnNeoForgeMixins::string).orElse("");
-            int ordinal = element(at, "ordinal")
-                    .filter(value -> value instanceof AnnotationValue.OfInt)
-                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
-                    .orElse(-1);
-            boolean after = element(at, "shift")
-                    .filter(value -> value instanceof AnnotationValue.OfEnum shift
-                            && shift.constantName().equalsString("AFTER"))
-                    .isPresent();
+        private void checkLocals(
+                MethodModel handler, Set<Integer> sugar, ClassModel target, MethodModel method, Annotation at) {
             String in = dotted(target.thisClass().asInternalName()) + "#"
                     + method.methodName().stringValue();
-            List<String> captured = capturedLocals(handler.methodTypeSymbol());
+            List<String> captured = capturedLocals(handler.methodTypeSymbol(), sugar);
             if (captured == null) {
                 problems.add(where + ": @Inject captured locals without a CallbackInfo parameter are not checked");
                 return;
             }
-            Optional<CodeAttribute> code = method.findAttribute(Attributes.code());
-            if (code.isEmpty()) {
-                return;
-            }
-            List<LocalVariable> table = new ArrayList<>();
-            List<Integer> offsets = new ArrayList<>();
-            int calls = 0;
-            boolean afterCall = false;
-            java.util.Map<java.lang.classfile.Label, Integer> labels = new java.util.HashMap<>();
-            int offset = 0;
-            for (CodeElement element : code.get().elementList()) {
-                if (element instanceof LocalVariable local) {
-                    table.add(local);
-                } else if (element instanceof LabelTarget bound) {
-                    labels.put(bound.label(), offset);
-                } else if (element instanceof Instruction instruction) {
-                    if (afterCall) {
-                        offsets.add(offset);
-                        afterCall = false;
-                    }
-                    boolean here = switch (point) {
-                        case "HEAD" -> offsets.isEmpty() && calls == 0;
-                        case "INVOKE" ->
-                            instruction instanceof InvokeInstruction invoke
-                                    && matches(
-                                            call,
-                                            invoke.owner().asInternalName(),
-                                            invoke.name().stringValue(),
-                                            invoke.type().stringValue())
-                                    && (ordinal < 0 || calls++ == ordinal);
-                        default -> instruction instanceof ReturnInstruction;
-                    };
-                    if (point.equals("HEAD")) {
-                        calls = 1;
-                    }
-                    if (here && point.equals("INVOKE") && after) {
-                        afterCall = true;
-                    } else if (here) {
-                        offsets.add(offset);
-                    }
-                    offset += instruction.sizeInBytes();
-                }
-            }
-            if (offsets.isEmpty()) {
+            Optional<Points> found = Points.of(method, at);
+            if (found.isEmpty() || found.get().offsets().isEmpty()) {
                 // The point itself is checked with the injector's other points; nothing to capture at.
                 return;
             }
-            if (table.isEmpty()) {
+            Points points = found.get();
+            if (points.table().isEmpty()) {
                 problems.add(where + ": @Inject captured locals in " + in + ", which has no local variable table, are"
                         + " not checked");
                 return;
             }
-            if (point.equals("TAIL") && !offsets.isEmpty()) {
-                offsets = List.of(offsets.getLast());
-            }
-            int first = method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? 0 : 1;
-            for (ClassDesc parameter : method.methodTypeSymbol().parameterList()) {
-                first += parameter.descriptorString().equals("J")
-                                || parameter.descriptorString().equals("D")
-                        ? 2
-                        : 1;
-            }
-            for (int position : offsets) {
-                java.util.TreeMap<Integer, String> live = new java.util.TreeMap<>();
-                for (LocalVariable local : table) {
-                    int start = labels.getOrDefault(local.startScope(), -1);
-                    int end = labels.getOrDefault(local.endScope(), offset);
-                    if (local.slot() >= first && start <= position && position < end) {
-                        live.put(local.slot(), local.typeSymbol().descriptorString());
+            int first = argumentSlots(method);
+            for (int position : points.offsets()) {
+                List<String> locals = new ArrayList<>();
+                Slot[] frame = points.frame(target, method, position, false);
+                for (int slot = first; slot < frame.length; slot++) {
+                    if (frame[slot] != null) {
+                        locals.add(frame[slot].descriptor());
                     }
                 }
-                List<String> locals = List.copyOf(live.values());
                 if (captured.size() > locals.size()
                         || !locals.subList(0, captured.size()).equals(captured)) {
-                    problems.add(where + ": @Inject captures " + captured + " at " + point
-                            + (call.isEmpty() ? "" : " " + call + (after ? " (after)" : "")) + " of " + in
+                    problems.add(where + ": @Inject captures " + captured + " at " + pointText(at) + " of " + in
                             + ", where the locals are " + locals);
                     return;
                 }
             }
+        }
+
+        /**
+         * ADR-0051 56: {@code local} finds its local at each point {@code at} injects at in {@code method}, as Mixin's
+         * {@code LocalVariableDiscriminator.findLocal} does.
+         */
+        private void checkLocalSelector(LocalSelector local, ClassModel target, MethodModel method, Annotation at) {
+            String in = dotted(target.thisClass().asInternalName()) + "#"
+                    + method.methodName().stringValue();
+            Optional<Points> found = Points.of(method, at);
+            if (found.isEmpty() || found.get().offsets().isEmpty()) {
+                return;
+            }
+            Points points = found.get();
+            if (points.table().isEmpty() && (!local.argsOnly() || !local.names().isEmpty())) {
+                problems.add(
+                        where + ": " + local + " in " + in + ", which has no local variable table, is not checked");
+                return;
+            }
+            int base = method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? 0 : 1;
+            for (int position : points.offsets()) {
+                Slot[] frame = points.frame(target, method, local.argsOnly() ? 0 : position, local.argsOnly());
+                if (local.argsOnly()) {
+                    frame = java.util.Arrays.copyOf(frame, Math.min(frame.length, argumentSlots(method)));
+                }
+                if (local.find(frame, base) < 0) {
+                    String what = local.implicit(base)
+                            ? "finds " + local.count(frame, base) + " locals of its type"
+                            : "finds no local";
+                    List<String> locals = new ArrayList<>();
+                    for (Slot slot : frame) {
+                        if (slot != null) {
+                            locals.add(slot.toString());
+                        }
+                    }
+                    problems.add(where + ": " + local + " " + what + " at " + pointText(at) + " of " + in
+                            + ", where the locals are " + locals);
+                    return;
+                }
+            }
+        }
+
+        /**
+         * ADR-0051 56: a {@code @ModifyVariable} with only a method, a point the captured locals check reads and the
+         * local's selector, whose handler takes and returns the variable's type (and is static when the method is),
+         * finds its local in each method it names.
+         */
+        private void checkModifyVariable(Annotation annotation, MethodModel handler, List<ClassModel> targets) {
+            String injector = "@ModifyVariable";
+            for (AnnotationElement element : annotation.elements()) {
+                String name = element.name().stringValue();
+                if (!Set.of("method", "at", "remap").contains(name) && !DISCRIMINATOR.contains(name)) {
+                    problems.add(where + ": " + injector + " " + name + " is not checked");
+                    return;
+                }
+            }
+            List<Annotation> points = nestedAnnotations(element(annotation, "at"));
+            if (points.size() != 1) {
+                problems.add(where + ": " + injector + " without an @At is not checked");
+                return;
+            }
+            Annotation at = points.getFirst();
+            if (!localsReadable(at)) {
+                problems.add(where + ": " + injector + " at "
+                        + element(at, "value")
+                                .map(ForgeOnNeoForgeMixins::string)
+                                .orElse("") + " is not checked");
+                return;
+            }
+            MethodTypeDesc signature = handler.methodTypeSymbol();
+            if (signature.parameterCount() != 1 || !signature.parameterType(0).equals(signature.returnType())) {
+                problems.add(where + ": " + injector + " handler " + signature.descriptorString() + " is not checked");
+                return;
+            }
+            Optional<LocalSelector> parsedLocal = LocalSelector.parse(
+                    injector, annotation, signature.returnType().descriptorString(), Set.of("method", "at"));
+            if (parsedLocal.isEmpty()) {
+                problems.add(where + ": " + injector + " local selector is not checked");
+                return;
+            }
+            LocalSelector local = parsedLocal.get();
+            boolean staticHandler = handler.flags().has(java.lang.reflect.AccessFlag.STATIC);
+            for (String selector : strings(element(annotation, "method"))) {
+                Optional<Selector> parsed = Selector.parse(selector);
+                if (parsed.isEmpty()) {
+                    problems.add(where + ": " + injector + " method " + selector + " is not checked");
+                    continue;
+                }
+                for (ClassModel target : targets) {
+                    List<MethodModel> methods = parsed.get().in(target);
+                    if (methods.isEmpty()) {
+                        missing(injector + " method " + selector, target);
+                        continue;
+                    }
+                    checkPoint(injector, at, target, methods);
+                    for (MethodModel method : methods) {
+                        if (staticHandler != method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                            problems.add(where + ": " + injector + " handler is " + (staticHandler ? "" : "not ")
+                                    + "static, unlike "
+                                    + dotted(target.thisClass().asInternalName()) + "#"
+                                    + method.methodName().stringValue());
+                            continue;
+                        }
+                        checkLocalSelector(local, target, method, at);
+                    }
+                }
+            }
+        }
+
+        /** The handler's {@code @Local} parameters by index: the selector, or empty when the check does not read it. */
+        private Map<Integer, Optional<LocalSelector>> localSugar(MethodModel handler) {
+            Map<Integer, Optional<LocalSelector>> sugar = new java.util.TreeMap<>();
+            List<List<Annotation>> parameters = parameterAnnotations(handler);
+            List<ClassDesc> types = handler.methodTypeSymbol().parameterList();
+            for (int i = 0; i < parameters.size(); i++) {
+                for (Annotation annotation : parameters.get(i)) {
+                    if (!annotation.className().equalsString(LOCAL)) {
+                        continue;
+                    }
+                    // A mutable reference (LocalRef and the like) and a parameter list Mixin does not line up with the
+                    // descriptor are not read.
+                    String type = parameters.size() == types.size()
+                            ? types.get(i).descriptorString()
+                            : "Lcom/llamalad7/mixinextras/sugar/ref/";
+                    sugar.put(
+                            i,
+                            type.startsWith("Lcom/llamalad7/mixinextras/")
+                                    ? Optional.empty()
+                                    : LocalSelector.parse("@Local", annotation, type, Set.of()));
+                }
+            }
+            return sugar;
         }
 
         /**
@@ -648,17 +768,16 @@ public final class ForgeOnNeoForgeMixins {
             }
         }
 
-        private void checkParameters(MethodModel method) {
-            method.findAttribute(Attributes.runtimeInvisibleParameterAnnotations())
-                    .ifPresent(parameters -> parameters
-                            .parameterAnnotations()
-                            .forEach(list -> list.forEach(
-                                    annotation -> other(annotation.className().stringValue()))));
-            method.findAttribute(Attributes.runtimeVisibleParameterAnnotations())
-                    .ifPresent(parameters -> parameters
-                            .parameterAnnotations()
-                            .forEach(list -> list.forEach(
-                                    annotation -> other(annotation.className().stringValue()))));
+        /** The handler's parameter annotations; {@code @Local} is left to the injector when {@code localsRead}. */
+        private void checkParameters(MethodModel method, boolean localsRead) {
+            for (List<Annotation> list : parameterAnnotations(method)) {
+                for (Annotation annotation : list) {
+                    String type = annotation.className().stringValue();
+                    if (!(localsRead && type.equals(LOCAL))) {
+                        other(type);
+                    }
+                }
+            }
         }
 
         /** A Mixin or MixinExtras annotation the check does not read; others (the mod's own, JDK's) are fine. */
@@ -724,6 +843,308 @@ public final class ForgeOnNeoForgeMixins {
             }
             return false;
         }
+    }
+
+    /** A local variable at an injection point: its name (null without one in the table) and descriptor. */
+    private record Slot(String name, String descriptor) {
+        @Override
+        public String toString() {
+            return (name == null ? "?" : name) + ":" + descriptor;
+        }
+    }
+
+    /**
+     * The code offsets an {@code @At} (a point {@link #localsReadable} reads) injects before in a method, with the
+     * method's local variable table, its labels' offsets and the code's length.
+     */
+    private record Points(
+            List<Integer> offsets, List<LocalVariable> table, Map<java.lang.classfile.Label, Integer> labels, int end) {
+
+        /**
+         * HEAD: the first instruction; TAIL: the last return; RETURN: every return; INVOKE or FIELD: each matching call
+         * or field access, or the given ordinal of them, or with {@code shift = AFTER} the instruction after it. Empty
+         * for a method without code.
+         */
+        static Optional<Points> of(MethodModel method, Annotation at) {
+            String point =
+                    element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
+            String member =
+                    element(at, "target").map(ForgeOnNeoForgeMixins::string).orElse("");
+            int ordinal = element(at, "ordinal")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .orElse(-1);
+            boolean after = element(at, "shift")
+                    .filter(value -> value instanceof AnnotationValue.OfEnum shift
+                            && shift.constantName().equalsString("AFTER"))
+                    .isPresent();
+            Optional<CodeAttribute> code = method.findAttribute(Attributes.code());
+            if (code.isEmpty()) {
+                return Optional.empty();
+            }
+            List<LocalVariable> table = new ArrayList<>();
+            List<Integer> offsets = new ArrayList<>();
+            int matched = 0;
+            boolean afterMatch = false;
+            Map<java.lang.classfile.Label, Integer> labels = new java.util.HashMap<>();
+            int offset = 0;
+            for (CodeElement element : code.get().elementList()) {
+                if (element instanceof LocalVariable local) {
+                    table.add(local);
+                } else if (element instanceof LabelTarget bound) {
+                    labels.put(bound.label(), offset);
+                } else if (element instanceof Instruction instruction) {
+                    if (afterMatch) {
+                        offsets.add(offset);
+                        afterMatch = false;
+                    }
+                    boolean here = switch (point) {
+                        case "HEAD" -> offset == 0;
+                        case "INVOKE" ->
+                            instruction instanceof InvokeInstruction invoke
+                                    && matches(
+                                            member,
+                                            invoke.owner().asInternalName(),
+                                            invoke.name().stringValue(),
+                                            invoke.type().stringValue())
+                                    && (ordinal < 0 || matched++ == ordinal);
+                        case "FIELD" ->
+                            instruction instanceof FieldInstruction field
+                                    && matches(
+                                            member,
+                                            field.owner().asInternalName(),
+                                            field.name().stringValue(),
+                                            ":" + field.type().stringValue())
+                                    && (ordinal < 0 || matched++ == ordinal);
+                        default -> instruction instanceof ReturnInstruction;
+                    };
+                    if (here && after && (point.equals("INVOKE") || point.equals("FIELD"))) {
+                        afterMatch = true;
+                    } else if (here) {
+                        offsets.add(offset);
+                    }
+                    offset += instruction.sizeInBytes();
+                }
+            }
+            if (point.equals("TAIL") && !offsets.isEmpty()) {
+                offsets = List.of(offsets.getLast());
+            }
+            return Optional.of(new Points(List.copyOf(offsets), List.copyOf(table), labels, offset));
+        }
+
+        /**
+         * The locals by slot at {@code position}: {@code this} and the arguments, then (unless {@code argsOnly}) each
+         * entry of the table in scope there; the second slot of a {@code long} or {@code double} is null.
+         */
+        Slot[] frame(ClassModel owner, MethodModel method, int position, boolean argsOnly) {
+            java.util.TreeMap<Integer, Slot> slots = new java.util.TreeMap<>();
+            int slot = 0;
+            if (!method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                slots.put(slot++, new Slot(null, owner.thisClass().asSymbol().descriptorString()));
+            }
+            for (ClassDesc parameter : method.methodTypeSymbol().parameterList()) {
+                slots.put(slot, new Slot(null, parameter.descriptorString()));
+                slot += wide(parameter.descriptorString()) ? 2 : 1;
+            }
+            int arguments = slot;
+            for (LocalVariable local : table) {
+                int start = labels.getOrDefault(local.startScope(), -1);
+                int stop = labels.getOrDefault(local.endScope(), end);
+                if (start <= position && position < stop && (!argsOnly || local.slot() < arguments)) {
+                    slots.put(
+                            local.slot(),
+                            new Slot(
+                                    local.name().stringValue(),
+                                    local.typeSymbol().descriptorString()));
+                }
+            }
+            Slot[] frame = new Slot[slots.isEmpty() ? 0 : slots.lastKey() + 1];
+            slots.forEach((index, value) -> frame[index] = value);
+            for (int index = 0; index < frame.length; index++) {
+                if (frame[index] != null && wide(frame[index].descriptor()) && index + 1 < frame.length) {
+                    frame[index + 1] = null;
+                }
+            }
+            return frame;
+        }
+
+        private static boolean wide(String descriptor) {
+            return descriptor.equals("J") || descriptor.equals("D");
+        }
+    }
+
+    /**
+     * What a {@code @Local} or {@code @ModifyVariable} selects (ADR-0051 56), as Mixin's {@code
+     * LocalVariableDiscriminator}: {@code ordinal} among the locals of {@code type}, slot {@code index}, or one of {@code
+     * names}; with none of these (implicit), the only local of {@code type}. {@code argsOnly} looks at the arguments only.
+     */
+    private record LocalSelector(
+            String injector, String type, int ordinal, int index, Set<String> names, boolean argsOnly) {
+
+        /** The selector, or empty when the annotation has an element besides the selector's and {@code others}. */
+        static Optional<LocalSelector> parse(String injector, Annotation annotation, String type, Set<String> others) {
+            int ordinal = -1;
+            int index = -1;
+            Set<String> names = new java.util.LinkedHashSet<>();
+            boolean argsOnly = false;
+            for (AnnotationElement element : annotation.elements()) {
+                String name = element.name().stringValue();
+                AnnotationValue value = element.value();
+                if (others.contains(name) || name.equals("remap")) {
+                    continue;
+                }
+                switch (name) {
+                    case "ordinal" -> {
+                        if (!(value instanceof AnnotationValue.OfInt number)) {
+                            return Optional.empty();
+                        }
+                        ordinal = number.intValue();
+                    }
+                    case "index" -> {
+                        if (!(value instanceof AnnotationValue.OfInt number)) {
+                            return Optional.empty();
+                        }
+                        index = number.intValue();
+                    }
+                    case "name" -> names.addAll(strings(Optional.of(value)));
+                    case "argsOnly" -> {
+                        if (!(value instanceof AnnotationValue.OfBoolean flag)) {
+                            return Optional.empty();
+                        }
+                        argsOnly = flag.booleanValue();
+                    }
+                    default -> {
+                        return Optional.empty();
+                    }
+                }
+            }
+            return Optional.of(new LocalSelector(injector, type, ordinal, index, Set.copyOf(names), argsOnly));
+        }
+
+        boolean implicit(int base) {
+            return ordinal < 0 && index < base && names.isEmpty();
+        }
+
+        /** The slot Mixin's {@code findLocal} returns in {@code frame}, from {@code base} on; -1 for none. */
+        int find(Slot[] frame, int base) {
+            if (implicit(base)) {
+                int found = -1;
+                int count = 0;
+                for (int slot = base; slot < frame.length; slot++) {
+                    if (frame[slot] != null && frame[slot].descriptor().equals(type)) {
+                        count++;
+                        found = slot;
+                    }
+                }
+                return count == 1 ? found : -1;
+            }
+            for (int slot = base; slot < frame.length; slot++) {
+                if (frame[slot] == null || !frame[slot].descriptor().equals(type)) {
+                    continue;
+                }
+                if (ordinal > -1) {
+                    if (ordinal == ordinalOf(frame, slot)) {
+                        return slot;
+                    }
+                    continue;
+                }
+                if (index >= base) {
+                    if (index == slot) {
+                        return slot;
+                    }
+                    continue;
+                }
+                if (names.contains(frame[slot].name())) {
+                    return slot;
+                }
+            }
+            return -1;
+        }
+
+        /** How many locals of {@code type} {@code frame} has from {@code base} on. */
+        int count(Slot[] frame, int base) {
+            int count = 0;
+            for (int slot = base; slot < frame.length; slot++) {
+                if (frame[slot] != null && frame[slot].descriptor().equals(type)) {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        /** The local's place among those of its type, counted from slot 0, as Mixin's {@code initOrdinals}. */
+        private static int ordinalOf(Slot[] frame, int slot) {
+            int ordinal = -1;
+            for (int index = 0; index <= slot; index++) {
+                if (frame[index] != null && frame[index].descriptor().equals(frame[slot].descriptor())) {
+                    ordinal++;
+                }
+            }
+            return ordinal;
+        }
+
+        @Override
+        public String toString() {
+            List<String> parts = new ArrayList<>();
+            if (ordinal > -1) {
+                parts.add("ordinal " + ordinal);
+            }
+            if (index > -1) {
+                parts.add("index " + index);
+            }
+            if (!names.isEmpty()) {
+                parts.add("name " + new java.util.TreeSet<>(names));
+            }
+            if (parts.isEmpty()) {
+                parts.add("implicit");
+            }
+            if (argsOnly) {
+                parts.add("argsOnly");
+            }
+            return injector + " " + type + " (" + String.join(", ", parts) + ")";
+        }
+    }
+
+    /** {@code at} as the problems name it: the point, and its call or field (with " (after)" when shifted). */
+    private static String pointText(Annotation at) {
+        String point = element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
+        String member = element(at, "target").map(ForgeOnNeoForgeMixins::string).orElse("");
+        boolean after = element(at, "shift")
+                .filter(value -> value instanceof AnnotationValue.OfEnum shift
+                        && shift.constantName().equalsString("AFTER"))
+                .isPresent();
+        return point + (member.isEmpty() ? "" : " " + member + (after ? " (after)" : ""));
+    }
+
+    /** The slots {@code this} and the method's arguments take. */
+    private static int argumentSlots(MethodModel method) {
+        int slots = method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? 0 : 1;
+        for (ClassDesc parameter : method.methodTypeSymbol().parameterList()) {
+            slots += parameter.descriptorString().equals("J")
+                            || parameter.descriptorString().equals("D")
+                    ? 2
+                    : 1;
+        }
+        return slots;
+    }
+
+    /** A method's parameter annotations, visible and invisible, by parameter. */
+    private static List<List<Annotation>> parameterAnnotations(MethodModel method) {
+        List<List<Annotation>> parameters = new ArrayList<>();
+        method.findAttribute(Attributes.runtimeInvisibleParameterAnnotations())
+                .ifPresent(attribute ->
+                        attribute.parameterAnnotations().forEach(list -> parameters.add(new ArrayList<>(list))));
+        method.findAttribute(Attributes.runtimeVisibleParameterAnnotations()).ifPresent(attribute -> {
+            List<List<Annotation>> visible = attribute.parameterAnnotations();
+            for (int i = 0; i < visible.size(); i++) {
+                if (i < parameters.size()) {
+                    parameters.get(i).addAll(visible.get(i));
+                } else {
+                    parameters.add(new ArrayList<>(visible.get(i)));
+                }
+            }
+        });
+        return parameters;
     }
 
     /** One {@code @Constant} with a typed value: an {@code int}, {@code float}, {@code long}, {@code double} or string. */

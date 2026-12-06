@@ -12,6 +12,7 @@ import java.lang.classfile.AnnotationValue;
 import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
+import java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
@@ -341,7 +342,7 @@ class ForgeOnNeoForgeMixinsTest {
         })));
         assertEquals(
                 List.of(
-                        "example.mixins.json Modify: @ModifyVariable is not checked",
+                        "example.mixins.json Modify: @ModifyVariable without an @At is not checked",
                         "example.mixins.json Modify: @ModifyConstant without a @Constant is not checked"),
                 ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
     }
@@ -431,6 +432,90 @@ class ForgeOnNeoForgeMixinsTest {
                 ForgeOnNeoForgeMixins.unfit(noTable, GameSide.DEDICATED_SERVER, localsGame(false)));
     }
 
+    /** ADR-0051 56, as Sound Physics Remastered's SoundSystemMixin before 26.3: a capture at a field access. */
+    @Test
+    void capturedLocalsAtAFieldAreChecked() throws IOException {
+        Path jar = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", localsMixin(ConstantDescs.CD_boolean, "FIELD", "CAPTURE_FAILHARD")));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, localsGame(true)));
+    }
+
+    /**
+     * ADR-0051 56, as Ping-Wheel's GuiMixin: an @Inject whose handler takes a local with MixinExtras' @Local, found as
+     * Mixin's LocalVariableDiscriminator finds it: by name, or as the only local of its type.
+     */
+    @Test
+    void aLocalSugarThatFindsItsLocalFits() throws IOException {
+        for (String point : List.of("INVOKE", "INVOKE:AFTER", "FIELD")) {
+            Path byName = modJar(
+                    config("\"mixins\": [\"Locals\"]"),
+                    Map.of("example/mixin/Locals", sugarMixin(ConstantDescs.CD_boolean, point, name("result"))));
+            assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(byName, GameSide.DEDICATED_SERVER, localsGame(true)));
+            Path implicit = modJar(
+                    config("\"mixins\": [\"Locals\"]"),
+                    Map.of("example/mixin/Locals", sugarMixin(ConstantDescs.CD_boolean, point)));
+            assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(implicit, GameSide.DEDICATED_SERVER, localsGame(true)));
+        }
+        Path argument = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", sugarMixin(ConstantDescs.CD_String, "HEAD", name("criterion"))));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(argument, GameSide.DEDICATED_SERVER, localsGame(true)));
+    }
+
+    @Test
+    void aLocalSugarThatFindsNoLocalIsNamed() throws IOException {
+        Path byName = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", sugarMixin(ConstantDescs.CD_boolean, "INVOKE", name("missing"))));
+        assertEquals(
+                List.of("example.mixins.json Locals: @Local Z (name [missing]) finds no local at INVOKE"
+                        + " Ljava/lang/String;length()I of net.minecraft.server.Server#award, where the locals are"
+                        + " [this:Lnet/minecraft/server/Server;, criterion:Ljava/lang/String;, result:Z]"),
+                ForgeOnNeoForgeMixins.unfit(byName, GameSide.DEDICATED_SERVER, localsGame(true)));
+        Path implicit = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", sugarMixin(ConstantDescs.CD_boolean, "HEAD")));
+        assertEquals(
+                List.of("example.mixins.json Locals: @Local Z (implicit) finds 0 locals of its type at HEAD of"
+                        + " net.minecraft.server.Server#award, where the locals are"
+                        + " [this:Lnet/minecraft/server/Server;, criterion:Ljava/lang/String;]"),
+                ForgeOnNeoForgeMixins.unfit(implicit, GameSide.DEDICATED_SERVER, localsGame(true)));
+    }
+
+    /** ADR-0051 56, as Sound Physics Remastered's SourceMixin: a @ModifyVariable of an argument at HEAD. */
+    @Test
+    void aModifyVariableOfAnArgumentIsChecked() throws IOException {
+        Path fits = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", modifyVariableMixin(ConstantDescs.CD_String)));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(fits, GameSide.DEDICATED_SERVER, localsGame(true)));
+        Path unfit = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", modifyVariableMixin(ConstantDescs.CD_int)));
+        assertEquals(
+                List.of("example.mixins.json Locals: @ModifyVariable I (ordinal 0, argsOnly) finds no local at HEAD of"
+                        + " net.minecraft.server.Server#award, where the locals are"
+                        + " [this:Lnet/minecraft/server/Server;, criterion:Ljava/lang/String;]"),
+                ForgeOnNeoForgeMixins.unfit(unfit, GameSide.DEDICATED_SERVER, localsGame(true)));
+    }
+
+    /** A @Local with an element the check does not read, or on a @Redirect, is still named. */
+    @Test
+    void localSugarTheCheckDoesNotReadIsNamed() throws IOException {
+        Path print = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of(
+                        "example/mixin/Locals",
+                        sugarMixin(
+                                ConstantDescs.CD_boolean,
+                                "INVOKE",
+                                AnnotationElement.of("print", AnnotationValue.ofBoolean(true)))));
+        assertEquals(
+                List.of("example.mixins.json Locals: @Local (MixinExtras) is not checked"),
+                ForgeOnNeoForgeMixins.unfit(print, GameSide.DEDICATED_SERVER, localsGame(true)));
+    }
+
     /**
      * The game: {@code Server.award(String)Z} storing a boolean {@code result} in slot 2, calling {@code
      * String.length()} and returning it, as {@code PlayerAdvancements.award} does; with or without its local variable
@@ -452,6 +537,9 @@ class ForgeOnNeoForgeMixinsTest {
                                     code.iconst_0();
                                     code.istore(2);
                                     code.labelBinding(stored);
+                                    code.aload(0);
+                                    code.getfield(SERVER_DESC, "ticks", ConstantDescs.CD_int);
+                                    code.pop();
                                     code.aload(1);
                                     code.invokevirtual(
                                             ConstantDescs.CD_String, "length", MethodTypeDesc.of(ConstantDescs.CD_int));
@@ -475,6 +563,8 @@ class ForgeOnNeoForgeMixinsTest {
         at.add(AnnotationElement.ofString("value", value));
         if (value.startsWith("INVOKE")) {
             at.add(AnnotationElement.ofString("target", "Ljava/lang/String;length()I"));
+        } else if (value.equals("FIELD")) {
+            at.add(AnnotationElement.ofString("target", "Lnet/minecraft/server/Server;ticks:I"));
         }
         if (point.endsWith(":AFTER")) {
             at.add(AnnotationElement.of(
@@ -505,6 +595,82 @@ class ForgeOnNeoForgeMixinsTest {
                                                                 "Lorg/spongepowered/asm/mixin/injection/callback/LocalCapture;"),
                                                         capture)))))
                                 .withCode(code -> code.return_())));
+    }
+
+    private static AnnotationElement name(String local) {
+        return AnnotationElement.of("name", AnnotationValue.ofArray(AnnotationValue.ofString(local)));
+    }
+
+    /**
+     * {@code @Inject(method = "award", at = @At(point))} with a handler {@code (String, CallbackInfoReturnable, @Local
+     * local)}.
+     */
+    private static byte[] sugarMixin(ClassDesc local, String point, AnnotationElement... elements) {
+        ClassDesc returnable =
+                ClassDesc.ofInternalName("org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable");
+        Annotation sugar = Annotation.of(ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/sugar/Local;"), elements);
+        return mixin(
+                SERVER,
+                type -> type.withMethod(
+                        "onAward",
+                        MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_String, returnable, local),
+                        ClassFile.ACC_PRIVATE,
+                        builder -> builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                        ClassDesc.ofDescriptor(INJECT),
+                                        AnnotationElement.of(
+                                                "method", AnnotationValue.ofArray(AnnotationValue.ofString("award"))),
+                                        AnnotationElement.of(
+                                                "at",
+                                                AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at(point)))))))
+                                .with(RuntimeInvisibleParameterAnnotationsAttribute.of(
+                                        List.of(List.of(), List.of(), List.of(sugar))))
+                                .withCode(code -> code.return_())));
+    }
+
+    /** {@code @ModifyVariable(method = "award", at = @At("HEAD"), ordinal = 0, argsOnly = true)} of {@code type}. */
+    private static byte[] modifyVariableMixin(ClassDesc type) {
+        return mixin(
+                SERVER,
+                members -> members.withMethod(
+                        "modify",
+                        MethodTypeDesc.of(type, type),
+                        ClassFile.ACC_PRIVATE,
+                        builder -> builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                        ClassDesc.ofDescriptor(
+                                                "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;"),
+                                        AnnotationElement.of(
+                                                "method", AnnotationValue.ofArray(AnnotationValue.ofString("award"))),
+                                        AnnotationElement.of("at", AnnotationValue.ofAnnotation(at("HEAD"))),
+                                        AnnotationElement.ofInt("ordinal", 0),
+                                        AnnotationElement.ofBoolean("argsOnly", true))))
+                                .withCode(code -> {
+                                    if (type.equals(ConstantDescs.CD_int)) {
+                                        code.iload(1);
+                                        code.ireturn();
+                                    } else {
+                                        code.aload(1);
+                                        code.areturn();
+                                    }
+                                })));
+    }
+
+    /** {@code @At(point)}, with the call, field and shift {@link #localsMixin} uses. */
+    private static Annotation at(String point) {
+        List<AnnotationElement> at = new java.util.ArrayList<>();
+        String value = point.split(":")[0];
+        at.add(AnnotationElement.ofString("value", value));
+        if (value.startsWith("INVOKE")) {
+            at.add(AnnotationElement.ofString("target", "Ljava/lang/String;length()I"));
+        } else if (value.equals("FIELD")) {
+            at.add(AnnotationElement.ofString("target", "Lnet/minecraft/server/Server;ticks:I"));
+        }
+        if (point.endsWith(":AFTER")) {
+            at.add(AnnotationElement.of(
+                    "shift",
+                    AnnotationValue.ofEnum(
+                            ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At$Shift;"), "AFTER")));
+        }
+        return Annotation.of(ClassDesc.ofDescriptor(AT), at);
     }
 
     private static String config(String lists) {
