@@ -385,6 +385,91 @@ final class ForgeEventPairCheck {
         }
     }
 
+    /** The Forge classes of the new registry events, left out together when {@link #missingNewRegistries} names a problem. */
+    static final List<String> FORGE_NEW_REGISTRY_CLASSES = List.of(
+            "net/minecraftforge/registries/NewRegistryEvent",
+            "net/minecraftforge/registries/DataPackRegistryEvent",
+            "net/minecraftforge/registries/DataPackRegistryEvent$NewRegistry");
+
+    private static final String NEOFORGE_NEW_REGISTRY = "net/neoforged/neoforge/registries/NewRegistryEvent";
+
+    /**
+     * NeoForge's data pack registry events by release, each with its method taking a key, an element codec and a network
+     * codec: {@code DataPackRegistryEvent.NewRegistry.dataPackRegistry} up to 26.2, {@code
+     * NewDatapackRegistryEvent.worldRegistry} in 26.3 (javap). The host uses the first one the release has.
+     */
+    static final List<Map.Entry<String, String>> NEOFORGE_DATA_PACK_REGISTRY = List.of(
+            Map.entry("net/neoforged/neoforge/registries/DataPackRegistryEvent$NewRegistry", "dataPackRegistry"),
+            Map.entry("net/neoforged/neoforge/registries/NewDatapackRegistryEvent", "worldRegistry"));
+
+    /**
+     * What passing NeoForge's new registry events on as Forge's ({@code ForgeNewRegistries} in the host, ADR-0051 57)
+     * needs of NeoForge's {@code neoForgeUniversal} and Forge's {@code forgeUniversal} jars and they lack; empty when it
+     * holds. NeoForge has its {@code NewRegistryEvent} as a mod bus event and one of {@link #NEOFORGE_DATA_PACK_REGISTRY};
+     * Forge's {@code NewRegistryEvent} and {@code DataPackRegistryEvent.NewRegistry} have a public constructor without
+     * arguments and a public static {@code BUS}, and the latter fits {@code ForgeDataPackRegistryPatch}.
+     *
+     * @throws IOException when a jar or one of the classes cannot be read
+     */
+    static List<String> missingNewRegistries(Path neoForgeUniversal, Path forgeUniversal) throws IOException {
+        try (JarFile neoForgeJar = new JarFile(neoForgeUniversal.toFile());
+                JarFile forgeJar = new JarFile(forgeUniversal.toFile())) {
+            Classes neoForge = new Classes(neoForgeJar);
+            Classes forge = new Classes(forgeJar);
+            List<String> missing = new ArrayList<>();
+            if (neoForge.get(NEOFORGE_NEW_REGISTRY).isEmpty()) {
+                missing.add("no " + NEOFORGE_NEW_REGISTRY);
+            } else if (!implementsInterface(neoForge, NEOFORGE_NEW_REGISTRY, NEOFORGE_MOD_BUS_EVENT)) {
+                missing.add(NEOFORGE_NEW_REGISTRY + ": not " + NEOFORGE_MOD_BUS_EVENT);
+            }
+            boolean dataPack = false;
+            for (Map.Entry<String, String> event : NEOFORGE_DATA_PACK_REGISTRY) {
+                if (neoForge.get(event.getKey()).isPresent()
+                        && inherits(neoForge, event.getKey(), event.getValue(), ForgeDataPackRegistryPatch.TWO_CODECS)
+                        && implementsInterface(neoForge, event.getKey(), NEOFORGE_MOD_BUS_EVENT)) {
+                    dataPack = true;
+                    break;
+                }
+            }
+            if (!dataPack) {
+                missing.add("no NeoForge data pack registry event of " + NEOFORGE_DATA_PACK_REGISTRY);
+            }
+            for (String forgeClass : List.of(FORGE_NEW_REGISTRY_CLASSES.get(0), FORGE_NEW_REGISTRY_CLASSES.get(2))) {
+                Optional<ClassModel> forgeEvent = forge.get(forgeClass);
+                if (forgeEvent.isEmpty()) {
+                    missing.add("no " + forgeClass);
+                    continue;
+                }
+                ClassModel model = forgeEvent.get();
+                if (model.methods().stream()
+                        .noneMatch(method -> method.methodName().equalsString("<init>")
+                                && method.methodType().equalsString("()V")
+                                && method.flags().has(AccessFlag.PUBLIC))) {
+                    missing.add(forgeClass + ": no public <init>()V");
+                }
+                if (model.fields().stream()
+                        .noneMatch(field -> field.fieldName().equalsString("BUS")
+                                && field.fieldType().equalsString(EVENT_BUS)
+                                && field.flags().has(AccessFlag.PUBLIC)
+                                && field.flags().has(AccessFlag.STATIC))) {
+                    missing.add(forgeClass + ": no public static BUS");
+                }
+            }
+            JarEntry dataPackClass = forgeJar.getJarEntry(ForgeDataPackRegistryPatch.CLASS_FILE);
+            if (dataPackClass != null) {
+                try (InputStream input = forgeJar.getInputStream(dataPackClass)) {
+                    if (!ForgeDataPackRegistryPatch.fits(input.readAllBytes())) {
+                        missing.add(ForgeDataPackRegistryPatch.CLASS_FILE + ": not exactly the two public "
+                                + ForgeDataPackRegistryPatch.NAME + " methods");
+                    }
+                }
+            }
+            return List.copyOf(missing);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
+    }
+
     private static final String NEOFORGE_CLIENT_RELOAD_EVENT =
             "net/neoforged/neoforge/client/event/AddClientReloadListenersEvent";
     static final String FORGE_CLIENT_RELOAD_EVENT =

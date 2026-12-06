@@ -102,6 +102,35 @@ class ForgeEventPairCheckTest {
     }
 
     /**
+     * ADR-0051 57: NeoForge's and Forge's new registry events have what the host passes on, on every 26.x release
+     * (NeoForge's data pack registry event is {@code NewDatapackRegistryEvent} in 26.3).
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-",
+        "neoforge-26.1.1., forge-26.1.1-",
+        "neoforge-26.1.2., forge-26.1.2-",
+        "neoforge-26.2., forge-26.2-",
+        "neoforge-26.3., forge-26.3-"
+    })
+    void newRegistriesHold(String neoForge, String forge) throws IOException {
+        assertEquals(List.of(), ForgeEventPairCheck.missingNewRegistries(jar(neoForge), jar(forge)));
+    }
+
+    /** With the two jars swapped, NeoForge's events and Forge's are not found. */
+    @Test
+    void newRegistriesThatDoNotHoldAreNamed() throws IOException {
+        List<String> missing = ForgeEventPairCheck.missingNewRegistries(jar("forge-26.2-"), jar("neoforge-26.2."));
+        assertEquals(
+                List.of(
+                        "no net/neoforged/neoforge/registries/NewRegistryEvent",
+                        "no NeoForge data pack registry event of " + ForgeEventPairCheck.NEOFORGE_DATA_PACK_REGISTRY,
+                        "no net/minecraftforge/registries/NewRegistryEvent",
+                        "no net/minecraftforge/registries/DataPackRegistryEvent$NewRegistry"),
+                missing);
+    }
+
+    /**
      * ADR-0051 49: NeoForge's and Forge's client reload listener events have what the host passes on, on every 26.x
      * release.
      */

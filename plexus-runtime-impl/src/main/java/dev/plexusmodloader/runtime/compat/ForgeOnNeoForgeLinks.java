@@ -307,6 +307,11 @@ public final class ForgeOnNeoForgeLinks {
                     ForgeOnNeoForgeConstruction.reason(jar, side, hosted.hostName())
                             .ifPresent(reason -> reasons.computeIfAbsent(jar, key -> new ArrayList<>())
                                     .add(reason));
+                } else {
+                    // ADR-0051 57: a mod constructed late adds its listeners after the new registry events passed.
+                    ForgeOnNeoForgeConstruction.lateAfterNewRegistries(jar, side, hosted.hostName())
+                            .ifPresent(reason -> reasons.computeIfAbsent(jar, key -> new ArrayList<>())
+                                    .add(reason));
                 }
             }
         } catch (IOException e) {

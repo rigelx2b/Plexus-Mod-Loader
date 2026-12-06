@@ -60,6 +60,15 @@ public final class ForgeRegistryHooks {
         }
     }
 
+    /**
+     * The body of Forge's {@code DataPackRegistryEvent.NewRegistry.dataPackRegistry} methods ({@code
+     * ForgeDataPackRegistryPatch}, ADR-0051 57): adds the registry {@code key} with {@code codec} and {@code networkCodec}
+     * (or {@code null}) to the NeoForge event the Forge event {@code event} is posted for ({@link ForgeNewRegistries}).
+     */
+    public static void dataPackRegistry(Object event, Object key, Object codec, Object networkCodec) {
+        ForgeNewRegistries.add(event, key, codec, networkCodec);
+    }
+
     private static Field field(Class<?> type) throws NoSuchFieldException {
         Field field = intrusiveHolders;
         if (field != null) {

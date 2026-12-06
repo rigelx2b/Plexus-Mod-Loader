@@ -162,6 +162,12 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/registries/ForgeRegistries",
             "net/minecraftforge/registries/ForgeRegistries$Keys",
             "net/minecraftforge/registries/IForgeRegistry",
+            // ADR-0051 57: the new registry events, posted once from NeoForge's; of their members only the bus and
+            // dataPackRegistry (see ONLY_MEMBERS). Not NewRegistryEvent.create or RegistryBuilder, which need Forge's
+            // registries.
+            "net/minecraftforge/registries/NewRegistryEvent",
+            "net/minecraftforge/registries/DataPackRegistryEvent",
+            "net/minecraftforge/registries/DataPackRegistryEvent$NewRegistry",
             "net/minecraftforge/common/MinecraftForge",
             "net/minecraftforge/common/EventBusMigrationHelper",
             "net/minecraftforge/fml/loading/FMLPaths",
@@ -484,6 +490,12 @@ public final class ForgeOnNeoForgeScope {
                             "BLOCK_STATE_PROVIDER_TYPES",
                             "FOLIAGE_PLACER_TYPES",
                             "TREE_DECORATOR_TYPES")),
+            // ADR-0051 57: not NewRegistryEvent.create (Forge's registries) or the 26.3 builder (reloadable and world
+            // registries the host does not hand to NeoForge).
+            Map.entry("net/minecraftforge/registries/NewRegistryEvent", Set.of("BUS")),
+            Map.entry(
+                    "net/minecraftforge/registries/DataPackRegistryEvent$NewRegistry",
+                    Set.of("BUS", "dataPackRegistry")),
             Map.entry(
                     "net/minecraftforge/registries/IForgeRegistry",
                     Set.of(

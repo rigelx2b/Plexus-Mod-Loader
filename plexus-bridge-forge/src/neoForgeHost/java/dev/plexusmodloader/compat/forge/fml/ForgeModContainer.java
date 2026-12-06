@@ -215,6 +215,8 @@ final class ForgeModContainer extends ModContainer {
                 ForgeNameTags.install(gameClassLoader, PlexusFml::log);
             }
             ForgeRegistration.of(gameClassLoader).listen(eventBus, forge.getModBusGroup());
+            // ADR-0051 57: Forge's new registry and data pack registry events, once each.
+            ForgeNewRegistries.listen(eventBus, gameClassLoader, PlexusFml::log);
             // F-N6 networking: Forge channels as NeoForge payloads, Forge's work queues (ADR-0051 22).
             ForgeNetworking.of(gameClassLoader).listen(eventBus, gameClassLoader, PlexusFml.isClient(), PlexusFml::log);
             ForgeNetworking.installWorkQueues(gameClassLoader, PlexusFml.isClient());

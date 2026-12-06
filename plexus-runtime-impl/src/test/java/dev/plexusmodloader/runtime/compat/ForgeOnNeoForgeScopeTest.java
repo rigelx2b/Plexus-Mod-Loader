@@ -567,6 +567,52 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
+     * ADR-0051 57: the new registry events' buses and {@code dataPackRegistry} run, as TerraBlender uses them; a new
+     * Forge registry ({@code NewRegistryEvent.create}) and the 26.3 data pack registry builder stay named.
+     */
+    @Test
+    void newRegistryEventsRunButForgeRegistriesAndTheBuilderAreNamed() throws IOException {
+        ClassDesc newRegistry = ClassDesc.ofInternalName("net/minecraftforge/registries/NewRegistryEvent");
+        ClassDesc dataPack =
+                ClassDesc.ofInternalName("net/minecraftforge/registries/DataPackRegistryEvent$NewRegistry");
+        ClassDesc eventBus = ClassDesc.ofInternalName("net/minecraftforge/eventbus/api/bus/EventBus");
+        ClassDesc codec = ClassDesc.ofInternalName("com/mojang/serialization/Codec");
+        Path runs = jar("new-registries.jar", Map.of(), null, code -> {
+            code.getstatic(newRegistry, "BUS", eventBus);
+            code.pop();
+            code.getstatic(dataPack, "BUS", eventBus);
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(
+                    dataPack, "dataPackRegistry", MethodTypeDesc.of(ConstantDescs.CD_void, RESOURCE_KEY, codec));
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(runs));
+        Path named = jar("new-forge-registry.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(
+                    newRegistry,
+                    "create",
+                    MethodTypeDesc.of(
+                            SUPPLIER, ClassDesc.ofInternalName("net/minecraftforge/registries/RegistryBuilder")));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(dataPack, "builder", MethodTypeDesc.of(ConstantDescs.CD_Object, RESOURCE_KEY, codec));
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/registries/DataPackRegistryEvent$NewRegistry.builder",
+                        "net/minecraftforge/registries/NewRegistryEvent.create",
+                        "net/minecraftforge/registries/RegistryBuilder"),
+                ForgeOnNeoForgeScope.unsupported(named));
+    }
+
+    /**
      * A mod's {@code @Mod.EventBusSubscriber} annotation and its bus constants run (F-N6), but asking a bus constant for
      * its group outside Forge's construction of the mod would reach {@code FMLJavaModLoadingContext.get()}.
      */

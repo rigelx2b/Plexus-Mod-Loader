@@ -14,11 +14,13 @@ import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.NewObjectInstruction;
 import java.lang.reflect.AccessFlag;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,6 +75,51 @@ public final class ForgeOnNeoForgeConstruction {
         return readsMinecraft(jar)
                 .map(chain -> "construction reads the client's Minecraft, which " + host
                         + " makes only after constructing mods (" + chain + "; ADR-0051 53)");
+    }
+
+    /** The Forge events a mod constructed late would never get (ADR-0051 57): posted once, before {@code Minecraft}. */
+    static final List<String> NEW_REGISTRY_EVENTS = List.of(
+            "net/minecraftforge/registries/NewRegistryEvent", "net/minecraftforge/registries/DataPackRegistryEvent");
+
+    /**
+     * The pre-launch check's reason to leave {@code jar} out on {@code side} when {@code host} constructs it late (it
+     * reads the client's {@code Minecraft}, ADR-0051 54) and it names one of {@link #NEW_REGISTRY_EVENTS}, or empty: those
+     * events have been posted on Forge's static buses by then, and posting them again would reach the other Forge mods a
+     * second time. A mod made late only because it requires such a mod is not checked.
+     *
+     * @throws UncheckedIOException when the jar cannot be read
+     */
+    static Optional<String> lateAfterNewRegistries(
+            Path jar, dev.plexusmodloader.api.runtime.GameSide side, String host) {
+        if (side != dev.plexusmodloader.api.runtime.GameSide.CLIENT) {
+            return Optional.empty();
+        }
+        Optional<String> chain = readsMinecraft(jar);
+        if (chain.isEmpty()) {
+            return Optional.empty();
+        }
+        try (JarFile file = new JarFile(jar.toFile())) {
+            Enumeration<JarEntry> entries = file.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                if (!entry.getName().endsWith(".class")) {
+                    continue;
+                }
+                String text;
+                try (InputStream input = file.getInputStream(entry)) {
+                    text = new String(input.readAllBytes(), StandardCharsets.ISO_8859_1);
+                }
+                for (String event : NEW_REGISTRY_EVENTS) {
+                    if (text.contains(event)) {
+                        return Optional.of("constructed late (" + chain.get() + "; ADR-0051 54), after " + host
+                                + " posted the new registry events this mod listens to (" + event + "; ADR-0051 57)");
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read " + jar, e);
+        }
+        return Optional.empty();
     }
 
     /**

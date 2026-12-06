@@ -150,6 +150,18 @@ final class ForgeOnNeoForgeLibraries {
                                 + String.join("; ", unreloadedClient));
                 unpassed = Map.copyOf(withClientReload);
             }
+            // ADR-0051 57: without what passing on the new registry events needs, the mods naming them go.
+            List<String> unregisteredNew =
+                    ForgeEventPairCheck.missingNewRegistries(neoForgeUniversal, libraries.getLast());
+            if (!unregisteredNew.isEmpty()) {
+                Map<String, String> withNewRegistries = new LinkedHashMap<>(unpassed);
+                for (String event : ForgeEventPairCheck.FORGE_NEW_REGISTRY_CLASSES) {
+                    withNewRegistries.put(
+                            event,
+                            "new registry event forwarding hooks missing: " + String.join("; ", unregisteredNew));
+                }
+                unpassed = Map.copyOf(withNewRegistries);
+            }
             // ADR-0051 52: without Forge's layer tree in this release, the mods naming Forge's layer classes go.
             String unlayered = ForgeEventPairCheck.missingGuiLayers(libraries.getLast());
             if (unlayered != null) {
