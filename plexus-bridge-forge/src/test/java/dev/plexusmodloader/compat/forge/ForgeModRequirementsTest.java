@@ -358,6 +358,100 @@ class ForgeModRequirementsTest {
         assertTrue(result.excluded().get(1).reasons().getFirst().contains("lib.mixins.json"));
     }
 
+    /**
+     * Mixin's ModLauncher service reads a configuration through the context class loader
+     * ({@code MixinServiceModLauncher.getResourceAsStream}), so a configuration that another installed jar has is
+     * found, and Mixin reads that copy's compatibility level.
+     */
+    @Test
+    void aMixinConfigurationOnlyAnotherJarHasKeepsTheModAndIsCheckedThere() throws Exception {
+        Path user = namingMod("user.jar", "user", "shared.mixins.json");
+        Path provider = jar(
+                "provider.jar",
+                Map.of(
+                        "META-INF/mods.toml",
+                        modsToml("javafml", "[62,)", "provider", "1.0", ""),
+                        "shared.mixins.json",
+                        "{\"compatibilityLevel\": \"JAVA_21\"}"));
+
+        ForgeModRequirements.Result result = ForgeModRequirements.check(
+                List.of(user, provider), "26.1", "62.0.9", GameSide.DEDICATED_SERVER, ranges(), Set.of("JAVA_21"));
+        ForgeModRequirements.Result newer = ForgeModRequirements.check(
+                List.of(user, provider), "26.1", "62.0.9", GameSide.DEDICATED_SERVER, ranges(), Set.of("JAVA_17"));
+
+        assertEquals(List.of(user, provider), result.kept(), result.excluded().toString());
+        assertEquals(List.of(provider), newer.kept(), newer.excluded().toString());
+        assertTrue(newer.excluded().getFirst().reasons().getFirst().contains("JAVA_21"));
+    }
+
+    /** When every jar that has the configuration is left out, Mixin finds it nowhere and stops the launch. */
+    @Test
+    void aMixinConfigurationOnlyALeftOutJarHasLeavesTheModOut() throws Exception {
+        Path user = namingMod("user.jar", "user", "shared.mixins.json");
+        Path provider = jar(
+                "provider.jar",
+                Map.of(
+                        "META-INF/mods.toml",
+                        modsToml("javafml", "[62,)", "provider", "1.0", """
+                                [[dependencies.provider]]
+                                modId="absent"
+                                mandatory=true
+                                versionRange="*"
+                                """),
+                        "shared.mixins.json",
+                        "{}"));
+
+        ForgeModRequirements.Result result = ForgeModRequirements.check(
+                List.of(user, provider), "26.1", "62.0.9", GameSide.DEDICATED_SERVER, ranges(), Set.of("JAVA_21"));
+
+        assertEquals(List.of(), result.kept());
+        assertTrue(result.excluded().getFirst().reasons().getFirst().contains("shared.mixins.json"));
+    }
+
+    /**
+     * A {@code MixinConfigs} name with a phase ({@code name.json@PHASE}) makes Mixin 0.8.7 throw {@code MixinError}
+     * ({@code MixinPlatformManager.addConfig}), in a nested jar too; Mixin applies no such configuration.
+     */
+    @Test
+    void aMixinConfigurationWithAPhaseLeavesItsModOut() throws Exception {
+        Path phased = namingMod("phased.jar", "phased", "phased.mixins.json@CLIENT");
+        java.util.jar.Manifest manifest = new java.util.jar.Manifest();
+        manifest.getMainAttributes().put(java.util.jar.Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().putValue("MixinConfigs", "lib.mixins.json@DEFAULT");
+        ByteArrayOutputStream nested = new ByteArrayOutputStream();
+        try (JarOutputStream out = new JarOutputStream(nested, manifest)) {
+            write(out, Map.of("lib.mixins.json", "{}"));
+        }
+        Path bundle = jar(
+                "bundle.jar",
+                Map.of(
+                        "META-INF/mods.toml",
+                        modsToml("javafml", "[62,)", "bundle", "1.0", ""),
+                        "META-INF/jarjar/lib.jar",
+                        nested.toByteArray()));
+        Path plain = namingMod("plain.jar", "plain", "plain.mixins.json@ , plain.refmap");
+
+        ForgeModRequirements.Result result = ForgeModRequirements.check(
+                List.of(phased, bundle, plain), "26.1", "62.0.9", GameSide.DEDICATED_SERVER, ranges());
+
+        assertEquals(List.of(), result.kept());
+        assertTrue(result.excluded().get(0).reasons().getFirst().contains("phased.mixins.json@CLIENT"));
+        assertTrue(result.excluded().get(1).reasons().getFirst().contains("lib.mixins.json@DEFAULT"));
+        assertTrue(result.excluded().get(2).reasons().getFirst().contains("plain.mixins.json@"));
+        assertEquals(List.of(), ForgeMixinConfigs.read(List.of(phased, bundle, plain)));
+    }
+
+    /** A Forge mod whose manifest names {@code configs} and that has none of them. */
+    private Path namingMod(String name, String id, String configs) throws IOException {
+        return jar(
+                name,
+                Map.of(
+                        "META-INF/MANIFEST.MF",
+                        "Manifest-Version: 1.0\nMixinConfigs: " + configs + "\n",
+                        "META-INF/mods.toml",
+                        modsToml("javafml", "[62,)", id, "1.0", "")));
+    }
+
     private Path mixinMod(String name, String id, String level) throws IOException {
         return jar(
                 name,

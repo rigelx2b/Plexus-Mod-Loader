@@ -69,8 +69,11 @@ __pycache__/
 /.github/scripts/*
 !/.github/workflows/
 /.github/workflows/*
+!/.github/scripts/announce-discord.py
 !/.github/scripts/check-release-changes.py
 !/.github/scripts/installer-minecraft-versions.py
 !/.github/scripts/release-notes.py
+!/.github/scripts/sdk-repo.cjs
+!/.github/scripts/sync-maven-r2.mjs
 !/.github/workflows/ci.yml
 !/.github/workflows/release.yml

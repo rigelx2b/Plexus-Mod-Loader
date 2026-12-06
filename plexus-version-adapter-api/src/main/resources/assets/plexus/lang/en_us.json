@@ -38,5 +38,14 @@
   "plexus.mod_list.reason.host_requirement": "%s left it out: a mod it needs is missing or has the wrong version",
   "plexus.mod_list.reason.no_bridge": "Plexus Mod Loader does not run mods of this kind",
   "plexus.mod_list.reason.unreadable": "Not a mod file Plexus Mod Loader can read",
+  "plexus.mod_list.reason.loader_not_running": "%s does not run in this game, so its mods do not either",
+  "plexus.mod_list.reason.forge_and_neoforge": "MinecraftForge and NeoForge mods cannot run in one game",
+  "plexus.mod_list.reason.game_version": "Made for a different Minecraft version",
+  "plexus.mod_list.reason.java_version": "Built for a different Java version",
+  "plexus.mod_list.reason.damaged": "The mod file is damaged or its mod information is invalid",
+  "plexus.mod_list.reason.game_code": "Changes game code in a way Plexus Mod Loader cannot apply",
+  "plexus.mod_list.reason.host_classes": "Its own copy of some %s classes does not match the real ones",
+  "plexus.mod_list.reason.names": "Could not be translated to Mojang's names for this Minecraft version",
+  "plexus.mod_list.reason.not_required": "Loads only when a mod needs it, and no installed mod does",
   "plexus.mod_list.reason.unsupported": "Uses something Plexus Mod Loader cannot run yet"
 }

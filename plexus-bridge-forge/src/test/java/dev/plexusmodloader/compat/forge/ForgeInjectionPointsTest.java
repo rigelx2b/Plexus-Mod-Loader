@@ -9,6 +9,7 @@ import dev.plexusmodloader.compat.bridge.InjectionPointReplacement.Placement;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.jar.JarFile;
@@ -474,62 +475,149 @@ class ForgeInjectionPointsTest {
      * Against Forge's patched client classes ({@code -PforgePatchedClient=<forge-<version>-client.jar>}): each declared
      * method no longer makes the replaced call and makes the replacement call, and each helper of an {@code
      * AFTER_TRUE_RESULT} point makes the replaced call. Run for every pinned Forge release whose client jar is at hand.
+     * {@link ForgeInjectionPoints#all()} holds the points of every pinned release: a point whose class or method this
+     * release does not have, whose replaced call this release replaces as another point for the same call says, or
+     * (FIELD_THEN_HOST_ENTRIES) whose field read is still there, is another release's, and the output lists it as not
+     * checked with this jar.
      */
     @Test
     @EnabledIfSystemProperty(named = "plexus.forgePatchedClient", matches = ".+")
     void everyPointHasItsShapeInForgesPatchedClient() throws IOException {
+        List<String> problems = new ArrayList<>();
+        List<String> otherReleases = new ArrayList<>();
+        int checked = 0;
         try (JarFile jar = new JarFile(
                 Path.of(System.getProperty("plexus.forgePatchedClient")).toFile())) {
             for (InjectionPointReplacement point : ForgeInjectionPoints.all()) {
-                ClassNode target = read(jar, point.targetClass()).orElseThrow();
-                // For IN_METHOD, name(descriptor) or name of the method that took the body (it may be an overload of
-                // the same name, as travelInFluid); with ":target" it makes another call there.
-                String moved = point.placement() == Placement.IN_METHOD
-                        ? point.replacement().replaceFirst(":.*$", "")
-                        : null;
-                // Every overload of that name (ServerPlayer.drop): none makes the replaced call, one the replacement.
-                List<MethodNode> methods = target.methods.stream()
-                        .filter(candidate ->
-                                candidate.name.equals(point.method()) && (moved == null || !isMethod(candidate, moved)))
-                        .toList();
-                if (point.placement() == Placement.FIELD_THEN_HOST_ENTRIES
-                        && methods.stream().noneMatch(method -> makes(method, point.replacement()))
-                        && (methods.isEmpty()
-                                || methods.stream().anyMatch(method -> makes(method, point.replaced())))) {
-                    // A release without this change: forWorldLayer and getWorldAndDimensionRegistries are 26.3's.
+                // These name a Mixin handler, not a call in the jar: their rules were written from the handler and the
+                // patched code, and their own tests check them.
+                if (point.placement() == Placement.HOST_COVERS
+                        || point.placement() == Placement.BEFORE_CALL
+                        || point.placement() == Placement.LOADER_HOOK) {
                     continue;
                 }
-                assertFalse(methods.isEmpty(), "no " + point.targetClass() + "." + point.method());
-                assertTrue(
-                        methods.stream().noneMatch(method -> makes(method, point.replaced())),
-                        point + ": the replaced call is still there");
-                if (moved != null) {
-                    if (!point.replacement().contains(":")) {
-                        assertTrue(
-                                target.methods.stream()
-                                        .anyMatch(candidate ->
-                                                isMethod(candidate, moved) && makes(candidate, point.replaced())),
-                                point + ": the method that took the body does not make the call");
+                try {
+                    if (checkShape(jar, point)) {
+                        checked++;
+                    } else {
+                        otherReleases.add(point.targetClass() + "." + point.method() + " at " + point.replaced());
                     }
-                    continue;
-                }
-                assertTrue(
-                        methods.stream().anyMatch(method -> makes(method, point.replacement())),
-                        point + ": the replacement is not there");
-                if (point.placement() == Placement.AFTER_TRUE_RESULT) {
-                    String helper = point.replacement();
-                    String name = helper.substring(helper.indexOf(';') + 1, helper.indexOf('('));
-                    String descriptor = helper.substring(helper.indexOf('('));
-                    MethodNode helperMethod = target.methods.stream()
-                            .filter(candidate -> candidate.name.equals(name) && candidate.desc.equals(descriptor))
-                            .findFirst()
-                            .orElseThrow(() -> new AssertionError("no helper " + helper));
-                    assertTrue(descriptor.endsWith(")Z"), helper);
-                    assertTrue(makes(helperMethod, point.replaced()), point + ": the helper does not make the call");
-                    assertEquals(0, helperMethod.access & Opcodes.ACC_STATIC, helper + " is an instance method");
+                } catch (AssertionError | RuntimeException failure) {
+                    problems.add(point + ": " + failure);
                 }
             }
         }
+        System.out.println("Checked " + checked + " point(s); not checked, another release's: " + otherReleases);
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+        assertTrue(checked > 0, "no point is this release's");
+    }
+
+    /**
+     * One point of {@link #everyPointHasItsShapeInForgesPatchedClient()} against Forge's patched client classes: false
+     * when the point is another release's.
+     */
+    private static boolean checkShape(JarFile jar, InjectionPointReplacement point) throws IOException {
+        Optional<ClassNode> found = read(jar, point.targetClass());
+        if (found.isEmpty()) {
+            return false;
+        }
+        ClassNode target = found.get();
+        // For IN_METHOD, name(descriptor) or name of the method that took the body (it may be an overload of
+        // the same name, as travelInFluid); with ":target" it makes another call there.
+        String moved =
+                point.placement() == Placement.IN_METHOD ? point.replacement().replaceFirst(":.*$", "") : null;
+        // Every overload of that name (ServerPlayer.drop): none makes the replaced call, one the replacement.
+        List<MethodNode> methods = target.methods.stream()
+                .filter(candidate ->
+                        candidate.name.equals(point.method()) && (moved == null || !isMethod(candidate, moved)))
+                .toList();
+
+        // Forge 26.3 keeps the vanilla selected-slot call and posts the toss event lower in Player.drop.
+        // Verify the entire new chain instead of exempting a missing replacement.
+        if (point.targetClass().equals("net/minecraft/server/level/ServerPlayer")
+                && point.method().equals("drop")
+                && point.replacement().contains("ForgeHooks;onPlayerTossEvent(")) {
+            String predictionDrop = "drop(Lnet/minecraft/world/item/ItemStack;ZLnet/minecraft/util/Prediction;)"
+                    + "Lnet/minecraft/world/entity/item/ItemEntity;";
+            if (methods.stream().anyMatch(method -> makes(method, "L" + point.targetClass() + ";" + predictionDrop))) {
+                String player = "net/minecraft/world/entity/player/Player";
+                assertTrue(
+                        methods.stream()
+                                .filter(method -> method.desc.equals("(Z)V"))
+                                .anyMatch(method -> makes(method, "L" + point.targetClass() + ";" + predictionDrop)),
+                        "selected-slot drop does not keep the vanilla Prediction overload");
+                assertTrue(
+                        methods.stream()
+                                .filter(method -> isMethod(method, predictionDrop))
+                                .anyMatch(method -> makes(method, "L" + player + ";" + predictionDrop)),
+                        "ServerPlayer does not delegate the toss to Player.drop");
+                ClassNode playerClass = read(jar, player).orElseThrow(() -> new AssertionError("missing Player"));
+                String tossHook = "Lnet/minecraftforge/common/ForgeHooks;onPlayerTossEvent(L" + player
+                        + ";Lnet/minecraft/world/entity/item/ItemEntity;)Lnet/minecraft/world/entity/item/ItemEntity;";
+                assertTrue(
+                        playerClass.methods.stream()
+                                .filter(method -> isMethod(method, predictionDrop))
+                                .anyMatch(method -> makes(method, tossHook)),
+                        "Player.drop does not post the Forge toss event");
+                return true;
+            }
+        }
+
+        // HOST_NEUTRAL_ARGUMENT: <call>#<owner>;<field>; the call is the replacement made in the method.
+        String replacementCall = point.placement() == Placement.HOST_NEUTRAL_ARGUMENT
+                ? point.replacement().substring(0, point.replacement().indexOf('#'))
+                : point.replacement();
+        // Another point for the same call whose replacement this release makes (destroyBlock: preventsBlockDrops() on
+        // the 26.x builds, isCreative() on the one without it).
+        boolean siblingApplies = ForgeInjectionPoints.all().stream()
+                .filter(other -> !other.equals(point)
+                        && other.targetClass().equals(point.targetClass())
+                        && other.method().equals(point.method())
+                        && other.replaced().equals(point.replaced())
+                        && other.placement() == Placement.SAME_PLACE)
+                .anyMatch(other -> methods.stream().anyMatch(method -> makes(method, other.replacement())));
+        boolean otherRelease = moved != null
+                ? target.methods.stream().noneMatch(candidate -> isMethod(candidate, moved))
+                : methods.stream().noneMatch(method -> makes(method, replacementCall))
+                        && (siblingApplies
+                                || methods.isEmpty()
+                                || point.placement() == Placement.FIELD_THEN_HOST_ENTRIES
+                                        && methods.stream().anyMatch(method -> makes(method, point.replaced())));
+        if (otherRelease) {
+            // A release without this change, such as forWorldLayer and getWorldAndDimensionRegistries (26.3's) or
+            // Forge 49's changeDimension lambda.
+            return false;
+        }
+        assertFalse(methods.isEmpty(), "no " + point.targetClass() + "." + point.method());
+        assertTrue(
+                methods.stream().noneMatch(method -> makes(method, point.replaced())),
+                point + ": the replaced call is still there");
+        if (moved != null) {
+            if (!point.replacement().contains(":")) {
+                assertTrue(
+                        target.methods.stream()
+                                .anyMatch(
+                                        candidate -> isMethod(candidate, moved) && makes(candidate, point.replaced())),
+                        point + ": the method that took the body does not make the call");
+            }
+            return true;
+        }
+        assertTrue(
+                methods.stream().anyMatch(method -> makes(method, replacementCall)),
+                point + ": the replacement is not there");
+        if (point.placement() == Placement.AFTER_TRUE_RESULT) {
+            String helper = point.replacement();
+            String name = helper.substring(helper.indexOf(';') + 1, helper.indexOf('('));
+            String descriptor = helper.substring(helper.indexOf('('));
+            MethodNode helperMethod = target.methods.stream()
+                    .filter(candidate -> candidate.name.equals(name) && candidate.desc.equals(descriptor))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("no helper " + helper));
+            assertTrue(descriptor.endsWith(")Z"), helper);
+            assertTrue(makes(helperMethod, point.replaced()), point + ": the helper does not make the call");
+            assertEquals(0, helperMethod.access & Opcodes.ACC_STATIC, helper + " is an instance method");
+        }
+        return true;
     }
 
     /**

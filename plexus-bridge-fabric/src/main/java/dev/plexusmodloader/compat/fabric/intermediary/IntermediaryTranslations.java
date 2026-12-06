@@ -621,7 +621,7 @@ public final class IntermediaryTranslations {
 
     private static <T> T send(HttpClient client, String url, HttpResponse.BodyHandler<T> body)
             throws IOException, InterruptedException {
-        HttpResponse<T> response = IdleTimeoutDownload.send(
+        HttpResponse<T> response = IdleTimeoutDownload.download(
                 client,
                 HttpRequest.newBuilder(URI.create(url))
                         .timeout(Duration.ofSeconds(120))

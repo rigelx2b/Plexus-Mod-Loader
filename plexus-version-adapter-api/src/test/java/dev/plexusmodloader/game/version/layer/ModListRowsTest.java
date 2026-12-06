@@ -154,6 +154,60 @@ class ModListRowsTest {
                 "", NotLoadedReasons.of(PACK.mods().getFirst(), "NeoForge", key -> null), "a loaded mod has no reason");
     }
 
+    /** The less common blocking codes each have their own line instead of the general one. */
+    @Test
+    void lessCommonCodesHaveTheirOwnReason() {
+        Map<String, String> keys = new LinkedHashMap<>();
+        keys.put("PLEXUS-COMPAT-305", "other_side");
+        keys.put("PLEXUS-COMPAT-308", "missing_mod");
+        keys.put("PLEXUS-COMPAT-312", "missing_mod");
+        keys.put("PLEXUS-COMPAT-201", "loader_not_running");
+        keys.put("PLEXUS-COMPAT-206", "loader_not_running");
+        keys.put("PLEXUS-COMPAT-216", "loader_not_running");
+        keys.put("PLEXUS-COMPAT-221", "forge_and_neoforge");
+        keys.put("PLEXUS-COMPAT-112", "game_version");
+        keys.put("PLEXUS-COMPAT-118", "java_version");
+        keys.put("PLEXUS-COMPAT-100", "damaged");
+        keys.put("PLEXUS-COMPAT-123", "damaged");
+        keys.put("PLEXUS-COMPAT-132", "damaged");
+        keys.put("PLEXUS-COMPAT-200", "damaged");
+        keys.put("PLEXUS-COMPAT-300", "damaged");
+        keys.put("PLEXUS-COMPAT-126", "game_code");
+        keys.put("PLEXUS-COMPAT-140", "game_code");
+        keys.put("PLEXUS-COMPAT-141", "host_classes");
+        keys.put("PLEXUS-COMPAT-143", "names");
+        keys.put("PLEXUS-COMPAT-144", "names");
+        keys.put("PLEXUS-COMPAT-307", "not_required");
+        for (Map.Entry<String, String> code : keys.entrySet()) {
+            ModListEntry entry = new ModListEntry("m", "M", "1", "Fabric", State.NOT_LOADED, code.getKey(), "");
+            assertEquals(NotLoadedReasons.KEY_PREFIX + code.getValue(), NotLoadedReasons.key(entry), code.getKey());
+        }
+    }
+
+    @Test
+    void aLoaderThatDoesNotRunIsNamedByTheModsOwnLoader() {
+        ModListEntry forgeMod = new ModListEntry("f", "F", "1", "Forge", State.NOT_LOADED, "PLEXUS-COMPAT-206", "");
+        ModListEntry neoForgeMod =
+                new ModListEntry("n", "N", "1", "NeoForge", State.NOT_LOADED, "PLEXUS-COMPAT-216", "");
+        ModListEntry noLoader = new ModListEntry("x", "X", "1", "", State.NOT_LOADED, "PLEXUS-COMPAT-216", "");
+
+        assertEquals(
+                "Forge does not run in this game, so its mods do not either",
+                NotLoadedReasons.of(forgeMod, "", key -> null));
+        assertEquals(
+                "NeoForge does not run in this game, so its mods do not either",
+                NotLoadedReasons.of(neoForgeMod, "Forge", key -> null));
+        assertEquals(
+                "Its loader does not run in this game, so its mods do not either",
+                NotLoadedReasons.of(noLoader, "", key -> null));
+        assertEquals(
+                "Its own copy of some NeoForge classes does not match the real ones",
+                NotLoadedReasons.of(
+                        new ModListEntry("h", "H", "1", "Fabric", State.NOT_LOADED, "PLEXUS-COMPAT-141", ""),
+                        "NeoForge",
+                        key -> null));
+    }
+
     @Test
     void anEmptyListSaysSo() {
         assertEquals(

@@ -67,9 +67,14 @@ class SystemRegistryTest {
     private static SystemReplacementResolver.Result replacedBy(Class<?> provider) {
         return new SystemReplacementResolver.Result(
                 Map.of(
-                        GameBrandSystem.ID,
+                        new SystemPointId(GameBrandSystem.ID, GameBrandSystem.POINT),
                         new SystemReplacementResolver.SelectedReplacement(
-                                GameBrandSystem.ID, "branding", provider.getName(), List.of())),
+                                GameBrandSystem.ID,
+                                GameBrandSystem.POINT,
+                                "branding",
+                                provider.getName(),
+                                List.of(),
+                                true)),
                 List.of());
     }
 

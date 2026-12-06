@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 
 class SystemReplacementResolverTest {
 
+    private static final SystemPointId BRAND = new SystemPointId(GameBrandSystem.ID, GameBrandSystem.POINT);
+
     private final SystemReplacementResolver resolver = new SystemReplacementResolver();
     private final List<SystemDefinition<?>> definitions = BuiltInSystems.definitions();
 
@@ -36,7 +38,7 @@ class SystemReplacementResolverTest {
                 resolver.resolve(List.of(mod("branding", List.of(), true)), definitions);
 
         SystemReplacementResolver.SelectedReplacement selected =
-                result.replacements().get(GameBrandSystem.ID);
+                result.replacements().get(BRAND);
         assertEquals("branding", selected.modId());
         assertEquals("com.example.Provider", selected.providerClass());
     }
@@ -78,7 +80,7 @@ class SystemReplacementResolverTest {
 
         assertEquals(List.of(), result.problems());
         SystemReplacementResolver.SelectedReplacement selected =
-                result.replacements().get(GameBrandSystem.ID);
+                result.replacements().get(BRAND);
         assertEquals("pack", selected.modId());
         assertEquals(List.of("base"), selected.overriddenModIds());
     }

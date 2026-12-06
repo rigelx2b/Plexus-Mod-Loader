@@ -38,3 +38,19 @@ tasks.test {
         providers.gradleProperty(name).orNull?.let { systemProperty("plexus.$name", it) }
     }
 }
+
+// Release verification (docs/RELEASE_AND_DEPLOY.md): realJarTests runs `test` only with both patched jars, so the
+// NeoForge part of BuiltInRulesTest is not skipped.
+val realJarTests = tasks.register("realJarTests") {
+    group = "verification"
+    description = "Runs BuiltInRulesTest against the game jars NeoForge's installer patched (release verification)."
+    dependsOn(tasks.test)
+}
+gradle.taskGraph.whenReady {
+    if (hasTask(realJarTests.get())) {
+        val missing = listOf("neoForgePatchedClient", "neoForgePatchedServer").filter { !providers.gradleProperty(it).isPresent }
+        if (missing.isNotEmpty()) {
+            throw GradleException("realJarTests needs ${missing.joinToString { "-P$it" }} (docs/RELEASE_AND_DEPLOY.md)")
+        }
+    }
+}

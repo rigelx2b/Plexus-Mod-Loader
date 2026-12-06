@@ -109,9 +109,26 @@ final class ForgeMixinConfigs {
     /**
      * The configurations Mixin 0.8.7 registers from {@code manifest}'s {@code MixinConfigs}: each comma-separated name,
      * trimmed, that ends in {@code .json} ({@code MixinPlatformAgentDefault.prepare}, {@code
-     * MixinPlatformManager.addConfig}). Mixin ignores the other names, an empty one included.
+     * MixinPlatformManager.addConfig}). Mixin ignores the other names, an empty one included, except those {@link
+     * #phased} returns.
      */
     static List<String> registered(Manifest manifest) {
+        return names(manifest).stream().filter(name -> name.endsWith(".json")).toList();
+    }
+
+    /**
+     * The names in {@code manifest}'s {@code MixinConfigs} that give a configuration with a phase: trimmed, not ending
+     * in {@code .json} but containing {@code .json@}. Mixin 0.8.5 and 0.8.7 throw a {@code MixinError} on them
+     * ({@code MixinPlatformManager.addConfig}: "Setting config phase via manifest is no longer supported").
+     */
+    static List<String> phased(Manifest manifest) {
+        return names(manifest).stream()
+                .filter(name -> !name.endsWith(".json") && name.contains(".json@"))
+                .toList();
+    }
+
+    /** Each comma-separated name of {@code manifest}'s {@code MixinConfigs}, trimmed, as Mixin splits them. */
+    private static List<String> names(Manifest manifest) {
         if (manifest == null) {
             return List.of();
         }
@@ -121,10 +138,7 @@ final class ForgeMixinConfigs {
         }
         List<String> names = new ArrayList<>();
         for (String config : value.split(",")) {
-            String name = config.trim();
-            if (name.endsWith(".json")) {
-                names.add(name);
-            }
+            names.add(config.trim());
         }
         return List.copyOf(names);
     }

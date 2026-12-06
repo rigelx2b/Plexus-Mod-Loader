@@ -26,6 +26,7 @@ import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Nested;
+import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
@@ -52,6 +53,16 @@ public abstract class QuiltLoaderReferenceTask extends DefaultTask {
     @InputFile
     @PathSensitive(PathSensitivity.NONE)
     public abstract RegularFileProperty getLaunchSpecFile();
+
+    /**
+     * The game jar Quilt Loader runs, when it is not the launch spec's: on a version before 26.1 the spec names the jar
+     * remapped to Mojang's names (ADR-0019), and Quilt Loader runs Mojang's obfuscated jar with FabricMC's intermediary
+     * mappings on {@link #getQuiltLoaderClasspath()}, as its launcher profile does.
+     */
+    @Optional
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    public abstract RegularFileProperty getGameJar();
 
     /** Quilt Loader and the libraries its launcher profile lists. */
     @InputFiles
@@ -132,7 +143,10 @@ public abstract class QuiltLoaderReferenceTask extends DefaultTask {
         command.add("-Djava.awt.headless=true");
         command.add("-Dloader.noGui=true");
         command.add("-Dloader.disable_forked_guis=true");
-        command.add("-Dloader.gameJarPath=" + spec.gameJar());
+        String gameJar = getGameJar().isPresent()
+                ? getGameJar().get().getAsFile().getAbsolutePath()
+                : spec.gameJar();
+        command.add("-Dloader.gameJarPath=" + gameJar);
         command.add("-cp");
         command.add(String.join(File.pathSeparator, classpath));
         command.add(MAIN_CLASS);

@@ -141,8 +141,9 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("
         "[fabric_hello] Fabric main entrypoint ran (loaded by plexus-game)",
         "[Plexus Mod Loader] Loaded mod custom_system_mod 0.1.0",
         "[Plexus Mod Loader] Loaded mod minimal_native_mod 0.1.0",
-        "[Plexus Mod Loader] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s)",
+        "[Plexus Mod Loader] Phase CONFLICT_RESOLUTION: 1 system(s), 1 replacement(s), 1 extension(s)",
         "[Plexus Mod Loader] System plexus:game_brand: com.example.plexus.brand.ExampleBrandProvider from custom_system_mod",
+        "[Plexus Mod Loader] System plexus:game_brand extension: com.example.plexus.brand.ExampleBrandExtension from custom_system_mod",
         "[Plexus Mod Loader] Startup report:",
         *transformationPlanLines.toTypedArray(),
         "[Plexus Mod Loader] Access widenings: 1 accepted, 0 rejected",
@@ -167,6 +168,8 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("
         "[Plexus Mod Loader] Transformed net/minecraft/server/MinecraftServer with [plexus:server_brand, plexus:server_tick_events, plexus:server_running, plexus:server_stopping_event, plexus:world_unloaded, plexus:worldgen_features, access widening by transform_demo_mod]",
         "[Plexus Mod Loader] Transformed net/minecraft/server/MinecraftServer with [plexus:server_tick_end, transform_demo_mod:tick_start_nanos, plexus:server_stopped, plexus:world_loaded]",
         "[Plexus Mod Loader] System plexus:game_brand: com.example.plexus.brand.ExampleBrandProvider from custom_system_mod",
+        // The example's brand extension runs around its replacement when the server asks for its brand (ADR-0056).
+        "[custom_system_mod] Brand extension saw 'plexus/example' (DEDICATED_SERVER)",
         "[Plexus Mod Loader] Transformed net/minecraft/world/level/storage/LevelStorageSource with [transform_demo_mod:storage_format_name]",
         "[transform_demo_mod] tickServer start time comes from the mod hook; MinecraftServer.tickCount is public: true",
         "[minimal_native_mod] Server started (dedicated=false, tick=0, players=0)",
@@ -721,6 +724,10 @@ if (minecraft == "26.2") {
             // still there after NeoForge's own registration and freezing.
             "[fabric_registry] onInitialize registered item fabric_registry:fabric_item (raw id assigned: true)",
             "[fabric_registry] first server tick: item fabric_registry:fabric_item in the registry: true",
+            // Freezing again after the Fabric mods' registration bakes the block registry a second time, and NeoForge's
+            // bake appends every block state to the state ID map: the IDs then ran past the state count (32366 states,
+            // highest ID 64731 on 26.2) until NeoForgeRegistryOpening applied NeoForge's frozen snapshot again.
+            "[fabric_registry] first server tick: every block state ID is below the state count: true",
             // A jar built for both whose NeoForge side FML would refuse runs by its Fabric metadata (ADR-0026 35).
             "PLEXUS-COMPAT-217 NeoForge mod multi_loader_fallback (multi-loader-fallback-$testModVersion.jar) is NOT loaded: it requires neoforge [99,)",
             "does not run multi-loader-fallback-$testModVersion.jar, which is built for FABRIC too; the FABRIC bridge runs it",
@@ -806,6 +813,42 @@ scenarios.gameTest("forgeWorldTest", files()) {
         "All 1 required tests passed",
         worldsSavedLine,
     )
+}
+
+
+// Exercise Forge 26.3's Prediction-based selected-slot toss and the cancellable event on a real game server.
+if (minecraft == "26.3") {
+    scenarios.gameTest("forgeDropTest", modJars(":test-mods:forge-hello")) {
+        classpath(forgeClassPath)
+        description = "Checks normal and cancelled player item tosses through the real Forge 26.3 game host."
+        systemProperty("plexus.test.forgeDrop", "true")
+        systemProperty("plexus.forge", "always")
+        expectedOutput.addAll(
+            "Forge mod loading, version 66.1.0",
+            "[forge_drop_probe] normal toss spawned one item; cancelled toss spawned none",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+    }
+
+    val puzzlesDropMods = providers.gradleProperty("plexusPuzzlesDropMods").orNull
+    if (puzzlesDropMods != null) {
+        scenarios.gameTest("forgePuzzlesDropTest", modJars(":test-mods:forge-hello") + fileTree(puzzlesDropMods) {
+            include("*.jar")
+        }) {
+            classpath(forgeClassPath)
+            description = "Verifies the actual Puzzles Lib Fabric item-toss callback beside Forge 26.3."
+            systemProperty("plexus.test.forgeDrop", "true")
+            systemProperty("plexus.test.puzzlesDrop", "true")
+            systemProperty("plexus.forge", "always")
+            expectedOutput.addAll(
+                "[forge_drop_probe] Puzzles Lib cancelled before Forge toss",
+                "All 1 required tests passed",
+                worldsSavedLine,
+            )
+        }
+    }
+
 }
 
 // NeoForge on every supported version (ADR-0026, N10): NeoForge's own mod loading with only the game test harness (built
@@ -1957,11 +2000,16 @@ fun fabricCorpusBesideNeoForgeServer(): FileCollection =
         }
     })
 // The counts below are those of the committed 26.2 corpus (nested mods included), reviewed mod by mod in
-// docs/COMPATIBILITY.md; with -PmodCorpusRefresh they change. Other versions' corpora are checked for a clean start,
-// world save and server start, without fixed counts, until their counts are reviewed the same way.
+// docs/COMPATIBILITY.md; with -PmodCorpusRefresh they change. The 26.1 corpus's counts (on26_1) are reviewed the same
+// way ("26.1 묶음 모드 수 검토"); 26.1.1 and 26.1.2 have their own corpora. Other versions' corpora are checked for a
+// clean start, world save and server start, without fixed counts, until their counts are reviewed the same way.
 val reviewedCorpus = minecraft == "26.2"
-fun corpusCounts(reviewed: String, otherwise: String = "[Plexus Mod Loader] Foreign mods: "): String =
-    if (reviewedCorpus) reviewed else otherwise
+fun corpusCounts(reviewed: String, otherwise: String = "[Plexus Mod Loader] Foreign mods: ", on26_1: String? = null): String =
+    when {
+        reviewedCorpus -> reviewed
+        minecraft == "26.1" && on26_1 != null -> on26_1
+        else -> otherwise
+    }
 val corpusFabricMods = if (minecraft.startsWith("1.")) {
     gameTestCorpus("fabric")
 } else {
@@ -1973,7 +2021,7 @@ val corpusScenarios = listOf(
     scenarios.gameTest("corpusFabric", corpusFabricMods) {
         dependsOn(modCorpus)
         expectedOutput.addAll(
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 98 loaded, 73 not loaded"),
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 98 loaded, 73 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 91 loaded, 71 not loaded"),
             worldsSavedLine,
         )
         if (!minecraft.startsWith("1.")) {
@@ -1988,8 +2036,8 @@ val corpusScenarios = listOf(
         gameArgumentOverrides.set(listOf<String>())
         expectedOutput.set(
             listOf(
-                corpusCounts("[Plexus Mod Loader] Foreign mods: 100 loaded, 74 not loaded"),
-                corpusCounts("[Plexus Mod Loader] Initialising 100 foreign mod(s)", "[Plexus Mod Loader] Initialising "),
+                corpusCounts("[Plexus Mod Loader] Foreign mods: 100 loaded, 74 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 93 loaded, 72 not loaded"),
+                corpusCounts("[Plexus Mod Loader] Initialising 100 foreign mod(s)", "[Plexus Mod Loader] Initialising ", "[Plexus Mod Loader] Initialising 93 foreign mod(s)"),
                 "You need to agree to the EULA",
             ),
         )
@@ -2032,9 +2080,10 @@ val corpusScenarios = listOf(
             corpusCounts(
                 "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 38 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                 "[Plexus Mod Loader] NeoForge ",
+                "[Plexus Mod Loader] NeoForge 26.1.0.19-beta loads 35 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
             ),
             // The same 56 modules NeoForge's own installation builds its game content class loader from, and the probe.
-            corpusCounts("FML 11.0 loaded 50 mod(s); game layer of 57 module(s)", "[Plexus Mod Loader] FML "),
+            corpusCounts("FML 11.0 loaded 50 mod(s); game layer of 57 module(s)", "[Plexus Mod Loader] FML ", "FML 11.0 loaded 40 mod(s); game layer of 46 module(s)"),
             "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
             "All 1 required tests passed",
             worldsSavedLine,
@@ -2064,6 +2113,7 @@ val corpusScenarios = listOf(
                 corpusCounts(
                     "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 36 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                     "[Plexus Mod Loader] NeoForge ",
+                    "[Plexus Mod Loader] NeoForge 26.1.0.19-beta loads 33 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                 ),
                 if (neoForgeOnModLauncher) "[Plexus Mod Loader] FML's game layer:" else "[Plexus Mod Loader] FML ",
                 "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge ",
@@ -2083,6 +2133,7 @@ val corpusScenarios = listOf(
             corpusCounts(
                 "MinecraftForge 26.2-65.1.5: 32 of 38 Forge mod file(s) meet their requirements; 6 left out",
                 "MinecraftForge $minecraft-",
+                "MinecraftForge 26.1-62.0.9: 18 of 36 Forge mod file(s) meet their requirements; 18 left out",
             ),
             "Forge mod loading, version ",
             "All 1 required tests passed",
@@ -2133,7 +2184,7 @@ val corpusScenarios = listOf(
             // the host modules stand for count once).
             // 2026-11-01: fabric-rendering-fluids-v1 runs as Plexus Mod Loader's build too (Forge's fluid overlay check);
             // its two copies in the corpus count once (75 -> 74 not loaded).
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 91 loaded, 74 not loaded"),
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 91 loaded, 74 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 75 loaded, 81 not loaded"),
             // Without a pinned Forge release for this version (forge-releases.properties) Forge does not start; only Fabric runs.
             *(if (hasForgeRelease) arrayOf("share Fabric's Mixin", "Forge mod loading, version ") else arrayOf<String>()),
             "All 1 required tests passed",
@@ -2152,6 +2203,8 @@ val corpusScenarios = listOf(
                 corpusCounts(
                     "PLEXUS-COMPAT-224 1 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury.",
                     "mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge ",
+                    // On 26.1 three Fabric API modules are left out with architectury; on 26.2 only architectury is.
+                    "PLEXUS-COMPAT-224 4 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.1-62.0.9 patches it: architectury, fabric-content-registries-v0, fabric-data-generation-api-v1, fabric-entity-events-v1.",
                 ),
                 // Fabric API features whose mixins meet members Forge's patch added or changed (test-mods/fabric-host-patch-probe).
                 // Forge's own getConnection() serves Fabric's accessor; the rest of that accessor mixin applies (212).
@@ -2345,7 +2398,7 @@ val corpusScenarios = listOf(
         dependsOn(modCorpus)
         // With Forge mods, NeoForge does not run (ADR-0026 34): its mods are named with the reason, then diagnosed.
         expectedOutput.add("NeoForge mod file(s) are NOT loaded: MinecraftForge mods are in the same game")
-        expectedOutput.addAll(nativeHello, fabricHello, corpusCounts("[Plexus Mod Loader] Foreign mods: 98 loaded, 160 not loaded"), corpusCounts("[Plexus Mod Loader] Initialising 98 foreign mod(s)", "[Plexus Mod Loader] Initialising "), worldsSavedLine)
+        expectedOutput.addAll(nativeHello, fabricHello, corpusCounts("[Plexus Mod Loader] Foreign mods: 98 loaded, 160 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 92 loaded, 157 not loaded"), corpusCounts("[Plexus Mod Loader] Initialising 98 foreign mod(s)", "[Plexus Mod Loader] Initialising ", "[Plexus Mod Loader] Initialising 92 foreign mod(s)"), worldsSavedLine)
     },
 )
 
@@ -2522,7 +2575,7 @@ fun bringsQsl(jar: File): Boolean = try {
 } catch (e: IOException) {
     false
 }
-val qslInCorpus = minecraft in setOf("1.20.4", "1.21.1")
+val qslInCorpus = minecraft in setOf("1.20.1", "1.20.4", "1.21.1")
 fun leavesQslOut(besideHost: Boolean) = minecraft.startsWith("1.") && (besideHost || !qslInCorpus)
 // Quilt corpus builds that stop every start, as they would under Quilt Loader (the same Mixin; Quilt Loader itself was
 // not run on these versions):
@@ -2541,8 +2594,6 @@ fun leavesQslOut(besideHost: Boolean) = minecraft.startsWith("1.") && (besideHos
 // - OpenLink 1.1.1 for 1.21 (1.21.1) loads a client class in its main initialiser (fod, the obfuscated name the
 //   server's mappings do not list), so a server stops with NoClassDefFoundError.
 // - Tritium 1.3.2 (1.20.1, 1.21.1) loads its client config screen class in its main initialiser.
-// - Modpack Update Checker 0.12.2 (1.20.1) registers commands through QSL's CommandRegistrationCallback without
-//   declaring QSL, so without QSL its server initialiser stops with NoClassDefFoundError.
 // - Graphene 1.5.0 (1.20.1) loads a client class (enn, which the server's mappings do not list) in its server tick
 //   handler (MemoryCleaner.cleanupResources), so the game test server stops at the first tick.
 // - LAN Properties 1.0.0 (1.20.4) is left out of every run, not only the client's (brokenOnQuiltClient, which says why):
@@ -2551,7 +2602,6 @@ fun leavesQslOut(besideHost: Boolean) = minecraft.startsWith("1.") && (besideHos
 val quiltBrokenOnGame = when (minecraft) {
     "1.20.1" -> listOf(
         "Little-Star-1.0.0-quilt.jar", "pride_land-1.1.3-1.20.1-quilt.jar", "tritium-quilt-1.20.1-1.3.2.jar",
-        "modpack-update-checker-1.20.1-quilt-0.12.2.jar",
         "Graphene-fabric-quilt-1.20.1-1.5.0.jar",
     )
     "1.20.4" -> listOf(
@@ -2578,7 +2628,8 @@ val quiltBrokenOnGame = when (minecraft) {
 // same (its Eula mixin asks "By answering 'true' ..." and its Scanner finds no console input, NoSuchElementException,
 // corpusQuiltServer 1.20.1, 2026-11-09, after MainMixin had moved).
 val quiltBrokenOnServer = when (minecraft) {
-    "1.20.1" -> listOf("owo-lib-0.11.2+1.20.jar")
+    // ArstArmorHud 0.2.0 (1.20.1) needs owo-lib's config classes in init, so it goes with owo-lib.
+    "1.20.1" -> listOf("owo-lib-0.11.2+1.20.jar", "arstarmorhud-0.2.0+1.20.1.jar")
     "1.20.4" -> listOf("owo-lib-0.12.6+1.20.3.jar")
     "1.21.1" -> listOf("xdlib-3.1.0-neo+quilt.jar")
     else -> listOf()
@@ -2605,12 +2656,35 @@ val quiltBrokenOnServer = when (minecraft) {
 //   implement QSL's ModInitializer.
 // - Custom Player Models 0.6.27a for 1.21 (1.21.1) uses QSL's ServerLifecycleEvents in its init entrypoint without
 //   declaring QSL's lifecycle_events module, which Quilted Fabric API 11.0.0-alpha.3 does not hold.
+// - On 1.20.1 (2026-12-05; real Quilt Loader with Quilted Fabric API 7.7.0 stops the same way before the EULA check,
+//   quiltLoaderReference -PquiltReferenceWith=qfapi-*.jar): Inventory Lock 1.0.0's init entrypoint loads QSL's
+//   @ClientOnly ClientPlayNetworking, and its Inventory.swapPaint @Overwrite takes the constant that Ennui's Bigger
+//   Inventories 0.1.0 modifies there, so with both Mixin stops when Inventory loads, on either loader (the same Mixin);
+//   MCFT 1.0.4.6 names a class its jar does not hold (PlatformImpl), Mobs Are Friends 1.0.3 uses Cloth Config's
+//   AutoConfig without declaring or nesting it, and ProxyFox Debug 1.0.0 needs the Kotlin standard library without
+//   declaring it. Tools of Perseus starts there (1.20.1's ItemStack still has the field its accessor names).
+//   Engination 2.1.3 and Moue's Milkshakes 1.4.1 use their nested LibGui 8.0.0 and Milk 1.2.60 in init, which are not
+//   loaded here (114 for their own dependencies; the parents load in part, 124), and Scrying Statues 1.0.0 uses GeckoLib
+//   without declaring or nesting it, so init stops with NoClassDefFoundError (corpusQuiltServer 1.20.1, 2026-12-05;
+//   Quilt Loader refuses Scrying Statues earlier, for a missing icon). ConfigAPI-CJ 2.0.0 starts its config file watcher
+//   (ConfigTracker$ConfigWatcher, not a daemon) in init: the dedicated server stays alive after the EULA check (thread
+//   dump), and on the game test server the watcher throws NullPointerException (ConfigData.getConfigValues) once the
+//   world saves.
+//   A Plexus Mod Loader limit, not the mod's: with CristelLib 1.1.2, QSL's resource loader Mixin is not applied to
+//   PackResources (no transformation is logged for it), so QSL's own Pack hook stops Bootstrap with NoSuchMethodError
+//   (PackResources.getActivationType, from Language.loadDefault). CristelLib's Mixin plugin loads its platform class
+//   while Mixin prepares the configurations, which loads PackResources before QSL's Mixin is ready. Real Quilt Loader
+//   with Quilted Fabric API and CristelLib reaches the EULA check (quiltLoaderReference, 2026-12-05). ADR-0048.
 val quiltBrokenWithQsl = listOf(
     "regedit-*.jar", "openlink*.jar", "quilt_crasher-*.jar", "ghost_state-*.jar", "mcfetch-*.jar",
-    "constantmusic-quilt-*.jar", "mcwifipnp-*.jar", "tools_of_perseus-*.jar", "itemsnstuff-*.jar", "nouiontab-*.jar",
+    "constantmusic-quilt-*.jar", "mcwifipnp-*.jar", "itemsnstuff-*.jar", "nouiontab-*.jar",
     "voicechat-quilt-1.21.1-*.jar", "a-anticrash-quilt-*.jar", "crashmod-quilt-*.jar",
     "CustomPlayerModels-Quilt-1.21-*.jar",
-)
+) + listOf("tools_of_perseus-*.jar").filter { minecraft != "1.20.1" } + listOf(
+    "inventorylock-1.0.0+1.20.1.jar", "mcft-quilt-1.0.4.6-backport.jar", "mods_are_friends-1.0.3.jar",
+    "proxyfox-debug-1.0.0.jar", "Engination-2.1.3.jar", "moue_milkshakes-mc1.20.1-1.4.1+build.30.jar",
+    "scryingstatues-1.0.0+1.20.1.jar", "cristellib-1.1.2-quilt.jar", "ConfigAPI-CJ-quilt-mc-1.20-2.0.0.jar",
+).filter { minecraft == "1.20.1" }
 // Left out of the game test server runs only, where QSL is: QSL runs server_init entrypoints from its mixin into
 // net.minecraft.server.Main (quilt_base server.MainMixin), and the game test server does not start through Main.
 // Boring Default Game Rules 1.1.0 loads its configuration in server_init and checks it when GameRules is first made
@@ -2618,6 +2692,15 @@ val quiltBrokenWithQsl = listOf(
 val qslServerInitOnly = listOf("boring_default_game_rules-*.jar").filter { qslInCorpus }
 // Quilt corpus mods that load client classes on a server, left out of the game test server and the dedicated server
 // runs (the client window run keeps them):
+// - On 1.20.1, with QSL (2026-12-05; real Quilt Loader with Quilted Fabric API stops the same way, quiltLoaderReference
+//   -PquiltReferenceWith=qfapi-*.jar): somft 0.7.0's NoteBlockMixin merges a handler that calls Minecraft.setScreen into
+//   NoteBlock, so the server stops verifying NoteBlock from Blocks.<clinit> (NoClassDefFoundError for the client class
+//   Screen); Build Box 1.0.3 loads LocalPlayer, Refulgence 0.1.1 RenderType, and Emi's Random Additions 1.0.1 QSL's
+//   @ClientOnly ClientPlayNetworking in their init entrypoints. On the game test server, init also stops for Creator
+//   Minecraft 1.0.0 and Backrooms 0.2.1 (Screen), ItemTransformHelper (fld) and VR Jester API 1.0.0 (enl), client classes
+//   the server's mappings do not list, Eternis Plush 1.2.0 (Fabric API's client BlockRenderLayerMap; Quilt Loader stops
+//   the same way), and TranslateOverlay 1.2.0, Registry Dumper 3000 1.1.0 and RPMTW Platform Mod 1.5.8 (client-only
+//   classes, stripped on a server, 133: Architectury's ClientLifecycleEvent, RPMTW's @Environment(CLIENT) ConfigObject) (corpusQuilt 1.20.1, 2026-12-05).
 // - Build Box 1.0.3+1.20.1 (1.20.4 corpus) loads a client class (fsj) from its init entrypoint (BuildBoxInit), so both
 //   servers stop with NoClassDefFoundError (corpusQuilt and corpusQuiltServer 1.20.4, 2026-11-12, once the link check
 //   no longer left it out for Fabric API's client API).
@@ -2627,6 +2710,13 @@ val qslServerInitOnly = listOf("boring_default_game_rules-*.jar").filter { qslIn
 //   client API there, and QSL's init entrypoints run on the 1.21.1 game test server since its start calls
 //   BuiltInRegistries.bootStrap (corpusQuiltServer 1.21.1, 2026-11-12).
 val quiltClientClassesOnServer = when (minecraft) {
+    "1.20.1" -> listOf(
+        "somft-0.7.0+1.20.1.jar", "build_box-1.0.3+1.20.1.jar", "emis_random_additions-1.0.1+1.20.1.jar",
+        "refulgence-0.1.1+1.20.1.jar", "creatorminecraft-quilt-1.20.1-1.0.0-pre-alpha.jar", "eternis_plush-1.2.0+1.20.1.jar",
+        "itemtransformhelper-quilt-1.20.jar", "VRJesterAPI-1.20.1-1.0.0-quilt.jar", "backrooms-0.2.1+1.20.1.jar",
+        "TranslateOverlay-quilt-1.2.0-MC1.20.1.jar", "registry_dumper_3000-quilt-1.1.0.jar",
+        "rpmtw-platform-mod-1.20-1.5.8-quilt.jar",
+    )
     "1.20.4" -> listOf("build_box-1.0.3+1.20.1.jar")
     "1.21.1" -> listOf("betterparry-2.0+1.21.jar", "Icarus-Quilt-4.2.0.jar")
     else -> listOf()
@@ -2695,10 +2785,10 @@ val quiltCorpusScenarios = listOf(
         // 26.2: 114 Quilt-only builds and 3 required mods, nested mods included; every mod left out is compared with
         // real Quilt Loader in docs/COMPATIBILITY.md ("Quilt 완전 지원 점검").
         expectedOutput.addAll(
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 135 loaded, 125 not loaded"),
-            corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 55 Fabric, 80 Quilt, 0 Forge", "[Plexus Mod Loader] Loaded mods per loader: "),
-            corpusCounts("[Plexus Mod Loader] Mixin: 55 configuration(s) from 42 Fabric mod(s) and 12 Quilt mod(s) for DEDICATED_SERVER", "[Plexus Mod Loader] Mixin: "),
-            corpusCounts("[Plexus Mod Loader] Initialising 135 foreign mod(s)", "[Plexus Mod Loader] Initialising "),
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 135 loaded, 125 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 118 loaded, 115 not loaded"),
+            corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 55 Fabric, 80 Quilt, 0 Forge", "[Plexus Mod Loader] Loaded mods per loader: ", "[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 49 Fabric, 69 Quilt, 0 Forge"),
+            corpusCounts("[Plexus Mod Loader] Mixin: 55 configuration(s) from 42 Fabric mod(s) and 12 Quilt mod(s) for DEDICATED_SERVER", "[Plexus Mod Loader] Mixin: ", "[Plexus Mod Loader] Mixin: 49 configuration(s) from 38 Fabric mod(s) and 10 Quilt mod(s) for DEDICATED_SERVER"),
+            corpusCounts("[Plexus Mod Loader] Initialising 135 foreign mod(s)", "[Plexus Mod Loader] Initialising ", "[Plexus Mod Loader] Initialising 118 foreign mod(s)"),
             corpusCounts(
                 "[voicechat] Voice chat server started at port",
                 if (minecraft.startsWith("1.")) "[Plexus Mod Loader] Initialising " else "All 1 required tests passed",
@@ -2728,8 +2818,8 @@ val quiltCorpusScenarios = listOf(
         gameArgumentOverrides.set(listOf<String>())
         expectedOutput.set(
             listOf(
-                corpusCounts("[Plexus Mod Loader] Foreign mods: 133 loaded, 80 not loaded"),
-                corpusCounts("[Plexus Mod Loader] Initialising 133 foreign mod(s)", "[Plexus Mod Loader] Initialising "),
+                corpusCounts("[Plexus Mod Loader] Foreign mods: 133 loaded, 80 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 116 loaded, 72 not loaded"),
+                corpusCounts("[Plexus Mod Loader] Initialising 133 foreign mod(s)", "[Plexus Mod Loader] Initialising ", "[Plexus Mod Loader] Initialising 116 foreign mod(s)"),
                 corpusCounts("[voicechat] Compatibility version 20", "[Plexus Mod Loader] Loaded mods per loader: "),
                 "You need to agree to the EULA",
             ),
@@ -2828,7 +2918,7 @@ val quiltCorpusScenarios = listOf(
             // "another copy of 'fabric-rendering-fluids-v1' is used" (PLEXUS-COMPAT-122); the host build stands for the
             // module now, so no nested copy is counted and the module's class tweaker and Mixin lines (129, 131) are
             // gone with it. Nothing else of the PLEXUS-COMPAT lines differs.
-            corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 121 not loaded"),
+            corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 121 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 103 loaded, 125 not loaded"),
             // FusionFix (Quilt) needs Fusion; Forge's build of Fusion, mostly the same classes, stands in for the Fabric
             // build it leaves out (ADR-0026 37).
             corpusCounts("mods that need fusion use MinecraftForge 26.2-65.1.5's build fusion 1.3.16", "share Fabric's Mixin"),
@@ -2836,8 +2926,9 @@ val quiltCorpusScenarios = listOf(
             corpusCounts(
                 "MinecraftForge 26.2-65.1.5: 41 of 47 Forge mod file(s) meet their requirements; 6 left out",
                 "MinecraftForge $minecraft-",
+                "MinecraftForge 26.1-62.0.9: 24 of 40 Forge mod file(s) meet their requirements; 16 left out",
             ),
-            corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 51 Fabric, 71 Quilt, 42 Forge", "[Plexus Mod Loader] Loaded mods per loader: "),
+            corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 51 Fabric, 71 Quilt, 42 Forge", "[Plexus Mod Loader] Loaded mods per loader: ", "[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 40 Fabric, 63 Quilt, 25 Forge"),
             corpusCounts("b-side-1.0.jar is built for several loaders (QUILT and Forge); MinecraftForge runs it", "share Fabric's Mixin"),
             corpusCounts("PLEXUS-COMPAT-139 Quilt mod voicechat (voicechat-quilt-2.6.25+26.2.jar) is NOT loaded: MinecraftForge 26.2-65.1.5 loads its own build of voicechat", "share Fabric's Mixin"),
             "share Fabric's Mixin",
@@ -2869,6 +2960,11 @@ dependencies {
     quiltLoaderReferenceClasspath(libs.quilt.reference.asm.util)
     quiltLoaderReferenceClasspath(libs.quilt.config)
     quiltLoaderReferenceClasspath(libs.quilt.loader)
+    // Before 26.1 the profile also lists FabricMC's intermediary for the game version: Quilt Loader runs the obfuscated
+    // jar and maps mods from intermediary names to it.
+    if (minecraft.startsWith("1.")) {
+        quiltLoaderReferenceClasspath("net.fabricmc:intermediary:$minecraft")
+    }
 }
 val quiltCorpusLock = layout.projectDirectory.file("compat/mod-corpus-quilt-$minecraft.json").asFile
 /** The jar files of the Quilt corpus whose lock entry's reason matches [quiltOnly] (a Quilt-only build, or required). */
@@ -2889,8 +2985,23 @@ tasks.register<dev.plexusmodloader.devtools.gradle.minecraft.QuiltLoaderReferenc
     launchSpecFile.set(tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.PrepareMinecraftTask>("prepareMinecraftServer")
         .flatMap { it.launchSpecFile })
     quiltLoaderClasspath.from(quiltLoaderReferenceClasspath)
-    base.from(quiltCorpusJars(false))
-    eachAlone.from(quiltCorpusJars(true))
+    if (minecraft.startsWith("1.")) {
+        // The server jar out of Mojang's bundler, before it is remapped to Mojang's names (ADR-0019).
+        gameJar.set(File(gradle.gradleUserHomeDir, "caches/plexus-minecraft/versions/$minecraft/server/versions/$minecraft/server-$minecraft.jar"))
+    }
+    // -PquiltReferenceWith=<file globs, comma-separated> makes those corpus jars the base instead of every required
+    // jar (for example Quilted Fabric API, which then stands for Fabric API as with Quilt Loader, and the libraries of
+    // the mods to check), and -PquiltReferenceOnly=<file globs> runs only those jars on top, instead of every Quilt-only
+    // build.
+    val with = providers.gradleProperty("quiltReferenceWith").map { it.split(',').map(String::trim) }
+    val only = providers.gradleProperty("quiltReferenceOnly").map { it.split(',').map(String::trim) }
+    val withJars = files(corpusRoot.map { it.dir("quilt").asFileTree.matching { include(with.getOrElse(listOf("none"))) } })
+    base.from(if (with.isPresent) withJars else quiltCorpusJars(false))
+    eachAlone.from(quiltCorpusJars(true).filter { jar ->
+        jar !in withJars.files && (!only.isPresent || only.get().any { glob ->
+            glob.split('*').joinToString(".*") { Regex.escape(it) }.toRegex().matches(jar.name)
+        })
+    })
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     runDirectory.set(layout.buildDirectory.dir("plexus/quilt-loader-reference/$minecraft"))
     reportFile.set(layout.buildDirectory.file("reports/plexus/quilt-loader-reference-$minecraft.txt"))
@@ -3084,6 +3195,47 @@ val fabricApiEvents = if (minecraft == "26.2") {
                     + " its build on the host's hooks instead (ADR-0031): fabric-object-builder-api-v1-24.1.1+plexus.neoforge.26.2.jar",
             )
             unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure")
+        },
+        // Path A of docs/plans/FABRIC_API_ON_HOST.md: the player put Forgified Fabric API (the build pinned in
+        // compat/connector-reference-26.2.json) next to NeoForge instead of Fabric API. Its 47 nested modules are NeoForge
+        // mods FML runs, and they meet the test mod's Fabric API dependencies (fabric:provides, 122).
+        // - Its resource loader makes no packs for mods FML does not load (ModResourcePackCreator.loadPacks registers only
+        //   the built-in packs), so Plexus Mod Loader makes the Fabric mod's pack (ForeignModPacks, ADR-0043); before
+        //   that, the recipes behind Fabric conditions were not read at all (1585 recipes instead of 1586, 2026-10-29).
+        // - Its PlayerBlockBreakEvents.AFTER injection sits in NeoForge's removeBlock at Block.destroy and reads the block
+        //   entity there, after BlockState.onDestroyedByPlayer has removed the block, so a chest's AFTER has none. Fabric
+        //   API's own build captures the block entity before the break. Judged from the bytecode (IBlockExtension sets
+        //   the fluid's block there), not run on NeoForge without Plexus Mod Loader; Plexus Mod Loader does not change a
+        //   NeoForge mod's code.
+        // - Its IItemExtensionMixin.isPrimaryItemFor asks EnchantmentEvents.ALLOW_ENCHANTING but only ever turns
+        //   NeoForge's answer to true, so a listener's FALSE does not take sharpness off the enchanting table's offers
+        //   for a diamond sword. Plexus Mod Loader's
+        //   build of the item module (plexus-fabric-api-neoforge-v26_2) asks it first, as Fabric API does.
+        scenarios.gameTest(
+            "neoForgeForgifiedFabricApiGameTest",
+            files(corpusRoot.map { it.dir("connector").asFileTree.matching { include("forgified-fabric-api-*.jar") } }) +
+                // No fabric-gametest-harness: Forgified Fabric API's registry sync is a NeoForge mod, and the registries
+                // freeze as NeoForge freezes them.
+                modJars(":test-mods:fabric-api-events", ":test-mods:neoforge-gametest-harness"),
+        ) {
+            dependsOn("modCorpusConnector")
+            runsNeoForge()
+            description = "Real Fabric API's block break events, resource conditions and crafting remainders next to NeoForge, served by Forgified Fabric API instead of Fabric API."
+            val forgifiedDifferences = mapOf(
+                "[fabric_api_events] PlayerBlockBreakEvents.AFTER minecraft:chest, block entity minecraft:chest" to
+                    "[fabric_api_events] PlayerBlockBreakEvents.AFTER minecraft:chest, block entity none",
+                "[fabric_api_events] enchanting table offers minecraft:sharpness for minecraft:diamond_sword: false" to
+                    "[fabric_api_events] enchanting table offers minecraft:sharpness for minecraft:diamond_sword: true",
+            )
+            check(forgifiedDifferences.keys.all { it in lines }) { "fabric_api_events' expected lines were edited" }
+            expectedOutput.addAll(lines.map { forgifiedDifferences[it] ?: it })
+            unexpectedOutput.addAll(forgifiedDifferences.keys)
+            expectedOutput.addAll(
+                "Fabric mod fabric_api_events 1.0.0 (fabric-api-events-",
+                "Forgified Fabric API",
+                "[Plexus Mod Loader] Adding resource and data packs for 1 Fabric and Quilt mods not made by NeoForge 26.2.0.93's fabric-resource-loader-v0",
+            )
+            unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure", "PLEXUS-COMPAT-114")
         },
     )
 } else if (minecraft == "26.3") {

@@ -38,5 +38,14 @@
   "plexus.mod_list.reason.host_requirement": "%s가 제외함: 필요한 모드가 없거나 버전이 맞지 않음",
   "plexus.mod_list.reason.no_bridge": "Plexus Mod Loader가 실행하지 않는 종류의 모드",
   "plexus.mod_list.reason.unreadable": "Plexus Mod Loader가 읽을 수 있는 모드 파일이 아님",
+  "plexus.mod_list.reason.loader_not_running": "%s가 이 게임에서 실행되지 않아 그 모드도 실행되지 않음",
+  "plexus.mod_list.reason.forge_and_neoforge": "MinecraftForge 모드와 NeoForge 모드는 한 게임에서 함께 실행할 수 없음",
+  "plexus.mod_list.reason.game_version": "다른 Minecraft 버전용으로 만든 모드",
+  "plexus.mod_list.reason.java_version": "다른 Java 버전용으로 빌드됨",
+  "plexus.mod_list.reason.damaged": "모드 파일이 손상됐거나 모드 정보가 잘못됨",
+  "plexus.mod_list.reason.game_code": "Plexus Mod Loader가 적용할 수 없는 방식으로 게임 코드를 바꿈",
+  "plexus.mod_list.reason.host_classes": "직접 넣은 %s 클래스 사본이 실제 클래스와 맞지 않음",
+  "plexus.mod_list.reason.names": "이 Minecraft 버전의 Mojang 이름으로 옮기지 못함",
+  "plexus.mod_list.reason.not_required": "필요로 하는 모드가 있을 때만 로드되는데, 설치된 모드 중 필요로 하는 모드가 없음",
   "plexus.mod_list.reason.unsupported": "Plexus Mod Loader가 아직 실행하지 못하는 기능을 씀"
 }

@@ -65,6 +65,9 @@ final class NeoForgeGameHost implements GameHost {
     private final List<Path> onClassPath;
     private final Path hostJar;
     private List<Path> modJars;
+    /** The automatic module name of FML's {@code loader} jar ({@code Automatic-Module-Name} in its manifest). */
+    static final String FML_LOADER_MODULE = "fml_loader";
+
     /** The automatic module name of Forge's universal jar among the loader libraries (Forge on NeoForge). */
     static final String FORGE_UNIVERSAL_MODULE = "net.minecraftforge.forge";
 
@@ -149,6 +152,7 @@ final class NeoForgeGameHost implements GameHost {
             }
         }
         ForgeModRequirements.Result requirements = runnableMods(request, files, modJars);
+        warnAboutAbsentNeoForgeClasses(request, files, requirements.kept());
         List<Path> runnable = new ArrayList<>(requirements.kept());
         List<String> leftOut = requirements.excluded().stream()
                 .map(ForgeModRequirements.Excluded::modId)
@@ -263,6 +267,26 @@ final class NeoForgeGameHost implements GameHost {
             return result;
         } catch (ReflectiveOperationException e) {
             throw new IOException("NeoForge's maven-artifact cannot check version ranges: " + e, e);
+        }
+    }
+
+    /**
+     * Logs {@code PLEXUS-COMPAT-231} for each of {@code modJars} that names NeoForge classes this release lacks
+     * ({@link NeoForgeApiReferences}); the mods still run.
+     */
+    private static void warnAboutAbsentNeoForgeClasses(
+            GameHost.Request request, NeoForgeInstallation.Prepared files, List<Path> modJars) {
+        List<Path> neoForgeJars = new ArrayList<>(files.libraries());
+        neoForgeJars.add(files.universal());
+        String version = files.release().neoForgeVersion();
+        try {
+            NeoForgeApiReferences.warnings(NeoForgeApiReferences.missing(modJars, neoForgeJars), version)
+                    .forEach(request.log());
+        } catch (IOException e) {
+            // Only a warning depends on it; FML reads the same jars next and reports a damaged one itself.
+            request.log()
+                    .accept(NeoForgeApiReferences.CODE + " check skipped: a jar could not be read (" + e.getMessage()
+                            + ")");
         }
     }
 
@@ -463,7 +487,7 @@ final class NeoForgeGameHost implements GameHost {
         UnaryOperator<ModuleReference> modList = modListPatch();
         Path earlyScreen = request.gameDirectory().resolve(".plexus").resolve("early-screen");
         for (Map.Entry<String, ModuleReference> entry : references.entrySet()) {
-            ModuleReference reference = modList.apply(automatic(entry.getValue()));
+            ModuleReference reference = modList.apply(withClassPathVersion(automatic(entry.getValue())));
             if (request.side() == GameSide.CLIENT && !request.plexusEarlyWindow()) {
                 // NeoForge's early loading window shows Plexus Mod Loader's art and title.
                 reference = EarlyScreenArt.of(reference, earlyScreen, request.log());
@@ -528,6 +552,45 @@ final class NeoForgeGameHost implements GameHost {
             controller.addReads(module, module.getClassLoader().getUnnamedModule());
         }
         return controller;
+    }
+
+    /**
+     * {@code reference} with the version FML reads for it when NeoForge runs it from the class path, for FML's {@code
+     * loader} module ({@link #FML_LOADER_MODULE}). FML's {@code JarVersionLookupHandler} gives the Java language loader
+     * {@code javafml} its module's version when the module has one, else the jar's {@code Implementation-Version}. On
+     * NeoForge's class path that is {@code 11.0} (FML 11.0.16); as an automatic module here the version would come from
+     * the file name, {@code 11.0.16}, so a mod whose {@code loaderVersion} admits one and not the other would load
+     * differently, and the requirements check ({@code PLEXUS-COMPAT-217}, {@link #javaLanguageVersion}) would not
+     * match what FML does. Other modules are returned as they are.
+     */
+    static ModuleReference withClassPathVersion(ModuleReference reference) {
+        ModuleDescriptor descriptor = reference.descriptor();
+        if (!descriptor.name().equals(FML_LOADER_MODULE)) {
+            return reference;
+        }
+        String version;
+        try (ModuleReader reader = reference.open();
+                InputStream manifest = reader.open("META-INF/MANIFEST.MF").orElse(null)) {
+            version = manifest == null
+                    ? null
+                    : new java.util.jar.Manifest(manifest).getMainAttributes().getValue("Implementation-Version");
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read the manifest of module " + descriptor.name(), e);
+        }
+        if (version == null || version.isBlank() || descriptor.rawVersion().equals(Optional.of(version))) {
+            return reference;
+        }
+        ModuleDescriptor.Builder builder = ModuleDescriptor.newAutomaticModule(descriptor.name())
+                .version(version)
+                .packages(descriptor.packages());
+        descriptor.provides().forEach(builder::provides);
+        ModuleDescriptor versioned = builder.build();
+        return new ModuleReference(versioned, reference.location().orElse(null)) {
+            @Override
+            public ModuleReader open() throws IOException {
+                return reference.open();
+            }
+        };
     }
 
     /**
