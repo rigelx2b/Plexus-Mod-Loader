@@ -732,6 +732,10 @@ if (minecraft == "26.2") {
             // still there after NeoForge's own registration and freezing.
             "[fabric_registry] onInitialize registered item fabric_registry:fabric_item (raw id assigned: true)",
             "[fabric_registry] first server tick: item fabric_registry:fabric_item in the registry: true",
+            // Freezing again after the Fabric mods' registration bakes the block registry a second time, and NeoForge's
+            // bake appends every block state to the state ID map: the IDs then ran past the state count (32366 states,
+            // highest ID 64731 on 26.2) until NeoForgeRegistryOpening applied NeoForge's frozen snapshot again.
+            "[fabric_registry] first server tick: every block state ID is below the state count: true",
             // A jar built for both whose NeoForge side FML would refuse runs by its Fabric metadata (ADR-0026 35).
             "PLEXUS-COMPAT-217 NeoForge mod multi_loader_fallback (multi-loader-fallback-$testModVersion.jar) is NOT loaded: it requires neoforge [99,)",
             "does not run multi-loader-fallback-$testModVersion.jar, which is built for FABRIC too; the FABRIC bridge runs it",
@@ -817,6 +821,42 @@ scenarios.gameTest("forgeWorldTest", files()) {
         "All 1 required tests passed",
         worldsSavedLine,
     )
+}
+
+
+// Exercise Forge 26.3's Prediction-based selected-slot toss and the cancellable event on a real game server.
+if (minecraft == "26.3") {
+    scenarios.gameTest("forgeDropTest", modJars(":test-mods:forge-hello")) {
+        classpath(forgeClassPath)
+        description = "Checks normal and cancelled player item tosses through the real Forge 26.3 game host."
+        systemProperty("plexus.test.forgeDrop", "true")
+        systemProperty("plexus.forge", "always")
+        expectedOutput.addAll(
+            "Forge mod loading, version 66.1.0",
+            "[forge_drop_probe] normal toss spawned one item; cancelled toss spawned none",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+    }
+
+    val puzzlesDropMods = providers.gradleProperty("plexusPuzzlesDropMods").orNull
+    if (puzzlesDropMods != null) {
+        scenarios.gameTest("forgePuzzlesDropTest", modJars(":test-mods:forge-hello") + fileTree(puzzlesDropMods) {
+            include("*.jar")
+        }) {
+            classpath(forgeClassPath)
+            description = "Verifies the actual Puzzles Lib Fabric item-toss callback beside Forge 26.3."
+            systemProperty("plexus.test.forgeDrop", "true")
+            systemProperty("plexus.test.puzzlesDrop", "true")
+            systemProperty("plexus.forge", "always")
+            expectedOutput.addAll(
+                "[forge_drop_probe] Puzzles Lib cancelled before Forge toss",
+                "All 1 required tests passed",
+                worldsSavedLine,
+            )
+        }
+    }
+
 }
 
 // NeoForge on every supported version (ADR-0026, N10): NeoForge's own mod loading with only the game test harness (built
