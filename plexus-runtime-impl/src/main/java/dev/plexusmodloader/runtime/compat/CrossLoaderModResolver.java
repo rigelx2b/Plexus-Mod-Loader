@@ -52,6 +52,9 @@ import java.util.TreeSet;
  *   <li>{@code PLEXUS-COMPAT-121} (blocking): the jar a nested mod came from is not loaded
  *   <li>{@code PLEXUS-COMPAT-122} (blocking): another copy of the same nested mod is used instead
  *   <li>{@code PLEXUS-COMPAT-124} (warning): a loaded mod some of whose nested mods are not loaded
+ *   <li>{@code PLEXUS-COMPAT-146} (blocking): a mod whose entrypoints use classes of its nested mods that are not
+ *       loaded ({@link NestedLibraryCheck}); it would stop with {@code NoClassDefFoundError} when it starts, and Quilt
+ *       Loader refuses such a set too (ADR-0048, 2026-12-05). The nested mods that count are those {@code 124} counts
  *   <li>{@code PLEXUS-COMPAT-307} (blocking, not an error): a nested mod that loads only if required, which no loaded mod
  *       requires; it does not count for {@code 124}
  * </ul>
@@ -67,6 +70,19 @@ public final class CrossLoaderModResolver {
     @FunctionalInterface
     public interface LinkCheck {
         List<CompatibilityFinding> verify(ForeignMod mod, Collection<Path> otherJars);
+    }
+
+    /** Finds the classes of a mod's nested mods that are not loaded and that the mod's entrypoints use. */
+    @FunctionalInterface
+    public interface NestedLibraryCheck {
+        /**
+         * @param mod a mod that loads so far, some of whose nested mods do not
+         * @param missingJars the jars of those nested mods
+         * @param loadedJars the jars of every other mod that loads so far, and the Plexus Mod jars
+         * @return each jar of {@code missingJars} whose classes the entrypoints of {@code mod} use, to those classes;
+         *     empty when they use none ({@link NestedLibraryUse})
+         */
+        Map<Path, Set<String>> usedClasses(ForeignMod mod, Collection<Path> missingJars, Collection<Path> loadedJars);
     }
 
     /**
@@ -115,8 +131,33 @@ public final class CrossLoaderModResolver {
             String gameVersion,
             String javaVersion,
             LinkCheck linkCheck) {
-        Resolution resolution =
-                new Resolution(new ArrayList<>(foreign), nativeVersions, hostBuilds, gameVersion, javaVersion);
+        return resolve(foreign, nativeVersions, hostBuilds, nativeJars, gameVersion, javaVersion, linkCheck, null);
+    }
+
+    /**
+     * Resolves {@code foreign} together with the Plexus Mods, and blocks mods whose entrypoints use classes of their
+     * nested mods that are not loaded ({@code PLEXUS-COMPAT-146}).
+     *
+     * @param nestedLibraryCheck finds those uses; {@code null} skips the check
+     * @see #resolve(List, Map, Map, Collection, String, String, LinkCheck)
+     */
+    public Result resolve(
+            List<ForeignMod> foreign,
+            Map<String, String> nativeVersions,
+            Map<String, String> hostBuilds,
+            Collection<Path> nativeJars,
+            String gameVersion,
+            String javaVersion,
+            LinkCheck linkCheck,
+            NestedLibraryCheck nestedLibraryCheck) {
+        Resolution resolution = new Resolution(
+                new ArrayList<>(foreign),
+                nativeVersions,
+                hostBuilds,
+                gameVersion,
+                javaVersion,
+                nativeJars,
+                nestedLibraryCheck);
         resolution.blockDuplicates();
         Map<Integer, ForeignMod> beforeDependencyChecks = new HashMap<>();
         while (true) {
@@ -217,6 +258,9 @@ public final class CrossLoaderModResolver {
 
         final String gameVersion;
         final String javaVersion;
+        final Collection<Path> nativeJars;
+        /** {@code PLEXUS-COMPAT-146} check, or {@code null} to skip it. */
+        final NestedLibraryCheck nestedLibraryCheck;
         /** Index of each loadable copy that another copy of the same mod replaces, to the reason. */
         Map<Integer, String> superseded = new HashMap<>();
         /** Index of each loadable nested mod that loads only if required and that no loaded mod requires. */
@@ -231,12 +275,16 @@ public final class CrossLoaderModResolver {
                 Map<String, String> nativeVersions,
                 Map<String, String> hostBuilds,
                 String gameVersion,
-                String javaVersion) {
+                String javaVersion,
+                Collection<Path> nativeJars,
+                NestedLibraryCheck nestedLibraryCheck) {
             this.mods = mods;
             this.nativeVersions = nativeVersions;
             this.hostBuilds = Map.copyOf(hostBuilds);
             this.gameVersion = gameVersion;
             this.javaVersion = javaVersion;
+            this.nativeJars = List.copyOf(nativeJars);
+            this.nestedLibraryCheck = nestedLibraryCheck;
         }
 
         boolean active(int index) {
@@ -503,7 +551,57 @@ public final class CrossLoaderModResolver {
                                 + containerReason(mod.containerJar())));
             }
             problems.addAll(dependencyProblems(mod));
+            nestedLibraryProblem(mod).ifPresent(problems::add);
             return problems;
+        }
+
+        /**
+         * The {@code PLEXUS-COMPAT-146} finding of {@code mod} when its entrypoints use classes of its nested mods that
+         * are not loaded in the current round. The nested mods that count are those {@code 124} counts; a reason of
+         * {@code 121} that names {@code mod} itself is left out of the listed codes.
+         */
+        private Optional<CompatibilityFinding> nestedLibraryProblem(ForeignMod mod) {
+            if (nestedLibraryCheck == null) {
+                return Optional.empty();
+            }
+            Map<Path, ForeignMod> missing = new LinkedHashMap<>();
+            for (ForeignMod child : mods) {
+                // A nested mod blocked only because this mod is (121) is not a reason to block this mod.
+                if (mod.jar().equals(child.containerJar())
+                        && countsAsMissing(child)
+                        && !child.assessment().blockingCodes().equals(List.of("PLEXUS-COMPAT-121"))) {
+                    missing.putIfAbsent(child.jar(), child);
+                }
+            }
+            if (missing.isEmpty()) {
+                return Optional.empty();
+            }
+            List<Path> loaded = new ArrayList<>(nativeJars);
+            activeJars.stream()
+                    .filter(jar -> !jar.equals(mod.jar()) && !missing.containsKey(jar))
+                    .forEach(loaded::add);
+            Map<Path, Set<String>> used = nestedLibraryCheck.usedClasses(mod, List.copyOf(missing.keySet()), loaded);
+            if (used.isEmpty()) {
+                return Optional.empty();
+            }
+            List<String> parts = new ArrayList<>();
+            used.forEach((jar, classes) -> {
+                ForeignMod child = missing.get(jar);
+                List<String> codes = child.assessment().blockingCodes().stream()
+                        .filter(code -> !code.equals("PLEXUS-COMPAT-121"))
+                        .toList();
+                List<String> shown = classes.stream().limit(3).toList();
+                parts.add(child.assessment().modId() + " " + child.assessment().version() + " " + codes + " ("
+                        + String.join(", ", shown)
+                        + (classes.size() > shown.size() ? ", and " + (classes.size() - shown.size()) + " more" : "")
+                        + ")");
+            });
+            return Optional.of(new CompatibilityFinding(
+                    "PLEXUS-COMPAT-146",
+                    true,
+                    "nested jars",
+                    "its entrypoints use classes of nested mods that are not loaded, so it would fail when it starts: "
+                            + String.join("; ", parts)));
         }
 
         private String containerReason(Path container) {
@@ -710,11 +808,9 @@ public final class CrossLoaderModResolver {
                     continue;
                 }
                 total++;
-                List<String> codes = child.assessment().blockingCodes();
-                if (!child.assessment().status().loadable()
-                        && !NOT_MISSING.containsAll(codes)
-                        && !otherSideOnly(child)) {
-                    missing.add(child.assessment().modId() + " " + codes);
+                if (countsAsMissing(child)) {
+                    missing.add(child.assessment().modId() + " "
+                            + child.assessment().blockingCodes());
                 }
             }
             if (!missing.isEmpty()) {
@@ -730,6 +826,16 @@ public final class CrossLoaderModResolver {
                                         + " in part: " + shown))));
             }
         }
+    }
+
+    /**
+     * Whether a nested mod is missing from its container: it does not load, and not because another copy is used, no
+     * loaded mod requires it, or it is for the other side only ({@code 124}, {@code 146}).
+     */
+    private static boolean countsAsMissing(ForeignMod child) {
+        return !child.assessment().status().loadable()
+                && !NOT_MISSING.containsAll(child.assessment().blockingCodes())
+                && !otherSideOnly(child);
     }
 
     /** Whether every blocking finding of {@code mod} is about the environment: it is for the other side only. */

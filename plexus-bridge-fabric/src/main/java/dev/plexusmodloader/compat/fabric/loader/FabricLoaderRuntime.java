@@ -199,7 +199,8 @@ public final class FabricLoaderRuntime {
                             mod.modId(),
                             mod.version(),
                             mod.name(),
-                            mod.providedIds())));
+                            mod.providedIds(),
+                            mod.customValues())));
             idByJar.putIfAbsent(mod.jar(), mod.modId());
         }
         Map<Path, FabricModContainer> byJar = new HashMap<>();

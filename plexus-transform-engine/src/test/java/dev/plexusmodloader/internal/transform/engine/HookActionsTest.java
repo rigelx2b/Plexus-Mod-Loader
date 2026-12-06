@@ -99,6 +99,17 @@ class HookActionsTest {
     }
 
     @Test
+    void aReturnHookCanTakeTheReceiverAsObject() throws Exception {
+        Class<?> counted =
+                transformed(rule("count", "()I", new InvokeHookBeforeReturn(HOOKS, "countReturnedFromObject", true)));
+
+        assertEquals(
+                202,
+                counted.getMethod("count").invoke(counted.getConstructor().newInstance()),
+                "the hook is called with (Object, int)I and gets the receiver");
+    }
+
+    @Test
     void shapesTheHookCannotHandleAreRejectedBeforeLoading() {
         List<TransformRuleDefinition> rules = List.of(
                 rule("describe", DESCRIBE, new InvokeHookAtHead(HOOKS, "x", HeadHookResult.CANCEL_IF_TRUE)),

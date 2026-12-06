@@ -21,6 +21,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -172,6 +173,12 @@ class PlexusRuntimeTest {
         assertTrue(!entry(first, "fakegame/StorageName").fromCache(), "first launch transforms");
         assertTrue(entry(second, "fakegame/StorageName").fromCache(), "second launch reuses the cache");
         assertEquals(
+                List.of("transform_mod"), entry(first, "fakegame/StorageName").ownerModIds());
+        assertEquals(
+                List.of("transform_mod"),
+                entry(second, "fakegame/StorageName").ownerModIds(),
+                "a cached class keeps its owner");
+        assertEquals(
                 entry(first, "fakegame/StorageName").sha256After(),
                 entry(second, "fakegame/StorageName").sha256After());
     }
@@ -187,6 +194,44 @@ class PlexusRuntimeTest {
         assertEquals("TRANSFORMATION_PLANNING", failure.phase());
         assertTrue(failure.problems().getFirst().startsWith("PLEXUS-TRANSFORM-003 rule=transform_mod:storage_name"));
         assertNull(System.getProperty("plexus.test.storage"), "the game must not start");
+    }
+
+    @Test
+    void aFailingEntrypointIsAttributedToItsModOnTheErrorLine(@TempDir(cleanup = CleanupMode.NEVER) Path kept)
+            throws Exception {
+        // The failed launch leaves its class loader open on these jars, which Windows then cannot delete.
+        directory = kept;
+        Path throwingMod = jar(
+                "throwing-mod.jar",
+                Map.of(
+                        "plexus.mod.json",
+                        """
+                        {
+                          "schemaVersion": 1,
+                          "id": "throwing_mod",
+                          "version": "1.0.0",
+                          "name": "Throwing Mod",
+                          "environment": "both",
+                          "minecraft": ["test-1"],
+                          "entrypoints": { "common": ["throwingmod.Init"] },
+                          "depends": { "plexus": "*" }
+                        }
+                        """.getBytes(StandardCharsets.UTF_8),
+                        "throwingmod/Init.class",
+                        throwingEntrypointClass()));
+        PlexusRuntime runtime = new PlexusRuntime();
+
+        PlexusLaunchException failure = assertThrows(
+                PlexusLaunchException.class,
+                () -> runtime.launch(configuration(gameJar(), throwingMod), new String[0]));
+
+        assertTrue(failure.getMessage().contains("PLEXUS-ENTRYPOINT-003 mod=throwing_mod"), failure.getMessage());
+        String line = runtime.attribution().orElseThrow().describe(failure.getCause());
+        assertTrue(
+                line.startsWith("mods on the stack: throwing_mod (EXACT, at throwingmod.Init.onInitializeCommon)"),
+                line);
+        assertTrue(
+                !line.contains("plexus ("), "Plexus Mod Loader's own frames are left out when a mod is named: " + line);
     }
 
     private static dev.plexusmodloader.internal.transform.engine.TransformReportEntry entry(
@@ -470,6 +515,36 @@ class PlexusRuntimeTest {
                 true);
         setProperty(initialize);
         initialize.visitInsn(Opcodes.RETURN);
+        initialize.visitMaxs(0, 0);
+        initialize.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** {@code throwingmod.Init}, whose common entrypoint throws {@code IllegalStateException}. */
+    private static byte[] throwingEntrypointClass() {
+        ClassWriter writer =
+                newClass("throwingmod/Init", new String[] {"dev/plexusmodloader/api/lifecycle/CommonModInitializer"});
+        MethodVisitor constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitInsn(Opcodes.RETURN);
+        constructor.visitMaxs(0, 0);
+        constructor.visitEnd();
+        MethodVisitor initialize = writer.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "onInitializeCommon",
+                "(Ldev/plexusmodloader/api/lifecycle/ModContext;)V",
+                null,
+                null);
+        initialize.visitCode();
+        initialize.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalStateException");
+        initialize.visitInsn(Opcodes.DUP);
+        initialize.visitLdcInsn("broken on purpose");
+        initialize.visitMethodInsn(
+                Opcodes.INVOKESPECIAL, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", false);
+        initialize.visitInsn(Opcodes.ATHROW);
         initialize.visitMaxs(0, 0);
         initialize.visitEnd();
         writer.visitEnd();

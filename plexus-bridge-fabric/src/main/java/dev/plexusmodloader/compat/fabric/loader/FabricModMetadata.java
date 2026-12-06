@@ -3,6 +3,9 @@ package dev.plexusmodloader.compat.fabric.loader;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import dev.plexusmodloader.compat.quilt.QuiltFabricModDependency;
 import dev.plexusmodloader.compat.quilt.QuiltModDescription;
 import java.util.ArrayList;
@@ -156,6 +159,23 @@ final class FabricModMetadata implements ModMetadata {
 
     /** Metadata of a mod Plexus Mod Loader knows without a {@code fabric.mod.json}. */
     static FabricModMetadata other(String type, String id, String version, String name, List<String> provides) {
+        return other(type, id, version, name, provides, Map.of());
+    }
+
+    /**
+     * Metadata of a mod Plexus Mod Loader knows without a {@code fabric.mod.json}, with custom values ({@code
+     * customValues}, key to JSON text) that its loader gave it: a host mod's ({@code LoadedMod.customValues}, ADR-0025).
+     * A value that is not JSON is shown as a string.
+     */
+    static FabricModMetadata other(
+            String type,
+            String id,
+            String version,
+            String name,
+            List<String> provides,
+            Map<String, String> customValues) {
+        Map<String, CustomValue> custom = new LinkedHashMap<>();
+        customValues.forEach((key, json) -> custom.put(key, JsonCustomValue.of(jsonOrText(json))));
         return new FabricModMetadata(
                 type,
                 id,
@@ -170,7 +190,15 @@ final class FabricModMetadata implements ModMetadata {
                 ContactInformation.EMPTY,
                 List.of(),
                 null,
-                Map.of());
+                custom);
+    }
+
+    private static JsonElement jsonOrText(String json) {
+        try {
+            return JsonParser.parseString(json);
+        } catch (JsonParseException e) {
+            return new JsonPrimitive(json);
+        }
     }
 
     private static Version version(String text) {

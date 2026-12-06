@@ -24,6 +24,7 @@ import java.util.List;
  * @param systems active provider and extensions per system point
  * @param acceptedTransformations accepted transformation rules
  * @param rejectedTransformations problems for rejected rules
+ * @param attributionIndex every file a class loader reads classes from and the mods it declares (ADR-0055 point 1)
  */
 public record StartupReport(
         String plexusVersion,
@@ -35,7 +36,8 @@ public record StartupReport(
         List<ForeignMod> foreignMods,
         List<ActiveSystem> systems,
         List<Transformation> acceptedTransformations,
-        List<String> rejectedTransformations) {
+        List<String> rejectedTransformations,
+        List<AttributedFile> attributionIndex) {
 
     /** File name inside the report directory. */
     public static final String FILE_NAME = "startup-report.json";
@@ -111,6 +113,24 @@ public record StartupReport(
      * @param action human-readable action
      */
     public record Transformation(String ruleId, String owner, String target, String action) {}
+
+    /**
+     * A file of the attribution index (ADR-0055 point 1). Only file names are written, not where they are.
+     *
+     * @param file the file a class loader reads, by name (a copy Plexus Mod Loader made, or the installed jar)
+     * @param installedFile the file the player installed, by name ({@code container.jar!/entry} for a nested jar)
+     * @param loader the loader of its mods, in lower case
+     * @param modIds the mods it declares; several mean classes from it are attributed with precision {@code FILE}
+     */
+    public record AttributedFile(String file, String installedFile, String loader, List<String> modIds) {}
+
+    /** The attribution index's files as the report lists them. */
+    public static List<AttributedFile> attributedFiles(ModAttributionIndex index) {
+        return index.files().stream()
+                .map(file -> new AttributedFile(
+                        String.valueOf(file.file().getFileName()), file.installedFile(), file.loader(), file.modIds()))
+                .toList();
+    }
 
     /** Writes the report to {@code directory}/{@value #FILE_NAME} and returns the file. */
     public Path writeTo(Path directory) {

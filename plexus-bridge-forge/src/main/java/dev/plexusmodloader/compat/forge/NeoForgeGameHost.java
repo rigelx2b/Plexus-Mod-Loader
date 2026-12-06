@@ -87,6 +87,11 @@ final class NeoForgeGameHost implements GameHost {
     private final List<String> leftOutMods;
     private final List<Path> declined;
     private ForeignModIndex otherMods = ForeignModIndex.EMPTY;
+    /** Whether this launch could make Sodium the FRAPI renderer ({@link NeoForgeSodiumFrapi}), from {@link #otherMods}. */
+    private NeoForgeSodiumFrapi.Check sodiumFrapi = NeoForgeSodiumFrapi.Check.NONE;
+    /** Whether it does, once the plan accepted the rule ({@link #transformRulesAccepted}). */
+    private boolean sodiumFrapiOn;
+
     private NeoForgeLaunch launch;
     /** Where this client constructs Forge mods late (ADR-0051 54), found once; {@code null} before it is looked for. */
     private Optional<ForgeLateConstruction.Anchor> lateAnchor;
@@ -908,10 +913,14 @@ final class NeoForgeGameHost implements GameHost {
         return Set.copyOf(ids);
     }
 
-    /** The mods FML runs, nested JarJar mods included, for Plexus Mods' and other loaders' mod lists (ADR-0025). */
+    /**
+     * The mods FML runs, nested JarJar mods included, for Plexus Mods' and other loaders' mod lists (ADR-0025). Once
+     * Sodium's FRAPI is on, Sodium's entry carries {@code fabric-renderer-api-v1:contains_renderer} for Fabric's mod
+     * list ({@link NeoForgeSodiumFrapi}).
+     */
     @Override
     public List<BridgeLaunchContext.LoadedMod> mods() {
-        return hostMods;
+        return sodiumFrapiOn ? NeoForgeSodiumFrapi.withRendererValue(hostMods) : hostMods;
     }
 
     /**
@@ -954,10 +963,12 @@ final class NeoForgeGameHost implements GameHost {
      */
     @Override
     public List<TransformRuleDefinition> transformRules(String gameLayerPackage) {
-        if (gameLayerPackage.isEmpty()) {
-            return transformRules();
-        }
         List<TransformRuleDefinition> rules = new ArrayList<>(transformRules());
+        // Sodium's FRAPI on NeoForge (ADR-0025), when the check before the plan found Sodium's checked code.
+        sodiumFrapi.rule(request.gameVersion()).ifPresent(rules::add);
+        if (gameLayerPackage.isEmpty()) {
+            return List.copyOf(rules);
+        }
         if (request.sharedMixin()) {
             rules.addAll(NeoForgeForeignPayloads.rules(request.gameVersion(), gameLayerPackage));
         }
@@ -987,15 +998,17 @@ final class NeoForgeGameHost implements GameHost {
      */
     @Override
     public List<Path> transformTargetJars() {
-        if (forgeLibraries.isEmpty()) {
-            return List.of(files.universal());
+        List<Path> jars = new ArrayList<>(List.of(files.universal()));
+        if (!forgeLibraries.isEmpty()) {
+            jars.add(forgeLibraries.getLast());
         }
-        List<Path> jars = new ArrayList<>(List.of(files.universal(), forgeLibraries.getLast()));
-        for (Path jar : forgeModJars) {
+        for (Path jar : forgeLibraries.isEmpty() ? List.<Path>of() : forgeModJars) {
             if (!ForgePatchMemberRules.callSites(List.of(jar)).isEmpty()) {
                 jars.add(jar);
             }
         }
+        // The Sodium jar with the class NeoForgeSodiumFrapi's rule targets (ADR-0025).
+        sodiumFrapi.classJar().ifPresent(jars::add);
         return List.copyOf(jars);
     }
 
@@ -1048,6 +1061,30 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public void otherMods(List<BridgeLaunchContext.LoadedMod> mods) {
         otherMods = ForeignModIndex.of(mods, modIds());
+        sodiumFrapi = NeoForgeSodiumFrapi.check(
+                request.gameVersion(),
+                request.side(),
+                request.sharedMixin(),
+                hostMods,
+                otherMods,
+                request.cacheDirectory().resolve("neoforge").resolve("sodium-frapi"));
+    }
+
+    /**
+     * Turns Sodium's FRAPI on when the check before the plan passed and the plan accepted its rule, or logs why not
+     * ({@link NeoForgeSodiumFrapi}): FML's Mixin check then takes {@code fabric_renderer_api_v1} as Fabric API's {@code
+     * fabric-renderer-api-v1}, Sodium's entry in Fabric's mod list says it contains the renderer, and the rule's hook
+     * answers for the mods Plexus Mod Loader runs.
+     */
+    @Override
+    public void transformRulesAccepted(Set<String> ruleIds) {
+        sodiumFrapiOn = sodiumFrapi.decide(ruleIds, request.log());
+        if (sodiumFrapiOn) {
+            otherMods = otherMods.withRequiredModAlias(NeoForgeSodiumFrapi.FRAPI_REQUIRED, NeoForgeSodiumFrapi.FRAPI);
+            NeoForgeSodiumFrapi.install(otherMods, request.log());
+        } else {
+            NeoForgeSodiumFrapi.reset();
+        }
     }
 
     @Override

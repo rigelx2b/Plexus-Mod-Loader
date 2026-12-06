@@ -127,6 +127,26 @@ public final class QuiltBridge implements ModLoaderBridge {
         return assess(metadata, side, ModJarContents.NONE);
     }
 
+    /**
+     * The mod's QSL entrypoints for {@code side}: {@code init} everywhere, {@code client_init} on the client, {@code
+     * server_init} on the dedicated server. QSL runs them when it is installed ({@link QuiltModJsonReader#QSL_KEYS}).
+     */
+    @Override
+    public List<String> entrypointsRunByOtherMods(String metadata, GameSide side) {
+        QuiltModJsonReader.Result read = QuiltModJsonReader.read(metadata, false);
+        if (read.description().isEmpty()) {
+            return List.of();
+        }
+        String sideKey = side == GameSide.CLIENT ? "client_init" : "server_init";
+        List<String> classes = new ArrayList<>();
+        read.description().get().entrypoints().forEach((key, declarations) -> {
+            if (key.equals("init") || key.equals(sideKey)) {
+                declarations.forEach(declaration -> classes.add(declaration.value()));
+            }
+        });
+        return List.copyOf(classes);
+    }
+
     @Override
     public BridgeAssessment assess(String metadata, GameSide side, ModJarContents jar) {
         boolean json5;

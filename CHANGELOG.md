@@ -76,6 +76,21 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 - Block state IDs after reopening NeoForge's registries (`a1da0e5e`, 2026-12-05): before the fix, `neoForgeFabricGameTest` on 26.2 logged a highest state ID of 64731 for 32366 states, and the `forgeOnNeoForgeLateSyncClient` windows on all five `26.x` versions logged state IDs twice the game test server's. After it, `neoForgeFabricGameTest` logged 32365, the 26.2 window logged the server's block, state and item IDs (1196, 32366, 1537), root `check` passed, `compatibilityMatrix` passed on 26.1, 26.2, 26.3, 1.21.1 and 1.20.4, `corpusFabricNeoForge` passed on 1.21.1 and 1.20.4 (no regression there; the doubling was measured on `26.x` only), and the `corpusFabricNeoForgeClient` window passed on 26.2. Not run: a dedicated server with a client joining it (`forgeOnNeoForgeLateSyncJoin`, waiting for the user's `eula.txt`).
 - Later the same night, after merging `main` again (`9a52c3a7`) and with the owner's `eula.txt`: `forgeOnNeoForgeLateSyncJoin` passed on 26.2 (129 s; same block, state and item IDs on both sides). After the creative tab and key mapping fixes, root `check` and the `forgeOnNeoForgeClient` window on 26.2 passed (65 s), with the late test mod's tab sorted and its saved key read back.
 
+### What's New
+
+- Let Sodium for NeoForge act as the FRAPI renderer when Fabric API's host modules run beside it on 26.2 and 26.3 clients (ADR-0025 addendum). With it on, Sodium's `sodium-frapi.mixins.json` applies, Indigo does not register, and Sodium's FRAPI registrar and model emitter are enabled. One check before launch reads Sodium's jar and the transformation plan. If anything does not match, all three changes stay off and the log gives the reason (`PLEXUS-COMPAT-232`). Unit tests cover this with a built jar; runs with the real Sodium jar (headless corpus and a game window) are still to do.
+- Name the mods behind an error (`ADR-0055`). Plexus Mod Loader indexes every file it hands to a class loader while it discovers mods, so a class is traced to the mods its file declares, with a precision: `EXACT`, `FILE` (one file, several mods), `GENERATED` (made by a bridge's transformer) or `UNKNOWN`. Nested and translated copies are listed under the file you installed. The `PLEXUS-EVENT-001` and `PLEXUS-BOOTSTRAP-007` lines and launch failures now end with the mods on the stack, including the Mixins that merged a method on it and the transformation rules that target it. The index is written to `.plexus/startup-report.json` (`attributionIndex`).
+- Let Plexus Mods ask the same question through `ModContext.attribution()` (PREVIEW): `ownerOf(Class)` and `ownersOf(Throwable)`.
+- List the mods behind each class in `.plexus/transformation-report.json` (`ownerModIds`) and in the "Transformed" log line, for classes read from the transformation cache too.
+- List the classes a loader bridge changed in the same report (`bridgeTransformedClasses`): the bridge transformer, the Mixins whose methods were merged in, and the mods those Mixins come from. Mixins that a Forge or NeoForge host applies itself are not listed.
+- Leave Plexus Mod Loader out of the mods on the stack when it only called the mod that failed. It is still named when its own code threw.
+- Attribute Forge mod classes on 26.x, whose module locations are `jar:file:...!/` URLs. They were `UNKNOWN` before.
+- Attribute NeoForge mods that run from a jar nested in their own, as Sodium's NeoForge build does, from the copy FML extracts.
+
+### Improvements & Fixes
+
+- Leave out a Fabric or Quilt mod whose entrypoints use classes from one of its nested mods that is not loaded, with the new `PLEXUS-COMPAT-146`, and leave out the mods that need it. Before, such a mod loaded "in part" (`PLEXUS-COMPAT-124`) and stopped the game in `init` with `NoClassDefFoundError`, as Engination 2.1.3 and Moue's Milkshakes 1.4.1 did on 1.20.1. Quilt Loader refuses such a set of mods too (ADR-0048). A mod that only bundles the missing mod without using it from its entrypoints still loads with `124`.
+
 ## 2.4.3 — 2026-12-06
 
 ### Summary

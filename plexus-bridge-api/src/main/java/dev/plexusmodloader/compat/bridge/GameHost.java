@@ -358,7 +358,7 @@ public interface GameHost {
 
     /**
      * Tells the host every mod Plexus Mod Loader runs besides it in this launch (Plexus Mods and other loaders' mods),
-     * once, before {@link #prepare}. The host may answer its mods' presence queries for them (Forge's {@code
+     * once, before {@link #transformRules(String)} and {@link #prepare}. The host may answer its mods' presence queries for them (Forge's {@code
      * ModList.getModFileById}, ADR-0025), but must not run them, construct them or send them its lifecycle events.
      * Ignored by default.
      *
@@ -436,6 +436,16 @@ public interface GameHost {
     default List<Path> transformTargetJars() {
         return List.of();
     }
+
+    /**
+     * Tells the host which of its {@link #transformRules(String)} the runtime's plan accepted, once, after planning and
+     * before {@link #prepare}: a rule the planner rejected (its precondition failed, or {@code -Dplexus.transform.disable}
+     * left it out) is not among them, so a feature that needs the rule together with other changes can turn those off
+     * too (Sodium's FRAPI on NeoForge, ADR-0025). {@link #mods()} may change after this call. Ignored by default.
+     *
+     * @param ruleIds the IDs of every accepted rule of the plan, the host's and others'
+     */
+    default void transformRulesAccepted(Set<String> ruleIds) {}
 
     /**
      * Hands the host the lines Plexus Mod Loader adds to the game's branding text at the bottom left of the title screen

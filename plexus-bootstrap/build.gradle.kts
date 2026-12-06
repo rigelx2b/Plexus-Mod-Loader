@@ -147,7 +147,7 @@ tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("
         "[Plexus Mod Loader] Startup report:",
         *transformationPlanLines.toTypedArray(),
         "[Plexus Mod Loader] Access widenings: 1 accepted, 0 rejected",
-        "[Plexus Mod Loader] Native declarations: 8 block(s), 18 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 96 game test(s)",
+        "[Plexus Mod Loader] Native declarations: 8 block(s), 18 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 97 game test(s)",
         "[Plexus Mod Loader] Game layer $gameLayer started",
         "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER",
         "[Plexus Mod Loader] Phase GAME_LAUNCH: net.minecraft.server.Main",
@@ -387,6 +387,8 @@ val neoforge = ":test-mods:neoforge-blocked"
 val nativeHello = "[minimal_native_mod] Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER"
 val fabricHello = "[fabric_hello] Fabric main entrypoint ran (loaded by plexus-game)"
 val nativeLib = ":test-mods:native-library"
+// Logs how host-defined classes are attributed (ADR-0055); scenarios name the classes in plexus.test.attributionProbe.
+val attributionProbe = ":test-mods:native-attribution-probe"
 val fabricLib = ":test-mods:fabric-library"
 val gameTestHarness = ":test-mods:fabric-gametest-harness"
 // A file in the mods folder that is not a readable jar, like a cut-off download.
@@ -519,10 +521,11 @@ if (minecraft == "26.2") {
     // Forge and a Forge mod on the game test server, which needs no EULA: FML loads Forge and forge_hello
     // (ServerModLoader), the mod's constructor and setup listener run and its item is registered, a world is created,
     // Mojang's always_pass test runs and the world is saved.
-    scenarios.gameTest("forgeGameTest", modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native)) {
+    scenarios.gameTest("forgeGameTest", modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin", native, attributionProbe)) {
         classpath(forgeClassPath)
         description = "Runs MinecraftForge and a Forge mod through Plexus Mod Loader on the game test server: Forge's mod loading, the mod's events and item, a world, a GameTest, saving."
         systemProperty("plexus.forge", "always")
+        systemProperty("plexus.test.attributionProbe", "com.example.forgehello.ForgeHello")
         // -PplexusTransformDisable=<rule IDs or *> for diagnosing a rule that conflicts with Forge's patches.
         providers.gradleProperty("plexusTransformDisable").orNull?.let { systemProperty("plexus.transform.disable", it) }
         expectedOutput.addAll(
@@ -537,7 +540,7 @@ if (minecraft == "26.2") {
             "[forge_mixin] tickServer @Inject ran; getServerModName() = ",
             "+forge_mixin",
             // FML loads the three Forge test mods; the Plexus mod is Plexus Mod Loader's (title screen counts).
-            "[Plexus Mod Loader] Loaded mods per loader: 1 Plexus, 0 Fabric, 0 Quilt, 3 Forge",
+            "[Plexus Mod Loader] Loaded mods per loader: 2 Plexus, 0 Fabric, 0 Quilt, 3 Forge",
             // Forge sets the server brand itself: Plexus Mod Loader's optional rule is off, reported without a warning.
             "[Plexus Mod Loader] MinecraftForge 26.2-65.1.5 patched the target of Plexus Mod Loader's optional rule plexus:server_brand; that rule is off",
             // FML's ModList answers for the Plexus mod too (ADR-0025); there is no Fabric mod here.
@@ -545,6 +548,8 @@ if (minecraft == "26.2") {
             "[forge_hello] ModList.getModFileById(\"fabric_lib\") = null",
             "[forge_hello] Plexus mod minimal_native_mod: isLoaded = true; getModContainerById(\"fabric_lib\") present = false",
             nativeHello,
+            // Forge's module location names the whole jar (jar:file:...!/); it is attributed to that jar (ADR-0055).
+            "[attribution_probe] com.example.forgehello.ForgeHello: EXACT [forge_hello] loader=minecraftforge file=forge-hello-$testModVersion.jar",
         )
         expectedFiles.add("universe/gametestworld/level.dat")
     }
@@ -570,10 +575,11 @@ if (minecraft == "26.2") {
     // too; the test harness mod ticks them (NEOFORGE_FULL_SUPPORT.md "N6").
     scenarios.gameTest(
         "neoForgeGameTest",
-        modJars(":test-mods:neoforge-hello", ":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-unmet", native, nativeLib),
+        modJars(":test-mods:neoforge-hello", ":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-unmet", native, nativeLib, attributionProbe),
     ) {
         description = "Runs NeoForge and a NeoForge mod through Plexus Mod Loader on the game test server: FML's mod loading, the mod's events and item, a world, a GameTest, saving."
         runsNeoForge()
+        systemProperty("plexus.test.attributionProbe", "com.example.neoforgehello.NeoForgeHello")
         expectedOutput.addAll(
             "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 3 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
             // A mod FML 11 would refuse is left out before FML starts, so the others still run.
@@ -586,17 +592,19 @@ if (minecraft == "26.2") {
             "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
             "[neoforge_hello] ModList.isLoaded(\"neoforge\") = true",
             // FML's ModList answers for the Plexus Mods too (ADR-0025); a mod container stays FML's own.
-            "[Plexus Mod Loader] FML's ModList [getModFileById, isLoaded] also answers for 2 Plexus Mod(s) and other loaders' mod(s) (ADR-0025)",
+            "[Plexus Mod Loader] FML's ModList [getModFileById, isLoaded] also answers for 3 Plexus Mod(s) and other loaders' mod(s) (ADR-0025)",
             "[neoforge_hello] Plexus Mod native_lib: isLoaded = true; getModFileById = Native Library 2.1.0 (mod native_lib); getModContainerById present = false",
             "[neoforge_hello] ModList.isLoaded(\"not_installed_lib\") = false; getModFileById = null",
             // No Fabric or Quilt mods run: as under NeoForge, Fabric Loader's API is not there for mods that look.
             "[neoforge_hello] Fabric Loader API visible: false",
             "[neoforge_hello] own jar contents: ",
-            // FML runs the two NeoForge mods that meet their requirements; Plexus Mod Loader the two Plexus Mods.
-            "[Plexus Mod Loader] Loaded mods per loader: 2 Plexus, 0 Fabric, 0 Quilt, 0 Forge, 2 NeoForge",
+            // FML runs the two NeoForge mods that meet their requirements; Plexus Mod Loader the three Plexus Mods.
+            "[Plexus Mod Loader] Loaded mods per loader: 3 Plexus, 0 Fabric, 0 Quilt, 0 Forge, 2 NeoForge",
             "[neoforge_gametest_harness] NeoForge runs in production and does not tick game tests; the harness ticks them",
             // A Plexus Mod sees the mods FML runs (GameHost.mods(), ADR-0025).
             "[native_lib] sees neoforge_hello: neoforge 1.0.0",
+            // A class FML's mod defines on Plexus Mod Loader's game class loader is attributed to its jar (ADR-0055).
+            "[attribution_probe] com.example.neoforgehello.NeoForgeHello: EXACT [neoforge_hello] loader=neoforge file=neoforge-hello-$testModVersion.jar",
             nativeHello,
             "All 1 required tests passed",
         )
@@ -1659,10 +1667,12 @@ val matrix = listOfNotNull(
     // [21.11,)), and FML 4 has no graphics bootstrap plugins of this shape. Sodium's 1.21.1 build is an ordinary mod.
     if (neoForgeOnModLauncher) null else scenarios.gameTest(
         "neoForgeEarlyService",
-        modJars(":test-mods:neoforge-early-service", ":test-mods:neoforge-gametest-harness"),
+        modJars(":test-mods:neoforge-early-service", ":test-mods:neoforge-gametest-harness") +
+            (if (hasNeoForgeRelease && minecraftModules.startsWith("26.")) modJars(attributionProbe) else files()),
     ) {
         description = "Runs a NeoForge mod nested in an early service jar, as Sodium ships, through Plexus Mod Loader on the game test server."
         runsNeoForge()
+        systemProperty("plexus.test.attributionProbe", "com.example.neoforgeearly.NeoForgeEarlyService")
         if (!hasNeoForgeRelease) {
             // No NeoForge release for this version (such as 1.21.11): the mods are reported and left out, the game runs.
             expectedOutput.addAll(
@@ -1676,6 +1686,12 @@ val matrix = listOfNotNull(
                 "[neoforge_early_service] Constructed by FML from the jar nested in the early service jar",
                 "All 1 required tests passed",
             )
+            if (minecraftModules.startsWith("26.")) {
+                // FML defines the mod from its own copy of the nested jar (.cache/jij/); found by content (ADR-0055).
+                expectedOutput.add(
+                    "[attribution_probe] com.example.neoforgeearly.NeoForgeEarlyService: EXACT [neoforge_early_service] loader=neoforge file=neoforge-early-service-$testModVersion.jar!/META-INF/jarjar/",
+                )
+            }
             if (minecraftModules == "26.1" || minecraftModules == "26.2" || minecraftModules == "1.21.11") {
                 // FML 10 (NeoForge 21.11, Minecraft 1.21.11, ADR-0038) and FML 11 run graphics bootstrap plugins before
                 // they decide not to open the early window on a server.
@@ -1963,7 +1979,7 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
     gameArgumentOverrides.set(listOf("--universe", "universe", "--tests", "native_showcase:*"))
     expectedOutput.set(
         listOf(
-            "[Plexus Mod Loader] Native declarations: 8 block(s), 18 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 96 game test(s)",
+            "[Plexus Mod Loader] Native declarations: 8 block(s), 18 item(s), 3 entity type(s), 1 effect(s), 2 game rule(s), 1 sound(s), 1 command(s), 1 channel(s), 97 game test(s)",
             "[Plexus Mod Loader] Registered 8 block(s) and 18 item(s) from mods",
             "[Plexus Mod Loader] Registered 1 creative tab(s) from mods on 1 extra page(s)",
             "[Plexus Mod Loader] Transformed net/minecraft/commands/Commands with [plexus:commands]",
@@ -1971,7 +1987,7 @@ val nativeApiGameTests = scenarios.gameTest("nativeApiGameTests", modJars(":exam
             "[Plexus Mod Loader] Added 2 natural spawn(s) to",
             "[native_showcase] Loaded 2 showcase message(s)",
             "[native_showcase] Every mod is initialised",
-            "All 96 required tests passed",
+            "All 97 required tests passed",
             "[native_showcase] Mod attributes verified on a cow and a player",
             "[native_showcase] Server starting (dedicated=false)",
             "[native_showcase] Tick lifecycle verified: 10 server ticks, alternating world ticks: true",
@@ -2965,10 +2981,10 @@ val quiltBrokenOnServer = when (minecraft) {
 //   MCFT 1.0.4.6 names a class its jar does not hold (PlatformImpl), Mobs Are Friends 1.0.3 uses Cloth Config's
 //   AutoConfig without declaring or nesting it, and ProxyFox Debug 1.0.0 needs the Kotlin standard library without
 //   declaring it. Tools of Perseus starts there (1.20.1's ItemStack still has the field its accessor names).
-//   Engination 2.1.3 and Moue's Milkshakes 1.4.1 use their nested LibGui 8.0.0 and Milk 1.2.60 in init, which are not
-//   loaded here (114 for their own dependencies; the parents load in part, 124), and Scrying Statues 1.0.0 uses GeckoLib
-//   without declaring or nesting it, so init stops with NoClassDefFoundError (corpusQuiltServer 1.20.1, 2026-12-05;
-//   Quilt Loader refuses Scrying Statues earlier, for a missing icon). ConfigAPI-CJ 2.0.0 starts its config file watcher
+//   Scrying Statues 1.0.0 uses GeckoLib without declaring or nesting it, so init stops with NoClassDefFoundError
+//   (corpusQuiltServer 1.20.1, 2026-12-05; Quilt Loader refuses it earlier, for a missing icon). Engination 2.1.3 and
+//   Moue's Milkshakes 1.4.1 stopped there the same way, on their nested LibGui 8.0.0 and Milk 1.2.60, which are not
+//   loaded here; since then Plexus Mod Loader blocks them up front (146), so they stay in the runs. ConfigAPI-CJ 2.0.0 starts its config file watcher
 //   (ConfigTracker$ConfigWatcher, not a daemon) in init: the dedicated server stays alive after the EULA check (thread
 //   dump), and on the game test server the watcher throws NullPointerException (ConfigData.getConfigValues) once the
 //   world saves.
@@ -2984,8 +3000,7 @@ val quiltBrokenWithQsl = listOf(
     "CustomPlayerModels-Quilt-1.21-*.jar",
 ) + listOf("tools_of_perseus-*.jar").filter { minecraft != "1.20.1" } + listOf(
     "inventorylock-1.0.0+1.20.1.jar", "mcft-quilt-1.0.4.6-backport.jar", "mods_are_friends-1.0.3.jar",
-    "proxyfox-debug-1.0.0.jar", "Engination-2.1.3.jar", "moue_milkshakes-mc1.20.1-1.4.1+build.30.jar",
-    "scryingstatues-1.0.0+1.20.1.jar", "cristellib-1.1.2-quilt.jar", "ConfigAPI-CJ-quilt-mc-1.20-2.0.0.jar",
+    "proxyfox-debug-1.0.0.jar", "scryingstatues-1.0.0+1.20.1.jar", "cristellib-1.1.2-quilt.jar", "ConfigAPI-CJ-quilt-mc-1.20-2.0.0.jar",
 ).filter { minecraft == "1.20.1" }
 // Left out of the game test server runs only, where QSL is: QSL runs server_init entrypoints from its mixin into
 // net.minecraft.server.Main (quilt_base server.MainMixin), and the game test server does not start through Main.
