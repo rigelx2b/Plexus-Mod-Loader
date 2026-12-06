@@ -8,6 +8,7 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### What's New
 
+- Forge on NeoForge: Forge's `ItemTossEvent` is passed on from NeoForge's, which both loaders post from the same toss hook (ADR-0051 decision 58). The 2.4.3 `forge-hello` drop probe had made `forgeOnNeoForgeHello` leave that mod out.
 - Forge on NeoForge: Forge's `NewRegistryEvent` and `DataPackRegistryEvent.NewRegistry` are posted once from NeoForge's, and a Forge mod's `dataPackRegistry` adds the registry to NeoForge's event (ADR-0051 decision 57). TerraBlender now runs in the `26.1.2` and `26.2` server corpus; on `26.3` its MixinExtras `@WrapOperation` mixins still keep it out. Forge registries made with `NewRegistryEvent.create` stay out of scope.
 - Forge on NeoForge: the Mixin check now reads MixinExtras `@Local` on `@Inject` handlers, `@ModifyVariable`, and captured locals at a field access, so Ping-Wheel and Sound Physics Remastered pass the client pre-check (ADR-0051 decision 56).
 - Pass Forge's `ItemTooltipEvent` on to Forge mods on Minecraft `26.1.2` under `-Dplexus.forgeOnNeoForge=on` (ADR-0051 decision 55). NeoForge `26.1.2.122`'s event has no tooltip display, so the host takes it from the event's item stack the way both patched games read it. Iceberg, durabilitytooltip, Advancement Plaques and Highlighter now run in the `26.1.2` server corpus (10 to 14 of 31 Forge mod files).
