@@ -8,6 +8,7 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### What's New
 
+- Forge on NeoForge: Forge mods nested in Forge mods with Forge's jar-in-jar now run as mods of their own, as MinecraftForge runs them, with the default config folder and each side's channel version test they may use (ADR-0051 decision 60). Cherished Worlds and its nested SpectreLib run on 26.3.
 - Forge on NeoForge: the Mixin check now reads MixinExtras `@WrapOperation` and `@ModifyExpressionValue`, including a name pattern for the target method, captured target arguments, `@Local` parameters, and `require`/`allow` counts (ADR-0051 decision 59). TerraBlender, GlitchCore and BiomesOPlenty `26.3` pass the check against NeoForge's patched game.
 - Forge on NeoForge: Forge's `ItemTossEvent` is passed on from NeoForge's, which both loaders post from the same toss hook (ADR-0051 decision 58). The 2.4.3 `forge-hello` drop probe had made `forgeOnNeoForgeHello` leave that mod out.
 - Forge on NeoForge: Forge's `NewRegistryEvent` and `DataPackRegistryEvent.NewRegistry` are posted once from NeoForge's, and a Forge mod's `dataPackRegistry` adds the registry to NeoForge's event (ADR-0051 decision 57). TerraBlender now runs in the `26.1.2` and `26.2` server corpus; on `26.3` its MixinExtras mixins kept it out until decision 59. Forge registries made with `NewRegistryEvent.create` stay out of scope.
@@ -74,6 +75,7 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### Verification
 
+- Decision 60 (`3b904782`): `forgeOnNeoForgeNestedMod` passed on 26.1, 26.1.1, 26.1.2, 26.2 and 26.3; MinecraftForge 26.2 `forgeNestedMod` logs the same lines; the 26.3 Forge on NeoForge corpus diagnosis runs Cherished Worlds and SpectreLib (18 Forge mod files handed over, game test passed). Client not run.
 - Unit tests and `check`: at `613cfcef`, root `check` passed (exit 0, `208 s`), including `ForgeEventPairCheckTest` (39 tests), `ForgeOnNeoForgeLibrariesTest` (8 tests), `ForgeOnNeoForgeMixinsTest` (14 tests), and `ForgeOnNeoForgeScopeTest` (28 tests).
 - Server-side integration and corpus runs (game test server only, Java 25, Windows 11, `2026-11-24`, at `613cfcef`, one Gradle run at a time with `--no-daemon`, `-Xmx2g`, `--max-workers=1`; no client window run):
   - `26.2`: `forgeOnNeoForgeTooltip`, `forgeOnNeoForgeModifyConstant`, and `corpusForgeOnNeoForge` exited 0 (`336 s`); full `compatibilityMatrix` (mixed-loader and regression scenarios with the flag off, all 24 `forgeOnNeoForge*` scenarios, plus `forgeOnNeoForgeChunky`) exited 0 (`1047 s`), confirming default flag-off behaviour is unchanged.
