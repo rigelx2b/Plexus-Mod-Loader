@@ -4,6 +4,10 @@ import dev.plexusmodloader.api.content.block.state.BlockProperty;
 import dev.plexusmodloader.api.content.block.state.BlockStateView;
 import dev.plexusmodloader.api.devtools.gametest.GameTestRegistrar;
 import dev.plexusmodloader.api.devtools.gametest.TestArea;
+import dev.plexusmodloader.api.diagnostics.AttributionPrecision;
+import dev.plexusmodloader.api.diagnostics.ClassOwner;
+import dev.plexusmodloader.api.diagnostics.FrameOwner;
+import dev.plexusmodloader.api.diagnostics.ModAttribution;
 import dev.plexusmodloader.api.entity.EntityView;
 import dev.plexusmodloader.api.entity.LivingEntityView;
 import dev.plexusmodloader.api.entity.MobView;
@@ -571,6 +575,28 @@ final class ShowcaseGameTests {
                 test.assertBlock(ABOVE_ORIGIN, NativeShowcaseMod.GLOW_BLOCK);
                 test.succeed();
             });
+        });
+    }
+
+    /** Checks that Plexus Mod Loader traces this mod's classes and errors back to it (ADR-0055). */
+    static void registerAttribution(GameTestRegistrar tests, ModAttribution attribution) {
+        tests.register("mod_attribution", test -> {
+            ClassOwner owner = attribution.ownerOf(ShowcaseGameTests.class);
+            test.assertTrue(
+                    owner.precision() == AttributionPrecision.EXACT
+                            && owner.modIds().equals(List.of(NativeShowcaseMod.MOD_ID))
+                            && owner.loader().equals("plexus"),
+                    "this class belongs to " + owner);
+            // An error raised here names this mod in its first frame.
+            List<FrameOwner> frames = attribution.ownersOf(new IllegalStateException("on purpose"));
+            test.assertTrue(
+                    !frames.isEmpty() && frames.getFirst().owner().modIds().equals(List.of(NativeShowcaseMod.MOD_ID)),
+                    "the error's first frame belongs to " + (frames.isEmpty() ? "nothing" : frames.getFirst()));
+            // Java's own classes are no mod's.
+            test.assertTrue(
+                    attribution.ownerOf(String.class).precision() == AttributionPrecision.UNKNOWN,
+                    "String belongs to " + attribution.ownerOf(String.class));
+            test.succeed();
         });
     }
 }

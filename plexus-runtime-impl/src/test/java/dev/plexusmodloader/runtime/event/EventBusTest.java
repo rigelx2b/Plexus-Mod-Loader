@@ -55,6 +55,25 @@ class EventBusTest {
     }
 
     @Test
+    void aFailingListenerIsDescribedOnceWithItsOwnException() {
+        List<Throwable> described = new ArrayList<>();
+        EventBus bus = new EventBus(failure -> {
+            described.add(failure);
+            return "mods on the stack: broken (plexus)";
+        });
+        IllegalStateException boom = new IllegalStateException("boom");
+        bus.registryFor("broken").register(PING, message -> {
+            throw boom;
+        });
+
+        bus.publish(PING, listener -> listener.ping("one"));
+        bus.publish(PING, listener -> listener.ping("two"));
+
+        assertEquals(List.of(boom), described);
+        assertEquals(0, bus.enabledListenerCount(PING));
+    }
+
+    @Test
     void reportsWhetherAnEventHasListeners() {
         EventBus bus = new EventBus();
         assertFalse(bus.hasListeners(PING));

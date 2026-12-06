@@ -5,22 +5,46 @@
 ### What's New
 
 - Let Sodium for NeoForge act as the FRAPI renderer when Fabric API's host modules run beside it on 26.2 and 26.3 clients (ADR-0025 addendum). With it on, Sodium's `sodium-frapi.mixins.json` applies, Indigo does not register, and Sodium's FRAPI registrar and model emitter are enabled. One check before launch reads Sodium's jar and the transformation plan. If anything does not match, all three changes stay off and the log gives the reason (`PLEXUS-COMPAT-232`). Unit tests cover this with a built jar; runs with the real Sodium jar (headless corpus and a game window) are still to do.
+- Name the mods behind an error (`ADR-0055`). Plexus Mod Loader indexes every file it hands to a class loader while it discovers mods, so a class is traced to the mods its file declares, with a precision: `EXACT`, `FILE` (one file, several mods), `GENERATED` (made by a bridge's transformer) or `UNKNOWN`. Nested and translated copies are listed under the file you installed. The `PLEXUS-EVENT-001` and `PLEXUS-BOOTSTRAP-007` lines and launch failures now end with the mods on the stack, including the Mixins that merged a method on it and the transformation rules that target it. The index is written to `.plexus/startup-report.json` (`attributionIndex`).
+- Let Plexus Mods ask the same question through `ModContext.attribution()` (PREVIEW): `ownerOf(Class)` and `ownersOf(Throwable)`.
+- List the mods behind each class in `.plexus/transformation-report.json` (`ownerModIds`) and in the "Transformed" log line, for classes read from the transformation cache too.
+- List the classes a loader bridge changed in the same report (`bridgeTransformedClasses`): the bridge transformer, the Mixins whose methods were merged in, and the mods those Mixins come from. Mixins that a Forge or NeoForge host applies itself are not listed.
+- Leave Plexus Mod Loader out of the mods on the stack when it only called the mod that failed. It is still named when its own code threw.
+- Attribute Forge mod classes on 26.x, whose module locations are `jar:file:...!/` URLs. They were `UNKNOWN` before.
+- Attribute NeoForge mods that run from a jar nested in their own, as Sodium's NeoForge build does, from the copy FML extracts.
+
+## 2.4.3 — 2026-12-06
+
+### Summary
+
+Plexus Mod Loader 2.4.3 lets Plexus mods extend a system instead of replacing it, warns about NeoForge mods that name classes the running NeoForge lacks, and fixes block state IDs that ran past the state count when Fabric mods run next to NeoForge.
+
+### What's New
+
 - Let mods extend a system instead of replacing it (`ADR-0056`). A mod lists extension classes under `extendsSystems` in `plexus.mod.json` and requests the capability `system.provider.extend`. Any number of mods may extend the same point, and Plexus Mod Loader calls their extensions around whichever implementation is active, so a replacement cannot drop them. The order is fixed before start: `before` and `after`, then mod dependencies, then mod ID. An extension that throws while the game runs is turned off on its own (`PLEXUS-SYSTEM-011`). New PREVIEW types: `SystemExtension`, `GameBrandExtension`.
 - Split systems into points that are replaced one by one: a `replacesSystems` entry may name a `point`, and an entry without one still replaces the whole system, so existing mods keep working. `plexus:game_brand` has one point, `brand`, and now accepts extensions there.
 - Let systems require other systems. Plexus Mod Loader creates them in that order, a provider can look up only the systems its system requires (`SystemContext.systems()`), and implementations that implement the new `SystemLifecycle` start before any mod entrypoint and stop after the mods' shutdown tasks, in reverse order.
 - List every system point in `.plexus/startup-report.json` with its extensions in call order, and log each extension at start.
-
 - Warn with `PLEXUS-COMPAT-231` when a NeoForge mod names NeoForge classes that the running NeoForge release does not have (for example 26.1 Lambda Dynamic Lights on NeoForge 26.1.0.19-beta). The mod still loads, as under NeoForge, but may stop with `NoClassDefFoundError` where it uses them (ADR-0026 29).
 - Give the less common codes their own one-line reason in the mod list and the not-loaded notice: a loader that does not run in this game, MinecraftForge with NeoForge, another Minecraft or Java version, a damaged mod file, game code changes that cannot be applied, host class copies that do not match, failed name translation, and Quilt mods that load only when needed.
 
 ### Improvements & Fixes
 
+- Fix block state IDs when Fabric mods run next to NeoForge (ADR-0026 31). Opening NeoForge's registries for the Fabric mods and freezing them again baked the block registry a second time, and every state's ID ended up the state count higher (on 26.2, 32366 states with a highest ID of 64731). Plexus Mod Loader now applies NeoForge's frozen registry snapshot again afterwards, as NeoForge does when a client leaves a world, so the IDs start from 0 again.
 - Run the Minecraft 1.20.1 Quilt corpus with QSL (Quilted Fabric API 7.7.0). `corpusQuilt` loads 440 mods (was 190) and `corpusQuiltServer` loads 372 (was 192). Mods that stop a server with QSL are left out with their reasons, most checked against real Quilt Loader. CristelLib 1.1.2 stays out because of a Plexus Mod Loader limit: QSL's resource loader Mixin does not reach `PackResources` when CristelLib is installed.
 - `quiltLoaderReference` runs real Quilt Loader on versions before 26.1 too (the obfuscated server jar with FabricMC's intermediary), and `-PquiltReferenceWith` and `-PquiltReferenceOnly` pick the jars to compare.
 - Check Forgified Fabric API next to NeoForge 26.2 in the corpus run (`neoForgeForgifiedFabricApiGameTest`). A Fabric mod's recipes behind Fabric conditions load as with Fabric API, from the data pack Plexus Mod Loader has added since 2.1.9. Two results differ from Fabric API: a chest's `PlayerBlockBreakEvents.AFTER` gets no block entity, and an `ALLOW_ENCHANTING` refusal does not reach the enchanting table. Both come from Forgified Fabric API's own code, and Plexus Mod Loader leaves them as they are.
 - Ask again after 2, 5 and 10 seconds when a pinned download (MinecraftForge, Fabric API, intermediary mappings, the server installer's files) answers HTTP 404, 408, 429 or 5xx. A short Forge Maven outage no longer leaves the Forge mods out with `PLEXUS-COMPAT-206`; an outage longer than about 17 seconds still does.
 - Give FML's Java language loader the version NeoForge's class path gives it (`11.0`, not the file name's `11.0.16`), so a `loaderVersion` range between the two behaves as under NeoForge and matches the `PLEXUS-COMPAT-217` check.
 - Check a MinecraftForge mod's Mixin configurations as Forge's Mixin 0.8.7 finds them: a configuration shipped by another installed jar keeps the mod, and a `MixinConfigs` name with `.json@`, which Mixin refuses, leaves the mod out with `PLEXUS-COMPAT-209`.
+
+### Release Workflow
+
+- Announce each new release in the project's Discord channel with a bot (`.github/scripts/announce-discord.py`, set up in `docs/RELEASE_AND_DEPLOY.md`).
+
+### Verification
+
+- Release verification (`2026-12-05` to `2026-12-06`, Java 25, Windows 11, source `8abdb536`, record `docs/verification/2.4.3/release.md`): `check --rerun-tasks` (588 s), `build-logic` `check`, the headless suite and `serverInstallTest` on all 9 versions, `compatibilityCorpus` on all 9 versions, `neoForgeFabricGameTest` on 26.2 (highest block state ID 32365 of 32366 states), `corpusFabricNeoForge` on 1.21.1 and 1.20.4, and `realJarTests` passed. Corpus counts match 2.4.2 apart from the QSL change on 1.20.1 and tasks added since. A stalled download failed one 26.1 corpus task once and it passed on rerun; `ForgeInjectionPointsTest` was fixed to run against a real Forge client jar (`cf8514db`, `8ae56ba5`, test only). No client window task ran.
 
 ## 2.4.2 — 2026-11-29
 

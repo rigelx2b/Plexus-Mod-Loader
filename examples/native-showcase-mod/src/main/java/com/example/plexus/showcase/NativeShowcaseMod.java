@@ -233,6 +233,7 @@ public final class NativeShowcaseMod implements CommonModInitializer {
         });
 
         ShowcaseGameTests.register(mod.gameTests());
+        ShowcaseGameTests.registerAttribution(mod.gameTests(), mod.attribution());
         MovementContent.registerTests(mod.gameTests());
         InteractionContent.registerTests(mod.gameTests());
         LifecycleContent.registerTests(mod.gameTests());
