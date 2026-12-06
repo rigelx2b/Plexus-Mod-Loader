@@ -42,7 +42,9 @@ import dev.plexusmodloader.runtime.compat.ModLinkVerifier;
 import dev.plexusmodloader.runtime.compat.NestedLibraryUse;
 import dev.plexusmodloader.runtime.dependency.DependencyProblem;
 import dev.plexusmodloader.runtime.dependency.ModDependencyResolver;
+import dev.plexusmodloader.runtime.diagnostics.ModAttributionIndex;
 import dev.plexusmodloader.runtime.diagnostics.PlexusLaunchException;
+import dev.plexusmodloader.runtime.diagnostics.RuntimeModAttribution;
 import dev.plexusmodloader.runtime.diagnostics.StartupReport;
 import dev.plexusmodloader.runtime.diagnostics.TransformationReport;
 import dev.plexusmodloader.runtime.discovery.DiscoveredModFile;
@@ -108,6 +110,34 @@ import org.slf4j.LoggerFactory;
 public final class PlexusRuntime {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Plexus Mod Loader");
+
+    /** Set once the attribution index is built, so a launch failure can name the mods on its stack (ADR-0055). */
+    private volatile RuntimeModAttribution attribution;
+
+    /**
+     * The mod attribution of the launch, once its index is built (before any mod code runs); empty before that or when
+     * the launch stopped earlier. The launcher uses it to name the mods on a failure's stack.
+     */
+    public Optional<RuntimeModAttribution> attribution() {
+        return Optional.ofNullable(attribution);
+    }
+
+    /** The classes the bridges' transformers changed, with the mods whose Mixins merged into them (ADR-0055). */
+    private static List<TransformationReport.BridgeTransformedClass> bridgeReport(
+            GameClassLoader loader, RuntimeModAttribution attribution) {
+        Map<String, List<String>> ownersByMixin = new HashMap<>();
+        List<TransformationReport.BridgeTransformedClass> classes = new ArrayList<>();
+        for (GameClassLoader.BridgeChange change : loader.bridgeChanges()) {
+            Set<String> owners = new LinkedHashSet<>();
+            for (String mixin : change.mixins()) {
+                owners.addAll(ownersByMixin.computeIfAbsent(
+                        mixin, name -> attribution.mixinOwner(name).modIds()));
+            }
+            classes.add(new TransformationReport.BridgeTransformedClass(
+                    change.className(), change.transformers(), change.mixins(), List.copyOf(owners)));
+        }
+        return classes;
+    }
 
     /**
      * Starts Minecraft through Plexus Mod Loader and returns when the game's {@code main} returns. The dedicated
@@ -699,6 +729,14 @@ public final class PlexusRuntime {
                 replacements.extensionCount());
         failIfAny(RuntimePhase.CONFLICT_RESOLUTION, replacements.problems());
 
+        // The host learns the mods Plexus Mod Loader runs beside it before it gives its rules: one of them may depend
+        // on
+        // those mods (Sodium's FRAPI on NeoForge, ADR-0025).
+        List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
+        List<BridgeLaunchContext.LoadedMod> plexusRunMods =
+                order.stream().map(mod -> loadedMod(mod, modJars)).toList();
+        host.ifPresent(found -> tellHostOtherMods(found, plexusRunMods));
+
         // TRANSFORMATION_PLANNING
         startup.preparing();
         List<TransformRuleDefinition> rules =
@@ -805,6 +843,11 @@ public final class PlexusRuntime {
             }
         }
         failIfAny(RuntimePhase.TRANSFORMATION_PLANNING, aborting);
+        Set<String> acceptedRuleIds = new HashSet<>();
+        plan.rulesByClass()
+                .values()
+                .forEach(classRules -> classRules.forEach(rule -> acceptedRuleIds.add(rule.ruleId())));
+        host.ifPresent(found -> found.transformRulesAccepted(Set.copyOf(acceptedRuleIds)));
         Optional<TransformCache> cache = configuration
                 .transformCacheDirectory()
                 .map(directory -> new DirectoryTransformCache(
@@ -815,9 +858,10 @@ public final class PlexusRuntime {
                 plan,
                 configuration.transformDumpDirectory(),
                 entry -> LOGGER.info(
-                        "[Plexus Mod Loader] Transformed {} with {} (sha256 {} -> {}){}",
+                        "[Plexus Mod Loader] Transformed {} with {} by {} (sha256 {} -> {}){}",
                         entry.className(),
                         entry.appliedRuleIds(),
+                        entry.ownerModIds(),
                         entry.sha256Before(),
                         entry.sha256After(),
                         entry.fromCache() ? " from cache" : ""),
@@ -860,14 +904,14 @@ public final class PlexusRuntime {
 
         // Bridges that emulate their loader's runtime API (Fabric's FabricLoader) see every loaded mod first, and
         // bridges whose loader transforms classes (Fabric's Mixin) install that before any class is defined.
-        List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
-        List<BridgeLaunchContext.LoadedMod> plexusRunMods =
-                order.stream().map(mod -> loadedMod(mod, modJars)).toList();
         // Each loader's mod list shows the other loaders' mods too (ADR-0025): the host's mods come first, so that on
         // the other loaders' side a host mod's ID is not taken by another mod's provided ID.
         List<BridgeLaunchContext.LoadedMod> everyMod = new ArrayList<>();
         host.ifPresent(found -> found.mods().forEach(mod -> everyMod.add(withAliases(mod, hostAliases))));
         everyMod.addAll(plexusRunMods);
+        RuntimeModAttribution modAttribution = modAttribution(
+                configuration, plannedGameJar, gameLayerJar, adapter, foreignMods, everyMod, plan, gameClassLoader);
+        attribution = modAttribution;
         BridgeLaunchContext bridgeContext = new BridgeLaunchContext(
                 configuration.side(),
                 gameVersion,
@@ -883,7 +927,7 @@ public final class PlexusRuntime {
         // The host defines its loader's layers (Forge's mods) before code that runs before the game: a Mixin shared
         // with the host's mods finds their configurations' classes there.
         if (host.isPresent()) {
-            prepareHost(host.get(), plexusRunMods, gameClassLoader);
+            prepareHost(host.get(), gameClassLoader);
             // A host whose loader found its mods' Mixin configurations while it started (NeoForge's FML) has them now.
             bridgeContext = withHostMixinConfigs(bridgeContext, host.get());
         }
@@ -912,7 +956,7 @@ public final class PlexusRuntime {
             }
         }
         adapter.bindSystems(systems);
-        EventBus events = new EventBus();
+        EventBus events = new EventBus(modAttribution::describe);
         adapter.bindEvents(events);
         Path report = startupReport(
                         runtimeVersion,
@@ -924,7 +968,8 @@ public final class PlexusRuntime {
                         blockedFiles,
                         foreignReport,
                         systems,
-                        plan)
+                        plan,
+                        modAttribution.index())
                 .writeTo(configuration.reportDirectory());
         LOGGER.info("[Plexus Mod Loader] Startup report: {}", report.toAbsolutePath());
 
@@ -940,7 +985,8 @@ public final class PlexusRuntime {
         shutdown.register(
                 "plexus",
                 "write transformation report",
-                () -> new TransformationReport(gameVersion, executor.report())
+                () -> new TransformationReport(
+                                gameVersion, executor.report(), bridgeReport(gameClassLoader, modAttribution))
                         .writeTo(configuration.reportDirectory()));
         // Registered before any mod's task, so systems stop after the mods' own shutdown tasks, in reverse start order.
         for (SystemRegistry.StartedSystem started : systems.startedSystems()) {
@@ -957,7 +1003,8 @@ public final class PlexusRuntime {
                 systems,
                 events,
                 registrations,
-                RuntimeLoadedMods.of(bridgeContext.mods()));
+                RuntimeLoadedMods.of(bridgeContext.mods()),
+                modAttribution);
         // Common entrypoints of every mod, then side-specific ones; within each, required mods first,
         // whatever their loader.
         // Plexus Mods declare their content before the game starts; their entrypoints run now.
@@ -1094,7 +1141,8 @@ public final class PlexusRuntime {
             List<StartupReport.BlockedFile> blockedFiles,
             List<StartupReport.ForeignMod> foreignMods,
             SystemRegistry systems,
-            TransformPlan plan) {
+            TransformPlan plan,
+            ModAttributionIndex attributionIndex) {
         return new StartupReport(
                 runtimeVersion.toString(),
                 gameVersion,
@@ -1129,7 +1177,49 @@ public final class PlexusRuntime {
                                 rule.target().toString(),
                                 rule.action().describe()))
                         .toList(),
-                plan.rejected().stream().map(TransformProblem::toString).toList());
+                plan.rejected().stream().map(TransformProblem::toString).toList(),
+                StartupReport.attributedFiles(attributionIndex));
+    }
+
+    /**
+     * The attribution index of this launch (ADR-0055 point 1): the game jar, Plexus Mod Loader's own jars, and every
+     * loaded mod's file (nested and translated copies under the name of the file the player installed; a host's nested
+     * mods by content), with the attribution that reads it.
+     */
+    private static RuntimeModAttribution modAttribution(
+            LaunchConfiguration configuration,
+            Path plannedGameJar,
+            Optional<Path> gameLayerJar,
+            GameVersionAdapter adapter,
+            ForeignModResolver foreignMods,
+            List<BridgeLaunchContext.LoadedMod> everyMod,
+            TransformPlan plan,
+            GameClassLoader gameClassLoader) {
+        ModAttributionIndex.Builder index = ModAttributionIndex.builder();
+        for (Path gameJar : List.of(configuration.gameJar(), plannedGameJar)) {
+            index.add(gameJar, String.valueOf(gameJar.getFileName()), "minecraft", "minecraft");
+        }
+        index.addCodeSourceOf(PlexusRuntime.class, "plexus", "plexus");
+        index.addCodeSourceOf(adapter.getClass(), "plexus", "plexus");
+        gameLayerJar.ifPresent(jar -> index.add(jar, String.valueOf(jar.getFileName()), "plexus", "plexus"));
+        foreignMods.bridges().forEach(bridge -> index.addCodeSourceOf(bridge.getClass(), "plexus", "plexus"));
+        Map<Path, Path> copies = foreignMods.preparedCopies();
+        everyMod.forEach(mod -> index.addLoadedMod(mod, copies));
+        Map<String, String> loaderByMod = new HashMap<>();
+        loaderByMod.put("plexus", "plexus");
+        everyMod.forEach(mod -> loaderByMod.putIfAbsent(mod.modId(), RuntimeLoadedMods.loader(mod)));
+        List<RuntimeModAttribution.RuleTarget> rules = plan.rulesByClass().values().stream()
+                .flatMap(List::stream)
+                .map(rule -> new RuntimeModAttribution.RuleTarget(
+                        rule.target().ownerInternalName(), rule.target().name(), rule.ruleId(), rule.ownerModId()))
+                .toList();
+        return new RuntimeModAttribution(
+                index.build(),
+                gameClassLoader,
+                gameClassLoader::generatorOf,
+                gameClassLoader::definedClass,
+                rules,
+                loaderByMod);
     }
 
     /**
@@ -1570,7 +1660,8 @@ public final class PlexusRuntime {
                 mod.jar(),
                 mod.containerJar(),
                 mod.nestedEntry(),
-                mod.runByHost());
+                mod.runByHost(),
+                mod.customValues());
     }
 
     /**
@@ -1713,13 +1804,23 @@ public final class PlexusRuntime {
     }
 
     /**
-     * Tells the host the mods Plexus Mod Loader runs ({@code otherMods}, so that its mod list answers for them, ADR-0025),
-     * then runs the host's own setup before any game class is defined; a failure stops the launch ({@code 208}).
+     * Tells the host the mods Plexus Mod Loader runs ({@code otherMods}, so that its mod list answers for them, ADR-0025);
+     * a failure stops the launch ({@code 208}).
      */
-    private static void prepareHost(
-            GameHost host, List<BridgeLaunchContext.LoadedMod> otherMods, GameClassLoader gameClassLoader) {
+    private static void tellHostOtherMods(GameHost host, List<BridgeLaunchContext.LoadedMod> otherMods) {
         try {
             host.otherMods(otherMods);
+        } catch (RuntimeException | LinkageError e) {
+            throw new PlexusLaunchException(
+                    RuntimePhase.TRANSFORMATION_PLANNING.name(),
+                    "PLEXUS-COMPAT-208 " + host.name() + " could not start its loader: " + e,
+                    e);
+        }
+    }
+
+    /** Runs the host's own setup before any game class is defined; a failure stops the launch ({@code 208}). */
+    private static void prepareHost(GameHost host, GameClassLoader gameClassLoader) {
+        try {
             host.prepare(gameClassLoader, gameClassLoader);
         } catch (Exception | LinkageError e) {
             throw new PlexusLaunchException(

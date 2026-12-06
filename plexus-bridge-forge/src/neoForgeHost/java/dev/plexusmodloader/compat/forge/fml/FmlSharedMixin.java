@@ -251,7 +251,9 @@ final class FmlSharedMixin {
     /**
      * FML's {@code areRequiredModsPresent} with the mods of the other loaders in this game too (ADR-0025): each mod a
      * {@code [[mixins]]} entry's {@code requiredMods} names is one FML loads or one Plexus Mod Loader runs beside it (Sodium
-     * for NeoForge applies {@code sodium-frapi.mixins.json} when Fabric API's {@code fabric_renderer_api_v1} is there).
+     * for NeoForge applies {@code sodium-frapi.mixins.json} when Fabric API's {@code fabric_renderer_api_v1} is there,
+     * an alias of {@code fabric-renderer-api-v1} only when the launch turns Sodium's FRAPI on: {@link
+     * ForeignModIndex#findRequired}).
      */
     private static boolean requiredModsPresent(
             ModFile file,
@@ -261,7 +263,7 @@ final class FmlSharedMixin {
             Consumer<String> log) {
         for (String required : config.requiredMods()) {
             if (mods.getModFileById(required) == null
-                    && otherMods.find(required).isEmpty()) {
+                    && otherMods.findRequired(required).isEmpty()) {
                 log.accept("Mixin config " + config.config() + " from " + file + " not applied as required mod '"
                         + required + "' is missing");
                 return false;

@@ -4,6 +4,7 @@ import dev.plexusmodloader.api.client.ClientRegistrar;
 import dev.plexusmodloader.api.command.CommandRegistrar;
 import dev.plexusmodloader.api.content.ContentRegistrar;
 import dev.plexusmodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.plexusmodloader.api.diagnostics.ModAttribution;
 import dev.plexusmodloader.api.event.EventRegistry;
 import dev.plexusmodloader.api.lifecycle.ClientModInitializer;
 import dev.plexusmodloader.api.lifecycle.CommonModInitializer;
@@ -36,6 +37,7 @@ public final class EntrypointInvoker {
     private final EventBus events;
     private final NativeRegistrations registrations;
     private final LoadedMods loadedMods;
+    private final ModAttribution attribution;
 
     public EntrypointInvoker(
             ClassLoader gameClassLoader,
@@ -44,7 +46,9 @@ public final class EntrypointInvoker {
             SystemLookup systems,
             EventBus events,
             NativeRegistrations registrations,
-            LoadedMods loadedMods) {
+            LoadedMods loadedMods,
+            ModAttribution attribution) {
+        this.attribution = attribution;
         this.events = events;
         this.loadedMods = loadedMods;
         this.registrations = registrations;
@@ -94,6 +98,7 @@ public final class EntrypointInvoker {
                 mod.version().toString(),
                 side,
                 loadedMods,
+                attribution,
                 shutdown,
                 systems,
                 events.registryFor(mod.id().value()),
@@ -152,6 +157,7 @@ public final class EntrypointInvoker {
             String modVersion,
             GameSide side,
             LoadedMods mods,
+            ModAttribution attribution,
             ShutdownCoordinator shutdown,
             SystemLookup systems,
             EventRegistry events,
