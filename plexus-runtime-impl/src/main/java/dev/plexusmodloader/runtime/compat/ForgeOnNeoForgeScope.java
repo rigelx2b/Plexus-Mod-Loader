@@ -106,6 +106,9 @@ public final class ForgeOnNeoForgeScope {
             // ADR-0051 25: passed on with the shape of the release; where no shape holds the host leaves out the mods
             // that name it (ForgeEventPairs.RELEASE_EVENTS in the Forge bridge).
             "net/minecraftforge/event/entity/player/ItemTooltipEvent",
+            // ADR-0051 62: passed on in a client game from NeoForge's ClientPacketReceived, where the release has it.
+            "net/minecraftforge/event/TagsUpdatedEvent",
+            "net/minecraftforge/event/TagsUpdatedEvent$UpdateCause",
             // ADR-0051 29: the screen and input events passed on in a client game (ForgeEventPairs.RELEASE_EVENTS), and
             // the interfaces they implement. Not ScreenEvent's Opening, Init, Render, CharacterTyped and
             // BackgroundRendered.

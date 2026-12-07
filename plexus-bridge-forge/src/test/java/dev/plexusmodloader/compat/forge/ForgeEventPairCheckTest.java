@@ -262,9 +262,57 @@ class ForgeEventPairCheckTest {
         "neoforge-26.3., forge-26.3-"
     })
     void theTooltipEventHasAShapeOnEveryRelease(String neoForge, String forge) throws IOException {
-        assertEquals(
-                java.util.Map.of(),
-                ForgeEventPairCheck.unshaped(ForgeEventPairs.RELEASE_EVENTS, jar(neoForge), jar(forge)));
+        List<ForgeEventPairs.Shaped> everyRelease = ForgeEventPairs.RELEASE_EVENTS.stream()
+                .filter(shaped -> !shaped.forge().equals(TAGS_UPDATED))
+                .toList();
+        assertEquals(java.util.Map.of(), ForgeEventPairCheck.unshaped(everyRelease, jar(neoForge), jar(forge)));
+    }
+
+    private static final String TAGS_UPDATED = "net.minecraftforge.event.TagsUpdatedEvent";
+
+    /**
+     * ADR-0051 62: Forge's tag update event is built from NeoForge's {@code ClientPacketReceived}, which NeoForge has
+     * from {@code 26.1.2.122} on; on {@code 26.1} and {@code 26.1.1} no shape holds, and why is named.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-, false",
+        "neoforge-26.1.1., forge-26.1.1-, false",
+        "neoforge-26.1.2., forge-26.1.2-, true",
+        "neoforge-26.2., forge-26.2-, true",
+        "neoforge-26.3., forge-26.3-, true"
+    })
+    void theTagUpdateEventHoldsWhereNeoForgeHasItsClientPacketEvent(String neoForge, String forge, boolean holds)
+            throws IOException {
+        List<ForgeEventPairs.Shaped> tags = ForgeEventPairs.RELEASE_EVENTS.stream()
+                .filter(shaped -> shaped.forge().equals(TAGS_UPDATED))
+                .toList();
+        assertEquals(1, tags.size());
+        java.util.Map<String, String> unshaped = ForgeEventPairCheck.unshaped(tags, jar(neoForge), jar(forge));
+        if (holds) {
+            assertEquals(java.util.Map.of(), unshaped);
+        } else {
+            assertEquals(java.util.Set.of("net/minecraftforge/event/TagsUpdatedEvent"), unshaped.keySet());
+            assertTrue(
+                    unshaped.values().iterator().next().contains("TagsUpdatedEvent$ClientPacketReceived"),
+                    unshaped::toString);
+        }
+    }
+
+    /** ADR-0051 62: a negated getter must return {@code boolean}; one NeoForge lacks is named. */
+    @Test
+    void aNegatedGetterNeoForgeLacksIsNamed() throws IOException {
+        ForgeEventPairs.Pair wrong = new ForgeEventPairs.Pair(
+                "net.neoforged.neoforge.event.TagsUpdatedEvent$ClientPacketReceived",
+                TAGS_UPDATED,
+                List.of(
+                        new ForgeEventPairs.Getter("getRegistries"),
+                        new ForgeEventPairs.Constant(true),
+                        new ForgeEventPairs.Negated("isIntegratedServer")),
+                ForgeEventPairs.Where.CLIENT);
+        List<String> missing = ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.3."), jar("forge-26.3-"));
+        assertEquals(1, missing.size(), missing::toString);
+        assertTrue(missing.getFirst().contains("no isIntegratedServer()Z"), missing::toString);
     }
 
     /**

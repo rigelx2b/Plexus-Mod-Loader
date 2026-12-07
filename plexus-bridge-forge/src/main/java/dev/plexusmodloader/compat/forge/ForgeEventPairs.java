@@ -19,7 +19,8 @@ import java.util.Objects;
 public final class ForgeEventPairs {
 
     /** One constructor argument of the Forge event. */
-    public sealed interface Argument permits Getter, TimeLeft, Side, HeldResult, StackTooltipDisplay {}
+    public sealed interface Argument
+            permits Getter, TimeLeft, Side, HeldResult, StackTooltipDisplay, Constant, Negated {}
 
     /** The value of the NeoForge event's public no-argument method {@code method}, of the same type. */
     public record Getter(String method) implements Argument {
@@ -100,6 +101,16 @@ public final class ForgeEventPairs {
         public ResultWrittenBack {
             Objects.requireNonNull(forgeGetter, "forgeGetter");
             Objects.requireNonNull(neoForgeSetter, "neoForgeSetter");
+        }
+    }
+
+    /** The {@code boolean} {@code value}, the same for every event of the pair (ADR-0051 62). */
+    public record Constant(boolean value) implements Argument {}
+
+    /** The negation of the NeoForge event's public {@code boolean} method {@code method} (ADR-0051 62). */
+    public record Negated(String method) implements Argument {
+        public Negated {
+            Objects.requireNonNull(method, "method");
         }
     }
 
@@ -509,9 +520,29 @@ public final class ForgeEventPairs {
                                     new Getter("getContext"),
                                     new StackTooltipDisplay("getItemStack")))));
 
+    /**
+     * ADR-0051 62: Forge's {@code TagsUpdatedEvent}, posted by Forge only from {@code ClientPacketListener.handleUpdateTags}
+     * as {@code (registries, true, connection.isMemoryConnection())}; Forge {@code 26.3-66.1.0} posts no server data load
+     * cause. NeoForge posts its {@code ClientPacketReceived} there with {@code isMemoryConnection()}, and its {@code
+     * shouldUpdateStaticData()} is that flag negated ({@code javap}, 26.3 patched client jars and NeoForge {@code
+     * 26.1.2.122} and {@code 26.3.0.98}, 2026-12-07). NeoForge also posts it when the configuration phase ends ({@code
+     * ClientConfigurationPacketListenerImpl}), where Forge does not, so Forge's listeners get the tags of a join once more
+     * than under Forge. NeoForge's {@code ServerDataLoad} is not passed on. NeoForge {@code 26.1.0.19-beta} and {@code
+     * 26.1.1.15-beta} have no {@code ClientPacketReceived}: there no shape holds, and the mods naming the event are left
+     * out.
+     */
+    private static final Shaped TAGS_UPDATED = new Shaped(
+            FORGE + "TagsUpdatedEvent",
+            List.of(new Pair(
+                    NEOFORGE + "TagsUpdatedEvent$ClientPacketReceived",
+                    FORGE + "TagsUpdatedEvent",
+                    List.of(new Getter("getRegistries"), new Constant(true), new Negated("shouldUpdateStaticData")),
+                    Where.CLIENT)));
+
     static {
         List<Shaped> events = new java.util.ArrayList<>();
         events.add(TOOLTIP);
+        events.add(TAGS_UPDATED);
         events.addAll(SCREEN_AND_INPUT_EVENTS);
         events.add(CLIENT_COMMANDS);
         RELEASE_EVENTS = List.copyOf(events);

@@ -712,6 +712,14 @@ final class ForgeEventPairCheck {
                     descriptor.append(BOOLEAN_SUPPLIER);
                 }
                 case ForgeEventPairs.Side side -> descriptor.append(LOGICAL_SIDE);
+                case ForgeEventPairs.Constant constant -> descriptor.append("Z");
+                case ForgeEventPairs.Negated negated -> {
+                    Optional<String> type = getter(neoForge, neoForgeName, negated.method());
+                    if (type.isEmpty() || !type.get().equals("Z")) {
+                        reasons.add("no " + negated.method() + "()Z");
+                    }
+                    descriptor.append("Z");
+                }
                 case ForgeEventPairs.HeldResult held -> {
                     descriptor.append(RESULT_HOLDER);
                     reasons.addAll(heldResult(held, neoForge, neoForgeName, forge, forgeName));

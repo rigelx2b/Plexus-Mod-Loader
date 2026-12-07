@@ -33,6 +33,7 @@ final class ForgeGameEvents {
 
     private static final MethodHandle TIME_LEFT;
     private static final MethodHandle SIDE;
+    private static final MethodHandle NOT;
 
     static {
         try {
@@ -45,6 +46,7 @@ final class ForgeGameEvents {
                     ForgeGameEvents.class,
                     "side",
                     MethodType.methodType(net.minecraftforge.fml.LogicalSide.class, Object.class));
+            NOT = own.findStatic(ForgeGameEvents.class, "not", MethodType.methodType(boolean.class, boolean.class));
         } catch (ReflectiveOperationException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -214,6 +216,21 @@ final class ForgeGameEvents {
                                     lookup.unreflect(method).asType(MethodType.methodType(boolean.class, Object.class));
                             types.add(BooleanSupplier.class);
                             values.add(MethodHandles.insertArguments(TIME_LEFT, 0, hasTime));
+                        }
+                        case ForgeEventPairs.Constant constant -> {
+                            types.add(boolean.class);
+                            values.add(MethodHandles.dropArguments(
+                                    MethodHandles.constant(boolean.class, constant.value()), 0, Object.class));
+                        }
+                        case ForgeEventPairs.Negated negated -> {
+                            Method method = neoForge.getMethod(negated.method());
+                            if (method.getReturnType() != boolean.class) {
+                                throw new NoSuchMethodException(pair.neoForge() + "." + negated.method() + "()Z");
+                            }
+                            types.add(boolean.class);
+                            values.add(MethodHandles.filterReturnValue(
+                                    lookup.unreflect(method).asType(MethodType.methodType(boolean.class, Object.class)),
+                                    NOT));
                         }
                         case ForgeEventPairs.Side side -> {
                             types.add(net.minecraftforge.fml.LogicalSide.class);
@@ -460,6 +477,10 @@ final class ForgeGameEvents {
                 throw new IllegalStateException(e);
             }
         };
+    }
+
+    private static boolean not(boolean value) {
+        return !value;
     }
 
     private static net.minecraftforge.fml.LogicalSide side(Object event) {
