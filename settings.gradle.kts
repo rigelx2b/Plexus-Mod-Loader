@@ -143,6 +143,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-mod-list-peer",
     "test-mods:forge-on-neoforge-data-only",
     "test-mods:forge-on-neoforge-tooltip",
+    "test-mods:forge-on-neoforge-tags-updated",
     "test-mods:forge-on-neoforge-constant",
     "test-mods:forge-on-neoforge-constant-unfit",
     "test-mods:forge-on-neoforge-item-extensions",
