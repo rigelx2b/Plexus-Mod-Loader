@@ -71,6 +71,38 @@ public final class ForgeEventPairs {
         }
     }
 
+    /**
+     * A value Forge's listeners set on Forge's event that the host sets on NeoForge's once they ran (ADR-0051 61), when
+     * it is no longer what Forge's event was built with: the game reads it from NeoForge's event, as Forge's patched
+     * game reads it from Forge's.
+     */
+    public sealed interface WriteBack permits ValueWrittenBack, ResultWrittenBack {
+        /** The public no-argument method of Forge's event that returns the value. */
+        String forgeGetter();
+
+        /** The public one-argument method of NeoForge's event that takes it. */
+        String neoForgeSetter();
+    }
+
+    /** The value as it is: Forge's getter returns the type NeoForge's setter takes. */
+    public record ValueWrittenBack(String forgeGetter, String neoForgeSetter) implements WriteBack {
+        public ValueWrittenBack {
+            Objects.requireNonNull(forgeGetter, "forgeGetter");
+            Objects.requireNonNull(neoForgeSetter, "neoForgeSetter");
+        }
+    }
+
+    /**
+     * Forge's {@code Result} as the constant of the enum NeoForge's setter takes: {@code ALLOW} as {@code TRUE}, {@code
+     * DENY} as {@code FALSE}, {@code DEFAULT} as {@code DEFAULT}.
+     */
+    public record ResultWrittenBack(String forgeGetter, String neoForgeSetter) implements WriteBack {
+        public ResultWrittenBack {
+            Objects.requireNonNull(forgeGetter, "forgeGetter");
+            Objects.requireNonNull(neoForgeSetter, "neoForgeSetter");
+        }
+    }
+
     /** Where a pair is passed on. */
     public enum Where {
         /** In every game. */
@@ -82,13 +114,23 @@ public final class ForgeEventPairs {
         CLIENT
     }
 
-    /** NeoForge's event {@code neoForge} posted as Forge's {@code forge}, in the games {@code where} says. */
-    public record Pair(String neoForge, String forge, List<Argument> arguments, Where where) {
+    /**
+     * NeoForge's event {@code neoForge} posted as Forge's {@code forge}, in the games {@code where} says, with what Forge's
+     * listeners set carried back in {@code writeBacks}.
+     */
+    public record Pair(
+            String neoForge, String forge, List<Argument> arguments, Where where, List<WriteBack> writeBacks) {
         public Pair {
             Objects.requireNonNull(neoForge, "neoForge");
             Objects.requireNonNull(forge, "forge");
             arguments = List.copyOf(arguments);
             Objects.requireNonNull(where, "where");
+            writeBacks = List.copyOf(writeBacks);
+        }
+
+        /** A pair that carries nothing back but a cancellation. */
+        public Pair(String neoForge, String forge, List<Argument> arguments, Where where) {
+            this(neoForge, forge, arguments, where, List.of());
         }
 
         /** A pair passed on in every game. */
@@ -275,7 +317,28 @@ public final class ForgeEventPairs {
                             new Getter("getOldPlayer"),
                             new Getter("getNewPlayer"),
                             new Getter("getConnection")),
-                    Where.CLIENT));
+                    Where.CLIENT),
+            // ADR-0051 61. ServerPlayerGameMode.useItemOn and MultiPlayerGameMode.performUseItemOn: Forge builds and
+            // posts
+            // its event in the method, NeoForge through CommonHooks.onRightClickBlock, from the same arguments. A
+            // cancelled event returns its cancellation result in both, and both games read the block and item use the
+            // same way, Forge's ALLOW and DENY where NeoForge reads TRUE and FALSE (javap, 26.3 patched server and
+            // client
+            // jars, Forge 26.3-66.1.0 and NeoForge 26.3.0.98, 2026-12-07; the events have the same members on 26.1 to
+            // 26.3). Forge's listeners set those three values on Forge's event, so they are written back.
+            new Pair(
+                    NEOFORGE + "entity.player.PlayerInteractEvent$RightClickBlock",
+                    FORGE + "entity.player.PlayerInteractEvent$RightClickBlock",
+                    List.of(
+                            new Getter("getEntity"),
+                            new Getter("getHand"),
+                            new Getter("getPos"),
+                            new Getter("getHitVec")),
+                    Where.ANY,
+                    List.of(
+                            new ValueWrittenBack("getCancellationResult", "setCancellationResult"),
+                            new ResultWrittenBack("getUseBlock", "setUseBlock"),
+                            new ResultWrittenBack("getUseItem", "setUseItem"))));
 
     /**
      * A Forge game event whose constructor is not the same on every Forge release (ADR-0051 25): it is passed on with

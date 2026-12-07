@@ -946,7 +946,7 @@ if (minecraft.startsWith("26.")) {
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
-            "Forge on NeoForge: 21 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "Forge on NeoForge: 22 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_events] constructed",
             "[forge_on_neoforge_events] FMLConstructModEvent received",
             "[forge_on_neoforge_events] FMLDedicatedServerSetupEvent received",
@@ -971,6 +971,8 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_events] PlayerChangedDimensionEvent from minecraft:overworld to minecraft:the_nether received",
             "[forge_on_neoforge_events] PlayerRespawnEvent (end conquered false) received",
             "[forge_on_neoforge_events] PlayerLoggedOutEvent for forge_mock received",
+            // ADR-0051 61: the result, block use and item use Forge's listener set are written back to NeoForge's event.
+            "[forge_on_neoforge_events] RightClickBlock: cancelled click returned FAIL true, stone placed with the item denied false, left alone true",
             "[forge_on_neoforge_events] mock player journey done",
             // F-N6: server about to start, level load and unload, and the clone of the respawned mock player.
             "[forge_on_neoforge_events] ServerAboutToStartEvent (server present true) received",
@@ -1621,7 +1623,7 @@ if (minecraft.startsWith("26.")) {
         expectedOutput.addAll(
             "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
             "NeoForge hosts the game, and this MinecraftForge mod is not loaded due to: 2 Minecraft method(s) or field(s) this game version does not have (added by MinecraftForge patches absent from NeoForge, or the mod was built for another Minecraft version): com.example.forgeonneoforgepatchmember.PatchMemberEntity#canUpdate()Z, net.minecraft.world.entity.Entity#canUpdate()Z",
-            "Forge on NeoForge: 21 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "Forge on NeoForge: 22 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_events] constructed",
             "[forge_on_neoforge_events] EntityJoinLevelEvent: tagged entity joined false, untagged entity joined true",
             "All 1 required tests passed",
@@ -4069,7 +4071,7 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_events] LevelTickEvent.Pre on SERVER received",
             "[forge_on_neoforge_events] LevelTickEvent.Pre on CLIENT received",
             "[forge_on_neoforge_events] ServerTickEvent.Pre received",
-            "Forge on NeoForge: 28 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
+            "Forge on NeoForge: 29 NeoForge game event(s) passed on to Forge mods (experimental, F-N3)",
             "[forge_on_neoforge_events] ClientPlayerNetworkEvent.LoggingIn (player present true) received",
             "[forge_on_neoforge_events] ClientTickEvent.Pre received",
             "[forge_on_neoforge_events] ClientTickEvent.Post received",

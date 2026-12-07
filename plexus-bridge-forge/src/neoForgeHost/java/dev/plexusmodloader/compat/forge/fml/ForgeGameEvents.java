@@ -186,7 +186,8 @@ final class ForgeGameEvents {
             MethodHandle factory,
             boolean cancellable,
             int arguments,
-            ResultWriteBack result) {
+            ResultWriteBack result,
+            List<Carried> carried) {
 
         static Forwarding of(ForgeEventPairs.Pair pair, ClassLoader game, MethodHandles.Lookup lookup) {
             try {
@@ -252,7 +253,11 @@ final class ForgeGameEvents {
                     throw new IllegalStateException(
                             pair.forge() + " " + "is cancellable, unlike" + " " + pair.neoForge());
                 }
-                return new Forwarding(neoForge, bus, factory, cancellable, types.size(), result);
+                List<Carried> carried = new ArrayList<>();
+                for (ForgeEventPairs.WriteBack writeBack : pair.writeBacks()) {
+                    carried.add(Carried.of(writeBack, neoForge, forge, lookup));
+                }
+                return new Forwarding(neoForge, bus, factory, cancellable, types.size(), result, List.copyOf(carried));
             } catch (GameMismatch e) {
                 throw e;
             } catch (ReflectiveOperationException | RuntimeException e) {
@@ -279,11 +284,103 @@ final class ForgeGameEvents {
             } catch (Throwable e) {
                 throw new IllegalStateException(e);
             }
-            if (post(bus, forgeEvent) && cancellable) {
+            Object[] built = new Object[carried.size()];
+            for (int i = 0; i < built.length; i++) {
+                built[i] = carried.get(i).read(forgeEvent);
+            }
+            boolean cancelled = post(bus, forgeEvent);
+            for (int i = 0; i < built.length; i++) {
+                carried.get(i).writeIfChanged(event, forgeEvent, built[i]);
+            }
+            if (cancelled && cancellable) {
                 ((ICancellableEvent) event).setCanceled(true);
             }
             if (result != null) {
                 result.write(event, forgeEvent);
+            }
+        }
+    }
+
+    /**
+     * A value Forge's listeners set, written back to NeoForge's event (ADR-0051 61, {@link ForgeEventPairs.WriteBack}):
+     * only when it is not the value Forge's event was built with, so that what NeoForge's earlier listeners set stays
+     * when Forge's leave it alone.
+     *
+     * @param constants for a {@link ForgeEventPairs.ResultWrittenBack}, NeoForge's constants for Forge's {@code ALLOW},
+     *     {@code DENY} and {@code DEFAULT}, in that order; empty for a value written as it is
+     */
+    private record Carried(String name, MethodHandle getter, MethodHandle setter, List<Object> constants) {
+
+        static Carried of(
+                ForgeEventPairs.WriteBack writeBack, Class<?> neoForge, Class<?> forge, MethodHandles.Lookup lookup)
+                throws ReflectiveOperationException {
+            Method getter = forge.getMethod(writeBack.forgeGetter());
+            Method setter = null;
+            for (Method method : neoForge.getMethods()) {
+                if (method.getName().equals(writeBack.neoForgeSetter())
+                        && method.getParameterCount() == 1
+                        && !method.getParameterTypes()[0].isPrimitive()) {
+                    setter = method;
+                }
+            }
+            if (setter == null) {
+                throw new NoSuchMethodException(neoForge.getName() + "." + writeBack.neoForgeSetter() + "(object)");
+            }
+            Class<?> taken = setter.getParameterTypes()[0];
+            List<Object> constants = switch (writeBack) {
+                case ForgeEventPairs.ValueWrittenBack value -> {
+                    if (!taken.isAssignableFrom(getter.getReturnType())) {
+                        throw new NoSuchMethodException(neoForge.getName() + "." + value.neoForgeSetter() + "("
+                                + getter.getReturnType().getName() + ")");
+                    }
+                    yield List.of();
+                }
+                case ForgeEventPairs.ResultWrittenBack ignored -> {
+                    if (getter.getReturnType() != net.minecraftforge.common.util.Result.class || !taken.isEnum()) {
+                        throw new NoSuchMethodException(forge.getName() + "." + writeBack.forgeGetter()
+                                + "() as Result, to " + neoForge.getName() + "." + writeBack.neoForgeSetter()
+                                + "(enum)");
+                    }
+                    yield List.of(
+                            ResultWriteBack.constant(taken, "TRUE"),
+                            ResultWriteBack.constant(taken, "FALSE"),
+                            ResultWriteBack.constant(taken, "DEFAULT"));
+                }
+            };
+            return new Carried(
+                    writeBack.forgeGetter(),
+                    lookup.unreflect(getter).asType(MethodType.methodType(Object.class, Object.class)),
+                    lookup.unreflect(setter).asType(MethodType.methodType(void.class, Object.class, Object.class)),
+                    constants);
+        }
+
+        Object read(Object forgeEvent) {
+            try {
+                return (Object) getter.invokeExact(forgeEvent);
+            } catch (RuntimeException | Error e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        void writeIfChanged(Event neoForgeEvent, Object forgeEvent, Object built) {
+            Object value = read(forgeEvent);
+            if (value == null || value.equals(built)) {
+                return;
+            }
+            Object written = value;
+            if (!constants.isEmpty()) {
+                written = value == net.minecraftforge.common.util.Result.ALLOW
+                        ? constants.get(0)
+                        : value == net.minecraftforge.common.util.Result.DENY ? constants.get(1) : constants.get(2);
+            }
+            try {
+                setter.invokeExact((Object) neoForgeEvent, written);
+            } catch (RuntimeException | Error e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new IllegalStateException("Cannot write back " + name + ": " + e, e);
             }
         }
     }

@@ -369,6 +369,40 @@ class ForgeEventPairCheckTest {
         assertTrue(missing.getFirst().contains("no setOutcome(enum)V"), missing::toString);
     }
 
+    /**
+     * ADR-0051 61: what Forge's listeners set is written back only through a Forge getter and a NeoForge setter of the
+     * same type, or a Forge {@code Result} getter; a getter Forge lacks, a setter NeoForge lacks and a type that differs
+     * are named.
+     */
+    @Test
+    void aWriteBackThatDoesNotFitIsNamed() throws IOException {
+        ForgeEventPairs.Pair rightClick = ForgeEventPairs.GAME_EVENTS.stream()
+                .filter(pair -> pair.forge().endsWith("PlayerInteractEvent$RightClickBlock"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(3, rightClick.writeBacks().size());
+        ForgeEventPairs.Pair wrong = new ForgeEventPairs.Pair(
+                rightClick.neoForge(),
+                rightClick.forge(),
+                rightClick.arguments(),
+                rightClick.where(),
+                List.of(
+                        new ForgeEventPairs.ValueWrittenBack("getUseBlock", "setCancellationResult"),
+                        new ForgeEventPairs.ResultWrittenBack("getCancellationResult", "setUseItem"),
+                        new ForgeEventPairs.ValueWrittenBack("getOutcome", "setOutcome")));
+        List<String> missing = ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.3."), jar("forge-26.3-"));
+        assertEquals(1, missing.size(), missing::toString);
+        assertTrue(
+                missing.getFirst().contains("getUseBlock() returns Lnet/minecraftforge/common/util/Result;"),
+                missing::toString);
+        assertTrue(
+                missing.getFirst()
+                        .contains("getCancellationResult() does not return Lnet/minecraftforge/common/util/Result;"),
+                missing::toString);
+        assertTrue(missing.getFirst().contains("no getOutcome() on"), missing::toString);
+        assertTrue(missing.getFirst().contains("no setOutcome(object)V"), missing::toString);
+    }
+
     /** The jar check finds a Forge class named in a descriptor or as an inner class, and not a longer class name. */
     @Test
     void namedFindsAClassInTheConstantPool(@org.junit.jupiter.api.io.TempDir Path directory) throws IOException {

@@ -609,6 +609,46 @@ final class ForgeEventPairCheck {
         return reasons;
     }
 
+    private static final String RESULT = "Lnet/minecraftforge/common/util/Result;";
+
+    /**
+     * What a {@link ForgeEventPairs.WriteBack} lacks (ADR-0051 61): Forge's event (or a superclass in the jar) must have
+     * the public getter, NeoForge's event (or a superclass in the jar) the public one-argument setter, taking the type the
+     * getter returns, or for a {@link ForgeEventPairs.ResultWrittenBack} a getter returning Forge's {@code Result} and a
+     * setter taking a class. That class is the game's, not in the jar: the host finds its constants when it installs the
+     * pair.
+     */
+    private static List<String> writeBack(
+            ForgeEventPairs.WriteBack writeBack, Classes neoForge, String neoForgeName, Classes forge, String forgeName)
+            throws IOException {
+        List<String> reasons = new ArrayList<>();
+        Optional<String> value = getter(forge, forgeName, writeBack.forgeGetter());
+        Optional<String> taken = setterType(neoForge, neoForgeName, writeBack.neoForgeSetter());
+        if (value.isEmpty()) {
+            reasons.add("no " + writeBack.forgeGetter() + "() on " + forgeName);
+        }
+        if (taken.isEmpty()) {
+            reasons.add("no " + writeBack.neoForgeSetter() + "(object)V");
+        }
+        if (value.isEmpty() || taken.isEmpty()) {
+            return reasons;
+        }
+        switch (writeBack) {
+            case ForgeEventPairs.ValueWrittenBack written -> {
+                if (!value.get().equals("L" + taken.get() + ";")) {
+                    reasons.add(written.forgeGetter() + "() returns " + value.get() + ", but "
+                            + written.neoForgeSetter() + " takes L" + taken.get() + ";");
+                }
+            }
+            case ForgeEventPairs.ResultWrittenBack written -> {
+                if (!value.get().equals(RESULT)) {
+                    reasons.add(written.forgeGetter() + "() does not return " + RESULT);
+                }
+            }
+        }
+        return reasons;
+    }
+
     /** The internal name of the one class parameter of the public {@code void} method {@code name} of {@code owner}. */
     private static Optional<String> setterType(Classes classes, String owner, String name) throws IOException {
         Optional<ClassModel> model = classes.get(owner);
@@ -686,6 +726,9 @@ final class ForgeEventPairCheck {
                     descriptor.append(TOOLTIP_DISPLAY);
                 }
             }
+        }
+        for (ForgeEventPairs.WriteBack writeBack : pair.writeBacks()) {
+            reasons.addAll(writeBack(writeBack, neoForge, neoForgeName, forge, forgeName));
         }
         String constructor = descriptor.append(")V").toString();
         ClassModel forgeModel = forgeEvent.get();

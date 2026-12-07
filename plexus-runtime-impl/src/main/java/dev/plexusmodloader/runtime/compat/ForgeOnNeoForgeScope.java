@@ -99,6 +99,10 @@ public final class ForgeOnNeoForgeScope {
             // Passed on from NeoForge's (ForgeEventPairs.GAME_EVENTS), with its interface.
             "net/minecraftforge/event/entity/item/ItemTossEvent",
             "net/minecraftforge/event/entity/item/ItemEvent",
+            // ADR-0051 61: passed on with what Forge's listeners set written back, and its superclass, but not that
+            // superclass's BUS (MEMBERS), whose listeners would get the other player interaction events too.
+            "net/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickBlock",
+            "net/minecraftforge/event/entity/player/PlayerInteractEvent",
             // ADR-0051 25: passed on with the shape of the release; where no shape holds the host leaves out the mods
             // that name it (ForgeEventPairs.RELEASE_EVENTS in the Forge bridge).
             "net/minecraftforge/event/entity/player/ItemTooltipEvent",
@@ -574,6 +578,8 @@ public final class ForgeOnNeoForgeScope {
      */
     private static final Set<String> MEMBERS = Set.of(
             "net/minecraftforge/event/level/LevelEvent.BUS",
+            // ADR-0051 61: of the player interaction events only RightClickBlock is passed on.
+            "net/minecraftforge/event/entity/player/PlayerInteractEvent.BUS",
             // Calls ReloadableServerResources.getConditionContext(), which only MinecraftForge's patches add.
             "net/minecraftforge/event/AddReloadListenerEvent.getConditionContext",
             "net/minecraftforge/registries/DeferredRegister.makeRegistry",

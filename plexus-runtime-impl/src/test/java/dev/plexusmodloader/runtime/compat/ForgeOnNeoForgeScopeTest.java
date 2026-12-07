@@ -683,6 +683,30 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
+     * ADR-0051 61: the right click on a block is passed on, and its superclass's members run, but not that superclass's
+     * bus, which would get the player interaction events that are not passed on.
+     */
+    @Test
+    void theRightClickOnABlockRunsButTheBusOfAllPlayerInteractionsIsNamed() throws IOException {
+        ClassDesc interact = ClassDesc.ofInternalName("net/minecraftforge/event/entity/player/PlayerInteractEvent");
+        ClassDesc rightClick =
+                ClassDesc.ofInternalName("net/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickBlock");
+        ClassDesc result = ClassDesc.ofInternalName("net/minecraft/world/InteractionResult");
+        Path jar = jar("right-click.jar", Map.of(), null, code -> {
+            code.getstatic(rightClick, "BUS", ClassDesc.of("net.minecraftforge.eventbus.api.bus.CancellableEventBus"));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(interact, "setCancellationResult", MethodTypeDesc.of(ConstantDescs.CD_void, result));
+            code.getstatic(interact, "BUS", EVENT_BUS);
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/event/entity/player/PlayerInteractEvent.BUS"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
      * Forge's reload listener event is passed on, but its condition context comes from a member only MinecraftForge's
      * patches add: adding a listener runs, reading the condition context is named.
      */

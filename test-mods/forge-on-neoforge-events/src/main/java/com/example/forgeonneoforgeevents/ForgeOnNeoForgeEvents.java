@@ -8,6 +8,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
@@ -18,20 +20,26 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.common.util.Result;
 import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
@@ -61,6 +69,11 @@ public final class ForgeOnNeoForgeEvents {
     private static final String CANCELLED_TAG = MOD_ID + "_cancelled";
     private static final String COMMAND = MOD_ID;
     private static final String PLAYER_NAME = "forge_mock";
+    // ADR-0051 61: blocks the mock player right-clicks, far from the spawn; on the first Forge's listener cancels the
+    // click with a result, on the second it denies the use of the item, the third it leaves alone.
+    private static final BlockPos CANCELLED_AT = new BlockPos(100, 120, 100);
+    private static final BlockPos ITEM_DENIED_AT = new BlockPos(102, 120, 100);
+    private static final BlockPos LEFT_ALONE_AT = new BlockPos(104, 120, 100);
 
     /** Events logged once each; ticks come every tick. */
     private final Set<String> seen = ConcurrentHashMap.newKeySet();
@@ -91,6 +104,8 @@ public final class ForgeOnNeoForgeEvents {
         TickEvent.LevelTickEvent.Post.BUS.addListener(event -> received("LevelTickEvent.Post on " + event.side()));
         RegisterCommandsEvent.BUS.addListener(this::registerCommands);
         EntityJoinLevelEvent.BUS.addListener((Predicate<EntityJoinLevelEvent>) ForgeOnNeoForgeEvents::cancelTagged);
+        PlayerInteractEvent.RightClickBlock.BUS.addListener(
+                (Predicate<PlayerInteractEvent.RightClickBlock>) ForgeOnNeoForgeEvents::rightClickBlock);
         PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> player("PlayerLoggedInEvent", event.getEntity()));
         PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> player("PlayerLoggedOutEvent", event.getEntity()));
         PlayerEvent.PlayerRespawnEvent.BUS.addListener(
@@ -159,6 +174,46 @@ public final class ForgeOnNeoForgeEvents {
         return event.getEntity().entityTags().contains(CANCELLED_TAG);
     }
 
+    /** Returning true cancels the click; the game then returns the result set here. */
+    private static boolean rightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getPos().equals(CANCELLED_AT)) {
+            event.setCancellationResult(InteractionResult.FAIL);
+            return true;
+        }
+        if (event.getPos().equals(ITEM_DENIED_AT)) {
+            event.setUseItem(Result.DENY);
+        }
+        return false;
+    }
+
+    /**
+     * The mock player right-clicks the top of three stone blocks holding stone: the cancelled click returns the result
+     * Forge's listener set, the click whose item use it denied places no stone, and the click it left alone does.
+     */
+    private static void rightClicks(ServerPlayer player, ServerLevel level) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STONE, 64));
+        InteractionResult cancelled = rightClick(player, level, CANCELLED_AT);
+        rightClick(player, level, ITEM_DENIED_AT);
+        rightClick(player, level, LEFT_ALONE_AT);
+        LOGGER.info(
+                "[{}] RightClickBlock: cancelled click returned FAIL {}, stone placed with the item denied {},"
+                        + " left alone {}",
+                MOD_ID,
+                cancelled == InteractionResult.FAIL,
+                level.getBlockState(ITEM_DENIED_AT.above()).is(Blocks.STONE),
+                level.getBlockState(LEFT_ALONE_AT.above()).is(Blocks.STONE));
+    }
+
+    private static InteractionResult rightClick(ServerPlayer player, ServerLevel level, BlockPos pos) {
+        level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        return player.gameMode.useItemOn(
+                player,
+                level,
+                player.getMainHandItem(),
+                InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(pos).add(0, 0.5, 0), Direction.UP, pos, false));
+    }
+
     private void serverStarted(ServerStartedEvent event) {
         received("ServerStartedEvent");
         MinecraftServer server = event.getServer();
@@ -196,6 +251,7 @@ public final class ForgeOnNeoForgeEvents {
         PlayerList players = server.getPlayerList();
         players.placeNewPlayer(connection, player, cookie);
         player.doTick();
+        rightClicks(player, level);
         ServerLevel nether = server.getLevel(Level.NETHER);
         if (nether == null) {
             LOGGER.info("[{}] this game has no Nether; no dimension change", MOD_ID);
