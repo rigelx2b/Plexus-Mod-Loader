@@ -4,8 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.classfile.Annotation;
+import java.lang.classfile.AnnotationElement;
+import java.lang.classfile.AnnotationValue;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeBuilder;
+import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
@@ -14,6 +18,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -1163,6 +1169,71 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of("net/minecraftforge/server/permission/events/PermissionGatherEvent$Handler"),
                 ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 63, as GlitchCore: a call of Forge's {@code ForgeHooksClient.registerLayerDefinition} runs, on a client and
+     * a server. Forge's other hooks stay named, and so does any use of the class other than a call of that member: a
+     * class constant, as in a Mixin's target (JourneyMap's {@code @Mixin(ForgeHooksClient.class)} into {@code
+     * drawScreen}, a hook only MinecraftForge's patched game calls), a Mixin's {@code targets} string, a cast and a
+     * descriptor.
+     */
+    @Test
+    void theLayerDefinitionHookRunsButForgesOtherHooksAndOtherUsesOfTheClassAreNamed() throws IOException {
+        ClassDesc hooks = ClassDesc.ofInternalName("net/minecraftforge/client/ForgeHooksClient");
+        ClassDesc location = ClassDesc.ofInternalName("net/minecraft/client/model/geom/ModelLayerLocation");
+        MethodTypeDesc register =
+                MethodTypeDesc.of(ConstantDescs.CD_void, location, ClassDesc.of("java.util.function.Supplier"));
+        Path runs = jar("layer-definition.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(hooks, "registerLayerDefinition", register);
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(runs));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(runs, true));
+
+        Path drawScreen = jar("draw-screen.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(hooks, "registerLayerDefinition", register);
+            code.aconst_null();
+            code.invokestatic(hooks, "drawScreen", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object));
+        });
+        assertEquals(
+                List.of("net/minecraftforge/client/ForgeHooksClient.drawScreen"),
+                ForgeOnNeoForgeScope.unsupported(drawScreen));
+
+        Path cast = jar("cast.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.checkcast(hooks);
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/client/ForgeHooksClient"), ForgeOnNeoForgeScope.unsupported(cast, true));
+
+        Path field = jar("field.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(hooks, "registerLayerDefinition", register);
+            code.aconst_null();
+            code.invokestatic(ClassDesc.of("example.Other"), "take", MethodTypeDesc.of(ConstantDescs.CD_void, hooks));
+        });
+        assertEquals(List.of("net/minecraftforge/client/ForgeHooksClient"), ForgeOnNeoForgeScope.unsupported(field));
+
+        ClassDesc mixin = ClassDesc.of("org.spongepowered.asm.mixin.Mixin");
+        for (AnnotationValue target : List.of(
+                AnnotationValue.ofClass(hooks),
+                AnnotationValue.ofString("net.minecraftforge.client.ForgeHooksClient"))) {
+            String element = target instanceof AnnotationValue.OfClass ? "value" : "targets";
+            byte[] bytes = ClassFile.of()
+                    .build(
+                            ClassDesc.of("example.ClientHooksMixin"),
+                            type -> type.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                    mixin, AnnotationElement.of(element, AnnotationValue.ofArray(target))))));
+            Set<String> found = new TreeSet<>();
+            ForgeOnNeoForgeScope.collect(bytes, found);
+            assertEquals(Set.of("net/minecraftforge/client/ForgeHooksClient"), found, element);
+        }
     }
 
     private interface Body {

@@ -2,16 +2,26 @@ package dev.plexusmodloader.runtime.compat;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
+import java.lang.classfile.CodeModel;
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.classfile.constantpool.MemberRefEntry;
 import java.lang.classfile.constantpool.PoolEntry;
+import java.lang.classfile.constantpool.StringEntry;
 import java.lang.classfile.constantpool.Utf8Entry;
+import java.lang.classfile.instruction.ConstantInstruction;
+import java.lang.classfile.instruction.NewObjectInstruction;
+import java.lang.classfile.instruction.NewReferenceArrayInstruction;
+import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
@@ -447,6 +457,10 @@ public final class ForgeOnNeoForgeScope {
             // runCommand or mergeServerCommands, which read or fill Forge's own client dispatcher; nothing fills it
             // here, as NeoForge's handler keeps the client commands.
             Map.entry("net/minecraftforge/client/ClientCommandHandler", Set.of("getSource")),
+            // ADR-0051 63: an entity model layer definition, which the host puts in NeoForge's map of the same kind.
+            // Only as a call (MEMBER_ONLY_CLASSES): Forge's other hooks are called from MinecraftForge's patched game,
+            // which does not run here, so a Mixin into them or a reflective use would do nothing.
+            Map.entry("net/minecraftforge/client/ForgeHooksClient", Set.of("registerLayerDefinition")),
             // ADR-0051 52: the vanilla names and the members that add a mod's layers or move them; not replace,
             // addConditionTo, getChild, locateStack, getLayer, resolveLayers, extract, init or a new stack, which
             // change Forge's vanilla layers or reach the host's placeholders.
@@ -683,18 +697,39 @@ public final class ForgeOnNeoForgeScope {
         collect(classBytes, found, false);
     }
 
+    /**
+     * Forge classes a mod may use only by calling the members {@link #ONLY_MEMBERS} lists (ADR-0051 63). Any other use
+     * names the class: in a descriptor, signature or annotation (such as a Mixin's target), as a class constant, a cast,
+     * a new instance, a superclass or interface, in a string (a reflective lookup or a Mixin's {@code targets}), or in
+     * its dotted name.
+     */
+    static final Set<String> MEMBER_ONLY_CLASSES = Set.of("net/minecraftforge/client/ForgeHooksClient");
+
     /** Adds what {@code classBytes} uses beyond F-N2's Forge API to {@code found}; on a server as {@link #allowed(String, boolean)}. */
     static void collect(byte[] classBytes, Set<String> found, boolean server) {
         ClassModel model = ClassFile.of().parse(classBytes);
         for (PoolEntry entry : model.constantPool()) {
             if (entry instanceof Utf8Entry utf8) {
-                Matcher matcher = FORGE_CLASS.matcher(utf8.stringValue());
+                String text = utf8.stringValue();
+                Matcher matcher = FORGE_CLASS.matcher(text);
                 while (matcher.find()) {
                     String owner = matcher.group();
-                    if (!allowed(owner, server)) {
+                    if (MEMBER_ONLY_CLASSES.contains(owner)) {
+                        // The bare name is a class entry's, checked below; any other text naming it is another use.
+                        if (!text.equals(owner)) {
+                            found.add(owner);
+                        }
+                    } else if (!allowed(owner, server)) {
                         found.add(owner);
                     }
                 }
+                for (String owner : MEMBER_ONLY_CLASSES) {
+                    if (text.contains(owner.replace('/', '.'))) {
+                        found.add(owner);
+                    }
+                }
+            } else if (entry instanceof StringEntry string && MEMBER_ONLY_CLASSES.contains(string.stringValue())) {
+                found.add(string.stringValue());
             } else if (entry instanceof MemberRefEntry member) {
                 String owner = member.owner().asInternalName();
                 String reference = owner + "." + member.name().stringValue();
@@ -706,6 +741,48 @@ public final class ForgeOnNeoForgeScope {
                 }
             }
         }
+        for (String owner : MEMBER_ONLY_CLASSES) {
+            if (usesClassEntry(model, owner)) {
+                found.add(owner);
+            }
+        }
+    }
+
+    /**
+     * Whether {@code model} uses the class entry of {@code owner} other than as the owner of a member reference: as its
+     * superclass or an interface, in a class constant, cast, type check or new instance or array, or as a bootstrap
+     * method argument.
+     */
+    private static boolean usesClassEntry(ClassModel model, String owner) {
+        if (model.superclass().map(type -> type.asInternalName().equals(owner)).orElse(false)
+                || model.interfaces().stream()
+                        .anyMatch(type -> type.asInternalName().equals(owner))) {
+            return true;
+        }
+        for (MethodModel method : model.methods()) {
+            Optional<CodeModel> code = method.code();
+            if (code.isPresent()
+                    && code.get().elementStream().anyMatch(element -> switch (element) {
+                        case ConstantInstruction.LoadConstantInstruction load ->
+                            load.constantEntry() instanceof ClassEntry type
+                                    && type.asInternalName().equals(owner);
+                        case TypeCheckInstruction check ->
+                            check.type().asInternalName().equals(owner);
+                        case NewObjectInstruction create ->
+                            create.className().asInternalName().equals(owner);
+                        case NewReferenceArrayInstruction array ->
+                            array.componentType().asInternalName().equals(owner);
+                        default -> false;
+                    })) {
+                return true;
+            }
+        }
+        return model.findAttribute(Attributes.bootstrapMethods())
+                .map(attribute -> attribute.bootstrapMethods().stream()
+                        .flatMap(bootstrap -> bootstrap.arguments().stream())
+                        .anyMatch(argument -> argument instanceof ClassEntry type
+                                && type.asInternalName().equals(owner)))
+                .orElse(false);
     }
 
     /** Whether a Forge mod handed to NeoForge may name {@code forgeClass} (an internal name). */

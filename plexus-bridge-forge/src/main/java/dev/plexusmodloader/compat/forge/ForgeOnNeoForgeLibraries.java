@@ -171,6 +171,16 @@ final class ForgeOnNeoForgeLibraries {
                 }
                 unpassed = Map.copyOf(withLayers);
             }
+            // ADR-0051 63: without what moving Forge's entity model layer definitions needs, the mods naming Forge's
+            // client hooks go.
+            List<String> unmodelled = ForgeLayerDefinitionRules.missing(neoForgeUniversal, libraries.getLast());
+            if (!unmodelled.isEmpty()) {
+                Map<String, String> withModels = new LinkedHashMap<>(unpassed);
+                withModels.put(
+                        ForgeLayerDefinitionRules.HOOKS_CLASS,
+                        "entity model layer definition hooks missing: " + String.join("; ", unmodelled));
+                unpassed = Map.copyOf(withModels);
+            }
             List<String> unreloaded =
                     ForgeEventPairCheck.missingReloadListeners(neoForgeUniversal, libraries.getLast());
             if (!unreloaded.isEmpty()) {
