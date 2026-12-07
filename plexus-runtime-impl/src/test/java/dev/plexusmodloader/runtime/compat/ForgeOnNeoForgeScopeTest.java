@@ -1223,16 +1223,29 @@ class ForgeOnNeoForgeScopeTest {
         ClassDesc mixin = ClassDesc.of("org.spongepowered.asm.mixin.Mixin");
         for (AnnotationValue target : List.of(
                 AnnotationValue.ofClass(hooks),
-                AnnotationValue.ofString("net.minecraftforge.client.ForgeHooksClient"))) {
+                AnnotationValue.ofString("net.minecraftforge.client.ForgeHooksClient"),
+                AnnotationValue.ofString("net/minecraftforge/client/ForgeHooksClient"))) {
             String element = target instanceof AnnotationValue.OfClass ? "value" : "targets";
+            // The class also calls the allowed member, so a slash-form string shares its pool entry with the class
+            // entry of the call.
             byte[] bytes = ClassFile.of()
                     .build(
                             ClassDesc.of("example.ClientHooksMixin"),
                             type -> type.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
-                                    mixin, AnnotationElement.of(element, AnnotationValue.ofArray(target))))));
+                                            mixin, AnnotationElement.of(element, AnnotationValue.ofArray(target)))))
+                                    .withMethodBody(
+                                            "register",
+                                            MethodTypeDesc.of(ConstantDescs.CD_void),
+                                            ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                            code -> {
+                                                code.aconst_null();
+                                                code.aconst_null();
+                                                code.invokestatic(hooks, "registerLayerDefinition", register);
+                                                code.return_();
+                                            }));
             Set<String> found = new TreeSet<>();
             ForgeOnNeoForgeScope.collect(bytes, found);
-            assertEquals(Set.of("net/minecraftforge/client/ForgeHooksClient"), found, element);
+            assertEquals(Set.of("net/minecraftforge/client/ForgeHooksClient"), found, target::toString);
         }
     }
 

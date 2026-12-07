@@ -2,6 +2,9 @@ package dev.plexusmodloader.runtime.compat;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.classfile.Annotation;
+import java.lang.classfile.AnnotationValue;
+import java.lang.classfile.AttributedElement;
 import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
@@ -742,10 +745,46 @@ public final class ForgeOnNeoForgeScope {
             }
         }
         for (String owner : MEMBER_ONLY_CLASSES) {
-            if (usesClassEntry(model, owner)) {
+            if (usesClassEntry(model, owner) || namedInAnnotation(model, owner)) {
                 found.add(owner);
             }
         }
+    }
+
+    /**
+     * Whether an annotation of {@code model}, its fields or methods has a string value naming {@code owner} in either
+     * form, such as a Mixin's {@code targets}. A string in slash form can share its pool entry with the class entry of
+     * an allowed call, so the pool alone does not show it.
+     */
+    private static boolean namedInAnnotation(ClassModel model, String owner) {
+        List<Annotation> annotations = new ArrayList<>(annotations(model));
+        model.fields().forEach(field -> annotations.addAll(annotations(field)));
+        model.methods().forEach(method -> annotations.addAll(annotations(method)));
+        String dotted = owner.replace('/', '.');
+        return annotations.stream().anyMatch(annotation -> names(annotation, owner, dotted));
+    }
+
+    private static List<Annotation> annotations(AttributedElement element) {
+        List<Annotation> annotations = new ArrayList<>();
+        element.findAttribute(Attributes.runtimeVisibleAnnotations())
+                .ifPresent(attribute -> annotations.addAll(attribute.annotations()));
+        element.findAttribute(Attributes.runtimeInvisibleAnnotations())
+                .ifPresent(attribute -> annotations.addAll(attribute.annotations()));
+        return annotations;
+    }
+
+    private static boolean names(Annotation annotation, String owner, String dotted) {
+        return annotation.elements().stream().anyMatch(element -> names(element.value(), owner, dotted));
+    }
+
+    private static boolean names(AnnotationValue value, String owner, String dotted) {
+        return switch (value) {
+            case AnnotationValue.OfString string ->
+                string.stringValue().contains(owner) || string.stringValue().contains(dotted);
+            case AnnotationValue.OfArray array -> array.values().stream().anyMatch(item -> names(item, owner, dotted));
+            case AnnotationValue.OfAnnotation nested -> names(nested.annotation(), owner, dotted);
+            default -> false;
+        };
     }
 
     /**
