@@ -8,6 +8,7 @@ Under the experimental Forge on NeoForge opt-in (`-Dplexus.forgeOnNeoForge=on`, 
 
 ### What's New
 
+- Forge on NeoForge: entity model layer definitions a Forge mod registers with `ForgeHooksClient.registerLayerDefinition` go to NeoForge's map of the same kind, which NeoForge's game reads where MinecraftForge's reads Forge's. Other uses of `ForgeHooksClient` still leave the mod out (ADR-0051 decision 63).
 - Forge on NeoForge: Forge's `TagsUpdatedEvent` is passed on in a client game from NeoForge's `TagsUpdatedEvent.ClientPacketReceived` on Minecraft `26.1.2` to `26.3`; on `26.1` and `26.1.1` the Forge mods that use it stay out with the reason named (ADR-0051 decision 62).
 - Forge on NeoForge: Forge's `PlayerInteractEvent.RightClickBlock` is passed on from NeoForge's, and the cancellation result, block use and item use Forge's listeners set are written back to NeoForge's event (ADR-0051 decision 61).
 - Forge on NeoForge: Forge mods nested in Forge mods with Forge's jar-in-jar now run as mods of their own, as MinecraftForge runs them, with the default config folder and each side's channel version test they may use (ADR-0051 decision 60). Cherished Worlds and its nested SpectreLib run on 26.3.
