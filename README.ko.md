@@ -99,11 +99,10 @@ cd Plexus-Mod-Loader
 
 ## 라이선스
 
-**MIT License**가 적용됩니다([`LICENSE`](LICENSE) 참고). Copyright 2026 rigelx2b 및 Plexus Mod Loader 기여자.
+3.0.0부터 Plexus 모드 로더에는 **MPL-2.0**이 적용됩니다([LICENSE](LICENSE), [기여자](AUTHORS.md)). 저작권은 2026 rigelx2b 및 Plexus 모드 로더 기여자에게 있습니다.
 
-- 모든 사본 또는 상당 부분에 저작권 및 라이선스 고지를 유지하는 한, 상업적 이용과 비공개 소스 배포를 포함한 모든 목적으로 Plexus Mod Loader를 사용, 복제, 수정, 병합, 게시, 배포, 재라이선스 및 판매할 수 있습니다. 1.1.0 이후부터 2.0.0까지의 릴리스는 MPL-2.0이 그대로 유지됩니다.
-- Plexus Mod Loader를 사용하는 모드, 모드팩, 런처는 각자 자체 라이선스를 선택할 수 있습니다. `templates/`에는 MIT No Attribution 라이선스가 적용됩니다([`templates/LICENSE`](templates/LICENSE) 참고).
-- 이 라이선스는 "Plexus"와 "Plexus Mod Loader"라는 명칭 및 로고에는 적용되지 않으며, 수정본에는 별도의 이름을 사용해야 합니다([`TRADEMARKS.md`](TRADEMARKS.md) 참고).
-- 서드파티 구성 요소: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- MPL 적용 파일을 배포할 때는 수정분을 포함한 해당 소스를 MPL-2.0으로 제공해야 합니다. 바이너리를 배포할 때는 대응하는 소스의 위치를 알려야 합니다. 공식 릴리스의 소스는 [GitHub 저장소](https://github.com/rigelx2b/Plexus-Mod-Loader)의 해당 태그에서 받을 수 있습니다.
+- 기존 릴리스의 조건은 바꾸지 않습니다. 2.1.0부터 이미 MIT로 배포된 2.x는 그대로 MIT이며, 2.0.0은 MPL-2.0입니다.
+- Plexus를 사용하기만 하는 모드, 모드팩, 런처는 각자 라이선스를 선택합니다. 템플릿과 예제는 MIT-0이며, [제3자 고지](THIRD_PARTY_NOTICES.md)도 그대로입니다. 이름과 로고는 [TRADEMARKS.md](TRADEMARKS.md)를 참고하세요.
 
 공식 Minecraft 제품이 아닙니다. Mojang 또는 Microsoft의 승인을 받지 않았으며 이와 관련이 없습니다.

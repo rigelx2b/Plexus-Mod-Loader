@@ -17,6 +17,12 @@
 
 - Leave out a Fabric or Quilt mod whose entrypoints use classes from one of its nested mods that is not loaded, with the new `PLEXUS-COMPAT-146`, and leave out the mods that need it. Before, such a mod loaded "in part" (`PLEXUS-COMPAT-124`) and stopped the game in `init` with `NoClassDefFoundError`, as Engination 2.1.3 and Moue's Milkshakes 1.4.1 did on 1.20.1. Quilt Loader refuses such a set of mods too (ADR-0048). A mod that only bundles the missing mod without using it from its entrypoints still loads with `124`.
 
+## 3.0.0 — Unreleased
+
+### License
+
+- License Plexus Mod Loader under MPL-2.0 starting with 3.0.0 (ADR-0061). Existing releases retain their terms; templates and examples remain MIT-0.
+
 ## 2.4.3 — 2026-12-06
 
 ### Summary

@@ -124,7 +124,7 @@ When Forge or NeoForge patches a vanilla Minecraft class, traditional Fabric Mix
 
 ## 5. Development & Contributions
 
-Plexus Mod Loader is open source under the **MIT License** starting with version 2.1.0.
+Plexus Mod Loader is open source under **MPL-2.0** starting with version 3.0.0. MIT-licensed 2.x releases retain their existing terms.
 - Developer instructions, building from source, and module navigation: **[DEVELOPING.md](DEVELOPING.md)**
 - Deep dive into internal transform systems and classloader topology: **[ARCHITECTURE.md](ARCHITECTURE.md)**
 - Issue tracking & feature requests: **[GitHub Issues](https://github.com/rigelx2b/Plexus-Mod-Loader/issues)**
