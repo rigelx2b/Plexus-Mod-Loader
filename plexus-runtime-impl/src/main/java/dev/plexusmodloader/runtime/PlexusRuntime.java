@@ -554,14 +554,19 @@ public final class PlexusRuntime {
             linkGameJars.addAll(found.resourceJars());
         });
         linkGameJars.add(configuration.gameJar());
-        // A mod whose entrypoints use classes of its nested mods that are not loaded is blocked (146, ADR-0048).
-        NestedLibraryUse nestedLibraryUse = new NestedLibraryUse();
         try (ModLinkVerifier linkVerifier = new ModLinkVerifier(
                 linkGameJars.stream().distinct().toList(),
                 PlexusRuntime.class.getClassLoader(),
                 configuration.side())) {
+            // A mod whose entrypoints use classes of its nested mods that are not loaded is blocked (146, ADR-0048);
+            // on a dedicated server, code that takes a client class does not count.
+            NestedLibraryUse nestedLibraryUse = new NestedLibraryUse(linkVerifier::otherSideClass);
             // Classes in the host loader's packages come from the host, not from copies mods carry (ADR-0014).
             host.ifPresent(found -> linkVerifier.hostLoaderJars(found.loaderJars()));
+            // The game class loader takes these from Plexus Mod Loader's class path, entrypoints in them included.
+            linkVerifier.sharedLibraryPackages(foreignMods.bridges().stream()
+                    .flatMap(bridge -> bridge.sharedLibraryPackages().stream())
+                    .toList());
             linkVerifier.absentOnThisSide(assessedForeignMods.stream()
                     .filter(mod -> mod.assessment().findings().stream()
                             .anyMatch(finding -> finding.code().equals("PLEXUS-COMPAT-108")))

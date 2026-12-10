@@ -4,10 +4,29 @@ import dev.plexusmodloader.api.runtime.GameSide;
 import dev.plexusmodloader.runtime.discovery.ForeignModResolver.ForeignMod;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
+import java.lang.classfile.CodeElement;
+import java.lang.classfile.CodeModel;
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.attribute.InnerClassInfo;
+import java.lang.classfile.attribute.StackMapFrameInfo;
 import java.lang.classfile.constantpool.ClassEntry;
+import java.lang.classfile.constantpool.MethodHandleEntry;
 import java.lang.classfile.constantpool.PoolEntry;
+import java.lang.classfile.instruction.ConstantInstruction;
+import java.lang.classfile.instruction.ExceptionCatch;
+import java.lang.classfile.instruction.FieldInstruction;
+import java.lang.classfile.instruction.InvokeDynamicInstruction;
+import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.NewMultiArrayInstruction;
+import java.lang.classfile.instruction.NewObjectInstruction;
+import java.lang.classfile.instruction.NewReferenceArrayInstruction;
+import java.lang.classfile.instruction.TypeCheckInstruction;
+import java.lang.constant.ClassDesc;
+import java.lang.constant.ConstantDesc;
+import java.lang.constant.DirectMethodHandleDesc;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -22,6 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -35,15 +55,38 @@ import java.util.jar.JarFile;
  * <p>The walk does not know which code paths run: a class reached only from a branch the mod guards (an optional
  * integration) counts as used. Quilt Loader refuses such a set of mods as a whole, so this is no stricter than Quilt.
  *
+ * <p>On a dedicated server, code that cannot run there is left out: a method that takes a class only the other side has
+ * (a client class of the game, {@link #NestedLibraryUse(Predicate)}), and a private method (such as a lambda body) that
+ * only such methods call. Their class references do not count, nor the outer class of a nested class only they name
+ * (a reference in {@code InnerClasses} loads nothing). Scattered Shards 1.3.0 reaches its nested LibGui only that way,
+ * and starts on a server without it (corpusQuilt 1.20.1, 2026-12-10). Code a server can run still counts, guarded or
+ * not.
+ *
  * <p>A jar that cannot be read counts as holding no classes, so it neither blocks nor stands in; the link check reports
  * unreadable jars ({@code PLEXUS-COMPAT-118}). Not thread-safe: one instance per launch, used from one thread.
  */
 public final class NestedLibraryUse {
 
+    /** Whether a class (internal name) is one only the other side has; never true on the client. */
+    private final Predicate<String> otherSideClass;
+
     /** Class names (internal form) in each jar read so far, outside {@code META-INF/}. */
     private final Map<Path, Set<String>> classes = new HashMap<>();
     /** Classes each class of a mod jar refers to, by jar and class. */
     private final Map<Path, Map<String, Set<String>>> references = new HashMap<>();
+
+    /** Counts every class reference of the code an entrypoint reaches, as on the client. */
+    public NestedLibraryUse() {
+        this(name -> false);
+    }
+
+    /**
+     * @param otherSideClass whether a class (internal name) exists only for the other side, such as the game's client
+     *     classes on a dedicated server ({@link ModLinkVerifier#otherSideClass}); code that takes one is left out
+     */
+    public NestedLibraryUse(Predicate<String> otherSideClass) {
+        this.otherSideClass = otherSideClass;
+    }
 
     /**
      * The classes of {@code missingJars} that the entrypoints of {@code mod} reach on {@code side}: those Plexus Mod
@@ -159,7 +202,7 @@ public final class NestedLibraryUse {
                         bytes = in.readAllBytes();
                     }
                     String name = entry.getName().substring(0, entry.getName().length() - ".class".length());
-                    byClass.put(name, referencedClasses(bytes));
+                    byClass.put(name, referencedClasses(bytes, path));
                 }
             } catch (IOException e) {
                 return Map.of();
@@ -168,8 +211,11 @@ public final class NestedLibraryUse {
         });
     }
 
-    /** The classes a class file names in its constant pool; array types count as their element class. */
-    private static Set<String> referencedClasses(byte[] bytes) {
+    /**
+     * The classes a class file names in its constant pool, but for those only code for the other side names; array
+     * types count as their element class.
+     */
+    private Set<String> referencedClasses(byte[] bytes, Path jar) {
         ClassModel model;
         try {
             model = ClassFile.of().parse(bytes);
@@ -180,21 +226,165 @@ public final class NestedLibraryUse {
         Set<String> names = new HashSet<>();
         for (PoolEntry entry : model.constantPool()) {
             if (entry instanceof ClassEntry classEntry) {
-                String name = classEntry.asInternalName();
-                int dimensions = 0;
-                while (dimensions < name.length() && name.charAt(dimensions) == '[') {
-                    dimensions++;
-                }
-                if (dimensions > 0) {
-                    if (!name.startsWith("L", dimensions) || !name.endsWith(";")) {
-                        continue;
-                    }
-                    name = name.substring(dimensions + 1, name.length() - 1);
-                }
-                names.add(name);
+                elementClass(classEntry.asInternalName()).ifPresent(names::add);
             }
         }
+        names.removeAll(otherSideOnly(model, classesIn(jar)));
         return names;
+    }
+
+    /**
+     * The classes only {@code model}'s code for the other side names: the code of methods that take a class only the
+     * other side has, and of private methods only such methods call, minus every class the rest of the class names
+     * (its other methods' code and stack map frames, superclass, interfaces and nest), plus the outer class of a nested
+     * class among them when only {@code InnerClasses} names it otherwise.
+     */
+    private Set<String> otherSideOnly(ClassModel model, Set<String> own) {
+        Predicate<String> otherSide = name -> !own.contains(name) && otherSideClass.test(name);
+        Map<String, MethodModel> methods = new LinkedHashMap<>();
+        Set<String> skipped = new HashSet<>();
+        for (MethodModel method : model.methods()) {
+            String key = method.methodName().stringValue() + method.methodType().stringValue();
+            methods.put(key, method);
+            for (ClassDesc parameter : method.methodTypeSymbol().parameterList()) {
+                if (elementClass(parameter.descriptorString()).filter(otherSide).isPresent()) {
+                    skipped.add(key);
+                    break;
+                }
+            }
+        }
+        if (skipped.isEmpty()) {
+            return Set.of();
+        }
+        String self = model.thisClass().asInternalName();
+        Map<String, Set<String>> callers = new HashMap<>();
+        methods.forEach((key, method) -> callsOfOwnMethods(method, self)
+                .forEach(callee ->
+                        callers.computeIfAbsent(callee, k -> new HashSet<>()).add(key)));
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (Map.Entry<String, MethodModel> method : methods.entrySet()) {
+                Set<String> calledFrom = callers.getOrDefault(method.getKey(), Set.of());
+                if ((method.getValue().flags().flagsMask() & ClassFile.ACC_PRIVATE) != 0
+                        && !calledFrom.isEmpty()
+                        && skipped.containsAll(calledFrom)
+                        && skipped.add(method.getKey())) {
+                    changed = true;
+                }
+            }
+        }
+        Set<String> dropped = new HashSet<>();
+        Set<String> kept = new HashSet<>();
+        methods.forEach((key, method) -> classesInCode(method, skipped.contains(key) ? dropped : kept));
+        model.superclass().ifPresent(superclass -> kept.add(superclass.asInternalName()));
+        model.interfaces().forEach(type -> kept.add(type.asInternalName()));
+        model.findAttribute(Attributes.nestHost())
+                .ifPresent(host -> kept.add(host.nestHost().asInternalName()));
+        model.findAttribute(Attributes.nestMembers())
+                .ifPresent(nest -> nest.nestMembers().forEach(member -> kept.add(member.asInternalName())));
+        dropped.removeAll(kept);
+        model.findAttribute(Attributes.innerClasses()).ifPresent(inner -> {
+            for (InnerClassInfo info : inner.classes()) {
+                if (dropped.contains(info.innerClass().asInternalName())) {
+                    info.outerClass().ifPresent(outer -> dropped.add(outer.asInternalName()));
+                }
+            }
+        });
+        dropped.removeAll(kept);
+        return dropped;
+    }
+
+    /** The methods of {@code self} that {@code method} calls or makes a lambda of, as name plus descriptor. */
+    private static Set<String> callsOfOwnMethods(MethodModel method, String self) {
+        Set<String> callees = new HashSet<>();
+        method.code().ifPresent(code -> {
+            for (CodeElement element : code) {
+                if (element instanceof InvokeInstruction invoke
+                        && invoke.owner().asInternalName().equals(self)) {
+                    callees.add(invoke.name().stringValue() + invoke.type().stringValue());
+                } else if (element instanceof InvokeDynamicInstruction dynamic) {
+                    for (ConstantDesc argument : dynamic.bootstrapArgs()) {
+                        if (argument instanceof DirectMethodHandleDesc handle
+                                && handle.owner().descriptorString().equals("L" + self + ";")) {
+                            callees.add(handle.methodName() + handle.lookupDescriptor());
+                        }
+                    }
+                }
+            }
+        });
+        return callees;
+    }
+
+    /** Adds the classes the code of {@code method} names, in instructions, catch types and stack map frames. */
+    private static void classesInCode(MethodModel method, Set<String> classes) {
+        Optional<CodeModel> body = method.code();
+        if (body.isEmpty()) {
+            return;
+        }
+        for (CodeElement element : body.get()) {
+            switch (element) {
+                case InvokeInstruction invoke -> add(classes, invoke.owner());
+                case FieldInstruction field -> add(classes, field.owner());
+                case NewObjectInstruction object -> add(classes, object.className());
+                case TypeCheckInstruction check -> add(classes, check.type());
+                case NewReferenceArrayInstruction array -> add(classes, array.componentType());
+                case NewMultiArrayInstruction array -> add(classes, array.arrayType());
+                case ConstantInstruction.LoadConstantInstruction load -> {
+                    if (load.constantEntry() instanceof ClassEntry type) {
+                        add(classes, type);
+                    } else if (load.constantEntry() instanceof MethodHandleEntry handle) {
+                        add(classes, handle.reference().owner());
+                    }
+                }
+                case ExceptionCatch handler -> handler.catchType().ifPresent(type -> add(classes, type));
+                case InvokeDynamicInstruction dynamic -> {
+                    for (ConstantDesc argument : dynamic.bootstrapArgs()) {
+                        if (argument instanceof DirectMethodHandleDesc handle) {
+                            elementClass(handle.owner().descriptorString()).ifPresent(classes::add);
+                        }
+                    }
+                    elementClass(dynamic.bootstrapMethod().owner().descriptorString())
+                            .ifPresent(classes::add);
+                }
+                default -> {}
+            }
+        }
+        body.get()
+                .findAttribute(Attributes.stackMapTable())
+                .ifPresent(table -> table.entries().forEach(frame -> {
+                    frame.locals().forEach(type -> addFrameType(classes, type));
+                    frame.stack().forEach(type -> addFrameType(classes, type));
+                }));
+    }
+
+    private static void add(Set<String> classes, ClassEntry type) {
+        elementClass(type.asInternalName()).ifPresent(classes::add);
+    }
+
+    private static void addFrameType(Set<String> classes, StackMapFrameInfo.VerificationTypeInfo type) {
+        if (type instanceof StackMapFrameInfo.ObjectVerificationTypeInfo object) {
+            add(classes, object.className());
+        }
+    }
+
+    /**
+     * The class (internal name) a class entry, an array type or a field descriptor names: {@code a/B}, {@code
+     * [La/B;} and {@code La/B;} name {@code a/B}; a primitive or an array of one names none.
+     */
+    private static Optional<String> elementClass(String name) {
+        int dimensions = 0;
+        while (dimensions < name.length() && name.charAt(dimensions) == '[') {
+            dimensions++;
+        }
+        boolean descriptor = dimensions > 0 || (name.startsWith("L") && name.endsWith(";"));
+        if (!descriptor) {
+            return Optional.of(name);
+        }
+        if (!name.startsWith("L", dimensions) || !name.endsWith(";")) {
+            return Optional.empty();
+        }
+        return Optional.of(name.substring(dimensions + 1, name.length() - 1));
     }
 
     private static boolean isClassEntry(String name) {
