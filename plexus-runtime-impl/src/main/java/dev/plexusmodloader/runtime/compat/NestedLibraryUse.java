@@ -247,7 +247,10 @@ public final class NestedLibraryUse {
             String key = method.methodName().stringValue() + method.methodType().stringValue();
             methods.put(key, method);
             for (ClassDesc parameter : method.methodTypeSymbol().parameterList()) {
-                if (elementClass(parameter.descriptorString()).filter(otherSide).isPresent()) {
+                if (!parameter.isPrimitive()
+                        && elementClass(parameter.descriptorString())
+                                .filter(otherSide)
+                                .isPresent()) {
                     skipped.add(key);
                     break;
                 }

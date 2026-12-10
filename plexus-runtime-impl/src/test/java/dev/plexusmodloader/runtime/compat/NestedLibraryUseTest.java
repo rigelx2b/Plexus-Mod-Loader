@@ -120,14 +120,17 @@ class NestedLibraryUseTest {
                 Map.of(), new NestedLibraryUse().usedClasses(mod, List.of("other.Adapter"), List.of(lib), List.of()));
     }
 
-    /** On a dedicated server: the game's client classes (here {@code net/minecraft/client/}), as the link check says. */
+    /**
+     * On a dedicated server, as {@link ModLinkVerifier#otherSideClass} says: the game's client classes, in client
+     * packages or, before 26.1, with obfuscated names that have no package ({@code enn}).
+     */
     private static final NestedLibraryUse ON_A_SERVER =
-            new NestedLibraryUse(name -> name.startsWith("net/minecraft/client/"));
+            new NestedLibraryUse(name -> name.startsWith("net/minecraft/client/") || name.indexOf('/') < 0);
 
     /**
      * Scattered Shards 1.3.0's way: {@code use(Minecraft)} opens a screen whose class is nested in a GUI class of the
-     * mod, and calls a private lambda that makes another class. {@code run()} makes the screen too when {@code
-     * serverMethod}. The mod's GUI classes extend LibGui's.
+     * mod, and calls a private lambda that makes another class. {@code run(int, int[])} makes the screen too when
+     * {@code serverMethod}. The mod's GUI classes extend LibGui's.
      */
     private Path modWithClientMethod(boolean serverMethod) throws IOException {
         ClassDesc main = ClassDesc.ofInternalName("mod/Main");
@@ -153,7 +156,9 @@ class NestedLibraryUseTest {
                     if (serverMethod) {
                         cb.withMethodBody(
                                 "run",
-                                none,
+                                // A primitive parameter is not a class: Engination's server code takes ints.
+                                MethodTypeDesc.of(
+                                        ConstantDescs.CD_void, ConstantDescs.CD_int, ConstantDescs.CD_int.arrayType()),
                                 ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
                                 code -> code.new_(screen).pop().return_());
                     }
