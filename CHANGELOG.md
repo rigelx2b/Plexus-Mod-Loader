@@ -21,7 +21,7 @@ Plexus Mod Loader 2.5.0 names the mods behind an error, in the log and through a
 ### Improvements & Fixes
 
 - Leave out a Fabric or Quilt mod whose entrypoints use classes from one of its nested mods that is not loaded, with the new `PLEXUS-COMPAT-146`, and leave out the mods that need it. Before, such a mod loaded "in part" (`PLEXUS-COMPAT-124`) and stopped the game in `init` with `NoClassDefFoundError`, as Engination 2.1.3 and Moue's Milkshakes 1.4.1 did on 1.20.1. Quilt Loader refuses such a set of mods too (ADR-0048). A mod that only bundles the missing mod without using it from its entrypoints still loads with `124`. On a dedicated server, code that can only run on the client (a method that takes a client class of the game, and private lambdas only such methods call) does not count, so Scattered Shards 1.3.0 still loads there without its LibGui.
-- Find an entrypoint class in a library that Plexus Mod Loader provides to every mod, such as `MixinExtrasBootstrap::init`, which mods that nest MixinExtras 0.2 name as `preLaunch`. Additional Entity Attributes 1.7.4 and Simply Starminer 0.1.21 were left out with `PLEXUS-COMPAT-119`, and Apoli 2.9.2 and Origins 1.10.2 with them on 1.20.1.
+- Find an entrypoint class in a library that Plexus Mod Loader gives every mod, such as `MixinExtrasBootstrap::init`, which mods that nest MixinExtras 0.2 name as `preLaunch`. Additional Entity Attributes 1.7.4 and Simply Starminer 0.1.21 now load on 1.20.1; 2.4.3 left them out with `PLEXUS-COMPAT-119`.
 
 ### Forge on NeoForge (experimental)
 
