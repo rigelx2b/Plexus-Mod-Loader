@@ -7,6 +7,7 @@ import java.io.OutputStream;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.attribute.InnerClassInfo;
 import java.lang.classfile.attribute.InnerClassesAttribute;
+import java.lang.classfile.attribute.NestMembersAttribute;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
@@ -133,6 +134,14 @@ class NestedLibraryUseTest {
      * {@code serverMethod}. The mod's GUI classes extend LibGui's.
      */
     private Path modWithClientMethod(boolean serverMethod) throws IOException {
+        return modWithClientMethod(serverMethod, false);
+    }
+
+    /**
+     * As {@link #modWithClientMethod(boolean)}; with {@code nestedHelper}, the private method is a plain helper (not
+     * synthetic) of a class with a nestmate, which may call it too.
+     */
+    private Path modWithClientMethod(boolean serverMethod, boolean nestedHelper) throws IOException {
         ClassDesc main = ClassDesc.ofInternalName("mod/Main");
         ClassDesc screen = ClassDesc.ofInternalName("mod/Gui$Screen");
         ClassDesc other = ClassDesc.ofInternalName("mod/Other");
@@ -151,7 +160,7 @@ class NestedLibraryUseTest {
                     cb.withMethodBody(
                             "lambda$use$0",
                             none,
-                            ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC | ClassFile.ACC_SYNTHETIC,
+                            ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC | (nestedHelper ? 0 : ClassFile.ACC_SYNTHETIC),
                             code -> code.new_(other).pop().return_());
                     if (serverMethod) {
                         cb.withMethodBody(
@@ -161,6 +170,9 @@ class NestedLibraryUseTest {
                                         ConstantDescs.CD_void, ConstantDescs.CD_int, ConstantDescs.CD_int.arrayType()),
                                 ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
                                 code -> code.new_(screen).pop().return_());
+                    }
+                    if (nestedHelper) {
+                        cb.with(NestMembersAttribute.ofSymbols(ClassDesc.ofInternalName("mod/Main$Helper")));
                     }
                     cb.with(InnerClassesAttribute.of(InnerClassInfo.of(
                             screen,
@@ -209,6 +221,17 @@ class NestedLibraryUseTest {
 
         assertEquals(
                 Map.of(lib, Set.of("lib.Gui")),
+                ON_A_SERVER.usedClasses(mod, List.of("mod.Main"), List.of(lib), List.of()));
+    }
+
+    /** A nestmate could call the private helper from code a server runs, so what the helper reaches still counts. */
+    @Test
+    void aPrivateHelperANestmateMayCallStillCountsOnAServer() throws IOException {
+        Path mod = modWithClientMethod(false, true);
+        Path lib = library();
+
+        assertEquals(
+                Map.of(lib, Set.of("lib.Other")),
                 ON_A_SERVER.usedClasses(mod, List.of("mod.Main"), List.of(lib), List.of()));
     }
 }

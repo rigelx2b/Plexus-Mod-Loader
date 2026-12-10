@@ -56,8 +56,8 @@ import java.util.jar.JarFile;
  * integration) counts as used. Quilt Loader refuses such a set of mods as a whole, so this is no stricter than Quilt.
  *
  * <p>On a dedicated server, code that cannot run there is left out: a method that takes a class only the other side has
- * (a client class of the game, {@link #NestedLibraryUse(Predicate)}), and a private method (such as a lambda body) that
- * only such methods call. Their class references do not count, nor the outer class of a nested class only they name
+ * (a client class of the game, {@link #NestedLibraryUse(Predicate)}), and a private method that only such methods call
+ * (in a class with nestmates, only a lambda body, since a nestmate's calls are not read). Their class references do not count, nor the outer class of a nested class only they name
  * (a reference in {@code InnerClasses} loads nothing). Scattered Shards 1.3.0 reaches its nested LibGui only that way,
  * and starts on a server without it (corpusQuilt 1.20.1, 2026-12-10). Code a server can run still counts, guarded or
  * not.
@@ -260,6 +260,10 @@ public final class NestedLibraryUse {
             return Set.of();
         }
         String self = model.thisClass().asInternalName();
+        // A nestmate (an inner class) may call a private method of this class too, and its calls are not seen here;
+        // in a class with a nest only lambda bodies (synthetic) follow their callers.
+        boolean nest = model.findAttribute(Attributes.nestHost()).isPresent()
+                || model.findAttribute(Attributes.nestMembers()).isPresent();
         Map<String, Set<String>> callers = new HashMap<>();
         methods.forEach((key, method) -> callsOfOwnMethods(method, self)
                 .forEach(callee ->
@@ -269,7 +273,9 @@ public final class NestedLibraryUse {
             changed = false;
             for (Map.Entry<String, MethodModel> method : methods.entrySet()) {
                 Set<String> calledFrom = callers.getOrDefault(method.getKey(), Set.of());
-                if ((method.getValue().flags().flagsMask() & ClassFile.ACC_PRIVATE) != 0
+                int flags = method.getValue().flags().flagsMask();
+                if ((flags & ClassFile.ACC_PRIVATE) != 0
+                        && (!nest || (flags & ClassFile.ACC_SYNTHETIC) != 0)
                         && !calledFrom.isEmpty()
                         && skipped.containsAll(calledFrom)
                         && skipped.add(method.getKey())) {
@@ -285,7 +291,7 @@ public final class NestedLibraryUse {
         model.findAttribute(Attributes.nestHost())
                 .ifPresent(host -> kept.add(host.nestHost().asInternalName()));
         model.findAttribute(Attributes.nestMembers())
-                .ifPresent(nest -> nest.nestMembers().forEach(member -> kept.add(member.asInternalName())));
+                .ifPresent(members -> members.nestMembers().forEach(member -> kept.add(member.asInternalName())));
         dropped.removeAll(kept);
         model.findAttribute(Attributes.innerClasses()).ifPresent(inner -> {
             for (InnerClassInfo info : inner.classes()) {
