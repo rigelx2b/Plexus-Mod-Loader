@@ -819,6 +819,49 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
+    /**
+     * As BetterAdvancements, GeckoLib and Carry On (ADR-0051 64): a mod that fires its own event names the event bus's
+     * event type in the erased descriptor of {@code EventBus.fire} and {@code post}; that alone does not leave it out.
+     */
+    @Test
+    void firingAnOwnEventRuns() throws IOException {
+        ClassDesc event = ClassDesc.ofInternalName("net/minecraftforge/eventbus/internal/Event");
+        ClassDesc ownEvent = ClassDesc.ofInternalName("example/OwnEvent");
+        Path jar = jar("fire.jar", Map.of(), null, code -> {
+            code.getstatic(ownEvent, "BUS", EVENT_BUS);
+            code.aconst_null();
+            code.invokeinterface(EVENT_BUS, "fire", MethodTypeDesc.of(event, event));
+            code.pop();
+            code.getstatic(ownEvent, "BUS", EVENT_BUS);
+            code.aload(0);
+            code.checkcast(event);
+            code.invokeinterface(EVENT_BUS, "post", MethodTypeDesc.of(ConstantDescs.CD_boolean, event));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar, true));
+    }
+
+    /** Only the event type is allowed of the event bus's internal package: its implementations stay named. */
+    @Test
+    void theEventBusImplementationIsNamed() throws IOException {
+        ClassDesc busGroupImpl = ClassDesc.ofInternalName("net/minecraftforge/eventbus/internal/BusGroupImpl");
+        ClassDesc eventBusImpl = ClassDesc.ofInternalName("net/minecraftforge/eventbus/internal/AbstractEventBusImpl");
+        Path jar = jar("internal.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.checkcast(busGroupImpl);
+            code.pop();
+            code.aconst_null();
+            code.checkcast(eventBusImpl);
+            code.invokevirtual(eventBusImpl, "startup", MethodTypeDesc.of(ConstantDescs.CD_void));
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/eventbus/internal/AbstractEventBusImpl",
+                        "net/minecraftforge/eventbus/internal/BusGroupImpl"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
     /** Forge's startup and the setup of Forge's paths are the host's, not a mod's. */
     @Test
     void forgesStartupAndPathSetupAreNamed() throws IOException {

@@ -589,6 +589,14 @@ public final class ForgeOnNeoForgeScope {
     private static final String EVENT_BUS_API = "net/minecraftforge/eventbus/api/";
 
     /**
+     * The event bus's event type (ADR-0051 64): a sealed interface without members whose only permitted subtypes are
+     * the API's {@code InheritableEvent}, {@code MutableEvent} and {@code RecordEvent} (event bus {@code 7.0.1}, {@code
+     * 7.0.5} and {@code 7.0.6}, javap). It is the erased bound of {@code EventBus.post} and {@code fire}, so a mod that
+     * posts its own events names it in those descriptors. Nothing else of the event bus's internal package is allowed.
+     */
+    static final String EVENT_BUS_EVENT = "net/minecraftforge/eventbus/internal/Event";
+
+    /**
      * Members of allowed classes that need Forge's loader state, which NeoForge's game does not have, and the bus of an
      * event interface whose other events are not passed on ({@code LevelEvent} has {@code Save}, {@code
      * CreateSpawnPosition} and {@code PotentialSpawns} too). For registration (F-N4): new registries and optional tag defaults (both need Forge's
@@ -826,7 +834,9 @@ public final class ForgeOnNeoForgeScope {
 
     /** Whether a Forge mod handed to NeoForge may name {@code forgeClass} (an internal name). */
     public static boolean allowed(String forgeClass) {
-        return CLASSES.contains(forgeClass) || forgeClass.startsWith(EVENT_BUS_API);
+        return CLASSES.contains(forgeClass)
+                || forgeClass.startsWith(EVENT_BUS_API)
+                || forgeClass.equals(EVENT_BUS_EVENT);
     }
 
     /** Forge's client events ({@code net.minecraftforge.client.event}), none of which Forge posts on a server. */
