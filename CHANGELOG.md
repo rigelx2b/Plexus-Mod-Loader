@@ -17,6 +17,12 @@ Plexus Mod Loader 2.6.0 can be played from Prism Launcher: the installer writes 
 - One instance was imported and started in Prism Launcher 12.0.0 on Windows, for Minecraft 26.3. 2.6.0 was not published yet, so that instance pointed at the 2.5.0 jars. The game started and closed normally with no `PLEXUS-` error code. Not tried yet: an instance of 2.6.0 itself, mods in the instance's `mods` folder, Minecraft 26.1 to 26.2, and FreesM Launcher 3.0.0, whose Ely.by and authlib-injector accounts change the launch.
 - Prism does not know Plexus Mod Loader as a mod loader, so its mod browser does not filter for it. Put mods into the instance's `minecraft/mods` folder.
 
+### Verification
+
+- Windows 11 and Java 25 on `f2ddad82`: root `check --rerun-tasks`, `build-logic` `check`, the installer build, the headless suite and `serverInstallTest` on all nine supported versions.
+- `install-prism` made a three-file ZIP with no game jar for each of 26.1 to 26.3 and refused 1.20.1, 1.20.4, 1.21.1 and 1.21.11. The release workflow checks every library's SHA-1 against the public Maven repositories before it publishes.
+- By the owner's decision, the real-mod corpus, real-jar tests, client windows and the rest of the manual QA did not run for this release. Details: `docs/verification/2.6.0/release.md`.
+
 ## 2.5.0 — 2026-12-11
 
 ### Summary
