@@ -385,6 +385,64 @@ final class ForgeEventPairCheck {
         }
     }
 
+    /** Forge's tooltip component factory event (ADR-0051 66), left out when {@link #missingTooltipComponentFactories} names a problem. */
+    static final String FORGE_TOOLTIP_FACTORIES =
+            "net/minecraftforge/client/event/RegisterClientTooltipComponentFactoriesEvent";
+
+    private static final String NEOFORGE_TOOLTIP_FACTORIES =
+            "net/neoforged/neoforge/client/event/RegisterClientTooltipComponentFactoriesEvent";
+
+    /**
+     * What passing NeoForge's tooltip component factory registration on as Forge's ({@code
+     * ForgeTooltipComponentFactories} in the host, ADR-0051 66) needs of NeoForge's {@code neoForgeUniversal} and Forge's
+     * {@code forgeUniversal} jars and they lack; empty when it holds. NeoForge's event is a mod bus event with public
+     * {@code register(Class, Function)}; Forge's has the public constructor taking a map and a public static {@code BUS}.
+     *
+     * @throws IOException when a jar or one of the classes cannot be read
+     */
+    static List<String> missingTooltipComponentFactories(Path neoForgeUniversal, Path forgeUniversal)
+            throws IOException {
+        String register = "(Ljava/lang/Class;Ljava/util/function/Function;)V";
+        try (JarFile neoForgeJar = new JarFile(neoForgeUniversal.toFile());
+                JarFile forgeJar = new JarFile(forgeUniversal.toFile())) {
+            Classes neoForge = new Classes(neoForgeJar);
+            Classes forge = new Classes(forgeJar);
+            List<String> missing = new ArrayList<>();
+            if (neoForge.get(NEOFORGE_TOOLTIP_FACTORIES).isEmpty()) {
+                missing.add("no " + NEOFORGE_TOOLTIP_FACTORIES);
+            } else {
+                if (!inherits(neoForge, NEOFORGE_TOOLTIP_FACTORIES, "register", register)) {
+                    missing.add(NEOFORGE_TOOLTIP_FACTORIES + ": no register" + register);
+                }
+                if (!implementsInterface(neoForge, NEOFORGE_TOOLTIP_FACTORIES, NEOFORGE_MOD_BUS_EVENT)) {
+                    missing.add(NEOFORGE_TOOLTIP_FACTORIES + ": not " + NEOFORGE_MOD_BUS_EVENT);
+                }
+            }
+            Optional<ClassModel> forgeEvent = forge.get(FORGE_TOOLTIP_FACTORIES);
+            if (forgeEvent.isEmpty()) {
+                missing.add("no " + FORGE_TOOLTIP_FACTORIES);
+            } else {
+                ClassModel model = forgeEvent.get();
+                if (model.methods().stream()
+                        .noneMatch(method -> method.methodName().equalsString("<init>")
+                                && method.methodType().equalsString("(Ljava/util/Map;)V")
+                                && method.flags().has(AccessFlag.PUBLIC))) {
+                    missing.add(FORGE_TOOLTIP_FACTORIES + ": no public <init>(Ljava/util/Map;)V");
+                }
+                if (model.fields().stream()
+                        .noneMatch(field -> field.fieldName().equalsString("BUS")
+                                && field.fieldType().equalsString(EVENT_BUS)
+                                && field.flags().has(AccessFlag.PUBLIC)
+                                && field.flags().has(AccessFlag.STATIC))) {
+                    missing.add(FORGE_TOOLTIP_FACTORIES + ": no public static BUS");
+                }
+            }
+            return List.copyOf(missing);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
+    }
+
     /** The Forge classes of the new registry events, left out together when {@link #missingNewRegistries} names a problem. */
     static final List<String> FORGE_NEW_REGISTRY_CLASSES = List.of(
             "net/minecraftforge/registries/NewRegistryEvent",
@@ -575,6 +633,11 @@ final class ForgeEventPairCheck {
         return false;
     }
 
+    /** Whether {@code descriptor} is a field descriptor of a primitive type ({@code V} is not a value). */
+    private static boolean isPrimitive(String descriptor) {
+        return descriptor.length() == 1 && !descriptor.equals("V");
+    }
+
     private static final String RESULT_HOLDER = "Lnet/minecraftforge/common/util/Result$Holder;";
     private static final String CONSUMER = "Ljava/util/function/Consumer;";
     private static final String ITEM_STACK = "Lnet/minecraft/world/item/ItemStack;";
@@ -624,6 +687,19 @@ final class ForgeEventPairCheck {
             throws IOException {
         List<String> reasons = new ArrayList<>();
         Optional<String> value = getter(forge, forgeName, writeBack.forgeGetter());
+        if (value.isPresent()
+                && isPrimitive(value.get())
+                && writeBack instanceof ForgeEventPairs.ValueWrittenBack written) {
+            // ADR-0051 66: a primitive value goes to NeoForge's setter of that same primitive type.
+            String setter = "(" + value.get() + ")V";
+            if (!inherits(neoForge, neoForgeName, written.neoForgeSetter(), setter)) {
+                reasons.add("no " + written.neoForgeSetter() + setter);
+            }
+            if (written.nullCancels()) {
+                reasons.add(written.forgeGetter() + "() returns " + value.get() + ", which is never null");
+            }
+            return reasons;
+        }
         Optional<String> taken = setterType(neoForge, neoForgeName, writeBack.neoForgeSetter());
         if (value.isEmpty()) {
             reasons.add("no " + writeBack.forgeGetter() + "() on " + forgeName);

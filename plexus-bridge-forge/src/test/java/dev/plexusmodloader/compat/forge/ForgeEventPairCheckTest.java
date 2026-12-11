@@ -382,7 +382,7 @@ class ForgeEventPairCheckTest {
         List<ForgeEventPairs.Shaped> input = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().startsWith("net.minecraftforge.client.event."))
                 .toList();
-        assertEquals(20, input.size());
+        assertEquals(21, input.size());
         for (ForgeEventPairs.Shaped shaped : input) {
             assertEquals(1, shaped.shapes().size(), shaped.forge());
             assertEquals(
@@ -432,6 +432,61 @@ class ForgeEventPairCheckTest {
         List<String> missing = ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.2."), jar("forge-26.2-"));
         assertEquals(1, missing.size(), missing::toString);
         assertTrue(missing.getFirst().contains("no dropListener(object)V"), missing::toString);
+    }
+
+    /**
+     * ADR-0051 66: NeoForge's and Forge's tooltip component factory events have what the host passes on, and Forge's
+     * client item extensions have the one call the rule redirects and NeoForge's the members the host calls, on every
+     * 26.x release.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-",
+        "neoforge-26.1.1., forge-26.1.1-",
+        "neoforge-26.1.2., forge-26.1.2-",
+        "neoforge-26.2., forge-26.2-",
+        "neoforge-26.3., forge-26.3-"
+    })
+    void tooltipFactoriesAndItemExtensionsHold(String neoForge, String forge) throws IOException {
+        assertEquals(List.of(), ForgeEventPairCheck.missingTooltipComponentFactories(jar(neoForge), jar(forge)));
+        assertEquals(List.of(), ForgeItemExtensionRules.missing(jar(neoForge), jar(forge)));
+    }
+
+    /** ADR-0051 66: jars swapped have neither event nor the members, and each is named. */
+    @Test
+    void tooltipFactoriesAndItemExtensionsThatDoNotHoldAreNamed() throws IOException {
+        assertEquals(
+                List.of(
+                        "no net/neoforged/neoforge/client/event/RegisterClientTooltipComponentFactoriesEvent",
+                        "no net/minecraftforge/client/event/RegisterClientTooltipComponentFactoriesEvent"),
+                ForgeEventPairCheck.missingTooltipComponentFactories(jar("forge-26.2-"), jar("neoforge-26.2.")));
+        List<String> missing = ForgeItemExtensionRules.missing(jar("forge-26.2-"), jar("neoforge-26.2."));
+        assertEquals(3, missing.size(), missing::toString);
+        assertTrue(missing.getFirst().contains("has no method"), missing::toString);
+    }
+
+    /**
+     * ADR-0051 66: Forge's {@code GatherComponents} is built from NeoForge's stack, screen size, element list and width,
+     * and writes the {@code int} width back; a primitive write-back that would cancel on {@code null}, or whose setter
+     * NeoForge lacks, is named.
+     */
+    @Test
+    void theTooltipGatherEventWritesItsWidthBack() throws IOException {
+        ForgeEventPairs.Pair gather = shape("RenderTooltipEvent$GatherComponents");
+        assertEquals(List.of(new ForgeEventPairs.ValueWrittenBack("getMaxWidth", "setMaxWidth")), gather.writeBacks());
+        ForgeEventPairs.Pair wrong = new ForgeEventPairs.Pair(
+                gather.neoForge(),
+                gather.forge(),
+                gather.arguments(),
+                gather.where(),
+                List.of(
+                        new ForgeEventPairs.ValueWrittenBack("getMaxWidth", "setMaxWidth", true),
+                        new ForgeEventPairs.ValueWrittenBack("getScreenWidth", "setScreenWidth")));
+        List<String> missing = ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.2."), jar("forge-26.2-"));
+        assertEquals(1, missing.size(), missing::toString);
+        assertTrue(missing.getFirst().contains("getMaxWidth() returns I, which is never null"), missing::toString);
+        assertTrue(missing.getFirst().contains("no setScreenWidth(I)V"), missing::toString);
+        assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/client/event/RenderTooltipEvent$GatherComponents"));
     }
 
     private static ForgeEventPairs.Pair shape(String name) {

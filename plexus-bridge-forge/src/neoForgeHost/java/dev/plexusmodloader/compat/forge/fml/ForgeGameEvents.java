@@ -356,6 +356,20 @@ final class ForgeGameEvents {
                 ForgeEventPairs.WriteBack writeBack, Class<?> neoForge, Class<?> forge, MethodHandles.Lookup lookup)
                 throws ReflectiveOperationException {
             Method getter = forge.getMethod(writeBack.forgeGetter());
+            if (getter.getReturnType().isPrimitive() && writeBack instanceof ForgeEventPairs.ValueWrittenBack value) {
+                // ADR-0051 66: a primitive value, boxed by the getter's handle and unboxed by the setter's.
+                if (value.nullCancels()) {
+                    throw new IllegalStateException(forge.getName() + "." + value.forgeGetter() + "() returns "
+                            + getter.getReturnType() + ", which is never null");
+                }
+                Method setter = neoForge.getMethod(value.neoForgeSetter(), getter.getReturnType());
+                return new Carried(
+                        value.forgeGetter(),
+                        lookup.unreflect(getter).asType(MethodType.methodType(Object.class, Object.class)),
+                        lookup.unreflect(setter).asType(MethodType.methodType(void.class, Object.class, Object.class)),
+                        List.of(),
+                        false);
+            }
             Method setter = null;
             for (Method method : neoForge.getMethods()) {
                 if (method.getName().equals(writeBack.neoForgeSetter())

@@ -86,9 +86,10 @@ public final class ForgeEventPairs {
     }
 
     /**
-     * The value as it is: Forge's getter returns the type NeoForge's setter takes. With {@code nullCancels}, a {@code
-     * null} that Forge's listeners leave cancels NeoForge's event instead (ADR-0051 65): Forge's hook answers a cancelled
-     * event and a {@code null} value the same way, NeoForge's would take the {@code null}.
+     * The value as it is: Forge's getter returns the type NeoForge's setter takes, a class or a primitive type (ADR-0051
+     * 66). With {@code nullCancels}, a {@code null} that Forge's listeners leave cancels NeoForge's event instead
+     * (ADR-0051 65): Forge's hook answers a cancelled event and a {@code null} value the same way, NeoForge's would take
+     * the {@code null}. A primitive value is never {@code null}, so {@code nullCancels} does not fit it.
      */
     public record ValueWrittenBack(String forgeGetter, String neoForgeSetter, boolean nullCancels)
             implements WriteBack {
@@ -515,6 +516,29 @@ public final class ForgeEventPairs {
             client("RegisterClientCommandsEvent", List.of(new Getter("getDispatcher"), new Getter("getBuildContext")));
 
     /**
+     * ADR-0051 66: the tooltip's elements before they are made into components, passed on in a client game. Both
+     * loaders' {@code gatherTooltipComponentsFromElements} (Forge's {@code ForgeHooksClient}, NeoForge's {@code
+     * ClientHooks}) build the event from the stack, the screen size, the element list and the width the font needs,
+     * return no components when it is cancelled, then read the event's element list and {@code getMaxWidth()} the same
+     * way ({@code javap}, 26.2 universal jars, Forge {@code 26.2-65.1.5} and NeoForge {@code 26.2.0.93}, 2026-12-12). Forge's
+     * listeners get NeoForge's element list itself, so what they add or remove stays; the width they set is written back
+     * ({@code int}). The shapes are the same on the five 26.x releases ({@code javap}, 2026-12-12).
+     */
+    private static final Shaped GATHER_TOOLTIP = new Shaped(
+            FORGE_CLIENT + "RenderTooltipEvent$GatherComponents",
+            List.of(new Pair(
+                    NEOFORGE_CLIENT + "RenderTooltipEvent$GatherComponents",
+                    FORGE_CLIENT + "RenderTooltipEvent$GatherComponents",
+                    List.of(
+                            new Getter("getItemStack"),
+                            new Getter("getScreenWidth"),
+                            new Getter("getScreenHeight"),
+                            new Getter("getTooltipElements"),
+                            new Getter("getMaxWidth")),
+                    Where.CLIENT,
+                    List.of(new ValueWrittenBack("getMaxWidth", "setMaxWidth")))));
+
+    /**
      * The game bus events passed on with the shape their release has, and the screen and input events of ADR-0051 29
      * and the client command registration of ADR-0051 49, whose one shape is checked the same way, so that a release where one does not hold leaves out only the Forge mods
      * that name it. {@code ItemTooltipEvent}: Forge {@code 62.0.9}
@@ -589,6 +613,7 @@ public final class ForgeEventPairs {
         events.add(TAGS_UPDATED);
         events.addAll(SCREEN_AND_INPUT_EVENTS);
         events.add(CLIENT_COMMANDS);
+        events.add(GATHER_TOOLTIP);
         RELEASE_EVENTS = List.copyOf(events);
     }
 

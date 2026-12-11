@@ -215,6 +215,9 @@ final class ForgeModContainer extends ModContainer {
                 ForgeNameTags.install(gameClassLoader, PlexusFml::log);
                 // ADR-0051 63: Forge's entity model layer definitions, into NeoForge's map.
                 ForgeLayerDefinitions.install(gameClassLoader, PlexusFml::log);
+                // ADR-0051 66: Forge's tooltip component factories and client item extensions.
+                ForgeTooltipComponentFactories.listen(eventBus, gameClassLoader, PlexusFml::log);
+                ForgeItemExtensions.install(gameClassLoader, PlexusFml::log);
             }
             ForgeRegistration.of(gameClassLoader).listen(eventBus, forge.getModBusGroup());
             // ADR-0051 57: Forge's new registry and data pack registry events, once each.

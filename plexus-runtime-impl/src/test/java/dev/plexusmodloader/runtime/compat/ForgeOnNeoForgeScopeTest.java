@@ -1068,38 +1068,115 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of(
                         "net/minecraftforge/client/ForgeHooksClient",
-                        "net/minecraftforge/client/event/RenderTooltipEvent"),
+                        // ADR-0051 66: the class runs as an outer class; its BUS is named.
+                        "net/minecraftforge/client/event/RenderTooltipEvent.BUS"),
                 ForgeOnNeoForgeScope.unsupported(jar));
         assertEquals(
                 List.of("net/minecraftforge/client/ForgeHooksClient"), ForgeOnNeoForgeScope.unsupported(jar, true));
     }
 
     /**
-     * ADR-0051 39, as Iceberg: Forge's client item extensions run on a server, where Forge's {@code of} answers its
-     * default and the host makes it answer so; on a client, where Forge's items set them, they are named.
+     * ADR-0051 39 and 66, as Iceberg: a mod that looks Forge's client item extensions up and reads their font runs on a
+     * server and on a client, where the host answers them from NeoForge's. Their other members, and a class of the mod
+     * that implements them, are named on a client: nothing reads a Forge item's own extensions there.
      */
     @Test
-    void clientItemExtensionsAreNamedOnAClientOnly() throws IOException {
-        ClassDesc extensions =
-                ClassDesc.ofInternalName("net/minecraftforge/client/extensions/common/IClientItemExtensions");
-        ClassDesc fontContext = ClassDesc.ofInternalName(
-                "net/minecraftforge/client/extensions/common/IClientItemExtensions$FontContext");
+    void clientItemExtensionsAreLookedUpOnAClientToo() throws IOException {
+        ClassDesc extensions = ClassDesc.ofInternalName(ForgeOnNeoForgeScope.ITEM_EXTENSIONS);
+        ClassDesc fontContext = ClassDesc.ofInternalName(ForgeOnNeoForgeScope.ITEM_EXTENSIONS + "$FontContext");
+        ClassDesc stack = ClassDesc.of("net.minecraft.world.item.ItemStack");
         Path jar = jar("item-extensions.jar", Map.of(), null, code -> {
             code.aconst_null();
-            code.invokestatic(
-                    extensions,
-                    "of",
-                    MethodTypeDesc.of(extensions, ClassDesc.of("net.minecraft.world.item.ItemStack")),
-                    true);
+            code.invokestatic(extensions, "of", MethodTypeDesc.of(extensions, stack), true);
+            code.aconst_null();
             code.getstatic(fontContext, "TOOLTIP", fontContext);
-            code.pop2();
+            code.invokeinterface(
+                    extensions,
+                    "getFont",
+                    MethodTypeDesc.of(ClassDesc.of("net.minecraft.client.gui.Font"), stack, fontContext));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar, true));
+
+        Path armPose = jar("item-extensions-arm-pose.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokeinterface(
+                    extensions,
+                    "getArmPose",
+                    MethodTypeDesc.of(
+                            ClassDesc.of("net.minecraft.client.model.HumanoidModel$ArmPose"),
+                            ClassDesc.of("net.minecraft.world.entity.LivingEntity"),
+                            ClassDesc.of("net.minecraft.world.InteractionHand"),
+                            stack));
+            code.pop();
         });
         assertEquals(
-                List.of(
-                        "net/minecraftforge/client/extensions/common/IClientItemExtensions",
-                        "net/minecraftforge/client/extensions/common/IClientItemExtensions$FontContext"),
-                ForgeOnNeoForgeScope.unsupported(jar));
-        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar, true));
+                List.of(ForgeOnNeoForgeScope.ITEM_EXTENSIONS + ".getArmPose"),
+                ForgeOnNeoForgeScope.unsupported(armPose));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(armPose, true));
+
+        byte[] implementer =
+                ClassFile.of().build(ClassDesc.of("example.Extensions"), type -> type.withInterfaceSymbols(extensions));
+        Set<String> client = new TreeSet<>();
+        ForgeOnNeoForgeScope.collect(implementer, client, false);
+        assertEquals(Set.of(ForgeOnNeoForgeScope.ITEM_EXTENSIONS), client);
+        Set<String> server = new TreeSet<>();
+        ForgeOnNeoForgeScope.collect(implementer, server, true);
+        assertEquals(Set.of(), server);
+    }
+
+    /**
+     * ADR-0051 66, as Iceberg: Forge's {@code RenderTooltipEvent} named as the outer class of {@code GatherComponents}
+     * runs; its {@code BUS}, or the class in a descriptor (a listener of all its events), is named on a client, where
+     * none of its other events is passed on. On a server, where Forge never posts it, all of it runs.
+     */
+    @Test
+    void theRenderTooltipEventRunsOnlyAsAnOuterClassOnAClient() throws IOException {
+        ClassDesc gather = ClassDesc.ofInternalName(ForgeOnNeoForgeScope.RENDER_TOOLTIP_EVENT + "$GatherComponents");
+        ClassDesc outer = ClassDesc.ofInternalName(ForgeOnNeoForgeScope.RENDER_TOOLTIP_EVENT);
+        byte[] nested = ClassFile.of()
+                .build(
+                        ClassDesc.of("example.Listener"),
+                        type -> type.with(java.lang.classfile.attribute.InnerClassesAttribute.of(
+                                        java.lang.classfile.attribute.InnerClassInfo.of(
+                                                gather,
+                                                java.util.Optional.of(outer),
+                                                java.util.Optional.of("GatherComponents"),
+                                                ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC | ClassFile.ACC_FINAL)))
+                                .withMethodBody(
+                                        "onGather",
+                                        MethodTypeDesc.of(ConstantDescs.CD_void, gather),
+                                        ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                        CodeBuilder::return_));
+        Set<String> found = new TreeSet<>();
+        ForgeOnNeoForgeScope.collect(nested, found, false);
+        assertEquals(Set.of(), found);
+
+        byte[] wide = ClassFile.of()
+                .build(
+                        ClassDesc.of("example.Listener"),
+                        type -> type.withMethodBody(
+                                "onTooltip",
+                                MethodTypeDesc.of(ConstantDescs.CD_void, outer),
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                code -> {
+                                    code.getstatic(
+                                            outer, "BUS", ClassDesc.of("net.minecraftforge.eventbus.api.bus.EventBus"));
+                                    code.pop();
+                                    code.return_();
+                                }));
+        Set<String> client = new TreeSet<>();
+        ForgeOnNeoForgeScope.collect(wide, client, false);
+        assertEquals(
+                Set.of(ForgeOnNeoForgeScope.RENDER_TOOLTIP_EVENT, ForgeOnNeoForgeScope.RENDER_TOOLTIP_EVENT + ".BUS"),
+                client);
+        Set<String> server = new TreeSet<>();
+        ForgeOnNeoForgeScope.collect(wide, server, true);
+        assertEquals(Set.of(), server);
     }
 
     /**

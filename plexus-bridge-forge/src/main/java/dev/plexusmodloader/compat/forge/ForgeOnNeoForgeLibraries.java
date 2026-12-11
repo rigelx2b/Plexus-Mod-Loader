@@ -181,6 +181,25 @@ final class ForgeOnNeoForgeLibraries {
                         "entity model layer definition hooks missing: " + String.join("; ", unmodelled));
                 unpassed = Map.copyOf(withModels);
             }
+            // ADR-0051 66: without what passing on the tooltip component factories needs, the mods naming the event
+            // go; without what answering Forge's client item extensions needs, the mods naming them go.
+            List<String> unfactored =
+                    ForgeEventPairCheck.missingTooltipComponentFactories(neoForgeUniversal, libraries.getLast());
+            List<String> unextended = ForgeItemExtensionRules.missing(neoForgeUniversal, libraries.getLast());
+            if (!unfactored.isEmpty() || !unextended.isEmpty()) {
+                Map<String, String> withTooltips = new LinkedHashMap<>(unpassed);
+                if (!unfactored.isEmpty()) {
+                    withTooltips.put(
+                            ForgeEventPairCheck.FORGE_TOOLTIP_FACTORIES,
+                            "tooltip component factory hooks missing: " + String.join("; ", unfactored));
+                }
+                if (!unextended.isEmpty()) {
+                    withTooltips.put(
+                            ForgeItemExtensionRules.FORGE_EXTENSIONS,
+                            "client item extension hooks missing: " + String.join("; ", unextended));
+                }
+                unpassed = Map.copyOf(withTooltips);
+            }
             List<String> unreloaded =
                     ForgeEventPairCheck.missingReloadListeners(neoForgeUniversal, libraries.getLast());
             if (!unreloaded.isEmpty()) {

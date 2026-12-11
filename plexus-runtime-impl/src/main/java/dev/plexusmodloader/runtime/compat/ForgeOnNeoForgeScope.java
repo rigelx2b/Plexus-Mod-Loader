@@ -47,6 +47,16 @@ import java.util.regex.Pattern;
  */
 public final class ForgeOnNeoForgeScope {
 
+    /** Forge's tooltip render event, named by the nested {@code GatherComponents} as its outer class (ADR-0051 66). */
+    static final String RENDER_TOOLTIP_EVENT = "net/minecraftforge/client/event/RenderTooltipEvent";
+
+    /**
+     * Forge's client item extensions (ADR-0051 66). On a client a mod may look them up and read their font, which the
+     * host answers from NeoForge's; a class of the mod that implements them is named, as on a client nothing reads a
+     * Forge item's own extensions (its {@code initializeClient} is not called).
+     */
+    static final String ITEM_EXTENSIONS = "net/minecraftforge/client/extensions/common/IClientItemExtensions";
+
     /**
      * The Forge classes that run: the mod annotation and loading context (F-N2), the lifecycle events passed on (F-N2,
      * F-N3; {@code FMLConstructModEvent} F-N6), the game events of the Forge bridge's {@code ForgeEventPairs.GAME_EVENTS} with the interfaces and types
@@ -177,6 +187,15 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw",
             "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw$LayerOffset",
             "net/minecraftforge/client/event/RenderNameTagEvent",
+            // ADR-0051 66: the tooltip's elements (ForgeEventPairs) and the tooltip component factories
+            // (ForgeTooltipComponentFactories), passed on in a client game; Forge's client item extensions answered
+            // from
+            // NeoForge's, of which only some members, see ONLY_MEMBERS and ITEM_EXTENSIONS. RenderTooltipEvent itself
+            // only as the outer class of GatherComponents (MEMBER_ONLY_CLASSES).
+            "net/minecraftforge/client/event/RenderTooltipEvent$GatherComponents",
+            "net/minecraftforge/client/event/RegisterClientTooltipComponentFactoriesEvent",
+            ITEM_EXTENSIONS,
+            ITEM_EXTENSIONS + "$FontContext",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",
             "net/minecraftforge/event/server/ServerStoppingEvent",
@@ -468,6 +487,13 @@ public final class ForgeOnNeoForgeScope {
             // Only as a call (MEMBER_ONLY_CLASSES): Forge's other hooks are called from MinecraftForge's patched game,
             // which does not run here, so a Mixin into them or a reflective use would do nothing.
             Map.entry("net/minecraftforge/client/ForgeHooksClient", Set.of("registerLayerDefinition")),
+            // ADR-0051 66: no member; the name only as the outer class of GatherComponents (MEMBER_ONLY_CLASSES). Its
+            // BUS and Pre are not passed on.
+            Map.entry(RENDER_TOOLTIP_EVENT, Set.of()),
+            // ADR-0051 66: a Forge item's client extensions looked up and their font read, answered from NeoForge's
+            // (ForgeItemExtensions in the Forge bridge's host). Its other members are read by MinecraftForge's patched
+            // game only.
+            Map.entry(ITEM_EXTENSIONS, Set.of("of", "getFont", "DEFAULT")),
             // ADR-0051 52: the vanilla names and the members that add a mod's layers or move them; not replace,
             // addConditionTo, getChild, locateStack, getLayer, resolveLayers, extract, init or a new stack, which
             // change Forge's vanilla layers or reach the host's placeholders.
@@ -718,7 +744,16 @@ public final class ForgeOnNeoForgeScope {
      * a new instance, a superclass or interface, in a string (a reflective lookup or a Mixin's {@code targets}), or in
      * its dotted name.
      */
-    static final Set<String> MEMBER_ONLY_CLASSES = Set.of("net/minecraftforge/client/ForgeHooksClient");
+    static final Set<String> MEMBER_ONLY_CLASSES =
+            Set.of("net/minecraftforge/client/ForgeHooksClient", RENDER_TOOLTIP_EVENT);
+
+    /**
+     * Whether {@code owner} is used only through {@link #MEMBER_ONLY_CLASSES}'s rule in this game: on a server, a client
+     * event of that set is allowed as a whole, as Forge never posts it there ({@link #allowed(String, boolean)}).
+     */
+    private static boolean memberOnly(String owner, boolean server) {
+        return MEMBER_ONLY_CLASSES.contains(owner) && !(server && owner.startsWith(CLIENT_EVENTS));
+    }
 
     /** Adds what {@code classBytes} uses beyond F-N2's Forge API to {@code found}; on a server as {@link #allowed(String, boolean)}. */
     static void collect(byte[] classBytes, Set<String> found, boolean server) {
@@ -729,7 +764,7 @@ public final class ForgeOnNeoForgeScope {
                 Matcher matcher = FORGE_CLASS.matcher(text);
                 while (matcher.find()) {
                     String owner = matcher.group();
-                    if (MEMBER_ONLY_CLASSES.contains(owner)) {
+                    if (memberOnly(owner, server)) {
                         // The bare name is a class entry's, checked below; any other text naming it is another use.
                         if (!text.equals(owner)) {
                             found.add(owner);
@@ -739,17 +774,21 @@ public final class ForgeOnNeoForgeScope {
                     }
                 }
                 for (String owner : MEMBER_ONLY_CLASSES) {
-                    if (text.contains(owner.replace('/', '.'))) {
+                    if (memberOnly(owner, server) && text.contains(owner.replace('/', '.'))) {
                         found.add(owner);
                     }
                 }
-            } else if (entry instanceof StringEntry string && MEMBER_ONLY_CLASSES.contains(string.stringValue())) {
+            } else if (entry instanceof StringEntry string && memberOnly(string.stringValue(), server)) {
                 found.add(string.stringValue());
             } else if (entry instanceof MemberRefEntry member) {
                 String owner = member.owner().asInternalName();
                 String reference = owner + "." + member.name().stringValue();
-                // On a server a class of SERVER_CLASSES behaves as on MinecraftForge's, all its members too.
-                Set<String> only = server && SERVER_CLASSES.contains(owner) ? null : ONLY_MEMBERS.get(owner);
+                // On a server a class of SERVER_CLASSES behaves as on MinecraftForge's, all its members too, and so
+                // does
+                // a client event of MEMBER_ONLY_CLASSES.
+                Set<String> only = server && (SERVER_CLASSES.contains(owner) || !memberOnly(owner, true))
+                        ? null
+                        : ONLY_MEMBERS.get(owner);
                 if (MEMBERS.contains(reference)
                         || (only != null && !only.contains(member.name().stringValue()))) {
                     found.add(reference);
@@ -757,9 +796,15 @@ public final class ForgeOnNeoForgeScope {
             }
         }
         for (String owner : MEMBER_ONLY_CLASSES) {
-            if (usesClassEntry(model, owner) || namedInAnnotation(model, owner)) {
+            if (memberOnly(owner, server) && (usesClassEntry(model, owner) || namedInAnnotation(model, owner))) {
                 found.add(owner);
             }
+        }
+        // ADR-0051 66: on a client nothing reads a Forge item's own client extensions.
+        if (!server
+                && model.interfaces().stream()
+                        .anyMatch(type -> type.asInternalName().equals(ITEM_EXTENSIONS))) {
+            found.add(ITEM_EXTENSIONS);
         }
     }
 
@@ -849,8 +894,9 @@ public final class ForgeOnNeoForgeScope {
     /**
      * Forge's client item extensions (ADR-0051 39): Forge's {@code IClientItemExtensions} names client classes in its
      * methods, so on a server it fails to link, under MinecraftForge as here (both run Forge's own class from its {@code
-     * universal} jar on a game without client classes), and a mod uses it on a client only. On a client, where Forge's
-     * items set their extensions in {@code initializeClient} and the host does not call that, it stays named.
+     * universal} jar on a game without client classes), and a mod uses it on a client only. On a client a mod may look
+     * them up and read their font, answered from NeoForge's (ADR-0051 66, {@link #ITEM_EXTENSIONS}); their other
+     * members, and a class implementing them, stay named there.
      */
     static final Set<String> SERVER_CLASSES = Set.of(
             "net/minecraftforge/client/extensions/common/IClientItemExtensions",

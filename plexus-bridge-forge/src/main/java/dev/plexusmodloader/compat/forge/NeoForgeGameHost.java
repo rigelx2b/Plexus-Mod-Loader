@@ -977,6 +977,8 @@ final class NeoForgeGameHost implements GameHost {
             rules.addAll(ForgeNetworkRules.rules(request.gameVersion(), gameLayerPackage));
             // ADR-0051 63: Forge's entity model layer definitions, into NeoForge's map of the same kind (client only).
             rules.add(ForgeLayerDefinitionRules.rule(request.gameVersion(), gameLayerPackage));
+            // ADR-0051 66: Forge's client item extensions, answered from NeoForge's (client only).
+            rules.add(ForgeItemExtensionRules.rule(request.gameVersion(), gameLayerPackage));
             // ADR-0051 50: calls of Forge patch members in the Forge mods, to NeoForge's members of the same effect.
             rules.addAll(ForgePatchMemberRules.rules(
                     request.gameVersion(), gameLayerPackage, ForgePatchMemberRules.callSites(forgeModJars)));
