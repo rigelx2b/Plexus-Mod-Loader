@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.6.0 — unreleased
+
+### Summary
+
+Plexus Mod Loader 2.6.0 can be played from Prism Launcher: the installer writes an instance that Prism imports, for Minecraft 26.1 to 26.3.
+
+### What's New
+
+- Export a Prism Launcher instance with `install-prism --minecraft <version> --output <file>.zip`, or with "Export for Prism Launcher..." in the installer window's advanced options (ADR-0062). Import it in Prism with Add Instance > Import. Forks that read the same files, such as FreesM Launcher, import it too.
+- The instance carries no Minecraft file. Prism downloads Minecraft and Java 25 itself, the Plexus Mod Loader jars from `https://www.plexusmc.net/maven/` and the other libraries from Maven Central, and checks each jar's SHA-1.
+- Minecraft 26.1, 26.1.1, 26.1.2, 26.2 and 26.3 only. Older versions are refused with the supported list, because their game jar must be remapped on the player's computer first; install them into the Minecraft Launcher.
+
+### Known Limitations
+
+- Importing and starting the instance in Prism Launcher 12.0.0 and FreesM Launcher 3.0.0 has not been tried yet. FreesM's Ely.by and authlib-injector accounts change the launch and were not tried with Plexus Mod Loader.
+- Prism does not know Plexus Mod Loader as a mod loader, so its mod browser does not filter for it. Put mods into the instance's `minecraft/mods` folder.
+
 ## 2.5.0 — 2026-12-11
 
 ### Summary
