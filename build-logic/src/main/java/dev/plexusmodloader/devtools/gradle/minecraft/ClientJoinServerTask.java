@@ -1,5 +1,7 @@
 package dev.plexusmodloader.devtools.gradle.minecraft;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
@@ -15,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -50,7 +53,8 @@ import org.gradle.work.DisableCachingByDefault;
  * <p>The dedicated server refuses to start until the Minecraft EULA is accepted, and Plexus Mod Loader never accepts it
  * for the user: the server folder must already hold an {@code eula.txt} with {@code eula=true}, written by the user. That
  * file is the only one kept when the task clears the server folder. The server listens on the loopback address only and
- * does not check accounts ({@code online-mode=false}), as the development client has none.
+ * does not check accounts ({@code online-mode=false}), as the development client has none. Its allowlist holds the
+ * development player only.
  */
 @DisableCachingByDefault(because = "Runs the game")
 public abstract class ClientJoinServerTask extends DefaultTask {
@@ -250,6 +254,7 @@ public abstract class ClientJoinServerTask extends DefaultTask {
             }
         }
         Files.createDirectories(directory.resolve("mods"));
+        writeDevPlayerAllowlist(directory);
         Map<String, String> properties = new LinkedHashMap<>();
         properties.put("server-ip", "127.0.0.1");
         properties.put("server-port", String.valueOf(getPort().get()));
@@ -268,6 +273,25 @@ public abstract class ClientJoinServerTask extends DefaultTask {
                                 .collect(Collectors.joining("\n"))
                         + "\n",
                 StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Writes the server's allowlist ({@code whitelist.json}) with the development player alone. A dedicated server from
+     * 26.3 on turns its allowlist on in a new {@code server.properties} and would refuse the client. Without accounts
+     * ({@code online-mode=false}) the server knows the player by the offline UUID of its name, which the game's allowlist
+     * reads with its dashes.
+     */
+    static void writeDevPlayerAllowlist(Path serverDirectory) throws IOException {
+        String name = MinecraftDistributionInstaller.DEV_PLAYER_NAME;
+        JsonObject entry = new JsonObject();
+        entry.addProperty(
+                "uuid",
+                UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8))
+                        .toString());
+        entry.addProperty("name", name);
+        JsonArray allowlist = new JsonArray();
+        allowlist.add(entry);
+        Files.writeString(serverDirectory.resolve("whitelist.json"), allowlist + "\n", StandardCharsets.UTF_8);
     }
 
     private List<String> command(

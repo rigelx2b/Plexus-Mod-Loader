@@ -1,0 +1,24 @@
+{
+    "components": [
+        {
+            "cachedName": "Minecraft",
+            "cachedVersion": "26.3",
+            "important": true,
+            "uid": "net.minecraft",
+            "version": "26.3"
+        },
+        {
+            "cachedName": "Plexus Mod Loader",
+            "cachedRequires": [
+                {
+                    "equals": "26.3",
+                    "uid": "net.minecraft"
+                }
+            ],
+            "cachedVersion": "2.5.0",
+            "uid": "dev.plexusmodloader",
+            "version": "2.5.0"
+        }
+    ],
+    "formatVersion": 1
+}
