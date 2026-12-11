@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.5.0 — Unreleased
+## 2.5.0 — 2026-12-11
 
 ### Summary
 
@@ -15,7 +15,7 @@ Plexus Mod Loader 2.5.0 names the mods behind an error, in the log and through a
 - Leave Plexus Mod Loader out of the mods on the stack when it only called the mod that failed. It is still named when its own code threw.
 - Attribute Forge mod classes on 26.x, whose module locations are `jar:file:...!/` URLs. They were `UNKNOWN` before.
 - Attribute NeoForge mods that run from a jar nested in their own, as Sodium's NeoForge build does, from the copy FML extracts.
-- Let Sodium for NeoForge act as the FRAPI renderer when Fabric API's host modules run beside it on 26.2 and 26.3 clients (ADR-0025 addendum). With it on, Sodium's `sodium-frapi.mixins.json` applies, Indigo does not register, and Sodium's FRAPI registrar and model emitter are enabled. One check before launch reads Sodium's jar and the transformation plan. If anything does not match, all three changes stay off and the log gives the reason (`PLEXUS-COMPAT-232`). Unit tests cover this with a built jar; runs with the real Sodium jar (headless corpus and a game window) are still to do.
+- Let Sodium for NeoForge act as the FRAPI renderer when Fabric API's host modules run beside it on 26.2 and 26.3 clients (ADR-0025 addendum). With it on, Sodium's `sodium-frapi.mixins.json` applies, Indigo does not register, and Sodium's FRAPI registrar and model emitter are enabled. One check before launch reads Sodium's jar and the transformation plan. If anything does not match, all three changes stay off and the log gives the reason (`PLEXUS-COMPAT-232`). Unit tests cover this with a built jar. Client runs using real Sodium on 26.2 and 26.3 selected Sodium and left Indigo inactive.
 - Forge on NeoForge stays experimental and off by default (`-Dplexus.forgeOnNeoForge=on`, Minecraft `26.1` to `26.3`). This release passes more of Forge's events on from NeoForge's, checks more Mixin and MixinExtras injectors against NeoForge's patched game, runs Forge mods nested in Forge mods, and constructs client mods that read `Minecraft` where MinecraftForge constructs them (ADR-0051 decisions 25 to 63). With the project's Forge corpus on Minecraft `26.3`, 18 Forge mod files run on NeoForge's game test server and 15 of 38 pass the client check without a window; real MinecraftForge runs 30 of the 38. The changelog lists each change.
 
 ### Improvements & Fixes
@@ -69,10 +69,9 @@ Plexus Mod Loader 2.5.0 names the mods behind an error, in the log and through a
 
 ### Verification
 
-- No Gradle check has run on the version commit yet (only the release script tests and a dry run of `release-notes.py`). The release checks P-3 to P-10 in `docs/verification/2.5.0/candidate.md` are open, and this block is rewritten when they have run.
-- On the candidate source `51d5dc39` (`2026-12-07`, Java 25, Windows 11, headless, one Gradle build at a time): `compatibilityMatrix` passed on `26.1`, `26.1.1`, `26.1.2`, `26.2` and `26.3`, with 34 Forge on NeoForge scenarios on each version and 37 on `26.2`, and root `check` passed on `26.3` (148 tasks run, the rest from the build cache or up to date).
-- Not run on that source: `check --rerun-tasks`, `build-logic` `check`, `serverBootSmokeTest`, `worldCreateSaveTest` and `gameTests` on any version, `compatibilityMatrix` on the four versions before `26.1`, `serverInstallTest`, `compatibilityCorpus`, `realJarTests`, `examples/crystal-garden`, client windows, a dedicated server with a joining client, and the manual QA checklist.
-- Earlier runs at older commits of this branch are recorded in ADR-0051, `docs/plans/FORGE_ON_NEOFORGE.md`, `docs/plans/FORGE_ON_NEOFORGE_CONSTRUCTION.md` and `docs/plans/DEEP_SYSTEM_LAYER.md`. Client windows ran for attribution (26.3 `launcherProfileTest`, 26.2 `neoForgeClient`, 26.3 `corpusNeoForgeClient`) and for Forge on NeoForge up to decision 54 (`corpusForgeOnNeoForgeClient` on all five `26.x` versions, the `forge-on-neoforge-late-sync` windows, and 26.2 `forgeOnNeoForgeClient`); `forgeOnNeoForgeLateSyncJoin` passed on 26.2 with the owner's `eula.txt`. Decisions 55 to 63 and Sodium as the FRAPI renderer have not run in a window.
+- Windows 11 and Java 25: root check, build-logic check, installer build, headless version suites, real-mod corpus and server installation across all nine supported versions. The 1.20.1 Quilt corpus loaded 445 mods in the game test and 373 on a dedicated server.
+- Real Forge and NeoForge jar tests passed. Automated client-window tests and dedicated server joins passed, with one late-sync join on each of the five 26.x versions. Official launcher CLI installation was checked in isolated directories on 26.3 and 1.21.11.
+- The owner deferred manual game UI, SDK debugger and installer-window QA to 3.0.0. Those checks were not run for 2.5.0. Forge on NeoForge remains experimental and off by default.
 
 ## 2.4.3 — 2026-12-06
 
