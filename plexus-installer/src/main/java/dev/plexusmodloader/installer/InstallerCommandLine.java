@@ -9,7 +9,8 @@ import java.util.Optional;
 
 /**
  * {@code java -jar PlexusModLoader-<version>.jar install|install-server|uninstall [--dir <folder>] [--minecraft <version>]
- * [--no-profile] [--max-memory <size>] [--min-memory <size>]}. Exit codes: 0 done, 1 failed, 2 wrong arguments.
+ * [--no-profile] [--max-memory <size>] [--min-memory <size>]} and {@code install-prism --minecraft <version>
+ * --output <zip>} (ADR-0062). Exit codes: 0 done, 1 failed, 2 wrong arguments.
  */
 final class InstallerCommandLine {
 
@@ -42,6 +43,9 @@ final class InstallerCommandLine {
                                                                        Mojang's server and writes run.bat, run.sh
                                                                        and plexusmodloader-server.jar
                   java -jar PlexusModLoader-%1$s.jar uninstall [options]       remove the Plexus Mod Loader version and profile
+                  java -jar PlexusModLoader-%1$s.jar install-prism --minecraft <version> --output <zip>
+                                                                       write a Prism Launcher instance to import
+                                                                       (Minecraft %5$s)
 
                 Options:
                   --dir <folder>          the launcher folder (default %2$s);
@@ -51,12 +55,14 @@ final class InstallerCommandLine {
                   --max-memory <size>     the game's maximum memory (-Xmx), such as 4G or 4096M;
                                           default: the launcher's own setting (for a server, Java's)
                   --min-memory <size>     the game's starting memory (-Xms), such as 1G
+                  --output <zip>          for install-prism the ZIP file to write
                   --help, --version
                 """.formatted(
                         payload.plexusVersion(),
                         MinecraftDirectories.defaultDirectory(),
                         String.join(", ", payload.minecraftVersions()),
-                        payload.newestMinecraftVersion());
+                        payload.newestMinecraftVersion(),
+                        String.join(", ", new PrismInstanceExporter(payload).supportedVersions()));
     }
 
     int run(List<String> args) {
@@ -76,10 +82,11 @@ final class InstallerCommandLine {
         boolean profile = true;
         String maximumMemory = null;
         String minimumMemory = null;
+        Path output = null;
         for (int i = 1; i < args.size(); i++) {
             String option = args.get(i);
             switch (option) {
-                case "--dir", "--minecraft", "--max-memory", "--min-memory", "--xmx", "--xms" -> {
+                case "--dir", "--minecraft", "--max-memory", "--min-memory", "--xmx", "--xms", "--output" -> {
                     if (i + 1 >= args.size()) {
                         err.println(option + " needs a value");
                         return 2;
@@ -89,6 +96,7 @@ final class InstallerCommandLine {
                         case "--dir" -> directory = Path.of(value);
                         case "--minecraft" -> minecraft = value;
                         case "--max-memory", "--xmx" -> maximumMemory = value;
+                        case "--output" -> output = Path.of(value);
                         default -> minimumMemory = value;
                     }
                 }
@@ -127,6 +135,17 @@ final class InstallerCommandLine {
                     out.println("Plexus Mod Loader " + payload.plexusVersion() + " server for Minecraft " + minecraft
                             + " is installed in " + directory.toAbsolutePath() + ". Start it with run.bat, run.sh or"
                             + " java -jar " + ServerInstaller.LAUNCH_JAR + " nogui.");
+                }
+                case "install-prism" -> {
+                    if (output == null) {
+                        err.println("install-prism needs --output <zip>, the file to write");
+                        return 2;
+                    }
+                    new PrismInstanceExporter(payload).export(minecraft, output, out::println);
+                    out.println("Plexus Mod Loader " + payload.plexusVersion() + " for Minecraft " + minecraft
+                            + " is ready for Prism Launcher: import " + output.toAbsolutePath()
+                            + " with Add Instance > Import. Prism downloads Minecraft and the Plexus Mod Loader"
+                            + " libraries on the first start.");
                 }
                 case "uninstall" -> {
                     installer.uninstall(directory, minecraft, out::println);
