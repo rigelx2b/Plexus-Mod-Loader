@@ -1,0 +1,52 @@
+{
+    "+jvmArgs": [
+        "-Dplexus.launchTarget=client",
+        "-javaagent:${library_directory}/dev/plexusmodloader/plexus-bootstrap/2.5.0/plexus-bootstrap-2.5.0.jar"
+    ],
+    "formatVersion": 1,
+    "libraries": [
+        {
+            "downloads": {
+                "artifact": {
+                    "path": "dev/plexusmodloader/plexus-bootstrap/2.5.0/plexus-bootstrap-2.5.0.jar",
+                    "sha1": "a99a8172d0a2b88029b2bdb32eb13ec8f9f29ebe",
+                    "size": 15835,
+                    "url": "https://www.plexusmc.net/maven/dev/plexusmodloader/plexus-bootstrap/2.5.0/plexus-bootstrap-2.5.0.jar"
+                }
+            },
+            "name": "dev.plexusmodloader:plexus-bootstrap:2.5.0"
+        },
+        {
+            "downloads": {
+                "artifact": {
+                    "path": "dev/plexusmodloader/plexus-runtime-impl/2.5.0/plexus-runtime-impl-2.5.0.jar",
+                    "sha1": "934350f8f94de6718a7f80b066b9e90ae6bac436",
+                    "size": 479778,
+                    "url": "https://www.plexusmc.net/maven/dev/plexusmodloader/plexus-runtime-impl/2.5.0/plexus-runtime-impl-2.5.0.jar"
+                }
+            },
+            "name": "dev.plexusmodloader:plexus-runtime-impl:2.5.0"
+        },
+        {
+            "downloads": {
+                "artifact": {
+                    "path": "org/ow2/asm/asm/9.11.1/asm-9.11.1.jar",
+                    "sha1": "edb29aa0c2da2918ce338fb7b218c21ea138dde2",
+                    "size": 131138,
+                    "url": "https://repo1.maven.org/maven2/org/ow2/asm/asm/9.11.1/asm-9.11.1.jar"
+                }
+            },
+            "name": "org.ow2.asm:asm:9.11.1"
+        }
+    ],
+    "mainClass": "dev.plexusmodloader.bootstrap.PlexusLauncherMain",
+    "name": "Plexus Mod Loader",
+    "requires": [
+        {
+            "equals": "26.3",
+            "uid": "net.minecraft"
+        }
+    ],
+    "uid": "dev.plexusmodloader",
+    "version": "2.5.0"
+}

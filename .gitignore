@@ -70,6 +70,7 @@ __pycache__/
 !/.github/workflows/
 /.github/workflows/*
 !/.github/scripts/announce-discord.py
+!/.github/scripts/check-installer-hashes.py
 !/.github/scripts/check-release-changes.py
 !/.github/scripts/installer-minecraft-versions.py
 !/.github/scripts/release-notes.py

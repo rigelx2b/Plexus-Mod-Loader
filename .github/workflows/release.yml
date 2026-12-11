@@ -8,8 +8,8 @@
 # A new release is announced on Discord when the secret DISCORD_BOT_TOKEN and DISCORD_CHANNEL_ID (a variable or a
 # secret) are set.
 # The mod SDK (publishSdk) is uploaded to the R2 bucket that https://www.plexusmc.net/maven/ serves when the secret
-# CLOUDFLARE_API_TOKEN is set (and CLOUDFLARE_ACCOUNT_ID, a variable or a secret). A failed SDK upload leaves the
-# release as it is and ends with a warning.
+# CLOUDFLARE_API_TOKEN is set (and CLOUDFLARE_ACCOUNT_ID, a variable or a secret). Every release checks the installer's pinned hashes
+# against the public Maven repositories before creating the release.
 name: release
 on:
   push:
@@ -96,6 +96,71 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-path: plexus-installer/build/distributions/PlexusModLoader-${{ env.PLEXUS_VERSION }}.jar
+      # The mod SDK goes to the R2 bucket plexus-maven, which keeps every version ever published and loses nothing:
+      # the upload only adds new or changed files. The token needs Account > Workers R2 Storage > Edit, nothing else.
+      - name: Check for the Cloudflare token
+        if: env.PLEXUS_RELEASE_EXISTS != 'true'
+        shell: bash
+        env:
+          HAS_CLOUDFLARE_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        run: |
+          if [ "$HAS_CLOUDFLARE_TOKEN" = true ]; then
+            echo "PLEXUS_SDK_SYNC=true" >> "$GITHUB_ENV"
+          else
+            echo "::notice::SDK upload skipped. The public Maven checksums must already be available."
+          fi
+      - uses: actions/setup-node@v7
+        if: env.PLEXUS_RELEASE_EXISTS != 'true' && env.PLEXUS_SDK_SYNC == 'true'
+        with:
+          node-version: "24"
+      # A fresh folder would give Gradle no maven-metadata.xml to add the new version to, and the uploaded metadata
+      # would list this version only. So every maven-metadata.xml in R2 comes down first, and publishSdk adds to it.
+      - name: Pull the SDK repository's metadata from R2
+        id: sdk-metadata
+        if: env.PLEXUS_RELEASE_EXISTS != 'true' && env.PLEXUS_SDK_SYNC == 'true'
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          rm -rf .plexus/sdk-maven
+          node .github/scripts/sync-maven-r2.mjs --pull-metadata .plexus/sdk-maven
+          marker=.plexus/sdk-maven/dev/plexusmodloader/mod/dev.plexusmodloader.mod.gradle.plugin/maven-metadata.xml
+          if [ ! -f "$marker" ]; then
+            echo "R2 has no maven-metadata.xml for the dev.plexusmodloader.mod plugin; not publishing into an empty repository" >&2
+            exit 1
+          fi
+          if grep -q "<version>$PLEXUS_VERSION</version>" "$marker"; then
+            echo "::notice::The mod SDK $PLEXUS_VERSION is already in R2, so it was not published again."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish the mod SDK
+        id: sdk-publish
+        if: steps.sdk-metadata.outputs.publish == 'true'
+        run: ./gradlew.bat publishSdk --stacktrace
+      # The index page lists the plugin's latest version and every template, read from the metadata above.
+      - name: Write the SDK repository's index page
+        id: sdk-index
+        if: steps.sdk-publish.outcome == 'success'
+        shell: bash
+        env:
+          PLEXUS_DOCS_URL: ${{ vars.PLEXUS_DOCS_URL || 'https://www.plexusmc.net' }}
+        run: |
+          node .github/scripts/sdk-repo.cjs .plexus/sdk-maven "$RUNNER_TEMP/sdk-site" "$PLEXUS_DOCS_URL"
+          test -f "$RUNNER_TEMP/sdk-site/maven/index.html"
+      - name: Upload the mod SDK to R2
+        if: steps.sdk-index.outcome == 'success'
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node .github/scripts/sync-maven-r2.mjs "$RUNNER_TEMP/sdk-site/maven"
+      - name: Verify installer JAR hashes against public Maven repositories
+        if: env.PLEXUS_RELEASE_EXISTS != 'true'
+        shell: bash
+        run: python -I .github/scripts/check-installer-hashes.py "plexus-installer/build/distributions/PlexusModLoader-$PLEXUS_VERSION.jar"
       - name: Publish
         if: env.PLEXUS_RELEASE_EXISTS != 'true'
         shell: bash
@@ -121,80 +186,6 @@ jobs:
         run: |
           python -I .github/scripts/announce-discord.py "$PLEXUS_VERSION" "$RUNNER_TEMP/release-notes.md" \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
-      # The mod SDK goes to the R2 bucket plexus-maven, which keeps every version ever published and loses nothing:
-      # the upload only adds new or changed files. The token needs Account > Workers R2 Storage > Edit, nothing else.
-      # The SDK steps never fail the job; when one fails, the last of them leaves a warning and the SDK is published
-      # from a PC instead.
-      - name: Check for the Cloudflare token
-        if: env.PLEXUS_RELEASE_EXISTS != 'true'
-        shell: bash
-        env:
-          HAS_CLOUDFLARE_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
-        run: |
-          if [ "$HAS_CLOUDFLARE_TOKEN" = true ]; then
-            echo "PLEXUS_SDK_SYNC=true" >> "$GITHUB_ENV"
-          else
-            echo "::notice::No CLOUDFLARE_API_TOKEN secret, so the mod SDK was not published. Publish it from a PC."
-          fi
-      - uses: actions/setup-node@v7
-        if: env.PLEXUS_RELEASE_EXISTS != 'true' && env.PLEXUS_SDK_SYNC == 'true'
-        with:
-          node-version: "24"
-      # A fresh folder would give Gradle no maven-metadata.xml to add the new version to, and the uploaded metadata
-      # would list this version only. So every maven-metadata.xml in R2 comes down first, and publishSdk adds to it.
-      - name: Pull the SDK repository's metadata from R2
-        id: sdk-metadata
-        if: env.PLEXUS_RELEASE_EXISTS != 'true' && env.PLEXUS_SDK_SYNC == 'true'
-        continue-on-error: true
-        shell: bash
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          rm -rf .plexus/sdk-maven
-          node .github/scripts/sync-maven-r2.mjs --pull-metadata .plexus/sdk-maven
-          marker=.plexus/sdk-maven/dev/plexusmodloader/mod/dev.plexusmodloader.mod.gradle.plugin/maven-metadata.xml
-          if [ ! -f "$marker" ]; then
-            echo "R2 has no maven-metadata.xml for the dev.plexusmodloader.mod plugin; not publishing into an empty repository" >&2
-            exit 1
-          fi
-          if grep -q "<version>$PLEXUS_VERSION</version>" "$marker"; then
-            echo "::notice::The mod SDK $PLEXUS_VERSION is already in R2, so it was not published again."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Publish the mod SDK
-        id: sdk-publish
-        if: steps.sdk-metadata.outputs.publish == 'true'
-        continue-on-error: true
-        run: ./gradlew.bat publishSdk --stacktrace
-      # The index page lists the plugin's latest version and every template, read from the metadata above.
-      - name: Write the SDK repository's index page
-        id: sdk-index
-        if: steps.sdk-publish.outcome == 'success'
-        continue-on-error: true
-        shell: bash
-        env:
-          PLEXUS_DOCS_URL: ${{ vars.PLEXUS_DOCS_URL || 'https://www.plexusmc.net' }}
-        run: |
-          node .github/scripts/sdk-repo.cjs .plexus/sdk-maven "$RUNNER_TEMP/sdk-site" "$PLEXUS_DOCS_URL"
-          test -f "$RUNNER_TEMP/sdk-site/maven/index.html"
-      - name: Upload the mod SDK to R2
-        id: sdk-upload
-        if: steps.sdk-index.outcome == 'success'
-        continue-on-error: true
-        shell: bash
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node .github/scripts/sync-maven-r2.mjs "$RUNNER_TEMP/sdk-site/maven"
-      - name: Warn when the mod SDK was not published
-        if: >-
-          steps.sdk-metadata.outcome == 'failure' || steps.sdk-publish.outcome == 'failure' ||
-          steps.sdk-index.outcome == 'failure' || steps.sdk-upload.outcome == 'failure'
-        shell: bash
-        run: echo "::warning::The release is out, but the mod SDK did not reach R2 (see the failed step above). Publish it from a PC."
       # The Gradle daemon keeps files open on Windows. Skipped with the release: no Java 25 was set up then.
       - name: Stop Gradle
         if: always() && env.PLEXUS_RELEASE_EXISTS != 'true'

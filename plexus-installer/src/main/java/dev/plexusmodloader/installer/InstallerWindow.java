@@ -11,6 +11,7 @@ import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.font.TextAttribute;
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -95,6 +96,7 @@ final class InstallerWindow {
     private final JCheckBox closeWhenDone;
     private final JButton install;
     private final JButton uninstall;
+    private final JButton exportPrism;
     private final JTextArea log;
 
     private InstallerWindow(InstallerPayload payload, Language language) {
@@ -178,6 +180,9 @@ final class InstallerWindow {
         version.onEnterInList(install::doClick);
         uninstall = new JButton(text("uninstall"));
         uninstall.addActionListener(event -> run(false));
+        // A Prism Launcher instance ZIP instead of a launcher profile (ADR-0062); 26.1 and later only.
+        exportPrism = new JButton(text("exportPrism"));
+        exportPrism.addActionListener(event -> exportPrism());
         log = new JTextArea(6, FIELD_COLUMNS);
         log.setEditable(false);
         log.setLineWrap(true);
@@ -221,14 +226,15 @@ final class InstallerWindow {
                 rows.add(minimumLabel, minimumMemory),
                 rows.add(null, profile),
                 rows.add(null, closeWhenDone),
-                rows.add(null, uninstall));
+                rows.add(null, uninstall),
+                rows.add(null, exportPrism));
         JScrollPane logPane = new JScrollPane(log);
         rows.wide(logPane, new Insets(8, 0, 0, 0));
 
         // A server needs its folder, so that row is in the main view; the launcher folder, the profile and uninstall
         // belong to the client.
         List<JComponent> serverOnly = List.of(serverLabel, serverFolder);
-        List<JComponent> clientOnly = List.of(directoryLabel, launcherFolder, profile, uninstall);
+        List<JComponent> clientOnly = List.of(directoryLabel, launcherFolder, profile, uninstall, exportPrism);
         List<JComponent> advancedOnly = new ArrayList<>(advancedRows);
         advancedOnly.addAll(List.of(directoryLabel, minimumLabel, logPane));
         JButton toggle = new JButton(text("advancedShow"));
@@ -393,6 +399,68 @@ final class InstallerWindow {
         if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
             field.setText(chooser.getSelectedFile().getPath());
         }
+    }
+
+    /**
+     * Asks where to save a Prism Launcher instance ZIP for the chosen version and writes it. A version before 26.1 is
+     * refused with the exporter's message before the file dialog opens.
+     */
+    private void exportPrism() {
+        Optional<String> chosen = version.selectedVersion();
+        if (chosen.isEmpty()) {
+            JOptionPane.showMessageDialog(frame, text("versionChoose"), text("minecraft"), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        String minecraft = chosen.get();
+        PrismInstanceExporter exporter = new PrismInstanceExporter(payload);
+        if (!exporter.supportedVersions().contains(minecraft)) {
+            JOptionPane.showMessageDialog(
+                    frame,
+                    text("exportPrismUnsupported")
+                            .formatted(minecraft, String.join(", ", exporter.supportedVersions())),
+                    text("exportPrismFailed"),
+                    JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(text("exportPrism"));
+        chooser.setSelectedFile(new File(
+                System.getProperty("user.home"),
+                "PlexusModLoader-" + payload.plexusVersion() + "-" + minecraft + "-prism.zip"));
+        if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path output = chooser.getSelectedFile().toPath();
+        setBusy(true);
+        log.setText("");
+        new SwingWorker<Void, String>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                exporter.export(minecraft, output, this::publish);
+                return null;
+            }
+
+            @Override
+            protected void process(List<String> lines) {
+                lines.forEach(line -> log.append(line + "\n"));
+            }
+
+            @Override
+            protected void done() {
+                setBusy(false);
+                try {
+                    get();
+                    JOptionPane.showMessageDialog(frame, text("exportPrismDone").formatted(output.toAbsolutePath()));
+                } catch (ExecutionException e) {
+                    Throwable cause = e.getCause();
+                    String message = cause instanceof InstallerException ? cause.getMessage() : cause.toString();
+                    log.append("Error: " + message + "\n");
+                    JOptionPane.showMessageDialog(frame, message, text("exportPrismFailed"), JOptionPane.ERROR_MESSAGE);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }.execute();
     }
 
     private void run(boolean installing) {
@@ -635,6 +703,7 @@ final class InstallerWindow {
     private void setBusy(boolean busy) {
         install.setEnabled(!busy);
         uninstall.setEnabled(!busy);
+        exportPrism.setEnabled(!busy);
         // The running install writes to this window, so it stays until the install ends.
         languages.setEnabled(!busy);
     }
@@ -690,6 +759,16 @@ final class InstallerWindow {
             Map.entry("notifyRemoveFailed", "Uninstall failed. The installer window says why."),
             Map.entry("install", "Install"),
             Map.entry("uninstall", "Uninstall"),
+            Map.entry("exportPrism", "Export for Prism Launcher..."),
+            Map.entry(
+                    "exportPrismDone",
+                    "Saved %s. In Prism Launcher choose Add Instance > Import and pick this file. Prism downloads"
+                            + " Minecraft and Plexus Mod Loader when the instance first starts."),
+            Map.entry("exportPrismFailed", "Export failed"),
+            Map.entry(
+                    "exportPrismUnsupported",
+                    "Prism Launcher export does not support Minecraft %s yet. It supports %s. Install older versions"
+                            + " into the Minecraft Launcher."),
             Map.entry(
                     "launcherRunning",
                     "The Minecraft Launcher is running. Close it first, or it may drop the new"
@@ -749,6 +828,15 @@ final class InstallerWindow {
             Map.entry("notifyRemoveFailed", "제거하지 못했습니다. 이유는 설치 프로그램 창에 있습니다."),
             Map.entry("install", "설치"),
             Map.entry("uninstall", "제거"),
+            Map.entry("exportPrism", "Prism Launcher용으로 내보내기..."),
+            Map.entry(
+                    "exportPrismDone",
+                    "%s 파일을 저장했습니다. Prism Launcher에서 인스턴스 추가 > 가져오기를 누르고 이 파일을 고르세요."
+                            + " 인스턴스를 처음 실행할 때 Prism이 Minecraft와 Plexus 모드 로더를 내려받습니다."),
+            Map.entry("exportPrismFailed", "내보내지 못했습니다"),
+            Map.entry(
+                    "exportPrismUnsupported",
+                    "Prism Launcher 내보내기는 아직 Minecraft %s를 지원하지 않습니다. 지원 버전: %s. 이전 버전은" + " Minecraft 런처에 설치하세요."),
             Map.entry(
                     "launcherRunning",
                     "Minecraft Launcher가 실행 중입니다. 런처가 꺼질 때 새 프로필을 지울 수 있으니" + " 먼저 닫아 주세요.\n그래도 설치할까요?"),

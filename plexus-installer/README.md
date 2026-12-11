@@ -65,6 +65,17 @@ The remap needs little memory (measured: a 1.21.11 client install completes with
 
 ---
 
+### Prism Launcher instance (26.1 and later)
+
+`java -jar PlexusModLoader-<version>.jar install-prism --minecraft <version> --output <file>.zip` writes an instance that Prism Launcher imports (Add Instance > Import). In the window, open the advanced options and choose "Export for Prism Launcher...". Forks that read the same files, such as FreesM Launcher, import it the same way.
+
+- The ZIP holds three files: `instance.cfg`, `mmc-pack.json` and `patches/dev.plexusmodloader.json`. It holds no Minecraft file. Prism downloads Minecraft, Java 25 and the libraries itself.
+- The Plexus Mod Loader component starts `PlexusLauncherMain` with the same JVM arguments as the launcher profile above. It lists every Plexus Mod Loader jar from `https://www.plexusmc.net/maven/` and the other libraries (ASM, Mixin, tomlj and others) from Maven Central, each with the SHA-1 Prism checks after downloading.
+- Supported: Minecraft 26.1, 26.1.1, 26.1.2, 26.2 and 26.3. Versions before 26.1 fail with exit code 1 and the supported list: their game jar has to be remapped on the player's computer, which a Prism instance cannot do yet. Install those into the Minecraft Launcher.
+- Mods go into the instance's `minecraft/mods` folder. Prism does not know Plexus Mod Loader as a mod loader, so its mod browser does not filter downloads for it.
+- The instance requires the Minecraft version it was made for. To play another version, export again.
+- Design: ADR-0062.
+
 ## 4. Build and Test (Gradle Tasks)
 
 ```powershell
