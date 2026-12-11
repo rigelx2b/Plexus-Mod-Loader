@@ -916,6 +916,21 @@ class ForgeOnNeoForgeScopeTest {
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
+    /**
+     * On a server the members of a class outside SERVER_CLASSES are limited as on a client: only a client event of
+     * MEMBER_ONLY_CLASSES (RenderTooltipEvent, ADR-0051 66) is allowed there as a whole.
+     */
+    @Test
+    void forgesOtherLaunchStateIsNamedOnAServerToo() throws IOException {
+        Path jar = jar("launch.jar", Map.of(), null, code -> {
+            code.invokestatic(FML_LOADER, "getLoadingModList", MethodTypeDesc.of(ConstantDescs.CD_Object));
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/fml/loading/FMLLoader.getLoadingModList"),
+                ForgeOnNeoForgeScope.unsupported(jar, true));
+    }
+
     private static Manifest mixinManifest() {
         Manifest manifest = new Manifest();
         manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");

@@ -784,11 +784,10 @@ public final class ForgeOnNeoForgeScope {
                 String owner = member.owner().asInternalName();
                 String reference = owner + "." + member.name().stringValue();
                 // On a server a class of SERVER_CLASSES behaves as on MinecraftForge's, all its members too, and so
-                // does
-                // a client event of MEMBER_ONLY_CLASSES.
-                Set<String> only = server && (SERVER_CLASSES.contains(owner) || !memberOnly(owner, true))
-                        ? null
-                        : ONLY_MEMBERS.get(owner);
+                // does a client event of MEMBER_ONLY_CLASSES (Forge never posts it there).
+                boolean wholeOnServer = SERVER_CLASSES.contains(owner)
+                        || (MEMBER_ONLY_CLASSES.contains(owner) && !memberOnly(owner, true));
+                Set<String> only = server && wholeOnServer ? null : ONLY_MEMBERS.get(owner);
                 if (MEMBERS.contains(reference)
                         || (only != null && !only.contains(member.name().stringValue()))) {
                     found.add(reference);
