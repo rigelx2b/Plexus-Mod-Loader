@@ -3,7 +3,7 @@ plugins {
     id("plexus.minecraft-compile")
 }
 
-description = "Forge on NeoForge test mod: reads Forge's ModList and ModLoadingContext in its constructor and in common setup, as Forge mods do."
+description = "Forge on NeoForge test mod: reads Forge's ModList, its loading mod list and ModLoadingContext in its constructor and in common setup, as Forge mods do."
 
 dependencies {
     // Forge's API comes from Forge's own files at run time (ADR-0051); the jar holds only the mod.
@@ -12,6 +12,9 @@ dependencies {
     compileOnly(libs.forge.javafmllanguage) { isTransitive = false }
     compileOnly(libs.forge.eventbus) { isTransitive = false }
     compileOnly(libs.forge.forgespi) { isTransitive = false }
+    // ADR-0051 38: Forge's loading mod list and its records of the mod files.
+    compileOnly(libs.forge.fmlloader) { isTransitive = false }
+    compileOnly(libs.asm)
     compileOnly(libs.maven.artifact)
 }
 

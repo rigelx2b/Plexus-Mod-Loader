@@ -54,6 +54,15 @@ final class ForgeModRequirements {
     /** The reason for {@code javafml} mod IDs without an {@code @Mod} class, followed by those IDs. */
     static final String NO_MOD_CLASS = "its mods.toml declares javafml mods with no matching @Mod class: ";
 
+    /**
+     * Why a mod whose {@code mods.toml} says {@code clientSideOnly = true} is not run on a dedicated server: Forge's
+     * {@code ModDiscoverer} skips such mod files there (checked with {@code javap} on Forge 26.1-62.0.9's {@code
+     * fmlloader}, ADR-0051 28).
+     */
+    static final String CLIENT_SIDE_ONLY =
+            "it is a client-only mod (its mods.toml says clientSideOnly = true, and Forge"
+                    + " skips such mods on a dedicated server)";
+
     private static final List<String> FORGE_LANGUAGES = List.of("javafml", "lowcodefml");
     private static final String MOD = "net/minecraftforge/fml/common/Mod";
     private static final String ONLY_IN = "net/minecraftforge/api/distmarker/OnlyIn";
@@ -224,6 +233,31 @@ final class ForgeModRequirements {
             }
         }
         return new Result(List.copyOf(kept), List.copyOf(excluded));
+    }
+
+    /**
+     * Whether {@code jar}'s {@code mods.toml} says {@code clientSideOnly = true} at its top level, as Forge's {@code
+     * ModFileInfo} reads it (absent or not a boolean: {@code false}). A jar without a {@code mods.toml} is not.
+     *
+     * @throws IOException when the jar cannot be read
+     * @throws IllegalArgumentException when its {@code mods.toml} is not valid TOML
+     */
+    static boolean clientSideOnly(Path jar) throws IOException {
+        try (JarFile file = new JarFile(jar.toFile())) {
+            ZipEntry entry = file.getEntry("META-INF/mods.toml");
+            if (entry == null) {
+                return false;
+            }
+            String text;
+            try (InputStream input = file.getInputStream(entry)) {
+                text = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            TomlParseResult toml = Toml.parse(text);
+            if (toml.hasErrors()) {
+                throw new IllegalArgumentException(toml.errors().getFirst().toString());
+            }
+            return Boolean.TRUE.equals(toml.get("clientSideOnly"));
+        }
     }
 
     /**

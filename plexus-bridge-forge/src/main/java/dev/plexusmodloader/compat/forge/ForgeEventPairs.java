@@ -19,7 +19,8 @@ import java.util.Objects;
 public final class ForgeEventPairs {
 
     /** One constructor argument of the Forge event. */
-    public sealed interface Argument permits Getter, TimeLeft, Side {}
+    public sealed interface Argument
+            permits Getter, TimeLeft, Side, HeldResult, StackTooltipDisplay, Constant, Negated {}
 
     /** The value of the NeoForge event's public no-argument method {@code method}, of the same type. */
     public record Getter(String method) implements Argument {
@@ -45,6 +46,74 @@ public final class ForgeEventPairs {
      */
     public record Side() implements Argument {}
 
+    /**
+     * A new Forge {@code Result$Holder} (ADR-0051 31). Once Forge's listeners ran, the host reads Forge's event's {@code
+     * resultHolder()} and sets the result on NeoForge's event with its one-argument method {@code setter}: Forge's
+     * {@code ALLOW} as {@code FORCE_HANDLED}, {@code DENY} as {@code FORCE_UNHANDLED}, and {@code DEFAULT} not at all.
+     * The hooks of both games read the result the same way: {@code ALLOW} or {@code FORCE_HANDLED} means handled, {@code
+     * DENY} or {@code FORCE_UNHANDLED} not handled, the default leaves what the screen said.
+     */
+    public record HeldResult(String setter) implements Argument {
+        public HeldResult {
+            Objects.requireNonNull(setter, "setter");
+        }
+    }
+
+    /**
+     * The tooltip display of the item stack the NeoForge event's public no-argument method {@code stackGetter} returns,
+     * as the game's {@code ItemStack.getTooltipLines} takes it before it builds the event: the stack's tooltip display
+     * component, or the default display when the stack has none (ADR-0051 55). For a release whose NeoForge event has
+     * no getter for the display that Forge's event is built with. The host looks the game's members up by name (in
+     * {@code ForgeGameEvents}), so this table still names no Minecraft class.
+     */
+    public record StackTooltipDisplay(String stackGetter) implements Argument {
+        public StackTooltipDisplay {
+            Objects.requireNonNull(stackGetter, "stackGetter");
+        }
+    }
+
+    /**
+     * A value Forge's listeners set on Forge's event that the host sets on NeoForge's once they ran (ADR-0051 61), when
+     * it is no longer what Forge's event was built with: the game reads it from NeoForge's event, as Forge's patched
+     * game reads it from Forge's.
+     */
+    public sealed interface WriteBack permits ValueWrittenBack, ResultWrittenBack {
+        /** The public no-argument method of Forge's event that returns the value. */
+        String forgeGetter();
+
+        /** The public one-argument method of NeoForge's event that takes it. */
+        String neoForgeSetter();
+    }
+
+    /** The value as it is: Forge's getter returns the type NeoForge's setter takes. */
+    public record ValueWrittenBack(String forgeGetter, String neoForgeSetter) implements WriteBack {
+        public ValueWrittenBack {
+            Objects.requireNonNull(forgeGetter, "forgeGetter");
+            Objects.requireNonNull(neoForgeSetter, "neoForgeSetter");
+        }
+    }
+
+    /**
+     * Forge's {@code Result} as the constant of the enum NeoForge's setter takes: {@code ALLOW} as {@code TRUE}, {@code
+     * DENY} as {@code FALSE}, {@code DEFAULT} as {@code DEFAULT}.
+     */
+    public record ResultWrittenBack(String forgeGetter, String neoForgeSetter) implements WriteBack {
+        public ResultWrittenBack {
+            Objects.requireNonNull(forgeGetter, "forgeGetter");
+            Objects.requireNonNull(neoForgeSetter, "neoForgeSetter");
+        }
+    }
+
+    /** The {@code boolean} {@code value}, the same for every event of the pair (ADR-0051 62). */
+    public record Constant(boolean value) implements Argument {}
+
+    /** The negation of the NeoForge event's public {@code boolean} method {@code method} (ADR-0051 62). */
+    public record Negated(String method) implements Argument {
+        public Negated {
+            Objects.requireNonNull(method, "method");
+        }
+    }
+
     /** Where a pair is passed on. */
     public enum Where {
         /** In every game. */
@@ -56,13 +125,23 @@ public final class ForgeEventPairs {
         CLIENT
     }
 
-    /** NeoForge's event {@code neoForge} posted as Forge's {@code forge}, in the games {@code where} says. */
-    public record Pair(String neoForge, String forge, List<Argument> arguments, Where where) {
+    /**
+     * NeoForge's event {@code neoForge} posted as Forge's {@code forge}, in the games {@code where} says, with what Forge's
+     * listeners set carried back in {@code writeBacks}.
+     */
+    public record Pair(
+            String neoForge, String forge, List<Argument> arguments, Where where, List<WriteBack> writeBacks) {
         public Pair {
             Objects.requireNonNull(neoForge, "neoForge");
             Objects.requireNonNull(forge, "forge");
             arguments = List.copyOf(arguments);
             Objects.requireNonNull(where, "where");
+            writeBacks = List.copyOf(writeBacks);
+        }
+
+        /** A pair that carries nothing back but a cancellation. */
+        public Pair(String neoForge, String forge, List<Argument> arguments, Where where) {
+            this(neoForge, forge, arguments, where, List.of());
         }
 
         /** A pair passed on in every game. */
@@ -133,6 +212,13 @@ public final class ForgeEventPairs {
                     NEOFORGE + "entity.EntityJoinLevelEvent",
                     FORGE + "entity.EntityJoinLevelEvent",
                     List.of(new Getter("getEntity"), new Getter("getLevel"), new Getter("loadedFromDisk"))),
+            // Player.drop: ForgeHooks.onPlayerTossEvent / CommonHooks.onPlayerTossEvent, the same code around the post;
+            // a
+            // cancelled event keeps the item out of the world in both (javap, 26.2 universal jars, 2026-12-06).
+            new Pair(
+                    NEOFORGE + "entity.item.ItemTossEvent",
+                    FORGE + "entity.item.ItemTossEvent",
+                    List.of(new Getter("getEntity"), new Getter("getPlayer"))),
             // The pairs below were compared on the 26.2 patched client jars, as above (2026-11-22).
             // PlayerList.placeNewPlayer: ForgeEventFactory.firePlayerLoggedIn / EventHooks.firePlayerLoggedIn.
             new Pair(
@@ -242,7 +328,225 @@ public final class ForgeEventPairs {
                             new Getter("getOldPlayer"),
                             new Getter("getNewPlayer"),
                             new Getter("getConnection")),
-                    Where.CLIENT));
+                    Where.CLIENT),
+            // ADR-0051 61. ServerPlayerGameMode.useItemOn and MultiPlayerGameMode.performUseItemOn: Forge builds and
+            // posts
+            // its event in the method, NeoForge through CommonHooks.onRightClickBlock, from the same arguments. A
+            // cancelled event returns its cancellation result in both, and both games read the block and item use the
+            // same way, Forge's ALLOW and DENY where NeoForge reads TRUE and FALSE (javap, 26.3 patched server and
+            // client
+            // jars, Forge 26.3-66.1.0 and NeoForge 26.3.0.98, 2026-12-07; the events have the same members on 26.1 to
+            // 26.3). Forge's listeners set those three values on Forge's event, so they are written back.
+            new Pair(
+                    NEOFORGE + "entity.player.PlayerInteractEvent$RightClickBlock",
+                    FORGE + "entity.player.PlayerInteractEvent$RightClickBlock",
+                    List.of(
+                            new Getter("getEntity"),
+                            new Getter("getHand"),
+                            new Getter("getPos"),
+                            new Getter("getHitVec")),
+                    Where.ANY,
+                    List.of(
+                            new ValueWrittenBack("getCancellationResult", "setCancellationResult"),
+                            new ResultWrittenBack("getUseBlock", "setUseBlock"),
+                            new ResultWrittenBack("getUseItem", "setUseItem"))));
+
+    /**
+     * A Forge game event whose constructor is not the same on every Forge release (ADR-0051 25): it is passed on with
+     * the first of {@code shapes} that holds for the NeoForge and Forge release of the game; when none holds, only the
+     * Forge mods that name {@code forge} are left out, not every Forge mod as for {@link #GAME_EVENTS}.
+     */
+    public record Shaped(String forge, List<Pair> shapes) {
+        public Shaped {
+            Objects.requireNonNull(forge, "forge");
+            shapes = List.copyOf(shapes);
+            if (shapes.isEmpty()
+                    || shapes.stream().anyMatch(shape -> !shape.forge().equals(forge))) {
+                throw new IllegalArgumentException("every shape must pass on " + forge);
+            }
+        }
+    }
+
+    private static final String ITEM_TOOLTIP = FORGE + "entity.player.ItemTooltipEvent";
+
+    private static final String SCREEN = "ScreenEvent$";
+    private static final List<Argument> MOUSE_BUTTON = List.of(
+            new Getter("getScreen"),
+            new Getter("getMouseX"),
+            new Getter("getMouseY"),
+            new Getter("getMouseButtonEvent"));
+    private static final List<Argument> MOUSE_RELEASE =
+            List.of(new Getter("getScreen"), new Getter("getMouseX"), new Getter("getMouseY"), new Getter("getButton"));
+    private static final List<Argument> MOUSE_DRAG = List.of(
+            new Getter("getScreen"),
+            new Getter("getMouseX"),
+            new Getter("getMouseY"),
+            new Getter("getMouseButton"),
+            new Getter("getDragX"),
+            new Getter("getDragY"));
+    private static final List<Argument> MOUSE_SCROLL = List.of(
+            new Getter("getScreen"),
+            new Getter("getMouseX"),
+            new Getter("getMouseY"),
+            new Getter("getScrollDeltaX"),
+            new Getter("getScrollDeltaY"));
+    private static final List<Argument> SCREEN_KEY = List.of(new Getter("getScreen"), new Getter("getKeyEvent"));
+
+    /** A client event of one shape whose Forge and NeoForge class have the same name under their event packages. */
+    private static Shaped client(String name, List<Argument> arguments) {
+        return new Shaped(
+                FORGE_CLIENT + name,
+                List.of(new Pair(NEOFORGE_CLIENT + name, FORGE_CLIENT + name, arguments, Where.CLIENT)));
+    }
+
+    /**
+     * Screen and input events (ADR-0051 29), passed on in a client game. Each is built from getters only and none
+     * carries a result back: Forge's {@code MouseButtonPressed$Post} and {@code MouseButtonReleased$Post} take a result
+     * holder that NeoForge's events answer with {@code setResult}, and are not here, nor are the events whose listeners
+     * change the screen ({@code Opening}, {@code Init}).
+     *
+     * <p>Where they are posted was compared with {@code javap} on the 26.2 patched client jars (Forge {@code 26.2-65.1.5},
+     * NeoForge {@code 26.2.0.93}, 2026-11-24): {@code MouseHandler.onButton} (the input event's {@code Pre}, the screen's
+     * pressed and released {@code Pre}, the input event's {@code Post}), {@code MouseHandler.onScroll} (the screen's
+     * scroll {@code Pre} and {@code Post} around {@code Screen.mouseScrolled}, then the input scroll event), {@code
+     * MouseHandler.handleAccumulatedMovement} (drag {@code Pre} before {@code Screen.mouseDragged}), {@code
+     * KeyboardHandler.keyPress} (the screen key events, then {@code InputEvent$Key}) and {@code Gui.setScreen} ({@code
+     * Closing}). In both games a cancelled {@code Pre} skips the screen's handler and the {@code Post}, and the {@code
+     * Post} runs only when the screen did not handle the key. The other releases were checked for the shapes only
+     * ({@code ForgeEventPairCheck}), not for where the events are posted.
+     */
+    private static final List<Shaped> SCREEN_AND_INPUT_EVENTS = List.of(
+            client(SCREEN + "MouseButtonPressed$Pre", MOUSE_BUTTON),
+            client(SCREEN + "MouseButtonReleased$Pre", MOUSE_RELEASE),
+            // ADR-0051 31: with the result Forge's listeners set. NeoForge posts these only when the Pre event was not
+            // cancelled, where Forge posts them with handled true; that is the one difference.
+            client(
+                    SCREEN + "MouseButtonPressed$Post",
+                    List.of(
+                            new Getter("getScreen"),
+                            new Getter("getMouseX"),
+                            new Getter("getMouseY"),
+                            new Getter("getMouseButtonEvent"),
+                            new Getter("wasClickHandled"),
+                            new HeldResult("setResult"))),
+            client(
+                    SCREEN + "MouseButtonReleased$Post",
+                    List.of(
+                            new Getter("getScreen"),
+                            new Getter("getMouseX"),
+                            new Getter("getMouseY"),
+                            new Getter("getButton"),
+                            new Getter("wasReleaseHandled"),
+                            new HeldResult("setResult"))),
+            client(SCREEN + "MouseDragged$Pre", MOUSE_DRAG),
+            client(SCREEN + "MouseScrolled$Pre", MOUSE_SCROLL),
+            client(SCREEN + "MouseScrolled$Post", MOUSE_SCROLL),
+            client(SCREEN + "KeyPressed$Pre", SCREEN_KEY),
+            client(SCREEN + "KeyPressed$Post", SCREEN_KEY),
+            client(SCREEN + "KeyReleased$Pre", SCREEN_KEY),
+            client(SCREEN + "KeyReleased$Post", SCREEN_KEY),
+            client(SCREEN + "Closing", List.of(new Getter("getScreen"))),
+            client("InputEvent$Key", List.of(new Getter("getKeyEvent"), new Getter("getAction"))),
+            client("InputEvent$MouseButton$Pre", List.of(new Getter("getMouseButtonInfo"), new Getter("getAction"))),
+            client("InputEvent$MouseButton$Post", List.of(new Getter("getMouseButtonInfo"), new Getter("getAction"))),
+            client(
+                    "InputEvent$MouseScrollingEvent",
+                    List.of(
+                            new Getter("getScrollDeltaX"),
+                            new Getter("getScrollDeltaY"),
+                            new Getter("isLeftDown"),
+                            new Getter("isMiddleDown"),
+                            new Getter("isRightDown"),
+                            new Getter("getMouseX"),
+                            new Getter("getMouseY"))));
+
+    /**
+     * Client command registration (ADR-0051 49), passed on in a client game: both loaders' {@code
+     * ClientCommandHandler.mergeServerCommands} builds its event on a new dispatcher and the command context, called from
+     * {@code ClientPacketListener.handleCommands} and from the handler's own login listener (compared with {@code javap}
+     * on the 26.2 patched client and universal jars, 2026-11-27). The commands Forge's listeners register go into
+     * NeoForge's client dispatcher, which runs them with NeoForge's client command source.
+     */
+    private static final Shaped CLIENT_COMMANDS =
+            client("RegisterClientCommandsEvent", List.of(new Getter("getDispatcher"), new Getter("getBuildContext")));
+
+    /**
+     * The game bus events passed on with the shape their release has, and the screen and input events of ADR-0051 29
+     * and the client command registration of ADR-0051 49, whose one shape is checked the same way, so that a release where one does not hold leaves out only the Forge mods
+     * that name it. {@code ItemTooltipEvent}: Forge {@code 62.0.9}
+     * ({@code 26.1}) and {@code 63.0.2} ({@code 26.1.1}) build it from the stack, player, lines and flag; Forge {@code
+     * 64.1.5} ({@code 26.1.2}) and later also from the tooltip context and display, which NeoForge's event has from
+     * {@code 26.2.0.93} on. NeoForge {@code 26.1.2.122} has no {@code getDisplay()}, so on {@code 26.1.2} the third
+     * shape takes the display from the stack ({@link StackTooltipDisplay}, ADR-0051 55): Forge's patched {@code
+     * ItemStack.getTooltipLines} passes {@code onItemTooltip} the local it read with {@code getOrDefault(TOOLTIP_DISPLAY,
+     * DEFAULT)} at its start and never changes ({@code javap}, Forge {@code 26.2} patched client jar, and the Minecraft
+     * {@code 26.1.2} client jar reads it the same way, 2026-12-06). The shapes are tried in order, by the check and the
+     * host alike, so {@code 26.2} and {@code 26.3}, where the third holds too, keep NeoForge's display. Both games build
+     * their event in {@code ItemStack.getTooltipLines} on either side (Forge {@code 26.1} patched client jar, NeoForge
+     * {@code 26.1.1.15-beta} and {@code 26.2.0.93} patched server jars, 2026-11-24), and NeoForge's listeners get the
+     * same list as Forge's.
+     */
+    public static final List<Shaped> RELEASE_EVENTS;
+
+    private static final Shaped TOOLTIP = new Shaped(
+            ITEM_TOOLTIP,
+            List.of(
+                    new Pair(
+                            NEOFORGE + "entity.player.ItemTooltipEvent",
+                            ITEM_TOOLTIP,
+                            List.of(
+                                    new Getter("getItemStack"),
+                                    new Getter("getEntity"),
+                                    new Getter("getToolTip"),
+                                    new Getter("getFlags"))),
+                    new Pair(
+                            NEOFORGE + "entity.player.ItemTooltipEvent",
+                            ITEM_TOOLTIP,
+                            List.of(
+                                    new Getter("getItemStack"),
+                                    new Getter("getEntity"),
+                                    new Getter("getToolTip"),
+                                    new Getter("getFlags"),
+                                    new Getter("getContext"),
+                                    new Getter("getDisplay"))),
+                    new Pair(
+                            NEOFORGE + "entity.player.ItemTooltipEvent",
+                            ITEM_TOOLTIP,
+                            List.of(
+                                    new Getter("getItemStack"),
+                                    new Getter("getEntity"),
+                                    new Getter("getToolTip"),
+                                    new Getter("getFlags"),
+                                    new Getter("getContext"),
+                                    new StackTooltipDisplay("getItemStack")))));
+
+    /**
+     * ADR-0051 62: Forge's {@code TagsUpdatedEvent}, posted by Forge only from {@code ClientPacketListener.handleUpdateTags}
+     * as {@code (registries, true, connection.isMemoryConnection())}; Forge {@code 26.3-66.1.0} posts no server data load
+     * cause. NeoForge posts its {@code ClientPacketReceived} there with {@code isMemoryConnection()}, and its {@code
+     * shouldUpdateStaticData()} is that flag negated ({@code javap}, 26.3 patched client jars and NeoForge {@code
+     * 26.1.2.122} and {@code 26.3.0.98}, 2026-12-07). NeoForge also posts it when the configuration phase ends ({@code
+     * ClientConfigurationPacketListenerImpl}), where Forge does not, so Forge's listeners get the tags of a join once more
+     * than under Forge. NeoForge's {@code ServerDataLoad} is not passed on. NeoForge {@code 26.1.0.19-beta} and {@code
+     * 26.1.1.15-beta} have no {@code ClientPacketReceived}: there no shape holds, and the mods naming the event are left
+     * out.
+     */
+    private static final Shaped TAGS_UPDATED = new Shaped(
+            FORGE + "TagsUpdatedEvent",
+            List.of(new Pair(
+                    NEOFORGE + "TagsUpdatedEvent$ClientPacketReceived",
+                    FORGE + "TagsUpdatedEvent",
+                    List.of(new Getter("getRegistries"), new Constant(true), new Negated("shouldUpdateStaticData")),
+                    Where.CLIENT)));
+
+    static {
+        List<Shaped> events = new java.util.ArrayList<>();
+        events.add(TOOLTIP);
+        events.add(TAGS_UPDATED);
+        events.addAll(SCREEN_AND_INPUT_EVENTS);
+        events.add(CLIENT_COMMANDS);
+        RELEASE_EVENTS = List.copyOf(events);
+    }
 
     private ForgeEventPairs() {}
 }

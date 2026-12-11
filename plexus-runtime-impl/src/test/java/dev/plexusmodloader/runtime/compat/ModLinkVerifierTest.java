@@ -23,6 +23,7 @@ import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeBuilder;
 import java.lang.constant.ClassDesc;
+import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -282,6 +283,54 @@ class ModLinkVerifierTest {
     }
 
     /**
+     * ADR-0051 50: a call of a Forge patch member that the host rewrites ({@link ModLinkVerifier#answeredByHost}) links
+     * when the game has the member's NeoForge counterpart, and blocks as before when it does not.
+     */
+    @Test
+    void aForgePatchMemberTheHostAnswersLinksOnlyWhenTheGameHasItsCounterpart() throws IOException {
+        ClassDesc registry = ClassDesc.of("net.minecraft.core.MappedRegistry");
+        byte[] caller = ClassFile.of(ClassFile.StackMapsOption.DROP_STACK_MAPS)
+                .build(
+                        ClassDesc.of("com.example.unfreeze.Caller"),
+                        cb -> cb.withMethodBody(
+                                "open",
+                                MethodTypeDesc.of(CD_void, registry),
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                code -> {
+                                    code.aload(0);
+                                    code.invokevirtual(registry, "unfreeze", MethodTypeDesc.of(CD_void));
+                                    code.return_();
+                                }));
+        Path mod = jar("unfreeze.jar", Map.of("com/example/unfreeze/Caller", caller));
+        Path withCounterpart = jar(
+                "neoforge-game.jar",
+                Map.of(
+                        "net/minecraft/core/MappedRegistry",
+                        ClassFile.of()
+                                .build(
+                                        registry,
+                                        type -> type.withMethodBody(
+                                                "unfreeze",
+                                                MethodTypeDesc.of(CD_void, ConstantDescs.CD_boolean),
+                                                ClassFile.ACC_PUBLIC,
+                                                CodeBuilder::return_))));
+        Path withoutCounterpart = jar(
+                "other-game.jar",
+                Map.of("net/minecraft/core/MappedRegistry", ClassFile.of().build(registry, type -> {})));
+        for (Path game : List.of(withCounterpart, withoutCounterpart)) {
+            try (ModLinkVerifier verifier =
+                    new ModLinkVerifier(List.of(game), getClass().getClassLoader(), GameSide.CLIENT)) {
+                verifier.builtForAnotherPatch("only the other loader's patches add them");
+                verifier.answeredByHost(dev.plexusmodloader.compat.bridge.ForgePatchMembers.MEMBERS);
+                assertEquals(
+                        game == withCounterpart ? List.of() : List.of("PLEXUS-COMPAT-112"),
+                        blockingCodes(verifier.verify(mod, List.of(), FABRIC_LIKE, List.of())),
+                        game.getFileName().toString());
+            }
+        }
+    }
+
+    /**
      * A runtime class Plexus Mod Loader provides only in part (a stand-in of a loader's internal class): members it has
      * resolve, members it lacks block the mod, as they would fail with {@link NoSuchMethodError}.
      */
@@ -427,6 +476,87 @@ class ModLinkVerifierTest {
         assertEquals(
                 List.of("PLEXUS-COMPAT-119"),
                 blockingCodes(verify(mod, GameSide.CLIENT, List.of(), List.of("com.example.typo.Entyr"))));
+    }
+
+    /**
+     * Additional Entity Attributes 1.7.4 (nested in Apoli 2.9.2) and Simply Starminer 0.1.21 name the entrypoint {@code
+     * preLaunch: com.llamalad7.mixinextras.MixinExtrasBootstrap::init}. The game class loader takes MixinExtras from
+     * Plexus Mod Loader's built-in copy, which has that method, and never defines the mod's nested copy. They were left
+     * out with PLEXUS-COMPAT-119, and Apoli with PLEXUS-COMPAT-146 for using the first (corpusQuilt 1.20.1, 2026-12-10).
+     */
+    @Test
+    void anEntrypointInASharedLibraryOfThePlatformIsFound() throws IOException {
+        Path mod = mod("bootstrapped", code -> {});
+        String entrypoint = "com.llamalad7.mixinextras.MixinExtrasBootstrap::init";
+
+        List<CompatibilityFinding> findings =
+                verifyWithPlatformLibrary(mod, List.of("com.llamalad7.mixinextras."), entrypoint);
+
+        assertEquals(List.of(), blockingCodes(findings), findings::toString);
+    }
+
+    @Test
+    void anEntrypointOnThePlatformOutsideSharedLibrariesStillBlocks() throws IOException {
+        Path mod = mod("platform_entry", code -> {});
+
+        List<CompatibilityFinding> findings = verifyWithPlatformLibrary(
+                mod, List.of("org.spongepowered."), "com.llamalad7.mixinextras.MixinExtrasBootstrap::init");
+
+        assertEquals(List.of("PLEXUS-COMPAT-119"), blockingCodes(findings), findings::toString);
+    }
+
+    @Test
+    void anEntrypointInASharedPackageThePlatformLacksStillBlocks() throws IOException {
+        Path mod = mod("absent_entry", code -> {});
+
+        List<CompatibilityFinding> findings = verifyWithPlatformLibrary(
+                mod, List.of("com.llamalad7.mixinextras."), "com.llamalad7.mixinextras.Missing::init");
+
+        assertEquals(List.of("PLEXUS-COMPAT-119"), blockingCodes(findings), findings::toString);
+    }
+
+    /** Verifies {@code mod} on a platform class loader that also holds {@code MixinExtrasBootstrap} with {@code init}. */
+    private List<CompatibilityFinding> verifyWithPlatformLibrary(Path mod, List<String> shared, String entrypoint)
+            throws IOException {
+        ClassDesc bootstrap = ClassDesc.of("com.llamalad7.mixinextras.MixinExtrasBootstrap");
+        Path library = jar(
+                "mixinextras.jar",
+                Map.of(
+                        "com/llamalad7/mixinextras/MixinExtrasBootstrap",
+                        ClassFile.of()
+                                .build(
+                                        bootstrap,
+                                        cb -> cb.withMethodBody(
+                                                "init",
+                                                MethodTypeDesc.of(CD_void),
+                                                ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                                CodeBuilder::return_))));
+        try (URLClassLoader platform = new URLClassLoader(
+                        new URL[] {library.toUri().toURL()}, getClass().getClassLoader());
+                ModLinkVerifier verifier = new ModLinkVerifier(List.of(gameJar), platform, GameSide.CLIENT)) {
+            verifier.sharedLibraryPackages(shared);
+            return verifier.verify(mod, List.of(), FABRIC_LIKE, List.of(entrypoint));
+        }
+    }
+
+    /**
+     * On a 1.20.1 server, mods translated with the server's mappings keep the client classes' obfuscated names ({@code
+     * enn} for {@code Minecraft}); on 26.x they are in client packages. Game, JDK and mod classes are not client classes.
+     */
+    @Test
+    void otherSideClassesAreTheGamesClientClassesOnAServer() {
+        try (ModLinkVerifier server =
+                        new ModLinkVerifier(List.of(gameJar), getClass().getClassLoader(), GameSide.DEDICATED_SERVER);
+                ModLinkVerifier client =
+                        new ModLinkVerifier(List.of(gameJar), getClass().getClassLoader(), GameSide.CLIENT)) {
+            assertTrue(server.otherSideClass("net/minecraft/client/Minecraft"));
+            assertTrue(server.otherSideClass("enn"));
+            assertEquals(false, server.otherSideClass("net/minecraft/world/Base"));
+            assertEquals(false, server.otherSideClass("java/lang/String"));
+            assertEquals(false, server.otherSideClass("com/example/mod/Screen"));
+            assertEquals(false, client.otherSideClass("net/minecraft/client/Minecraft"));
+            assertEquals(false, client.otherSideClass("enn"));
+        }
     }
 
     @Test

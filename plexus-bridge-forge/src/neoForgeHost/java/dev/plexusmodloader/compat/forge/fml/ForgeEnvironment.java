@@ -2,6 +2,9 @@ package dev.plexusmodloader.compat.forge.fml;
 
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.loading.FMLLoader;
 
@@ -39,7 +42,8 @@ final class ForgeEnvironment {
      * @throws IllegalStateException when Forge's {@code FMLLoader} cannot be linked or does not have the fields checked
      *     before launch
      */
-    static synchronized void set(String dist, Path gameDirectory) {
+    static synchronized void set(
+            String dist, Path gameDirectory, List<Path> forgeModJars, Map<Path, Set<String>> hiddenPackages) {
         if (set) {
             return;
         }
@@ -49,7 +53,7 @@ final class ForgeEnvironment {
         } catch (LinkageError e) {
             throw doesNotLoad(e);
         }
-        prepareModList();
+        prepareModList(forgeModJars, hiddenPackages);
         set = true;
     }
 
@@ -60,9 +64,9 @@ final class ForgeEnvironment {
      * @throws IllegalStateException with {@code PLEXUS-COMPAT-230} when Forge's {@code ModList} or loading mod list does
      *     not link or initialise, or is not what was checked before launch ({@code ForgeModListCheck})
      */
-    private static void prepareModList() {
+    private static void prepareModList(List<Path> forgeModJars, Map<Path, Set<String>> hiddenPackages) {
         try {
-            ForgeModList.prepare();
+            ForgeModList.prepare(forgeModJars, hiddenPackages);
         } catch (LinkageError e) {
             throw new IllegalStateException(
                     "PLEXUS-COMPAT-230 Forge's ModList or loading mod list classes failed to load, link, or initialize"

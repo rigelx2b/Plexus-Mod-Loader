@@ -114,7 +114,7 @@ public abstract class RunMinecraftTask extends JavaExec {
         super.exec();
     }
 
-    private static boolean eulaAccepted(Path runDirectory) {
+    static boolean eulaAccepted(Path runDirectory) {
         Path eula = runDirectory.resolve("eula.txt");
         try {
             return Files.isRegularFile(eula)

@@ -50,7 +50,8 @@ import java.util.jar.JarFile;
  *       API's client API {@code net.fabricmc.fabric.api.client}), which Fabric mods keep in client-only code; and Minecraft members this game lacks when their type is such a class or the
  *       class using them is another loader's code path (it uses NeoForge's or Forge's API, which nothing installed has)
  *   <li>{@code PLEXUS-COMPAT-118} (blocking): class files newer than this Java runtime reads
- *   <li>{@code PLEXUS-COMPAT-119} (blocking): a declared entrypoint class that is not in any installed jar
+ *   <li>{@code PLEXUS-COMPAT-119} (blocking): a declared entrypoint class that is not in any installed jar, nor in a
+ *       library the game class loader takes from Plexus Mod Loader's class path ({@link #sharedLibraryPackages})
  *   <li>{@code PLEXUS-COMPAT-128} (blocking): an access widening (Fabric class tweaker line) whose class is on
  *       Plexus Mod Loader's class path but not in the game jar; Plexus Mod Loader widens only game classes
  *   <li>{@code PLEXUS-COMPAT-137} (not blocking): an access widening or interface injection whose class or exact member
@@ -124,6 +125,8 @@ public final class ModLinkVerifier implements AutoCloseable {
     private final Map<String, Path> modClassJars = new HashMap<>();
     /** Classes of installed mods that do not run on this side ({@code environment}), such as client modules. */
     private final Set<String> absentOnThisSide = new HashSet<>();
+    /** Package prefixes (binary form) the game class loader always takes from the platform ({@link #sharedLibraryPackages}). */
+    private final List<String> sharedLibraryPackages = new ArrayList<>();
     /** Interfaces installed mods inject, by game class. */
     private final Map<String, Set<String>> injectedInterfaces = new HashMap<>();
     /** The host loader's own jars ({@link #hostLoaderJars}), their classes outside the game's packages, and packages. */
@@ -210,7 +213,7 @@ public final class ModLinkVerifier implements AutoCloseable {
             // A Fabric entrypoint may name a member of the class: a.Main::init.
             String className =
                     entrypoint.contains("::") ? entrypoint.substring(0, entrypoint.indexOf("::")) : entrypoint;
-            if (!modClasses.contains(className.replace('.', '/'))) {
+            if (!modClasses.contains(className.replace('.', '/')) && !inSharedLibrary(className)) {
                 problems.computeIfAbsent("PLEXUS-COMPAT-119|entrypoint", key -> new TreeSet<>())
                         .add(entrypoint);
             }
@@ -229,6 +232,38 @@ public final class ModLinkVerifier implements AutoCloseable {
      */
     public void absentOnThisSide(Collection<Path> jars) {
         jars.forEach(jar -> absentOnThisSide.addAll(classesIn(jar)));
+    }
+
+    /**
+     * Records the package prefixes (binary form, {@code com.llamalad7.mixinextras.}) that the game class loader always
+     * takes from the platform class loader, from every bridge's {@link ModLoaderBridge#sharedLibraryPackages()}. A mod
+     * may name an entrypoint in such a library, as Fabric mods that nest MixinExtras 0.2 name {@code
+     * com.llamalad7.mixinextras.MixinExtrasBootstrap::init}: the game class loader loads it from Plexus Mod Loader's
+     * built-in copy, so it counts as found when the platform has the class ({@code PLEXUS-COMPAT-119}). Other platform
+     * classes do not stand in for entrypoints. Call before {@link #verify}.
+     */
+    public void sharedLibraryPackages(Collection<String> prefixes) {
+        sharedLibraryPackages.addAll(prefixes);
+    }
+
+    /**
+     * Whether {@code className} (internal name) is a game class only the client has, on a dedicated server: a class in
+     * a client package ({@code net/minecraft/client/}), or, before Minecraft 26.1, a name without a package that
+     * neither the game jar nor the platform has. Mods for those versions are translated with the server's mappings
+     * there, which leave the client classes' obfuscated names ({@code enn} for {@code Minecraft} on 1.20.1). Always
+     * {@code false} on the client. {@link NestedLibraryUse} leaves out the code that takes such a class.
+     */
+    public boolean otherSideClass(String className) {
+        if (side != GameSide.DEDICATED_SERVER || gameClasses.containsKey(className)) {
+            return false;
+        }
+        return isClientClass(className) || (className.indexOf('/') < 0 && !platformHas(className));
+    }
+
+    /** Whether the game class loader takes {@code className} (binary name) from a shared library the platform has. */
+    private boolean inSharedLibrary(String className) {
+        return sharedLibraryPackages.stream().anyMatch(className::startsWith)
+                && platformHas(className.replace('.', '/'));
     }
 
     /**
@@ -273,6 +308,30 @@ public final class ModLinkVerifier implements AutoCloseable {
     public void builtForAnotherPatch(String note) {
         this.missingGameNote = note;
         this.inheritedGameMembers = true;
+    }
+
+    private final List<dev.plexusmodloader.compat.bridge.ForgePatchMembers.Member> answeredByHost = new ArrayList<>();
+
+    /**
+     * Forge on NeoForge (ADR-0051 50): calls of {@code members}' Forge members that the host rewrites, as a Forge mod's
+     * classes load, to call the member's NeoForge counterpart. Such a call links when the game has that counterpart, in
+     * the same class; it is checked as any other call otherwise. Call before {@link #verify}.
+     */
+    public void answeredByHost(List<dev.plexusmodloader.compat.bridge.ForgePatchMembers.Member> members) {
+        answeredByHost.addAll(members);
+    }
+
+    /** Whether the call {@code owner.name descriptor} is one {@link #answeredByHost} rewrites and the game answers. */
+    private boolean answered(String owner, String name, String descriptor) {
+        for (dev.plexusmodloader.compat.bridge.ForgePatchMembers.Member member : answeredByHost) {
+            if (member.owner().equals(owner)
+                    && member.name().equals(name)
+                    && member.descriptor().equals(descriptor)
+                    && hasMember(owner, member.neoForgeName(), member.neoForgeDescriptor(), false)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether {@code className} is in a package the host loader's own classes hold ({@link #hostLoaderJars}). */
@@ -458,7 +517,8 @@ public final class ModLinkVerifier implements AutoCloseable {
                         boolean field = member instanceof FieldRefEntry;
                         String name = member.name().stringValue();
                         String descriptor = member.type().stringValue();
-                        if (!hasMember(owner, name, descriptor, field)) {
+                        if (!hasMember(owner, name, descriptor, field)
+                                && (field || !answered(owner, name, descriptor))) {
                             // A member whose type names a class nothing installed has belongs to an optional
                             // integration (another loader's code path in a multi-loader jar): it fails only if run.
                             // So does any member a class of another loader's code path uses.

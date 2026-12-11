@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[62,)"
+license = "MIT"
+
+[[mods]]
+modId = "forge_on_neoforge_library_mixin"
+version = "1.0.0"
+displayName = "Forge on NeoForge Library Mixin"
+description = "Plexus Mod Loader test mod: a Forge Mixin injection into a class of one of the game's libraries."
+
+[[dependencies.forge_on_neoforge_library_mixin]]
+modId = "forge"
+mandatory = true
+versionRange = "[62,)"
+ordering = "NONE"
+side = "BOTH"

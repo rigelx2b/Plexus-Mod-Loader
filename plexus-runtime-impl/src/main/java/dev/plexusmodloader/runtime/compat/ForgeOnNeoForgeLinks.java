@@ -3,6 +3,7 @@ package dev.plexusmodloader.runtime.compat;
 import dev.plexusmodloader.api.runtime.GameSide;
 import dev.plexusmodloader.compat.bridge.CompatibilityFinding;
 import dev.plexusmodloader.compat.bridge.GameHost;
+import dev.plexusmodloader.compat.bridge.HostClassCopies;
 import dev.plexusmodloader.compat.bridge.HostedLaunch;
 import dev.plexusmodloader.compat.bridge.ModLoaderBridge;
 import java.io.IOException;
@@ -15,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
@@ -50,6 +52,29 @@ public final class ForgeOnNeoForgeLinks {
             return file.getEntry(entry) != null;
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read " + jar, e);
+        }
+    }
+
+    /** Packages of the JDK and of Plexus Mod Loader itself, which {@code platform} has but the game's libraries do not. */
+    private static final List<String> NOT_GAME_LIBRARIES =
+            List.of("java/", "javax/", "jdk/", "sun/", "com/sun/", "dev/plexusmodloader/");
+
+    /**
+     * The class file of {@code internalName} in the game's libraries ({@code platform}, which has them on Plexus Mod
+     * Loader's class path), when neither the JDK, Plexus Mod Loader nor the host's loader libraries have it. Never
+     * defines a class.
+     */
+    private static Optional<byte[]> gameLibraryClass(
+            ClassLoader platform, String internalName, GameClassFiles loaderLibraries) {
+        if (NOT_GAME_LIBRARIES.stream().anyMatch(internalName::startsWith)
+                || loaderLibraries.read(internalName).isPresent()) {
+            return Optional.empty();
+        }
+        String name = internalName + ".class";
+        try (InputStream input = platform.getResourceAsStream(name)) {
+            return input == null ? Optional.empty() : Optional.of(input.readAllBytes());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read " + name + " from the game's libraries", e);
         }
     }
 
@@ -118,6 +143,26 @@ public final class ForgeOnNeoForgeLinks {
             List<Path> otherJars,
             ModLoaderBridge forgeBridge,
             ClassLoader platform) {
+        return check(host, hosted, vanillaGameJar, side, forgeMods, otherJars, forgeBridge, platform, warning -> {});
+    }
+
+    /**
+     * As {@link #check(GameHost, HostedLaunch, Path, GameSide, List, List, ModLoaderBridge, ClassLoader)}, with what is
+     * skipped but not a reason to leave a mod out (an access transformer line naming something the game does not have,
+     * ADR-0051 51) passed to {@code warnings}, one line each.
+     *
+     * @throws java.io.UncheckedIOException when a jar cannot be read
+     */
+    public static Map<Path, List<String>> check(
+            GameHost host,
+            HostedLaunch hosted,
+            Path vanillaGameJar,
+            GameSide side,
+            List<Path> forgeMods,
+            List<Path> otherJars,
+            ModLoaderBridge forgeBridge,
+            ClassLoader platform,
+            java.util.function.Consumer<String> warnings) {
         List<Path> gameJars = new ArrayList<>();
         gameJars.add(host.gameJar());
         gameJars.addAll(host.classBytesJars());
@@ -132,6 +177,8 @@ public final class ForgeOnNeoForgeLinks {
             verifier.hostLoaderJars(host.loaderJars());
             verifier.builtForAnotherPatch(
                     "added by MinecraftForge patches absent from NeoForge, or the mod was built for another Minecraft version");
+            // ADR-0051 50: calls the host rewrites to NeoForge's member of the same effect.
+            verifier.answeredByHost(dev.plexusmodloader.compat.bridge.ForgePatchMembers.MEMBERS);
             for (Path jar : forgeMods) {
                 List<Path> others =
                         installed.stream().filter(other -> !other.equals(jar)).toList();
@@ -166,22 +213,76 @@ public final class ForgeOnNeoForgeLinks {
         mixinTargets.add(vanillaGameJar);
         mixinTargets.addAll(otherJars);
         mixinTargets.addAll(forgeMods);
+        // ADR-0051 30: the plain libraries each jar nests, for the jar-in-jar clash check.
+        Map<Path, List<ForgeOnNeoForgeJarInJar.Nested>> nestedBy = new LinkedHashMap<>();
+        for (Path jar : java.util.stream.Stream.concat(otherJars.stream(), forgeMods.stream())
+                .distinct()
+                .toList()) {
+            try (JarFile file = new JarFile(jar.toFile())) {
+                nestedBy.put(jar, ForgeOnNeoForgeJarInJar.nested(file));
+            } catch (IOException e) {
+                // A jar whose metadata cannot be read: the scope check names it for a Forge mod, and FML for its own.
+                nestedBy.put(jar, List.of());
+            }
+        }
+        // ADR-0051 35: classes in packages the host's own loader jars define, which FML gets hidden when they match.
+        Set<String> hostPackages = HostClassCopies.packages(host.loaderJars());
         try (GameClassFiles classes =
                         new GameClassFiles(mixinTargets.stream().distinct().toList());
-                GameClassFiles libraries = new GameClassFiles(host.loaderJars())) {
+                GameClassFiles libraries = new GameClassFiles(host.loaderJars());
+                GameClassFiles game = new GameClassFiles(gameJars)) {
             for (Path jar : forgeMods) {
-                List<String> unfit = ForgeOnNeoForgeMixins.unfit(jar, side, classes::read, libraries::read);
+                Map<Path, List<ForgeOnNeoForgeJarInJar.Nested>> others = new LinkedHashMap<>(nestedBy);
+                others.remove(jar);
+                List<String> clashes;
+                try (JarFile file = new JarFile(jar.toFile())) {
+                    clashes = ForgeOnNeoForgeJarInJar.clashes(file, others, name -> {
+                        String internal = name.substring(0, name.length() - ".class".length());
+                        return libraries.read(internal).isPresent()
+                                || game.read(internal).isPresent()
+                                || platform.getResource(name) != null;
+                    });
+                }
+                if (!clashes.isEmpty()) {
+                    reasons.computeIfAbsent(jar, key -> new ArrayList<>())
+                            .add(clashes.size() + " nested librar(ies) that do not fit next to " + hosted.hostName()
+                                    + "'s: " + String.join("; ", clashes));
+                }
+                List<String> copies =
+                        HostClassCopies.of(jar, hostPackages, libraries::read).mismatches();
+                if (!copies.isEmpty()) {
+                    reasons.computeIfAbsent(jar, key -> new ArrayList<>())
+                            .add(copies.size() + " class(es) in packages " + hosted.hostName()
+                                    + "'s own jars define, which differ from " + hosted.hostName() + "'s: "
+                                    + String.join("; ", copies));
+                }
+                // ADR-0051 47: a mixin into a class of the game's libraries (authlib, Brigadier) is checked against
+                // that
+                // class too. MinecraftForge's Mixin does not change those classes and the mixin then does nothing, as
+                // forgeLibraryMixin shows; it is not a reason to leave the mod out, only a mixin that does not fit is.
+                List<String> unfit = ForgeOnNeoForgeMixins.unfit(
+                        jar,
+                        side,
+                        name -> classes.read(name).or(() -> gameLibraryClass(platform, name, libraries)),
+                        libraries::read);
                 if (!unfit.isEmpty()) {
                     reasons.computeIfAbsent(jar, key -> new ArrayList<>())
                             .add(unfit.size() + " mixin part(s) that do not fit " + hosted.hostName()
                                     + "'s patched game: " + String.join("; ", unfit));
                 }
                 // FML's access transformers apply to the same classes as its Mixin.
-                List<String> lines = ForgeOnNeoForgeAccessTransformers.unfit(jar, side, classes::read, libraries::read);
+                ForgeOnNeoForgeAccessTransformers.Lines atLines =
+                        ForgeOnNeoForgeAccessTransformers.lines(jar, side, classes::read, libraries::read);
+                List<String> lines = atLines.unfit();
                 if (!lines.isEmpty()) {
                     reasons.computeIfAbsent(jar, key -> new ArrayList<>())
                             .add(lines.size() + " access transformer line(s) that do not fit " + hosted.hostName()
                                     + "'s patched game: " + String.join("; ", lines));
+                }
+                // ADR-0051 51: lines naming what the game does not have are skipped; each is reported once.
+                for (String skipped : atLines.skipped()) {
+                    warnings.accept(jar.getFileName() + ": " + skipped + "; skipped, as MinecraftForge's and "
+                            + hosted.hostName() + "'s engines apply such a line to nothing (ADR-0051 51)");
                 }
                 List<ForgeOnNeoForgeExtensions.Unfit> overrides = ForgeOnNeoForgeExtensions.unfit(
                         jar,
@@ -198,6 +299,19 @@ public final class ForgeOnNeoForgeLinks {
                                             overrides.stream()
                                                     .map(ForgeOnNeoForgeExtensions.Unfit::toString)
                                                     .toList()));
+                }
+                // ADR-0051 53: a client whose host cannot construct Forge mods where MinecraftForge does leaves out the
+                // mods whose construction reads the Minecraft that NeoForge has not made yet; a host that can
+                // constructs them there instead (ADR-0051 54, ForgeOnNeoForgeConstruction.late).
+                if (!host.constructsForgeModsLate()) {
+                    ForgeOnNeoForgeConstruction.reason(jar, side, hosted.hostName())
+                            .ifPresent(reason -> reasons.computeIfAbsent(jar, key -> new ArrayList<>())
+                                    .add(reason));
+                } else {
+                    // ADR-0051 57: a mod constructed late adds its listeners after the new registry events passed.
+                    ForgeOnNeoForgeConstruction.lateAfterNewRegistries(jar, side, hosted.hostName())
+                            .ifPresent(reason -> reasons.computeIfAbsent(jar, key -> new ArrayList<>())
+                                    .add(reason));
                 }
             }
         } catch (IOException e) {

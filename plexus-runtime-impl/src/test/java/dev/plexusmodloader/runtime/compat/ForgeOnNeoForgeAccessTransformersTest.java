@@ -1,6 +1,8 @@
 package dev.plexusmodloader.runtime.compat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.plexusmodloader.api.runtime.GameSide;
 import java.io.IOException;
@@ -46,9 +48,12 @@ class ForgeOnNeoForgeAccessTransformersTest {
         assertEquals(List.of(), unfit(jar, GameSide.DEDICATED_SERVER));
     }
 
-    /** A member only MinecraftForge's patches add, or a class the game does not have, would not apply. */
+    /**
+     * A member only MinecraftForge's patches add, or a class the game does not have, applies to nothing on either engine
+     * (ADR-0051 51): the line is skipped and reported. A class among the loader libraries stays a reason to leave out.
+     */
     @Test
-    void missingClassesAndMembersAreNamed() throws IOException {
+    void missingClassesAndMembersAreSkipped() throws IOException {
         Path jar = jar("""
                 public net.minecraft.server.Bootstrap forgeOnly
                 public net.minecraft.server.Bootstrap forgeOnly()V
@@ -57,14 +62,62 @@ class ForgeOnNeoForgeAccessTransformersTest {
                 public net.minecraftforge.common.ForgeHooks
                 """, null);
         assertEquals(
-                List.of(
-                        "accesstransformer.cfg line 1: field forgeOnly is not in net.minecraft.server.Bootstrap",
-                        "accesstransformer.cfg line 2: method forgeOnly()V is not in net.minecraft.server.Bootstrap",
-                        "accesstransformer.cfg line 3: method wrapStreams()I is not in net.minecraft.server.Bootstrap",
-                        "accesstransformer.cfg line 4: class net.minecraft.world.level.Missing is not in the game",
-                        "accesstransformer.cfg line 5: class net.minecraftforge.common.ForgeHooks is in the loader"
-                                + " libraries, which FML's access transformers do not transform"),
+                List.of("accesstransformer.cfg line 5: class net.minecraftforge.common.ForgeHooks is in the loader"
+                        + " libraries, which FML's access transformers do not transform"),
                 unfit(jar, GameSide.DEDICATED_SERVER));
+        assertEquals(
+                List.of(
+                        "accesstransformer.cfg line 1 'public net.minecraft.server.Bootstrap forgeOnly': field forgeOnly"
+                                + " is not in net.minecraft.server.Bootstrap",
+                        "accesstransformer.cfg line 2 'public net.minecraft.server.Bootstrap forgeOnly()V': method"
+                                + " forgeOnly()V is not in net.minecraft.server.Bootstrap",
+                        "accesstransformer.cfg line 3 'public net.minecraft.server.Bootstrap wrapStreams()I': method"
+                                + " wrapStreams()I is not in net.minecraft.server.Bootstrap",
+                        "accesstransformer.cfg line 4 'public net.minecraft.world.level.Missing': class"
+                                + " net.minecraft.world.level.Missing is not in the game"),
+                skipped(jar, GameSide.DEDICATED_SERVER));
+    }
+
+    /**
+     * Lines no game of these Forge releases could match are not checked (ADR-0051 40): SRG names, and a method with a
+     * game class that is not in the game, as TerraBlender's for Forge 26.1.1 to 26.3. A client class in a descriptor
+     * does not count: a dedicated server lacks it, MinecraftForge's game may have it.
+     */
+    @Test
+    void linesNoForgeGameCouldMatchAreNotChecked() throws IOException {
+        Path jar = jar("""
+                public net.minecraft.server.Bootstrap f_64606_
+                public net.minecraft.server.Bootstrap m_64674_()Lcom/mojang/serialization/DataResult;
+                public net.minecraft.server.Bootstrap <init>(Lnet/minecraft/world/level/StructureFeatureManager;)V
+                public net.minecraft.server.Bootstrap <init>([Lnet/minecraft/world/level/StructureFeatureManager;I)V
+                public net.minecraft.server.Bootstrap <init>(Lnet/minecraft/client/Minecraft;)V
+                public net.minecraft.server.Bootstrap <init>(Ljava/lang/String;)V
+                public net.minecraft.server.Bootstrap f_64606
+                """, null);
+        assertEquals(List.of(), unfit(jar, GameSide.DEDICATED_SERVER));
+        List<String> skipped = skipped(jar, GameSide.DEDICATED_SERVER);
+        assertEquals(7, skipped.size());
+        // Decision 40's lines are marked as in no Forge game; the others the game lacks (ADR-0051 51).
+        assertEquals(
+                List.of(true, true, true, true, false, false, false),
+                skipped.stream()
+                        .map(line -> line.endsWith("(no Forge game has it either)"))
+                        .toList());
+    }
+
+    /**
+     * A client has the client classes, so a method that takes one the client lacks is in no Forge game either (No Chat
+     * Reports' {@code AbstractWidget.render(GuiGraphics, ...)}, a class 26.x renamed); a dedicated server lacks every
+     * client class, so there it proves nothing and the line is named.
+     */
+    @Test
+    void aMethodTakingAClientClassTheClientLacksIsNotCheckedOnAClient() throws IOException {
+        Path jar =
+                jar("public net.minecraft.server.Bootstrap <init>(Lnet/minecraft/client/gui/GuiGraphics;IIF)V\n", null);
+        assertEquals(List.of(), unfit(jar, GameSide.CLIENT));
+        assertEquals(List.of(), unfit(jar, GameSide.DEDICATED_SERVER));
+        assertTrue(skipped(jar, GameSide.CLIENT).getFirst().endsWith("(no Forge game has it either)"));
+        assertFalse(skipped(jar, GameSide.DEDICATED_SERVER).getFirst().endsWith("(no Forge game has it either)"));
     }
 
     /** A dedicated server has no client classes; a client does, so there the class must be found. */
@@ -72,9 +125,11 @@ class ForgeOnNeoForgeAccessTransformersTest {
     void clientClassesAreNotCheckedOnADedicatedServerOnly() throws IOException {
         Path jar = jar("public net.minecraft.client.Minecraft instance\n", null);
         assertEquals(List.of(), unfit(jar, GameSide.DEDICATED_SERVER));
+        assertEquals(List.of(), skipped(jar, GameSide.DEDICATED_SERVER));
         assertEquals(
-                List.of("accesstransformer.cfg line 1: class net.minecraft.client.Minecraft is not in the game"),
-                unfit(jar, GameSide.CLIENT));
+                List.of("accesstransformer.cfg line 1 'public net.minecraft.client.Minecraft instance': class"
+                        + " net.minecraft.client.Minecraft is not in the game"),
+                skipped(jar, GameSide.CLIENT));
     }
 
     /**
@@ -87,8 +142,8 @@ class ForgeOnNeoForgeAccessTransformersTest {
                 public com.mojang.realmsclient.RealmsMainScreen getSelectedServer()Lcom/mojang/realmsclient/dto/RealmsServer;
                 public net.minecraft.realms.RealmsScreen
                 """, null);
-        assertEquals(List.of(), unfit(jar, GameSide.DEDICATED_SERVER));
-        assertEquals(2, unfit(jar, GameSide.CLIENT).size());
+        assertEquals(List.of(), skipped(jar, GameSide.DEDICATED_SERVER));
+        assertEquals(2, skipped(jar, GameSide.CLIENT).size());
     }
 
     /** Lines whose syntax NeoForge's engine is not known to read the same way are not trusted. */
@@ -100,6 +155,8 @@ class ForgeOnNeoForgeAccessTransformersTest {
                 public
                 public net.minecraft.server.Bootstrap isBootstrapped extra
                 public net.minecraft.server.Bootstrap wrapStreams(V
+                public net.minecraft.server.Bootstrap m_1_(V
+                public net.minecraft.server.Bootstrap bad-name(Lnet/minecraft/world/level/StructureFeatureManager;)V
                 """, null);
         assertEquals(
                 List.of(
@@ -110,7 +167,11 @@ class ForgeOnNeoForgeAccessTransformersTest {
                         "accesstransformer.cfg line 3: 'public' is not <access> <class> [<member>]",
                         "accesstransformer.cfg line 4: 'public net.minecraft.server.Bootstrap isBootstrapped extra'"
                                 + " is not <access> <class> [<member>]",
-                        "accesstransformer.cfg line 5: 'wrapStreams(V' has no valid descriptor"),
+                        "accesstransformer.cfg line 5: 'wrapStreams(V' has no valid descriptor",
+                        // ADR-0051 40 applies to well-formed lines only.
+                        "accesstransformer.cfg line 6: 'm_1_(V' has no valid descriptor",
+                        "accesstransformer.cfg line 7: 'bad-name(Lnet/minecraft/world/level/StructureFeatureManager;)V'"
+                                + " is not a method"),
                 unfit(jar, GameSide.DEDICATED_SERVER));
     }
 
@@ -129,10 +190,18 @@ class ForgeOnNeoForgeAccessTransformersTest {
     }
 
     private static List<String> unfit(Path jar, GameSide side) throws IOException {
+        return lines(jar, side).unfit();
+    }
+
+    private static List<String> skipped(Path jar, GameSide side) throws IOException {
+        return lines(jar, side).skipped();
+    }
+
+    private static ForgeOnNeoForgeAccessTransformers.Lines lines(Path jar, GameSide side) throws IOException {
         Map<String, byte[]> game = Map.of(GAME_CLASS, gameClass());
         Function<String, Optional<byte[]>> libraries =
                 name -> name.startsWith("net/minecraftforge/") ? Optional.of(new byte[0]) : Optional.empty();
-        return ForgeOnNeoForgeAccessTransformers.unfit(
+        return ForgeOnNeoForgeAccessTransformers.lines(
                 jar, side, name -> Optional.ofNullable(game.get(name)), libraries);
     }
 

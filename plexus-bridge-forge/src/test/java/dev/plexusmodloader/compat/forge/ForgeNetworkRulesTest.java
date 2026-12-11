@@ -65,7 +65,7 @@ class ForgeNetworkRulesTest {
         try (JarFile jar = new JarFile(universal.toFile())) {
             TransformPlan plan =
                     new ClassTransformPlanner().plan(rules, "26.2", GameSide.CLIENT, name -> read(jar, name));
-            assertEquals(7, plan.acceptedRuleCount(), plan.rejected().toString());
+            assertEquals(9, plan.acceptedRuleCount(), plan.rejected().toString());
 
             ClassTransformExecutor executor = new ClassTransformExecutor(plan, Optional.empty(), entry -> {});
             for (ForgeNetworkRules.Redirect redirect : ForgeNetworkRules.REDIRECTS) {
@@ -83,8 +83,12 @@ class ForgeNetworkRulesTest {
                                 before,
                                 redirect.invoked().ownerInternalName(),
                                 redirect.invoked().name()));
+                // An observer (ADR-0051 32) keeps the call and adds the hook's before it; a redirect replaces it.
                 assertEquals(
-                        List.of(),
+                        redirect.observe()
+                                ? List.of(redirect.invoked().ownerInternalName() + "."
+                                        + redirect.invoked().name())
+                                : List.of(),
                         calls(
                                 after,
                                 redirect.invoked().ownerInternalName(),
@@ -92,7 +96,12 @@ class ForgeNetworkRulesTest {
                 assertEquals(
                         List.of(GAME_LAYER + "/" + redirect.hooks() + "." + redirect.hook()),
                         calls(after, GAME_LAYER + "/" + redirect.hooks(), redirect.hook()));
-                assertEquals(codeLength(original, redirect), codeLength(transformed, redirect), redirect::ruleId);
+                // A redirected call of a class's method keeps the code length; an observer adds a copy and a call, and
+                // the interface call Set.containsAll (five bytes) becomes a static call (three).
+                if (!redirect.observe()
+                        && !redirect.invoked().ownerInternalName().startsWith("java/")) {
+                    assertEquals(codeLength(original, redirect), codeLength(transformed, redirect), redirect::ruleId);
+                }
             }
         }
     }
@@ -107,7 +116,7 @@ class ForgeNetworkRulesTest {
                 .findFirst()
                 .orElseThrow();
         List<String> missing = ForgeNetworkRules.missing(neoForge);
-        assertEquals(7, missing.size(), missing::toString);
+        assertEquals(9, missing.size(), missing::toString);
         missing.forEach(line -> assertTrue(line.contains("has no method"), line));
     }
 

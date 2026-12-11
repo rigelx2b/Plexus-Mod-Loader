@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "neoforge_permission_handler"
+version = "1.0.0"
+displayName = "NeoForge Permission Handler"
+description = "Plexus Mod Loader test mod: a NeoForge permission handler that decides for a Forge mod's node."
+
+[[dependencies.neoforge_permission_handler]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.1,)"
+ordering = "NONE"
+side = "BOTH"

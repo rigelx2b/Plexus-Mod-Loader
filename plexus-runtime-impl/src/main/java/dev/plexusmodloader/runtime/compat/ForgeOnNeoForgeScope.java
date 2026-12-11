@@ -2,16 +2,29 @@ package dev.plexusmodloader.runtime.compat;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.classfile.Annotation;
+import java.lang.classfile.AnnotationValue;
+import java.lang.classfile.AttributedElement;
+import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
+import java.lang.classfile.CodeModel;
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.classfile.constantpool.MemberRefEntry;
 import java.lang.classfile.constantpool.PoolEntry;
+import java.lang.classfile.constantpool.StringEntry;
 import java.lang.classfile.constantpool.Utf8Entry;
+import java.lang.classfile.instruction.ConstantInstruction;
+import java.lang.classfile.instruction.NewObjectInstruction;
+import java.lang.classfile.instruction.NewReferenceArrayInstruction;
+import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
@@ -45,8 +58,9 @@ public final class ForgeOnNeoForgeScope {
      * MinecraftForge.EVENT_BUS}, an {@code EventBusMigrationHelper} that registers a mod's listeners on the static
      * buses of the events passed on) and Forge's paths ({@code FMLPaths}, from Forge's {@code fmlloader} jar, which the
      * host sets to the game's paths), and the side and game directory the mod runs with: Forge's {@code Dist} (from
-     * Forge's {@code mergetool-api} jar) and the members of {@link #ONLY_MEMBERS}. Forge's {@code OnlyIn} is not here:
-     * nothing strips the members it marks when NeoForge hosts the game.
+     * Forge's {@code mergetool-api} jar) and the members of {@link #ONLY_MEMBERS}. Forge's {@code OnlyIn} and {@code
+     * OnlyIns} too (ADR-0051 37, 45): the host offers the Forge mods' classes to Forge's own dist cleaner, which takes
+     * the ones it would take on a player's Forge.
      */
     private static final Set<String> CLASSES = Set.of(
             "net/minecraftforge/fml/common/Mod",
@@ -95,6 +109,70 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/event/level/LevelEvent$Load",
             "net/minecraftforge/event/level/LevelEvent$Unload",
             "net/minecraftforge/event/entity/player/PlayerEvent$Clone",
+            // Passed on from NeoForge's (ForgeEventPairs.GAME_EVENTS), with its interface.
+            "net/minecraftforge/event/entity/item/ItemTossEvent",
+            "net/minecraftforge/event/entity/item/ItemEvent",
+            // ADR-0051 61: passed on with what Forge's listeners set written back, and its superclass, but not that
+            // superclass's BUS (MEMBERS), whose listeners would get the other player interaction events too.
+            "net/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickBlock",
+            "net/minecraftforge/event/entity/player/PlayerInteractEvent",
+            // ADR-0051 25: passed on with the shape of the release; where no shape holds the host leaves out the mods
+            // that name it (ForgeEventPairs.RELEASE_EVENTS in the Forge bridge).
+            "net/minecraftforge/event/entity/player/ItemTooltipEvent",
+            // ADR-0051 62: passed on in a client game from NeoForge's ClientPacketReceived, where the release has it.
+            "net/minecraftforge/event/TagsUpdatedEvent",
+            "net/minecraftforge/event/TagsUpdatedEvent$UpdateCause",
+            // ADR-0051 29: the screen and input events passed on in a client game (ForgeEventPairs.RELEASE_EVENTS), and
+            // the interfaces they implement. Not ScreenEvent's Opening, Init, Render, CharacterTyped and
+            // BackgroundRendered.
+            "net/minecraftforge/client/event/ScreenEvent",
+            "net/minecraftforge/client/event/ScreenEvent$MouseInput",
+            "net/minecraftforge/client/event/ScreenEvent$MouseButtonPressed",
+            "net/minecraftforge/client/event/ScreenEvent$MouseButtonPressed$Pre",
+            "net/minecraftforge/client/event/ScreenEvent$MouseButtonReleased",
+            "net/minecraftforge/client/event/ScreenEvent$MouseButtonReleased$Pre",
+            // ADR-0051 31: with the result Forge's listeners set, written back to NeoForge's event.
+            "net/minecraftforge/client/event/ScreenEvent$MouseButtonPressed$Post",
+            "net/minecraftforge/client/event/ScreenEvent$MouseButtonReleased$Post",
+            "net/minecraftforge/common/util/Result",
+            "net/minecraftforge/common/util/Result$Holder",
+            "net/minecraftforge/common/util/HasResult",
+            "net/minecraftforge/common/util/HasResult$Record",
+            "net/minecraftforge/client/event/ScreenEvent$MouseDragged",
+            "net/minecraftforge/client/event/ScreenEvent$MouseDragged$Pre",
+            "net/minecraftforge/client/event/ScreenEvent$MouseScrolled",
+            "net/minecraftforge/client/event/ScreenEvent$MouseScrolled$Pre",
+            "net/minecraftforge/client/event/ScreenEvent$MouseScrolled$Post",
+            "net/minecraftforge/client/event/ScreenEvent$KeyInput",
+            "net/minecraftforge/client/event/ScreenEvent$KeyPressed",
+            "net/minecraftforge/client/event/ScreenEvent$KeyPressed$Pre",
+            "net/minecraftforge/client/event/ScreenEvent$KeyPressed$Post",
+            "net/minecraftforge/client/event/ScreenEvent$KeyReleased",
+            "net/minecraftforge/client/event/ScreenEvent$KeyReleased$Pre",
+            "net/minecraftforge/client/event/ScreenEvent$KeyReleased$Post",
+            "net/minecraftforge/client/event/ScreenEvent$Closing",
+            "net/minecraftforge/client/event/InputEvent",
+            "net/minecraftforge/client/event/InputEvent$Key",
+            "net/minecraftforge/client/event/InputEvent$MouseButton",
+            "net/minecraftforge/client/event/InputEvent$MouseButton$Pre",
+            "net/minecraftforge/client/event/InputEvent$MouseButton$Post",
+            "net/minecraftforge/client/event/InputEvent$MouseScrollingEvent",
+            // ADR-0051 49: client command registration (ForgeEventPairs.RELEASE_EVENTS) and client reload listeners
+            // (ForgeClientReloadListeners in the Forge bridge's host), passed on in a client game; Forge's own client
+            // command source, and of Forge's client command handler only getSource (see ONLY_MEMBERS).
+            "net/minecraftforge/client/event/RegisterClientCommandsEvent",
+            "net/minecraftforge/client/event/RegisterClientReloadListenersEvent",
+            "net/minecraftforge/client/ClientCommandSourceStack",
+            "net/minecraftforge/client/ClientCommandHandler",
+            // ADR-0051 52: Forge's GUI overlay layers, added to a mirror of Forge's vanilla tree and drawn by
+            // NeoForge's
+            // GUI layers (ForgeGuiLayers), and Forge's name tag event (ForgeNameTags); only some members, see
+            // ONLY_MEMBERS.
+            "net/minecraftforge/client/event/AddGuiOverlayLayersEvent",
+            "net/minecraftforge/client/gui/overlay/ForgeLayer",
+            "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw",
+            "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw$LayerOffset",
+            "net/minecraftforge/client/event/RenderNameTagEvent",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",
             "net/minecraftforge/event/server/ServerStoppingEvent",
@@ -107,10 +185,21 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/registries/ForgeRegistries",
             "net/minecraftforge/registries/ForgeRegistries$Keys",
             "net/minecraftforge/registries/IForgeRegistry",
+            // ADR-0051 57: the new registry events, posted once from NeoForge's; of their members only the bus and
+            // dataPackRegistry (see ONLY_MEMBERS). Not NewRegistryEvent.create or RegistryBuilder, which need Forge's
+            // registries.
+            "net/minecraftforge/registries/NewRegistryEvent",
+            "net/minecraftforge/registries/DataPackRegistryEvent",
+            "net/minecraftforge/registries/DataPackRegistryEvent$NewRegistry",
             "net/minecraftforge/common/MinecraftForge",
             "net/minecraftforge/common/EventBusMigrationHelper",
             "net/minecraftforge/fml/loading/FMLPaths",
+            // ADR-0051 60: the folder of default config files (defaultConfigPath only, see ONLY_MEMBERS), which the
+            // host's patch of Forge's fmlloader answers with NeoForge's setting.
+            "net/minecraftforge/fml/loading/FMLConfig",
             "net/minecraftforge/api/distmarker/Dist",
+            "net/minecraftforge/api/distmarker/OnlyIn",
+            "net/minecraftforge/api/distmarker/OnlyIns",
             "net/minecraftforge/fml/loading/FMLEnvironment",
             "net/minecraftforge/fml/loading/FMLLoader",
             "net/minecraftforge/fml/IExtensionPoint",
@@ -119,6 +208,37 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/fml/ModLoadingContext",
             "net/minecraftforge/fml/ModContainer",
             "net/minecraftforge/forgespi/language/IModInfo",
+            // ADR-0051 38: Forge's own records of the Forge mods' files, which the host builds with Forge's parser and
+            // scan (ForgeModFiles in the Forge bridge's host) and gives Forge's loading mod list.
+            "net/minecraftforge/fml/loading/LoadingModList",
+            "net/minecraftforge/fml/loading/moddiscovery/ModFile",
+            "net/minecraftforge/fml/loading/moddiscovery/ModFileInfo",
+            "net/minecraftforge/fml/loading/moddiscovery/ModInfo",
+            "net/minecraftforge/forgespi/locating/IModFile",
+            "net/minecraftforge/forgespi/language/IModFileInfo",
+            "net/minecraftforge/forgespi/language/IModInfo$ModVersion",
+            "net/minecraftforge/forgespi/language/IModInfo$Ordering",
+            "net/minecraftforge/forgespi/language/IModInfo$DependencySide",
+            "net/minecraftforge/forgespi/language/ModFileScanData",
+            "net/minecraftforge/forgespi/language/ModFileScanData$AnnotationData",
+            "net/minecraftforge/forgespi/language/ModFileScanData$ClassData",
+            "net/minecraftforge/forgespi/language/ModFileScanData$EnumData",
+            // ADR-0051 43: Forge's permission API, answered by NeoForge's (ForgePermissions in the Forge bridge's
+            // host);
+            // not Forge's handler choice (PermissionGatherEvent.Handler and the handler interfaces), which NeoForge's
+            // setting makes.
+            "net/minecraftforge/server/permission/PermissionAPI",
+            "net/minecraftforge/server/permission/events/PermissionGatherEvent",
+            "net/minecraftforge/server/permission/events/PermissionGatherEvent$Nodes",
+            "net/minecraftforge/server/permission/nodes/PermissionDynamicContext",
+            "net/minecraftforge/server/permission/nodes/PermissionDynamicContextKey",
+            "net/minecraftforge/server/permission/nodes/PermissionNode",
+            "net/minecraftforge/server/permission/nodes/PermissionNode$PermissionResolver",
+            "net/minecraftforge/server/permission/nodes/PermissionType",
+            "net/minecraftforge/server/permission/nodes/PermissionTypes",
+            // ADR-0051 41: Forge's version classes, which read the versions of their packages in Forge's universal jar.
+            "net/minecraftforge/versions/forge/ForgeVersion",
+            "net/minecraftforge/versions/mcp/MCPVersion",
             // F-N6: configs, kept and loaded by Forge's own config tracker (ForgeConfigs in the Forge bridge's host).
             "net/minecraftforge/common/ForgeConfigSpec",
             "net/minecraftforge/common/ForgeConfigSpec$Builder",
@@ -139,6 +259,11 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/fml/config/IConfigEvent",
             "net/minecraftforge/fml/config/ModConfig",
             "net/minecraftforge/fml/config/ModConfig$Type",
+            "net/minecraftforge/fml/config/ConfigTracker",
+            // ADR-0051 36: Forge's log markers (static Marker constants), and Forge's own mod container, which the
+            // host constructs for each Forge mod (its members as ModContainer's below).
+            "net/minecraftforge/fml/Logging",
+            "net/minecraftforge/fml/javafmlmod/FMLModContainer",
             "net/minecraftforge/fml/event/config/ModConfigEvent",
             "net/minecraftforge/fml/event/config/ModConfigEvent$Loading",
             "net/minecraftforge/fml/event/config/ModConfigEvent$Reloading",
@@ -160,10 +285,90 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/network/Channel$VersionTest$Status",
             "net/minecraftforge/network/SimpleChannel",
             "net/minecraftforge/network/SimpleChannel$MessageBuilder",
+            // ADR-0051 32: event channels, whose payloads reach their listeners through Forge's NetworkInstance as the
+            // SimpleChannel's do.
+            "net/minecraftforge/network/EventNetworkChannel",
             "net/minecraftforge/network/PacketDistributor",
             "net/minecraftforge/network/PacketDistributor$PacketTarget",
             "net/minecraftforge/event/network/CustomPayloadEvent",
             "net/minecraftforge/event/network/CustomPayloadEvent$Context");
+
+    /** The members of a Forge mod container that Forge's own {@code FMLModContainer} answers as on Forge. */
+    private static final Set<String> CONTAINER_MEMBERS = Set.of(
+            "getModId",
+            "getNamespace",
+            "getModInfo",
+            "getMod",
+            "matches",
+            "getCustomExtension",
+            "registerExtensionPoint",
+            "registerDisplayTest",
+            "getModBusGroup",
+            "addConfig");
+
+    /** What a Forge mod may use of Forge's {@code ForgeLayeredDraw} (ADR-0051 52): its vanilla names and layer moves. */
+    private static final Set<String> LAYERED_DRAW_MEMBERS = Set.of(
+            "add",
+            "addAbove",
+            "addBelow",
+            "addWithCondition",
+            "putAbove",
+            "putBelow",
+            "move",
+            "getName",
+            "VANILLA_ROOT",
+            "PRE_SLEEP_STACK",
+            "POST_SLEEP_STACK",
+            "SLEEP_OVERLAY",
+            "CAMERA_OVERLAY",
+            "CROSSHAIR",
+            "CHANGE_STRATUM",
+            "HOTBAR_AND_DECOS",
+            "ITEM_HOTBAR",
+            "SPECTATOR_HOTBAR",
+            "HEALTH_BAR",
+            "VEHICLE_HEALTH",
+            "BACKGROUND",
+            "EXPERIENCE_LEVEL",
+            "CONTEXTUAL_INFO",
+            "SELECTED_ITEM_NAME",
+            "SPECTATOR_ACTION",
+            "POTION_EFFECTS",
+            "BOSS_OVERLAY",
+            "DEMO_OVERLAY",
+            "DEBUG_OVERLAY",
+            "SCOREBOARD",
+            "HOTBAR_MESSAGE",
+            "TITLE_OVERLAY",
+            "CHAT_OVERLAY",
+            "TAB_LIST",
+            "SUBTITLE_OVERLAY");
+
+    /** What a Forge mod may use of a mod's information: from its {@code mods.toml} and Forge's own records of its file. */
+    private static final Set<String> MOD_INFO_MEMBERS = Set.of(
+            "getModId",
+            "getDisplayName",
+            "getDescription",
+            "getVersion",
+            "getNamespace",
+            // ADR-0051 38
+            "getOwningFile",
+            "getDependencies");
+
+    /** What a Forge mod may use of Forge's own record of a Forge mod's file (ADR-0051 38). */
+    private static final Set<String> MOD_FILE_MEMBERS = Set.of(
+            "getFilePath",
+            "getFileName",
+            "findResource",
+            "getModInfos",
+            "getModFileInfo",
+            "getScanResult",
+            "getType",
+            "getSubstitutionMap");
+
+    /** What a Forge mod may use of the information Forge's parser read from a Forge mod's {@code mods.toml} (ADR-0051 38). */
+    private static final Set<String> MOD_FILE_INFO_MEMBERS =
+            Set.of("getMods", "getFile", "versionString", "getLicense", "getConfig", "getFileProperties");
 
     /**
      * Allowed classes of which only some members may be used: Forge's {@code FMLEnvironment} and {@code FMLLoader} keep
@@ -171,17 +376,21 @@ public final class ForgeOnNeoForgeScope {
      * before FML starts ({@code ForgeEnvironment} in the Forge bridge), and every other member stays unset. Of the mod's
      * {@code FMLJavaModLoadingContext}: its mod bus group (F-N2) and its extension points, which Forge's own {@code
      * FMLModContainer} keeps (with Forge's {@code IExtensionPoint.DisplayTest}, the only extension point class allowed;
-     * nothing on NeoForge reads them). Its other members need Forge's {@code ModLoadingContext} state ({@code get()},
-     * {@code getActiveNamespace()}), Forge's config tracking ({@code registerConfig}) or hand out Forge's mod container,
-     * whose members are not checked ({@code getContainer()}).
+     * nothing on NeoForge reads them), its configs, and the container itself ({@code getContainer()}, ADR-0051 36), of
+     * which only what a {@code ModContainer} may use is allowed. Its other members need Forge's {@code ModLoadingContext}
+     * state ({@code get()}, {@code getActiveNamespace()}).
      *
      * <p>Forge's {@code ModList} holds the containers of the Forge mods the host runs ({@code ForgeModList} in the Forge
      * bridge): its members that read those containers, and {@code getMods()}, which the host answers with their mod
-     * infos (ADR-0051 24); not those that read Forge's loading mod list (mod files, scan data), which stays empty. Forge's {@code ModLoadingContext} has the mod's container as the
-     * active one while the mod is constructed and while it gets a lifecycle event; its config ({@code registerConfig},
-     * F-N6) and language extension ({@code extension}) are not set. Of a Forge mod container and its {@code IModInfo},
-     * what Forge's own {@code FMLModContainer} and the host's view of the mod's {@code mods.toml} answer; not the mod's
-     * file or dependencies, which that view does not have, and not its configs.
+     * infos (ADR-0051 24). Its mod file members, and Forge's loading mod list, read Forge's own records of the Forge mods'
+     * files (ADR-0051 38): Forge's {@code ModFile}, {@code ModFileInfo} and {@code ModInfo}, made by Forge's parser, and
+     * Forge's scan of each file. Of those, the members that read the jar or what its {@code mods.toml} declares; not the
+     * jar's signature data, its language providers, locator, access transformers or module name, which Forge's launch
+     * sets and the host does not, and not the loading errors and broken files. Forge's {@code ModLoadingContext} has the
+     * mod's container as the active one while the mod is constructed and while it gets a lifecycle event; its config
+     * ({@code registerConfig}, F-N6) and language extension ({@code extension}) are not set. Of a Forge mod container and
+     * its {@code IModInfo}, what Forge's own {@code FMLModContainer} and the host's view of the mod's {@code mods.toml}
+     * answer, the mod's file and dependencies from Forge's own {@code ModInfo}; not its configs.
      *
      * <p>Forge's {@code ForgeRegistries} (F-N4): its {@code IForgeRegistry} fields of registries the game has among its
      * built-in ones, which the host makes views of those registries ({@code ForgeRegistriesPatch} in the Forge bridge);
@@ -191,11 +400,21 @@ public final class ForgeOnNeoForgeScope {
      * {@code getDelegateOrThrow}.
      */
     private static final Map<String, Set<String>> ONLY_MEMBERS = Map.ofEntries(
+            // ADR-0051 35: the host runs Forge's own config tracker (decision 19), so a mod reading its configs or
+            // unloading the SERVER ones reaches the same tracker it would under Forge.
+            Map.entry("net/minecraftforge/fml/config/ConfigTracker", Set.of("fileMap", "unloadConfigs")),
             Map.entry("net/minecraftforge/fml/loading/FMLEnvironment", Set.of("dist", "production")),
             Map.entry("net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath", "isProduction")),
+            Map.entry("net/minecraftforge/fml/loading/FMLConfig", Set.of("defaultConfigPath")),
             Map.entry(
                     "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
-                    Set.of("getModBusGroup", "registerExtensionPoint", "registerDisplayTest", "registerConfig")),
+                    Set.of(
+                            "getModBusGroup",
+                            "registerExtensionPoint",
+                            "registerDisplayTest",
+                            "registerConfig",
+                            // ADR-0051 36: the mod's own container, Forge's FMLModContainer that the host constructed.
+                            "getContainer")),
             Map.entry(
                     "net/minecraftforge/fml/ModList",
                     Set.of(
@@ -209,7 +428,24 @@ public final class ForgeOnNeoForgeScope {
                             "applyForEachModContainer",
                             "size",
                             // ADR-0051 24: the mod infos of those containers (ForgeModInfosPatch in the Forge bridge).
-                            "getMods")),
+                            "getMods",
+                            // ADR-0051 38: Forge's own files of the Forge mods, and Forge's scans of them.
+                            "getModFiles",
+                            "getModFileById",
+                            "getAllScanData",
+                            "forEachModFile",
+                            "applyForEachModFile")),
+            Map.entry(
+                    "net/minecraftforge/fml/loading/LoadingModList",
+                    Set.of("getModFileById", "getModFiles", "getMods", "findResource")),
+            Map.entry("net/minecraftforge/forgespi/locating/IModFile", MOD_FILE_MEMBERS),
+            Map.entry("net/minecraftforge/fml/loading/moddiscovery/ModFile", MOD_FILE_MEMBERS),
+            Map.entry("net/minecraftforge/forgespi/language/IModFileInfo", MOD_FILE_INFO_MEMBERS),
+            Map.entry("net/minecraftforge/fml/loading/moddiscovery/ModFileInfo", MOD_FILE_INFO_MEMBERS),
+            Map.entry("net/minecraftforge/fml/loading/moddiscovery/ModInfo", MOD_INFO_MEMBERS),
+            Map.entry(
+                    "net/minecraftforge/forgespi/language/ModFileScanData",
+                    Set.of("getAnnotations", "getClasses", "getIModInfoData")),
             Map.entry(
                     "net/minecraftforge/fml/ModLoadingContext",
                     Set.of(
@@ -219,22 +455,43 @@ public final class ForgeOnNeoForgeScope {
                             "registerExtensionPoint",
                             "registerDisplayTest",
                             "registerConfig")),
+            Map.entry("net/minecraftforge/fml/ModContainer", CONTAINER_MEMBERS),
+            // ADR-0051 49: a client command source for the local player, built from the game alone. Not getDispatcher,
+            // runCommand or mergeServerCommands, which read or fill Forge's own client dispatcher; nothing fills it
+            // here, as NeoForge's handler keeps the client commands.
+            Map.entry("net/minecraftforge/client/ClientCommandHandler", Set.of("getSource")),
+            // ADR-0051 63: an entity model layer definition, which the host puts in NeoForge's map of the same kind.
+            // Only as a call (MEMBER_ONLY_CLASSES): Forge's other hooks are called from MinecraftForge's patched game,
+            // which does not run here, so a Mixin into them or a reflective use would do nothing.
+            Map.entry("net/minecraftforge/client/ForgeHooksClient", Set.of("registerLayerDefinition")),
+            // ADR-0051 52: the vanilla names and the members that add a mod's layers or move them; not replace,
+            // addConditionTo, getChild, locateStack, getLayer, resolveLayers, extract, init or a new stack, which
+            // change Forge's vanilla layers or reach the host's placeholders.
+            Map.entry("net/minecraftforge/client/gui/overlay/ForgeLayeredDraw", LAYERED_DRAW_MEMBERS),
+            // Forge's patch reads the contents it shows from the event, which NeoForge's does not take back.
             Map.entry(
-                    "net/minecraftforge/fml/ModContainer",
+                    "net/minecraftforge/client/event/RenderNameTagEvent",
                     Set.of(
-                            "getModId",
-                            "getNamespace",
-                            "getModInfo",
-                            "getMod",
-                            "matches",
-                            "getCustomExtension",
-                            "registerExtensionPoint",
-                            "registerDisplayTest",
-                            "getModBusGroup",
-                            "addConfig")),
+                            "BUS",
+                            "getState",
+                            "getEntityRenderer",
+                            "getPoseStack",
+                            "getNodeCollector",
+                            "getCameraState",
+                            "getContent",
+                            "getScoreContent",
+                            "getOriginalContent",
+                            "getOriginalScore")),
+            // ADR-0051 41: the versions; not getStatus or getTarget, which read the forge mod's file in Forge's
+            // ModList.
             Map.entry(
-                    "net/minecraftforge/forgespi/language/IModInfo",
-                    Set.of("getModId", "getDisplayName", "getDescription", "getVersion", "getNamespace")),
+                    "net/minecraftforge/versions/forge/ForgeVersion",
+                    Set.of("MOD_ID", "getVersion", "getSpec", "getGroup")),
+            Map.entry(
+                    "net/minecraftforge/versions/mcp/MCPVersion",
+                    Set.of("getMCVersion", "getMCPVersion", "getMCPandMCVersion")),
+            Map.entry("net/minecraftforge/fml/javafmlmod/FMLModContainer", CONTAINER_MEMBERS),
+            Map.entry("net/minecraftforge/forgespi/language/IModInfo", MOD_INFO_MEMBERS),
             Map.entry(
                     "net/minecraftforge/registries/ForgeRegistries",
                     Set.of(
@@ -264,6 +521,12 @@ public final class ForgeOnNeoForgeScope {
                             "BLOCK_STATE_PROVIDER_TYPES",
                             "FOLIAGE_PLACER_TYPES",
                             "TREE_DECORATOR_TYPES")),
+            // ADR-0051 57: not NewRegistryEvent.create (Forge's registries) or the 26.3 builder (reloadable and world
+            // registries the host does not hand to NeoForge).
+            Map.entry("net/minecraftforge/registries/NewRegistryEvent", Set.of("BUS")),
+            Map.entry(
+                    "net/minecraftforge/registries/DataPackRegistryEvent$NewRegistry",
+                    Set.of("BUS", "dataPackRegistry")),
             Map.entry(
                     "net/minecraftforge/registries/IForgeRegistry",
                     Set.of(
@@ -285,15 +548,32 @@ public final class ForgeOnNeoForgeScope {
                             "spliterator")),
             Map.entry(
                     "net/minecraftforge/network/ChannelBuilder",
-                    Set.of("named", "networkProtocolVersion", "optional", "acceptedVersions", "simpleChannel")),
-            Map.entry("net/minecraftforge/network/Channel", Set.of("send", "reply")),
-            Map.entry("net/minecraftforge/network/SimpleChannel", Set.of("messageBuilder", "build", "send", "reply")),
+                    Set.of(
+                            "named",
+                            "networkProtocolVersion",
+                            "optional",
+                            "acceptedVersions",
+                            // ADR-0051 60: as acceptedVersions, each side's version test, which the host does not
+                            // consult either.
+                            "clientAcceptedVersions",
+                            "serverAcceptedVersions",
+                            "simpleChannel",
+                            "eventNetworkChannel")),
+            Map.entry("net/minecraftforge/network/Channel", Set.of("send", "reply", "isRemotePresent")),
+            Map.entry(
+                    "net/minecraftforge/network/SimpleChannel",
+                    Set.of("messageBuilder", "build", "send", "reply", "isRemotePresent")),
+            Map.entry(
+                    "net/minecraftforge/network/EventNetworkChannel",
+                    Set.of("addListener", "send", "reply", "isRemotePresent")),
             Map.entry(
                     "net/minecraftforge/network/SimpleChannel$MessageBuilder",
                     Set.of("encoder", "decoder", "consumerMainThread", "consumerNetworkThread", "add")),
             Map.entry(
                     "net/minecraftforge/network/PacketDistributor", Set.of("PLAYER", "SERVER", "ALL", "with", "noArg")),
-            Map.entry("net/minecraftforge/event/network/CustomPayloadEvent", Set.of()),
+            Map.entry(
+                    "net/minecraftforge/event/network/CustomPayloadEvent",
+                    Set.of("getChannel", "getPayload", "getSource")),
             Map.entry(
                     "net/minecraftforge/event/network/CustomPayloadEvent$Context",
                     Set.of(
@@ -318,6 +598,8 @@ public final class ForgeOnNeoForgeScope {
      */
     private static final Set<String> MEMBERS = Set.of(
             "net/minecraftforge/event/level/LevelEvent.BUS",
+            // ADR-0051 61: of the player interaction events only RightClickBlock is passed on.
+            "net/minecraftforge/event/entity/player/PlayerInteractEvent.BUS",
             // Calls ReloadableServerResources.getConditionContext(), which only MinecraftForge's patches add.
             "net/minecraftforge/event/AddReloadListenerEvent.getConditionContext",
             "net/minecraftforge/registries/DeferredRegister.makeRegistry",
@@ -347,12 +629,13 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/registries/ForgeRegistries$Keys.STRUCTURE_MODIFIERS");
 
     /**
-     * Files that make Forge transform classes or install more jars, which F-N2 does not do. A mod's {@code
-     * META-INF/accesstransformer.cfg} is not here: NeoForge's FML reads it as a NeoForge mod's (its default access
-     * transformer path) into its own access transformer processor, and the link check checks its lines ({@code
-     * ForgeOnNeoForgeAccessTransformers}).
+     * Files that make Forge transform classes, which F-N2 does not do. A mod's {@code META-INF/accesstransformer.cfg} is
+     * not here: NeoForge's FML reads it as a NeoForge mod's (its default access transformer path) into its own access
+     * transformer processor, and the link check checks its lines ({@code ForgeOnNeoForgeAccessTransformers}). Forge's
+     * jar-in-jar file ({@code META-INF/jarjar/metadata.json}) is not here either: NeoForge's FML loads nested plain
+     * libraries itself, and {@link ForgeOnNeoForgeJarInJar#scope} names a nested jar that is not one (ADR-0051 30).
      */
-    private static final List<String> FILES = List.of("META-INF/coremods.json", "META-INF/jarjar/metadata.json");
+    private static final List<String> FILES = List.of("META-INF/coremods.json");
 
     private static final Pattern FORGE_CLASS = Pattern.compile("net/minecraftforge/[A-Za-z0-9_/$]+");
 
@@ -367,6 +650,16 @@ public final class ForgeOnNeoForgeScope {
      * @throws IOException when the jar or one of its classes cannot be read
      */
     public static List<String> unsupported(Path jar) throws IOException {
+        return unsupported(jar, false);
+    }
+
+    /**
+     * As {@link #unsupported(Path)}; on a server ({@code server}) Forge's client events are not named ({@link
+     * #allowed(String, boolean)}).
+     *
+     * @throws IOException when the jar or one of its classes cannot be read
+     */
+    public static List<String> unsupported(Path jar, boolean server) throws IOException {
         Set<String> found = new TreeSet<>();
         try (JarFile file = new JarFile(jar.toFile())) {
             for (String name : FILES) {
@@ -374,6 +667,7 @@ public final class ForgeOnNeoForgeScope {
                     found.add(name);
                 }
             }
+            ForgeOnNeoForgeJarInJar.scope(file, found);
             Enumeration<JarEntry> entries = file.entries();
             while (entries.hasMoreElements()) {
                 JarEntry entry = entries.nextElement();
@@ -385,7 +679,7 @@ public final class ForgeOnNeoForgeScope {
                 try (InputStream input = file.getInputStream(entry)) {
                     bytes = input.readAllBytes();
                 }
-                collect(bytes, found);
+                collect(bytes, found, server);
             }
         } catch (IllegalArgumentException e) {
             throw new IOException(jar.getFileName() + ": " + e, e);
@@ -401,33 +695,169 @@ public final class ForgeOnNeoForgeScope {
         }
     }
 
-    /** Adds what {@code classBytes} uses beyond F-N2's Forge API to {@code found}. */
+    /** Adds what {@code classBytes} uses beyond F-N2's Forge API to {@code found}, as on a client. */
     static void collect(byte[] classBytes, Set<String> found) {
+        collect(classBytes, found, false);
+    }
+
+    /**
+     * Forge classes a mod may use only by calling the members {@link #ONLY_MEMBERS} lists (ADR-0051 63). Any other use
+     * names the class: in a descriptor, signature or annotation (such as a Mixin's target), as a class constant, a cast,
+     * a new instance, a superclass or interface, in a string (a reflective lookup or a Mixin's {@code targets}), or in
+     * its dotted name.
+     */
+    static final Set<String> MEMBER_ONLY_CLASSES = Set.of("net/minecraftforge/client/ForgeHooksClient");
+
+    /** Adds what {@code classBytes} uses beyond F-N2's Forge API to {@code found}; on a server as {@link #allowed(String, boolean)}. */
+    static void collect(byte[] classBytes, Set<String> found, boolean server) {
         ClassModel model = ClassFile.of().parse(classBytes);
         for (PoolEntry entry : model.constantPool()) {
             if (entry instanceof Utf8Entry utf8) {
-                Matcher matcher = FORGE_CLASS.matcher(utf8.stringValue());
+                String text = utf8.stringValue();
+                Matcher matcher = FORGE_CLASS.matcher(text);
                 while (matcher.find()) {
                     String owner = matcher.group();
-                    if (!allowed(owner)) {
+                    if (MEMBER_ONLY_CLASSES.contains(owner)) {
+                        // The bare name is a class entry's, checked below; any other text naming it is another use.
+                        if (!text.equals(owner)) {
+                            found.add(owner);
+                        }
+                    } else if (!allowed(owner, server)) {
                         found.add(owner);
                     }
                 }
+                for (String owner : MEMBER_ONLY_CLASSES) {
+                    if (text.contains(owner.replace('/', '.'))) {
+                        found.add(owner);
+                    }
+                }
+            } else if (entry instanceof StringEntry string && MEMBER_ONLY_CLASSES.contains(string.stringValue())) {
+                found.add(string.stringValue());
             } else if (entry instanceof MemberRefEntry member) {
                 String owner = member.owner().asInternalName();
                 String reference = owner + "." + member.name().stringValue();
-                Set<String> only = ONLY_MEMBERS.get(owner);
+                // On a server a class of SERVER_CLASSES behaves as on MinecraftForge's, all its members too.
+                Set<String> only = server && SERVER_CLASSES.contains(owner) ? null : ONLY_MEMBERS.get(owner);
                 if (MEMBERS.contains(reference)
                         || (only != null && !only.contains(member.name().stringValue()))) {
                     found.add(reference);
                 }
             }
         }
+        for (String owner : MEMBER_ONLY_CLASSES) {
+            if (usesClassEntry(model, owner) || namedInAnnotation(model, owner)) {
+                found.add(owner);
+            }
+        }
+    }
+
+    /**
+     * Whether an annotation of {@code model}, its fields or methods has a string value naming {@code owner} in either
+     * form, such as a Mixin's {@code targets}. A string in slash form can share its pool entry with the class entry of
+     * an allowed call, so the pool alone does not show it.
+     */
+    private static boolean namedInAnnotation(ClassModel model, String owner) {
+        List<Annotation> annotations = new ArrayList<>(annotations(model));
+        model.fields().forEach(field -> annotations.addAll(annotations(field)));
+        model.methods().forEach(method -> annotations.addAll(annotations(method)));
+        String dotted = owner.replace('/', '.');
+        return annotations.stream().anyMatch(annotation -> names(annotation, owner, dotted));
+    }
+
+    private static List<Annotation> annotations(AttributedElement element) {
+        List<Annotation> annotations = new ArrayList<>();
+        element.findAttribute(Attributes.runtimeVisibleAnnotations())
+                .ifPresent(attribute -> annotations.addAll(attribute.annotations()));
+        element.findAttribute(Attributes.runtimeInvisibleAnnotations())
+                .ifPresent(attribute -> annotations.addAll(attribute.annotations()));
+        return annotations;
+    }
+
+    private static boolean names(Annotation annotation, String owner, String dotted) {
+        return annotation.elements().stream().anyMatch(element -> names(element.value(), owner, dotted));
+    }
+
+    private static boolean names(AnnotationValue value, String owner, String dotted) {
+        return switch (value) {
+            case AnnotationValue.OfString string ->
+                string.stringValue().contains(owner) || string.stringValue().contains(dotted);
+            case AnnotationValue.OfArray array -> array.values().stream().anyMatch(item -> names(item, owner, dotted));
+            case AnnotationValue.OfAnnotation nested -> names(nested.annotation(), owner, dotted);
+            default -> false;
+        };
+    }
+
+    /**
+     * Whether {@code model} uses the class entry of {@code owner} other than as the owner of a member reference: as its
+     * superclass or an interface, in a class constant, cast, type check or new instance or array, or as a bootstrap
+     * method argument.
+     */
+    private static boolean usesClassEntry(ClassModel model, String owner) {
+        if (model.superclass().map(type -> type.asInternalName().equals(owner)).orElse(false)
+                || model.interfaces().stream()
+                        .anyMatch(type -> type.asInternalName().equals(owner))) {
+            return true;
+        }
+        for (MethodModel method : model.methods()) {
+            Optional<CodeModel> code = method.code();
+            if (code.isPresent()
+                    && code.get().elementStream().anyMatch(element -> switch (element) {
+                        case ConstantInstruction.LoadConstantInstruction load ->
+                            load.constantEntry() instanceof ClassEntry type
+                                    && type.asInternalName().equals(owner);
+                        case TypeCheckInstruction check ->
+                            check.type().asInternalName().equals(owner);
+                        case NewObjectInstruction create ->
+                            create.className().asInternalName().equals(owner);
+                        case NewReferenceArrayInstruction array ->
+                            array.componentType().asInternalName().equals(owner);
+                        default -> false;
+                    })) {
+                return true;
+            }
+        }
+        return model.findAttribute(Attributes.bootstrapMethods())
+                .map(attribute -> attribute.bootstrapMethods().stream()
+                        .flatMap(bootstrap -> bootstrap.arguments().stream())
+                        .anyMatch(argument -> argument instanceof ClassEntry type
+                                && type.asInternalName().equals(owner)))
+                .orElse(false);
     }
 
     /** Whether a Forge mod handed to NeoForge may name {@code forgeClass} (an internal name). */
     public static boolean allowed(String forgeClass) {
         return CLASSES.contains(forgeClass) || forgeClass.startsWith(EVENT_BUS_API);
+    }
+
+    /** Forge's client events ({@code net.minecraftforge.client.event}), none of which Forge posts on a server. */
+    static final String CLIENT_EVENTS = "net/minecraftforge/client/event/";
+
+    /**
+     * Forge's client item extensions (ADR-0051 39): Forge's {@code IClientItemExtensions} names client classes in its
+     * methods, so on a server it fails to link, under MinecraftForge as here (both run Forge's own class from its {@code
+     * universal} jar on a game without client classes), and a mod uses it on a client only. On a client, where Forge's
+     * items set their extensions in {@code initializeClient} and the host does not call that, it stays named.
+     */
+    static final Set<String> SERVER_CLASSES = Set.of(
+            "net/minecraftforge/client/extensions/common/IClientItemExtensions",
+            "net/minecraftforge/client/extensions/common/IClientItemExtensions$FontContext",
+            // ADR-0051 42: Forge's GUI layers and client command handler, which behave on a server as on
+            // MinecraftForge's.
+            "net/minecraftforge/client/gui/overlay/ForgeLayer",
+            "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw",
+            "net/minecraftforge/client/ClientCommandHandler",
+            "net/minecraftforge/client/ClientCommandSourceStack");
+
+    /**
+     * As {@link #allowed(String)}, and on a server ({@code server}) also Forge's client events (ADR-0051 33): Forge
+     * never posts them on a dedicated server, so a listener of one never runs there under MinecraftForge either. On a
+     * client they stay named until the host passes them on. On a server also {@link #SERVER_CLASSES}.
+     */
+    static boolean allowed(String forgeClass, boolean server) {
+        return allowed(forgeClass)
+                || (server
+                        && ((forgeClass.startsWith(CLIENT_EVENTS) && !forgeClass.contains("Factory"))
+                                || SERVER_CLASSES.contains(forgeClass)));
     }
 
     /** {@code jars} split by {@link #unsupported}. */
@@ -498,6 +928,11 @@ public final class ForgeOnNeoForgeScope {
      * names Mixin configurations is left out with {@link #SHARED_MIXIN}.
      */
     public static Split split(List<Path> jars, String gameVersion, boolean sharedMixin) {
+        return split(jars, gameVersion, sharedMixin, false);
+    }
+
+    /** As {@link #split(List, String, boolean)}, on a server when {@code server} ({@link #unsupported(Path, boolean)}). */
+    public static Split split(List<Path> jars, String gameVersion, boolean sharedMixin, boolean server) {
         List<Path> runnable = new ArrayList<>();
         List<Left> leftOut = new ArrayList<>();
         if (!VERIFIED_MINECRAFT.contains(gameVersion)) {
@@ -506,7 +941,7 @@ public final class ForgeOnNeoForgeScope {
         }
         for (Path jar : jars) {
             try {
-                List<String> unsupported = new ArrayList<>(unsupported(jar));
+                List<String> unsupported = new ArrayList<>(unsupported(jar, server));
                 if (sharedMixin && hasMixinConfigs(jar)) {
                     unsupported.add(SHARED_MIXIN);
                 }

@@ -3,7 +3,7 @@ plugins {
     id("plexus.minecraft-compile")
 }
 
-description = "Forge on NeoForge test mod: reads Forge's Dist, FMLEnvironment.dist, FMLLoader.getDist() and FMLLoader.getGamePath() in its constructor and in a mixin of Bootstrap.bootStrap."
+description = "Forge on NeoForge test mod: reads Forge's Dist, FMLEnvironment.dist, FMLLoader.getDist() and FMLLoader.getGamePath() in its constructor and in a mixin of Bootstrap.bootStrap, and loads a class with an @OnlyIn method for its side."
 
 dependencies {
     // Forge's API and Mixin come from the host's files at run time (ADR-0051); the jar holds only the mod.

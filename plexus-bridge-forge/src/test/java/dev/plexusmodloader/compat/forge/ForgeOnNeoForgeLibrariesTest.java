@@ -137,13 +137,127 @@ class ForgeOnNeoForgeLibrariesTest {
         assertEquals(2, log.size(), log::toString);
     }
 
+    /**
+     * ADR-0051 25: a mod that names a Forge event the release does not pass on is declined with what its shapes lack
+     * (the mods that require it are declined as for any declined mod, {@link #aModThatRequiresADeclinedModIsDeclinedToo}).
+     * The event here is the {@code @Mod} annotation, which every test mod class names.
+     */
+    @Test
+    void aModThatNamesAnEventNotPassedOnIsDeclined() throws Exception {
+        Path names = jar("javafml", "names_event", true);
+        List<String> log = new ArrayList<>();
+        Path mavenArtifact = Path.of(Class.forName("org.apache.maven.artifact.versioning.VersionRange")
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
+
+        ForgeOnNeoForgeLibraries.Checked checked = ForgeOnNeoForgeLibraries.check(
+                "26.2",
+                GameSide.DEDICATED_SERVER,
+                log::add,
+                mavenArtifact,
+                "65.1.5",
+                List.of(names),
+                false,
+                java.util.Map.of("net/minecraftforge/fml/common/Mod", "no getDisplay()"));
+
+        assertEquals(List.of(), checked.kept());
+        assertEquals(
+                List.of("net/minecraftforge/fml/common/Mod is not passed on with this NeoForge and Forge release"
+                        + " (no getDisplay())"),
+                checked.declined().get(names));
+        assertEquals(1, log.size(), log::toString);
+    }
+
+    /**
+     * ADR-0051 27: the diagnosis names every reason a mod has. {@link ForgeOnNeoForgeLibraries#check} stops at the
+     * first failing check (a missing required mod), and never reads the events the mod names; the diagnosis names both,
+     * logs nothing, and leaves a mod without reasons out of its answer (every test mod names {@code @Mod}, the
+     * event here).
+     */
+    @Test
+    void theDiagnosisNamesEveryReason() throws Exception {
+        Path both = jar("javafml", "both", true, "absent");
+        Path fine = jar("javafml", "fine", true);
+        List<String> log = new ArrayList<>();
+        Path mavenArtifact = Path.of(Class.forName("org.apache.maven.artifact.versioning.VersionRange")
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
+        java.util.Map<String, String> unpassed =
+                java.util.Map.of("net/minecraftforge/fml/common/Mod", "no getDisplay()");
+
+        ForgeOnNeoForgeLibraries.Checked checked = ForgeOnNeoForgeLibraries.check(
+                "26.2", GameSide.DEDICATED_SERVER, log::add, mavenArtifact, "65.1.5", List.of(both), false, unpassed);
+        java.util.Map<Path, List<String>> diagnosed = ForgeOnNeoForgeLibraries.diagnose(
+                "26.2", GameSide.DEDICATED_SERVER, mavenArtifact, "65.1.5", List.of(both, fine), false, unpassed);
+        java.util.Map<Path, List<String>> fits = ForgeOnNeoForgeLibraries.diagnose(
+                "26.2", GameSide.DEDICATED_SERVER, mavenArtifact, "65.1.5", List.of(fine), false, java.util.Map.of());
+
+        assertEquals(1, checked.declined().get(both).size(), checked.declined()::toString);
+        assertEquals(java.util.Map.of(), fits);
+        List<String> reasons = diagnosed.get(both);
+        assertEquals(2, reasons.size(), reasons::toString);
+        assertEquals(checked.declined().get(both).getFirst(), reasons.getFirst());
+        assertEquals(
+                "net/minecraftforge/fml/common/Mod is not passed on with this NeoForge and Forge release"
+                        + " (no getDisplay())",
+                reasons.get(1));
+        assertEquals(1, log.size(), log::toString);
+    }
+
+    /**
+     * ADR-0051 28: a mod whose {@code mods.toml} says {@code clientSideOnly = true} is declined on a dedicated server, as
+     * MinecraftForge's discovery skips it there, and kept on a client; a mod that requires it is declined with it.
+     */
+    @Test
+    void aClientSideOnlyModIsDeclinedOnAServerOnly() throws Exception {
+        Path clientOnly = jar("javafml", "client_only", true, null, "clientSideOnly = true\n");
+        Path needsIt = jar("javafml", "needs_client_only", true, "client_only");
+        List<String> log = new ArrayList<>();
+        Path mavenArtifact = Path.of(Class.forName("org.apache.maven.artifact.versioning.VersionRange")
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
+
+        ForgeOnNeoForgeLibraries.Checked server = ForgeOnNeoForgeLibraries.check(
+                "26.2", GameSide.DEDICATED_SERVER, log::add, mavenArtifact, "65.1.5", List.of(clientOnly, needsIt));
+        ForgeOnNeoForgeLibraries.Checked client = ForgeOnNeoForgeLibraries.check(
+                "26.2", GameSide.CLIENT, log::add, mavenArtifact, "65.1.5", List.of(clientOnly, needsIt));
+
+        assertEquals(List.of(), server.kept());
+        assertEquals(
+                List.of(ForgeModRequirements.CLIENT_SIDE_ONLY),
+                server.declined().get(clientOnly));
+        assertEquals(List.of(clientOnly, needsIt), client.kept());
+        assertEquals(
+                java.util.Map.of(clientOnly, List.of(ForgeModRequirements.CLIENT_SIDE_ONLY)),
+                ForgeOnNeoForgeLibraries.diagnose(
+                        "26.2",
+                        GameSide.DEDICATED_SERVER,
+                        mavenArtifact,
+                        "65.1.5",
+                        List.of(clientOnly),
+                        false,
+                        java.util.Map.of()));
+    }
+
     private Path jar(String modLoader, String modId, boolean modClass) throws IOException {
         return jar(modLoader, modId, modClass, null);
     }
 
     private Path jar(String modLoader, String modId, boolean modClass, String requires) throws IOException {
-        String toml = "modLoader = \"" + modLoader + "\"\nloaderVersion = \"[65,)\"\nlicense = \"MIT\"\n\n[[mods]]\n"
-                + "modId = \"" + modId + "\"\nversion = \"1.0.0\"\n";
+        return jar(modLoader, modId, modClass, requires, "");
+    }
+
+    private Path jar(String modLoader, String modId, boolean modClass, String requires, String topLevel)
+            throws IOException {
+        String toml = topLevel + "modLoader = \"" + modLoader
+                + "\"\nloaderVersion = \"[65,)\"\nlicense = \"MIT\"\n\n[[mods]]\n" + "modId = \"" + modId
+                + "\"\nversion = \"1.0.0\"\n";
         if (requires != null) {
             toml += "\n[[dependencies." + modId + "]]\nmodId = \"" + requires + "\"\nmandatory = true\n"
                     + "versionRange = \"*\"\nordering = \"NONE\"\nside = \"BOTH\"\n";

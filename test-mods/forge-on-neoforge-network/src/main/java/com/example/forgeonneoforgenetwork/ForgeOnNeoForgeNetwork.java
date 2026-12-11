@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.network.Connection;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
@@ -22,6 +23,7 @@ import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.network.ChannelBuilder;
+import net.minecraftforge.network.EventNetworkChannel;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.SimpleChannel;
 import org.slf4j.Logger;
@@ -49,6 +51,9 @@ public final class ForgeOnNeoForgeNetwork {
     record Pong(int value) {}
 
     static SimpleChannel channel;
+    static final Identifier EVENTS_NAME = Identifier.fromNamespaceAndPath(MOD_ID, "events");
+    /** ADR-0051 32: an event channel, whose payloads reach its listeners as Forge's CustomPayloadEvent. */
+    static EventNetworkChannel events;
 
     // messageBuilder(Class) is deprecated in Forge 26.2 but is what the corpus mods call.
     @SuppressWarnings("deprecation")
@@ -73,6 +78,14 @@ public final class ForgeOnNeoForgeNetwork {
                 .add()
                 .build();
         LOGGER.info("[{}] channel built: {}", MOD_ID, CHANNEL_NAME);
+        events = ChannelBuilder.named(EVENTS_NAME)
+                .optional()
+                .eventNetworkChannel()
+                .addListener(event -> LOGGER.info(
+                        "[{}] event channel payload of {} byte(s), server side {}",
+                        MOD_ID,
+                        event.getPayload().readableBytes(),
+                        event.getSource().isServerSide()));
         ServerStartedEvent.BUS.addListener(ForgeOnNeoForgeNetwork::serverStarted);
         ClientPlayerNetworkEvent.LoggingIn.BUS.addListener(event -> {
             LOGGER.info("[{}] client logged in; sending ping 1 to the server", MOD_ID);
@@ -124,6 +137,22 @@ public final class ForgeOnNeoForgeNetwork {
             }
         }
         LOGGER.info("[{}] mock player got {} packet(s) on the channel", MOD_ID, sent.size());
+        FriendlyByteBuf payload = new FriendlyByteBuf(Unpooled.buffer());
+        payload.writeVarInt(42);
+        events.send(payload, PacketDistributor.PLAYER.with(player));
+        int onEvents = 0;
+        for (Object message : drain(embedded)) {
+            if (message instanceof ClientboundCustomPayloadPacket packet
+                    && packet.payload().type().id().equals(EVENTS_NAME)) {
+                onEvents++;
+            }
+        }
+        // The mock connection has no NeoForge payload setup, which counts as having every channel.
+        LOGGER.info(
+                "[{}] event channel: mock player got {} packet(s), remote present {}",
+                MOD_ID,
+                onEvents,
+                events.isRemotePresent(connection));
         if (!sent.isEmpty()) {
             byte[] first = encode(server, sent.getFirst());
             RegistryFriendlyByteBuf read =
