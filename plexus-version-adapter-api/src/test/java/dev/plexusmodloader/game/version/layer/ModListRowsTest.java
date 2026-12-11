@@ -178,6 +178,7 @@ class ModListRowsTest {
         keys.put("PLEXUS-COMPAT-143", "names");
         keys.put("PLEXUS-COMPAT-144", "names");
         keys.put("PLEXUS-COMPAT-307", "not_required");
+        keys.put("PLEXUS-COMPAT-146", "bundled_mod");
         for (Map.Entry<String, String> code : keys.entrySet()) {
             ModListEntry entry = new ModListEntry("m", "M", "1", "Fabric", State.NOT_LOADED, code.getKey(), "");
             assertEquals(NotLoadedReasons.KEY_PREFIX + code.getValue(), NotLoadedReasons.key(entry), code.getKey());

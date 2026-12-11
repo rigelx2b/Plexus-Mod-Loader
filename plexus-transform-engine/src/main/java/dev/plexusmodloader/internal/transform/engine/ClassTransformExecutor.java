@@ -18,9 +18,11 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import org.objectweb.asm.ClassReader;
@@ -266,8 +268,11 @@ public final class ClassTransformExecutor {
                 .map(widening -> "access widening by " + widening.ownerModId())
                 .distinct()
                 .forEach(applied::add);
-        TransformReportEntry entry =
-                new TransformReportEntry(internalName, applied, sha256(original), sha256(transformed), fromCache);
+        Set<String> owners = new LinkedHashSet<>();
+        rules.forEach(rule -> owners.add(rule.ownerModId()));
+        widenings.forEach(widening -> owners.add(widening.ownerModId()));
+        TransformReportEntry entry = new TransformReportEntry(
+                internalName, applied, sha256(original), sha256(transformed), fromCache, List.copyOf(owners));
         report.add(entry);
         transformListener.accept(entry);
         dumpDirectory.ifPresent(directory -> dump(directory, internalName, original, transformed));

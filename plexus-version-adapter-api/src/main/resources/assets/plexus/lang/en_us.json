@@ -31,6 +31,7 @@
   "plexus.mod_list.reason.missing_code": "Uses code from a mod that is not installed",
   "plexus.mod_list.reason.missing_mod": "Needs a mod that is not loaded",
   "plexus.mod_list.reason.container": "Bundled in a mod that is not loaded",
+  "plexus.mod_list.reason.bundled_mod": "Uses a mod bundled inside it that is not loaded",
   "plexus.mod_list.reason.conflict": "Conflicts with another installed mod",
   "plexus.mod_list.reason.other_side": "Only for the other side (client or server)",
   "plexus.mod_list.reason.another_copy": "Another copy of it runs",

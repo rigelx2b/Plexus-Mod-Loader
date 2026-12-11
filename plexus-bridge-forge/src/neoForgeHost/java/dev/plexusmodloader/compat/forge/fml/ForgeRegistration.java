@@ -112,6 +112,27 @@ final class ForgeRegistration {
         }
     }
 
+    /**
+     * Posts Forge's registry event for the registry {@code registry} under {@code registryKey} to {@code forgeModBus},
+     * when it has listeners, without NeoForge's event: for the Forge mods constructed late (ADR-0051 54), which get it
+     * after NeoForge's own registration ({@link ForgeLateMods}).
+     */
+    void postLate(Object registryKey, Object registry, BusGroup forgeModBus) {
+        try {
+            EventBus<?> bus = (EventBus<?>) forgeBus.invoke(forgeModBus);
+            if (!bus.hasListeners()) {
+                return;
+            }
+            post(bus, forgeEvent.newInstance(registryKey, null, registry));
+        } catch (InvocationTargetException e) {
+            throw e.getCause() instanceof RuntimeException runtime ? runtime : new IllegalStateException(e.getCause());
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static void post(EventBus<?> bus, Object event) {
         ((EventBus<net.minecraftforge.eventbus.internal.Event>) bus)

@@ -4,8 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.classfile.Annotation;
+import java.lang.classfile.AnnotationElement;
+import java.lang.classfile.AnnotationValue;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeBuilder;
+import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
@@ -14,6 +18,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -107,7 +113,10 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
-    /** The context's other members need Forge's loading context state, or hand out Forge's mod container. */
+    /**
+     * The context's other members need Forge's loading context state; its mod container (ADR-0051 36) is Forge's own
+     * {@code FMLModContainer}, which the host constructed.
+     */
     @Test
     void theContextsOtherMembersAreNamed() throws IOException {
         Path jar = jar("context.jar", Map.of(), null, code -> {
@@ -123,19 +132,128 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of(
                         "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.get",
-                        "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getActiveNamespace",
-                        "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getContainer"),
+                        "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getActiveNamespace"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 36, as Iceberg's constructor: the mod's own FMLModContainer, with what a ModContainer may use, and Forge's
+     * log markers; FMLModContainer's other members are named.
+     */
+    @Test
+    void theModsOwnContainerAndForgesLogMarkersAreNotNamed() throws IOException {
+        ClassDesc container = ClassDesc.ofInternalName("net/minecraftforge/fml/javafmlmod/FMLModContainer");
+        ClassDesc logging = ClassDesc.ofInternalName("net/minecraftforge/fml/Logging");
+        ClassDesc marker = ClassDesc.of("org.apache.logging.log4j.Marker");
+        Path jar = jar("container.jar", Map.of(), null, code -> {
+            code.aload(1);
+            code.invokevirtual(CONTEXT, "getContainer", MethodTypeDesc.of(container));
+            code.invokevirtual(container, "getModBusGroup", MethodTypeDesc.of(BUS_GROUP));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(
+                    container,
+                    "dispatchConfigEvent",
+                    MethodTypeDesc.of(
+                            ConstantDescs.CD_void,
+                            ClassDesc.ofInternalName("net/minecraftforge/fml/config/IConfigEvent")));
+            code.getstatic(logging, "CORE", marker);
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/fml/javafmlmod/FMLModContainer.dispatchConfigEvent"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     @Test
     void anotherForgeClassIsNamed() throws IOException {
-        ClassDesc tracker = ClassDesc.ofInternalName("net/minecraftforge/fml/config/ConfigTracker");
-        Path jar = jar("tracker.jar", Map.of(), null, code -> {
-            code.ldc(tracker);
+        ClassDesc discoverer = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/moddiscovery/ModDiscoverer");
+        Path jar = jar("loading.jar", Map.of(), null, code -> {
+            code.ldc(discoverer);
             code.pop();
         });
-        assertEquals(List.of("net/minecraftforge/fml/config/ConfigTracker"), ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(
+                List.of("net/minecraftforge/fml/loading/moddiscovery/ModDiscoverer"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 60, as SpectreLib's config and network setup: Forge's folder of default config files and each side's
+     * channel version test; not the rest of Forge's FMLConfig, which only Forge's launch loads.
+     */
+    @Test
+    void theDefaultConfigFolderAndEachSidesVersionTestAreNotNamedButOtherSettingsAre() throws IOException {
+        ClassDesc config = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/FMLConfig");
+        ClassDesc value = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/FMLConfig$ConfigValue");
+        ClassDesc builder = ClassDesc.ofInternalName("net/minecraftforge/network/ChannelBuilder");
+        ClassDesc test = ClassDesc.ofInternalName("net/minecraftforge/network/Channel$VersionTest");
+        MethodTypeDesc versions = MethodTypeDesc.of(builder, test);
+        Path jar = jar("spectre.jar", Map.of(), null, code -> {
+            code.invokestatic(config, "defaultConfigPath", MethodTypeDesc.of(ConstantDescs.CD_String));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(builder, "clientAcceptedVersions", versions);
+            code.aconst_null();
+            code.invokevirtual(builder, "serverAcceptedVersions", versions);
+            code.pop();
+            code.aconst_null();
+            code.invokestatic(config, "getConfigValue", MethodTypeDesc.of(ConstantDescs.CD_String, value));
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/fml/loading/FMLConfig$ConfigValue",
+                        "net/minecraftforge/fml/loading/FMLConfig.getConfigValue"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 41, as spark's platform information: the Forge and Minecraft versions; not the update check's status and
+     * target, which read the forge mod's file in Forge's ModList.
+     */
+    @Test
+    void forgesVersionsAreNotNamedButItsUpdateCheckIs() throws IOException {
+        ClassDesc forge = ClassDesc.ofInternalName("net/minecraftforge/versions/forge/ForgeVersion");
+        ClassDesc mcp = ClassDesc.ofInternalName("net/minecraftforge/versions/mcp/MCPVersion");
+        MethodTypeDesc text = MethodTypeDesc.of(ConstantDescs.CD_String);
+        Path jar = jar("versions.jar", Map.of(), null, code -> {
+            code.invokestatic(forge, "getVersion", text);
+            code.pop();
+            code.invokestatic(mcp, "getMCVersion", text);
+            code.pop();
+            code.invokestatic(forge, "getTarget", text);
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/versions/forge/ForgeVersion.getTarget"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 35, as Forge Config API Port: the config files of Forge's own tracker, which the host runs, and unloading
+     * the SERVER ones; loading configs stays the host's.
+     */
+    @Test
+    void theConfigTrackersFilesAndUnloadingAreNotNamed() throws IOException {
+        ClassDesc tracker = ClassDesc.ofInternalName("net/minecraftforge/fml/config/ConfigTracker");
+        ClassDesc type = ClassDesc.ofInternalName("net/minecraftforge/fml/config/ModConfig$Type");
+        ClassDesc path = ClassDesc.of("java.nio.file.Path");
+        Path jar = jar("tracker.jar", Map.of(), null, code -> {
+            code.invokestatic(
+                    tracker, "fileMap", MethodTypeDesc.of(ClassDesc.of("java.util.concurrent.ConcurrentHashMap")));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(tracker, "unloadConfigs", MethodTypeDesc.of(ConstantDescs.CD_void, type, path));
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(tracker, "loadConfigs", MethodTypeDesc.of(ConstantDescs.CD_void, type, path));
+        });
+        assertEquals(
+                List.of("net/minecraftforge/fml/config/ConfigTracker.loadConfigs"),
+                ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /**
@@ -256,26 +374,64 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
-     * Forge's mod list here holds the Forge mods' containers only: what reads Forge's loading mod list (mod files, scan
-     * data), a mod's file and dependencies, and config registration (F-N6) are named. The mod infos of the containers
-     * ({@code getMods}, ADR-0051 24) are not.
+     * ADR-0051 38, as Iceberg, Simple Voice Chat and Physics Mod: Forge's own records of the Forge mods' files run, through
+     * Forge's {@code ModList} and loading mod list, with a mod's file, dependencies and scan data. Named: what Forge's
+     * launch sets and the host does not (the jar's signature data, its language providers, its module name, the loading
+     * errors), and config registration on the loading context (F-N6). The mod infos of the containers ({@code getMods},
+     * ADR-0051 24) run.
      */
     @Test
-    void whatForgesModListDoesNotHoldIsNamed() throws IOException {
+    void forgesModFilesRunAndWhatTheirLaunchSetsIsNamed() throws IOException {
         ClassDesc modFileInfo = ClassDesc.ofInternalName("net/minecraftforge/forgespi/language/IModFileInfo");
+        ClassDesc modFile = ClassDesc.ofInternalName("net/minecraftforge/forgespi/locating/IModFile");
+        ClassDesc loadingModList = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/LoadingModList");
+        ClassDesc forgeModFileInfo =
+                ClassDesc.ofInternalName("net/minecraftforge/fml/loading/moddiscovery/ModFileInfo");
+        ClassDesc scanData = ClassDesc.ofInternalName("net/minecraftforge/forgespi/language/ModFileScanData");
+        ClassDesc annotation =
+                ClassDesc.ofInternalName("net/minecraftforge/forgespi/language/ModFileScanData$AnnotationData");
+        ClassDesc version = ClassDesc.ofInternalName("net/minecraftforge/forgespi/language/IModInfo$ModVersion");
         Path jar = jar("modfiles.jar", Map.of(), null, code -> {
             code.invokestatic(MOD_LIST, "getMods", MethodTypeDesc.of(ConstantDescs.CD_List));
             code.pop();
             code.ldc("x");
             code.invokestatic(MOD_LIST, "getModFileById", MethodTypeDesc.of(modFileInfo, STRING));
+            code.invokeinterface(modFileInfo, "versionString", MethodTypeDesc.of(STRING));
             code.pop();
             code.invokestatic(MOD_LIST, "getAllScanData", MethodTypeDesc.of(ConstantDescs.CD_List));
             code.pop();
             code.aconst_null();
+            code.invokevirtual(scanData, "getAnnotations", MethodTypeDesc.of(ConstantDescs.CD_Set));
+            code.pop();
+            code.aconst_null();
+            code.invokevirtual(annotation, "memberName", MethodTypeDesc.of(STRING));
+            code.pop();
+            code.ldc("x");
+            code.invokestatic(loadingModList, "getModFileById", MethodTypeDesc.of(forgeModFileInfo, STRING), true);
+            code.pop();
+            code.aconst_null();
             code.invokeinterface(MOD_INFO, "getOwningFile", MethodTypeDesc.of(modFileInfo));
+            code.invokeinterface(modFileInfo, "getFile", MethodTypeDesc.of(modFile));
+            code.ldc("x");
+            code.invokeinterface(
+                    modFile, "findResource", MethodTypeDesc.of(ClassDesc.of("java.nio.file.Path"), STRING));
             code.pop();
             code.aconst_null();
             code.invokeinterface(MOD_INFO, "getDependencies", MethodTypeDesc.of(ConstantDescs.CD_List));
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(version, "isMandatory", MethodTypeDesc.of(ConstantDescs.CD_boolean));
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(modFileInfo, "getCodeSigningFingerprint", MethodTypeDesc.of(ConstantDescs.CD_Object));
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(modFileInfo, "moduleName", MethodTypeDesc.of(STRING));
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(modFile, "getLoaders", MethodTypeDesc.of(ConstantDescs.CD_List));
+            code.pop();
+            code.invokestatic(loadingModList, "getErrors", MethodTypeDesc.of(ConstantDescs.CD_List), true);
             code.pop();
             code.invokestatic(MOD_LOADING_CONTEXT, "get", MethodTypeDesc.of(MOD_LOADING_CONTEXT));
             code.invokevirtual(MOD_LOADING_CONTEXT, "extension", MethodTypeDesc.of(ConstantDescs.CD_Object));
@@ -283,12 +439,11 @@ class ForgeOnNeoForgeScopeTest {
         });
         assertEquals(
                 List.of(
-                        "net/minecraftforge/fml/ModList.getAllScanData",
-                        "net/minecraftforge/fml/ModList.getModFileById",
                         "net/minecraftforge/fml/ModLoadingContext.extension",
-                        "net/minecraftforge/forgespi/language/IModFileInfo",
-                        "net/minecraftforge/forgespi/language/IModInfo.getDependencies",
-                        "net/minecraftforge/forgespi/language/IModInfo.getOwningFile"),
+                        "net/minecraftforge/fml/loading/LoadingModList.getErrors",
+                        "net/minecraftforge/forgespi/language/IModFileInfo.getCodeSigningFingerprint",
+                        "net/minecraftforge/forgespi/language/IModFileInfo.moduleName",
+                        "net/minecraftforge/forgespi/locating/IModFile.getLoaders"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
@@ -451,6 +606,52 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
+     * ADR-0051 57: the new registry events' buses and {@code dataPackRegistry} run, as TerraBlender uses them; a new
+     * Forge registry ({@code NewRegistryEvent.create}) and the 26.3 data pack registry builder stay named.
+     */
+    @Test
+    void newRegistryEventsRunButForgeRegistriesAndTheBuilderAreNamed() throws IOException {
+        ClassDesc newRegistry = ClassDesc.ofInternalName("net/minecraftforge/registries/NewRegistryEvent");
+        ClassDesc dataPack =
+                ClassDesc.ofInternalName("net/minecraftforge/registries/DataPackRegistryEvent$NewRegistry");
+        ClassDesc eventBus = ClassDesc.ofInternalName("net/minecraftforge/eventbus/api/bus/EventBus");
+        ClassDesc codec = ClassDesc.ofInternalName("com/mojang/serialization/Codec");
+        Path runs = jar("new-registries.jar", Map.of(), null, code -> {
+            code.getstatic(newRegistry, "BUS", eventBus);
+            code.pop();
+            code.getstatic(dataPack, "BUS", eventBus);
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(
+                    dataPack, "dataPackRegistry", MethodTypeDesc.of(ConstantDescs.CD_void, RESOURCE_KEY, codec));
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(runs));
+        Path named = jar("new-forge-registry.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(
+                    newRegistry,
+                    "create",
+                    MethodTypeDesc.of(
+                            SUPPLIER, ClassDesc.ofInternalName("net/minecraftforge/registries/RegistryBuilder")));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(dataPack, "builder", MethodTypeDesc.of(ConstantDescs.CD_Object, RESOURCE_KEY, codec));
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/registries/DataPackRegistryEvent$NewRegistry.builder",
+                        "net/minecraftforge/registries/NewRegistryEvent.create",
+                        "net/minecraftforge/registries/RegistryBuilder"),
+                ForgeOnNeoForgeScope.unsupported(named));
+    }
+
+    /**
      * A mod's {@code @Mod.EventBusSubscriber} annotation and its bus constants run (F-N6), but asking a bus constant for
      * its group outside Forge's construction of the mod would reach {@code FMLJavaModLoadingContext.get()}.
      */
@@ -488,6 +689,30 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
+     * ADR-0051 61: the right click on a block is passed on, and its superclass's members run, but not that superclass's
+     * bus, which would get the player interaction events that are not passed on.
+     */
+    @Test
+    void theRightClickOnABlockRunsButTheBusOfAllPlayerInteractionsIsNamed() throws IOException {
+        ClassDesc interact = ClassDesc.ofInternalName("net/minecraftforge/event/entity/player/PlayerInteractEvent");
+        ClassDesc rightClick =
+                ClassDesc.ofInternalName("net/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickBlock");
+        ClassDesc result = ClassDesc.ofInternalName("net/minecraft/world/InteractionResult");
+        Path jar = jar("right-click.jar", Map.of(), null, code -> {
+            code.getstatic(rightClick, "BUS", ClassDesc.of("net.minecraftforge.eventbus.api.bus.CancellableEventBus"));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(interact, "setCancellationResult", MethodTypeDesc.of(ConstantDescs.CD_void, result));
+            code.getstatic(interact, "BUS", EVENT_BUS);
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/event/entity/player/PlayerInteractEvent.BUS"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
      * Forge's reload listener event is passed on, but its condition context comes from a member only MinecraftForge's
      * patches add: adding a listener runs, reading the condition context is named.
      */
@@ -513,6 +738,29 @@ class ForgeOnNeoForgeScopeTest {
                         "net/minecraftforge/common/crafting/conditions/ICondition$IContext",
                         "net/minecraftforge/event/AddReloadListenerEvent.getConditionContext"),
                 ForgeOnNeoForgeScope.unsupported(reads));
+    }
+
+    /**
+     * ADR-0051 49: of Forge's client command handler only the local player's command source is used; its dispatcher,
+     * which nothing fills under NeoForge, is named.
+     */
+    @Test
+    void onlyTheSourceOfForgesClientCommandHandlerIsUsed() throws IOException {
+        ClassDesc handler = ClassDesc.ofInternalName("net/minecraftforge/client/ClientCommandHandler");
+        ClassDesc source = ClassDesc.ofInternalName("net/minecraftforge/client/ClientCommandSourceStack");
+        ClassDesc dispatcher = ClassDesc.ofInternalName("com/mojang/brigadier/CommandDispatcher");
+        Path sources = jar("client-command-source.jar", Map.of(), null, code -> {
+            code.invokestatic(handler, "getSource", MethodTypeDesc.of(source));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(sources));
+        Path dispatches = jar("client-command-dispatcher.jar", Map.of(), null, code -> {
+            code.invokestatic(handler, "getDispatcher", MethodTypeDesc.of(dispatcher));
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/client/ClientCommandHandler.getDispatcher"),
+                ForgeOnNeoForgeScope.unsupported(dispatches));
     }
 
     /**
@@ -607,9 +855,12 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
     }
 
-    /** The rest of Forge's launch state stays unset, so its members are named; so is Forge's {@code OnlyIn}. */
+    /**
+     * The rest of Forge's launch state stays unset, so its members are named; Forge's {@code OnlyIn} is not, since the
+     * host runs Forge's dist cleaner (ADR-0051 37).
+     */
     @Test
-    void forgesOtherLaunchStateAndOnlyInAreNamed() throws IOException {
+    void forgesOtherLaunchStateIsNamedAndOnlyInIsNot() throws IOException {
         ClassDesc onlyIn = ClassDesc.ofInternalName("net/minecraftforge/api/distmarker/OnlyIn");
         Path jar = jar("launch.jar", Map.of(), null, code -> {
             code.invokestatic(FML_LOADER, "getLoadingModList", MethodTypeDesc.of(ConstantDescs.CD_Object));
@@ -618,9 +869,7 @@ class ForgeOnNeoForgeScopeTest {
             code.pop();
         });
         assertEquals(
-                List.of(
-                        "net/minecraftforge/api/distmarker/OnlyIn",
-                        "net/minecraftforge/fml/loading/FMLLoader.getLoadingModList"),
+                List.of("net/minecraftforge/fml/loading/FMLLoader.getLoadingModList"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
@@ -634,14 +883,16 @@ class ForgeOnNeoForgeScopeTest {
     @Test
     void splitKeepsTheOrderAndTheReasons() throws IOException {
         Path runs = jar("runs.jar", Map.of(), null, code -> {});
+        ClassDesc loadingModList = ClassDesc.ofInternalName("net/minecraftforge/fml/loading/LoadingModList");
         Path left = jar("left.jar", Map.of(), null, code -> {
-            code.invokestatic(MOD_LIST, "getAllScanData", MethodTypeDesc.of(ConstantDescs.CD_List));
+            code.invokestatic(loadingModList, "getErrors", MethodTypeDesc.of(ConstantDescs.CD_List), true);
             code.pop();
         });
         ForgeOnNeoForgeScope.Split split = ForgeOnNeoForgeScope.split(List.of(left, runs), "26.2", false);
         assertEquals(List.of(runs), split.runnable());
         assertEquals(
-                List.of(new ForgeOnNeoForgeScope.Left(left, List.of("net/minecraftforge/fml/ModList.getAllScanData"))),
+                List.of(new ForgeOnNeoForgeScope.Left(
+                        left, List.of("net/minecraftforge/fml/loading/LoadingModList.getErrors"))),
                 split.leftOut());
         ForgeOnNeoForgeScope.Split declined = split.without(List.of(runs), ForgeOnNeoForgeScope.DECLINED_BY_HOST);
         assertEquals(List.of(), declined.runnable());
@@ -720,8 +971,8 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
-     * What the first networking slice does not carry is named: other phases' protocols and directions, event channels,
-     * the remote check, the event bus of all payloads, and targets that are not PLAYER, SERVER or ALL.
+     * What the networking slice does not carry is named: other phases' protocols and directions, the event bus of all
+     * payloads, and targets that are not PLAYER, SERVER or ALL. Event channels and the remote check run (ADR-0051 32).
      */
     @Test
     void networkingBeyondThePlayPhasesSimpleChannelIsNamed() throws IOException {
@@ -752,12 +1003,250 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of(
                         "net/minecraftforge/event/network/CustomPayloadEvent.BUS",
-                        "net/minecraftforge/network/ChannelBuilder.eventNetworkChannel",
-                        "net/minecraftforge/network/EventNetworkChannel",
                         "net/minecraftforge/network/NetworkProtocol",
-                        "net/minecraftforge/network/PacketDistributor.TRACKING_ENTITY",
-                        "net/minecraftforge/network/SimpleChannel.isRemotePresent"),
+                        "net/minecraftforge/network/PacketDistributor.TRACKING_ENTITY"),
                 ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 33: Forge's client events are named on a client, where the host does not pass them all on, and not on a
+     * server, where Forge never posts them; other client classes are named on both.
+     */
+    @Test
+    void clientEventsAreNamedOnAClientOnly() throws IOException {
+        ClassDesc tooltips = ClassDesc.ofInternalName("net/minecraftforge/client/event/RenderTooltipEvent");
+        ClassDesc hooks = ClassDesc.ofInternalName("net/minecraftforge/client/ForgeHooksClient");
+        Path jar = jar("client-events.jar", Map.of(), null, code -> {
+            code.getstatic(tooltips, "BUS", EVENT_BUS);
+            code.pop();
+            code.ldc(hooks);
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/client/ForgeHooksClient",
+                        "net/minecraftforge/client/event/RenderTooltipEvent"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(
+                List.of("net/minecraftforge/client/ForgeHooksClient"), ForgeOnNeoForgeScope.unsupported(jar, true));
+    }
+
+    /**
+     * ADR-0051 39, as Iceberg: Forge's client item extensions run on a server, where Forge's {@code of} answers its
+     * default and the host makes it answer so; on a client, where Forge's items set them, they are named.
+     */
+    @Test
+    void clientItemExtensionsAreNamedOnAClientOnly() throws IOException {
+        ClassDesc extensions =
+                ClassDesc.ofInternalName("net/minecraftforge/client/extensions/common/IClientItemExtensions");
+        ClassDesc fontContext = ClassDesc.ofInternalName(
+                "net/minecraftforge/client/extensions/common/IClientItemExtensions$FontContext");
+        Path jar = jar("item-extensions.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.invokestatic(
+                    extensions,
+                    "of",
+                    MethodTypeDesc.of(extensions, ClassDesc.of("net.minecraft.world.item.ItemStack")),
+                    true);
+            code.getstatic(fontContext, "TOOLTIP", fontContext);
+            code.pop2();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/client/extensions/common/IClientItemExtensions",
+                        "net/minecraftforge/client/extensions/common/IClientItemExtensions$FontContext"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar, true));
+    }
+
+    /**
+     * ADR-0051 42, as Simple Voice Chat and spark: Forge's GUI layers and client command handler behave on a server as
+     * on MinecraftForge's; on a client, of the GUI layers what the host does not pass on (ADR-0051 52) is named, and of
+     * the client command handler its dispatcher (ADR-0051 49), which a server does not name.
+     */
+    @Test
+    void guiLayersAndClientCommandsAreNamedOnAClientOnly() throws IOException {
+        ClassDesc draw = ClassDesc.ofInternalName("net/minecraftforge/client/gui/overlay/ForgeLayeredDraw");
+        ClassDesc layer = ClassDesc.ofInternalName("net/minecraftforge/client/gui/overlay/ForgeLayer");
+        ClassDesc handler = ClassDesc.ofInternalName("net/minecraftforge/client/ClientCommandHandler");
+        ClassDesc source = ClassDesc.ofInternalName("net/minecraftforge/client/ClientCommandSourceStack");
+        ClassDesc identifier = ClassDesc.of("net.minecraft.resources.Identifier");
+        Path jar = jar("client-classes.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(draw, "add", MethodTypeDesc.of(draw, identifier, layer));
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(draw, "replace", MethodTypeDesc.of(draw, identifier, identifier, layer));
+            code.pop();
+            code.invokestatic(handler, "getSource", MethodTypeDesc.of(source));
+            code.pop();
+            code.invokestatic(
+                    handler,
+                    "getDispatcher",
+                    MethodTypeDesc.of(ClassDesc.of("com.mojang.brigadier.CommandDispatcher")));
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/client/ClientCommandHandler.getDispatcher",
+                        "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw.replace"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar, true));
+    }
+
+    /**
+     * ADR-0051 52, as Simple Voice Chat: on a client, adding a GUI layer in Forge's overlay event, moving it among the
+     * vanilla names, and reading the name tag event are passed on; changing a name tag's text is not, so it is named.
+     */
+    @Test
+    void guiLayerAddsAndNameTagReadsAreNotNamedOnAClient() throws IOException {
+        ClassDesc overlays = ClassDesc.ofInternalName("net/minecraftforge/client/event/AddGuiOverlayLayersEvent");
+        ClassDesc draw = ClassDesc.ofInternalName("net/minecraftforge/client/gui/overlay/ForgeLayeredDraw");
+        ClassDesc layer = ClassDesc.ofInternalName("net/minecraftforge/client/gui/overlay/ForgeLayer");
+        ClassDesc tags = ClassDesc.ofInternalName("net/minecraftforge/client/event/RenderNameTagEvent");
+        ClassDesc identifier = ClassDesc.of("net.minecraft.resources.Identifier");
+        ClassDesc component = ClassDesc.of("net.minecraft.network.chat.Component");
+        ClassDesc state = ClassDesc.of("net.minecraft.client.renderer.entity.state.EntityRenderState");
+        Path jar = jar("voice-chat-like.jar", Map.of(), null, code -> {
+            code.getstatic(overlays, "BUS", EVENT_BUS);
+            code.getstatic(tags, "BUS", EVENT_BUS);
+            code.pop2();
+            code.aconst_null();
+            code.invokevirtual(overlays, "getLayeredDraw", MethodTypeDesc.of(draw));
+            code.getstatic(draw, "VANILLA_ROOT", identifier);
+            code.aconst_null();
+            code.getstatic(draw, "POTION_EFFECTS", identifier);
+            code.invokevirtual(draw, "putBelow", MethodTypeDesc.of(draw, identifier, identifier, identifier));
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(draw, "add", MethodTypeDesc.of(draw, identifier, layer));
+            code.pop();
+            code.aconst_null();
+            code.invokevirtual(tags, "getState", MethodTypeDesc.of(state));
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(tags, "setContent", MethodTypeDesc.of(ConstantDescs.CD_void, component));
+        });
+        assertEquals(
+                List.of("net/minecraftforge/client/event/RenderNameTagEvent.setContent"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 43, as Simple Voice Chat and spark: Forge's permission API, which NeoForge's answers; Forge's own handler
+     * choice stays named, as NeoForge's setting chooses the handler.
+     */
+    @Test
+    void permissionNodesAreNotNamedButHandlerChoiceIs() throws IOException {
+        ClassDesc api = ClassDesc.ofInternalName("net/minecraftforge/server/permission/PermissionAPI");
+        ClassDesc nodes =
+                ClassDesc.ofInternalName("net/minecraftforge/server/permission/events/PermissionGatherEvent$Nodes");
+        ClassDesc handlers =
+                ClassDesc.ofInternalName("net/minecraftforge/server/permission/events/PermissionGatherEvent$Handler");
+        ClassDesc node = ClassDesc.ofInternalName("net/minecraftforge/server/permission/nodes/PermissionNode");
+        ClassDesc context =
+                ClassDesc.ofInternalName("net/minecraftforge/server/permission/nodes/PermissionDynamicContext");
+        ClassDesc bus = ClassDesc.ofInternalName("net/minecraftforge/eventbus/api/bus/EventBus");
+        Path jar = jar("permission.jar", Map.of(), null, code -> {
+            code.getstatic(nodes, "BUS", bus);
+            code.pop();
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(
+                    api,
+                    "getOfflinePermission",
+                    MethodTypeDesc.of(
+                            ConstantDescs.CD_Object, ClassDesc.of("java.util.UUID"), node, context.arrayType()));
+            code.pop();
+            code.getstatic(handlers, "BUS", bus);
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/server/permission/events/PermissionGatherEvent$Handler"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 63, as GlitchCore: a call of Forge's {@code ForgeHooksClient.registerLayerDefinition} runs, on a client and
+     * a server. Forge's other hooks stay named, and so does any use of the class other than a call of that member: a
+     * class constant, as in a Mixin's target (JourneyMap's {@code @Mixin(ForgeHooksClient.class)} into {@code
+     * drawScreen}, a hook only MinecraftForge's patched game calls), a Mixin's {@code targets} string, a cast and a
+     * descriptor.
+     */
+    @Test
+    void theLayerDefinitionHookRunsButForgesOtherHooksAndOtherUsesOfTheClassAreNamed() throws IOException {
+        ClassDesc hooks = ClassDesc.ofInternalName("net/minecraftforge/client/ForgeHooksClient");
+        ClassDesc location = ClassDesc.ofInternalName("net/minecraft/client/model/geom/ModelLayerLocation");
+        MethodTypeDesc register =
+                MethodTypeDesc.of(ConstantDescs.CD_void, location, ClassDesc.of("java.util.function.Supplier"));
+        Path runs = jar("layer-definition.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(hooks, "registerLayerDefinition", register);
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(runs));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(runs, true));
+
+        Path drawScreen = jar("draw-screen.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(hooks, "registerLayerDefinition", register);
+            code.aconst_null();
+            code.invokestatic(hooks, "drawScreen", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object));
+        });
+        assertEquals(
+                List.of("net/minecraftforge/client/ForgeHooksClient.drawScreen"),
+                ForgeOnNeoForgeScope.unsupported(drawScreen));
+
+        Path cast = jar("cast.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.checkcast(hooks);
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/client/ForgeHooksClient"), ForgeOnNeoForgeScope.unsupported(cast, true));
+
+        Path field = jar("field.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.aconst_null();
+            code.invokestatic(hooks, "registerLayerDefinition", register);
+            code.aconst_null();
+            code.invokestatic(ClassDesc.of("example.Other"), "take", MethodTypeDesc.of(ConstantDescs.CD_void, hooks));
+        });
+        assertEquals(List.of("net/minecraftforge/client/ForgeHooksClient"), ForgeOnNeoForgeScope.unsupported(field));
+
+        ClassDesc mixin = ClassDesc.of("org.spongepowered.asm.mixin.Mixin");
+        for (AnnotationValue target : List.of(
+                AnnotationValue.ofClass(hooks),
+                AnnotationValue.ofString("net.minecraftforge.client.ForgeHooksClient"),
+                AnnotationValue.ofString("net/minecraftforge/client/ForgeHooksClient"))) {
+            String element = target instanceof AnnotationValue.OfClass ? "value" : "targets";
+            // The class also calls the allowed member, so a slash-form string shares its pool entry with the class
+            // entry of the call.
+            byte[] bytes = ClassFile.of()
+                    .build(
+                            ClassDesc.of("example.ClientHooksMixin"),
+                            type -> type.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                            mixin, AnnotationElement.of(element, AnnotationValue.ofArray(target)))))
+                                    .withMethodBody(
+                                            "register",
+                                            MethodTypeDesc.of(ConstantDescs.CD_void),
+                                            ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                            code -> {
+                                                code.aconst_null();
+                                                code.aconst_null();
+                                                code.invokestatic(hooks, "registerLayerDefinition", register);
+                                                code.return_();
+                                            }));
+            Set<String> found = new TreeSet<>();
+            ForgeOnNeoForgeScope.collect(bytes, found);
+            assertEquals(Set.of("net/minecraftforge/client/ForgeHooksClient"), found, target::toString);
+        }
     }
 
     private interface Body {

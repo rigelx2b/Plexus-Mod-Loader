@@ -31,31 +31,66 @@ import org.objectweb.asm.Opcodes;
  *
  * <p>This patch of Forge's {@code fmlcore} jar, as the host defines it among the loader libraries, makes each of those
  * two calls go to the host's hook. Each call keeps its length (three bytes) and its stack effect, so the classes' stack
- * map frames stay as they are; nothing else of Forge's classes changes, and neither Forge's {@code Bindings} nor its
- * {@code FMLConfig} is initialized.
+ * map frames stay as they are; nothing else of Forge's classes changes, and Forge's {@code Bindings} is not
+ * initialized.
+ *
+ * <p>ADR-0051 60: a mod may ask Forge's {@code FMLConfig.defaultConfigPath()} itself (SpectreLib does), which reads the
+ * same setting from the {@code FMLConfig} only Forge's launch loads. In Forge's {@code fmlloader} jar the method's one
+ * {@code getConfigValue} call goes to the same hook, so the mod gets NeoForge's setting.
  *
  * <p>Thread: stateless.
  */
 final class ForgeConfigPatch {
 
-    static final String PACKAGE = "net.minecraftforge.fml.config";
     static final String HOOKS = "dev/plexusmodloader/compat/forge/fml/ForgeConfigHooks";
 
-    /** One static call in a class's static initializer and the host hook it goes to. */
+    /**
+     * One static call in a method of a class of one of Forge's libraries, and the host hook it goes to.
+     *
+     * @param library the start of the library jar's file name ({@code fmlcore-}, {@code fmlloader-})
+     * @param method the method the call is in ({@code <clinit>} for a static initializer)
+     */
     record Redirect(
-            String classFile, String owner, String name, String descriptor, String hook, String hookDescriptor) {}
+            String library,
+            String classFile,
+            String method,
+            String owner,
+            String name,
+            String descriptor,
+            String hook,
+            String hookDescriptor) {
+
+        /** The package of the class, as a module descriptor names it. */
+        String packageName() {
+            return classFile.substring(0, classFile.lastIndexOf('/')).replace('/', '.');
+        }
+    }
 
     /** The redirected calls, one per class file. */
     static final List<Redirect> REDIRECTS = List.of(
             new Redirect(
+                    "fmlcore-",
                     "net/minecraftforge/fml/config/IConfigEvent.class",
+                    "<clinit>",
                     "net/minecraftforge/fml/Bindings",
                     "getConfigConfiguration",
                     "()Ljava/util/function/Supplier;",
                     "configConfiguration",
                     "()Ljava/util/function/Supplier;"),
             new Redirect(
+                    "fmlcore-",
                     "net/minecraftforge/fml/config/ConfigFileTypeHandler.class",
+                    "<clinit>",
+                    "net/minecraftforge/fml/loading/FMLConfig",
+                    "getConfigValue",
+                    "(Lnet/minecraftforge/fml/loading/FMLConfig$ConfigValue;)Ljava/lang/String;",
+                    "defaultConfigPath",
+                    "(Ljava/lang/Object;)Ljava/lang/String;"),
+            // ADR-0051 60: FMLConfig.defaultConfigPath() itself, which mods may call.
+            new Redirect(
+                    "fmlloader-",
+                    "net/minecraftforge/fml/loading/FMLConfig.class",
+                    "defaultConfigPath",
                     "net/minecraftforge/fml/loading/FMLConfig",
                     "getConfigValue",
                     "(Lnet/minecraftforge/fml/loading/FMLConfig$ConfigValue;)Ljava/lang/String;",
@@ -64,7 +99,7 @@ final class ForgeConfigPatch {
 
     private ForgeConfigPatch() {}
 
-    /** How many calls {@code redirect} names the static initializer of the class {@code bytes} has. */
+    /** How many calls {@code redirect} names the redirect's method of the class {@code bytes} has. */
     static int calls(byte[] bytes, Redirect redirect) {
         int[] count = new int[1];
         new ClassReader(bytes).accept(redirecting(null, redirect, count), 0);
@@ -72,15 +107,22 @@ final class ForgeConfigPatch {
     }
 
     /**
-     * For each redirect, how many such calls Forge's {@code fmlcore} jar has (0 for a class it does not have), in the
-     * order of {@link #REDIRECTS}.
+     * For each redirect, how many such calls its library among {@code libraries} has (0 for a class it does not have, or
+     * when no jar or several jars are that library), in the order of {@link #REDIRECTS}.
      *
-     * @throws IOException when the jar or one of the classes cannot be read
+     * @throws IOException when a jar or one of the classes cannot be read
      */
-    static Map<Redirect, Integer> calls(Path fmlcore) throws IOException {
+    static Map<Redirect, Integer> calls(List<Path> libraries) throws IOException {
         Map<Redirect, Integer> calls = new LinkedHashMap<>();
-        try (JarFile jar = new JarFile(fmlcore.toFile())) {
-            for (Redirect redirect : REDIRECTS) {
+        for (Redirect redirect : REDIRECTS) {
+            List<Path> matching = libraries.stream()
+                    .filter(library -> library.getFileName().toString().startsWith(redirect.library()))
+                    .toList();
+            if (matching.size() != 1) {
+                calls.put(redirect, 0);
+                continue;
+            }
+            try (JarFile jar = new JarFile(matching.getFirst().toFile())) {
                 JarEntry entry = jar.getJarEntry(redirect.classFile());
                 if (entry == null) {
                     calls.put(redirect, 0);
@@ -89,7 +131,8 @@ final class ForgeConfigPatch {
                 try (InputStream input = jar.getInputStream(entry)) {
                     calls.put(redirect, calls(input.readAllBytes(), redirect));
                 } catch (IllegalArgumentException e) {
-                    throw new IOException(redirect.classFile() + " in " + fmlcore.getFileName() + ": " + e, e);
+                    throw new IOException(
+                            redirect.classFile() + " in " + matching.getFirst().getFileName() + ": " + e, e);
                 }
             }
         }
@@ -105,8 +148,8 @@ final class ForgeConfigPatch {
         int found = calls(bytes, redirect);
         if (found != 1) {
             throw new IllegalStateException("PLEXUS-COMPAT-229 Forge's " + redirect.classFile() + " has " + found
-                    + " call(s) of " + redirect.owner() + "." + redirect.name() + redirect.descriptor()
-                    + " in its static initializer, not the 1 Plexus Mod Loader checked");
+                    + " call(s) of " + redirect.owner() + "." + redirect.name() + redirect.descriptor() + " in "
+                    + redirect.method() + ", not the 1 Plexus Mod Loader checked");
         }
         ClassReader reader = new ClassReader(bytes);
         ClassWriter writer = new ClassWriter(reader, 0);
@@ -114,14 +157,13 @@ final class ForgeConfigPatch {
         return writer.toByteArray();
     }
 
-    /** {@code reference}, reading Forge's two config classes through {@link #apply} when it is Forge's module of them. */
+    /** {@code reference}, reading each redirect's class through {@link #apply} when it is Forge's module of that class. */
     static ModuleReference patching(ModuleReference reference) {
-        if (!reference.descriptor().packages().contains(PACKAGE)) {
-            return reference;
-        }
         ModuleReference patched = reference;
         for (Redirect redirect : REDIRECTS) {
-            patched = PatchedClassReference.of(patched, redirect.classFile(), bytes -> apply(bytes, redirect));
+            if (reference.descriptor().packages().contains(redirect.packageName())) {
+                patched = PatchedClassReference.of(patched, redirect.classFile(), bytes -> apply(bytes, redirect));
+            }
         }
         return patched;
     }
@@ -132,7 +174,7 @@ final class ForgeConfigPatch {
             public MethodVisitor visitMethod(
                     int access, String name, String descriptor, String signature, String[] exceptions) {
                 MethodVisitor method = super.visitMethod(access, name, descriptor, signature, exceptions);
-                if (!name.equals("<clinit>")) {
+                if (!name.equals(redirect.method())) {
                     return method;
                 }
                 return new MethodVisitor(Opcodes.ASM9, method) {

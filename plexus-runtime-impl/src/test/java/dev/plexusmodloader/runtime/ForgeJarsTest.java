@@ -60,6 +60,31 @@ class ForgeJarsTest {
         assertEquals(List.of(path(FORGE), path(EITHER)), PlexusRuntime.forgeJars(List.of(FORGE, EITHER, NEOFORGE)));
     }
 
+    private static final DiscoveredModFile FABRIC_AND_FORGE =
+            file("fabric-and-forge.jar", ModFileKind.FABRIC, ModFileKind.FORGE);
+    private static final DiscoveredModFile QUILT_AND_FORGE =
+            file("quilt-and-forge.jar", ModFileKind.QUILT, ModFileKind.FORGE);
+
+    /**
+     * Forge on NeoForge offers Forge's mod container what MinecraftForge would run as a Forge mod, a jar for Fabric and
+     * Forge among them (CustomSkinLoader Universal); NeoForge runs the jars with its own metadata.
+     */
+    @Test
+    void forgeOnNeoForgeOffersForgeTheJarsForFabricOrQuiltAndForgeButNotThoseNeoForgeRuns() {
+        assertEquals(
+                List.of(path(FORGE), path(FABRIC_AND_FORGE), path(QUILT_AND_FORGE)),
+                PlexusRuntime.forgeOnNeoForgeJars(List.of(
+                        FORGE,
+                        FABRIC,
+                        FABRIC_AND_FORGE,
+                        QUILT_AND_FORGE,
+                        EVERY_LOADER,
+                        FORGE_AND_NEOFORGE,
+                        EITHER,
+                        NEOFORGE,
+                        PLEXUS)));
+    }
+
     private static DiscoveredModFile file(String name, ModFileKind kind, ModFileKind... alsoFor) {
         return new DiscoveredModFile(Path.of(name), kind, Optional.empty(), Optional.empty(), Set.of(alsoFor));
     }

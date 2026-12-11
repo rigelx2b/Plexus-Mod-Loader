@@ -31,7 +31,8 @@ public final class RuntimeLoadedMods implements LoadedMods {
         return new RuntimeLoadedMods(all, Map.copyOf(byId));
     }
 
-    private static String loader(BridgeLaunchContext.LoadedMod mod) {
+    /** The loader of {@code mod} as {@link Mod#loader()} names it: {@code plexus}, or the bridge's name in lower case. */
+    public static String loader(BridgeLaunchContext.LoadedMod mod) {
         return mod.loader().equals("Plexus Mod Loader")
                 ? "plexus"
                 : mod.loader().toLowerCase(Locale.ROOT);

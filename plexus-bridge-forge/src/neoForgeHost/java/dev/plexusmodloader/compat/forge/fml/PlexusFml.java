@@ -4,6 +4,8 @@ import dev.plexusmodloader.compat.bridge.BridgeClassTransformer;
 import dev.plexusmodloader.compat.bridge.SharedMixinConfig;
 import dev.plexusmodloader.compat.forge.NeoForgeLaunch;
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -11,12 +13,15 @@ import java.lang.module.Configuration;
 import java.lang.module.ModuleFinder;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.classloading.JarContentsModule;
 import net.neoforged.fml.classloading.JarContentsModuleFinder;
@@ -28,6 +33,7 @@ import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.fml.loading.mixin.MixinFacade;
 import net.neoforged.fml.startup.StartupArgs;
 import net.neoforged.neoforgespi.language.IModFileInfo;
+import net.neoforged.neoforgespi.locating.IModFile;
 import net.neoforged.neoforgespi.locating.IModFileCandidateLocator;
 import net.neoforged.neoforgespi.transformation.ClassProcessor;
 
@@ -89,7 +95,8 @@ public final class PlexusFml implements NeoForgeLaunch {
         ForeignModList.install(request.otherMods());
         if (!request.forgeModJars().isEmpty()) {
             // Forge on NeoForge: Forge's side and game directory, before any Forge mod's mixin can read them.
-            ForgeEnvironment.set(request.dist(), request.gameDirectory());
+            ForgeEnvironment.set(
+                    request.dist(), request.gameDirectory(), request.forgeModJars(), request.hiddenPackages());
         }
         FMLLoader loader = FMLLoader.create(null, arguments);
         ModuleLayer layer = gameLayer;
@@ -233,7 +240,7 @@ public final class PlexusFml implements NeoForgeLaunch {
         if (current == null) {
             throw new IllegalStateException("Plexus Mod Loader's FML host was not started");
         }
-        return new PlexusModsLocator(current.modJars());
+        return new PlexusModsLocator(current.modJars(), current.hiddenPackages());
     }
 
     /** Writes {@code line} to the launch's log; nothing before the launch started. */
@@ -262,6 +269,83 @@ public final class PlexusFml implements NeoForgeLaunch {
         Path path = jar.toAbsolutePath().normalize();
         return current.forgeModJars().stream()
                 .anyMatch(forge -> forge.toAbsolutePath().normalize().equals(path));
+    }
+
+    /**
+     * Whether {@code jar}, which FML's jar-in-jar locator extracted from {@code parent}, is a copy of a Forge mod Plexus
+     * Mod Loader handed to FML (ADR-0051 60): {@code parent} is a handed-over Forge mod, and a handed-over jar of the same
+     * file name has the same bytes.
+     */
+    static boolean isNestedForgeModCopy(Path jar, IModFile parent) {
+        Request current = request;
+        if (current == null || parent == null || !isForgeMod(parent.getFilePath())) {
+            return false;
+        }
+        String name = jar.getFileName().toString();
+        for (Path forge : current.forgeModJars()) {
+            try {
+                if (forge.getFileName().toString().equals(name) && Files.mismatch(forge, jar) == -1L) {
+                    return true;
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to compare the nested Forge mod " + jar + " with " + forge, e);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The game directory of the launch, where {@code options.txt} is.
+     *
+     * @throws IllegalStateException before the launch started
+     */
+    static Path gameDirectory() {
+        Request current = request;
+        if (current == null) {
+            throw new IllegalStateException("FML was not started");
+        }
+        return current.gameDirectory();
+    }
+
+    /**
+     * Whether {@code jar} is a MinecraftForge mod whose construction FML's construct stage holds back, for the host to
+     * construct in {@code Minecraft}'s constructor ({@link ForgeLateMods}, ADR-0051 54).
+     */
+    static boolean isLateForgeMod(Path jar) {
+        Request current = request;
+        if (current == null) {
+            return false;
+        }
+        Path path = jar.toAbsolutePath().normalize();
+        return current.lateForgeModJars().stream()
+                .anyMatch(late -> late.toAbsolutePath().normalize().equals(path));
+    }
+
+    /**
+     * The classes (internal names) of the MinecraftForge mods handed to FML, for Forge's dist cleaner ({@link
+     * ForgeDistCleaning}, ADR-0051 37); empty without Forge mods or before the launch started.
+     *
+     * @throws UncheckedIOException when a Forge mod jar cannot be read
+     */
+    static Set<String> forgeModClasses() {
+        Request current = request;
+        if (current == null || current.forgeModJars().isEmpty()) {
+            return Set.of();
+        }
+        Set<String> classes = new HashSet<>();
+        for (Path jar : current.forgeModJars()) {
+            try (JarFile file = new JarFile(jar.toFile())) {
+                file.stream()
+                        .map(JarEntry::getName)
+                        .filter(name -> name.endsWith(".class")
+                                && !name.startsWith("META-INF/")
+                                && !name.equals("module-info.class"))
+                        .forEach(name -> classes.add(name.substring(0, name.length() - ".class".length())));
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to read the Forge mod " + jar, e);
+            }
+        }
+        return Set.copyOf(classes);
     }
 
     private static void set(FMLLoader loader, String name, Object value) throws ReflectiveOperationException {

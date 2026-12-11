@@ -34,7 +34,7 @@ import java.util.zip.ZipEntry;
 public final class ForeignModIndex {
 
     /** No other mods: FML's mod list is left as it is. */
-    public static final ForeignModIndex EMPTY = new ForeignModIndex(Map.of(), List.of());
+    public static final ForeignModIndex EMPTY = new ForeignModIndex(Map.of(), List.of(), Map.of());
 
     /**
      * One mod as FML's mod list shows it.
@@ -55,10 +55,13 @@ public final class ForeignModIndex {
 
     private final Map<String, ForeignMod> byId;
     private final List<ForeignMod> mods;
+    private final Map<String, String> requiredModAliases;
 
-    private ForeignModIndex(Map<String, ForeignMod> byId, List<ForeignMod> mods) {
+    private ForeignModIndex(
+            Map<String, ForeignMod> byId, List<ForeignMod> mods, Map<String, String> requiredModAliases) {
         this.byId = Map.copyOf(byId);
         this.mods = List.copyOf(mods);
+        this.requiredModAliases = Map.copyOf(requiredModAliases);
     }
 
     /**
@@ -97,12 +100,34 @@ public final class ForeignModIndex {
             indexed.add(foreign);
             ids.forEach(id -> byId.put(id, foreign));
         }
-        return new ForeignModIndex(byId, indexed);
+        return new ForeignModIndex(byId, indexed, Map.of());
+    }
+
+    /**
+     * This index, where a {@code [[mixins]]} entry's {@code requiredMods} may name the mod with ID {@code id} as {@code
+     * alias} too ({@link #findRequired}). Only that check sees the alias; {@link #find} and FML's mod list do not.
+     * Sodium for NeoForge requires {@code fabric_renderer_api_v1}, the FML form of Fabric API's {@code
+     * fabric-renderer-api-v1} (ADR-0025, NeoForgeSodiumFrapi).
+     */
+    public ForeignModIndex withRequiredModAlias(String alias, String id) {
+        Map<String, String> aliases = new LinkedHashMap<>(requiredModAliases);
+        aliases.put(alias, id);
+        return new ForeignModIndex(byId, mods, aliases);
     }
 
     /** The mod answering to {@code id}, its own or a provided one. */
     public Optional<ForeignMod> find(String id) {
         return Optional.ofNullable(byId.get(id));
+    }
+
+    /**
+     * The mod a {@code [[mixins]]} entry's {@code requiredMods} names with {@code id}: {@link #find}, or the mod an
+     * alias of {@link #withRequiredModAlias} stands for.
+     */
+    public Optional<ForeignMod> findRequired(String id) {
+        Optional<ForeignMod> found = find(id);
+        String aliased = requiredModAliases.get(id);
+        return found.isPresent() || aliased == null ? found : find(aliased);
     }
 
     /** Every indexed mod, once each, in entrypoint order. */

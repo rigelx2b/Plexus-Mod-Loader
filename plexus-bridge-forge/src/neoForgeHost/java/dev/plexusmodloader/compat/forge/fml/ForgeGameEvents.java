@@ -1,5 +1,6 @@
 package dev.plexusmodloader.compat.forge.fml;
 
+import dev.plexusmodloader.compat.forge.ForgeEventGetters;
 import dev.plexusmodloader.compat.forge.ForgeEventPairs;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -32,6 +33,7 @@ final class ForgeGameEvents {
 
     private static final MethodHandle TIME_LEFT;
     private static final MethodHandle SIDE;
+    private static final MethodHandle NOT;
 
     static {
         try {
@@ -44,6 +46,7 @@ final class ForgeGameEvents {
                     ForgeGameEvents.class,
                     "side",
                     MethodType.methodType(net.minecraftforge.fml.LogicalSide.class, Object.class));
+            NOT = own.findStatic(ForgeGameEvents.class, "not", MethodType.methodType(boolean.class, boolean.class));
         } catch (ReflectiveOperationException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -79,16 +82,114 @@ final class ForgeGameEvents {
                 forwardings.add(Forwarding.of(pair, game, lookup));
             }
         }
+        int paired = forwardings.size();
+        for (ForgeEventPairs.Shaped shaped : ForgeEventPairs.RELEASE_EVENTS) {
+            if (!client && shaped.shapes().stream().allMatch(shape -> shape.where() == ForgeEventPairs.Where.CLIENT)) {
+                continue;
+            }
+            List<String> unfit = new ArrayList<>();
+            java.util.Optional<Forwarding> forwarding = shaped(shaped, game, lookup, unfit);
+            if (forwarding.isPresent()) {
+                forwardings.add(forwarding.get());
+                log.accept("Forge on NeoForge: " + shaped.forge() + " is passed on with its "
+                        + forwarding.get().arguments() + "-argument constructor (ADR-0051 25)");
+            } else {
+                log.accept("Forge on NeoForge: " + shaped.forge()
+                        + " is not passed on, because none of its constructors fits this NeoForge and Forge release;"
+                        + " the Forge mods that name it are left out (ADR-0051 25): " + String.join(" / ", unfit));
+            }
+        }
         forwardings.forEach(forwarding -> forwarding.listen(neoForge));
         installed = true;
-        log.accept("Forge on NeoForge: "
-                + forwardings.size()
+        log.accept("Forge on NeoForge: " + paired
                 + " NeoForge game event(s) passed on to Forge mods (experimental, F-N3)");
     }
 
-    /** A NeoForge event and how its Forge event is built and posted. */
+    /**
+     * The forwarding of the first shape of {@code shaped} whose events and members this release has, as the pre-launch
+     * check picks it ({@code ForgeEventPairCheck.unshaped}); empty when none has, with why each did not fit added to
+     * {@code unfit}.
+     */
+    private static java.util.Optional<Forwarding> shaped(
+            ForgeEventPairs.Shaped shaped, ClassLoader game, MethodHandles.Lookup lookup, List<String> unfit) {
+        for (ForgeEventPairs.Pair shape : shaped.shapes()) {
+            try {
+                return java.util.Optional.of(Forwarding.of(shape, game, lookup));
+            } catch (GameMismatch e) {
+                // The pre-launch check read only the universal jars and let in the mods naming the event: carrying on
+                // would run them with a listener that is never called.
+                throw e;
+            } catch (IllegalStateException e) {
+                unfit.add(e.getMessage());
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * A shape that the pre-launch check found to hold in the universal jars needs a game member that the game does not
+     * have; the Forge mods naming the event were let in, so the construction fails instead of leaving them a listener
+     * that is never called.
+     */
+    private static final class GameMismatch extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        GameMismatch(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /**
+     * ADR-0051 55 ({@link ForgeEventPairs.StackTooltipDisplay}): from an item stack, the tooltip display the game's
+     * {@code ItemStack.getTooltipLines} reads before it builds the event, {@code stack.getOrDefault(
+     * DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT)} ({@code javap}, Forge {@code 26.2} patched client jar
+     * and the Minecraft {@code 26.1.2} client jar, 2026-12-06). The game's classes are found by name and not
+     * initialized here (this runs at FML's construct stage); the two static fields are read on each call.
+     */
+    private static final class StackDisplay {
+        private static final String COMPONENTS = "net.minecraft.core.component.DataComponents";
+        private static final String COMPONENT_TYPE = "net.minecraft.core.component.DataComponentType";
+        private static final String DISPLAY = "net.minecraft.world.item.component.TooltipDisplay";
+
+        private StackDisplay() {}
+
+        /**
+         * A handle taking the stack ({@code stack}) and returning the display, typed as the game's {@code
+         * TooltipDisplay}.
+         *
+         * @throws GameMismatch when the game lacks one of the members
+         */
+        static MethodHandle of(Class<?> stack, ClassLoader game, MethodHandles.Lookup lookup) {
+            try {
+                Class<?> components = Class.forName(COMPONENTS, false, game);
+                Class<?> componentType = Class.forName(COMPONENT_TYPE, false, game);
+                Class<?> display = Class.forName(DISPLAY, false, game);
+                MethodHandle getOrDefault = lookup.findVirtual(
+                        stack, "getOrDefault", MethodType.methodType(Object.class, componentType, Object.class));
+                MethodHandle component = lookup.findStaticGetter(components, "TOOLTIP_DISPLAY", componentType);
+                MethodHandle fallback = lookup.findStaticGetter(display, "DEFAULT", display)
+                        .asType(MethodType.methodType(Object.class));
+                MethodHandle withFallback = MethodHandles.collectArguments(getOrDefault, 2, fallback);
+                return MethodHandles.collectArguments(withFallback, 1, component)
+                        .asType(MethodType.methodType(display, stack));
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                throw new GameMismatch(
+                        "Forge on NeoForge cannot take the tooltip display from the item stack in this game, which"
+                                + " the pre-launch check expects (ADR-0051 55): " + e,
+                        e);
+            }
+        }
+    }
+
+    /** A NeoForge event and how its Forge event is built (from {@code arguments} values) and posted. */
     private record Forwarding(
-            Class<? extends Event> neoForge, EventBus<?> bus, MethodHandle factory, boolean cancellable) {
+            Class<? extends Event> neoForge,
+            EventBus<?> bus,
+            MethodHandle factory,
+            boolean cancellable,
+            int arguments,
+            ResultWriteBack result,
+            List<Carried> carried) {
 
         static Forwarding of(ForgeEventPairs.Pair pair, ClassLoader game, MethodHandles.Lookup lookup) {
             try {
@@ -97,10 +198,11 @@ final class ForgeGameEvents {
                 Class<?> forge = Class.forName(pair.forge(), true, game);
                 List<Class<?>> types = new ArrayList<>();
                 List<MethodHandle> values = new ArrayList<>();
+                ResultWriteBack result = null;
                 for (ForgeEventPairs.Argument argument : pair.arguments()) {
                     switch (argument) {
                         case ForgeEventPairs.Getter getter -> {
-                            Method method = getter(neoForge, getter.method());
+                            Method method = ForgeEventGetters.getter(neoForge, getter.method());
                             types.add(method.getReturnType());
                             values.add(lookup.unreflect(method)
                                     .asType(MethodType.methodType(method.getReturnType(), Object.class)));
@@ -115,9 +217,44 @@ final class ForgeGameEvents {
                             types.add(BooleanSupplier.class);
                             values.add(MethodHandles.insertArguments(TIME_LEFT, 0, hasTime));
                         }
+                        case ForgeEventPairs.Constant constant -> {
+                            types.add(boolean.class);
+                            values.add(MethodHandles.dropArguments(
+                                    MethodHandles.constant(boolean.class, constant.value()), 0, Object.class));
+                        }
+                        case ForgeEventPairs.Negated negated -> {
+                            Method method = neoForge.getMethod(negated.method());
+                            if (method.getReturnType() != boolean.class) {
+                                throw new NoSuchMethodException(pair.neoForge() + "." + negated.method() + "()Z");
+                            }
+                            types.add(boolean.class);
+                            values.add(MethodHandles.filterReturnValue(
+                                    lookup.unreflect(method).asType(MethodType.methodType(boolean.class, Object.class)),
+                                    NOT));
+                        }
                         case ForgeEventPairs.Side side -> {
                             types.add(net.minecraftforge.fml.LogicalSide.class);
                             values.add(SIDE);
+                        }
+                        case ForgeEventPairs.HeldResult held -> {
+                            types.add(net.minecraftforge.common.util.Result.Holder.class);
+                            values.add(MethodHandles.dropArguments(
+                                    lookup.findConstructor(
+                                            net.minecraftforge.common.util.Result.Holder.class,
+                                            MethodType.methodType(void.class)),
+                                    0,
+                                    Object.class));
+                            result = ResultWriteBack.of(neoForge, forge, held.setter(), lookup);
+                        }
+                        case ForgeEventPairs.StackTooltipDisplay display -> {
+                            Method stack = ForgeEventGetters.getter(neoForge, display.stackGetter());
+                            MethodHandle fromStack = StackDisplay.of(stack.getReturnType(), game, lookup);
+                            types.add(fromStack.type().returnType());
+                            values.add(MethodHandles.filterArguments(
+                                    fromStack,
+                                    0,
+                                    lookup.unreflect(stack)
+                                            .asType(MethodType.methodType(stack.getReturnType(), Object.class))));
                         }
                     }
                 }
@@ -133,7 +270,13 @@ final class ForgeGameEvents {
                     throw new IllegalStateException(
                             pair.forge() + " " + "is cancellable, unlike" + " " + pair.neoForge());
                 }
-                return new Forwarding(neoForge, bus, factory, cancellable);
+                List<Carried> carried = new ArrayList<>();
+                for (ForgeEventPairs.WriteBack writeBack : pair.writeBacks()) {
+                    carried.add(Carried.of(writeBack, neoForge, forge, lookup));
+                }
+                return new Forwarding(neoForge, bus, factory, cancellable, types.size(), result, List.copyOf(carried));
+            } catch (GameMismatch e) {
+                throw e;
             } catch (ReflectiveOperationException | RuntimeException e) {
                 throw new IllegalStateException(
                         "Cannot pass on " + pair.neoForge() + " -> " + pair.forge() + ": " + e, e);
@@ -158,31 +301,163 @@ final class ForgeGameEvents {
             } catch (Throwable e) {
                 throw new IllegalStateException(e);
             }
-            if (post(bus, forgeEvent) && cancellable) {
+            Object[] built = new Object[carried.size()];
+            for (int i = 0; i < built.length; i++) {
+                built[i] = carried.get(i).read(forgeEvent);
+            }
+            boolean cancelled = post(bus, forgeEvent);
+            for (int i = 0; i < built.length; i++) {
+                carried.get(i).writeIfChanged(event, forgeEvent, built[i]);
+            }
+            if (cancelled && cancellable) {
                 ((ICancellableEvent) event).setCanceled(true);
+            }
+            if (result != null) {
+                result.write(event, forgeEvent);
             }
         }
     }
 
     /**
-     * The public no-argument method {@code name} of {@code type}, not a bridge method, as the pre-launch check reads it
-     * ({@code ForgeEventPairCheck}): NeoForge's player events declare {@code getEntity()} bridges returning {@code
-     * LivingEntity} and {@code Entity}, and {@link Class#getMethod} may return one of them instead of the getter that
-     * returns the player.
+     * A value Forge's listeners set, written back to NeoForge's event (ADR-0051 61, {@link ForgeEventPairs.WriteBack}):
+     * only when it is not the value Forge's event was built with, so that what NeoForge's earlier listeners set stays
+     * when Forge's leave it alone.
+     *
+     * @param constants for a {@link ForgeEventPairs.ResultWrittenBack}, NeoForge's constants for Forge's {@code ALLOW},
+     *     {@code DENY} and {@code DEFAULT}, in that order; empty for a value written as it is
      */
-    private static Method getter(Class<?> type, String name) throws NoSuchMethodException {
-        Method found = null;
-        for (Method method : type.getMethods()) {
-            if (method.getName().equals(name) && method.getParameterCount() == 0 && !method.isBridge()) {
-                if (found == null || found.getReturnType().isAssignableFrom(method.getReturnType())) {
-                    found = method;
+    private record Carried(String name, MethodHandle getter, MethodHandle setter, List<Object> constants) {
+
+        static Carried of(
+                ForgeEventPairs.WriteBack writeBack, Class<?> neoForge, Class<?> forge, MethodHandles.Lookup lookup)
+                throws ReflectiveOperationException {
+            Method getter = forge.getMethod(writeBack.forgeGetter());
+            Method setter = null;
+            for (Method method : neoForge.getMethods()) {
+                if (method.getName().equals(writeBack.neoForgeSetter())
+                        && method.getParameterCount() == 1
+                        && !method.getParameterTypes()[0].isPrimitive()) {
+                    setter = method;
                 }
             }
+            if (setter == null) {
+                throw new NoSuchMethodException(neoForge.getName() + "." + writeBack.neoForgeSetter() + "(object)");
+            }
+            Class<?> taken = setter.getParameterTypes()[0];
+            List<Object> constants = switch (writeBack) {
+                case ForgeEventPairs.ValueWrittenBack value -> {
+                    if (!taken.isAssignableFrom(getter.getReturnType())) {
+                        throw new NoSuchMethodException(neoForge.getName() + "." + value.neoForgeSetter() + "("
+                                + getter.getReturnType().getName() + ")");
+                    }
+                    yield List.of();
+                }
+                case ForgeEventPairs.ResultWrittenBack ignored -> {
+                    if (getter.getReturnType() != net.minecraftforge.common.util.Result.class || !taken.isEnum()) {
+                        throw new NoSuchMethodException(forge.getName() + "." + writeBack.forgeGetter()
+                                + "() as Result, to " + neoForge.getName() + "." + writeBack.neoForgeSetter()
+                                + "(enum)");
+                    }
+                    yield List.of(
+                            ResultWriteBack.constant(taken, "TRUE"),
+                            ResultWriteBack.constant(taken, "FALSE"),
+                            ResultWriteBack.constant(taken, "DEFAULT"));
+                }
+            };
+            return new Carried(
+                    writeBack.forgeGetter(),
+                    lookup.unreflect(getter).asType(MethodType.methodType(Object.class, Object.class)),
+                    lookup.unreflect(setter).asType(MethodType.methodType(void.class, Object.class, Object.class)),
+                    constants);
         }
-        if (found == null) {
-            throw new NoSuchMethodException(type.getName() + "." + name + "()");
+
+        Object read(Object forgeEvent) {
+            try {
+                return (Object) getter.invokeExact(forgeEvent);
+            } catch (RuntimeException | Error e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new IllegalStateException(e);
+            }
         }
-        return found;
+
+        void writeIfChanged(Event neoForgeEvent, Object forgeEvent, Object built) {
+            Object value = read(forgeEvent);
+            if (value == null || value.equals(built)) {
+                return;
+            }
+            Object written = value;
+            if (!constants.isEmpty()) {
+                written = value == net.minecraftforge.common.util.Result.ALLOW
+                        ? constants.get(0)
+                        : value == net.minecraftforge.common.util.Result.DENY ? constants.get(1) : constants.get(2);
+            }
+            try {
+                setter.invokeExact((Object) neoForgeEvent, written);
+            } catch (RuntimeException | Error e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new IllegalStateException("Cannot write back " + name + ": " + e, e);
+            }
+        }
+    }
+
+    /**
+     * Sets the result Forge's listeners left in Forge's event on NeoForge's (ADR-0051 31, {@link
+     * ForgeEventPairs.HeldResult}): {@code ALLOW} as {@code FORCE_HANDLED}, {@code DENY} as {@code FORCE_UNHANDLED}.
+     */
+    private record ResultWriteBack(MethodHandle holder, MethodHandle setter, Object handled, Object unhandled) {
+
+        static ResultWriteBack of(Class<?> neoForge, Class<?> forge, String setterName, MethodHandles.Lookup lookup)
+                throws ReflectiveOperationException {
+            MethodHandle holder = lookup.findVirtual(
+                            forge,
+                            "resultHolder",
+                            MethodType.methodType(net.minecraftforge.common.util.Result.Holder.class))
+                    .asType(MethodType.methodType(net.minecraftforge.common.util.Result.Holder.class, Object.class));
+            Method setter = null;
+            for (Method method : neoForge.getMethods()) {
+                if (method.getName().equals(setterName)
+                        && method.getParameterCount() == 1
+                        && method.getParameterTypes()[0].isEnum()) {
+                    setter = method;
+                }
+            }
+            if (setter == null) {
+                throw new NoSuchMethodException(neoForge.getName() + "." + setterName + "(enum)");
+            }
+            Class<?> type = setter.getParameterTypes()[0];
+            return new ResultWriteBack(
+                    holder,
+                    lookup.unreflect(setter).asType(MethodType.methodType(void.class, Object.class, Object.class)),
+                    constant(type, "FORCE_HANDLED"),
+                    constant(type, "FORCE_UNHANDLED"));
+        }
+
+        private static Object constant(Class<?> type, String name) throws NoSuchFieldException {
+            for (Object constant : type.getEnumConstants()) {
+                if (((Enum<?>) constant).name().equals(name)) {
+                    return constant;
+                }
+            }
+            throw new NoSuchFieldException(type.getName() + "." + name);
+        }
+
+        void write(Event neoForgeEvent, Object forgeEvent) {
+            try {
+                net.minecraftforge.common.util.Result value =
+                        ((net.minecraftforge.common.util.Result.Holder) holder.invokeExact(forgeEvent)).get();
+                if (value == net.minecraftforge.common.util.Result.ALLOW) {
+                    setter.invokeExact((Object) neoForgeEvent, handled);
+                } else if (value == net.minecraftforge.common.util.Result.DENY) {
+                    setter.invokeExact((Object) neoForgeEvent, unhandled);
+                }
+            } catch (RuntimeException | Error e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new IllegalStateException(e);
+            }
+        }
     }
 
     /** Posts {@code event} to Forge's {@code bus}; whether a listener cancelled it. */
@@ -202,6 +477,10 @@ final class ForgeGameEvents {
                 throw new IllegalStateException(e);
             }
         };
+    }
+
+    private static boolean not(boolean value) {
+        return !value;
     }
 
     private static net.minecraftforge.fml.LogicalSide side(Object event) {

@@ -12,6 +12,7 @@ import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,7 +50,7 @@ class ForgeModListCheckTest {
 
     @Test
     void theShapeTheHostSetsUpPasses() throws IOException {
-        assertEquals(List.of(), ForgeModListCheck.missing(coreJar(true, true), loaderJar(true)));
+        assertEquals(List.of(), ForgeModListCheck.missing(coreJar(true, true), loaderJar(true, true)));
     }
 
     /** A member Forge mods may use that reads Forge's loading mod list would answer from a list the host leaves empty. */
@@ -61,7 +62,7 @@ class ForgeModListCheckTest {
                         ForgeModListCheck.MOD_LIST
                                 + ": isLoaded() calls net/minecraftforge/fml/loading/LoadingModList.getMods, which is"
                                 + " not set up"),
-                ForgeModListCheck.missing(coreJar(false, true), loaderJar(true)));
+                ForgeModListCheck.missing(coreJar(false, true), loaderJar(true, true)));
     }
 
     @Test
@@ -69,7 +70,7 @@ class ForgeModListCheckTest {
         assertEquals(
                 List.of(ForgeModListCheck.MOD_LOADING_CONTEXT
                         + ": missing instance method setActiveContainer(Lnet/minecraftforge/fml/ModContainer;)V"),
-                ForgeModListCheck.missing(coreJar(true, false), loaderJar(true)));
+                ForgeModListCheck.missing(coreJar(true, false), loaderJar(true, true)));
     }
 
     @Test
@@ -77,7 +78,22 @@ class ForgeModListCheckTest {
         assertEquals(
                 List.of(ForgeModListCheck.LOADING_MOD_LIST_IMPL + ": missing private static non-final field temp L"
                         + ForgeModListCheck.SORTER_STATE + ";"),
-                ForgeModListCheck.missing(coreJar(true, true), loaderJar(false)));
+                ForgeModListCheck.missing(coreJar(true, true), loaderJar(false, true)));
+    }
+
+    /**
+     * ADR-0051 38: a Forge release whose mod file constructor, scan or {@code mods.toml} parser is not the one checked
+     * leaves every Forge mod out, as the host could not build Forge's records of the files.
+     */
+    @Test
+    void forgesFileClassesWithoutWhatTheHostCallsAreNamed() throws IOException {
+        List<String> expected = new ArrayList<>();
+        for (String member : ForgeModListCheck.MOD_FILE_MEMBERS) {
+            expected.add(ForgeModListCheck.MOD_FILE + ": missing public method " + member);
+        }
+        expected.add(ForgeModListCheck.MOD_FILE_PARSER + ": missing public static method "
+                + ForgeModListCheck.MODS_TOML_PARSER);
+        assertEquals(expected, ForgeModListCheck.missing(coreJar(true, true), loaderJar(true, false)));
     }
 
     @Test
@@ -88,7 +104,9 @@ class ForgeModListCheckTest {
                         "missing class " + ForgeModListCheck.MOD_LIST,
                         "missing class " + ForgeModListCheck.MOD_LOADING_CONTEXT,
                         "missing class " + ForgeModListCheck.LOADING_MOD_LIST_IMPL,
-                        "missing class " + ForgeModListCheck.SORTER_STATE),
+                        "missing class " + ForgeModListCheck.SORTER_STATE,
+                        "missing class " + ForgeModListCheck.MOD_FILE,
+                        "missing class " + ForgeModListCheck.MOD_FILE_PARSER),
                 ForgeModListCheck.missing(empty, empty));
     }
 
@@ -113,6 +131,15 @@ class ForgeModListCheckTest {
                     MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_List),
                     ClassFile.ACC_STATIC,
                     code -> code.return_());
+            type.withField("MOD_FILES", ConstantDescs.CD_List, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC);
+            for (String name : ForgeModListCheck.FILES_ANSWERED) {
+                type.withMethodBody(
+                        name,
+                        MethodTypeDesc.of(ConstantDescs.CD_Object),
+                        publicStatic,
+                        code -> code.getstatic(MOD_LIST, "MOD_FILES", ConstantDescs.CD_List)
+                                .areturn());
+            }
             for (String name : ForgeModListCheck.ANSWERED) {
                 type.withMethodBody(name, MethodTypeDesc.of(ConstantDescs.CD_Object), publicStatic, code -> {
                     if (name.equals("isLoaded") && !answersFromLoadedMods) {
@@ -150,8 +177,11 @@ class ForgeModListCheckTest {
         return jar("fmlcore-" + answersFromLoadedMods + activeContainerSetter + ".jar", entries);
     }
 
-    /** Forge's {@code LoadingModListImpl} and {@code ModSorter.State}, or the former without its {@code temp} field. */
-    private Path loaderJar(boolean stateField) throws IOException {
+    /**
+     * Forge's {@code LoadingModListImpl} and {@code ModSorter.State}, or the former without its {@code temp} field, and
+     * Forge's {@code ModFile} and {@code ModFileParser} with the members the host calls or without them.
+     */
+    private Path loaderJar(boolean stateField, boolean fileMembers) throws IOException {
         byte[] impl = ClassFile.of().build(IMPL, type -> {
             if (stateField) {
                 type.withField("temp", STATE, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC);
@@ -173,7 +203,38 @@ class ForgeModListCheckTest {
         Map<String, byte[]> entries = new LinkedHashMap<>();
         entries.put(ForgeModListCheck.LOADING_MOD_LIST_IMPL + ".class", impl);
         entries.put(ForgeModListCheck.SORTER_STATE + ".class", state);
-        return jar("fmlloader-" + stateField + ".jar", entries);
+        entries.put(
+                ForgeModListCheck.MOD_FILE + ".class",
+                ClassFile.of().build(ClassDesc.ofInternalName(ForgeModListCheck.MOD_FILE), type -> {
+                    if (fileMembers) {
+                        for (String member : ForgeModListCheck.MOD_FILE_MEMBERS) {
+                            type.withMethodBody(
+                                    member.substring(0, member.indexOf('(')),
+                                    MethodTypeDesc.ofDescriptor(member.substring(member.indexOf('('))),
+                                    ClassFile.ACC_PUBLIC,
+                                    code -> {
+                                        if (member.endsWith(")V")) {
+                                            code.return_();
+                                        } else {
+                                            code.aconst_null().areturn();
+                                        }
+                                    });
+                        }
+                    }
+                }));
+        String parser = ForgeModListCheck.MODS_TOML_PARSER;
+        entries.put(
+                ForgeModListCheck.MOD_FILE_PARSER + ".class",
+                ClassFile.of().build(ClassDesc.ofInternalName(ForgeModListCheck.MOD_FILE_PARSER), type -> {
+                    if (fileMembers) {
+                        type.withMethodBody(
+                                parser.substring(0, parser.indexOf('(')),
+                                MethodTypeDesc.ofDescriptor(parser.substring(parser.indexOf('('))),
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                code -> code.aconst_null().areturn());
+                    }
+                }));
+        return jar("fmlloader-" + stateField + fileMembers + ".jar", entries);
     }
 
     private Path jar(String name, Map<String, byte[]> entries) throws IOException {

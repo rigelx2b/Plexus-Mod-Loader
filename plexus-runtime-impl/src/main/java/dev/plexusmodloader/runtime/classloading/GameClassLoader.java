@@ -21,13 +21,16 @@ import java.security.CodeSigner;
 import java.security.CodeSource;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 import java.util.jar.Attributes;
@@ -91,6 +94,28 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
     private final Map<String, OwnedModule> modulesByName = new ConcurrentHashMap<>();
 
     private final Map<String, OwnedModule> modulesByPackage = new ConcurrentHashMap<>();
+
+    /** The classes a bridge transformer generated (no jar holds them), by binary name, to that transformer's name. */
+    private final Map<String, String> generatedBy = new ConcurrentHashMap<>();
+
+    /**
+     * A class a bridge's transformer changed, for the transformation report (ADR-0055 point 3).
+     *
+     * @param className binary name
+     * @param transformers the bridge transformers that changed it, in the order they ran
+     * @param mixins the Mixin classes its {@code @MixinMerged} methods name; empty when none do (a class tweaker, or a
+     *     Mixin that only adds an interface or a field)
+     */
+    public record BridgeChange(String className, List<String> transformers, List<String> mixins) {
+
+        public BridgeChange {
+            transformers = List.copyOf(transformers);
+            mixins = List.copyOf(mixins);
+        }
+    }
+
+    /** Collected while classes load, on any thread; read when the report is written. */
+    private final Queue<BridgeChange> bridgeChanges = new ConcurrentLinkedQueue<>();
 
     /** Asked last for classes and resources ({@link #addFallback}). */
     private final List<ClassLoader> fallbacks = new CopyOnWriteArrayList<>();
@@ -645,17 +670,43 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
         for (BridgeClassTransformer bridgeTransformer : bridgeTransformers) {
             byte[] bytes = bridgeTransformer.generate(name);
             if (bytes != null) {
+                generatedBy.put(name, bridgeTransformer.name());
                 return bytes;
             }
         }
         return null;
     }
 
+    /**
+     * The name of the bridge transformer that generated {@code className} ({@link BridgeClassTransformer#generate}), or
+     * empty for a class read from a jar or a module, or not defined here. Attribution names that transformer as the
+     * class's source (ADR-0055 point 2, {@code GENERATED}).
+     */
+    public Optional<String> generatorOf(String className) {
+        return Optional.ofNullable(generatedBy.get(className));
+    }
+
+    /**
+     * The class this loader already defined with {@code className}, or empty; never loads or transforms a class, so
+     * error reporting can call it (ADR-0055 point 3).
+     */
+    public Optional<Class<?>> definedClass(String className) {
+        return Optional.ofNullable(findLoadedClass(className));
+    }
+
     private byte[] bridgeTransform(String name, byte[] bytes) {
         byte[] result = bytes;
+        List<String> changedBy = null;
         for (BridgeClassTransformer bridgeTransformer : bridgeTransformers) {
+            byte[] before = result;
             try {
                 result = bridgeTransformer.transform(name, result);
+                if (result != before && !Arrays.equals(result, before)) {
+                    if (changedBy == null) {
+                        changedBy = new ArrayList<>(1);
+                    }
+                    changedBy.add(bridgeTransformer.name());
+                }
             } catch (VirtualMachineError e) {
                 throw e;
             } catch (RuntimeException | Error e) {
@@ -666,7 +717,15 @@ public final class GameClassLoader extends URLClassLoader implements GameClassBy
                         e);
             }
         }
+        if (changedBy != null) {
+            bridgeChanges.add(new BridgeChange(name, changedBy, MergedMixinNames.of(result)));
+        }
         return result;
+    }
+
+    /** The classes a bridge's transformer changed so far, in the order they were defined. */
+    public List<BridgeChange> bridgeChanges() {
+        return List.copyOf(bridgeChanges);
     }
 
     @Override

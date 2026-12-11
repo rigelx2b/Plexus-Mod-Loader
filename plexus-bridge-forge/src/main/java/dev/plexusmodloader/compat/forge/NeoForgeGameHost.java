@@ -6,6 +6,7 @@ import dev.plexusmodloader.compat.bridge.BridgeLaunchContext;
 import dev.plexusmodloader.compat.bridge.GameClassBytes;
 import dev.plexusmodloader.compat.bridge.GameHost;
 import dev.plexusmodloader.compat.bridge.GameModuleLayers;
+import dev.plexusmodloader.compat.bridge.HostClassCopies;
 import dev.plexusmodloader.compat.bridge.InjectionPointReplacement;
 import dev.plexusmodloader.compat.bridge.SharedMixinConfig;
 import dev.plexusmodloader.internal.transform.TransformRuleDefinition;
@@ -29,12 +30,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.jar.JarFile;
@@ -76,12 +80,23 @@ final class NeoForgeGameHost implements GameHost {
     private final List<Path> forgeLibraries;
     /** The Forge release whose API the Forge mods get, without the Minecraft version ({@code 65.1.5}). */
     private final String forgeVersion;
+    /** The Forge mod checks this release needs ({@link ForgeOnNeoForgeLibraries.Mods}), for {@link #diagnoseForgeMods}. */
+    private final ForgeOnNeoForgeLibraries.Mods forgeMods;
 
     private final List<BridgeLaunchContext.LoadedMod> hostMods;
     private final List<String> leftOutMods;
     private final List<Path> declined;
     private ForeignModIndex otherMods = ForeignModIndex.EMPTY;
+    /** Whether this launch could make Sodium the FRAPI renderer ({@link NeoForgeSodiumFrapi}), from {@link #otherMods}. */
+    private NeoForgeSodiumFrapi.Check sodiumFrapi = NeoForgeSodiumFrapi.Check.NONE;
+    /** Whether it does, once the plan accepted the rule ({@link #transformRulesAccepted}). */
+    private boolean sodiumFrapiOn;
+
     private NeoForgeLaunch launch;
+    /** Where this client constructs Forge mods late (ADR-0051 54), found once; {@code null} before it is looked for. */
+    private Optional<ForgeLateConstruction.Anchor> lateAnchor;
+    /** The Forge mods FML holds back and constructs at {@link #lateAnchor} (ADR-0051 54), in {@link #forgeModJars} order. */
+    private List<Path> lateForgeModJars = List.of();
 
     private NeoForgeGameHost(
             GameHost.Request request,
@@ -92,7 +107,7 @@ final class NeoForgeGameHost implements GameHost {
             List<Path> modJars,
             List<Path> forgeModJars,
             List<Path> forgeLibraries,
-            String forgeVersion,
+            ForgeOnNeoForgeLibraries.Mods forgeMods,
             List<BridgeLaunchContext.LoadedMod> hostMods,
             List<Path> declined,
             List<String> leftOutMods) {
@@ -104,7 +119,8 @@ final class NeoForgeGameHost implements GameHost {
         this.modJars = List.copyOf(modJars);
         this.forgeModJars = List.copyOf(forgeModJars);
         this.forgeLibraries = List.copyOf(forgeLibraries);
-        this.forgeVersion = forgeVersion;
+        this.forgeVersion = forgeMods.forgeVersion();
+        this.forgeMods = forgeMods;
         this.hostMods = List.copyOf(hostMods);
         this.leftOutMods = List.copyOf(leftOutMods);
         this.declined = List.copyOf(declined);
@@ -181,7 +197,7 @@ final class NeoForgeGameHost implements GameHost {
                 runnable,
                 forgeMods.kept(),
                 forgeMods.libraries(),
-                forgeMods.forgeVersion(),
+                forgeMods,
                 NeoForgeModRequirements.hostMods(requirements.kept()),
                 declined,
                 leftOut);
@@ -395,6 +411,137 @@ final class NeoForgeGameHost implements GameHost {
         return dependents;
     }
 
+    /**
+     * On a client with Forge mods, unless {@link ForgeLateConstruction#SWITCH} is off: whether NeoForge's patched {@code
+     * Minecraft} constructor has the call the late path's hook runs before ({@link ForgeLateConstruction#anchor}). Without
+     * it, the runtime leaves such mods out (ADR-0051 53); the line saying so is logged once.
+     */
+    @Override
+    public boolean constructsForgeModsLate() {
+        return lateAnchor().isPresent();
+    }
+
+    private synchronized Optional<ForgeLateConstruction.Anchor> lateAnchor() {
+        if (lateAnchor != null) {
+            return lateAnchor;
+        }
+        lateAnchor = Optional.empty();
+        if (request.side() != GameSide.CLIENT || forgeLibraries.isEmpty()) {
+            return lateAnchor;
+        }
+        if (!ForgeLateConstruction.enabled()) {
+            request.log()
+                    .accept("Forge on NeoForge: -D" + ForgeLateConstruction.SWITCH + "=off; Forge mods whose"
+                            + " construction reads the client's Minecraft are left out (ADR-0051 53)");
+            return lateAnchor;
+        }
+        try {
+            lateAnchor = ForgeLateConstruction.anchor(files.patchedGame());
+        } catch (IOException e) {
+            request.log()
+                    .accept("Forge on NeoForge: NeoForge's patched game could not be read for where Forge mods are"
+                            + " constructed late (" + e + "); such mods are left out (ADR-0051 53)");
+            return lateAnchor;
+        }
+        if (lateAnchor.isEmpty()) {
+            request.log()
+                    .accept("Forge on NeoForge: NeoForge " + files.release().neoForgeVersion() + "'s Minecraft"
+                            + " constructor does not call ClientModLoader.setupModResourcePacks or finish(PackRepository,"
+                            + " ReloadableResourceManager) exactly once; Forge mods whose construction reads the"
+                            + " client's Minecraft are left out (ADR-0051 53)");
+        }
+        return lateAnchor;
+    }
+
+    /**
+     * Holds {@code jars} and the handed-over Forge mods whose {@code mods.toml} requires one of them back from FML's
+     * construction (ADR-0051 54): a mod constructed early would be constructed before a mod it requires. FML constructs
+     * them at {@link #lateAnchor} instead, through the host's {@code ForgeLateMods}.
+     *
+     * @throws IllegalStateException when the Forge mods left early cannot be checked again
+     */
+    @Override
+    public Map<Path, String> constructForgeModsLate(List<Path> jars) {
+        if (jars.isEmpty()) {
+            return Map.of();
+        }
+        if (!constructsForgeModsLate()) {
+            throw new UnsupportedOperationException("NeoForge does not construct Forge mods late here: " + jars);
+        }
+        if (!forgeModJars.containsAll(jars)) {
+            throw new IllegalArgumentException("Not MinecraftForge mods this host runs: " + jars);
+        }
+        Map<Path, String> late = withDependents(forgeModJars, jars, early -> {
+            try {
+                return ForgeOnNeoForgeLibraries.check(
+                                request.gameVersion(),
+                                request.side(),
+                                line -> {},
+                                library(files, "maven-artifact-"),
+                                forgeVersion,
+                                early)
+                        .declined();
+            } catch (IOException | ReflectiveOperationException e) {
+                throw new IllegalStateException("Cannot check the Forge mods constructed before " + jars + ": " + e, e);
+            }
+        });
+        lateForgeModJars = forgeModJars.stream().filter(late::containsKey).toList();
+        return late;
+    }
+
+    /**
+     * {@code jars} and, of {@code all}, every mod that requires one of them, directly or through another, each with why.
+     * {@code declined} answers, for the mods given, those whose {@code mods.toml} requirements the given mods do not
+     * meet, with the reasons; the mods left early are checked again without the late ones until none more is declined.
+     * Every mod of {@code all} met its requirements before, so a mod declined now requires a late one.
+     */
+    static Map<Path, String> withDependents(
+            List<Path> all, List<Path> jars, Function<List<Path>, Map<Path, List<String>>> declined) {
+        Map<Path, String> late = new LinkedHashMap<>();
+        jars.forEach(jar -> late.put(jar, "its construction reads the client's Minecraft"));
+        while (true) {
+            List<Path> early =
+                    all.stream().filter(jar -> !late.containsKey(jar)).toList();
+            Map<Path, List<String>> dependents = new LinkedHashMap<>(declined.apply(early));
+            dependents.keySet().removeIf(jar -> !early.contains(jar));
+            if (dependents.isEmpty()) {
+                return late;
+            }
+            dependents.forEach((jar, reasons) ->
+                    late.put(jar, "it requires a Forge mod constructed late (" + String.join("; ", reasons) + ")"));
+        }
+    }
+
+    /**
+     * The {@code mods.toml}, language loader, pack metadata and event checks of {@link ForgeOnNeoForgeLibraries#diagnose}
+     * on {@code jars}; when Forge's jars were not prepared, or a pair of hooks every Forge mod needs does not hold, every
+     * jar is named with that, as each was left out with it (logged when the host was created).
+     */
+    @Override
+    public Map<Path, List<String>> diagnoseForgeMods(List<Path> jars) {
+        if (jars.isEmpty()) {
+            return Map.of();
+        }
+        if (forgeVersion.isEmpty()) {
+            Map<Path, List<String>> all = new LinkedHashMap<>();
+            jars.forEach(jar -> all.put(
+                    jar, List.of("every Forge mod is left out on this host (see the PLEXUS-COMPAT-229 lines above)")));
+            return all;
+        }
+        try {
+            return ForgeOnNeoForgeLibraries.diagnose(
+                    request.gameVersion(),
+                    request.side(),
+                    library(files, "maven-artifact-"),
+                    forgeVersion,
+                    jars,
+                    forgeMods.strictPackMetadata(),
+                    forgeMods.unpassedEvents());
+        } catch (IOException | ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot diagnose the Forge mods " + jars + ": " + e, e);
+        }
+    }
+
     @Override
     public void prepare(GameModuleLayers layers, GameClassBytes classes) throws Exception {
         AtomicReference<NeoForgeLoaderPatch.Result> patch = new AtomicReference<>();
@@ -443,7 +590,9 @@ final class NeoForgeGameHost implements GameHost {
                                         otherMods,
                                         request.sharedMixin(),
                                         request.log(),
-                                        forgeModJars));
+                                        forgeModJars,
+                                        lateForgeModJars,
+                                        hiddenPackages()));
             } catch (InvocationTargetException e) {
                 NeoForgeLoaderPatch.Result result = patch.get();
                 if (result != null && !result.complete()) {
@@ -498,6 +647,8 @@ final class NeoForgeGameHost implements GameHost {
                 reference = ForgeRegistryObjectPatch.patching(reference);
                 // Forge on NeoForge, F-N4: Forge's ForgeRegistries with views of the game's registries.
                 reference = ForgeRegistriesPatch.patching(reference);
+                // Forge on NeoForge (ADR-0051 57): Forge's data pack registry event adding to NeoForge's.
+                reference = ForgeDataPackRegistryPatch.patching(reference);
                 // Forge on NeoForge, F-N6: Forge's Mod.EventBusSubscriber.Bus without Forge's Bindings.
                 reference = ForgeEventBusPatch.patching(reference);
                 // Forge on NeoForge, F-N6: Forge's config classes without Forge's Bindings and FMLConfig.
@@ -762,10 +913,14 @@ final class NeoForgeGameHost implements GameHost {
         return Set.copyOf(ids);
     }
 
-    /** The mods FML runs, nested JarJar mods included, for Plexus Mods' and other loaders' mod lists (ADR-0025). */
+    /**
+     * The mods FML runs, nested JarJar mods included, for Plexus Mods' and other loaders' mod lists (ADR-0025). Once
+     * Sodium's FRAPI is on, Sodium's entry carries {@code fabric-renderer-api-v1:contains_renderer} for Fabric's mod
+     * list ({@link NeoForgeSodiumFrapi}).
+     */
     @Override
     public List<BridgeLaunchContext.LoadedMod> mods() {
-        return hostMods;
+        return sodiumFrapiOn ? NeoForgeSodiumFrapi.withRendererValue(hostMods) : hostMods;
     }
 
     /**
@@ -808,30 +963,94 @@ final class NeoForgeGameHost implements GameHost {
      */
     @Override
     public List<TransformRuleDefinition> transformRules(String gameLayerPackage) {
-        if (gameLayerPackage.isEmpty()) {
-            return transformRules();
-        }
         List<TransformRuleDefinition> rules = new ArrayList<>(transformRules());
+        // Sodium's FRAPI on NeoForge (ADR-0025), when the check before the plan found Sodium's checked code.
+        sodiumFrapi.rule(request.gameVersion()).ifPresent(rules::add);
+        if (gameLayerPackage.isEmpty()) {
+            return List.copyOf(rules);
+        }
         if (request.sharedMixin()) {
             rules.addAll(NeoForgeForeignPayloads.rules(request.gameVersion(), gameLayerPackage));
         }
         if (!forgeLibraries.isEmpty()) {
             // Forge on NeoForge, F-N6: Forge's network classes without MinecraftForge's patched game (ADR-0051 22).
             rules.addAll(ForgeNetworkRules.rules(request.gameVersion(), gameLayerPackage));
+            // ADR-0051 63: Forge's entity model layer definitions, into NeoForge's map of the same kind (client only).
+            rules.add(ForgeLayerDefinitionRules.rule(request.gameVersion(), gameLayerPackage));
+            // ADR-0051 50: calls of Forge patch members in the Forge mods, to NeoForge's members of the same effect.
+            rules.addAll(ForgePatchMemberRules.rules(
+                    request.gameVersion(), gameLayerPackage, ForgePatchMemberRules.callSites(forgeModJars)));
+            // ADR-0051 54: the Forge mods held back are constructed where MinecraftForge constructs its mods.
+            if (!lateForgeModJars.isEmpty()) {
+                rules.add(ForgeLateConstruction.rule(
+                        request.gameVersion(), gameLayerPackage, lateAnchor().orElseThrow()));
+            }
+        }
+        if (forgeMods.packMetadataFallback()) {
+            // ADR-0051 34: this NeoForge release reads rejected mod pack metadata as later ones do.
+            rules.add(NeoForgePackMetadataFallback.rule(request.gameVersion(), gameLayerPackage));
         }
         return List.copyOf(rules);
     }
 
     /**
      * NeoForge's universal jar, which has the class {@link NeoForgeTitleBranding}'s rule targets, and with Forge mods
-     * handed over Forge's universal jar, whose network classes {@link ForgeNetworkRules} target.
+     * handed over Forge's universal jar, whose network classes {@link ForgeNetworkRules} target, and the Forge mods
+     * that call a Forge patch member {@link ForgePatchMemberRules} rewrites (ADR-0051 50).
      */
     @Override
     public List<Path> transformTargetJars() {
-        if (forgeLibraries.isEmpty()) {
-            return List.of(files.universal());
+        List<Path> jars = new ArrayList<>(List.of(files.universal()));
+        if (!forgeLibraries.isEmpty()) {
+            jars.add(forgeLibraries.getLast());
         }
-        return List.of(files.universal(), forgeLibraries.getLast());
+        for (Path jar : forgeLibraries.isEmpty() ? List.<Path>of() : forgeModJars) {
+            if (!ForgePatchMemberRules.callSites(List.of(jar)).isEmpty()) {
+                jars.add(jar);
+            }
+        }
+        // The Sodium jar with the class NeoForgeSodiumFrapi's rule targets (ADR-0025).
+        sodiumFrapi.classJar().ifPresent(jars::add);
+        return List.copyOf(jars);
+    }
+
+    /**
+     * ADR-0051 35: for each Forge mod that carries copies of classes in packages the loader jars define, those packages;
+     * the link check left out the mods whose copies differ, so FML gets the others without them. ADR-0051 44: also its
+     * service provider files that name no class it has ({@link ForgeServiceFiles}), as entry names.
+     */
+    private Map<Path, Set<String>> hiddenPackages() {
+        if (forgeModJars.isEmpty()) {
+            return Map.of();
+        }
+        Set<String> hostPackages = HostClassCopies.packages(loaderJars());
+        Map<Path, Set<String>> hidden = new LinkedHashMap<>();
+        for (Path jar : forgeModJars) {
+            Set<String> packages = HostClassCopies.copiedPackages(jar, hostPackages);
+            if (!packages.isEmpty()) {
+                hidden.computeIfAbsent(jar.toAbsolutePath().normalize(), key -> new TreeSet<>())
+                        .addAll(packages);
+                request.log()
+                        .accept("Forge on NeoForge: " + jar.getFileName() + " carries copies of classes in "
+                                + String.join(", ", packages) + ", which NeoForge's own jars define and which match"
+                                + " them; FML gets the jar without those packages (ADR-0051 35)");
+            }
+            Set<String> services;
+            try {
+                services = ForgeServiceFiles.unprovided(jar);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to read " + jar, e);
+            }
+            if (!services.isEmpty()) {
+                hidden.computeIfAbsent(jar.toAbsolutePath().normalize(), key -> new TreeSet<>())
+                        .addAll(services);
+                request.log()
+                        .accept("Forge on NeoForge: " + jar.getFileName() + " has service provider file(s) naming no"
+                                + " class it has (" + String.join(", ", services) + "), which NeoForge's FML would"
+                                + " refuse; FML gets the jar without them (ADR-0051 44)");
+            }
+        }
+        return hidden;
     }
 
     @Override
@@ -844,6 +1063,30 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public void otherMods(List<BridgeLaunchContext.LoadedMod> mods) {
         otherMods = ForeignModIndex.of(mods, modIds());
+        sodiumFrapi = NeoForgeSodiumFrapi.check(
+                request.gameVersion(),
+                request.side(),
+                request.sharedMixin(),
+                hostMods,
+                otherMods,
+                request.cacheDirectory().resolve("neoforge").resolve("sodium-frapi"));
+    }
+
+    /**
+     * Turns Sodium's FRAPI on when the check before the plan passed and the plan accepted its rule, or logs why not
+     * ({@link NeoForgeSodiumFrapi}): FML's Mixin check then takes {@code fabric_renderer_api_v1} as Fabric API's {@code
+     * fabric-renderer-api-v1}, Sodium's entry in Fabric's mod list says it contains the renderer, and the rule's hook
+     * answers for the mods Plexus Mod Loader runs.
+     */
+    @Override
+    public void transformRulesAccepted(Set<String> ruleIds) {
+        sodiumFrapiOn = sodiumFrapi.decide(ruleIds, request.log());
+        if (sodiumFrapiOn) {
+            otherMods = otherMods.withRequiredModAlias(NeoForgeSodiumFrapi.FRAPI_REQUIRED, NeoForgeSodiumFrapi.FRAPI);
+            NeoForgeSodiumFrapi.install(otherMods, request.log());
+        } else {
+            NeoForgeSodiumFrapi.reset();
+        }
     }
 
     @Override

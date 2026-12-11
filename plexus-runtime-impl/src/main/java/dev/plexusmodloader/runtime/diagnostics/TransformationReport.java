@@ -16,9 +16,14 @@ import java.util.List;
  * "Transformation Report", §12.3). Written when the game exits.
  *
  * @param gameVersion Minecraft version
- * @param transformedClasses one entry per transformed class
+ * @param transformedClasses one entry per class Plexus Mod Loader's rules or access wideners changed
+ * @param bridgeTransformedClasses one entry per class a loader bridge's transformer (Fabric's Mixin, class tweakers)
+ *     changed in the game class loader; a Forge or NeoForge host applies its Mixins itself, so they are not listed
  */
-public record TransformationReport(String gameVersion, List<TransformReportEntry> transformedClasses) {
+public record TransformationReport(
+        String gameVersion,
+        List<TransformReportEntry> transformedClasses,
+        List<BridgeTransformedClass> bridgeTransformedClasses) {
 
     /** File name inside the report directory. */
     public static final String FILE_NAME = "transformation-report.json";
@@ -26,8 +31,30 @@ public record TransformationReport(String gameVersion, List<TransformReportEntry
     private static final Gson GSON =
             new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
+    /**
+     * A class a loader bridge's transformer changed (ADR-0055 point 3).
+     *
+     * @param className binary name
+     * @param transformers the bridge transformers that changed it, such as {@code Mixin 0.17.5}
+     * @param mixins the Mixin classes that merged methods into it ({@code @MixinMerged}); empty when the change left no
+     *     such mark (a class tweaker, or a Mixin that only adds an interface or a field)
+     * @param ownerModIds the mods whose files hold those Mixin classes, each once; a Mixin no indexed file holds adds
+     *     none
+     */
+    public record BridgeTransformedClass(
+            String className, List<String> transformers, List<String> mixins, List<String> ownerModIds) {
+
+        public BridgeTransformedClass {
+            transformers = transformers == null ? List.of() : List.copyOf(transformers);
+            mixins = mixins == null ? List.of() : List.copyOf(mixins);
+            ownerModIds = ownerModIds == null ? List.of() : List.copyOf(ownerModIds);
+        }
+    }
+
     public TransformationReport {
         transformedClasses = List.copyOf(transformedClasses);
+        // A report written by an older version has no bridge entries.
+        bridgeTransformedClasses = bridgeTransformedClasses == null ? List.of() : List.copyOf(bridgeTransformedClasses);
     }
 
     /** Writes the report to {@code directory}/{@value #FILE_NAME}. */

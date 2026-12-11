@@ -5,6 +5,7 @@ import dev.plexusmodloader.api.stability.ApiStability;
 import dev.plexusmodloader.api.stability.StabilityLevel;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 /**
@@ -103,6 +104,9 @@ public record BridgeLaunchContext(
      * @param nestedEntry its path inside {@code containerJar}, {@code null} if installed directly
      * @param runByHost whether the host loader runs it ({@link GameHost#mods()}, ADR-0025): its code, resources and
      *     lifecycle are the host's, and other loaders show it in their mod lists for presence queries only
+     * @param customValues for a mod the host runs, values other loaders' mod lists show as its metadata, key to JSON
+     *     text (Fabric Loader's custom values: Sodium's {@code fabric-renderer-api-v1:contains_renderer} on NeoForge,
+     *     ADR-0025); empty for most mods
      */
     public record LoadedMod(
             String loader,
@@ -113,10 +117,32 @@ public record BridgeLaunchContext(
             Path jar,
             Path containerJar,
             String nestedEntry,
-            boolean runByHost) {
+            boolean runByHost,
+            Map<String, String> customValues) {
 
         public LoadedMod {
             providedIds = List.copyOf(providedIds);
+            customValues = Map.copyOf(customValues);
+        }
+
+        /** A mod without custom values. */
+        public LoadedMod(
+                String loader,
+                String modId,
+                String version,
+                String name,
+                List<String> providedIds,
+                Path jar,
+                Path containerJar,
+                String nestedEntry,
+                boolean runByHost) {
+            this(loader, modId, version, name, providedIds, jar, containerJar, nestedEntry, runByHost, Map.of());
+        }
+
+        /** This mod with {@code values} as its custom values. */
+        public LoadedMod withCustomValues(Map<String, String> values) {
+            return new LoadedMod(
+                    loader, modId, version, name, providedIds, jar, containerJar, nestedEntry, runByHost, values);
         }
 
         /** A mod Plexus Mod Loader runs (a Plexus Mod or one of a bridge's mods), not the host. */

@@ -59,9 +59,9 @@ class ForgeOnNeoForgeTest {
         assertTrue(finding.detail().endsWith("net/minecraftforge/fml/ModList, MixinConfigs"), finding.detail());
     }
 
-    /** F-N2 hands NeoForge only the jars with Forge's metadata alone, not those built for NeoForge too. */
+    /** F-N2 hands Forge's mod container the jars with Forge's metadata, not those built for NeoForge too. */
     @Test
-    void onlyForgeJarsLeaveOutJarsForNeoForgeToo() {
+    void forgeOnNeoForgeJarsLeaveOutJarsForNeoForgeToo() {
         DiscoveredModFile both = new DiscoveredModFile(
                 Path.of("both.jar"),
                 ModFileKind.FORGE,
@@ -69,7 +69,8 @@ class ForgeOnNeoForgeTest {
                 Optional.empty(),
                 Set.of(ModFileKind.NEOFORGE));
         assertEquals(
-                List.of(Path.of("forge.jar")), PlexusRuntime.onlyForgeJars(List.of(FORGE, both, NEOFORGE, FABRIC)));
+                List.of(Path.of("forge.jar")),
+                PlexusRuntime.forgeOnNeoForgeJars(List.of(FORGE, both, NEOFORGE, FABRIC)));
     }
 
     private static DiscoveredModFile file(String name, ModFileKind kind) {

@@ -52,6 +52,10 @@ final class ForgeModContainer extends ModContainer {
     private final FMLModContainer forge;
     private final IEventBus eventBus;
     private final ClassLoader gameClassLoader;
+    /** Whether FML's construct stage holds the mod back for {@link ForgeLateMods} (ADR-0051 54). */
+    private final boolean late;
+    /** For a {@link #late} mod: whether {@link ForgeLateMods} has constructed it. */
+    private volatile boolean constructedLate;
 
     private ForgeModContainer(
             IModInfo info,
@@ -59,22 +63,34 @@ final class ForgeModContainer extends ModContainer {
             ModuleLayer gameLayer,
             net.minecraftforge.forgespi.language.ModFileScanData scanData) {
         super(info);
-        this.forge = new FMLModContainer(new ForgeModView(info), modClass, scanData, gameLayer);
+        this.forge = new FMLModContainer(new ForgeModView(info, ForgeModFiles.of(info)), modClass, scanData, gameLayer);
         this.eventBus = BusBuilder.builder()
                 .markerType(IModBusEvent.class)
                 .allowPerPhasePost()
                 .build();
         this.gameClassLoader = gameLayer.modules().iterator().next().getClassLoader();
+        this.late = PlexusFml.isLateForgeMod(info.getOwningFile().getFile().getFilePath());
         ForgeModList.add(forge);
-        // FML posts it to each container right after constructing that mod, as Forge's CONSTRUCT stage does (F-N6).
-        eventBus.addListener(
-                FMLConstructModEvent.class,
-                event -> post(
+        // FML posts it to each container right after constructing that mod, as Forge's CONSTRUCT stage does (F-N6). A
+        // mod held back gets Forge's event when it is constructed (ForgeLateMods, ADR-0051 54).
+        eventBus.addListener(FMLConstructModEvent.class, event -> {
+            if (!late) {
+                post(
                         event,
                         net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent::getBus,
                         net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent::new,
-                        ModLoadingStage.CONSTRUCT));
+                        ModLoadingStage.CONSTRUCT);
+            }
+        });
         eventBus.addListener(FMLCommonSetupEvent.class, event -> {
+            if (late && !constructedLate) {
+                // The hook in Minecraft's constructor did not run: the mod was never constructed (ADR-0051 54).
+                throw new ModLoadingException(ModLoadingIssue.error("fml.modloadingissue.failedtoloadmod")
+                        .withCause(new IllegalStateException("Forge on NeoForge held " + modInfo.getModId()
+                                + " back to construct it in Minecraft's constructor, which did not happen"
+                                + " (ADR-0051 54)"))
+                        .withAffectedMod(modInfo));
+            }
             // Forge's CONFIG_LOAD stage: every Forge mod is constructed, none has had common setup yet (F-N6).
             ForgeConfigs.loadStartup(PlexusFml.isClient(), PlexusFml::log);
             post(
@@ -135,15 +151,74 @@ final class ForgeModContainer extends ModContainer {
      */
     @Override
     protected void constructMod() {
+        if (late) {
+            ForgeLateMods.hold(this);
+            return;
+        }
+        construct();
+    }
+
+    /**
+     * Constructs a mod {@link ForgeLateMods} held back, in {@code Minecraft}'s constructor, and posts Forge's {@code
+     * FMLConstructModEvent} to it, as FML's construct stage does for the others (ADR-0051 54).
+     *
+     * @throws ModLoadingException when the mod's construction or its event fails
+     */
+    void constructLate() {
+        construct();
+        constructedLate = true;
+        try {
+            ForgeModList.runAs(
+                    forge,
+                    () -> net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent.getBus(forge.getModBusGroup())
+                            .post(new net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent(
+                                    forge, ModLoadingStage.CONSTRUCT)));
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable e) {
+            throw failed(e);
+        }
+    }
+
+    /** The Forge mod's bus group, for its registry events after a late construction ({@link ForgeLateMods}). */
+    BusGroup forgeModBus() {
+        return forge.getModBusGroup();
+    }
+
+    /** The game class loader the mod's classes and Minecraft's come from. */
+    ClassLoader gameClassLoader() {
+        return gameClassLoader;
+    }
+
+    /** The NeoForge view of the mod, for a failure FML reports. */
+    IModInfo info() {
+        return modInfo;
+    }
+
+    /** Wraps {@code cause} as FML's failure of this mod. */
+    ModLoadingException failure(Throwable cause) {
+        return cause instanceof ModLoadingException loading ? loading : failed(cause);
+    }
+
+    private void construct() {
         try {
             ForgePaths.setToGameDirectory();
             ForgeGameEvents.install(gameClassLoader, PlexusFml.isClient(), PlexusFml::log);
             ForgeReloadListeners.install(gameClassLoader, PlexusFml::log);
+            ForgePermissions.install(gameClassLoader, PlexusFml::log);
             ForgeConfigs.installServer(gameClassLoader, PlexusFml::log);
             if (PlexusFml.isClient()) {
                 ForgeKeyMappings.listen(eventBus, gameClassLoader, PlexusFml::log);
+                ForgeClientReloadListeners.listen(eventBus, gameClassLoader, PlexusFml::log);
+                // ADR-0051 52: Forge's GUI overlay layers and name tag event.
+                ForgeGuiLayers.listen(eventBus, gameClassLoader, PlexusFml::log);
+                ForgeNameTags.install(gameClassLoader, PlexusFml::log);
+                // ADR-0051 63: Forge's entity model layer definitions, into NeoForge's map.
+                ForgeLayerDefinitions.install(gameClassLoader, PlexusFml::log);
             }
             ForgeRegistration.of(gameClassLoader).listen(eventBus, forge.getModBusGroup());
+            // ADR-0051 57: Forge's new registry and data pack registry events, once each.
+            ForgeNewRegistries.listen(eventBus, gameClassLoader, PlexusFml::log);
             // F-N6 networking: Forge channels as NeoForge payloads, Forge's work queues (ADR-0051 22).
             ForgeNetworking.of(gameClassLoader).listen(eventBus, gameClassLoader, PlexusFml.isClient(), PlexusFml::log);
             ForgeNetworking.installWorkQueues(gameClassLoader, PlexusFml.isClient());

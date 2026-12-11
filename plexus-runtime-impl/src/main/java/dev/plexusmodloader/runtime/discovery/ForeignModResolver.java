@@ -13,8 +13,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.ServiceLoader;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
@@ -65,6 +67,9 @@ public final class ForeignModResolver {
 
     private final List<ModLoaderBridge> bridges = new ArrayList<>();
 
+    /** Each jar a bridge prepared in place of the one it was given ({@link ModLoaderBridge#prepareJar}), to that one. */
+    private final Map<Path, Path> preparedCopies = new ConcurrentHashMap<>();
+
     public ForeignModResolver(ClassLoader bridgeClassLoader) {
         ServiceLoader.load(ModLoaderBridge.class, bridgeClassLoader).forEach(bridges::add);
     }
@@ -72,6 +77,14 @@ public final class ForeignModResolver {
     /** The installed bridges. */
     public List<ModLoaderBridge> bridges() {
         return List.copyOf(bridges);
+    }
+
+    /**
+     * The jars bridges prepared in place of the ones they were given (a copy translated to this game's names, ADR-0037),
+     * each mapped to the jar it stands for, so attribution can name the file the player installed (ADR-0055).
+     */
+    public Map<Path, Path> preparedCopies() {
+        return Map.copyOf(preparedCopies);
     }
 
     /** Loader names of the installed bridges, for diagnostics. */
@@ -86,6 +99,9 @@ public final class ForeignModResolver {
                     && bridge.metadataPath().equals(file.kind().metadataPath())) {
                 ModLoaderBridge.PreparedJar prepared = bridge.prepareJar(file.path());
                 Path jarPath = prepared.jar();
+                if (!jarPath.equals(file.path())) {
+                    preparedCopies.put(jarPath, file.path());
+                }
                 BridgeAssessment assessment;
                 try (JarFile jar = new JarFile(jarPath.toFile())) {
                     String metadata = new String(

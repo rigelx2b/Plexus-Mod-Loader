@@ -4,6 +4,7 @@ import dev.plexusmodloader.api.client.ClientRegistrar;
 import dev.plexusmodloader.api.command.CommandRegistrar;
 import dev.plexusmodloader.api.content.ContentRegistrar;
 import dev.plexusmodloader.api.devtools.gametest.GameTestRegistrar;
+import dev.plexusmodloader.api.diagnostics.ModAttribution;
 import dev.plexusmodloader.api.event.EventRegistry;
 import dev.plexusmodloader.api.network.NetworkRegistrar;
 import dev.plexusmodloader.api.runtime.GameSide;
@@ -29,6 +30,15 @@ public interface ModContext {
 
     /** The mods loaded in this game, of every loader (Plexus Mods, Fabric mods, Forge mods). */
     LoadedMods mods();
+
+    /**
+     * Which mods a class or an error's stack belongs to, for mods of every loader (ADR-0055). Use it to name the mod
+     * behind a failure the mod reports, such as a listener of its own API that threw.
+     *
+     * <p><b>Thread:</b> safe from any thread, during and after the entrypoint.
+     */
+    @ApiStability(StabilityLevel.PREVIEW)
+    ModAttribution attribution();
 
     /** The active implementation of each Plexus Mod Loader system, after replacements were applied. */
     SystemLookup systems();

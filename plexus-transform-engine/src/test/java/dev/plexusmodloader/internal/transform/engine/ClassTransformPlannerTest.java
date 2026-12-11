@@ -54,6 +54,7 @@ class ClassTransformPlannerTest {
         assertArrayEquals(BRAND_SOURCE, input, "input bytes must not be modified");
         assertEquals("plexus", invokeBrand(transformed));
         assertEquals(List.of("test:brand"), reported.getFirst().appliedRuleIds());
+        assertEquals(List.of("test"), reported.getFirst().ownerModIds());
         assertTrue(
                 !reported.getFirst().sha256Before().equals(reported.getFirst().sha256After()));
     }

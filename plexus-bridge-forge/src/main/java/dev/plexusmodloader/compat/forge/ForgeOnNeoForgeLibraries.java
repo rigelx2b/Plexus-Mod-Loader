@@ -54,12 +54,27 @@ final class ForgeOnNeoForgeLibraries {
      * @param declined the Forge mods left out, each logged with why ({@code PLEXUS-COMPAT-229}); the runtime reports them
      * @param forgeVersion the Forge release whose API the mods get, without the Minecraft version ({@code 65.1.5}); empty
      *     when Forge's jars were not prepared
+     * @param strictPackMetadata whether a mod's pack metadata that this NeoForge release would stop on leaves it out
+     * @param packMetadataFallback whether the host gives this NeoForge release the pack metadata fallback of later ones
+     *     ({@link NeoForgePackMetadataFallback}, ADR-0051 34)
      */
-    record Mods(List<Path> libraries, List<Path> kept, List<Path> declined, String forgeVersion) {
+    record Mods(
+            List<Path> libraries,
+            List<Path> kept,
+            List<Path> declined,
+            String forgeVersion,
+            boolean strictPackMetadata,
+            boolean packMetadataFallback,
+            Map<String, String> unpassedEvents) {
         Mods {
             libraries = List.copyOf(libraries);
             kept = List.copyOf(kept);
             declined = List.copyOf(declined);
+            unpassedEvents = Map.copyOf(unpassedEvents);
+        }
+
+        Mods(List<Path> libraries, List<Path> kept, List<Path> declined, String forgeVersion) {
+            this(libraries, kept, declined, forgeVersion, false, false, Map.of());
         }
     }
 
@@ -93,6 +108,7 @@ final class ForgeOnNeoForgeLibraries {
         }
         List<Path> libraries;
         String forgeVersion;
+        Map<String, String> unpassed;
         try {
             ForgeInstallation.Release release = ForgeInstallation.release(request.gameVersion())
                     .orElseThrow(() -> new IOException(
@@ -111,6 +127,59 @@ final class ForgeOnNeoForgeLibraries {
                     ForgeEventPairCheck.missing(ForgeEventPairs.GAME_EVENTS, neoForgeUniversal, libraries.getLast());
             if (!unpaired.isEmpty()) {
                 return declineAll(request, jars, "game event pairs do not hold: " + String.join("; ", unpaired));
+            }
+            unpassed = ForgeEventPairCheck.unshaped(
+                    ForgeEventPairs.RELEASE_EVENTS, neoForgeUniversal, libraries.getLast());
+            // ADR-0051 43: Forge's permission API answered by NeoForge's; without its hooks the mods naming it go.
+            List<String> unpermitted = ForgePermissionCheck.missing(libraries.getLast(), neoForgeUniversal);
+            if (!unpermitted.isEmpty()) {
+                Map<String, String> withPermissions = new LinkedHashMap<>(unpassed);
+                for (String permission : ForgePermissionCheck.FORGE_CLASSES) {
+                    withPermissions.put(permission, "permission hooks missing: " + String.join("; ", unpermitted));
+                }
+                unpassed = Map.copyOf(withPermissions);
+            }
+            // ADR-0051 49: without what passing on the client reload listener event needs, the mods naming it go.
+            List<String> unreloadedClient =
+                    ForgeEventPairCheck.missingClientReloadListeners(neoForgeUniversal, libraries.getLast());
+            if (!unreloadedClient.isEmpty()) {
+                Map<String, String> withClientReload = new LinkedHashMap<>(unpassed);
+                withClientReload.put(
+                        ForgeEventPairCheck.FORGE_CLIENT_RELOAD_EVENT,
+                        "client reload listener event forwarding hooks missing: "
+                                + String.join("; ", unreloadedClient));
+                unpassed = Map.copyOf(withClientReload);
+            }
+            // ADR-0051 57: without what passing on the new registry events needs, the mods naming them go.
+            List<String> unregisteredNew =
+                    ForgeEventPairCheck.missingNewRegistries(neoForgeUniversal, libraries.getLast());
+            if (!unregisteredNew.isEmpty()) {
+                Map<String, String> withNewRegistries = new LinkedHashMap<>(unpassed);
+                for (String event : ForgeEventPairCheck.FORGE_NEW_REGISTRY_CLASSES) {
+                    withNewRegistries.put(
+                            event,
+                            "new registry event forwarding hooks missing: " + String.join("; ", unregisteredNew));
+                }
+                unpassed = Map.copyOf(withNewRegistries);
+            }
+            // ADR-0051 52: without Forge's layer tree in this release, the mods naming Forge's layer classes go.
+            String unlayered = ForgeEventPairCheck.missingGuiLayers(libraries.getLast());
+            if (unlayered != null) {
+                Map<String, String> withLayers = new LinkedHashMap<>(unpassed);
+                for (String layerClass : ForgeEventPairCheck.FORGE_LAYER_CLASSES) {
+                    withLayers.put(layerClass, "GUI layer hooks missing: " + unlayered);
+                }
+                unpassed = Map.copyOf(withLayers);
+            }
+            // ADR-0051 63: without what moving Forge's entity model layer definitions needs, the mods naming Forge's
+            // client hooks go.
+            List<String> unmodelled = ForgeLayerDefinitionRules.missing(neoForgeUniversal, libraries.getLast());
+            if (!unmodelled.isEmpty()) {
+                Map<String, String> withModels = new LinkedHashMap<>(unpassed);
+                withModels.put(
+                        ForgeLayerDefinitionRules.HOOKS_CLASS,
+                        "entity model layer definition hooks missing: " + String.join("; ", unmodelled));
+                unpassed = Map.copyOf(withModels);
             }
             List<String> unreloaded =
                     ForgeEventPairCheck.missingReloadListeners(neoForgeUniversal, libraries.getLast());
@@ -140,13 +209,12 @@ final class ForgeOnNeoForgeLibraries {
                                 + " Bindings.getForgeBus() call(s)");
             }
             List<String> unconfigurable = new ArrayList<>();
-            ForgeConfigPatch.calls(only(libraries, name -> name.startsWith("fmlcore-"), "fmlcore-*.jar"))
-                    .forEach((redirect, calls) -> {
-                        if (calls != 1) {
-                            unconfigurable.add(redirect.classFile() + " has " + calls + " " + redirect.owner() + "."
-                                    + redirect.name() + " call(s)");
-                        }
-                    });
+            ForgeConfigPatch.calls(libraries).forEach((redirect, calls) -> {
+                if (calls != 1) {
+                    unconfigurable.add(redirect.classFile() + " has " + calls + " " + redirect.owner() + "."
+                            + redirect.name() + " call(s)");
+                }
+            });
             if (!unconfigurable.isEmpty()) {
                 return declineAll(request, jars, "config hooks missing: " + String.join("; ", unconfigurable));
             }
@@ -179,8 +247,14 @@ final class ForgeOnNeoForgeLibraries {
         } catch (IOException e) {
             return declineAll(request, jars, e.toString());
         }
+        boolean strictPackMetadata;
+        boolean packMetadataFallback;
         Checked checked;
         try {
+            // ADR-0051 34: a release without its own fallback gets the later releases' one, when its call fits.
+            boolean stops = ForgePackMetadataCheck.stopsOnRejectedMetadata(neoForgeUniversal);
+            packMetadataFallback = stops && NeoForgePackMetadataFallback.fits(neoForgeUniversal);
+            strictPackMetadata = stops && !packMetadataFallback;
             checked = check(
                     request.gameVersion(),
                     request.side(),
@@ -188,15 +262,74 @@ final class ForgeOnNeoForgeLibraries {
                     mavenArtifact,
                     forgeVersion,
                     jars,
-                    ForgePackMetadataCheck.stopsOnRejectedMetadata(neoForgeUniversal));
+                    strictPackMetadata,
+                    unpassed);
         } catch (IOException | ReflectiveOperationException e) {
             return declineAll(request, jars, e.toString());
+        }
+        if (packMetadataFallback && !checked.kept().isEmpty()) {
+            request.log()
+                    .accept("Forge on NeoForge: this NeoForge release reads mod pack metadata that Minecraft rejects"
+                            + " as NeoForge 26.1.2 does, with the fallback type ("
+                            + NeoForgePackMetadataFallback.RULE_ID
+                            + ", ADR-0051 34)");
         }
         return new Mods(
                 checked.kept().isEmpty() ? List.of() : libraries,
                 checked.kept(),
                 List.copyOf(checked.declined().keySet()),
-                forgeVersion);
+                forgeVersion,
+                strictPackMetadata,
+                !checked.kept().isEmpty() && packMetadataFallback,
+                unpassed);
+    }
+
+    /**
+     * The diagnosis of ADR-0051 27 (opt-in): what {@link #check} would find in each of {@code jars}, with all of them
+     * checked together once. A mod's {@code mods.toml} requirements are checked as FML would ({@link
+     * ForgeModRequirements}), and its language loader, pack metadata and the unpassed events it names are checked
+     * whether or not the requirements hold, so that every reason is named, not only the first one found. Nothing is
+     * logged and nothing is left out; a mod without reasons is absent.
+     *
+     * @throws IOException when {@code mavenArtifact} cannot be read
+     * @throws ReflectiveOperationException when its Maven version ranges are not the API checked
+     */
+    static Map<Path, List<String>> diagnose(
+            String gameVersion,
+            GameSide side,
+            Path mavenArtifact,
+            String forgeVersion,
+            List<Path> jars,
+            boolean strictPackMetadata,
+            Map<String, String> unpassedEvents)
+            throws IOException, ReflectiveOperationException {
+        Map<Path, List<String>> requirements = new LinkedHashMap<>();
+        try (URLClassLoader maven = new URLClassLoader(
+                new URL[] {mavenArtifact.toUri().toURL()}, ForgeOnNeoForgeLibraries.class.getClassLoader())) {
+            ForgeModRequirements.check(jars, gameVersion, forgeVersion, side, ForgeModRequirements.maven(maven))
+                    .excluded()
+                    .forEach(excluded -> requirements.put(excluded.jar(), excluded.reasons()));
+        }
+        Map<Path, List<String>> found = new LinkedHashMap<>();
+        for (Path jar : jars) {
+            List<String> reasons = new ArrayList<>(requirements.getOrDefault(jar, List.of()));
+            reasons.addAll(sideReasons(jar, side));
+            List<String> language = languageReasons(jar);
+            // A jar without a mods.toml has its requirement reason already (a client-only Fabric jar).
+            if (reasons.isEmpty() || !language.equals(List.of(NeoForgeModRequirements.LEGACY_METADATA))) {
+                reasons.addAll(language);
+            }
+            if (strictPackMetadata) {
+                reasons.addAll(ForgePackMetadataCheck.reasons(jar));
+            }
+            for (String event : ForgeEventPairCheck.named(jar, unpassedEvents.keySet())) {
+                reasons.add(unpassed(event, unpassedEvents.get(event)));
+            }
+            if (!reasons.isEmpty()) {
+                found.put(jar, List.copyOf(reasons));
+            }
+        }
+        return found;
     }
 
     /**
@@ -216,13 +349,15 @@ final class ForgeOnNeoForgeLibraries {
             String forgeVersion,
             List<Path> jars)
             throws IOException, ReflectiveOperationException {
-        return check(gameVersion, side, log, mavenArtifact, forgeVersion, jars, false);
+        return check(gameVersion, side, log, mavenArtifact, forgeVersion, jars, false, Map.of());
     }
 
     /**
      * As {@link #check(String, GameSide, Consumer, Path, String, List)}; with {@code strictPackMetadata} (a NeoForge
      * release that reads mod pack metadata without a fallback, {@link ForgePackMetadataCheck#stopsOnRejectedMetadata}),
-     * a mod whose {@code pack.mcmeta} would stop it is declined too ({@link ForgePackMetadataCheck#reasons}).
+     * a mod whose {@code pack.mcmeta} would stop it is declined too ({@link ForgePackMetadataCheck#reasons}); and so is
+     * a mod that names a Forge event of {@code unpassedEvents} (internal name to what its shapes lack, {@link
+     * ForgeEventPairCheck#unshaped}), which this release does not pass on (ADR-0051 25).
      */
     static Checked check(
             String gameVersion,
@@ -231,7 +366,8 @@ final class ForgeOnNeoForgeLibraries {
             Path mavenArtifact,
             String forgeVersion,
             List<Path> jars,
-            boolean strictPackMetadata)
+            boolean strictPackMetadata,
+            Map<String, String> unpassedEvents)
             throws IOException, ReflectiveOperationException {
         List<Path> candidates = new ArrayList<>(jars);
         Map<Path, List<String>> declined = new LinkedHashMap<>();
@@ -252,9 +388,13 @@ final class ForgeOnNeoForgeLibraries {
                             + String.join("; ", excluded.reasons()));
                 }
                 for (Path jar : result.kept()) {
-                    List<String> reasons = new ArrayList<>(languageReasons(jar));
+                    List<String> reasons = new ArrayList<>(sideReasons(jar, side));
+                    reasons.addAll(languageReasons(jar));
                     if (strictPackMetadata) {
                         reasons.addAll(ForgePackMetadataCheck.reasons(jar));
+                    }
+                    for (String event : ForgeEventPairCheck.named(jar, unpassedEvents.keySet())) {
+                        reasons.add(unpassed(event, unpassedEvents.get(event)));
                     }
                     if (!reasons.isEmpty()) {
                         candidates.remove(jar);
@@ -274,6 +414,29 @@ final class ForgeOnNeoForgeLibraries {
             }
         }
         return new Checked(candidates, declined);
+    }
+
+    /**
+     * On a dedicated server, {@link ForgeModRequirements#CLIENT_SIDE_ONLY} for a mod whose {@code mods.toml} says {@code
+     * clientSideOnly = true}: MinecraftForge skips it there, so NeoForge hosting the game does not run it either (ADR-0051
+     * 28). Empty on a client.
+     */
+    static List<String> sideReasons(Path jar, GameSide side) {
+        if (side == GameSide.CLIENT) {
+            return List.of();
+        }
+        try {
+            return ForgeModRequirements.clientSideOnly(jar)
+                    ? List.of(ForgeModRequirements.CLIENT_SIDE_ONLY)
+                    : List.of();
+        } catch (IOException | IllegalArgumentException e) {
+            return List.of("its META-INF/mods.toml cannot be read (" + e.getMessage() + ")");
+        }
+    }
+
+    /** Why a mod that names {@code event}, which this release does not pass on ({@code lacks}), is left out. */
+    private static String unpassed(String event, String lacks) {
+        return event + " is not passed on with this NeoForge and Forge release (" + lacks + ")";
     }
 
     private static Mods declineAll(GameHost.Request request, List<Path> jars, String reason) {

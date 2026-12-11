@@ -31,6 +31,7 @@
   "plexus.mod_list.reason.missing_code": "설치되지 않은 모드의 코드를 씀",
   "plexus.mod_list.reason.missing_mod": "필요한 모드가 로드되지 않음",
   "plexus.mod_list.reason.container": "이 모드가 든 모드가 로드되지 않음",
+  "plexus.mod_list.reason.bundled_mod": "안에 든 모드가 로드되지 않았는데 그 모드를 씀",
   "plexus.mod_list.reason.conflict": "설치된 다른 모드와 충돌함",
   "plexus.mod_list.reason.other_side": "반대쪽(클라이언트 또는 서버) 전용",
   "plexus.mod_list.reason.another_copy": "같은 모드의 다른 사본이 실행됨",

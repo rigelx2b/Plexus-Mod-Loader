@@ -14,13 +14,19 @@ import net.neoforged.neoforgespi.locating.ModFileDiscoveryAttributes;
  * Forge jar from its {@code META-INF/mods.toml} ({@link ForgeModsToml}), with Plexus Mod Loader's Forge language loader
  * ({@link ForgeLanguageLoader}). Every other jar is left to FML's own readers.
  *
+ * <p>ADR-0051 60: FML's jar-in-jar locator also reads the Forge mods a handed-over Forge mod nests, from its own
+ * extracted copies. This reader reads such a copy as the same Forge mod when Plexus Mod Loader handed that mod over too
+ * ({@link PlexusFml#isNestedForgeModCopy}); FML's jar-in-jar selection then finds the mod already there and drops the
+ * copy, where NeoForge's reader would have made it a second, never constructed library.
+ *
  * <p>Registered as an FML service in {@code neoforge-host.jar}; FML creates it during discovery. Thread: stateless.
  */
 public final class ForgeModsTomlReader implements IModFileReader {
 
     @Override
     public IModFile read(JarContents contents, ModFileDiscoveryAttributes attributes) {
-        if (!PlexusFml.isForgeMod(contents.getPrimaryPath())
+        if (!(PlexusFml.isForgeMod(contents.getPrimaryPath())
+                        || PlexusFml.isNestedForgeModCopy(contents.getPrimaryPath(), attributes.parent()))
                 || !contents.containsFile(ForgeModsToml.FORGE_METADATA)
                 || contents.containsFile(ForgeModsToml.NEOFORGE_METADATA)) {
             return null;

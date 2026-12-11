@@ -38,6 +38,7 @@ public final class NotLoadedReasons {
     private static final Kind MISSING_CODE = new Kind("missing_code", "Uses code from a mod that is not installed");
     private static final Kind MISSING_MOD = new Kind("missing_mod", "Needs a mod that is not loaded");
     private static final Kind CONTAINER = new Kind("container", "Bundled in a mod that is not loaded");
+    private static final Kind BUNDLED_MOD = new Kind("bundled_mod", "Uses a mod bundled inside it that is not loaded");
     private static final Kind CONFLICT = new Kind("conflict", "Conflicts with another installed mod");
     private static final Kind OTHER_SIDE = new Kind("other_side", "Only for the other side (client or server)");
     private static final Kind ANOTHER_COPY = new Kind("another_copy", "Another copy of it runs");
@@ -70,6 +71,7 @@ public final class NotLoadedReasons {
             Map.entry("PLEXUS-COMPAT-111", MISSING_CODE),
             Map.entry("PLEXUS-COMPAT-114", MISSING_MOD),
             Map.entry("PLEXUS-COMPAT-121", CONTAINER),
+            Map.entry("PLEXUS-COMPAT-146", BUNDLED_MOD),
             Map.entry("PLEXUS-COMPAT-115", CONFLICT),
             Map.entry("PLEXUS-COMPAT-117", CONFLICT),
             Map.entry("PLEXUS-COMPAT-108", OTHER_SIDE),

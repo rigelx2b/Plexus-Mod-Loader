@@ -1,6 +1,7 @@
 package dev.plexusmodloader.compat.forge;
 
 import dev.plexusmodloader.api.runtime.GameSide;
+import dev.plexusmodloader.internal.transform.InvokeHookAtCall;
 import dev.plexusmodloader.internal.transform.MethodTarget;
 import dev.plexusmodloader.internal.transform.RedirectCall;
 import dev.plexusmodloader.internal.transform.TransformFailurePolicy;
@@ -62,11 +63,31 @@ final class ForgeNetworkRules {
      * its method), on which sides, under which rule ID.
      */
     record Redirect(
-            String ruleId, MethodTarget method, MethodTarget invoked, String hooks, String hook, Set<GameSide> sides) {
+            String ruleId,
+            MethodTarget method,
+            MethodTarget invoked,
+            String hooks,
+            String hook,
+            Set<GameSide> sides,
+            boolean observe) {
         Redirect(String ruleId, MethodTarget method, MethodTarget invoked, String hook) {
-            this(ruleId, method, invoked, HOOKS, hook, BOTH);
+            this(ruleId, method, invoked, HOOKS, hook, BOTH, false);
+        }
+
+        Redirect(
+                String ruleId,
+                MethodTarget method,
+                MethodTarget invoked,
+                String hooks,
+                String hook,
+                Set<GameSide> sides) {
+            this(ruleId, method, invoked, hooks, hook, sides, false);
         }
     }
+
+    /** Forge's {@code NetworkInstance.isRemotePresent(Connection)}, which reads Forge's own channel negotiation. */
+    private static final MethodTarget REMOTE_PRESENT = new MethodTarget(
+            "net/minecraftforge/network/NetworkInstance", "isRemotePresent", "(Lnet/minecraft/network/Connection;)Z");
 
     static final List<Redirect> REDIRECTS = List.of(
             new Redirect(
@@ -119,7 +140,26 @@ final class ForgeNetworkRules {
                             "net/minecraft/client/multiplayer/ClientPacketListener", "send", "(" + PACKET + ")V"),
                     CLIENT_HOOKS,
                     "sendIfChannel",
-                    Set.of(GameSide.CLIENT)));
+                    Set.of(GameSide.CLIENT)),
+            // ADR-0051 32: isRemotePresent asks Forge's handshake, which does not run when NeoForge hosts the game. The
+            // connection is kept before Forge looks its context up, and the check of the channel's names against the
+            // remote's is answered from NeoForge's negotiation instead ({@link HostChannels}).
+            new Redirect(
+                    "plexus:forge_instance_remote_connection",
+                    REMOTE_PRESENT,
+                    new MethodTarget(
+                            "net/minecraftforge/network/NetworkContext",
+                            "get",
+                            "(Lnet/minecraft/network/Connection;)Lnet/minecraftforge/network/NetworkContext;"),
+                    HOOKS,
+                    "rememberConnection",
+                    BOTH,
+                    true),
+            new Redirect(
+                    "plexus:forge_instance_remote_present",
+                    REMOTE_PRESENT,
+                    new MethodTarget("java/util/Set", "containsAll", "(Ljava/util/Collection;)Z"),
+                    "remotePresent"));
 
     private ForgeNetworkRules() {}
 
@@ -132,9 +172,23 @@ final class ForgeNetworkRules {
                         gameVersion,
                         redirect.sides(),
                         redirect.method(),
-                        new RedirectCall(
-                                redirect.invoked(), 0, gameLayerPackage + "/" + redirect.hooks(), redirect.hook()),
-                        TransformFailurePolicy.DISABLE_RULE))
+                        redirect.observe()
+                                ? new InvokeHookAtCall(
+                                        redirect.invoked(),
+                                        0,
+                                        InvokeHookAtCall.Timing.BEFORE,
+                                        gameLayerPackage + "/" + redirect.hooks(),
+                                        redirect.hook())
+                                : new RedirectCall(
+                                        redirect.invoked(),
+                                        0,
+                                        gameLayerPackage + "/" + redirect.hooks(),
+                                        redirect.hook()),
+                        TransformFailurePolicy.DISABLE_RULE,
+                        // The remote check's redirect applies after the observer of the same method (ADR-0051 32).
+                        redirect.ruleId().equals("plexus:forge_instance_remote_present")
+                                ? List.of("plexus:forge_instance_remote_connection")
+                                : List.of()))
                 .toList();
     }
 

@@ -1,5 +1,7 @@
 package dev.plexusmodloader.compat.forge;
 
+import dev.plexusmodloader.api.stability.ApiStability;
+import dev.plexusmodloader.api.stability.StabilityLevel;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
@@ -19,12 +21,13 @@ import java.lang.reflect.Method;
  * 21.1.265 and 20.4.253 the same, with {@code unfreeze()} for {@code unfreeze(boolean)}).
  * Thread: the game's main thread, at Minecraft's mod initialization point.
  */
-final class NeoForgeRegistryOpening {
+@ApiStability(StabilityLevel.INTERNAL)
+public final class NeoForgeRegistryOpening {
 
     private NeoForgeRegistryOpening() {}
 
     /** Runs {@code initialization} with NeoForge's registries open for registration. */
-    static void run(ClassLoader game, Runnable initialization) throws ReflectiveOperationException {
+    public static void run(ClassLoader game, Runnable initialization) throws ReflectiveOperationException {
         Class<?> gameData = Class.forName("net.neoforged.neoforge.registries.GameData", true, game);
         Class<?> builtIn = Class.forName("net.minecraft.core.registries.BuiltInRegistries", true, game);
         Class<?> mapped = Class.forName("net.minecraft.core.MappedRegistry", true, game);

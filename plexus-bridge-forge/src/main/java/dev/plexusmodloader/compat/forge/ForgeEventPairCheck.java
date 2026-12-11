@@ -7,13 +7,20 @@ import java.lang.classfile.ClassModel;
 import java.lang.classfile.FieldModel;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.constantpool.ClassEntry;
+import java.lang.classfile.constantpool.PoolEntry;
+import java.lang.classfile.constantpool.Utf8Entry;
 import java.lang.reflect.AccessFlag;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -85,6 +92,94 @@ final class ForgeEventPairCheck {
         } catch (IllegalArgumentException e) {
             throw new IOException(e.getMessage(), e);
         }
+    }
+
+    /**
+     * The events of {@code shaped} with no shape that holds for NeoForge's {@code neoForgeUniversal} and Forge's {@code
+     * forgeUniversal} jars, by Forge event (internal name), each with what every shape lacks (ADR-0051 25); empty when
+     * each has a shape that holds.
+     *
+     * @throws IOException when a jar or one of the classes cannot be read
+     */
+    static Map<String, String> unshaped(
+            List<ForgeEventPairs.Shaped> shaped, Path neoForgeUniversal, Path forgeUniversal) throws IOException {
+        try (JarFile neoForgeJar = new JarFile(neoForgeUniversal.toFile());
+                JarFile forgeJar = new JarFile(forgeUniversal.toFile())) {
+            Classes neoForge = new Classes(neoForgeJar);
+            Classes forge = new Classes(forgeJar);
+            Map<String, String> unshaped = new LinkedHashMap<>();
+            for (ForgeEventPairs.Shaped event : shaped) {
+                List<String> lacks = new ArrayList<>();
+                boolean holds = false;
+                for (ForgeEventPairs.Pair shape : event.shapes()) {
+                    List<String> reasons = check(shape, neoForge, forge);
+                    if (reasons.isEmpty()) {
+                        holds = true;
+                        break;
+                    }
+                    lacks.add(String.join(", ", reasons));
+                }
+                if (!holds) {
+                    unshaped.put(internal(event.forge()), String.join(" / ", lacks));
+                }
+            }
+            return Collections.unmodifiableMap(unshaped);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Which of {@code internalNames} (Forge classes) a class of {@code jar} names in its constant pool, as a class,
+     * descriptor or signature (an inner class of one counts as naming it); the jars nested in it are not read.
+     *
+     * @throws IOException when the jar or one of its classes cannot be read
+     */
+    static Set<String> named(Path jar, Set<String> internalNames) throws IOException {
+        Set<String> found = new TreeSet<>();
+        if (internalNames.isEmpty()) {
+            return found;
+        }
+        try (JarFile file = new JarFile(jar.toFile())) {
+            Enumeration<JarEntry> entries = file.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (!name.endsWith(".class") || name.startsWith("META-INF/")) {
+                    continue;
+                }
+                byte[] bytes;
+                try (InputStream input = file.getInputStream(entry)) {
+                    bytes = input.readAllBytes();
+                }
+                for (PoolEntry pool : ClassFile.of().parse(bytes).constantPool()) {
+                    if (pool instanceof Utf8Entry utf8) {
+                        String text = utf8.stringValue();
+                        for (String internalName : internalNames) {
+                            if (namesClass(text, internalName)) {
+                                found.add(internalName);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            throw new IOException(jar.getFileName() + ": " + e, e);
+        }
+        return found;
+    }
+
+    /** Whether {@code text} has {@code internalName} not followed by another letter of a class name ({@code $} is). */
+    private static boolean namesClass(String text, String internalName) {
+        int at = text.indexOf(internalName);
+        while (at >= 0) {
+            int end = at + internalName.length();
+            if (end == text.length() || !Character.isJavaIdentifierPart(text.charAt(end)) || text.charAt(end) == '$') {
+                return true;
+            }
+            at = text.indexOf(internalName, at + 1);
+        }
+        return false;
     }
 
     /**
@@ -290,6 +385,177 @@ final class ForgeEventPairCheck {
         }
     }
 
+    /** The Forge classes of the new registry events, left out together when {@link #missingNewRegistries} names a problem. */
+    static final List<String> FORGE_NEW_REGISTRY_CLASSES = List.of(
+            "net/minecraftforge/registries/NewRegistryEvent",
+            "net/minecraftforge/registries/DataPackRegistryEvent",
+            "net/minecraftforge/registries/DataPackRegistryEvent$NewRegistry");
+
+    private static final String NEOFORGE_NEW_REGISTRY = "net/neoforged/neoforge/registries/NewRegistryEvent";
+
+    /**
+     * NeoForge's data pack registry events by release, each with its method taking a key, an element codec and a network
+     * codec: {@code DataPackRegistryEvent.NewRegistry.dataPackRegistry} up to 26.2, {@code
+     * NewDatapackRegistryEvent.worldRegistry} in 26.3 (javap). The host uses the first one the release has.
+     */
+    static final List<Map.Entry<String, String>> NEOFORGE_DATA_PACK_REGISTRY = List.of(
+            Map.entry("net/neoforged/neoforge/registries/DataPackRegistryEvent$NewRegistry", "dataPackRegistry"),
+            Map.entry("net/neoforged/neoforge/registries/NewDatapackRegistryEvent", "worldRegistry"));
+
+    /**
+     * What passing NeoForge's new registry events on as Forge's ({@code ForgeNewRegistries} in the host, ADR-0051 57)
+     * needs of NeoForge's {@code neoForgeUniversal} and Forge's {@code forgeUniversal} jars and they lack; empty when it
+     * holds. NeoForge has its {@code NewRegistryEvent} as a mod bus event and one of {@link #NEOFORGE_DATA_PACK_REGISTRY};
+     * Forge's {@code NewRegistryEvent} and {@code DataPackRegistryEvent.NewRegistry} have a public constructor without
+     * arguments and a public static {@code BUS}, and the latter fits {@code ForgeDataPackRegistryPatch}.
+     *
+     * @throws IOException when a jar or one of the classes cannot be read
+     */
+    static List<String> missingNewRegistries(Path neoForgeUniversal, Path forgeUniversal) throws IOException {
+        try (JarFile neoForgeJar = new JarFile(neoForgeUniversal.toFile());
+                JarFile forgeJar = new JarFile(forgeUniversal.toFile())) {
+            Classes neoForge = new Classes(neoForgeJar);
+            Classes forge = new Classes(forgeJar);
+            List<String> missing = new ArrayList<>();
+            if (neoForge.get(NEOFORGE_NEW_REGISTRY).isEmpty()) {
+                missing.add("no " + NEOFORGE_NEW_REGISTRY);
+            } else if (!implementsInterface(neoForge, NEOFORGE_NEW_REGISTRY, NEOFORGE_MOD_BUS_EVENT)) {
+                missing.add(NEOFORGE_NEW_REGISTRY + ": not " + NEOFORGE_MOD_BUS_EVENT);
+            }
+            boolean dataPack = false;
+            for (Map.Entry<String, String> event : NEOFORGE_DATA_PACK_REGISTRY) {
+                if (neoForge.get(event.getKey()).isPresent()
+                        && inherits(neoForge, event.getKey(), event.getValue(), ForgeDataPackRegistryPatch.TWO_CODECS)
+                        && implementsInterface(neoForge, event.getKey(), NEOFORGE_MOD_BUS_EVENT)) {
+                    dataPack = true;
+                    break;
+                }
+            }
+            if (!dataPack) {
+                missing.add("no NeoForge data pack registry event of " + NEOFORGE_DATA_PACK_REGISTRY);
+            }
+            for (String forgeClass : List.of(FORGE_NEW_REGISTRY_CLASSES.get(0), FORGE_NEW_REGISTRY_CLASSES.get(2))) {
+                Optional<ClassModel> forgeEvent = forge.get(forgeClass);
+                if (forgeEvent.isEmpty()) {
+                    missing.add("no " + forgeClass);
+                    continue;
+                }
+                ClassModel model = forgeEvent.get();
+                if (model.methods().stream()
+                        .noneMatch(method -> method.methodName().equalsString("<init>")
+                                && method.methodType().equalsString("()V")
+                                && method.flags().has(AccessFlag.PUBLIC))) {
+                    missing.add(forgeClass + ": no public <init>()V");
+                }
+                if (model.fields().stream()
+                        .noneMatch(field -> field.fieldName().equalsString("BUS")
+                                && field.fieldType().equalsString(EVENT_BUS)
+                                && field.flags().has(AccessFlag.PUBLIC)
+                                && field.flags().has(AccessFlag.STATIC))) {
+                    missing.add(forgeClass + ": no public static BUS");
+                }
+            }
+            JarEntry dataPackClass = forgeJar.getJarEntry(ForgeDataPackRegistryPatch.CLASS_FILE);
+            if (dataPackClass != null) {
+                try (InputStream input = forgeJar.getInputStream(dataPackClass)) {
+                    if (!ForgeDataPackRegistryPatch.fits(input.readAllBytes())) {
+                        missing.add(ForgeDataPackRegistryPatch.CLASS_FILE + ": not exactly the two public "
+                                + ForgeDataPackRegistryPatch.NAME + " methods");
+                    }
+                }
+            }
+            return List.copyOf(missing);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
+    }
+
+    private static final String NEOFORGE_CLIENT_RELOAD_EVENT =
+            "net/neoforged/neoforge/client/event/AddClientReloadListenersEvent";
+    static final String FORGE_CLIENT_RELOAD_EVENT =
+            "net/minecraftforge/client/event/RegisterClientReloadListenersEvent";
+    private static final String RESOURCE_MANAGER = "Lnet/minecraft/server/packs/resources/ReloadableResourceManager;";
+
+    /**
+     * What passing NeoForge's client reload listener event on as Forge's ({@code ForgeClientReloadListeners} in the host,
+     * ADR-0051 49) needs of NeoForge's {@code neoForgeUniversal} and Forge's {@code forgeUniversal} jars and they lack;
+     * empty when it holds. NeoForge's {@code AddClientReloadListenersEvent} is a mod bus event with, in its superclass,
+     * {@code addListener(Identifier, PreparableReloadListener)}; Forge's {@code RegisterClientReloadListenersEvent} has
+     * the public constructor taking a resource manager and a public static {@code BUS}. The resource manager's {@code
+     * getListeners()}, which the host reads, is a member of NeoForge's patched game, which is not in these jars.
+     *
+     * @throws IOException when a jar or one of the classes cannot be read
+     */
+    static List<String> missingClientReloadListeners(Path neoForgeUniversal, Path forgeUniversal) throws IOException {
+        try (JarFile neoForgeJar = new JarFile(neoForgeUniversal.toFile());
+                JarFile forgeJar = new JarFile(forgeUniversal.toFile())) {
+            Classes neoForge = new Classes(neoForgeJar);
+            Classes forge = new Classes(forgeJar);
+            List<String> missing = new ArrayList<>();
+            if (neoForge.get(NEOFORGE_CLIENT_RELOAD_EVENT).isEmpty()) {
+                missing.add("no " + NEOFORGE_CLIENT_RELOAD_EVENT);
+            } else {
+                if (!inherits(neoForge, NEOFORGE_CLIENT_RELOAD_EVENT, "addListener", NEOFORGE_ADD_LISTENER)) {
+                    missing.add(NEOFORGE_CLIENT_RELOAD_EVENT + ": no addListener" + NEOFORGE_ADD_LISTENER);
+                }
+                if (!implementsInterface(neoForge, NEOFORGE_CLIENT_RELOAD_EVENT, NEOFORGE_MOD_BUS_EVENT)) {
+                    missing.add(NEOFORGE_CLIENT_RELOAD_EVENT + ": not " + NEOFORGE_MOD_BUS_EVENT);
+                }
+            }
+            Optional<ClassModel> forgeEvent = forge.get(FORGE_CLIENT_RELOAD_EVENT);
+            if (forgeEvent.isEmpty()) {
+                missing.add("no " + FORGE_CLIENT_RELOAD_EVENT);
+            } else {
+                ClassModel model = forgeEvent.get();
+                String constructor = "(" + RESOURCE_MANAGER + ")V";
+                if (model.methods().stream()
+                        .noneMatch(method -> method.methodName().equalsString("<init>")
+                                && method.methodType().equalsString(constructor)
+                                && method.flags().has(AccessFlag.PUBLIC))) {
+                    missing.add(FORGE_CLIENT_RELOAD_EVENT + ": no public <init>" + constructor);
+                }
+                if (model.fields().stream()
+                        .noneMatch(field -> field.fieldName().equalsString("BUS")
+                                && field.fieldType().equalsString(EVENT_BUS)
+                                && field.flags().has(AccessFlag.PUBLIC)
+                                && field.flags().has(AccessFlag.STATIC))) {
+                    missing.add(FORGE_CLIENT_RELOAD_EVENT + ": no public static BUS");
+                }
+            }
+            return List.copyOf(missing);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
+    }
+
+    /** Forge's GUI layer classes a mod names, left out together when {@link #missingGuiLayers} names a problem. */
+    static final List<String> FORGE_LAYER_CLASSES = List.of(
+            "net/minecraftforge/client/event/AddGuiOverlayLayersEvent",
+            "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw",
+            "net/minecraftforge/client/gui/overlay/ForgeLayer");
+
+    /**
+     * What passing Forge's GUI overlay layers on to NeoForge's (ADR-0051 52, {@code ForgeGuiLayers} in the host) lacks
+     * in Forge's {@code forgeUniversal} jar, or {@code null} when it holds: the vanilla layer tree its {@code
+     * ForgeLayeredDraw.init} builds must be one {@link ForgeGuiLayerTree} reads.
+     *
+     * @throws IOException when the jar cannot be read
+     */
+    static String missingGuiLayers(Path forgeUniversal) throws IOException {
+        try (JarFile jar = new JarFile(forgeUniversal.toFile())) {
+            JarEntry entry = jar.getJarEntry(ForgeGuiLayerTree.DRAW + ".class");
+            if (entry == null) {
+                return "no " + ForgeGuiLayerTree.DRAW;
+            }
+            try (InputStream input = jar.getInputStream(entry)) {
+                ForgeGuiLayerTree.parse(input.readAllBytes());
+                return null;
+            } catch (IllegalArgumentException e) {
+                return e.getMessage();
+            }
+        }
+    }
+
     /** Whether {@code owner} or a superclass in the jar declares the public method {@code name}{@code descriptor}. */
     private static boolean inherits(Classes classes, String owner, String name, String descriptor) throws IOException {
         Optional<ClassModel> model = classes.get(owner);
@@ -307,6 +573,103 @@ final class ForgeEventPairCheck {
             model = classes.get(superclass.get().asInternalName());
         }
         return false;
+    }
+
+    private static final String RESULT_HOLDER = "Lnet/minecraftforge/common/util/Result$Holder;";
+    private static final String ITEM_STACK = "Lnet/minecraft/world/item/ItemStack;";
+    private static final String TOOLTIP_DISPLAY = "Lnet/minecraft/world/item/component/TooltipDisplay;";
+
+    /**
+     * What a {@link ForgeEventPairs.HeldResult} lacks (ADR-0051 31): Forge's event must have the public {@code
+     * resultHolder()} returning its holder, and NeoForge's event (or a superclass in the jar) the public method {@code
+     * setter} taking one enum of the jar that has {@code FORCE_HANDLED} and {@code FORCE_UNHANDLED}.
+     */
+    private static List<String> heldResult(
+            ForgeEventPairs.HeldResult held, Classes neoForge, String neoForgeName, Classes forge, String forgeName)
+            throws IOException {
+        List<String> reasons = new ArrayList<>();
+        Optional<ClassModel> forgeModel = forge.get(forgeName);
+        if (forgeModel.isEmpty() || !has(forgeModel.get(), "resultHolder", "()" + RESULT_HOLDER, false)) {
+            reasons.add("no resultHolder()" + RESULT_HOLDER);
+        }
+        Optional<String> type = setterType(neoForge, neoForgeName, held.setter());
+        if (type.isEmpty()) {
+            reasons.add("no " + held.setter() + "(enum)V");
+            return reasons;
+        }
+        Optional<ClassModel> result = neoForge.get(type.get());
+        boolean constants = result.isPresent()
+                && List.of("FORCE_HANDLED", "FORCE_UNHANDLED").stream()
+                        .allMatch(name -> result.get().fields().stream()
+                                .anyMatch(field -> field.fieldName().equalsString(name)
+                                        && field.flags().has(AccessFlag.STATIC)));
+        if (!constants) {
+            reasons.add(type.get() + " without FORCE_HANDLED and FORCE_UNHANDLED");
+        }
+        return reasons;
+    }
+
+    private static final String RESULT = "Lnet/minecraftforge/common/util/Result;";
+
+    /**
+     * What a {@link ForgeEventPairs.WriteBack} lacks (ADR-0051 61): Forge's event (or a superclass in the jar) must have
+     * the public getter, NeoForge's event (or a superclass in the jar) the public one-argument setter, taking the type the
+     * getter returns, or for a {@link ForgeEventPairs.ResultWrittenBack} a getter returning Forge's {@code Result} and a
+     * setter taking a class. That class is the game's, not in the jar: the host finds its constants when it installs the
+     * pair.
+     */
+    private static List<String> writeBack(
+            ForgeEventPairs.WriteBack writeBack, Classes neoForge, String neoForgeName, Classes forge, String forgeName)
+            throws IOException {
+        List<String> reasons = new ArrayList<>();
+        Optional<String> value = getter(forge, forgeName, writeBack.forgeGetter());
+        Optional<String> taken = setterType(neoForge, neoForgeName, writeBack.neoForgeSetter());
+        if (value.isEmpty()) {
+            reasons.add("no " + writeBack.forgeGetter() + "() on " + forgeName);
+        }
+        if (taken.isEmpty()) {
+            reasons.add("no " + writeBack.neoForgeSetter() + "(object)V");
+        }
+        if (value.isEmpty() || taken.isEmpty()) {
+            return reasons;
+        }
+        switch (writeBack) {
+            case ForgeEventPairs.ValueWrittenBack written -> {
+                if (!value.get().equals("L" + taken.get() + ";")) {
+                    reasons.add(written.forgeGetter() + "() returns " + value.get() + ", but "
+                            + written.neoForgeSetter() + " takes L" + taken.get() + ";");
+                }
+            }
+            case ForgeEventPairs.ResultWrittenBack written -> {
+                if (!value.get().equals(RESULT)) {
+                    reasons.add(written.forgeGetter() + "() does not return " + RESULT);
+                }
+            }
+        }
+        return reasons;
+    }
+
+    /** The internal name of the one class parameter of the public {@code void} method {@code name} of {@code owner}. */
+    private static Optional<String> setterType(Classes classes, String owner, String name) throws IOException {
+        Optional<ClassModel> model = classes.get(owner);
+        while (model.isPresent()) {
+            for (var method : model.get().methods()) {
+                String descriptor = method.methodType().stringValue();
+                if (method.methodName().equalsString(name)
+                        && method.flags().has(AccessFlag.PUBLIC)
+                        && descriptor.startsWith("(L")
+                        && descriptor.endsWith(";)V")
+                        && descriptor.indexOf(';') == descriptor.length() - 3) {
+                    return Optional.of(descriptor.substring(2, descriptor.length() - 3));
+                }
+            }
+            Optional<ClassEntry> superclass = model.get().superclass();
+            if (superclass.isEmpty()) {
+                return Optional.empty();
+            }
+            model = classes.get(superclass.get().asInternalName());
+        }
+        return Optional.empty();
     }
 
     /** Whether {@code model} declares the method {@code name}{@code descriptor}, public and static when asked. */
@@ -349,7 +712,31 @@ final class ForgeEventPairCheck {
                     descriptor.append(BOOLEAN_SUPPLIER);
                 }
                 case ForgeEventPairs.Side side -> descriptor.append(LOGICAL_SIDE);
+                case ForgeEventPairs.Constant constant -> descriptor.append("Z");
+                case ForgeEventPairs.Negated negated -> {
+                    Optional<String> type = getter(neoForge, neoForgeName, negated.method());
+                    if (type.isEmpty() || !type.get().equals("Z")) {
+                        reasons.add("no " + negated.method() + "()Z");
+                    }
+                    descriptor.append("Z");
+                }
+                case ForgeEventPairs.HeldResult held -> {
+                    descriptor.append(RESULT_HOLDER);
+                    reasons.addAll(heldResult(held, neoForge, neoForgeName, forge, forgeName));
+                }
+                case ForgeEventPairs.StackTooltipDisplay display -> {
+                    Optional<String> type = getter(neoForge, neoForgeName, display.stackGetter());
+                    if (type.isEmpty()) {
+                        reasons.add("no " + display.stackGetter() + "()");
+                    } else if (!type.get().equals(ITEM_STACK)) {
+                        reasons.add(display.stackGetter() + "() does not return an item stack");
+                    }
+                    descriptor.append(TOOLTIP_DISPLAY);
+                }
             }
+        }
+        for (ForgeEventPairs.WriteBack writeBack : pair.writeBacks()) {
+            reasons.addAll(writeBack(writeBack, neoForge, neoForgeName, forge, forgeName));
         }
         String constructor = descriptor.append(")V").toString();
         ClassModel forgeModel = forgeEvent.get();

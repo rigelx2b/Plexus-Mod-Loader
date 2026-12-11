@@ -91,6 +91,9 @@ dependencies {
     "neoForgeHostCompileOnly"(libs.forge.javafmllanguage) { isTransitive = false }
     "neoForgeHostCompileOnly"(libs.forge.forgespi) { isTransitive = false }
     "neoForgeHostCompileOnly"(libs.forge.fmlloader) { isTransitive = false }
+    // ADR-0051 37: Forge's RuntimeDistCleaner is a ModLauncher launch plugin (its Phase and ComputeFlags).
+    "neoForgeHostCompileOnly"(libs.forge.modlauncher) { isTransitive = false }
+    "neoForgeHostCompileOnly"(libs.asm.tree)
     "neoForgeHostCompileOnly"(libs.forge.mergetool.api) { isTransitive = false }
     "neoForgeHostCompileOnly"(libs.forge.eventbus) { isTransitive = false }
     "neoForgeHostCompileOnly"(libs.forge.securemodules) { isTransitive = false }
@@ -301,6 +304,8 @@ tasks.test {
         "forgePatchedClient", "forgeClientInstaller", "forgeVanillaClient", "forgeUniversal",
         "neoForgeInstaller", "neoForgeVanillaJar", "neoForgePatchedJar", "neoForgeSide",
         "neoForgePatchedClient", "neoForgeUniversal",
+        // ForgeLateConstructionTest: <version>=<minecraft-client-patched-*.jar> pairs, ';'-separated (ADR-0051 54).
+        "neoForgePatchedClients",
     )) {
         providers.gradleProperty(name).orNull?.let { systemProperty("plexus.$name", it) }
     }

@@ -34,14 +34,20 @@ import dev.plexusmodloader.runtime.compat.CrossLoaderLoadOrder;
 import dev.plexusmodloader.runtime.compat.CrossLoaderModResolver;
 import dev.plexusmodloader.runtime.compat.ForeignAccessWidenings;
 import dev.plexusmodloader.runtime.compat.ForeignModPacks;
+import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeConstruction;
+import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeDiagnosis;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeLinks;
+import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeNestedMods;
 import dev.plexusmodloader.runtime.compat.ForgeOnNeoForgeScope;
 import dev.plexusmodloader.runtime.compat.HostBuildMatcher;
 import dev.plexusmodloader.runtime.compat.HostPatchCheck;
 import dev.plexusmodloader.runtime.compat.ModLinkVerifier;
+import dev.plexusmodloader.runtime.compat.NestedLibraryUse;
 import dev.plexusmodloader.runtime.dependency.DependencyProblem;
 import dev.plexusmodloader.runtime.dependency.ModDependencyResolver;
+import dev.plexusmodloader.runtime.diagnostics.ModAttributionIndex;
 import dev.plexusmodloader.runtime.diagnostics.PlexusLaunchException;
+import dev.plexusmodloader.runtime.diagnostics.RuntimeModAttribution;
 import dev.plexusmodloader.runtime.diagnostics.StartupReport;
 import dev.plexusmodloader.runtime.diagnostics.TransformationReport;
 import dev.plexusmodloader.runtime.discovery.DiscoveredModFile;
@@ -107,6 +113,34 @@ import org.slf4j.LoggerFactory;
 public final class PlexusRuntime {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Plexus Mod Loader");
+
+    /** Set once the attribution index is built, so a launch failure can name the mods on its stack (ADR-0055). */
+    private volatile RuntimeModAttribution attribution;
+
+    /**
+     * The mod attribution of the launch, once its index is built (before any mod code runs); empty before that or when
+     * the launch stopped earlier. The launcher uses it to name the mods on a failure's stack.
+     */
+    public Optional<RuntimeModAttribution> attribution() {
+        return Optional.ofNullable(attribution);
+    }
+
+    /** The classes the bridges' transformers changed, with the mods whose Mixins merged into them (ADR-0055). */
+    private static List<TransformationReport.BridgeTransformedClass> bridgeReport(
+            GameClassLoader loader, RuntimeModAttribution attribution) {
+        Map<String, List<String>> ownersByMixin = new HashMap<>();
+        List<TransformationReport.BridgeTransformedClass> classes = new ArrayList<>();
+        for (GameClassLoader.BridgeChange change : loader.bridgeChanges()) {
+            Set<String> owners = new LinkedHashSet<>();
+            for (String mixin : change.mixins()) {
+                owners.addAll(ownersByMixin.computeIfAbsent(
+                        mixin, name -> attribution.mixinOwner(name).modIds()));
+            }
+            classes.add(new TransformationReport.BridgeTransformedClass(
+                    change.className(), change.transformers(), change.mixins(), List.copyOf(owners)));
+        }
+        return classes;
+    }
 
     /**
      * Starts Minecraft through Plexus Mod Loader and returns when the game's {@code main} returns. The dedicated
@@ -184,11 +218,28 @@ public final class PlexusRuntime {
         List<Path> neoForgeJars = forge ? List.of() : neoForgeJars(files);
         // F-N2: the Forge mods that use only the Forge API NeoForge's host runs are handed to it; the others stay left
         // out (229) with what they use beyond it.
+        // ADR-0051 60: the Forge mods those nest, handed over as mods of their own and checked as the others are.
+        ForgeOnNeoForgeNestedMods.Expansion nestedForgeMods = neoForgeHostsForge
+                ? ForgeOnNeoForgeNestedMods.expand(
+                        forgeOnNeoForgeJars(files),
+                        neoForgeJars,
+                        configuration.reportDirectory().resolve("nested-jars").resolve("forge-on-neoforge"))
+                : ForgeOnNeoForgeNestedMods.Expansion.none(List.of());
         ForgeOnNeoForgeScope.Split forgeOnNeoForge = neoForgeHostsForge
-                ? ForgeOnNeoForgeScope.split(
-                        onlyForgeJars(files), gameVersion, fabricModsBesides(files, neoForgeJars) > 0)
+                ? coupleNestedForgeMods(
+                        ForgeOnNeoForgeScope.split(
+                                        nestedForgeMods.jars(),
+                                        gameVersion,
+                                        fabricModsBesides(files, neoForgeJars) > 0,
+                                        configuration.side() != dev.plexusmodloader.api.runtime.GameSide.CLIENT)
+                                .without(nestedForgeMods.leftOut()),
+                        nestedForgeMods,
+                        Optional.empty())
                 : new ForgeOnNeoForgeScope.Split(List.of(), List.of());
+        // What the scope check alone found, for the opt-in diagnosis (ADR-0051 27).
+        ForgeOnNeoForgeScope.Split scoped = forgeOnNeoForge;
         if (forge) {
+            reportForgeRunsJarsForSeveralLoaders(files, forgeJars);
             reportNeoForgeBesideForge(files);
         }
         if (forge) {
@@ -217,6 +268,7 @@ public final class PlexusRuntime {
             forge = true;
             neoForgeJars = List.of();
             forgeOnNeoForge = new ForgeOnNeoForgeScope.Split(List.of(), List.of());
+            reportForgeRunsJarsForSeveralLoaders(files, forgeJars);
             reportNeoForgeBesideForge(files);
             startup.hostStarting("Forge");
             chosenHost =
@@ -224,8 +276,12 @@ public final class PlexusRuntime {
         }
         if (neoForgeHostsForge) {
             // The host leaves out the Forge mods whose mods.toml FML would refuse (logged there with why).
-            forgeOnNeoForge = forgeOnNeoForge.without(
-                    chosenHost.map(GameHost::declinedJars).orElse(List.of()), ForgeOnNeoForgeScope.DECLINED_BY_HOST);
+            forgeOnNeoForge = coupleNestedForgeMods(
+                    forgeOnNeoForge.without(
+                            chosenHost.map(GameHost::declinedJars).orElse(List.of()),
+                            ForgeOnNeoForgeScope.DECLINED_BY_HOST),
+                    nestedForgeMods,
+                    chosenHost);
             // The Forge mods that call what NeoForge's game lacks (members only Forge's patches add) are left out
             // before they run, as other loaders' mods are by the link check (ADR-0014).
             if (!forgeOnNeoForge.runnable().isEmpty()) {
@@ -243,13 +299,38 @@ public final class PlexusRuntime {
                         forgeOnNeoForge.runnable(),
                         neoForgeJars,
                         forgeBridge,
-                        PlexusRuntime.class.getClassLoader());
+                        PlexusRuntime.class.getClassLoader(),
+                        warning -> LOGGER.warn("[Plexus Mod Loader] Forge on NeoForge: {}", warning));
                 // A Forge mod that requires one left out is left out too (the host checks its mods.toml again).
                 Map<Path, List<String>> leftOut = new LinkedHashMap<>(unlinked);
                 leftOut.putAll(neoForgeHost.leaveOutForgeMods(List.copyOf(unlinked.keySet())));
-                forgeOnNeoForge = forgeOnNeoForge.without(leftOut);
+                forgeOnNeoForge = coupleNestedForgeMods(forgeOnNeoForge.without(leftOut), nestedForgeMods, chosenHost);
+                // ADR-0051 54: the Forge mods whose construction reads the client's Minecraft are constructed where
+                // MinecraftForge constructs its mods, with those that require them.
+                if (neoForgeHost.constructsForgeModsLate()) {
+                    Map<Path, String> late =
+                            ForgeOnNeoForgeConstruction.late(forgeOnNeoForge.runnable(), configuration.side());
+                    neoForgeHost
+                            .constructForgeModsLate(List.copyOf(late.keySet()))
+                            .forEach((jar, why) -> LOGGER.info(
+                                    "[Plexus Mod Loader] Forge on NeoForge: {} is constructed in Minecraft's"
+                                            + " constructor, where MinecraftForge constructs its mods: {}{} (ADR-0051 54)",
+                                    jar.getFileName(),
+                                    why,
+                                    late.containsKey(jar) ? " (" + late.get(jar) + ")" : ""));
+                }
             }
             reportForgeBesideNeoForge(forgeOnNeoForge);
+            if (ForgeOnNeoForgeDiagnosis.enabled()) {
+                diagnoseForgeOnNeoForge(
+                        chosenHost.orElseThrow(),
+                        configuration,
+                        nestedForgeMods.jars(),
+                        scoped,
+                        forgeOnNeoForge.runnable(),
+                        neoForgeJars,
+                        foreignMods);
+            }
         }
         boolean forgeModsBesideNeoForge = neoForgeHostsForge;
         Map<Path, List<String>> forgeLeftOut = new HashMap<>();
@@ -317,7 +398,11 @@ public final class PlexusRuntime {
                 continue;
             }
             Optional<ForeignModResolver.ForeignMod> foreign = foreignMods.assess(file, configuration.side());
-            if (forgeModsBesideNeoForge && file.kind() == ModFileKind.FORGE) {
+            // A jar for Fabric or Quilt and Forge that Forge on NeoForge leaves out does not go to its other bridge
+            // either (ADR-0051 46): MinecraftForge would run it as a Forge mod and never its other side, which here
+            // would start a second Mixin next to FML's, and may be only a stub that stops the game (JourneyMap's).
+            if (forgeModsBesideNeoForge
+                    && (file.kind() == ModFileKind.FORGE || forgeLeftOut.containsKey(file.path()))) {
                 List<String> unsupported = forgeLeftOut.getOrDefault(file.path(), List.of());
                 foreign = foreign.map(mod -> mod.withFindings(List.of(forgeOnNeoForgeFinding(unsupported))));
             }
@@ -473,8 +558,15 @@ public final class PlexusRuntime {
                 linkGameJars.stream().distinct().toList(),
                 PlexusRuntime.class.getClassLoader(),
                 configuration.side())) {
+            // A mod whose entrypoints use classes of its nested mods that are not loaded is blocked (146, ADR-0048);
+            // on a dedicated server, code that takes a client class does not count.
+            NestedLibraryUse nestedLibraryUse = new NestedLibraryUse(linkVerifier::otherSideClass);
             // Classes in the host loader's packages come from the host, not from copies mods carry (ADR-0014).
             host.ifPresent(found -> linkVerifier.hostLoaderJars(found.loaderJars()));
+            // The game class loader takes these from Plexus Mod Loader's class path, entrypoints in them included.
+            linkVerifier.sharedLibraryPackages(foreignMods.bridges().stream()
+                    .flatMap(bridge -> bridge.sharedLibraryPackages().stream())
+                    .toList());
             linkVerifier.absentOnThisSide(assessedForeignMods.stream()
                     .filter(mod -> mod.assessment().findings().stream()
                             .anyMatch(finding -> finding.code().equals("PLEXUS-COMPAT-108")))
@@ -499,7 +591,9 @@ public final class PlexusRuntime {
                                             .map(BridgedEntrypoint::className)
                                             .toList(),
                                     mod.assessment().accessWidenings(),
-                                    mod.assessment().injectedInterfaces()));
+                                    mod.assessment().injectedInterfaces()),
+                            (mod, missingJars, loadedJars) ->
+                                    nestedLibraryUse.usedClasses(mod, configuration.side(), missingJars, loadedJars));
         }
         List<ForeignModResolver.ForeignMod> bridgedMods = foreignResolution.loadable();
         for (ForeignModResolver.ForeignMod mod : foreignResolution.mods()) {
@@ -694,6 +788,14 @@ public final class PlexusRuntime {
                 replacements.extensionCount());
         failIfAny(RuntimePhase.CONFLICT_RESOLUTION, replacements.problems());
 
+        // The host learns the mods Plexus Mod Loader runs beside it before it gives its rules: one of them may depend
+        // on
+        // those mods (Sodium's FRAPI on NeoForge, ADR-0025).
+        List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
+        List<BridgeLaunchContext.LoadedMod> plexusRunMods =
+                order.stream().map(mod -> loadedMod(mod, modJars)).toList();
+        host.ifPresent(found -> tellHostOtherMods(found, plexusRunMods));
+
         // TRANSFORMATION_PLANNING
         startup.preparing();
         List<TransformRuleDefinition> rules =
@@ -800,6 +902,11 @@ public final class PlexusRuntime {
             }
         }
         failIfAny(RuntimePhase.TRANSFORMATION_PLANNING, aborting);
+        Set<String> acceptedRuleIds = new HashSet<>();
+        plan.rulesByClass()
+                .values()
+                .forEach(classRules -> classRules.forEach(rule -> acceptedRuleIds.add(rule.ruleId())));
+        host.ifPresent(found -> found.transformRulesAccepted(Set.copyOf(acceptedRuleIds)));
         Optional<TransformCache> cache = configuration
                 .transformCacheDirectory()
                 .map(directory -> new DirectoryTransformCache(
@@ -810,9 +917,10 @@ public final class PlexusRuntime {
                 plan,
                 configuration.transformDumpDirectory(),
                 entry -> LOGGER.info(
-                        "[Plexus Mod Loader] Transformed {} with {} (sha256 {} -> {}){}",
+                        "[Plexus Mod Loader] Transformed {} with {} by {} (sha256 {} -> {}){}",
                         entry.className(),
                         entry.appliedRuleIds(),
+                        entry.ownerModIds(),
                         entry.sha256Before(),
                         entry.sha256After(),
                         entry.fromCache() ? " from cache" : ""),
@@ -855,14 +963,14 @@ public final class PlexusRuntime {
 
         // Bridges that emulate their loader's runtime API (Fabric's FabricLoader) see every loaded mod first, and
         // bridges whose loader transforms classes (Fabric's Mixin) install that before any class is defined.
-        List<CrossLoaderLoadOrder.LoadedMod> order = CrossLoaderLoadOrder.of(resolution.loadOrder(), bridgedMods);
-        List<BridgeLaunchContext.LoadedMod> plexusRunMods =
-                order.stream().map(mod -> loadedMod(mod, modJars)).toList();
         // Each loader's mod list shows the other loaders' mods too (ADR-0025): the host's mods come first, so that on
         // the other loaders' side a host mod's ID is not taken by another mod's provided ID.
         List<BridgeLaunchContext.LoadedMod> everyMod = new ArrayList<>();
         host.ifPresent(found -> found.mods().forEach(mod -> everyMod.add(withAliases(mod, hostAliases))));
         everyMod.addAll(plexusRunMods);
+        RuntimeModAttribution modAttribution = modAttribution(
+                configuration, plannedGameJar, gameLayerJar, adapter, foreignMods, everyMod, plan, gameClassLoader);
+        attribution = modAttribution;
         BridgeLaunchContext bridgeContext = new BridgeLaunchContext(
                 configuration.side(),
                 gameVersion,
@@ -878,7 +986,7 @@ public final class PlexusRuntime {
         // The host defines its loader's layers (Forge's mods) before code that runs before the game: a Mixin shared
         // with the host's mods finds their configurations' classes there.
         if (host.isPresent()) {
-            prepareHost(host.get(), plexusRunMods, gameClassLoader);
+            prepareHost(host.get(), gameClassLoader);
             // A host whose loader found its mods' Mixin configurations while it started (NeoForge's FML) has them now.
             bridgeContext = withHostMixinConfigs(bridgeContext, host.get());
         }
@@ -907,7 +1015,7 @@ public final class PlexusRuntime {
             }
         }
         adapter.bindSystems(systems);
-        EventBus events = new EventBus();
+        EventBus events = new EventBus(modAttribution::describe);
         adapter.bindEvents(events);
         Path report = startupReport(
                         runtimeVersion,
@@ -919,7 +1027,8 @@ public final class PlexusRuntime {
                         blockedFiles,
                         foreignReport,
                         systems,
-                        plan)
+                        plan,
+                        modAttribution.index())
                 .writeTo(configuration.reportDirectory());
         LOGGER.info("[Plexus Mod Loader] Startup report: {}", report.toAbsolutePath());
 
@@ -935,7 +1044,8 @@ public final class PlexusRuntime {
         shutdown.register(
                 "plexus",
                 "write transformation report",
-                () -> new TransformationReport(gameVersion, executor.report())
+                () -> new TransformationReport(
+                                gameVersion, executor.report(), bridgeReport(gameClassLoader, modAttribution))
                         .writeTo(configuration.reportDirectory()));
         // Registered before any mod's task, so systems stop after the mods' own shutdown tasks, in reverse start order.
         for (SystemRegistry.StartedSystem started : systems.startedSystems()) {
@@ -952,7 +1062,8 @@ public final class PlexusRuntime {
                 systems,
                 events,
                 registrations,
-                RuntimeLoadedMods.of(bridgeContext.mods()));
+                RuntimeLoadedMods.of(bridgeContext.mods()),
+                modAttribution);
         // Common entrypoints of every mod, then side-specific ones; within each, required mods first,
         // whatever their loader.
         // Plexus Mods declare their content before the game starts; their entrypoints run now.
@@ -1089,7 +1200,8 @@ public final class PlexusRuntime {
             List<StartupReport.BlockedFile> blockedFiles,
             List<StartupReport.ForeignMod> foreignMods,
             SystemRegistry systems,
-            TransformPlan plan) {
+            TransformPlan plan,
+            ModAttributionIndex attributionIndex) {
         return new StartupReport(
                 runtimeVersion.toString(),
                 gameVersion,
@@ -1124,7 +1236,49 @@ public final class PlexusRuntime {
                                 rule.target().toString(),
                                 rule.action().describe()))
                         .toList(),
-                plan.rejected().stream().map(TransformProblem::toString).toList());
+                plan.rejected().stream().map(TransformProblem::toString).toList(),
+                StartupReport.attributedFiles(attributionIndex));
+    }
+
+    /**
+     * The attribution index of this launch (ADR-0055 point 1): the game jar, Plexus Mod Loader's own jars, and every
+     * loaded mod's file (nested and translated copies under the name of the file the player installed; a host's nested
+     * mods by content), with the attribution that reads it.
+     */
+    private static RuntimeModAttribution modAttribution(
+            LaunchConfiguration configuration,
+            Path plannedGameJar,
+            Optional<Path> gameLayerJar,
+            GameVersionAdapter adapter,
+            ForeignModResolver foreignMods,
+            List<BridgeLaunchContext.LoadedMod> everyMod,
+            TransformPlan plan,
+            GameClassLoader gameClassLoader) {
+        ModAttributionIndex.Builder index = ModAttributionIndex.builder();
+        for (Path gameJar : List.of(configuration.gameJar(), plannedGameJar)) {
+            index.add(gameJar, String.valueOf(gameJar.getFileName()), "minecraft", "minecraft");
+        }
+        index.addCodeSourceOf(PlexusRuntime.class, "plexus", "plexus");
+        index.addCodeSourceOf(adapter.getClass(), "plexus", "plexus");
+        gameLayerJar.ifPresent(jar -> index.add(jar, String.valueOf(jar.getFileName()), "plexus", "plexus"));
+        foreignMods.bridges().forEach(bridge -> index.addCodeSourceOf(bridge.getClass(), "plexus", "plexus"));
+        Map<Path, Path> copies = foreignMods.preparedCopies();
+        everyMod.forEach(mod -> index.addLoadedMod(mod, copies));
+        Map<String, String> loaderByMod = new HashMap<>();
+        loaderByMod.put("plexus", "plexus");
+        everyMod.forEach(mod -> loaderByMod.putIfAbsent(mod.modId(), RuntimeLoadedMods.loader(mod)));
+        List<RuntimeModAttribution.RuleTarget> rules = plan.rulesByClass().values().stream()
+                .flatMap(List::stream)
+                .map(rule -> new RuntimeModAttribution.RuleTarget(
+                        rule.target().ownerInternalName(), rule.target().name(), rule.ruleId(), rule.ownerModId()))
+                .toList();
+        return new RuntimeModAttribution(
+                index.build(),
+                gameClassLoader,
+                gameClassLoader::generatorOf,
+                gameClassLoader::definedClass,
+                rules,
+                loaderByMod);
     }
 
     /**
@@ -1433,11 +1587,6 @@ public final class PlexusRuntime {
             if (file.kind() == ModFileKind.FORGE) {
                 jars.add(file.path());
             } else if (file.isFor(ModFileKind.FORGE) && file.kind() != ModFileKind.PLEXUS_NATIVE) {
-                LOGGER.info(
-                        "[Plexus Mod Loader] {} is built for several loaders ({} and Forge); MinecraftForge runs it, as it"
-                                + " runs the installed Forge mods",
-                        file.path().getFileName(),
-                        file.kind());
                 jars.add(file.path());
             }
         }
@@ -1565,7 +1714,8 @@ public final class PlexusRuntime {
                 mod.jar(),
                 mod.containerJar(),
                 mod.nestedEntry(),
-                mod.runByHost());
+                mod.runByHost(),
+                mod.customValues());
     }
 
     /**
@@ -1636,12 +1786,108 @@ public final class PlexusRuntime {
                         + String.join(", ", unsupported));
     }
 
-    /** The jars with only Forge's metadata ({@link ModFileKind#FORGE}, not built for NeoForge too). */
-    static List<Path> onlyForgeJars(List<DiscoveredModFile> files) {
+    /**
+     * The opt-in diagnosis of ADR-0051 27 ({@link ForgeOnNeoForgeDiagnosis}): the host's metadata checks and the link
+     * checks run on every Forge mod of the launch, whether or not an earlier check left it out, and one line per mod
+     * logged with all its reasons. Changes nothing that runs; a check that cannot be run is logged instead of its
+     * findings.
+     */
+    private static void diagnoseForgeOnNeoForge(
+            GameHost host,
+            LaunchConfiguration configuration,
+            List<Path> forgeJars,
+            ForgeOnNeoForgeScope.Split scoped,
+            List<Path> runs,
+            List<Path> neoForgeJars,
+            ForeignModResolver foreignMods) {
+        Map<Path, List<String>> scope = new HashMap<>();
+        scoped.leftOut().forEach(left -> scope.put(left.jar(), left.unsupported()));
+        Map<Path, List<String>> metadata = Map.of();
+        try {
+            metadata = host.diagnoseForgeMods(forgeJars);
+        } catch (IllegalStateException e) {
+            LOGGER.warn(
+                    "[Plexus Mod Loader] Forge on NeoForge diagnosis: the host's checks could not be run: {}",
+                    e.toString());
+        }
+        Map<Path, List<String>> link = Map.of();
+        Optional<ModLoaderBridge> forgeBridge = foreignMods.bridges().stream()
+                .filter(bridge -> bridge.loaderName().equals("MinecraftForge"))
+                .findFirst();
+        if (forgeBridge.isPresent()) {
+            try {
+                link = ForgeOnNeoForgeLinks.check(
+                        host,
+                        hostedLaunch(host, configuration.gameJar()),
+                        configuration.gameJar(),
+                        configuration.side(),
+                        forgeJars,
+                        neoForgeJars,
+                        forgeBridge.get(),
+                        PlexusRuntime.class.getClassLoader());
+            } catch (UncheckedIOException | IllegalStateException e) {
+                LOGGER.warn(
+                        "[Plexus Mod Loader] Forge on NeoForge diagnosis: the link checks could not be run: {}",
+                        e.toString());
+            }
+        }
+        List<ForgeOnNeoForgeDiagnosis.Finding> findings =
+                ForgeOnNeoForgeDiagnosis.findings(forgeJars, runs, scope, metadata, link);
+        findings.forEach(finding -> LOGGER.info("[Plexus Mod Loader] {}", finding.line()));
+        LOGGER.info(
+                "[Plexus Mod Loader] Forge on NeoForge diagnosis: {} Forge mod file(s), {} run, {} pass every check themselves (a mod that requires one left out still does not run) (ADR-0051 27)",
+                findings.size(),
+                runs.size(),
+                findings.stream().filter(ForgeOnNeoForgeDiagnosis.Finding::fits).count());
+    }
+
+    /**
+     * {@code split} without what keeps a nested Forge mod from running with a jar that nests it, or a jar with the mods it
+     * nests (ADR-0051 60), and without what {@code host} then leaves out for requiring those, until nothing changes.
+     */
+    private static ForgeOnNeoForgeScope.Split coupleNestedForgeMods(
+            ForgeOnNeoForgeScope.Split split, ForgeOnNeoForgeNestedMods.Expansion nested, Optional<GameHost> host) {
+        ForgeOnNeoForgeScope.Split current = split;
+        Map<Path, List<String>> out = nested.coupled(current.runnable());
+        while (!out.isEmpty()) {
+            Map<Path, List<String>> leftOut = new LinkedHashMap<>(out);
+            if (host.isPresent()) {
+                leftOut.putAll(host.get().leaveOutForgeMods(List.copyOf(out.keySet())));
+            }
+            current = current.without(leftOut);
+            out = nested.coupled(current.runnable());
+        }
+        return current;
+    }
+
+    /**
+     * The jars Forge on NeoForge offers to Forge's mod container: those with Forge's metadata and not NeoForge's, the
+     * jars built for Fabric or Quilt and Forge among them, which MinecraftForge runs as Forge mods too ({@link
+     * #forgeJars}). NeoForge runs a jar that has its own metadata. A jar for Fabric or Quilt and Forge that the checks
+     * leave out is left out (PLEXUS-COMPAT-229), not run by its other bridge, as MinecraftForge would not run it either.
+     */
+    static List<Path> forgeOnNeoForgeJars(List<DiscoveredModFile> files) {
         return files.stream()
-                .filter(file -> file.kind() == ModFileKind.FORGE && !file.isFor(ModFileKind.NEOFORGE))
+                .filter(file -> file.isFor(ModFileKind.FORGE)
+                        && !file.isFor(ModFileKind.NEOFORGE)
+                        && (file.kind() == ModFileKind.FORGE
+                                || file.kind() == ModFileKind.FABRIC
+                                || file.kind() == ModFileKind.QUILT))
                 .map(DiscoveredModFile::path)
                 .toList();
+    }
+
+    /** With MinecraftForge hosting: one line for each jar built for several loaders that Forge runs ({@link #forgeJars}). */
+    private static void reportForgeRunsJarsForSeveralLoaders(List<DiscoveredModFile> files, List<Path> forgeJars) {
+        for (DiscoveredModFile file : files) {
+            if (file.kind() != ModFileKind.FORGE && forgeJars.contains(file.path())) {
+                LOGGER.info(
+                        "[Plexus Mod Loader] {} is built for several loaders ({} and Forge); MinecraftForge runs it, as it"
+                                + " runs the installed Forge mods",
+                        file.path().getFileName(),
+                        file.kind());
+            }
+        }
     }
 
     /** With Forge on NeoForge ({@link #forgeOnNeoForge}): one line about the Forge mods it runs, one about those left out. */
@@ -1708,13 +1954,23 @@ public final class PlexusRuntime {
     }
 
     /**
-     * Tells the host the mods Plexus Mod Loader runs ({@code otherMods}, so that its mod list answers for them, ADR-0025),
-     * then runs the host's own setup before any game class is defined; a failure stops the launch ({@code 208}).
+     * Tells the host the mods Plexus Mod Loader runs ({@code otherMods}, so that its mod list answers for them, ADR-0025);
+     * a failure stops the launch ({@code 208}).
      */
-    private static void prepareHost(
-            GameHost host, List<BridgeLaunchContext.LoadedMod> otherMods, GameClassLoader gameClassLoader) {
+    private static void tellHostOtherMods(GameHost host, List<BridgeLaunchContext.LoadedMod> otherMods) {
         try {
             host.otherMods(otherMods);
+        } catch (RuntimeException | LinkageError e) {
+            throw new PlexusLaunchException(
+                    RuntimePhase.TRANSFORMATION_PLANNING.name(),
+                    "PLEXUS-COMPAT-208 " + host.name() + " could not start its loader: " + e,
+                    e);
+        }
+    }
+
+    /** Runs the host's own setup before any game class is defined; a failure stops the launch ({@code 208}). */
+    private static void prepareHost(GameHost host, GameClassLoader gameClassLoader) {
+        try {
             host.prepare(gameClassLoader, gameClassLoader);
         } catch (Exception | LinkageError e) {
             throw new PlexusLaunchException(

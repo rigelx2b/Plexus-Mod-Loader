@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.jar.JarEntry;
@@ -358,5 +359,36 @@ class FabricLoaderRuntimeTest {
         assertEquals(ModOrigin.Kind.NESTED, inner.getOrigin().getKind());
         assertEquals("forge_mod", inner.getOrigin().getParentModId());
         assertSame(forgeMod, inner.getContainingMod().orElseThrow());
+        assertFalse(forgeMod.getMetadata().containsCustomValue("fabric-renderer-api-v1:contains_renderer"));
+    }
+
+    @Test
+    void aHostModShowsTheCustomValuesItsHostGaveIt(@TempDir Path directory) {
+        Path sodiumJar = directory.resolve("sodium-neoforge.jar");
+        FabricLoaderImpl.INSTANCE.attachPlexusModLoaderRuntime(FabricLoaderRuntime.create(
+                new BridgeLaunchContext(
+                        GameSide.CLIENT,
+                        "26.3",
+                        directory.resolve("game.jar"),
+                        directory,
+                        List.of(),
+                        getClass().getClassLoader(),
+                        List.of(new BridgeLaunchContext.LoadedMod(
+                                        "NeoForge", "sodium", "0.9.3", "Sodium", List.of(), sodiumJar, null, null, true)
+                                .withCustomValues(Map.of(
+                                        "fabric-renderer-api-v1:contains_renderer", "true", "plain", "not json {")))),
+                "0.19.5"));
+
+        ModMetadata sodium = FabricLoader.getInstance()
+                .getModContainer("sodium")
+                .orElseThrow()
+                .getMetadata();
+
+        assertTrue(
+                sodium.containsCustomValue("fabric-renderer-api-v1:contains_renderer"),
+                "Indigo's mixin plugin looks for this key in every mod's metadata");
+        assertTrue(sodium.getCustomValue("fabric-renderer-api-v1:contains_renderer")
+                .getAsBoolean());
+        assertEquals("not json {", sodium.getCustomValue("plain").getAsString());
     }
 }

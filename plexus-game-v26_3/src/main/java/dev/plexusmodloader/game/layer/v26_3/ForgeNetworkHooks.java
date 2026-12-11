@@ -59,6 +59,39 @@ public final class ForgeNetworkHooks {
         return server;
     }
 
+    private static final ThreadLocal<Connection> REMOTE = new ThreadLocal<>();
+
+    /**
+     * Before Forge's {@code NetworkInstance.isRemotePresent} looks up Forge's context of {@code connection} (ADR-0051
+     * 32): keeps the connection for {@link #remotePresent}, on the same thread, right after.
+     */
+    public static void rememberConnection(Connection connection) {
+        REMOTE.set(connection);
+    }
+
+    /**
+     * Forge's {@code NetworkInstance.isRemotePresent}: whether the peer has every one of the channel's names ({@code
+     * ids}), from NeoForge's negotiation ({@link HostChannels}) instead of Forge's handshake ({@code forgeRemote}, empty
+     * when NeoForge hosts the game). Without the connection kept, Forge's own answer.
+     */
+    public static boolean remotePresent(Set<?> forgeRemote, java.util.Collection<?> ids) {
+        Connection connection = REMOTE.get();
+        REMOTE.remove();
+        if (connection == null) {
+            return forgeRemote.containsAll(ids);
+        }
+        PacketListener listener = connection.getPacketListener();
+        if (listener == null) {
+            return false;
+        }
+        for (Object id : ids) {
+            if (!HostChannels.has(connection, listener.protocol(), id)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** From the create-levels hook: {@code started} is the running server. */
     static void serverStarting(MinecraftServer started) {
         server = started;

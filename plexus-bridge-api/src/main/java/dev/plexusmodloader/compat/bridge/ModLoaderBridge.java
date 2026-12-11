@@ -46,6 +46,19 @@ public interface ModLoaderBridge {
     }
 
     /**
+     * Entrypoint classes of a mod that another mod runs on {@code side} rather than Plexus Mod Loader, such as Quilt's
+     * {@code init}, which QSL runs; {@link BridgeAssessment#entrypoints()} does not list them. The runtime starts its
+     * check of what a mod's entrypoints use from these too ({@code PLEXUS-COMPAT-146}). Never throws for malformed
+     * metadata; the default finds none.
+     *
+     * @param metadata the mod's metadata file contents, as given to {@link #assess}
+     * @return class names as the metadata writes them (a value may name a member, {@code a.Main::init})
+     */
+    default List<String> entrypointsRunByOtherMods(String metadata, GameSide side) {
+        return List.of();
+    }
+
+    /**
      * The jar of this loader's mod that the runtime assesses, link-checks and loads in place of {@code modJar}, and what
      * to tell the player about the swap. The Fabric bridge uses it on Minecraft before 26.1, where Fabric mods name the
      * game by intermediary names: it returns a copy translated to the names this game has (ADR-0037). The runtime calls
