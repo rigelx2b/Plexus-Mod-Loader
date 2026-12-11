@@ -382,7 +382,7 @@ class ForgeEventPairCheckTest {
         List<ForgeEventPairs.Shaped> input = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().startsWith("net.minecraftforge.client.event."))
                 .toList();
-        assertEquals(17, input.size());
+        assertEquals(20, input.size());
         for (ForgeEventPairs.Shaped shaped : input) {
             assertEquals(1, shaped.shapes().size(), shaped.forge());
             assertEquals(
@@ -392,6 +392,53 @@ class ForgeEventPairCheckTest {
                 List.of(),
                 ForgeEventPairCheck.missing(
                         input.stream().map(shaped -> shaped.shapes().getFirst()).toList(), jar(neoForge), jar(forge)));
+    }
+
+    /**
+     * ADR-0051 65: Forge's {@code ScreenEvent$Opening} is built from NeoForge's current and new screen, writes the new
+     * screen back and cancels NeoForge's event when Forge's listeners leave no screen; {@code Init$Pre} and {@code
+     * Init$Post} get consumers that call NeoForge's {@code addListener} and {@code removeListener}.
+     */
+    @Test
+    void theScreenOpeningAndInitShapes() {
+        ForgeEventPairs.Pair opening = shape("ScreenEvent$Opening");
+        assertEquals(
+                List.of(new ForgeEventPairs.Getter("getCurrentScreen"), new ForgeEventPairs.Getter("getNewScreen")),
+                opening.arguments());
+        assertEquals(
+                List.of(new ForgeEventPairs.ValueWrittenBack("getNewScreen", "setNewScreen", true)),
+                opening.writeBacks());
+        for (String init : List.of("ScreenEvent$Init$Pre", "ScreenEvent$Init$Post")) {
+            assertEquals(
+                    List.of(
+                            new ForgeEventPairs.Getter("getScreen"),
+                            new ForgeEventPairs.Getter("getListenersList"),
+                            new ForgeEventPairs.ListenerConsumer("addListener"),
+                            new ForgeEventPairs.ListenerConsumer("removeListener")),
+                    shape(init).arguments(),
+                    init);
+        }
+    }
+
+    /** A consumer over a NeoForge method that does not exist, or takes no single object, is named. */
+    @Test
+    void aListenerConsumerNeoForgeLacksIsNamed() throws IOException {
+        ForgeEventPairs.Pair pre = shape("ScreenEvent$Init$Pre");
+        List<ForgeEventPairs.Argument> arguments = new java.util.ArrayList<>(pre.arguments());
+        arguments.set(3, new ForgeEventPairs.ListenerConsumer("dropListener"));
+        ForgeEventPairs.Pair wrong = new ForgeEventPairs.Pair(pre.neoForge(), pre.forge(), arguments, pre.where());
+        List<String> missing = ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.2."), jar("forge-26.2-"));
+        assertEquals(1, missing.size(), missing::toString);
+        assertTrue(missing.getFirst().contains("no dropListener(object)V"), missing::toString);
+    }
+
+    private static ForgeEventPairs.Pair shape(String name) {
+        return ForgeEventPairs.RELEASE_EVENTS.stream()
+                .filter(shaped -> shaped.forge().endsWith("." + name))
+                .findFirst()
+                .orElseThrow()
+                .shapes()
+                .getFirst();
     }
 
     /**

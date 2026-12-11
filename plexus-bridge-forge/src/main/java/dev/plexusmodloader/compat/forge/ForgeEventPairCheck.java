@@ -576,6 +576,7 @@ final class ForgeEventPairCheck {
     }
 
     private static final String RESULT_HOLDER = "Lnet/minecraftforge/common/util/Result$Holder;";
+    private static final String CONSUMER = "Ljava/util/function/Consumer;";
     private static final String ITEM_STACK = "Lnet/minecraft/world/item/ItemStack;";
     private static final String TOOLTIP_DISPLAY = "Lnet/minecraft/world/item/component/TooltipDisplay;";
 
@@ -732,6 +733,12 @@ final class ForgeEventPairCheck {
                         reasons.add(display.stackGetter() + "() does not return an item stack");
                     }
                     descriptor.append(TOOLTIP_DISPLAY);
+                }
+                case ForgeEventPairs.ListenerConsumer consumer -> {
+                    if (setterType(neoForge, neoForgeName, consumer.method()).isEmpty()) {
+                        reasons.add("no " + consumer.method() + "(object)V");
+                    }
+                    descriptor.append(CONSUMER);
                 }
             }
         }

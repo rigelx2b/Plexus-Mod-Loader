@@ -123,9 +123,13 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/event/TagsUpdatedEvent",
             "net/minecraftforge/event/TagsUpdatedEvent$UpdateCause",
             // ADR-0051 29: the screen and input events passed on in a client game (ForgeEventPairs.RELEASE_EVENTS), and
-            // the interfaces they implement. Not ScreenEvent's Opening, Init, Render, CharacterTyped and
-            // BackgroundRendered.
+            // the interfaces they implement. Not ScreenEvent's Render, CharacterTyped and BackgroundRendered.
             "net/minecraftforge/client/event/ScreenEvent",
+            // ADR-0051 65: Opening with the new screen written back, Init with the screen's add and remove callbacks.
+            "net/minecraftforge/client/event/ScreenEvent$Opening",
+            "net/minecraftforge/client/event/ScreenEvent$Init",
+            "net/minecraftforge/client/event/ScreenEvent$Init$Pre",
+            "net/minecraftforge/client/event/ScreenEvent$Init$Post",
             "net/minecraftforge/client/event/ScreenEvent$MouseInput",
             "net/minecraftforge/client/event/ScreenEvent$MouseButtonPressed",
             "net/minecraftforge/client/event/ScreenEvent$MouseButtonPressed$Pre",

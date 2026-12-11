@@ -20,7 +20,7 @@ public final class ForgeEventPairs {
 
     /** One constructor argument of the Forge event. */
     public sealed interface Argument
-            permits Getter, TimeLeft, Side, HeldResult, StackTooltipDisplay, Constant, Negated {}
+            permits Getter, TimeLeft, Side, HeldResult, StackTooltipDisplay, Constant, Negated, ListenerConsumer {}
 
     /** The value of the NeoForge event's public no-argument method {@code method}, of the same type. */
     public record Getter(String method) implements Argument {
@@ -85,11 +85,32 @@ public final class ForgeEventPairs {
         String neoForgeSetter();
     }
 
-    /** The value as it is: Forge's getter returns the type NeoForge's setter takes. */
-    public record ValueWrittenBack(String forgeGetter, String neoForgeSetter) implements WriteBack {
+    /**
+     * The value as it is: Forge's getter returns the type NeoForge's setter takes. With {@code nullCancels}, a {@code
+     * null} that Forge's listeners leave cancels NeoForge's event instead (ADR-0051 65): Forge's hook answers a cancelled
+     * event and a {@code null} value the same way, NeoForge's would take the {@code null}.
+     */
+    public record ValueWrittenBack(String forgeGetter, String neoForgeSetter, boolean nullCancels)
+            implements WriteBack {
         public ValueWrittenBack {
             Objects.requireNonNull(forgeGetter, "forgeGetter");
             Objects.requireNonNull(neoForgeSetter, "neoForgeSetter");
+        }
+
+        /** A value whose {@code null} is not written back. */
+        public ValueWrittenBack(String forgeGetter, String neoForgeSetter) {
+            this(forgeGetter, neoForgeSetter, false);
+        }
+    }
+
+    /**
+     * A {@code Consumer} that hands what it accepts to the NeoForge event's public one-argument method {@code method}
+     * (ADR-0051 65). Forge's {@code ScreenEvent$Init} takes the screen's own add and remove callbacks, which NeoForge's
+     * event holds without a getter; its {@code addListener} and {@code removeListener} call them.
+     */
+    public record ListenerConsumer(String method) implements Argument {
+        public ListenerConsumer {
+            Objects.requireNonNull(method, "method");
         }
     }
 
@@ -391,6 +412,11 @@ public final class ForgeEventPairs {
             new Getter("getScrollDeltaX"),
             new Getter("getScrollDeltaY"));
     private static final List<Argument> SCREEN_KEY = List.of(new Getter("getScreen"), new Getter("getKeyEvent"));
+    private static final List<Argument> SCREEN_INIT = List.of(
+            new Getter("getScreen"),
+            new Getter("getListenersList"),
+            new ListenerConsumer("addListener"),
+            new ListenerConsumer("removeListener"));
 
     /** A client event of one shape whose Forge and NeoForge class have the same name under their event packages. */
     private static Shaped client(String name, List<Argument> arguments) {
@@ -402,8 +428,8 @@ public final class ForgeEventPairs {
     /**
      * Screen and input events (ADR-0051 29), passed on in a client game. Each is built from getters only and none
      * carries a result back: Forge's {@code MouseButtonPressed$Post} and {@code MouseButtonReleased$Post} take a result
-     * holder that NeoForge's events answer with {@code setResult}, and are not here, nor are the events whose listeners
-     * change the screen ({@code Opening}, {@code Init}).
+     * holder that NeoForge's events answer with {@code setResult} (ADR-0051 31). {@code Opening} writes the new screen
+     * back and {@code Init} passes on the screen's add and remove callbacks (ADR-0051 65).
      *
      * <p>Where they are posted was compared with {@code javap} on the 26.2 patched client jars (Forge {@code 26.2-65.1.5},
      * NeoForge {@code 26.2.0.93}, 2026-11-24): {@code MouseHandler.onButton} (the input event's {@code Pre}, the screen's
@@ -446,6 +472,24 @@ public final class ForgeEventPairs {
             client(SCREEN + "KeyReleased$Pre", SCREEN_KEY),
             client(SCREEN + "KeyReleased$Post", SCREEN_KEY),
             client(SCREEN + "Closing", List.of(new Getter("getScreen"))),
+            // ADR-0051 65. Gui.setScreen: Forge's ForgeEventFactoryClient.onScreenOpening and NeoForge's own post both
+            // build the event from the old and the new screen, keep the old screen when it is cancelled and open the
+            // event's new screen otherwise. Forge's hook also keeps the old screen when a listener set the new one to
+            // null, so a null cancels NeoForge's event. Screen.init and Screen.rebuildWidgets: both build Init$Pre and
+            // Init$Post from the screen, its children and its add and remove callbacks, and skip Screen.init() when
+            // Pre is cancelled (Forge still calls setInitialFocus then, NeoForge does not). javap, 26.2 patched client
+            // jars (Forge 26.2-65.1.5, NeoForge 26.2.0.93), 2026-12-12; the event shapes are the same on the five 26.x
+            // releases.
+            new Shaped(
+                    FORGE_CLIENT + SCREEN + "Opening",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + SCREEN + "Opening",
+                            FORGE_CLIENT + SCREEN + "Opening",
+                            List.of(new Getter("getCurrentScreen"), new Getter("getNewScreen")),
+                            Where.CLIENT,
+                            List.of(new ValueWrittenBack("getNewScreen", "setNewScreen", true))))),
+            client(SCREEN + "Init$Pre", SCREEN_INIT),
+            client(SCREEN + "Init$Post", SCREEN_INIT),
             client("InputEvent$Key", List.of(new Getter("getKeyEvent"), new Getter("getAction"))),
             client("InputEvent$MouseButton$Pre", List.of(new Getter("getMouseButtonInfo"), new Getter("getAction"))),
             client("InputEvent$MouseButton$Post", List.of(new Getter("getMouseButtonInfo"), new Getter("getAction"))),

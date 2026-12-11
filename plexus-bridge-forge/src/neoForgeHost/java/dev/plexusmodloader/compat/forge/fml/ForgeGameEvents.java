@@ -34,6 +34,7 @@ final class ForgeGameEvents {
     private static final MethodHandle TIME_LEFT;
     private static final MethodHandle SIDE;
     private static final MethodHandle NOT;
+    private static final MethodHandle CONSUMER;
 
     static {
         try {
@@ -47,6 +48,10 @@ final class ForgeGameEvents {
                     "side",
                     MethodType.methodType(net.minecraftforge.fml.LogicalSide.class, Object.class));
             NOT = own.findStatic(ForgeGameEvents.class, "not", MethodType.methodType(boolean.class, boolean.class));
+            CONSUMER = own.findStatic(
+                    ForgeGameEvents.class,
+                    "consumer",
+                    MethodType.methodType(Consumer.class, MethodHandle.class, Object.class));
         } catch (ReflectiveOperationException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -256,6 +261,23 @@ final class ForgeGameEvents {
                                     lookup.unreflect(stack)
                                             .asType(MethodType.methodType(stack.getReturnType(), Object.class))));
                         }
+                        case ForgeEventPairs.ListenerConsumer consumer -> {
+                            Method method = null;
+                            for (Method candidate : neoForge.getMethods()) {
+                                if (candidate.getName().equals(consumer.method())
+                                        && candidate.getParameterCount() == 1
+                                        && !candidate.getParameterTypes()[0].isPrimitive()) {
+                                    method = candidate;
+                                }
+                            }
+                            if (method == null) {
+                                throw new NoSuchMethodException(pair.neoForge() + "." + consumer.method() + "(object)");
+                            }
+                            MethodHandle call = lookup.unreflect(method)
+                                    .asType(MethodType.methodType(void.class, Object.class, Object.class));
+                            types.add(Consumer.class);
+                            values.add(MethodHandles.insertArguments(CONSUMER, 0, call));
+                        }
                     }
                 }
                 MethodHandle constructor = lookup.findConstructor(forge, MethodType.methodType(void.class, types));
@@ -325,8 +347,10 @@ final class ForgeGameEvents {
      *
      * @param constants for a {@link ForgeEventPairs.ResultWrittenBack}, NeoForge's constants for Forge's {@code ALLOW},
      *     {@code DENY} and {@code DEFAULT}, in that order; empty for a value written as it is
+     * @param nullCancels whether a {@code null} from Forge's getter cancels NeoForge's event (ADR-0051 65)
      */
-    private record Carried(String name, MethodHandle getter, MethodHandle setter, List<Object> constants) {
+    private record Carried(
+            String name, MethodHandle getter, MethodHandle setter, List<Object> constants, boolean nullCancels) {
 
         static Carried of(
                 ForgeEventPairs.WriteBack writeBack, Class<?> neoForge, Class<?> forge, MethodHandles.Lookup lookup)
@@ -350,6 +374,10 @@ final class ForgeGameEvents {
                         throw new NoSuchMethodException(neoForge.getName() + "." + value.neoForgeSetter() + "("
                                 + getter.getReturnType().getName() + ")");
                     }
+                    if (value.nullCancels() && !ICancellableEvent.class.isAssignableFrom(neoForge)) {
+                        throw new IllegalStateException(
+                                neoForge.getName() + " cannot be cancelled for a null " + value.forgeGetter() + "()");
+                    }
                     yield List.of();
                 }
                 case ForgeEventPairs.ResultWrittenBack ignored -> {
@@ -368,7 +396,8 @@ final class ForgeGameEvents {
                     writeBack.forgeGetter(),
                     lookup.unreflect(getter).asType(MethodType.methodType(Object.class, Object.class)),
                     lookup.unreflect(setter).asType(MethodType.methodType(void.class, Object.class, Object.class)),
-                    constants);
+                    constants,
+                    writeBack instanceof ForgeEventPairs.ValueWrittenBack value && value.nullCancels());
         }
 
         Object read(Object forgeEvent) {
@@ -383,6 +412,10 @@ final class ForgeGameEvents {
 
         void writeIfChanged(Event neoForgeEvent, Object forgeEvent, Object built) {
             Object value = read(forgeEvent);
+            if (value == null && nullCancels && built != null) {
+                ((ICancellableEvent) neoForgeEvent).setCanceled(true);
+                return;
+            }
             if (value == null || value.equals(built)) {
                 return;
             }
@@ -481,6 +514,19 @@ final class ForgeGameEvents {
 
     private static boolean not(boolean value) {
         return !value;
+    }
+
+    /** ADR-0051 65 ({@link ForgeEventPairs.ListenerConsumer}): hands each value to {@code call} on {@code event}. */
+    private static Consumer<Object> consumer(MethodHandle call, Object event) {
+        return value -> {
+            try {
+                call.invokeExact(event, value);
+            } catch (RuntimeException | Error e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new IllegalStateException(e);
+            }
+        };
     }
 
     private static net.minecraftforge.fml.LogicalSide side(Object event) {
