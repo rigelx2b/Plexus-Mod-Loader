@@ -418,6 +418,8 @@ class ForgeEventPairCheckTest {
                     shape(init).arguments(),
                     init);
         }
+        // Their abstract superclass, which a listener for both names, is in the scope too.
+        assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/client/event/ScreenEvent$Init"));
     }
 
     /** A consumer over a NeoForge method that does not exist, or takes no single object, is named. */
