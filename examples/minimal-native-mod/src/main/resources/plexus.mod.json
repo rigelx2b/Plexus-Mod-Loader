@@ -16,7 +16,7 @@
     "client": ["com.example.plexus.minimal.MinimalNativeModClient"]
   },
   "depends": {
-    "plexus": ">=2.0.0 <3.0.0"
+    "plexus": ">=3.0.0 <4.0.0"
   },
   "conflicts": []
 }

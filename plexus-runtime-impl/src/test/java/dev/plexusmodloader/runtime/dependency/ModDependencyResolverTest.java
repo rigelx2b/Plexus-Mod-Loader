@@ -64,6 +64,31 @@ class ModDependencyResolverTest {
     }
 
     @Test
+    void aModBuiltForThe2xRangeIsRejectedBy3() {
+        List<ModMetadata> mods =
+                List.of(mod("two_x_mod", "1.0.0", ModEnvironment.BOTH, Map.of("plexus", ">=2.0.0 <3.0.0")));
+        SemanticVersion runtime = SemanticVersion.parse("3.0.0").orElseThrow();
+
+        ModDependencyResolver.Result result = resolver.resolve(mods, "26.2", GameSide.CLIENT, runtime);
+
+        assertEquals(List.of(DependencyProblemCode.DEPENDENCY_VERSION_MISMATCH), codes(result));
+        String message = result.problems().getFirst().message();
+        assertTrue(message.contains("requires 'plexus' >=2.0.0 <3.0.0 but version 3.0.0 is installed"), message);
+    }
+
+    @Test
+    void aModBuiltForThe3xRangeLoadsOn3() {
+        List<ModMetadata> mods =
+                List.of(mod("three_x_mod", "1.0.0", ModEnvironment.BOTH, Map.of("plexus", ">=3.0.0 <4.0.0")));
+        SemanticVersion runtime = SemanticVersion.parse("3.0.0").orElseThrow();
+
+        ModDependencyResolver.Result result = resolver.resolve(mods, "26.2", GameSide.CLIENT, runtime);
+
+        assertTrue(result.problems().isEmpty(), () -> result.problems().toString());
+        assertEquals(1, result.loadOrder().size());
+    }
+
+    @Test
     void detectsCycles() {
         List<ModMetadata> mods = List.of(
                 mod("first", "1.0.0", ModEnvironment.BOTH, Map.of("second", "*")),

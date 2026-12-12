@@ -25,7 +25,7 @@
 스모크 테스트가 `Hello from minimal_native_mod 0.1.0 on DEDICATED_SERVER` 로그를 확인합니다.
 
 ## 대표 흐름
-Plexus 모드 로더가 jar의 `plexus.mod.json`을 읽어 검증하고 의존성(`plexus >=2.0.0 <3.0.0`)을 확인한 뒤, 엔트리포인트를 호출합니다.
+Plexus 모드 로더가 jar의 `plexus.mod.json`을 읽어 검증하고 의존성(`plexus >=3.0.0 <4.0.0`)을 확인한 뒤, 엔트리포인트를 호출합니다.
 
 ## 알려진 제한
 게임 객체에 접근하는 예제는 Phase 4(Native API 확대) 이후에 추가합니다.
