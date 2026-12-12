@@ -764,11 +764,12 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
-     * Access transformers and coremods are named; Mixin configurations are not, since FML applies them (the Mixin check
-     * of the link check decides whether they fit).
+     * No class-transforming file is named. FML applies the access transformer and the Mixin configurations (the link
+     * check decides whether they fit), and {@code META-INF/coremods.json} is not read by Forge 26.x at all, which removed
+     * JS coremods in 61.0.8 (ADR-0051 69).
      */
     @Test
-    void classTransformingFilesAreNamed() throws IOException {
+    void classTransformingFilesAreNotNamed() throws IOException {
         Path jar = jar(
                 "transforms.jar",
                 Map.of(
@@ -779,7 +780,34 @@ class ForgeOnNeoForgeScopeTest {
                 mixinManifest(),
                 code -> {});
         // FML's access transformers apply the jar's access transformer; the link check checks its lines.
-        assertEquals(List.of("META-INF/coremods.json"), ForgeOnNeoForgeScope.unsupported(jar));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 70, as CustomSkinLoader's and CrashAssistant's: Forge's launcher internals are named with the hint that
+     * they are out of scope and the mod's NeoForge build should be used; another unsupported class is named plainly.
+     */
+    @Test
+    void forgesLauncherInternalsAreNamedWithTheNeoForgeBuildHint() throws IOException {
+        ClassDesc locator = ClassDesc.ofInternalName("net/minecraftforge/forgespi/locating/IModLocator");
+        ClassDesc plugin = ClassDesc.ofInternalName("net/minecraftforge/fml/relauncher/IFMLLoadingPlugin$MCVersion");
+        ClassDesc capability = ClassDesc.ofInternalName("net/minecraftforge/common/capabilities/Capability");
+        Path jar = jar("launcher.jar", Map.of(), null, code -> {
+            code.ldc(locator);
+            code.pop();
+            code.ldc(plugin);
+            code.pop();
+            code.ldc(capability);
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/common/capabilities/Capability",
+                        "net/minecraftforge/fml/relauncher/IFMLLoadingPlugin$MCVersion"
+                                + ForgeOnNeoForgeScope.LAUNCHER_INTERNALS_HINT,
+                        "net/minecraftforge/forgespi/locating/IModLocator"
+                                + ForgeOnNeoForgeScope.LAUNCHER_INTERNALS_HINT),
+                ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /**

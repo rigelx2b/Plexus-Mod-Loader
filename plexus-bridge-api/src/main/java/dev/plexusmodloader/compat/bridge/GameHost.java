@@ -399,6 +399,16 @@ public interface GameHost {
     }
 
     /**
+     * Calls the host's patch moved that other loaders' mixins inject right after (see {@link ForeignMixinRetarget}),
+     * for a host whose own loader's Mixin applies those mixins (Forge on NeoForge, ADR-0051 67): the runtime's check of
+     * those mixins before launch and the host's reading of the mixin classes both pass them through {@link
+     * ForeignMixinRetargets#apply}. Known before {@link #prepare}. Empty by default.
+     */
+    default List<ForeignMixinRetarget> foreignMixinRetargets() {
+        return List.of();
+    }
+
+    /**
      * Methods of the game that the host's patch made {@code final} while vanilla does not, each reviewed so that other
      * loaders' classes may override them as they do on vanilla. The runtime makes such a method overridable again (an
      * extendable access widening of exactly that method) only for a mod with a class that overrides it; a mod that

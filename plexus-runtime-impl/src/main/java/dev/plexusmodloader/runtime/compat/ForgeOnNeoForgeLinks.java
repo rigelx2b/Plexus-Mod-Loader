@@ -149,7 +149,7 @@ public final class ForgeOnNeoForgeLinks {
     /**
      * As {@link #check(GameHost, HostedLaunch, Path, GameSide, List, List, ModLoaderBridge, ClassLoader)}, with what is
      * skipped but not a reason to leave a mod out (an access transformer line naming something the game does not have,
-     * ADR-0051 51) passed to {@code warnings}, one line each.
+     * ADR-0051 51; a Mixin configuration with a plugin, ADR-0051 68) passed to {@code warnings}, one line each.
      *
      * @throws java.io.UncheckedIOException when a jar cannot be read
      */
@@ -264,7 +264,10 @@ public final class ForgeOnNeoForgeLinks {
                         jar,
                         side,
                         name -> classes.read(name).or(() -> gameLibraryClass(platform, name, libraries)),
-                        libraries::read);
+                        libraries::read,
+                        host.foreignMixinRetargets(),
+                        // ADR-0051 68: a configuration with a plugin is skipped, not a reason.
+                        skipped -> warnings.accept(jar.getFileName() + ": " + skipped + " (ADR-0051 68)"));
                 if (!unfit.isEmpty()) {
                     reasons.computeIfAbsent(jar, key -> new ArrayList<>())
                             .add(unfit.size() + " mixin part(s) that do not fit " + hosted.hostName()

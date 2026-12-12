@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import dev.plexusmodloader.api.runtime.GameSide;
+import dev.plexusmodloader.compat.bridge.ForeignMixinRetarget;
+import dev.plexusmodloader.compat.bridge.ForeignMixinRetargets;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -37,6 +39,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
@@ -55,13 +58,18 @@ import java.util.zip.ZipEntry;
  * each member an {@code @Accessor} or {@code @Invoker} names, declared by the target; and each {@code @Shadow} member, in
  * the target or its supertypes; and for a {@code @ModifyConstant} (ADR-0051 26), each constant its {@code @Constant}s
  * name by value, in each method's code, with a handler that takes and returns the constant's type. What it does not
- * read leaves the mod out instead of being trusted: a configuration plugin or a reference map the jar has, MixinExtras
+ * read leaves the mod out instead of being trusted: a reference map the jar has, MixinExtras
  * other than an {@code @Inject} handler's {@code @Local} parameters and the injectors below, a {@code
  * @ModifyVariable} other than those below, a
  * {@code @ModifyConstant} without constants or with {@code ordinal}, {@code slice}, {@code expandZeroConditions}, {@code
  * classValue} or {@code nullValue}, selector patterns, captured locals other than an {@code @Inject}'s at {@code HEAD},
  * {@code TAIL}, {@code RETURN}, a call or a field access (ADR-0051 36 and 56, read from the target method's local variable
  * table), and other injection points.
+ *
+ * <p>ADR-0051 68: a configuration with a {@code plugin} is not checked at all, and neither the plugin nor its mixins
+ * are a reason to leave the mod out. NeoForge's Mixin runs the plugin at launch, and the plugin may turn off exactly the
+ * mixins that would not fit (EuphoriaPatcher picks target names per Minecraft version). The mod's other configurations
+ * are still checked; the skipped one is reported apart from the problems.
  *
  * <p>ADR-0051 56: a {@code @ModifyVariable} (with {@code ordinal}, {@code index}, {@code name} and {@code argsOnly}
  * only, a handler that takes and returns the variable's type, at a point the captured locals check reads) and the {@code
@@ -210,6 +218,41 @@ public final class ForgeOnNeoForgeMixins {
             Function<String, Optional<byte[]>> transformedClasses,
             Function<String, Optional<byte[]>> libraryClasses)
             throws IOException {
+        return unfit(jar, side, transformedClasses, libraryClasses, List.of());
+    }
+
+    /**
+     * As {@link #unfit(Path, GameSide, Function, Function)}, with the host's rules for calls its patch moved (ADR-0051
+     * 67): each mixin class is read as {@link ForeignMixinRetargets#apply} rewrites it, as the host's Mixin reads it.
+     *
+     * @param retargets the host's rules ({@code GameHost.foreignMixinRetargets()})
+     * @throws IOException when the jar cannot be read
+     */
+    public static List<String> unfit(
+            Path jar,
+            GameSide side,
+            Function<String, Optional<byte[]>> transformedClasses,
+            Function<String, Optional<byte[]>> libraryClasses,
+            List<ForeignMixinRetarget> retargets)
+            throws IOException {
+        return unfit(jar, side, transformedClasses, libraryClasses, retargets, note -> {});
+    }
+
+    /**
+     * As {@link #unfit(Path, GameSide, Function, Function, List)}, with each configuration left unchecked because it has
+     * a plugin (ADR-0051 68) passed to {@code skipped}, one line each ({@code <config>: <what>}); those are not problems.
+     *
+     * @param skipped what the check skipped without it being a reason to leave the mod out
+     * @throws IOException when the jar cannot be read
+     */
+    public static List<String> unfit(
+            Path jar,
+            GameSide side,
+            Function<String, Optional<byte[]>> transformedClasses,
+            Function<String, Optional<byte[]>> libraryClasses,
+            List<ForeignMixinRetarget> retargets,
+            Consumer<String> skipped)
+            throws IOException {
         List<String> problems = new ArrayList<>();
         try (JarFile file = new JarFile(jar.toFile())) {
             // A mixin may target the mod's own classes too.
@@ -229,7 +272,7 @@ public final class ForgeOnNeoForgeMixins {
                 return target.isPresent() ? target : libraryClasses.apply(name);
             };
             for (String config : configNames(file.getManifest())) {
-                checkConfig(file, config, side, targets, types, problems);
+                checkConfig(file, config, side, targets, types, retargets, problems, skipped);
             }
         }
         return List.copyOf(problems);
@@ -241,7 +284,9 @@ public final class ForgeOnNeoForgeMixins {
             GameSide side,
             Function<String, Optional<byte[]>> targetClasses,
             Function<String, Optional<byte[]>> typeClasses,
-            List<String> problems)
+            List<ForeignMixinRetarget> retargets,
+            List<String> problems,
+            Consumer<String> skipped)
             throws IOException {
         Optional<byte[]> bytes = read(file, config);
         if (bytes.isEmpty()) {
@@ -256,8 +301,13 @@ public final class ForgeOnNeoForgeMixins {
             problems.add(config + " is not a JSON object: " + e.getMessage());
             return;
         }
+        // ADR-0051 68: NeoForge's Mixin runs a configuration's plugin at launch, and the plugin may turn off the very
+        // mixins that would not fit (EuphoriaPatcher picks target names per version), so such a configuration is not
+        // checked part by part.
         if (json.has("plugin")) {
-            problems.add(config + ": plugin " + text(json.get("plugin")) + " is not checked");
+            skipped.accept(config + ": plugin " + text(json.get("plugin"))
+                    + " decides at launch which mixins apply; the configuration is not checked");
+            return;
         }
         // A reference map the jar lacks is none: Mixin warns and uses the names as written.
         if (json.has("refmap") && file.getEntry(text(json.get("refmap"))) != null) {
@@ -277,7 +327,9 @@ public final class ForgeOnNeoForgeMixins {
         }
         for (String mixin : mixins) {
             String className = (mixinPackage.isEmpty() ? mixin : mixinPackage + "." + mixin).replace('.', '/');
-            Optional<byte[]> classBytes = read(file, className + ".class");
+            // ADR-0051 67: the class as the host's Mixin reads it, with the injections its patch moved retargeted.
+            Optional<byte[]> classBytes = read(file, className + ".class")
+                    .map(mixinClass -> ForeignMixinRetargets.apply(mixinClass, retargets, targetClasses));
             String where = config + " " + mixin;
             if (classBytes.isEmpty()) {
                 problems.add(where + ": the mixin class is not in the jar");

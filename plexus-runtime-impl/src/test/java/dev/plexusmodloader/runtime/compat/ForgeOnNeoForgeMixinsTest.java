@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.plexusmodloader.api.runtime.GameSide;
+import dev.plexusmodloader.compat.bridge.ForeignMixinRetarget;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.classfile.Annotation;
@@ -13,6 +14,7 @@ import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute;
 import java.lang.classfile.attribute.RuntimeInvisibleParameterAnnotationsAttribute;
+import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
@@ -114,11 +116,11 @@ class ForgeOnNeoForgeMixinsTest {
                 1, ForgeOnNeoForgeMixins.unfit(jar, GameSide.CLIENT, game()).size());
     }
 
-    /** What the check does not read leaves the mod out: a plugin, a reference map, MixinExtras. */
+    /** What the check does not read leaves the mod out: a reference map, MixinExtras. */
     @Test
     void whatTheCheckDoesNotReadIsNamed() throws IOException {
         Path jar = modJar(
-                config("\"plugin\": \"example.Plugin\", \"refmap\": \"example.refmap.json\", \"mixins\": [\"Extras\"]"),
+                config("\"refmap\": \"example.refmap.json\", \"mixins\": [\"Extras\"]"),
                 Map.of(
                         "example.refmap.json",
                         "{\"mappings\": {}}".getBytes(StandardCharsets.UTF_8),
@@ -137,9 +139,62 @@ class ForgeOnNeoForgeMixinsTest {
                                                 .withCode(code -> code.return_())))));
         assertEquals(
                 List.of(
-                        "example.mixins.json: plugin example.Plugin is not checked",
                         "example.mixins.json: refmap example.refmap.json is not checked",
                         "example.mixins.json Extras: @WrapWithCondition (MixinExtras) is not checked"),
+                ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
+    }
+
+    /**
+     * ADR-0051 68, as EuphoriaPatcher's: a configuration with a plugin is not checked, since NeoForge's Mixin runs the
+     * plugin at launch and it may turn off the mixin that does not fit; the skip is reported apart from the problems.
+     */
+    @Test
+    void aConfigurationWithAPluginIsSkipped() throws IOException {
+        Path jar = modJar(
+                config("\"plugin\": \"example.Plugin\", \"mixins\": [\"ServerMixin\"]"),
+                Map.of(
+                        "example/mixin/ServerMixin",
+                        injectMixin("forgeTick", "Lnet/minecraft/server/Server;tickConnection()V")));
+        List<String> skipped = new java.util.ArrayList<>();
+        assertEquals(
+                List.of(),
+                ForgeOnNeoForgeMixins.unfit(
+                        jar, GameSide.DEDICATED_SERVER, game(), name -> Optional.empty(), List.of(), skipped::add));
+        assertEquals(
+                List.of("example.mixins.json: plugin example.Plugin decides at launch which mixins apply; the"
+                        + " configuration is not checked"),
+                skipped);
+    }
+
+    /** ADR-0051 68: beside a configuration with a plugin, a configuration without one is still checked. */
+    @Test
+    void aPlainConfigurationBesideAPluginOneIsChecked() throws IOException {
+        Path jar = directory.resolve("two-configs.jar");
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().putValue("MixinConfigs", "plugin.mixins.json,plain.mixins.json");
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put(
+                "plugin.mixins.json",
+                config("\"plugin\": \"example.Plugin\", \"mixins\": [\"PluginMixin\"]")
+                        .getBytes(StandardCharsets.UTF_8));
+        entries.put("plain.mixins.json", config("\"mixins\": [\"PlainMixin\"]").getBytes(StandardCharsets.UTF_8));
+        entries.put(
+                "example/mixin/PluginMixin.class",
+                injectMixin("forgeTick", "Lnet/minecraft/server/Server;tickConnection()V"));
+        entries.put(
+                "example/mixin/PlainMixin.class",
+                injectMixin("forgeTick", "Lnet/minecraft/server/Server;tickConnection()V"));
+        try (OutputStream out = Files.newOutputStream(jar);
+                JarOutputStream output = new JarOutputStream(out, manifest)) {
+            for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+                output.putNextEntry(new JarEntry(entry.getKey()));
+                output.write(entry.getValue());
+                output.closeEntry();
+            }
+        }
+        assertEquals(
+                List.of("plain.mixins.json PlainMixin: @Inject method forgeTick is not in net.minecraft.server.Server"),
                 ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
     }
 
@@ -1038,6 +1093,78 @@ class ForgeOnNeoForgeMixinsTest {
                             ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At$Shift;"), "AFTER")));
         }
         return Annotation.of(ClassDesc.ofDescriptor(AT), at);
+    }
+
+    /**
+     * ADR-0051 67: an {@code @Inject} after a call the host's patch moved into a helper does not fit as written, and fits
+     * once the host's rule retargets it to the helper's call, as the host's Mixin reads it.
+     */
+    @Test
+    void injectionAfterAMovedCallFitsWithTheHostsRetarget() throws IOException {
+        String moved = "Lnet/minecraft/server/Server;tickConnection()V";
+        String helper = "Lnet/minecraft/server/Server;tickContents()V";
+        Path jar = modJar(
+                config("\"mixins\": [\"ServerMixin\"]"),
+                Map.of("example/mixin/ServerMixin", injectAfterMixin("tick", moved)));
+        java.util.function.Function<String, Optional<byte[]>> library = name -> Optional.empty();
+        assertEquals(
+                1,
+                ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, movedCallGame(), library)
+                        .size());
+        assertEquals(
+                List.of(),
+                ForgeOnNeoForgeMixins.unfit(
+                        jar,
+                        GameSide.DEDICATED_SERVER,
+                        movedCallGame(),
+                        library,
+                        List.of(new ForeignMixinRetarget(SERVER, "tick", moved, helper))));
+    }
+
+    /** The host's game: {@code Server.tick()V} calls {@code tickContents()V}, which ends with {@code tickConnection()V}. */
+    private static java.util.function.Function<String, Optional<byte[]>> movedCallGame() {
+        MethodTypeDesc plain = MethodTypeDesc.of(ConstantDescs.CD_void);
+        byte[] server = ClassFile.of().build(SERVER_DESC, type -> {
+            type.withMethodBody("tick", plain, ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.invokevirtual(SERVER_DESC, "tickContents", plain);
+                code.return_();
+            });
+            type.withMethodBody("tickContents", plain, ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.invokevirtual(SERVER_DESC, "tickConnection", plain);
+                code.return_();
+            });
+            type.withMethodBody("tickConnection", plain, ClassFile.ACC_PUBLIC, code -> code.return_());
+        });
+        return name -> name.equals(SERVER) ? Optional.of(server) : Optional.empty();
+    }
+
+    /** A mixin of {@code Server} with an {@code @Inject} into {@code method} right after a call of {@code call}. */
+    private static byte[] injectAfterMixin(String method, String call) {
+        return mixin(
+                SERVER,
+                type -> type.withMethod(
+                        "afterTick",
+                        MethodTypeDesc.of(ConstantDescs.CD_void, CALLBACK_INFO),
+                        ClassFile.ACC_PRIVATE,
+                        builder -> builder.with(RuntimeVisibleAnnotationsAttribute.of(Annotation.of(
+                                        ClassDesc.ofDescriptor(INJECT),
+                                        AnnotationElement.of(
+                                                "method", AnnotationValue.ofArray(AnnotationValue.ofString(method))),
+                                        AnnotationElement.of(
+                                                "at",
+                                                AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                                        ClassDesc.ofDescriptor(AT),
+                                                        AnnotationElement.ofString("value", "INVOKE"),
+                                                        AnnotationElement.ofString("target", call),
+                                                        AnnotationElement.of(
+                                                                "shift",
+                                                                AnnotationValue.ofEnum(
+                                                                        ClassDesc.ofDescriptor(
+                                                                                "Lorg/spongepowered/asm/mixin/injection/At$Shift;"),
+                                                                        "AFTER")))))))))
+                                .withCode(code -> code.return_())));
     }
 
     private static String config(String lists) {

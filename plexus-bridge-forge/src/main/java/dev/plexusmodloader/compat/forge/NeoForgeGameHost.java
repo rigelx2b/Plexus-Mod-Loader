@@ -3,6 +3,7 @@ package dev.plexusmodloader.compat.forge;
 import dev.plexusmodloader.api.runtime.GameSide;
 import dev.plexusmodloader.compat.bridge.BridgeClassTransformer;
 import dev.plexusmodloader.compat.bridge.BridgeLaunchContext;
+import dev.plexusmodloader.compat.bridge.ForeignMixinRetarget;
 import dev.plexusmodloader.compat.bridge.GameClassBytes;
 import dev.plexusmodloader.compat.bridge.GameHost;
 import dev.plexusmodloader.compat.bridge.GameModuleLayers;
@@ -584,7 +585,9 @@ final class NeoForgeGameHost implements GameHost {
                                         modJars,
                                         libraryLayer,
                                         layers,
-                                        classes,
+                                        // ADR-0051 67: Forge mods' mixin classes as NeoForge's Mixin should read them.
+                                        ForgeOnNeoForgeMixinClassBytes.of(
+                                                classes, forgeModJars, foreignMixinRetargets()),
                                         gameClassLoader,
                                         gameModules -> gameLayerDefined(libraries, gameModules),
                                         otherMods,
@@ -881,6 +884,12 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public List<InjectionPointReplacement> injectionPointReplacements() {
         return NeoForgeInjectionPoints.all();
+    }
+
+    /** Calls NeoForge's patch moved that Forge mods' mixins inject after ({@link ForgeOnNeoForgeMixinRetargets}). */
+    @Override
+    public List<ForeignMixinRetarget> foreignMixinRetargets() {
+        return ForgeOnNeoForgeMixinRetargets.all();
     }
 
     /**

@@ -666,22 +666,13 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/registries/ForgeRegistries$Keys.BIOME_MODIFIERS",
             "net/minecraftforge/registries/ForgeRegistries$Keys.STRUCTURE_MODIFIERS");
 
-    /**
-     * Files that make Forge transform classes, which F-N2 does not do. A mod's {@code META-INF/accesstransformer.cfg} is
-     * not here: NeoForge's FML reads it as a NeoForge mod's (its default access transformer path) into its own access
-     * transformer processor, and the link check checks its lines ({@code ForgeOnNeoForgeAccessTransformers}). Forge's
-     * jar-in-jar file ({@code META-INF/jarjar/metadata.json}) is not here either: NeoForge's FML loads nested plain
-     * libraries itself, and {@link ForgeOnNeoForgeJarInJar#scope} names a nested jar that is not one (ADR-0051 30).
-     */
-    private static final List<String> FILES = List.of("META-INF/coremods.json");
-
     private static final Pattern FORGE_CLASS = Pattern.compile("net/minecraftforge/[A-Za-z0-9_/$]+");
 
     private ForgeOnNeoForgeScope() {}
 
     /**
      * What {@code jar} uses beyond F-N2's Forge API: Forge classes and members (as {@code owner} or {@code
-     * owner.member}) and the class-transforming files it has. Empty when the mod runs on NeoForge. Its Mixin
+     * owner.member}), with the hint of ADR-0051 70 after Forge's launcher internals. Empty when the mod runs on NeoForge. Its Mixin
      * configurations and access transformer are not named: FML applies them, and the link check decides whether they
      * fit ({@code ForgeOnNeoForgeMixins}, {@code ForgeOnNeoForgeAccessTransformers}).
      *
@@ -700,11 +691,13 @@ public final class ForgeOnNeoForgeScope {
     public static List<String> unsupported(Path jar, boolean server) throws IOException {
         Set<String> found = new TreeSet<>();
         try (JarFile file = new JarFile(jar.toFile())) {
-            for (String name : FILES) {
-                if (file.getEntry(name) != null) {
-                    found.add(name);
-                }
-            }
+            // No file of the jar is a reason by itself. META-INF/coremods.json is not (ADR-0051 69): MinecraftForge
+            // removed JS coremods and Nashorn in 61.0.8, and Forge 26.x's libraries hold no reader of the file, so real
+            // Forge ignores it as well. A mod's META-INF/accesstransformer.cfg is not: NeoForge's FML reads it as a
+            // NeoForge mod's, and the link check checks its lines (ForgeOnNeoForgeAccessTransformers). Forge's
+            // jar-in-jar
+            // file is not either: NeoForge's FML loads nested plain libraries itself, and ForgeOnNeoForgeJarInJar.scope
+            // names a nested jar that is not one (ADR-0051 30).
             ForgeOnNeoForgeJarInJar.scope(file, found);
             Enumeration<JarEntry> entries = file.entries();
             while (entries.hasMoreElements()) {
@@ -722,7 +715,43 @@ public final class ForgeOnNeoForgeScope {
         } catch (IllegalArgumentException e) {
             throw new IOException(jar.getFileName() + ": " + e, e);
         }
-        return List.copyOf(found);
+        return found.stream()
+                .map(name -> launcherInternal(name) ? name + LAUNCHER_INTERNALS_HINT : name)
+                .toList();
+    }
+
+    /**
+     * Forge's launcher internals (ADR-0051 70), by simple class name under {@code net/minecraftforge/}: the legacy
+     * loading plugin and injection data, the mods folder's transformer discoverer, and the mod and dependency locators.
+     * A mod that uses them hooks into how MinecraftForge itself starts, which NeoForge's FML does not run.
+     */
+    private static final Set<String> LAUNCHER_INTERNALS = Set.of(
+            "IFMLLoadingPlugin",
+            "FMLInjectionData",
+            "ModDirTransformerDiscoverer",
+            "IModLocator",
+            "IDependencyLocator");
+
+    /** Forge's crash assistant, a launcher internal as {@link #LAUNCHER_INTERNALS}. */
+    private static final String CRASH_ASSISTANT = "net/minecraftforge/fml/crash_assistant/";
+
+    /** What a reason naming one of Forge's launcher internals ends with (ADR-0051 70). */
+    static final String LAUNCHER_INTERNALS_HINT =
+            " (Forge's launcher internals, out of scope for Forge on NeoForge in 3.0.0; use the mod's NeoForge build)";
+
+    /** Whether {@code name} ({@code owner} or {@code owner.member}) is one of Forge's launcher internals. */
+    private static boolean launcherInternal(String name) {
+        if (!name.startsWith("net/minecraftforge/")) {
+            return false;
+        }
+        if (name.startsWith(CRASH_ASSISTANT)) {
+            return true;
+        }
+        int dot = name.indexOf('.');
+        String owner = dot < 0 ? name : name.substring(0, dot);
+        String simple = owner.substring(owner.lastIndexOf('/') + 1);
+        int nested = simple.indexOf('$');
+        return LAUNCHER_INTERNALS.contains(nested < 0 ? simple : simple.substring(0, nested));
     }
 
     /** Whether {@code jar}'s manifest names Mixin configurations ({@code MixinConfigs}). */
