@@ -8,6 +8,18 @@
             "version": "26.3"
         },
         {
+            "cachedName": "Fabric mods (via Plexus)",
+            "cachedVersion": "plexus",
+            "uid": "net.fabricmc.fabric-loader",
+            "version": "plexus"
+        },
+        {
+            "cachedName": "NeoForge mods (via Plexus)",
+            "cachedVersion": "plexus",
+            "uid": "net.neoforged",
+            "version": "plexus"
+        },
+        {
             "cachedName": "Plexus Mod Loader",
             "cachedRequires": [
                 {

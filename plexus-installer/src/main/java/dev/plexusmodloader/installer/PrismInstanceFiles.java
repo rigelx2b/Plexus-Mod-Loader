@@ -4,11 +4,15 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
- * The three files of a Prism Launcher instance that starts Minecraft through Plexus Mod Loader (ADR-0062):
- * {@code instance.cfg}, the component list {@code mmc-pack.json} and the Plexus Mod Loader component
- * {@code patches/dev.plexusmodloader.json}. Prism Launcher and its forks (FreesM Launcher) read these when they import
+ * The files of a Prism Launcher instance that starts Minecraft through Plexus Mod Loader (ADR-0062):
+ * {@code instance.cfg}, the component list {@code mmc-pack.json}, the Plexus Mod Loader component
+ * {@code patches/dev.plexusmodloader.json} and the mod download markers. Prism Launcher and its forks (FreesM Launcher) read these when they import
  * a ZIP; Prism downloads Minecraft, its libraries and Java itself.
  *
  * <p>The component starts the payload's main class with the two JVM arguments of the official launcher profile
@@ -16,16 +20,41 @@ import com.google.gson.JsonObject;
  * and a public download address, which Prism checks. It sets no {@code -Dplexus.gameJar}: on 26.1 and later the game jar
  * is the one class path jar with {@code version.json}, as in the official launcher.
  *
+ * <p>The mod download markers ({@link #MOD_DOWNLOAD_MARKERS}) are empty components with the uids of Fabric Loader and
+ * NeoForge. Prism opens its mod download, update and change-version dialogs only when an instance has a component with
+ * a mod loader uid it knows, and searches Modrinth and CurseForge for those loaders. The markers carry no library, main
+ * class, argument or requirement, and Prism uses a file under {@code patches/} as it is, without its own metadata for
+ * the uid, so the launch is the same as without them.
+ *
  * @param instanceConfig the text of {@code instance.cfg}
  * @param componentList the text of {@code mmc-pack.json}
  * @param component the text of {@code patches/dev.plexusmodloader.json}
+ * @param markers the text of each marker's {@code patches/<uid>.json} by uid, in the order of
+ *     {@link #MOD_DOWNLOAD_MARKERS}
  */
-record PrismInstanceFiles(String instanceConfig, String componentList, String component) {
+record PrismInstanceFiles(String instanceConfig, String componentList, String component, Map<String, String> markers) {
 
     /** The component's {@code uid}, also the file name below {@code patches/}. */
     static final String COMPONENT_UID = "dev.plexusmodloader";
 
     static final String COMPONENT_NAME = "Plexus Mod Loader";
+
+    /**
+     * An empty component whose uid Prism knows as a mod loader. Not Quilt: Prism would then swap Fabric API for Quilted
+     * Fabric API in the mods it downloads. Not Forge: Forge mods on Minecraft 26.1 and later run only behind an
+     * experimental switch (ADR-0051).
+     *
+     * @param uid the mod loader's component uid in Prism
+     * @param name the name Prism shows, which says the component is not the loader itself
+     */
+    record ModDownloadMarker(String uid, String name) {}
+
+    static final List<ModDownloadMarker> MOD_DOWNLOAD_MARKERS = List.of(
+            new ModDownloadMarker("net.fabricmc.fabric-loader", "Fabric mods (via Plexus)"),
+            new ModDownloadMarker("net.neoforged", "NeoForge mods (via Plexus)"));
+
+    /** The markers' version, which is no real loader version. */
+    static final String MARKER_VERSION = "plexus";
 
     /** Where Plexus Mod Loader's own jars are published (ADR-0008). */
     static final String PLEXUS_MAVEN = "https://www.plexusmc.net/maven/";
@@ -43,10 +72,15 @@ record PrismInstanceFiles(String instanceConfig, String componentList, String co
      * @throws IllegalArgumentException when the payload has no Java agent, which the launch needs
      */
     static PrismInstanceFiles of(InstallerPayload payload, String minecraftVersion) {
+        Map<String, String> markers = new LinkedHashMap<>();
+        for (ModDownloadMarker marker : MOD_DOWNLOAD_MARKERS) {
+            markers.put(marker.uid(), GSON.toJson(marker(marker)) + "\n");
+        }
         return new PrismInstanceFiles(
                 instanceConfig(minecraftVersion),
                 GSON.toJson(componentList(payload, minecraftVersion)) + "\n",
-                GSON.toJson(component(payload, minecraftVersion)) + "\n");
+                GSON.toJson(component(payload, minecraftVersion)) + "\n",
+                Collections.unmodifiableMap(markers));
     }
 
     /** The instance's name in Prism, before the player renames it on import. */
@@ -67,8 +101,8 @@ record PrismInstanceFiles(String instanceConfig, String componentList, String co
     }
 
     /**
-     * Minecraft first, Plexus Mod Loader after it so its {@code mainClass} replaces Minecraft's. LWJGL is left to Prism,
-     * which adds the version the Minecraft component suggests.
+     * Minecraft first, then the mod download markers, then Plexus Mod Loader last so its {@code mainClass} replaces
+     * Minecraft's. LWJGL is left to Prism, which adds the version the Minecraft component suggests.
      */
     private static JsonObject componentList(InstallerPayload payload, String minecraftVersion) {
         JsonObject minecraft = new JsonObject();
@@ -87,6 +121,14 @@ record PrismInstanceFiles(String instanceConfig, String componentList, String co
 
         JsonArray components = new JsonArray();
         components.add(minecraft);
+        for (ModDownloadMarker marker : MOD_DOWNLOAD_MARKERS) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("cachedName", marker.name());
+            entry.addProperty("cachedVersion", MARKER_VERSION);
+            entry.addProperty("uid", marker.uid());
+            entry.addProperty("version", MARKER_VERSION);
+            components.add(entry);
+        }
         components.add(plexus);
         JsonObject root = new JsonObject();
         root.add("components", components);
@@ -132,6 +174,16 @@ record PrismInstanceFiles(String instanceConfig, String componentList, String co
         root.add("requires", minecraftRequirement(minecraftVersion));
         root.addProperty("uid", COMPONENT_UID);
         root.addProperty("version", payload.plexusVersion());
+        return root;
+    }
+
+    /** A marker's file holds only what Prism's own "Add Empty" writes, so nothing of it reaches the launch. */
+    private static JsonObject marker(ModDownloadMarker marker) {
+        JsonObject root = new JsonObject();
+        root.addProperty("formatVersion", 1);
+        root.addProperty("name", marker.name());
+        root.addProperty("uid", marker.uid());
+        root.addProperty("version", MARKER_VERSION);
         return root;
     }
 
