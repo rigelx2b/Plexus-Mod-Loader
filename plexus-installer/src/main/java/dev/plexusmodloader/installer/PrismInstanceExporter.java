@@ -16,8 +16,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Writes a Prism Launcher instance ZIP ({@code install-prism}, ADR-0062): the three {@link PrismInstanceFiles} at the
- * ZIP's root, which Prism Launcher's "Import" recognises by {@code instance.cfg}. The ZIP holds no Minecraft file; the
+ * Writes a Prism Launcher instance ZIP ({@code install-prism}, ADR-0062): the {@link PrismInstanceFiles} at the ZIP's
+ * root, which Prism Launcher's "Import" recognises by {@code instance.cfg}. The ZIP holds no Minecraft file; the
  * player's launcher downloads Minecraft, and the Plexus Mod Loader jars from their public repositories.
  *
  * <p>Only Minecraft 26.1 and later. A version before 26.1 needs its game jar remapped to Mojang's names (ADR-0019), which
@@ -27,7 +27,7 @@ final class PrismInstanceExporter {
 
     static final String INSTANCE_CONFIG = "instance.cfg";
     static final String COMPONENT_LIST = "mmc-pack.json";
-    static final String COMPONENT = "patches/" + PrismInstanceFiles.COMPONENT_UID + ".json";
+    static final String COMPONENT = patch(PrismInstanceFiles.COMPONENT_UID);
 
     /** Every entry gets this time, so the same installer and version give the same bytes. */
     private static final FileTime ENTRY_TIME = FileTime.from(Instant.parse("2026-01-01T00:00:00Z"));
@@ -66,6 +66,7 @@ final class PrismInstanceExporter {
         entries.put(INSTANCE_CONFIG, files.instanceConfig());
         entries.put(COMPONENT_LIST, files.componentList());
         entries.put(COMPONENT, files.component());
+        files.markers().forEach((uid, text) -> entries.put(patch(uid), text));
         Path partial = Files.createTempFile(folder, target.getFileName().toString(), ".partial");
         try {
             try (OutputStream out = Files.newOutputStream(partial);
@@ -83,6 +84,11 @@ final class PrismInstanceExporter {
             Files.deleteIfExists(partial);
         }
         progress.accept("Wrote the Prism Launcher instance " + target);
+    }
+
+    /** Where Prism reads the component with {@code uid} from. */
+    static String patch(String uid) {
+        return "patches/" + uid + ".json";
     }
 
     private void checkVersion(String minecraftVersion) throws InstallerException {

@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.6.1 — 2026-12-12
+
+### Summary
+
+Plexus Mod Loader 2.6.1 lets Prism Launcher download Fabric and NeoForge mods into a Plexus instance, which it refused before.
+
+### Improvements & Fixes
+
+- Prism Launcher offers mod downloads only for an instance with a mod loader it knows, so an instance exported by 2.6.0 showed "Missing Mod Loader" and took mods only by hand. The Prism export now adds two empty components, "Fabric mods (via Plexus)" and "NeoForge mods (via Plexus)". By Prism's source, they make "Download mods", "Check for updates" and "Change version" open for Fabric and NeoForge mods. They add nothing to the launch (ADR-0062 item 9).
+- Export the instance again to get them. Don't use "Change version" or "Revert" on these two components in Prism: that would put the real loader in their place.
+- Not tried in Prism Launcher yet: that the download dialog opens and lists Fabric and NeoForge mods, which build Prism picks when a mod has both, updates, dependency downloads such as Fabric API, "Revert" and "Change version" on the components, no conflict warning, and that the instance still starts with them. Until a player confirms these, putting mods into the instance's `minecraft/mods` folder stays the safe way.
+
+### Known Limitations
+
+- No Quilt or Forge component: Quilt would make Prism download Quilted Fabric API in place of Fabric API, and Forge mods on Minecraft 26.1 and later run only behind an experimental switch.
+
+### Verification
+
+- Windows 11 and Java 25: `:plexus-installer:test` and root `check`. An `install-prism` ZIP for Minecraft 26.3 was opened and its five files read. Details: `docs/verification/2.6.1/release.md`.
+- The real-mod corpus, client windows and manual QA did not run (a patch release, decided 2026-12-05).
+
 ## 2.6.0 — 2026-12-11
 
 ### Summary
