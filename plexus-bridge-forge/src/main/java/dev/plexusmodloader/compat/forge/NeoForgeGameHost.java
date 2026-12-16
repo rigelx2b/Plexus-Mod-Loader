@@ -892,6 +892,12 @@ final class NeoForgeGameHost implements GameHost {
         return ForgeOnNeoForgeMixinRetargets.all();
     }
 
+    /** Forge's fluid classes renamed to NeoForge's, as the host's class processor does (ADR-0051 72). */
+    @Override
+    public java.util.function.UnaryOperator<byte[]> forgeModClassBytes() {
+        return ForgeFluidRenames::apply;
+    }
+
     /**
      * Other loaders' mods initialize with NeoForge's registries open, as NeoForge's mods register during its {@code
      * RegisterEvent} ({@link NeoForgeRegistryOpening}).

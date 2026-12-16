@@ -321,6 +321,12 @@ public final class PlexusFml implements NeoForgeLaunch {
                 .anyMatch(late -> late.toAbsolutePath().normalize().equals(path));
     }
 
+    /** The MinecraftForge mods handed to FML (ADR-0051 72); empty before the launch started. */
+    static List<Path> forgeModJars() {
+        Request current = request;
+        return current == null ? List.of() : current.forgeModJars();
+    }
+
     /**
      * The classes (internal names) of the MinecraftForge mods handed to FML, for Forge's dist cleaner ({@link
      * ForgeDistCleaning}, ADR-0051 37); empty without Forge mods or before the launch started.

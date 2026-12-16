@@ -179,6 +179,8 @@ public final class ForgeOnNeoForgeLinks {
                     "added by MinecraftForge patches absent from NeoForge, or the mod was built for another Minecraft version");
             // ADR-0051 50: calls the host rewrites to NeoForge's member of the same effect.
             verifier.answeredByHost(dev.plexusmodloader.compat.bridge.ForgePatchMembers.MEMBERS);
+            // ADR-0051 72: the Forge mods' classes as the host defines them (Forge's fluid classes renamed).
+            verifier.classBytesAsLoaded(host.forgeModClassBytes());
             for (Path jar : forgeMods) {
                 List<Path> others =
                         installed.stream().filter(other -> !other.equals(jar)).toList();
@@ -302,6 +304,17 @@ public final class ForgeOnNeoForgeLinks {
                                             overrides.stream()
                                                     .map(ForgeOnNeoForgeExtensions.Unfit::toString)
                                                     .toList()));
+                }
+                // ADR-0051 72: a fluid type overriding what only Forge's FluidType has is never called once renamed.
+                List<String> fluidOverrides = ForgeOnNeoForgeFluids.unfitOverrides(
+                        jar,
+                        host.forgeModClassBytes(),
+                        name -> libraries.read(name).or(() -> game.read(name)));
+                if (!fluidOverrides.isEmpty()) {
+                    reasons.computeIfAbsent(jar, key -> new ArrayList<>())
+                            .add(fluidOverrides.size() + " override(s) of Forge FluidType methods that "
+                                    + hosted.hostName() + "'s FluidType does not have, so its game never calls them: "
+                                    + String.join("; ", fluidOverrides));
                 }
                 // ADR-0051 53: a client whose host cannot construct Forge mods where MinecraftForge does leaves out the
                 // mods whose construction reads the Minecraft that NeoForge has not made yet; a host that can

@@ -1,6 +1,8 @@
 package dev.plexusmodloader.runtime.compat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -567,6 +569,19 @@ class ForgeOnNeoForgeScopeTest {
      * new registry and a key of a registry only Forge has.
      */
     @Test
+    void renamedFluidClassesAreAllowedAndTheClientExtensionsAreNot() {
+        // ADR-0051 72: renamed to NeoForge's as the mod loads; the link check reads the renamed class.
+        assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/fluids/FluidType"));
+        assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/fluids/FluidType$Properties"));
+        assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/fluids/FluidInteractionRegistry"));
+        assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/common/SoundActions"));
+        // NeoForge's has no texture getters, so it is not the same API.
+        assertFalse(
+                ForgeOnNeoForgeScope.allowed("net/minecraftforge/client/extensions/common/IClientFluidTypeExtensions"));
+        assertFalse(ForgeOnNeoForgeScope.allowed("net/minecraftforge/fluids/ForgeFlowingFluid"));
+    }
+
+    @Test
     void forgeOnlyRegistriesAndUnansweredMembersAreNamed() throws IOException {
         ClassDesc registryHolder =
                 ClassDesc.ofInternalName("net/minecraftforge/registries/DeferredRegister$RegistryHolder");
@@ -596,7 +611,7 @@ class ForgeOnNeoForgeScopeTest {
                 List.of(
                         "net/minecraftforge/registries/DeferredRegister$RegistryHolder",
                         "net/minecraftforge/registries/DeferredRegister.makeRegistry",
-                        "net/minecraftforge/registries/ForgeRegistries$Keys.FLUID_TYPES",
+                        // ADR-0051 72: Keys.FLUID_TYPES is read as NeoForge's key, so it is not named.
                         "net/minecraftforge/registries/ForgeRegistries.BIOMES",
                         "net/minecraftforge/registries/ForgeRegistries.FLUID_TYPES",
                         "net/minecraftforge/registries/ForgeRegistries.PAINTING_VARIANTS",

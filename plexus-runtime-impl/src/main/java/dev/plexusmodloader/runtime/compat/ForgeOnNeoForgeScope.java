@@ -702,7 +702,7 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/registries/ForgeRegistries$Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS",
             "net/minecraftforge/registries/ForgeRegistries$Keys.BIOME_MODIFIER_SERIALIZERS",
             "net/minecraftforge/registries/ForgeRegistries$Keys.STRUCTURE_MODIFIER_SERIALIZERS",
-            "net/minecraftforge/registries/ForgeRegistries$Keys.FLUID_TYPES",
+            // ADR-0051 72: FLUID_TYPES is read as NeoForge's key (ForgeFluidTypes), so it is not here.
             "net/minecraftforge/registries/ForgeRegistries$Keys.HOLDER_SET_TYPES",
             "net/minecraftforge/registries/ForgeRegistries$Keys.DISPLAY_CONTEXTS",
             "net/minecraftforge/registries/ForgeRegistries$Keys.CONDITION_SERIALIZERS",
@@ -956,6 +956,8 @@ public final class ForgeOnNeoForgeScope {
     /** Whether a Forge mod handed to NeoForge may name {@code forgeClass} (an internal name). */
     public static boolean allowed(String forgeClass) {
         return CLASSES.contains(forgeClass)
+                // ADR-0051 72: renamed to NeoForge's class as the mod loads; the link check reads the renamed class.
+                || dev.plexusmodloader.compat.bridge.ForgeFluidTypes.CLASSES.containsKey(forgeClass)
                 || forgeClass.startsWith(EVENT_BUS_API)
                 || forgeClass.equals(EVENT_BUS_EVENT);
     }

@@ -409,6 +409,15 @@ public interface GameHost {
     }
 
     /**
+     * Forge on NeoForge (ADR-0051 72): a Forge mod's class bytes as the host's loader defines them, given the bytes in
+     * the mod's jar. The runtime's link check before launch reads the Forge mods' classes through it, so that it checks
+     * what will run. Known before {@link #prepare}. The bytes unchanged by default.
+     */
+    default java.util.function.UnaryOperator<byte[]> forgeModClassBytes() {
+        return java.util.function.UnaryOperator.identity();
+    }
+
+    /**
      * Methods of the game that the host's patch made {@code final} while vanilla does not, each reviewed so that other
      * loaders' classes may override them as they do on vanilla. The runtime makes such a method overridable again (an
      * extendable access widening of exactly that method) only for a mod with a class that overrides it; a mod that

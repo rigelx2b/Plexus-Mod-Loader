@@ -202,7 +202,7 @@ public final class ModLinkVerifier implements AutoCloseable {
                     // The host's class of this name is defined instead; this copy never runs.
                     continue;
                 }
-                byte[] bytes = readEntry(jar, entry);
+                byte[] bytes = classBytesAsLoaded.apply(readEntry(jar, entry));
                 checkClass(name.substring(0, name.length() - 6), bytes, modClasses, bridge, problems);
             }
         } catch (IOException e) {
@@ -332,6 +332,19 @@ public final class ModLinkVerifier implements AutoCloseable {
             }
         }
         return false;
+    }
+
+    /** How a mod's class bytes are defined, given the bytes in its jar ({@link #classBytesAsLoaded}). */
+    private java.util.function.UnaryOperator<byte[]> classBytesAsLoaded = java.util.function.UnaryOperator.identity();
+
+    /**
+     * Forge on NeoForge (ADR-0051 72): the mods' classes are checked as {@code loaded} turns their jar's bytes, as the
+     * host's loader defines them ({@link dev.plexusmodloader.compat.bridge.GameHost#forgeModClassBytes}). Call before
+     * {@link #verify}.
+     */
+    public void classBytesAsLoaded(java.util.function.UnaryOperator<byte[]> loaded) {
+        this.classBytesAsLoaded = java.util.Objects.requireNonNull(loaded, "loaded");
+        shapes.clear();
     }
 
     /** Whether {@code className} is in a package the host loader's own classes hold ({@link #hostLoaderJars}). */
@@ -800,7 +813,7 @@ public final class ModLinkVerifier implements AutoCloseable {
                     return null;
                 }
                 try (InputStream input = modFile.getInputStream(entry)) {
-                    return input.readAllBytes();
+                    return classBytesAsLoaded.apply(input.readAllBytes());
                 }
             }
         } catch (IOException e) {

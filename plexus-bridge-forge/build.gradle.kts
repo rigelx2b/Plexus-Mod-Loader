@@ -94,6 +94,8 @@ dependencies {
     // ADR-0051 37: Forge's RuntimeDistCleaner is a ModLauncher launch plugin (its Phase and ComputeFlags).
     "neoForgeHostCompileOnly"(libs.forge.modlauncher) { isTransitive = false }
     "neoForgeHostCompileOnly"(libs.asm.tree)
+    // ADR-0051 72: ForgeFluidTypeNames renames on FML's own asm-commons, which NeoForge's libraries have.
+    "neoForgeHostCompileOnly"(libs.asm.commons)
     "neoForgeHostCompileOnly"(libs.forge.mergetool.api) { isTransitive = false }
     "neoForgeHostCompileOnly"(libs.forge.eventbus) { isTransitive = false }
     "neoForgeHostCompileOnly"(libs.forge.securemodules) { isTransitive = false }
