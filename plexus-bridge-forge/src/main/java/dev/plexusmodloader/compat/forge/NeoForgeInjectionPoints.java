@@ -53,7 +53,10 @@ final class NeoForgeInjectionPoints {
                         "runConfiguration()V",
                         InjectionPointReplacement.Placement.IN_METHOD),
                 // ItemStack.useOn: vanilla calls Item.useOn(UseOnContext) where Fabric API's ItemStackMixin wraps the
-                // call for ItemEvents.USE_ON. NeoForge moves the vanilla call into lambda$useOn$0.
+                // call for ItemEvents.USE_ON. NeoForge moves the vanilla call into lambda$useOn$0 (26.2.0.95,
+                // 26.3.0.98). NeoForge 26.3.0.119 passes item::useOn as a method reference instead, so no method of
+                // ItemStack makes the call there: HostPatchAdjustments finds no lambda$useOn$0 and does not move the
+                // injection, and such a wrap does not fit that release (javap, 2026-12-16).
                 new InjectionPointReplacement(
                         "net/minecraft/world/item/ItemStack",
                         "useOn",
