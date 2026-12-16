@@ -2,7 +2,7 @@
 
 # plexus-fabric-api-neoforge-v26_3 — NeoForge 26.3용 Fabric API 호스트 모듈
 
-Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실행할 수 없는 Fabric API 모듈을 위해, `NeoForge 26.3.0.98`의 훅 위에서 동작하는 자체 Fabric API 구현체("호스트 모듈", `ADR-0031`)를 빌드합니다. 26.2판은 [`plexus-fabric-api-neoforge-v26_2`](../plexus-fabric-api-neoforge-v26_2/README.md)입니다.
+Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실행할 수 없는 Fabric API 모듈을 위해, `NeoForge 26.3.0.119`의 훅 위에서 동작하는 자체 Fabric API 구현체("호스트 모듈", `ADR-0031`)를 빌드합니다. 26.2판은 [`plexus-fabric-api-neoforge-v26_2`](../plexus-fabric-api-neoforge-v26_2/README.md)입니다.
 
 ## 이 모듈이 하는 일
 - Fabric API `0.165.0+26.3`의 같은 모듈과 공개 API가 같은 열일곱 모듈을 빌드합니다: `fabric-block-api-v1`(`3.1.0+plexus.neoforge.26.3`), `fabric-biome-api-v1`(`20.1.1+plexus.neoforge.26.3`, `always`), `fabric-item-api-v1`(`14.8.0+plexus.neoforge.26.3`), `fabric-registry-sync-v0`(`8.0.4+plexus.neoforge.26.3`), `fabric-object-builder-api-v1`(`24.1.12+plexus.neoforge.26.3`, 원본이 로드돼도 대체하는 `always`), `fabric-content-registries-v0`(`15.0.6+plexus.neoforge.26.3`), `fabric-resource-conditions-api-v1`(`6.2.0+plexus.neoforge.26.3`), `fabric-data-generation-api-v1`(`27.4.2+plexus.neoforge.26.3`), `fabric-menu-api-v1`(`2.0.30+plexus.neoforge.26.3`), `fabric-entity-events-v1`(`6.0.4+plexus.neoforge.26.3`), 클라이언트 모듈 `fabric-screen-api-v1`(`5.2.4+plexus.neoforge.26.3`), `fabric-sound-api-v1`(`2.0.7+plexus.neoforge.26.3`), `fabric-rendering-fluids-v1`(`6.0.6+plexus.neoforge.26.3`), `fabric-rendering-v1`(`27.2.0+plexus.neoforge.26.3`), `fabric-renderer-api-v1`(`17.0.17+plexus.neoforge.26.3`), `fabric-renderer-indigo`(`9.1.25+plexus.neoforge.26.3`, `always`), `fabric-model-loading-api-v1`(`8.0.37+plexus.neoforge.26.3`).
@@ -23,18 +23,18 @@ Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실�
 ## 무엇을 소유하는가
 - 소스 세트 `src/fabricBlockApiV1`, `src/fabricBiomeApiV1`, `src/fabricItemApiV1`, `src/fabricRegistrySyncV0`, `src/fabricObjectBuilderApiV1`, `src/fabricContentRegistriesV0`, `src/fabricResourceConditionsApiV1`, `src/fabricDataGenerationApiV1`, `src/fabricMenuApiV1`, `src/fabricEntityEventsV1`, `src/fabricScreenApiV1`, `src/fabricSoundApiV1`, `src/fabricRenderingFluidsV1`, `src/fabricRenderingV1`, `src/fabricRendererApiV1`, `src/fabricRendererIndigo`, `src/fabricModelLoadingApiV1`과 각 모듈의 `fabric.mod.json`, Mixin 설정, class tweaker.
 - `fabric.mod.json`의 `custom` 필드 `plexusmodloader:host-module` (`host` `neoforge`, `minecraft` `26.3`, `replaces` 각 모듈 버전).
-- 빌드 산출물 jar(`META-INF/plexusmodloader/host-modules/neoforge-26.3.0.98/`)와 이 모듈의 색인. `plexus-bridge-fabric`이 26.2판의 색인과 합쳐 jar에 하나로 둡니다(`hostModuleIndex` 작업).
+- 빌드 산출물 jar(`META-INF/plexusmodloader/host-modules/neoforge-26.3.0.119/`)와 이 모듈의 색인. `plexus-bridge-fabric`이 26.2판의 색인과 합쳐 jar에 하나로 둡니다(`hostModuleIndex` 작업).
 - `plexus-bridge-fabric`에 산출물을 전달하는 소모성 구성 `hostModuleElements`.
 
 ## 무엇을 하지 않는가
-- NeoForge가 없거나 NeoForge 26.3.0.98이 아닌 릴리스에서는 아무것도 하지 않습니다.
+- NeoForge가 없거나 NeoForge 26.3.0.119가 아닌 릴리스에서는 아무것도 하지 않습니다.
 - MinecraftForge를 위한 것이 아닙니다.
 - Forgified Fabric API를 다운로드하거나 요구하지 않습니다.
 
 ## 의존성
 - Minecraft `26.3` (`plexusCompileMinecraft=26.3`).
-- `installNeoForgeClient` 작업이 NeoForge `26.3.0.98` 자체 설치 프로그램(SHA-1 `c3d8feb159c1abeb89af6e10e1be7b6e080d0eb9` 검사)으로 만든 패치된 클라이언트 jar(`~/.gradle/caches/plexus-neoforge/26.3.0.98/client`, 첫 사용 시 네트워크 필요).
-- `compileOnly`: NeoForge `26.3.0.98` universal jar, FML 12 loader, NeoForge 이벤트 버스, mergetool API, Fabric Loader, Mixin, MixinExtras, `fabric-api-base`, `fabric-resource-loader-v1`, `fabric-lifecycle-events-v1`, jspecify, JetBrains annotations. object-builder는 registry-sync 소스 세트에, content-registries는 item 소스 세트에, data-generation은 registry-sync·resource-conditions 소스 세트에 대해 컴파일합니다. data-generation은 Fabric API의 tag·convention-tags·recipe·resource-conditions 모듈 jar(26.2판)에도 대해 컴파일합니다.
+- `installNeoForgeClient` 작업이 NeoForge `26.3.0.119` 자체 설치 프로그램(SHA-1 `088eb0a44f7644ad86fd65a35f30e1c9ad27723d` 검사)으로 만든 패치된 클라이언트 jar(`~/.gradle/caches/plexus-neoforge/26.3.0.119/client`, 첫 사용 시 네트워크 필요).
+- `compileOnly`: NeoForge `26.3.0.119` universal jar, FML 12 loader, NeoForge 이벤트 버스, mergetool API, Fabric Loader, Mixin, MixinExtras, `fabric-api-base`, `fabric-resource-loader-v1`, `fabric-lifecycle-events-v1`, jspecify, JetBrains annotations. object-builder는 registry-sync 소스 세트에, content-registries는 item 소스 세트에, data-generation은 registry-sync·resource-conditions 소스 세트에 대해 컴파일합니다. data-generation은 Fabric API의 tag·convention-tags·recipe·resource-conditions 모듈 jar(26.2판)에도 대해 컴파일합니다.
 
 ## 주요 진입점
 - 각 모듈의 공개 API(`net.fabricmc.fabric.api.block.v1`, `net.fabricmc.fabric.api.biome.v1`, `net.fabricmc.fabric.api.item.v1`, `net.fabricmc.fabric.api.event.registry`, `net.fabricmc.fabric.api.object.builder.v1`, `net.fabricmc.fabric.api.registry`).
@@ -50,10 +50,10 @@ Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실�
 - 26.3의 `fabricApiGameTest`(Fabric 단독)와 `neoForgeFabricApiGameTest`(NeoForge 옆)는 테스트 모드 `fabric-block-item`, `fabric-dynamic-registry`, `fabric-object-builder`, `fabric-oxidizable-blocks`, `fabric-resource-conditions`, `fabric-data-generation`, `fabric-menu`, `fabric-entity-events`가 같은 30줄을 내는지 봅니다. `neoForgeFabricApiGameTest`는 이제 `fabric-biome-modification`과 4개의 바이옴 줄(네더 황무지 생성 설정의 `minecraft:patch_cactus_desert: true`, 26.3의 평탄화된 네더 생성기, 평원 기본 온도 `1.25`, 클라이언트에 전송된 평원 온도 `1.25`)을 포함합니다. 26.3에서는 `fabric-api-events`를 쓰지 않습니다(26.2용으로 쓰였음).
 
 ## 대표 흐름
-`plexus-fabric-api-neoforge-v26_2`와 같습니다. 호스트 키가 `neoforge-26.3.0.98`입니다.
+`plexus-fabric-api-neoforge-v26_2`와 같습니다. 호스트 키가 `neoforge-26.3.0.119`입니다.
 
 ## 알려진 제한
-- `NeoForge 26.3.0.98` 전용입니다. 새 NeoForge 릴리스가 나오면 다시 빌드하고 검증해야 합니다.
+- `NeoForge 26.3.0.119` 전용입니다. 새 NeoForge 릴리스가 나오면 다시 빌드하고 검증해야 합니다.
 - content-registries는 `FluidBehavior`를 가진 Fabric 유체 태그마다 NeoForge `FluidType`(`FabricFluidType`: `canSwim`, `canDrownIn`, `supportsBoating`, `move`를 `FluidBehavior`에 위임; `NeoForgeFluidTypes`; `Fluid.getFluidType` 머리의 `FluidMixin`)을 부여합니다. 물·용암 태그는 NeoForge 자체 타입에 매핑합니다.
 - 클라이언트의 `fabric-lifecycle-events-v1`은 2026-11-01부터 `NeoForgeInjectionPoints`의 `handleUpdateTags` 규칙으로 로드됩니다(태그 로드 이벤트가 NeoForge가 검색 트리를 다시 만드는 `CreativeModeTabs.allTabs()` 앞에서 실행). 창에서는 확인하지 않았습니다.
 - data-generation은 태그 제공자만 게임 테스트로 확인합니다. NeoForge 옆에서의 실제 데이터 생성 실행(`-Dfabric-api.datagen`)은 NeoForge의 서버 `Main`이 EULA를 먼저 확인하므로 검증할 수 없습니다(26.2판과 같음). Fabric 단독의 실제 데이터 생성(태그, 전리품, 번역, 레시피와 발전 과제)은 `fabricDatagenRun`이 확인합니다.

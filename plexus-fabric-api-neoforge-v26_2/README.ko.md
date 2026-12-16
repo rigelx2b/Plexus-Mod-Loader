@@ -2,10 +2,10 @@
 
 # plexus-fabric-api-neoforge-v26_2 — NeoForge 26.2용 Fabric API 호스트 모듈
 
-Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실행할 수 없는 Fabric API 모듈을 위해, `NeoForge 26.2.0.93`의 훅 위에서 동작하는 자체 Fabric API 구현체("호스트 모듈", `ADR-0031`)를 빌드합니다.
+Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실행할 수 없는 Fabric API 모듈을 위해, `NeoForge 26.2.0.95`의 훅 위에서 동작하는 자체 Fabric API 구현체("호스트 모듈", `ADR-0031`)를 빌드합니다.
 
 ## 이 모듈이 하는 일
-- `NeoForge 26.2.0.93`의 훅 위에서 Plexus Mod Loader 자체의 Fabric API 모듈("호스트 모듈", `ADR-0031`)을 빌드합니다.
+- `NeoForge 26.2.0.95`의 훅 위에서 Plexus Mod Loader 자체의 Fabric API 모듈("호스트 모듈", `ADR-0031`)을 빌드합니다.
 - Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실행할 수 없는 모듈을 대체합니다.
 - 현재는 Fabric API `0.161.0+26.2`의 같은 모듈과 공개 API가 같은 열다섯 모듈을 포함합니다: `fabric-block-api-v1`(`3.1.0+plexus.neoforge.26.2`), `fabric-biome-api-v1`(`18.0.6+plexus.neoforge.26.2`, 원본이 로드돼도 대체하는 `always`), `fabric-item-api-v1`(`14.5.0+plexus.neoforge.26.2`), `fabric-registry-sync-v0`(`7.1.1+plexus.neoforge.26.2`), `fabric-object-builder-api-v1`(`24.1.1+plexus.neoforge.26.2`), `fabric-content-registries-v0`(`11.3.2+plexus.neoforge.26.2`), `fabric-data-generation-api-v1`(`25.6.0+plexus.neoforge.26.2`), `fabric-menu-api-v1`(`2.0.17+plexus.neoforge.26.2`), 클라이언트 모듈 `fabric-screen-api-v1`(`5.2.1+plexus.neoforge.26.2`), `fabric-sound-api-v1`(`2.0.5+plexus.neoforge.26.2`), `fabric-rendering-fluids-v1`(`6.0.4+plexus.neoforge.26.2`), `fabric-rendering-v1`(`25.3.3+plexus.neoforge.26.2`), `fabric-renderer-api-v1`(`14.1.4+plexus.neoforge.26.2`), `fabric-renderer-indigo`(`9.1.4+plexus.neoforge.26.2`, `always`), `fabric-model-loading-api-v1`(`8.0.17+plexus.neoforge.26.2`).
 - 소스는 Sinytra Forgified Fabric API(https://github.com/Sinytra/ForgifiedFabricAPI, 브랜치 `26.2.x`, 커밋 `40f8ce0`)의 같은 이름 모듈입니다. 이는 Fabric API(`FabricMC`, https://github.com/FabricMC/fabric) 모듈에 NeoForge 전용 변경을 적용한 것입니다.
@@ -44,7 +44,7 @@ Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실�
 - `fabric.mod.json`의 `custom` 필드 `plexusmodloader:host-module` (`host` `neoforge`, `minecraft` `26.2`, `replaces` 각 모듈 버전).
 - NeoForge 훅에 맞춘 구현 소스 코드: `fabric-block-api-v1` 및 `fabric-item-api-v1` 구현 코드(`net.fabricmc.fabric.api.block.v1.*`, `net.fabricmc.fabric.api.item.v1.*`, `net.fabricmc.fabric.api.client.item.v1.*`, `net.fabricmc.fabric.impl.*`, `net.fabricmc.fabric.mixin.*`).
 - Gradle 빌드 작업: `installNeoForgeClient`, `<sourceSet>CompileGame`, `<sourceSet>Jar`, `hostModuleIndex`, `hostModuleResources`.
-- 빌드 산출물 jar(`META-INF/plexusmodloader/host-modules/neoforge-26.2.0.93/` 아래의 열다섯 jar)와 색인 파일 `META-INF/plexusmodloader/host-modules.properties`(키 `neoforge-26.2.0.93.<모드 ID>`, 원본이 로드돼도 대체하는 모듈은 `neoforge-26.2.0.93.<모드 ID>.always=true`).
+- 빌드 산출물 jar(`META-INF/plexusmodloader/host-modules/neoforge-26.2.0.95/` 아래의 열다섯 jar)와 색인 파일 `META-INF/plexusmodloader/host-modules.properties`(키 `neoforge-26.2.0.95.<모드 ID>`, 원본이 로드돼도 대체하는 모듈은 `neoforge-26.2.0.95.<모드 ID>.always=true`).
 - `plexus-bridge-fabric`에 산출물을 전달하는 소모성 구성 `hostModuleElements`.
 
 ## 무엇을 하지 않는가
@@ -56,7 +56,7 @@ Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실�
 
 ## 의존성
 - Minecraft `26.2` (`plexus.minecraft-compile`, 모듈의 `gradle.properties`에서 `plexusCompileMinecraft=26.2`로 고정).
-- NeoForge의 패치된 클라이언트 jar: `installNeoForgeClient` 작업(`NeoForgeClientInstallTask`)이 `NeoForge 26.2.0.93` 자체 설치 프로그램(SHA-1 `97205829a020fc9389f504a77f590b54157c8dde` 검사)을 `--installClient`로 `~/.gradle/caches/plexus-neoforge/26.2.0.93/client`에 실행(첫 사용 시 네트워크 필요)하여 생성되는 `libraries/net/neoforged/minecraft-client-patched/26.2.0.93/minecraft-client-patched-26.2.0.93.jar`를 기반으로 합니다.
+- NeoForge의 패치된 클라이언트 jar: `installNeoForgeClient` 작업(`NeoForgeClientInstallTask`)이 `NeoForge 26.2.0.95` 자체 설치 프로그램(SHA-1 `70f09ae3a331bea6f247a20f08219eda00c15e4b` 검사)을 `--installClient`로 `~/.gradle/caches/plexus-neoforge/26.2.0.95/client`에 실행(첫 사용 시 네트워크 필요)하여 생성되는 `libraries/net/neoforged/minecraft-client-patched/26.2.0.95/minecraft-client-patched-26.2.0.95.jar`를 기반으로 합니다.
 - `ClassTweakedJarTask`(`<sourceSet>CompileGame`) 작업이 컴파일 시점에만 모듈의 클래스 트위커(`accessible`, `extendable`, `mutable`, `inject-interface`)를 이 jar에 적용합니다.
 - 기타 `compileOnly` 입력: NeoForge universal jar, Fabric Loader, Mixin, MixinExtras, `fabric-api-base` `2.0.4+ece063239e`, `fabric-resource-loader-v1` `2.0.13+9edec1269e`, `fabric-lifecycle-events-v1` `4.1.4+29b6eb019e`, `fabric-tag-api-v1` `2.1.4+515ac5339e`, `fabric-convention-tags-v2` `4.7.1+1f023a9e9e`, `fabric-recipe-api-v1` `9.0.22+11e1c9a39e`, `fabric-resource-conditions-api-v1` `6.1.0+10e9a28b9e`, `jspecify`, JetBrains annotations, NeoForge의 이벤트 버스, FML loader 및 mergetool API.
 
@@ -84,18 +84,18 @@ Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실�
 - `plexus-runtime-impl`의 단위 테스트 `HostModulesTest`로 대체 로직을 검증합니다.
 
 ## 대표 흐름
-1. `hostModuleResources` 작업이 jar를 `META-INF/plexusmodloader/host-modules/neoforge-26.2.0.93/`에 배치하고 `META-INF/plexusmodloader/host-modules.properties` 색인을 작성합니다. 소모성 구성 `hostModuleElements`가 이를 `plexus-bridge-fabric`에 전달하여 해당 jar에만 포함합니다.
-2. 런타임(`plexus-runtime-impl`)에서 `NeoForge 26.2.0.93`이 호스트일 때, `HostPatchCheck`가 패치에 맞지 않는 원래 모듈을 먼저 `PLEXUS-COMPAT-224`로 표시합니다.
+1. `hostModuleResources` 작업이 jar를 `META-INF/plexusmodloader/host-modules/neoforge-26.2.0.95/`에 배치하고 `META-INF/plexusmodloader/host-modules.properties` 색인을 작성합니다. 소모성 구성 `hostModuleElements`가 이를 `plexus-bridge-fabric`에 전달하여 해당 jar에만 포함합니다.
+2. 런타임(`plexus-runtime-impl`)에서 `NeoForge 26.2.0.95`가 호스트일 때, `HostPatchCheck`가 패치에 맞지 않는 원래 모듈을 먼저 `PLEXUS-COMPAT-224`로 표시합니다.
 3. `HostModules.replaceLeftOut`이 `224`로 빠졌거나 `always`로 표시된 모듈마다 해당 호스트 릴리스용으로 색인된 호스트 모듈을 추출하고, 일반 모드 파일처럼 평가하여 원래 모듈 자리에 넣은 뒤 교체 내역을 로그에 남깁니다.
 4. 교체된 결과에 대해 `HostPatchCheck`를 다시 실행하여 호스트 모듈 역시 패치에 맞는지 확인합니다.
 5. 링크 검증(`ModLinkVerifier`) 단계에서 바닐라 jar보다 먼저 호스트의 패치된 게임 및 로더 jar를 읽어 링크를 검증합니다.
 
 ## 알려진 제한
-- `NeoForge 26.2.0.93` 전용으로만 빌드되었습니다.
+- `NeoForge 26.2.0.95` 전용으로만 빌드되었습니다.
 - 새로운 NeoForge 릴리스가 나오면 다시 빌드하고 검증해야 합니다.
 - 창 작업 `neoForgeFabricClientProbe`(테스트 모드 `fabric-client-probe`)가 클라이언트에서 툴팁 줄, 화면 이벤트, 확장 메뉴 화면과 열기 데이터, 물 유체 처리기, 스트리밍 사운드의 `getAudioStream`을 Fabric 단독(`fabricClientProbe`)과 같은 줄로 확인합니다. 렌더링 결과(HUD 요소, 화면 속 화면, FRAPI 메시, Indigo의 조명, 모델 플러그인)는 눈으로 보지 않았고, 이를 확인하는 테스트 모드도 없습니다. object-builder의 클라이언트 쪽 순서(NeoForge 등록 뒤 Fabric 초기화)도 창 작업으로는 확인하지 않았습니다.
 - NeoForge용 Sodium의 `sodium-frapi.mixins.json`은 FML이 Fabric 모드를 보지 못해 "required mod 'fabric_renderer_api_v1' is missing"으로 적용되지 않고, Indigo도 Sodium의 `contains_renderer` 속성을 보지 못해 자신을 등록합니다. Sodium과 함께 Fabric 모드의 FRAPI 블록 모델이 Fabric처럼 그려지는지는 확인하지 않았습니다.
-- FFAPI는 NeoForge 26.2.0.88에 대해 만들어졌습니다. 26.2.0.93에서는 컴파일, 호스트 검사, 클래스 로딩까지만 확인합니다.
+- FFAPI는 NeoForge 26.2.0.88에 대해 만들어졌습니다. 26.2.0.95에서는 컴파일, 호스트 검사, 클래스 로딩까지만 확인합니다.
 - 각 모듈의 버전보다 최신 버전의 모듈을 요구하는 Fabric 모드는 일반 버전 검사에서 처리됩니다.
 - content-registries는 FFAPI처럼 Fabric 유체 동작(`FluidBehavior`)의 수영·익사·유체 점프·유체 안 이동·보트를 Fabric mixin으로 바꾸지 않고 NeoForge `FluidType`에 맡깁니다. `FluidBehavior`를 가진 Fabric 유체 태그마다 NeoForge `FluidType`(`FabricFluidType`: `canSwim`, `canDrownIn`, `supportsBoating`, `move`를 `FluidBehavior`에 위임; `NeoForgeFluidTypes`; `Fluid.getFluidType` 머리의 `FluidMixin`)을 부여하고, 물·용암 태그는 NeoForge 자체 타입에 매핑합니다. 이전에는 Fabric 모드의 유체가 흐르면 NeoForge가 "Mod fluids must override getFluidType."으로 서버를 멈췄습니다. 익사·수영·가라앉기·보트는 `neoForgeFabricApiGameTest`(26.2, 26.3)와 창 작업 `neoForgeFluidClient`가 확인합니다.
 - data-generation은 게임 테스트에서 태그 제공자만 실행합니다. 레시피·전리품·모델·언어 제공자와 데이터 생성 실행(`-Dfabric-api.datagen`)은 NeoForge 옆에서 확인하지 않았습니다. NeoForge의 서버 `Main`은 Fabric API가 데이터 생성을 시작하는 `DedicatedServerSettings` 생성보다 먼저 EULA를 확인하므로, Plexus Mod Loader의 검증(EULA에 동의하지 않음)으로는 그 지점에 닿지 않습니다. Fabric 단독의 실제 데이터 생성은 `fabricDatagenRun`이 확인합니다. NeoForge 옆에서 생성된 태그 파일은 제거 목록을 NeoForge의 `remove`와 `fabric:remove`에 함께 씁니다(Fabric 단독은 `fabric:remove`만).

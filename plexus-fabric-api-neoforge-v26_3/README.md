@@ -2,7 +2,7 @@
 
 # plexus-fabric-api-neoforge-v26_3 — Fabric API Host Module for NeoForge 26.3
 
-For Fabric API modules that cannot run as-is alongside NeoForge even with Plexus Mod Loader's Mixin bridge, this builds an in-house Fabric API implementation ("host module", `ADR-0031`) that operates on top of `NeoForge 26.3.0.98` hooks. The 26.2 version is [`plexus-fabric-api-neoforge-v26_2`](../plexus-fabric-api-neoforge-v26_2/README.md).
+For Fabric API modules that cannot run as-is alongside NeoForge even with Plexus Mod Loader's Mixin bridge, this builds an in-house Fabric API implementation ("host module", `ADR-0031`) that operates on top of `NeoForge 26.3.0.119` hooks. The 26.2 version is [`plexus-fabric-api-neoforge-v26_2`](../plexus-fabric-api-neoforge-v26_2/README.md).
 
 ## What this module does
 - Builds seventeen modules with the same public API as the corresponding modules in Fabric API `0.165.0+26.3`: `fabric-block-api-v1`(`3.1.0+plexus.neoforge.26.3`), `fabric-biome-api-v1`(`20.1.1+plexus.neoforge.26.3`, `always`), `fabric-item-api-v1`(`14.8.0+plexus.neoforge.26.3`), `fabric-registry-sync-v0`(`8.0.4+plexus.neoforge.26.3`), `fabric-object-builder-api-v1`(`24.1.12+plexus.neoforge.26.3`, `always` replacing even if the original is loaded), `fabric-content-registries-v0`(`15.0.6+plexus.neoforge.26.3`), `fabric-resource-conditions-api-v1`(`6.2.0+plexus.neoforge.26.3`), `fabric-data-generation-api-v1`(`27.4.2+plexus.neoforge.26.3`), `fabric-menu-api-v1`(`2.0.30+plexus.neoforge.26.3`), `fabric-entity-events-v1`(`6.0.4+plexus.neoforge.26.3`), client modules `fabric-screen-api-v1`(`5.2.4+plexus.neoforge.26.3`), `fabric-sound-api-v1`(`2.0.7+plexus.neoforge.26.3`), `fabric-rendering-fluids-v1`(`6.0.6+plexus.neoforge.26.3`), `fabric-rendering-v1`(`27.2.0+plexus.neoforge.26.3`), `fabric-renderer-api-v1`(`17.0.17+plexus.neoforge.26.3`), `fabric-renderer-indigo`(`9.1.25+plexus.neoforge.26.3`, `always`), `fabric-model-loading-api-v1`(`8.0.37+plexus.neoforge.26.3`).
@@ -24,18 +24,18 @@ For Fabric API modules that cannot run as-is alongside NeoForge even with Plexus
 ## What it owns
 - Source sets `src/fabricBlockApiV1`, `src/fabricBiomeApiV1`, `src/fabricItemApiV1`, `src/fabricRegistrySyncV0`, `src/fabricObjectBuilderApiV1`, `src/fabricContentRegistriesV0`, `src/fabricResourceConditionsApiV1`, `src/fabricDataGenerationApiV1`, `src/fabricMenuApiV1`, `src/fabricEntityEventsV1`, `src/fabricScreenApiV1`, `src/fabricSoundApiV1`, `src/fabricRenderingFluidsV1`, `src/fabricRenderingV1`, `src/fabricRendererApiV1`, `src/fabricRendererIndigo`, `src/fabricModelLoadingApiV1`, along with each module's `fabric.mod.json`, Mixin configuration, and class tweakers.
 - The `custom` field `plexusmodloader:host-module` in `fabric.mod.json` (`host` `neoforge`, `minecraft` `26.3`, `replaces` each module version).
-- Build artifact jars (`META-INF/plexusmodloader/host-modules/neoforge-26.3.0.98/`) and the index for this module. `plexus-bridge-fabric` combines this with the 26.2 version's index into a single file in the jar (`hostModuleIndex` task).
+- Build artifact jars (`META-INF/plexusmodloader/host-modules/neoforge-26.3.0.119/`) and the index for this module. `plexus-bridge-fabric` combines this with the 26.2 version's index into a single file in the jar (`hostModuleIndex` task).
 - The consumable configuration `hostModuleElements` delivering artifacts to `plexus-bridge-fabric`.
 
 ## What it does not do
-- Does nothing when NeoForge is absent or on releases other than NeoForge 26.3.0.98.
+- Does nothing when NeoForge is absent or on releases other than NeoForge 26.3.0.119.
 - Not intended for MinecraftForge.
 - Does not download or require Forgified Fabric API.
 
 ## Dependencies
 - Minecraft `26.3` (`plexusCompileMinecraft=26.3`).
-- The patched client jar created by the `installNeoForgeClient` task using NeoForge `26.3.0.98`'s own installer (verified with SHA-1 `c3d8feb159c1abeb89af6e10e1be7b6e080d0eb9`) (`~/.gradle/caches/plexus-neoforge/26.3.0.98/client`, requires network on first use).
-- `compileOnly`: NeoForge `26.3.0.98` universal jar, FML 12 loader, NeoForge event bus, mergetool API, Fabric Loader, Mixin, MixinExtras, `fabric-api-base`, `fabric-resource-loader-v1`, `fabric-lifecycle-events-v1`, jspecify, JetBrains annotations. object-builder compiles against the registry-sync source set, content-registries compiles against the item source set, and data-generation compiles against the registry-sync and resource-conditions source sets. data-generation also compiles against Fabric API's tag, convention-tags, recipe, and resource-conditions module jars (26.2 version).
+- The patched client jar created by the `installNeoForgeClient` task using NeoForge `26.3.0.119`'s own installer (verified with SHA-1 `088eb0a44f7644ad86fd65a35f30e1c9ad27723d`) (`~/.gradle/caches/plexus-neoforge/26.3.0.119/client`, requires network on first use).
+- `compileOnly`: NeoForge `26.3.0.119` universal jar, FML 12 loader, NeoForge event bus, mergetool API, Fabric Loader, Mixin, MixinExtras, `fabric-api-base`, `fabric-resource-loader-v1`, `fabric-lifecycle-events-v1`, jspecify, JetBrains annotations. object-builder compiles against the registry-sync source set, content-registries compiles against the item source set, and data-generation compiles against the registry-sync and resource-conditions source sets. data-generation also compiles against Fabric API's tag, convention-tags, recipe, and resource-conditions module jars (26.2 version).
 
 ## Key entry points
 - Public API of each module (`net.fabricmc.fabric.api.block.v1`, `net.fabricmc.fabric.api.biome.v1`, `net.fabricmc.fabric.api.item.v1`, `net.fabricmc.fabric.api.event.registry`, `net.fabricmc.fabric.api.object.builder.v1`, `net.fabricmc.fabric.api.registry`).
@@ -51,10 +51,10 @@ For Fabric API modules that cannot run as-is alongside NeoForge even with Plexus
 - In 26.3, `fabricApiGameTest` (Fabric standalone) and `neoForgeFabricApiGameTest` (alongside NeoForge) verify that test mods `fabric-block-item`, `fabric-dynamic-registry`, `fabric-object-builder`, `fabric-oxidizable-blocks`, `fabric-resource-conditions`, `fabric-data-generation`, `fabric-menu`, and `fabric-entity-events` produce the same 30 lines. `neoForgeFabricApiGameTest` now includes `fabric-biome-modification` and 4 biome lines (`minecraft:patch_cactus_desert: true` in Nether Wastes generation settings, 26.3's flattened Nether generator, Plains default temperature `1.25`, and Plains temperature transmitted to the client `1.25`). `fabric-api-events` is not used in 26.3 (it was used for 26.2).
 
 ## Representative flow
-Same as `plexus-fabric-api-neoforge-v26_2`. The host key is `neoforge-26.3.0.98`.
+Same as `plexus-fabric-api-neoforge-v26_2`. The host key is `neoforge-26.3.0.119`.
 
 ## Known limitations
-- Exclusively for `NeoForge 26.3.0.98`. It must be rebuilt and verified when a new NeoForge release comes out.
+- Exclusively for `NeoForge 26.3.0.119`. It must be rebuilt and verified when a new NeoForge release comes out.
 - content-registries assigns a NeoForge `FluidType` (`FabricFluidType`: delegates `canSwim`, `canDrownIn`, `supportsBoating`, `move` to `FluidBehavior`; `NeoForgeFluidTypes`; `FluidMixin` at the head of `Fluid.getFluidType`) for each Fabric fluid tag that has a `FluidBehavior`. Water and lava tags map to NeoForge's own types.
 - On the client, `fabric-lifecycle-events-v1` is loaded via the `handleUpdateTags` rule of `NeoForgeInjectionPoints` starting from 2026-11-01 (the tag load event executes before `CreativeModeTabs.allTabs()`, where NeoForge rebuilds search trees). Not verified in a window.
 - data-generation verifies only tag providers via gametests. The actual data generation run alongside NeoForge (`-Dfabric-api.datagen`) cannot be validated because NeoForge's server `Main` checks the EULA first (same as the 26.2 version). Actual data generation on Fabric standalone (tags, loot, translations, recipes, and advancements) is verified by `fabricDatagenRun`.
