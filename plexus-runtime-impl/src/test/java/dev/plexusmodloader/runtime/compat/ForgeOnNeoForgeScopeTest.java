@@ -1062,6 +1062,7 @@ class ForgeOnNeoForgeScopeTest {
      */
     @Test
     void networkingBeyondThePlayPhasesSimpleChannelIsNamed() throws IOException {
+        // ADR-0051 71: TRACKING_ENTITY runs now; a SimpleChannel of the configuration phase is still named.
         ClassDesc builder = ClassDesc.ofInternalName("net/minecraftforge/network/ChannelBuilder");
         ClassDesc channel = ClassDesc.ofInternalName("net/minecraftforge/network/SimpleChannel");
         ClassDesc events = ClassDesc.ofInternalName("net/minecraftforge/network/EventNetworkChannel");
@@ -1089,8 +1090,60 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of(
                         "net/minecraftforge/event/network/CustomPayloadEvent.BUS",
-                        "net/minecraftforge/network/NetworkProtocol",
-                        "net/minecraftforge/network/PacketDistributor.TRACKING_ENTITY"),
+                        "net/minecraftforge/network/NetworkProtocol.CONFIGURATION"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 71: a payload channel of the play and configuration phases (as GeckoLib and Common Networking build
+     * theirs), the tracking targets and a play message's vanilla packet run; the login phase is named.
+     */
+    @Test
+    void aPayloadChannelRuns() throws IOException {
+        ClassDesc builder = ClassDesc.ofInternalName("net/minecraftforge/network/ChannelBuilder");
+        ClassDesc connection = ClassDesc.ofInternalName("net/minecraftforge/network/payload/PayloadConnection");
+        ClassDesc protocol = ClassDesc.ofInternalName("net/minecraftforge/network/payload/PayloadProtocol");
+        ClassDesc flow = ClassDesc.ofInternalName("net/minecraftforge/network/payload/PayloadFlow");
+        ClassDesc channel = ClassDesc.ofInternalName("net/minecraftforge/network/Channel");
+        ClassDesc networkProtocol = ClassDesc.ofInternalName("net/minecraftforge/network/NetworkProtocol");
+        ClassDesc distributor = ClassDesc.ofInternalName("net/minecraftforge/network/PacketDistributor");
+        ClassDesc type = ClassDesc.of("net.minecraft.network.protocol.common.custom.CustomPacketPayload$Type");
+        ClassDesc codec = ClassDesc.of("net.minecraft.network.codec.StreamCodec");
+        ClassDesc biConsumer = ClassDesc.of("java.util.function.BiConsumer");
+        MethodTypeDesc add = MethodTypeDesc.of(flow, type, codec, biConsumer);
+        Path jar = jar("payload.jar", Map.of(), null, code -> {
+            code.ldc("example:main");
+            code.invokestatic(builder, "named", MethodTypeDesc.of(builder, STRING));
+            code.invokevirtual(builder, "optionalServer", MethodTypeDesc.of(builder));
+            code.invokevirtual(builder, "payloadChannel", MethodTypeDesc.of(connection));
+            code.invokeinterface(connection, "play", MethodTypeDesc.of(protocol));
+            code.invokeinterface(protocol, "bidirectional", MethodTypeDesc.of(ConstantDescs.CD_Object));
+            code.checkcast(flow);
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokeinterface(flow, "add", add);
+            code.aconst_null();
+            code.aconst_null();
+            code.aconst_null();
+            code.invokeinterface(flow, "addMain", add);
+            code.invokeinterface(flow, "build", MethodTypeDesc.of(channel));
+            code.pop();
+            code.aconst_null();
+            code.invokeinterface(connection, "configuration", MethodTypeDesc.of(protocol));
+            code.pop();
+            code.getstatic(networkProtocol, "PLAY", networkProtocol);
+            code.pop();
+            for (String target : List.of("TRACKING_ENTITY_AND_SELF", "TRACKING_CHUNK", "NEAR")) {
+                code.getstatic(distributor, target, distributor);
+                code.pop();
+            }
+            code.aconst_null();
+            code.invokeinterface(connection, "login", MethodTypeDesc.of(protocol));
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/network/payload/PayloadConnection.login"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 

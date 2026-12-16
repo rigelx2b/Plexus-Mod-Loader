@@ -5,6 +5,8 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandleProxies;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -28,6 +30,11 @@ import net.neoforged.bus.api.IEventBus;
  * NetworkInstance.dispatch}. Forge's work queues ({@code LogicalSidedProvider}, read by {@code Context.enqueueWork}) get
  * the client and NeoForge's current server through Forge's public setters ({@link #installWorkQueues}).
  *
+ * <p>A Forge payload channel ({@code ChannelBuilder.payloadChannel}, ADR-0051 71) sends each message under its own
+ * type's name, which Forge keeps in {@code NetworkRegistry.byName} next to the channels' own names; each such name is
+ * registered too, for play and configuration ({@code commonBidirectional}), with its channel's version. A play
+ * payload's bytes are kept in a {@code RegistryFriendlyByteBuf}, as the message codecs of a payload channel read one.
+ *
  * <p>NeoForge's and Minecraft's classes are in FML's game layer and are used through {@link MethodHandles#publicLookup()}
  * and {@link MethodHandleProxies}, as the host is not compiled against them (see {@link ForgeGameEvents}). Forge's
  * classes take or return Minecraft's types, so they are reached the same way.
@@ -50,6 +57,7 @@ final class ForgeNetworking {
     private static final String STREAM_ENCODER = "net.minecraft.network.codec.StreamEncoder";
     private static final String STREAM_DECODER = "net.minecraft.network.codec.StreamDecoder";
     private static final String FRIENDLY_BYTE_BUF = "net.minecraft.network.FriendlyByteBuf";
+    private static final String REGISTRY_BYTE_BUF = "net.minecraft.network.RegistryFriendlyByteBuf";
     private static final String IDENTIFIER = "net.minecraft.resources.Identifier";
     private static final String CONNECTION = "net.minecraft.network.Connection";
     private static final String BYTE_BUF = "io.netty.buffer.ByteBuf";
@@ -78,6 +86,18 @@ final class ForgeNetworking {
     private final MethodHandle executesOn;
     private final Object networkThread;
     private final MethodHandle playBidirectional;
+    private final MethodHandle commonBidirectional;
+    private final Class<?> registryByteBuf;
+    private final MethodHandle newRegistryByteBuf;
+    private final MethodHandle newRegistryByteBufOfType;
+    private final MethodHandle bufferRegistries;
+    private final MethodHandle bufferConnectionType;
+    private final MethodHandle contextProtocol;
+    private final MethodHandle contextPlayer;
+    private final MethodHandle playerRegistries;
+    private final Object playProtocol;
+    private final Field byName;
+    private final MethodHandle instanceName;
     private final MethodHandle newType;
     private final MethodHandle codecOf;
     private final Class<?> encoderInterface;
@@ -126,6 +146,34 @@ final class ForgeNetworking {
                 registrarClass,
                 "playBidirectional",
                 MethodType.methodType(registrarClass, payloadType, streamCodec, handlerInterface));
+        commonBidirectional = lookup.findVirtual(
+                registrarClass,
+                "commonBidirectional",
+                MethodType.methodType(registrarClass, payloadType, streamCodec, handlerInterface));
+        registryByteBuf = load(REGISTRY_BYTE_BUF, game);
+        Class<?> registryAccess = load("net.minecraft.core.RegistryAccess", game);
+        Class<?> connectionType = load("net.neoforged.neoforge.network.connection.ConnectionType", game);
+        newRegistryByteBuf =
+                lookup.findConstructor(registryByteBuf, MethodType.methodType(void.class, byteBuf, registryAccess));
+        newRegistryByteBufOfType = lookup.findConstructor(
+                registryByteBuf, MethodType.methodType(void.class, byteBuf, registryAccess, connectionType));
+        bufferRegistries = lookup.findVirtual(registryByteBuf, "registryAccess", MethodType.methodType(registryAccess));
+        bufferConnectionType =
+                lookup.findVirtual(registryByteBuf, "getConnectionType", MethodType.methodType(connectionType));
+        Class<?> payloadContext = load(PAYLOAD_CONTEXT, game);
+        Class<?> connectionProtocol = load("net.minecraft.network.ConnectionProtocol", game);
+        Class<?> player = load("net.minecraft.world.entity.player.Player", game);
+        contextProtocol = lookup.findVirtual(payloadContext, "protocol", MethodType.methodType(connectionProtocol));
+        contextPlayer = lookup.findVirtual(payloadContext, "player", MethodType.methodType(player));
+        playerRegistries = lookup.findVirtual(player, "registryAccess", MethodType.methodType(registryAccess));
+        playProtocol = connectionProtocol.getField("PLAY").get(null);
+        // Forge keeps every name its channels receive on (a payload channel's message types among them) in a private
+        // map; Forge's universal jar is an automatic module, so its packages are open (ADR-0051 71).
+        byName = load(FORGE_REGISTRY, game).getDeclaredField("byName");
+        byName.setAccessible(true);
+        Method channelName = networkInstance.getDeclaredMethod("getChannelName");
+        channelName.setAccessible(true);
+        instanceName = MethodHandles.lookup().unreflect(channelName);
         newType = lookup.findConstructor(payloadType, MethodType.methodType(void.class, identifier));
         codecOf = lookup.findStatic(
                 streamCodec, "of", MethodType.methodType(streamCodec, encoderInterface, decoderInterface));
@@ -240,8 +288,10 @@ final class ForgeNetworking {
     /** Registers each Forge channel (but Forge's own) as a NeoForge payload type on {@code event}. */
     void register(Object event, Consumer<String> log) {
         List<String> names = new ArrayList<>();
+        List<String> messages = new ArrayList<>();
         try {
-            for (Map.Entry<Object, Object> entry : sorted((Map<?, ?>) channels.invoke())) {
+            Map<?, ?> versions = (Map<?, ?>) channels.invoke();
+            for (Map.Entry<Object, Object> entry : sorted(versions)) {
                 Object name = entry.getKey();
                 if (OWN_NAMESPACES.contains((String) namespace.invoke(name))) {
                     continue;
@@ -260,6 +310,29 @@ final class ForgeNetworking {
                 registered.add(new Object[] {payloadType, handler});
                 names.add(name.toString());
             }
+            // ADR-0051 71: a payload channel sends each message under its own type's name (NetworkInstance.addChild),
+            // not the channel's, and in the phase the message was added for; each such name is carried in both play
+            // and configuration, with the channel's version.
+            for (Map.Entry<Object, Object> entry : sorted((Map<?, ?>) byName.get(null))) {
+                Object name = entry.getKey();
+                if (versions.containsKey(name) || OWN_NAMESPACES.contains((String) namespace.invoke(name))) {
+                    continue;
+                }
+                Object version = versions.get(instanceName.invoke(entry.getValue()));
+                Object payloadType = newType.invoke(name);
+                Object codec = codecOf.invoke(
+                        MethodHandleProxies.asInterfaceInstance(
+                                encoderInterface, MethodHandles.insertArguments(ENCODE, 0, this)),
+                        MethodHandleProxies.asInterfaceInstance(
+                                decoderInterface, MethodHandles.insertArguments(DECODE, 0, this, name)));
+                Object handler = MethodHandleProxies.asInterfaceInstance(
+                        handlerInterface, MethodHandles.insertArguments(HANDLE, 0, this, name));
+                Object registrarFor = executesOn.invoke(
+                        optional.invoke(registrar.invoke(event, String.valueOf(version))), networkThread);
+                commonBidirectional.invoke(registrarFor, payloadType, codec, handler);
+                registered.add(new Object[] {payloadType, handler});
+                messages.add(name.toString());
+            }
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {
@@ -267,6 +340,10 @@ final class ForgeNetworking {
         }
         log.accept("Forge on NeoForge: " + names.size() + " Forge channel(s) carried as NeoForge payloads " + names
                 + " (ADR-0051 22)");
+        if (!messages.isEmpty()) {
+            log.accept("Forge on NeoForge: " + messages.size() + " message type(s) of Forge payload channels carried as"
+                    + " NeoForge payloads " + messages + " (ADR-0051 71)");
+        }
     }
 
     /** Forge's channels (name to protocol version), copied and ordered by name, so they register in a stable order. */
@@ -307,7 +384,13 @@ final class ForgeNetworking {
         // Copied into a heap array: a connection's buffer may be pooled, and nothing releases the payload's buffer.
         byte[] bytes = new byte[(int) readableBytes.invoke(buffer)];
         readBytes.invoke(buffer, bytes);
-        return createPayload.invoke(name, newFriendlyByteBuf.invoke(wrapBytes.invoke(bytes)));
+        Object wrapped = wrapBytes.invoke(bytes);
+        // A play payload's buffer knows the registries, which a payload channel's codecs read (ADR-0051 71).
+        Object copy = registryByteBuf.isInstance(buffer)
+                ? newRegistryByteBufOfType.invoke(
+                        wrapped, bufferRegistries.invoke(buffer), bufferConnectionType.invoke(buffer))
+                : newFriendlyByteBuf.invoke(wrapped);
+        return createPayload.invoke(name, copy);
     }
 
     /**
@@ -318,7 +401,10 @@ final class ForgeNetworking {
     void handle(Object name, Object payload, Object context) throws Throwable {
         Object received = payload;
         if (payloadData.invoke(payload) == null) {
-            Object buffer = newFriendlyByteBuf.invoke(newBuffer.invoke());
+            Object buffer = contextProtocol.invoke(context) == playProtocol
+                    ? newRegistryByteBuf.invoke(
+                            newBuffer.invoke(), playerRegistries.invoke(contextPlayer.invoke(context)))
+                    : newFriendlyByteBuf.invoke(newBuffer.invoke());
             writePayload.invoke(payload, buffer);
             received = createPayload.invoke(name, buffer);
         }

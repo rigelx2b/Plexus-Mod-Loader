@@ -9,10 +9,18 @@ import net.minecraft.network.PacketListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerChunkCache;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -128,6 +136,119 @@ public final class ForgeNetworkHooks {
         }
     }
 
+    /**
+     * Forge's {@code PacketDistributor.TRACKING_CHUNK}, for one player: {@code listener.send(packet)} when the player's
+     * connection has the packet's channel, else nothing (ADR-0051 71).
+     */
+    public static void sendToPlayerIfChannel(ServerGamePacketListenerImpl listener, Packet<?> packet) {
+        if (hasChannel(listener, listener.protocol(), packet)) {
+            listener.send(packet);
+        }
+    }
+
+    /**
+     * Forge's {@code PacketDistributor.DIMENSION}: {@code players.broadcastAll(packet, dimension)} to each player of that
+     * dimension whose connection has the packet's channel, as {@code broadcastAll} does (ADR-0051 71).
+     */
+    public static void broadcastIfChannel(PlayerList players, Packet<?> packet, ResourceKey<Level> dimension) {
+        for (ServerPlayer player : players.getPlayers()) {
+            if (player.level().dimension() == dimension
+                    && hasChannel(player.connection, player.connection.protocol(), packet)) {
+                player.connection.send(packet);
+            }
+        }
+    }
+
+    /**
+     * Forge's {@code PacketDistributor.NEAR}: vanilla's {@code PlayerList.broadcast} (each player but {@code except} in
+     * {@code dimension} closer than {@code range} to the point) to those whose connection has the packet's channel
+     * (ADR-0051 71).
+     */
+    public static void broadcastNearIfChannel(
+            PlayerList players,
+            Player except,
+            double x,
+            double y,
+            double z,
+            double range,
+            ResourceKey<Level> dimension,
+            Packet<?> packet) {
+        for (ServerPlayer player : players.getPlayers()) {
+            if (player == except || player.level().dimension() != dimension) {
+                continue;
+            }
+            double dx = x - player.getX();
+            double dy = y - player.getY();
+            double dz = z - player.getZ();
+            if (dx * dx + dy * dy + dz * dz < range * range
+                    && hasChannel(player.connection, player.connection.protocol(), packet)) {
+                player.connection.send(packet);
+            }
+        }
+    }
+
+    /**
+     * Forge's {@code PacketDistributor.TRACKING_ENTITY}: vanilla's {@code cache.sendToTrackingPlayers(entity, packet)}
+     * when every player of the entity's level has the packet's channel. Otherwise the packet goes to the players with
+     * the channel that watch the entity's chunk, which the game layer can see without NeoForge's members; vanilla's
+     * entity trackers are those within the entity's tracking range, so a player that watches the chunk but does not
+     * track the entity may get it too (ADR-0051 71).
+     */
+    public static void sendToTrackingIfChannel(
+            ServerChunkCache cache, Entity entity, Packet<? super ClientGamePacketListener> packet) {
+        if (everyPlayerHasChannel(entity, packet)) {
+            cache.sendToTrackingPlayers(entity, packet);
+            return;
+        }
+        sendToChunkWatchers(cache, entity, packet);
+    }
+
+    /** As {@link #sendToTrackingIfChannel}, and to the entity itself when it is a player: {@code TRACKING_ENTITY_AND_SELF}. */
+    public static void sendToTrackingAndSelfIfChannel(
+            ServerChunkCache cache, Entity entity, Packet<? super ClientGamePacketListener> packet) {
+        if (everyPlayerHasChannel(entity, packet)) {
+            cache.sendToTrackingPlayersAndSelf(entity, packet);
+            return;
+        }
+        sendToChunkWatchers(cache, entity, packet);
+        if (entity instanceof ServerPlayer self && hasChannel(self.connection, self.connection.protocol(), packet)) {
+            self.connection.send(packet);
+        }
+    }
+
+    private static boolean everyPlayerHasChannel(Entity entity, Packet<?> packet) {
+        Identifier id = payloadId(packet);
+        if (id == null || !(entity.level() instanceof ServerLevel level)) {
+            return true;
+        }
+        for (ServerPlayer player : level.players()) {
+            if (!HostChannels.has(player.connection, player.connection.protocol(), id)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void sendToChunkWatchers(
+            ServerChunkCache cache, Entity entity, Packet<? super ClientGamePacketListener> packet) {
+        for (ServerPlayer player : cache.chunkMap.getPlayers(entity.chunkPosition(), false)) {
+            if (player != entity && hasChannel(player.connection, player.connection.protocol(), packet)) {
+                player.connection.send(packet);
+            }
+        }
+    }
+
+    /** The channel of {@code packet}, a custom payload packet, or {@code null} for any other packet. */
+    private static Identifier payloadId(Packet<?> packet) {
+        if (packet instanceof ClientboundCustomPayloadPacket custom) {
+            return custom.payload().type().id();
+        }
+        if (packet instanceof ServerboundCustomPayloadPacket custom) {
+            return custom.payload().type().id();
+        }
+        return null;
+    }
+
     /** Whether {@code connection}'s peer has the channel of {@code packet}, a custom payload packet; logs a drop once. */
     public static boolean hasChannel(Connection connection, Packet<?> packet) {
         PacketListener listener = connection.getPacketListener();
@@ -139,12 +260,8 @@ public final class ForgeNetworkHooks {
      * listener of one ({@link HostChannels} gets its connection).
      */
     static boolean hasChannel(Object peer, ConnectionProtocol protocol, Packet<?> packet) {
-        Identifier id;
-        if (packet instanceof ClientboundCustomPayloadPacket custom) {
-            id = custom.payload().type().id();
-        } else if (packet instanceof ServerboundCustomPayloadPacket custom) {
-            id = custom.payload().type().id();
-        } else {
+        Identifier id = payloadId(packet);
+        if (id == null) {
             return true;
         }
         if (HostChannels.has(peer, protocol, id)) {

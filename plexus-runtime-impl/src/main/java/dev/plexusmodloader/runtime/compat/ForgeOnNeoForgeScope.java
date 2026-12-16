@@ -313,6 +313,13 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/network/EventNetworkChannel",
             "net/minecraftforge/network/PacketDistributor",
             "net/minecraftforge/network/PacketDistributor$PacketTarget",
+            // ADR-0051 71: the NEAR target's point, and payload channels, whose message types the host registers with
+            // NeoForge too. Of NetworkProtocol only PLAY and buildPacket (see ONLY_MEMBERS).
+            "net/minecraftforge/network/PacketDistributor$TargetPoint",
+            "net/minecraftforge/network/NetworkProtocol",
+            "net/minecraftforge/network/payload/PayloadConnection",
+            "net/minecraftforge/network/payload/PayloadProtocol",
+            "net/minecraftforge/network/payload/PayloadFlow",
             "net/minecraftforge/event/network/CustomPayloadEvent",
             "net/minecraftforge/event/network/CustomPayloadEvent$Context");
 
@@ -588,7 +595,12 @@ public final class ForgeOnNeoForgeScope {
                             "clientAcceptedVersions",
                             "serverAcceptedVersions",
                             "simpleChannel",
-                            "eventNetworkChannel")),
+                            "eventNetworkChannel",
+                            // ADR-0051 71: a payload channel, and one side's optional presence (a version test the
+                            // host does not consult, as acceptedVersions).
+                            "payloadChannel",
+                            "optionalServer",
+                            "optionalClient")),
             Map.entry("net/minecraftforge/network/Channel", Set.of("send", "reply", "isRemotePresent")),
             Map.entry(
                     "net/minecraftforge/network/SimpleChannel",
@@ -600,7 +612,39 @@ public final class ForgeOnNeoForgeScope {
                     "net/minecraftforge/network/SimpleChannel$MessageBuilder",
                     Set.of("encoder", "decoder", "consumerMainThread", "consumerNetworkThread", "add")),
             Map.entry(
-                    "net/minecraftforge/network/PacketDistributor", Set.of("PLAYER", "SERVER", "ALL", "with", "noArg")),
+                    "net/minecraftforge/network/PacketDistributor",
+                    Set.of(
+                            "PLAYER",
+                            "SERVER",
+                            "ALL",
+                            "with",
+                            "noArg",
+                            // ADR-0051 71: the targets ForgeNetworkRules' redirects send through the game layer.
+                            "TRACKING_ENTITY",
+                            "TRACKING_ENTITY_AND_SELF",
+                            "TRACKING_CHUNK",
+                            "DIMENSION",
+                            "NEAR",
+                            "NMLIST")),
+            // ADR-0051 71: a play message's vanilla packet; the login phase and Forge's own configuration tasks stay
+            // out.
+            Map.entry("net/minecraftforge/network/NetworkProtocol", Set.of("PLAY", "buildPacket")),
+            Map.entry("net/minecraftforge/network/payload/PayloadConnection", Set.of("play", "configuration")),
+            Map.entry(
+                    "net/minecraftforge/network/payload/PayloadProtocol",
+                    Set.of("play", "configuration", "flow", "clientbound", "serverbound", "bidirectional")),
+            Map.entry(
+                    "net/minecraftforge/network/payload/PayloadFlow",
+                    Set.of(
+                            "add",
+                            "addMain",
+                            "build",
+                            "play",
+                            "configuration",
+                            "flow",
+                            "clientbound",
+                            "serverbound",
+                            "bidirectional")),
             Map.entry(
                     "net/minecraftforge/event/network/CustomPayloadEvent",
                     Set.of("getChannel", "getPayload", "getSource")),
