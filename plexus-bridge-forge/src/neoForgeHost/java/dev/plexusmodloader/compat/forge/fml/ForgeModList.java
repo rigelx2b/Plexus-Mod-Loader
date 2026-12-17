@@ -1,5 +1,6 @@
 package dev.plexusmodloader.compat.forge.fml;
 
+import dev.plexusmodloader.compat.forge.NeoForgeLaunch;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -40,7 +41,8 @@ final class ForgeModList {
 
     /**
      * Gives Forge's loading mod list the state of Forge's files of the Forge mod {@code jars} ({@link ForgeModFiles},
-     * ADR-0051 38; each without the classes of its {@code hidden} packages) and Forge's {@code ModList} no loaded mods
+     * ADR-0051 38; each without the classes of its {@code hidden} packages) and of the {@code launchFiles} that Forge's
+     * own launch adds, {@code minecraft} and {@code forge} (ADR-0051 75), and Forge's {@code ModList} no loaded mods
      * yet.
      *
      * @throws ReflectiveOperationException when Forge's classes are not the ones checked before launch
@@ -48,11 +50,13 @@ final class ForgeModList {
      * @throws IllegalStateException with {@code PLEXUS-COMPAT-230} when Forge's parser finds no mods in a jar or two
      *     jars declare one mod ID
      */
-    static void prepare(List<Path> jars, Map<Path, Set<String>> hidden) throws Throwable {
+    static void prepare(
+            List<Path> jars, Map<Path, Set<String>> hidden, List<NeoForgeLaunch.ForgeLaunchFile> launchFiles)
+            throws Throwable {
         ClassLoader loader = ModList.class.getClassLoader();
         Class<?> state = Class.forName("net.minecraftforge.fml.loading.ModSorter$State", false, loader);
         Class<?> impl = Class.forName("net.minecraftforge.fml.loading.LoadingModListImpl", false, loader);
-        ForgeModFiles.Read files = ForgeModFiles.read(jars, hidden);
+        ForgeModFiles.Read files = ForgeModFiles.read(jars, hidden, launchFiles);
         Object sorted = MethodHandles.privateLookupIn(state, MethodHandles.lookup())
                 .findConstructor(state, MethodType.methodType(void.class, List.class, List.class))
                 .invoke(files.files(), files.mods());
@@ -60,7 +64,7 @@ final class ForgeModList {
                 .findStaticSetter(impl, "temp", state)
                 .invoke(sorted);
         PlexusFml.log("Forge on NeoForge: Forge's loading mod list has Forge's records of "
-                + files.files().size()
+                + jars.size()
                 + " Forge mod file(s), from Forge's own mods.toml parser and scan (ADR-0051 38)");
         setLoadedMods(List.of());
     }

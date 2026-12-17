@@ -23,6 +23,17 @@ import java.util.function.Consumer;
 public interface NeoForgeLaunch {
 
     /**
+     * A file MinecraftForge's launch lists among its mod files although it is no mod of the player's (ADR-0051 75).
+     *
+     * @param id its mod ID, {@code minecraft} or {@code forge}
+     * @param version its version, as Forge's mod list gives it
+     * @param name its display name
+     * @param license its license text
+     * @param jar the jar its resources are read from
+     */
+    record ForgeLaunchFile(String id, String version, String name, String license, Path jar) {}
+
+    /**
      * What {@code PlexusFml.start} needs.
      *
      * @param dist FML's {@code Dist} name: {@code CLIENT} or {@code DEDICATED_SERVER}
@@ -51,6 +62,8 @@ public interface NeoForgeLaunch {
      *     host constructs in {@code Minecraft}'s constructor, where MinecraftForge constructs its mods (ADR-0051 54)
      * @param hiddenPackages by mod jar, the packages FML gets the jar without: copies of the host's own classes that the
      *     pre-launch check found matching ({@code HostClassCopies}, ADR-0051 35)
+     * @param forgeLaunchFiles the files MinecraftForge's own launch adds to its mod list, {@code minecraft} and {@code
+     *     forge}; empty without Forge mods (ADR-0051 75)
      */
     record Request(
             String dist,
@@ -70,9 +83,11 @@ public interface NeoForgeLaunch {
             Consumer<String> log,
             List<Path> forgeModJars,
             List<Path> lateForgeModJars,
-            Map<Path, Set<String>> hiddenPackages) {
+            Map<Path, Set<String>> hiddenPackages,
+            List<ForgeLaunchFile> forgeLaunchFiles) {
         public Request {
             hiddenPackages = Map.copyOf(hiddenPackages);
+            forgeLaunchFiles = List.copyOf(forgeLaunchFiles);
             programArguments = List.copyOf(programArguments);
             claimedFiles = Set.copyOf(claimedFiles);
             modJars = List.copyOf(modJars);

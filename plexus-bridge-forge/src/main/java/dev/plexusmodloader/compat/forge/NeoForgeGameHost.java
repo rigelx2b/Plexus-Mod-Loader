@@ -543,6 +543,29 @@ final class NeoForgeGameHost implements GameHost {
         }
     }
 
+    /** {@code minecraft} and {@code forge}, as MinecraftForge's launch lists them (ADR-0051 75); none without Forge mods. */
+    private List<NeoForgeLaunch.ForgeLaunchFile> forgeLaunchFiles(ModuleLayer libraryLayer) {
+        if (forgeModJars.isEmpty()) {
+            return List.of();
+        }
+        Path forge = libraryLayer
+                .configuration()
+                .findModule(FORGE_UNIVERSAL_MODULE)
+                .flatMap(module -> module.reference().location())
+                .map(Path::of)
+                .orElseThrow(() -> new IllegalStateException("Forge's universal jar is not in the library layer"));
+        return List.of(
+                new NeoForgeLaunch.ForgeLaunchFile(
+                        "minecraft",
+                        request.gameVersion(),
+                        "Minecraft",
+                        "Mojang Studios, All Rights Reserved",
+                        files.patchedGame()),
+                // Forge's release is named <Minecraft version>-<Forge version>; its mod's version is the second part.
+                new NeoForgeLaunch.ForgeLaunchFile(
+                        "forge", forgeVersion.substring(forgeVersion.indexOf('-') + 1), "Forge", "LGPL v2.1", forge));
+    }
+
     @Override
     public void prepare(GameModuleLayers layers, GameClassBytes classes) throws Exception {
         AtomicReference<NeoForgeLoaderPatch.Result> patch = new AtomicReference<>();
@@ -595,7 +618,8 @@ final class NeoForgeGameHost implements GameHost {
                                         request.log(),
                                         forgeModJars,
                                         lateForgeModJars,
-                                        hiddenPackages()));
+                                        hiddenPackages(),
+                                        forgeLaunchFiles(libraryLayer)));
             } catch (InvocationTargetException e) {
                 NeoForgeLoaderPatch.Result result = patch.get();
                 if (result != null && !result.complete()) {

@@ -1,5 +1,6 @@
 package dev.plexusmodloader.compat.forge.fml;
 
+import dev.plexusmodloader.compat.forge.NeoForgeLaunch;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
 import java.util.List;
@@ -33,7 +34,7 @@ final class ForgeEnvironment {
 
     /**
      * Sets Forge's side to {@code dist} (NeoForge's side by name, {@code CLIENT} or {@code DEDICATED_SERVER}) and Forge's
-     * game directory to {@code gameDirectory}, once.
+     * game directory and paths ({@link ForgePaths}) to {@code gameDirectory}, once.
      *
      * <p>A failure stops the whole launch ({@code PLEXUS-COMPAT-230}, ADR-0051): the runtime has already reported these
      * Forge mods as running, so they can no longer be left out ({@code PLEXUS-COMPAT-229}) here. {@link
@@ -43,17 +44,22 @@ final class ForgeEnvironment {
      *     before launch
      */
     static synchronized void set(
-            String dist, Path gameDirectory, List<Path> forgeModJars, Map<Path, Set<String>> hiddenPackages) {
+            String dist,
+            Path gameDirectory,
+            List<Path> forgeModJars,
+            Map<Path, Set<String>> hiddenPackages,
+            List<NeoForgeLaunch.ForgeLaunchFile> launchFiles) {
         if (set) {
             return;
         }
         try {
             // The class literals resolve here: a Forge release whose FMLLoader or Dist does not link fails at them.
             set(FMLLoader.class, Dist.class, dist, gameDirectory);
+            ForgePaths.setTo(gameDirectory);
         } catch (LinkageError e) {
             throw doesNotLoad(e);
         }
-        prepareModList(forgeModJars, hiddenPackages);
+        prepareModList(forgeModJars, hiddenPackages, launchFiles);
         set = true;
     }
 
@@ -64,9 +70,12 @@ final class ForgeEnvironment {
      * @throws IllegalStateException with {@code PLEXUS-COMPAT-230} when Forge's {@code ModList} or loading mod list does
      *     not link or initialise, or is not what was checked before launch ({@code ForgeModListCheck})
      */
-    private static void prepareModList(List<Path> forgeModJars, Map<Path, Set<String>> hiddenPackages) {
+    private static void prepareModList(
+            List<Path> forgeModJars,
+            Map<Path, Set<String>> hiddenPackages,
+            List<NeoForgeLaunch.ForgeLaunchFile> launchFiles) {
         try {
-            ForgeModList.prepare(forgeModJars, hiddenPackages);
+            ForgeModList.prepare(forgeModJars, hiddenPackages, launchFiles);
         } catch (LinkageError e) {
             throw new IllegalStateException(
                     "PLEXUS-COMPAT-230 Forge's ModList or loading mod list classes failed to load, link, or initialize"
