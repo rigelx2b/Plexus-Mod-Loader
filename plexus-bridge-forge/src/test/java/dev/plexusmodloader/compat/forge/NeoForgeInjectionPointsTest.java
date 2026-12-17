@@ -36,7 +36,8 @@ class NeoForgeInjectionPointsTest {
      * 26.3.0.98 no longer patches (and 26.3's vanilla stopSleeping calls setBlockAndUpdate). In a jar of another
      * release, vanilla's code is still there; the tests check these only where the release has them. ItemStack.useOn's
      * lambda is in NeoForge 26.2.0.95 and 26.3.0.98; 26.3.0.119 passes {@code item::useOn} as a method reference instead
-     * (javap, 2026-12-16), so no method of ItemStack makes the call and the point has nowhere to move an injection.
+     * (javap, 2026-12-16), so its patched jar has no method of ItemStack that makes the call. The Fabric bridge turns the
+     * reference back into the lambda before Mixin reads the class ({@code HostMethodReferenceLambdas}).
      */
     private static final List<String> RELEASE_POINTS = List.of(
             "net/minecraft/world/entity/LivingEntity getBedOrientation",
@@ -58,6 +59,10 @@ class NeoForgeInjectionPointsTest {
                 Optional<ClassModel> target = read(jar, point.targetClass());
                 if (target.isEmpty()) {
                     problems.add(point + ": no class " + point.targetClass());
+                } else if (point.placement() == Placement.RENUMBERED_LAMBDA) {
+                    if (method(target.get(), point.method() + point.replaced()).isEmpty()) {
+                        problems.add(point + ": vanilla has no " + point.method() + point.replaced());
+                    }
                 } else if (named(target.get(), point.method()).stream().noneMatch(m -> makes(m, point.replaced()))
                         && !releasePoint(point)) {
                     problems.add(point + ": vanilla " + point.method() + " does not make " + point.replaced());
@@ -86,6 +91,15 @@ class NeoForgeInjectionPointsTest {
                     continue;
                 }
                 List<MethodModel> methods = named(target.get(), point.method());
+                if (point.placement() == Placement.RENUMBERED_LAMBDA) {
+                    // A release that keeps vanilla's number (26.2.0.95, 26.3.0.98) needs nothing moved.
+                    if (method(target.get(), point.method() + point.replaced()).isEmpty()
+                            && method(target.get(), point.replacement() + point.replaced())
+                                    .isEmpty()) {
+                        problems.add(point + ": neither " + point.method() + " nor " + point.replacement());
+                    }
+                    continue;
+                }
                 if (point.placement() == Placement.IN_METHOD) {
                     Optional<MethodModel> moved = method(target.get(), point.replacement());
                     // A release without the moved method and without the call: the point is not this release's.

@@ -54,15 +54,26 @@ final class NeoForgeInjectionPoints {
                         InjectionPointReplacement.Placement.IN_METHOD),
                 // ItemStack.useOn: vanilla calls Item.useOn(UseOnContext) where Fabric API's ItemStackMixin wraps the
                 // call for ItemEvents.USE_ON. NeoForge moves the vanilla call into lambda$useOn$0 (26.2.0.95,
-                // 26.3.0.98). NeoForge 26.3.0.119 passes item::useOn as a method reference instead, so no method of
-                // ItemStack makes the call there: HostPatchAdjustments finds no lambda$useOn$0 and does not move the
-                // injection, and such a wrap does not fit that release (javap, 2026-12-16).
+                // 26.3.0.98). NeoForge 26.3.0.119 passes item::useOn as a method reference instead (javap,
+                // 2026-12-16); the Fabric bridge turns it back into that lambda before Mixin reads ItemStack
+                // (HostMethodReferenceLambdas), so the rule applies there too.
                 new InjectionPointReplacement(
                         "net/minecraft/world/item/ItemStack",
                         "useOn",
                         "Lnet/minecraft/world/item/Item;useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
                         "lambda$useOn$0(Lnet/minecraft/world/item/context/UseOnContext;Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
                         InjectionPointReplacement.Placement.IN_METHOD),
+                // Ingredient: vanilla's CODEC turns an ingredient back into its items with lambda$static$4 (i ->
+                // i.values), where Fabric API's IngredientMixin (fabric-recipe-api-v1) injects onGetEntries. NeoForge
+                // 26.3.0.119 dropped the getValuesForSync lambda that came before it, so javac numbered the same lambda
+                // lambda$static$3 (javap, 2026-12-17: CODEC's xmap takes it; 26.2.0.95 and 26.3.0.98 still have
+                // lambda$static$4).
+                new InjectionPointReplacement(
+                        "net/minecraft/world/item/crafting/Ingredient",
+                        "lambda$static$4",
+                        "(Lnet/minecraft/world/item/crafting/Ingredient;)Lnet/minecraft/core/HolderSet;",
+                        "lambda$static$3",
+                        InjectionPointReplacement.Placement.RENUMBERED_LAMBDA),
                 // ServerPlayerGameMode.destroyBlock: vanilla calls Block.destroy when removeBlock removed the block.
                 // NeoForge's removeBlock(BlockPos, BlockState, boolean, ItemStack) calls it when onDestroyedByPlayer
                 // returns true, exactly when Fabric API's PlayerBlockBreakEvents.AFTER runs.
