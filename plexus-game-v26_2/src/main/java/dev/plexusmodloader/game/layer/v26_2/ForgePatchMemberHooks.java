@@ -3,6 +3,7 @@ package dev.plexusmodloader.game.layer.v26_2;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.MappedRegistry;
 
 /**
@@ -46,5 +47,59 @@ public final class ForgePatchMemberHooks {
         } catch (Throwable e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** NeoForge's getters of the container screen's place and size; client only, so loaded by the first call of one. */
+    private static final class ContainerScreen {
+        static final MethodHandle LEFT = getter("getLeftPos", "getGuiLeft");
+        static final MethodHandle TOP = getter("getTopPos", "getGuiTop");
+        static final MethodHandle WIDTH = getter("getImageWidth", "getXSize");
+        static final MethodHandle HEIGHT = getter("getImageHeight", "getYSize");
+
+        /** NeoForge's getter by its newer name, or the older one, which is also Forge's. */
+        private static MethodHandle getter(String name, String olderName) {
+            MethodType type = MethodType.methodType(int.class);
+            try {
+                return MethodHandles.publicLookup().findVirtual(AbstractContainerScreen.class, name, type);
+            } catch (NoSuchMethodException e) {
+                try {
+                    return MethodHandles.publicLookup().findVirtual(AbstractContainerScreen.class, olderName, type);
+                } catch (ReflectiveOperationException older) {
+                    throw new ExceptionInInitializerError(older);
+                }
+            } catch (IllegalAccessException e) {
+                throw new ExceptionInInitializerError(e);
+            }
+        }
+
+        static int read(MethodHandle getter, AbstractContainerScreen<?> screen) {
+            try {
+                return (int) getter.invoke(screen);
+            } catch (RuntimeException | Error e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    /** MinecraftForge's {@code AbstractContainerScreen.getGuiLeft()}: the container's left edge on the screen. */
+    public static int getGuiLeft(AbstractContainerScreen<?> screen) {
+        return ContainerScreen.read(ContainerScreen.LEFT, screen);
+    }
+
+    /** MinecraftForge's {@code AbstractContainerScreen.getGuiTop()}: the container's top edge on the screen. */
+    public static int getGuiTop(AbstractContainerScreen<?> screen) {
+        return ContainerScreen.read(ContainerScreen.TOP, screen);
+    }
+
+    /** MinecraftForge's {@code AbstractContainerScreen.getXSize()}: the container's width on the screen. */
+    public static int getXSize(AbstractContainerScreen<?> screen) {
+        return ContainerScreen.read(ContainerScreen.WIDTH, screen);
+    }
+
+    /** MinecraftForge's {@code AbstractContainerScreen.getYSize()}: the container's height on the screen. */
+    public static int getYSize(AbstractContainerScreen<?> screen) {
+        return ContainerScreen.read(ContainerScreen.HEIGHT, screen);
     }
 }

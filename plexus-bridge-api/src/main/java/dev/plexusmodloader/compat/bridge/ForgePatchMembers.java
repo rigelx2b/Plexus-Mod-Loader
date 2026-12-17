@@ -68,17 +68,36 @@ public final class ForgePatchMembers {
     }
 
     /** The members, in the order they were added. */
-    public static final List<Member> MEMBERS = List.of(new Member(
-            "net/minecraft/core/MappedRegistry",
-            "unfreeze",
-            "()V",
-            "unfreeze",
-            "(Z)V",
-            "unfreeze",
-            "javap -c on the 26.2 patched client jars (Forge 26.2-65.1.5, NeoForge 26.2.0.93, 2026-11-28): Forge's"
-                    + " unfreeze() sets frozen to false and allTags to MappedRegistry$TagSet.unbound(); NeoForge's"
-                    + " unfreeze(boolean) does both when its argument is true. TerraBlender calls it from"
-                    + " InitializationHandler$1.create."));
+    public static final List<Member> MEMBERS = List.of(
+            new Member(
+                    "net/minecraft/core/MappedRegistry",
+                    "unfreeze",
+                    "()V",
+                    "unfreeze",
+                    "(Z)V",
+                    "unfreeze",
+                    "javap -c on the 26.2 patched client jars (Forge 26.2-65.1.5, NeoForge 26.2.0.93, 2026-11-28): Forge's"
+                            + " unfreeze() sets frozen to false and allTags to MappedRegistry$TagSet.unbound(); NeoForge's"
+                            + " unfreeze(boolean) does both when its argument is true. TerraBlender calls it from"
+                            + " InitializationHandler$1.create."),
+            containerScreenGetter("getGuiLeft", "getLeftPos", "leftPos"),
+            containerScreenGetter("getGuiTop", "getTopPos", "topPos"),
+            containerScreenGetter("getXSize", "getImageWidth", "imageWidth"),
+            containerScreenGetter("getYSize", "getImageHeight", "imageHeight"));
+
+    /** ADR-0051 76: a getter Forge's patch adds for a protected field of the container screen, and NeoForge's for it. */
+    private static Member containerScreenGetter(String name, String neoForgeName, String field) {
+        return new Member(
+                "net/minecraft/client/gui/screens/inventory/AbstractContainerScreen",
+                name,
+                "()I",
+                neoForgeName,
+                "()I",
+                name,
+                "javap on the patched client jars (2026-12-18): NeoForge 26.2.0.95 has both names, NeoForge 26.3.0.119"
+                        + " only " + neoForgeName + "; each returns the field " + field + ", as Forge's does. Inventory"
+                        + " Profiles Next calls it.");
+    }
 
     private ForgePatchMembers() {}
 
