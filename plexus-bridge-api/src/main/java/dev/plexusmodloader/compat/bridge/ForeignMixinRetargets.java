@@ -17,6 +17,7 @@ import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.ReturnInstruction;
 import java.lang.constant.ClassDesc;
+import java.lang.reflect.AccessFlag;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,11 +27,12 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Rewrites another loader's mixin class for a host whose patch moved a call that the mixin injects right after ({@link
- * ForeignMixinRetarget}, ADR-0051 67). Only the {@code target} string of a matching {@code @At} changes; the rest of the
- * class is copied as it is.
+ * Rewrites another loader's mixin class for a host whose patch moved a call that the mixin injects at ({@link
+ * ForeignMixinRetarget}, ADR-0051 67 and 73). Only the {@code target} string of a matching {@code @At}, or the {@code
+ * method} selector of a matching injector, changes; the rest of the class is copied as it is.
  *
- * <p>An {@code @Inject} (visible or invisible annotation of a method) moves when the class's {@code @Mixin} ({@code value}
+ * <p>{@link ForeignMixinRetarget.Kind#AFTER_CALL}: an {@code @Inject} (visible or invisible annotation of a method)
+ * moves when the class's {@code @Mixin} ({@code value}
  * or {@code targets}) names the rule's {@code targetClass}; its {@code method} is one selector naming the rule's method,
  * with or without a descriptor (and owner); it has no {@code slice} and no {@code target}; and it has exactly one {@code
  * @At}, with {@code value = "INVOKE"}, {@code target} equal to the rule's {@code replaced} and {@code shift = AFTER}, and no
@@ -40,6 +42,17 @@ import java.util.function.Function;
  * and the host's Mixin reports it as it would without the rule. Early returns in {@code replacement} before that call are
  * not looked at.
  *
+ * <p>{@link ForeignMixinRetarget.Kind#MOVED_BODY}: an {@code @Inject}, {@code @ModifyArg}, {@code @ModifyArgs}, {@code
+ * @Redirect}, or MixinExtras {@code @WrapOperation}, {@code @ModifyExpressionValue}, {@code @ModifyReceiver} or {@code
+ * @WrapWithCondition} moves when the class's {@code @Mixin} names the rule's {@code targetClass}; its {@code method} is one
+ * selector naming the rule's method, with or without a descriptor (and owner); it has no {@code slice}, no {@code
+ * target} and no {@code locals}; and it has exactly one {@code @At}, with {@code value = "INVOKE"}, {@code target} equal
+ * to the rule's {@code replaced}, and no other element but {@code ordinal}, {@code shift}, {@code by} and {@code remap}.
+ * Before it moves, the patched {@code targetClass} is read: it has exactly one method the selector names, which never
+ * calls {@code replaced} and calls the rule's {@code replacement} exactly once; {@code replacement} has that method's
+ * descriptor and {@code static}-ness and calls {@code replaced} more times than the {@code ordinal}. Then the selector
+ * names {@code replacement} (with its descriptor when the selector had one). Otherwise the injection stays as written.
+ *
  * <p>Thread: stateless.
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -48,6 +61,19 @@ public final class ForeignMixinRetargets {
     private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
     private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
     private static final Set<String> AT_ELEMENTS = Set.of("value", "target", "shift", "remap");
+    /** The injectors a {@link ForeignMixinRetarget.Kind#MOVED_BODY} rule moves. */
+    private static final Set<String> MOVED_BODY_INJECTORS = Set.of(
+            INJECT,
+            "Lorg/spongepowered/asm/mixin/injection/ModifyArg;",
+            "Lorg/spongepowered/asm/mixin/injection/ModifyArgs;",
+            "Lorg/spongepowered/asm/mixin/injection/Redirect;",
+            "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+            "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;",
+            "Lcom/llamalad7/mixinextras/injector/ModifyReceiver;",
+            "Lcom/llamalad7/mixinextras/injector/WrapWithCondition;");
+    /** The {@code @At} elements a {@link ForeignMixinRetarget.Kind#MOVED_BODY} rule allows. */
+    private static final Set<String> MOVED_BODY_AT_ELEMENTS =
+            Set.of("value", "target", "ordinal", "shift", "by", "remap");
 
     private ForeignMixinRetargets() {}
 
@@ -132,13 +158,19 @@ public final class ForeignMixinRetargets {
         boolean changed = false;
         for (Annotation annotation : annotations) {
             Annotation moved = annotation;
-            if (annotation.className().equalsString(INJECT)) {
-                for (ForeignMixinRetarget rule : rules) {
-                    Optional<Annotation> retargeted = retarget(annotation, rule, patchedClass);
-                    if (retargeted.isPresent()) {
-                        moved = retargeted.get();
-                        break;
-                    }
+            String type = annotation.className().stringValue();
+            for (ForeignMixinRetarget rule : rules) {
+                Optional<Annotation> retargeted = switch (rule.kind()) {
+                    case AFTER_CALL ->
+                        type.equals(INJECT) ? retarget(annotation, rule, patchedClass) : Optional.empty();
+                    case MOVED_BODY ->
+                        MOVED_BODY_INJECTORS.contains(type)
+                                ? movedBody(annotation, rule, patchedClass)
+                                : Optional.empty();
+                };
+                if (retargeted.isPresent()) {
+                    moved = retargeted.get();
+                    break;
                 }
             }
             changed |= moved != annotation;
@@ -248,6 +280,114 @@ public final class ForeignMixinRetargets {
             }
         }
         return false;
+    }
+
+    /**
+     * The injector with its {@code method} selector moved by a {@link ForeignMixinRetarget.Kind#MOVED_BODY} {@code
+     * rule}, or empty when the rule does not move it.
+     */
+    private static Optional<Annotation> movedBody(
+            Annotation injector, ForeignMixinRetarget rule, Function<String, Optional<ClassModel>> patchedClass) {
+        if (element(injector, "slice").isPresent()
+                || element(injector, "target").isPresent()
+                || element(injector, "locals").isPresent()) {
+            return Optional.empty();
+        }
+        Optional<AnnotationValue> methodValue = element(injector, "method");
+        List<AnnotationValue> methods =
+                methodValue.map(ForeignMixinRetargets::values).orElse(List.of());
+        if (methods.size() != 1 || !(methods.getFirst() instanceof AnnotationValue.OfString selector)) {
+            return Optional.empty();
+        }
+        Optional<Call> named = Call.selector(selector.stringValue());
+        if (named.isEmpty()
+                || !named.get().name().equals(rule.method())
+                || (named.get().owner() != null && !named.get().owner().equals(rule.targetClass()))) {
+            return Optional.empty();
+        }
+        List<AnnotationValue> points =
+                element(injector, "at").map(ForeignMixinRetargets::values).orElse(List.of());
+        if (points.size() != 1 || !(points.getFirst() instanceof AnnotationValue.OfAnnotation nested)) {
+            return Optional.empty();
+        }
+        Annotation at = nested.annotation();
+        boolean fits = at.elements().stream()
+                        .allMatch(e -> MOVED_BODY_AT_ELEMENTS.contains(e.name().stringValue()))
+                && element(at, "value").filter(v -> isString(v, "INVOKE")).isPresent()
+                && element(at, "target")
+                        .filter(v -> isString(v, rule.replaced()))
+                        .isPresent();
+        Optional<AnnotationValue> ordinalValue = element(at, "ordinal");
+        if (ordinalValue.isPresent() && !(ordinalValue.get() instanceof AnnotationValue.OfInt)) {
+            return Optional.empty();
+        }
+        int ordinal = ordinalValue
+                .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                .orElse(-1);
+        if (!fits || !movedBodyShape(rule, named.get().descriptor(), ordinal, patchedClass)) {
+            return Optional.empty();
+        }
+        Call helper = Call.selector(rule.replacement()).orElseThrow();
+        String movedSelector =
+                (named.get().owner() == null ? "" : "L" + named.get().owner() + ";")
+                        + helper.name()
+                        + (named.get().descriptor() == null ? "" : helper.descriptor());
+        AnnotationValue movedValue = AnnotationValue.ofString(movedSelector);
+        AnnotationValue newMethod =
+                methodValue.get() instanceof AnnotationValue.OfArray ? AnnotationValue.ofArray(movedValue) : movedValue;
+        List<AnnotationElement> elements = new ArrayList<>();
+        for (AnnotationElement element : injector.elements()) {
+            elements.add(element.name().equalsString("method") ? AnnotationElement.of("method", newMethod) : element);
+        }
+        return Optional.of(Annotation.of(injector.className(), elements));
+    }
+
+    /**
+     * Whether the patched {@code rule.targetClass()} has the shape a {@link ForeignMixinRetarget.Kind#MOVED_BODY} rule
+     * describes, for the one method named {@code rule.method()} (with {@code descriptor}, when not null), and its body
+     * holds the {@code ordinal}-th call {@code rule.replaced()} (any, when negative).
+     */
+    private static boolean movedBodyShape(
+            ForeignMixinRetarget rule,
+            String descriptor,
+            int ordinal,
+            Function<String, Optional<ClassModel>> patchedClass) {
+        Optional<Call> replaced = Call.parse(rule.replaced());
+        Optional<Call> helperName = Call.selector(rule.replacement());
+        Optional<ClassModel> target = patchedClass.apply(rule.targetClass());
+        if (replaced.isEmpty()
+                || helperName.isEmpty()
+                || helperName.get().owner() != null
+                || helperName.get().descriptor() == null
+                || target.isEmpty()) {
+            return false;
+        }
+        Call helperCall = new Call(
+                rule.targetClass(), helperName.get().name(), helperName.get().descriptor());
+        List<MethodModel> methods = target.get().methods().stream()
+                .filter(method -> method.methodName().equalsString(rule.method())
+                        && (descriptor == null || method.methodType().equalsString(descriptor)))
+                .toList();
+        Optional<MethodModel> helper = target.get().methods().stream()
+                .filter(method -> method.methodName().equalsString(helperCall.name())
+                        && method.methodType().equalsString(helperCall.descriptor()))
+                .findFirst();
+        if (methods.size() != 1 || helper.isEmpty()) {
+            return false;
+        }
+        MethodModel method = methods.getFirst();
+        if (!method.methodType().equalsString(helperCall.descriptor())
+                || method.flags().has(AccessFlag.STATIC) != helper.get().flags().has(AccessFlag.STATIC)) {
+            return false;
+        }
+        List<InvokeInstruction> calls = invokes(method);
+        if (calls.stream().anyMatch(replaced.get()::matches)
+                || calls.stream().filter(helperCall::matches).count() != 1) {
+            return false;
+        }
+        long moved =
+                invokes(helper.get()).stream().filter(replaced.get()::matches).count();
+        return moved > Math.max(ordinal, 0);
     }
 
     private static List<Instruction> instructions(CodeAttribute code) {
