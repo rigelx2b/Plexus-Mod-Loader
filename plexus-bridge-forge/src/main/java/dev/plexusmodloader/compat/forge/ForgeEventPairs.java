@@ -607,6 +607,80 @@ public final class ForgeEventPairs {
                     List.of(new Getter("getRegistries"), new Constant(true), new Negated("shouldUpdateStaticData")),
                     Where.CLIENT)));
 
+    private static final List<Argument> SCREEN_RENDER = List.of(
+            new Getter("getScreen"),
+            new Getter("getGuiGraphics"),
+            new Getter("getMouseX"),
+            new Getter("getMouseY"),
+            new Getter("getPartialTick"));
+
+    /**
+     * ADR-0051 74: screen drawing, crafting and chat events, passed on as the events above ({@code javap}, Forge {@code
+     * 26.2-65.1.9} and NeoForge {@code 26.2.0.95} universal and patched client jars, 2026-12-18).
+     *
+     * <ul>
+     *   <li>{@code ScreenEvent$Render$Pre} and {@code $Post}: Forge's {@code ForgeLayerInstance.drawScreenInternal} and
+     *       NeoForge's {@code ClientHooks.drawScreen} both post {@code Pre}, draw the screen ({@code
+     *       extractRenderStateWithTooltipAndSubtitles}) only when it was not cancelled, then post {@code Post}.
+     *   <li>{@code PlayerEvent$ItemCraftedEvent}: both games post it from {@code ResultSlot} through {@code
+     *       firePlayerCraftingEvent(Player, ItemStack, Container)}, which builds the event from its three arguments.
+     *   <li>{@code ClientChatReceivedEvent} and its {@code $Player}: both {@code ChatListener}s call {@code
+     *       onClientChat} and {@code onClientPlayerChat}, which build the event, answer {@code null} when it is
+     *       cancelled and its message otherwise. Forge's system messages are its {@code SystemMessageReceivedEvent},
+     *       NeoForge's {@code ClientChatReceivedEvent$System}; NeoForge also posts that for an overlay message ({@code
+     *       ChatListener.handleOverlay}), where Forge posts nothing. A NeoForge event is passed on only by the pair of its
+     *       most specific class, so a player message is not passed on as Forge's base event too ({@code
+     *       ForgeGameEvents}).
+     *   <li>{@code ClientChatEvent}: both {@code onClientSendMessage} build it from the message, send nothing when it is
+     *       cancelled and its message otherwise. Forge's event is built from NeoForge's current message.
+     * </ul>
+     */
+    private static final List<Shaped> DRAWING_CRAFTING_AND_CHAT = List.of(
+            client(SCREEN + "Render$Pre", SCREEN_RENDER),
+            client(SCREEN + "Render$Post", SCREEN_RENDER),
+            new Shaped(
+                    FORGE + "entity.player.PlayerEvent$ItemCraftedEvent",
+                    List.of(new Pair(
+                            NEOFORGE + "entity.player.PlayerEvent$ItemCraftedEvent",
+                            FORGE + "entity.player.PlayerEvent$ItemCraftedEvent",
+                            List.of(new Getter("getEntity"), new Getter("getCrafting"), new Getter("getInventory"))))),
+            new Shaped(
+                    FORGE_CLIENT + "ClientChatReceivedEvent",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + "ClientChatReceivedEvent",
+                            FORGE_CLIENT + "ClientChatReceivedEvent",
+                            List.of(new Getter("getBoundChatType"), new Getter("getMessage"), new Getter("getSender")),
+                            Where.CLIENT,
+                            List.of(new ValueWrittenBack("getMessage", "setMessage"))))),
+            new Shaped(
+                    FORGE_CLIENT + "ClientChatReceivedEvent$Player",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + "ClientChatReceivedEvent$Player",
+                            FORGE_CLIENT + "ClientChatReceivedEvent$Player",
+                            List.of(
+                                    new Getter("getBoundChatType"),
+                                    new Getter("getMessage"),
+                                    new Getter("getPlayerChatMessage"),
+                                    new Getter("getSender")),
+                            Where.CLIENT,
+                            List.of(new ValueWrittenBack("getMessage", "setMessage"))))),
+            new Shaped(
+                    FORGE_CLIENT + "SystemMessageReceivedEvent",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + "ClientChatReceivedEvent$System",
+                            FORGE_CLIENT + "SystemMessageReceivedEvent",
+                            List.of(new Getter("getMessage"), new Getter("isOverlay")),
+                            Where.CLIENT,
+                            List.of(new ValueWrittenBack("getMessage", "setMessage"))))),
+            new Shaped(
+                    FORGE_CLIENT + "ClientChatEvent",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + "ClientChatEvent",
+                            FORGE_CLIENT + "ClientChatEvent",
+                            List.of(new Getter("getMessage")),
+                            Where.CLIENT,
+                            List.of(new ValueWrittenBack("getMessage", "setMessage"))))));
+
     static {
         List<Shaped> events = new java.util.ArrayList<>();
         events.add(TOOLTIP);
@@ -614,6 +688,7 @@ public final class ForgeEventPairs {
         events.addAll(SCREEN_AND_INPUT_EVENTS);
         events.add(CLIENT_COMMANDS);
         events.add(GATHER_TOOLTIP);
+        events.addAll(DRAWING_CRAFTING_AND_CHAT);
         RELEASE_EVENTS = List.copyOf(events);
     }
 

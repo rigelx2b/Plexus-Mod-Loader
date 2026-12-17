@@ -213,6 +213,8 @@ final class ForgeModContainer extends ModContainer {
                 // ADR-0051 52: Forge's GUI overlay layers and name tag event.
                 ForgeGuiLayers.listen(eventBus, gameClassLoader, PlexusFml::log);
                 ForgeNameTags.install(gameClassLoader, PlexusFml::log);
+                // ADR-0051 74: Forge's container screen background and foreground events.
+                ForgeContainerScreenEvents.install(gameClassLoader, PlexusFml::log);
                 // ADR-0051 63: Forge's entity model layer definitions, into NeoForge's map.
                 ForgeLayerDefinitions.install(gameClassLoader, PlexusFml::log);
                 // ADR-0051 66: Forge's tooltip component factories and client item extensions.

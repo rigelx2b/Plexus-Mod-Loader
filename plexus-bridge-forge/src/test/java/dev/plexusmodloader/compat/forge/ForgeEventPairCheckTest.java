@@ -367,7 +367,8 @@ class ForgeEventPairCheckTest {
     }
 
     /**
-     * ADR-0051 29: each screen and input event, and the client command registration (ADR-0051 49), has one shape,
+     * ADR-0051 29: each screen and input event, the client command registration (ADR-0051 49) and the screen drawing
+     * and chat events (ADR-0051 74) has one shape,
      * passed on in a client game only, and it holds on every 26.x release, so no Forge mod is left out for naming one.
      */
     @ParameterizedTest
@@ -382,7 +383,7 @@ class ForgeEventPairCheckTest {
         List<ForgeEventPairs.Shaped> input = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().startsWith("net.minecraftforge.client.event."))
                 .toList();
-        assertEquals(21, input.size());
+        assertEquals(27, input.size());
         for (ForgeEventPairs.Shaped shaped : input) {
             assertEquals(1, shaped.shapes().size(), shaped.forge());
             assertEquals(

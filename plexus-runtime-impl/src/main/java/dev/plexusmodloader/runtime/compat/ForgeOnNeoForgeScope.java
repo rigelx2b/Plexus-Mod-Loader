@@ -133,7 +133,7 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/event/TagsUpdatedEvent",
             "net/minecraftforge/event/TagsUpdatedEvent$UpdateCause",
             // ADR-0051 29: the screen and input events passed on in a client game (ForgeEventPairs.RELEASE_EVENTS), and
-            // the interfaces they implement. Not ScreenEvent's Render, CharacterTyped and BackgroundRendered.
+            // the interfaces they implement. Not ScreenEvent's CharacterTyped and BackgroundRendered.
             "net/minecraftforge/client/event/ScreenEvent",
             // ADR-0051 65: Opening with the new screen written back, Init with the screen's add and remove callbacks.
             "net/minecraftforge/client/event/ScreenEvent$Opening",
@@ -196,6 +196,20 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/event/RegisterClientTooltipComponentFactoriesEvent",
             ITEM_EXTENSIONS,
             ITEM_EXTENSIONS + "$FontContext",
+            // ADR-0051 74: screen drawing, crafting and chat events (ForgeEventPairs.RELEASE_EVENTS), and a container
+            // screen's background and foreground (ForgeContainerScreenEvents in the Forge bridge's host).
+            "net/minecraftforge/client/event/ScreenEvent$Render",
+            "net/minecraftforge/client/event/ScreenEvent$Render$Pre",
+            "net/minecraftforge/client/event/ScreenEvent$Render$Post",
+            "net/minecraftforge/event/entity/player/PlayerEvent$ItemCraftedEvent",
+            "net/minecraftforge/client/event/ClientChatReceivedEvent",
+            "net/minecraftforge/client/event/ClientChatReceivedEvent$Player",
+            "net/minecraftforge/client/event/SystemMessageReceivedEvent",
+            "net/minecraftforge/client/event/ClientChatEvent",
+            "net/minecraftforge/client/event/ContainerScreenEvent",
+            "net/minecraftforge/client/event/ContainerScreenEvent$Render",
+            "net/minecraftforge/client/event/ContainerScreenEvent$Render$Background",
+            "net/minecraftforge/client/event/ContainerScreenEvent$Render$Foreground",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",
             "net/minecraftforge/event/server/ServerStoppingEvent",
@@ -831,9 +845,14 @@ public final class ForgeOnNeoForgeScope {
     /** Adds what {@code classBytes} uses beyond F-N2's Forge API to {@code found}; on a server as {@link #allowed(String, boolean)}. */
     static void collect(byte[] classBytes, Set<String> found, boolean server) {
         ClassModel model = ClassFile.of().parse(classBytes);
+        // ADR-0051 74: a class named only in stack map frames is widened to Object by the host as the class loads.
+        Set<String> frameOnly = dev.plexusmodloader.compat.bridge.ForgeFrameOnlyTypes.frameOnly(classBytes);
         for (PoolEntry entry : model.constantPool()) {
             if (entry instanceof Utf8Entry utf8) {
                 String text = utf8.stringValue();
+                if (frameOnly.contains(text)) {
+                    continue;
+                }
                 Matcher matcher = FORGE_CLASS.matcher(text);
                 while (matcher.find()) {
                     String owner = matcher.group();

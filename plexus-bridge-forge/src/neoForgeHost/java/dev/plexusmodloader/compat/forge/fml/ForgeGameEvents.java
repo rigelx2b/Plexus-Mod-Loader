@@ -104,7 +104,17 @@ final class ForgeGameEvents {
                         + " the Forge mods that name it are left out (ADR-0051 25): " + String.join(" / ", unfit));
             }
         }
-        forwardings.forEach(forwarding -> forwarding.listen(neoForge));
+        // ADR-0051 74: an event is passed on only by the pair of its most specific class, as Forge posts one event for
+        // it (NeoForge's ClientChatReceivedEvent$Player is also a ClientChatReceivedEvent).
+        for (Forwarding forwarding : forwardings) {
+            List<Class<?>> narrower = forwardings.stream()
+                    .<Class<?>>map(Forwarding::neoForge)
+                    .filter(other -> other != forwarding.neoForge()
+                            && forwarding.neoForge().isAssignableFrom(other))
+                    .distinct()
+                    .toList();
+            forwarding.listen(neoForge, narrower);
+        }
         installed = true;
         log.accept("Forge on NeoForge: " + paired
                 + " NeoForge game event(s) passed on to Forge mods (experimental, F-N3)");
@@ -305,10 +315,22 @@ final class ForgeGameEvents {
             }
         }
 
-        <T extends Event> void listen(IEventBus neoForgeBus) {
+        /** Listens on {@code neoForgeBus} for events of this pair's class that are none of {@code narrower}. */
+        <T extends Event> void listen(IEventBus neoForgeBus, List<Class<?>> narrower) {
             @SuppressWarnings("unchecked")
             Class<T> type = (Class<T>) neoForge;
-            neoForgeBus.addListener(EventPriority.NORMAL, false, type, this::forward);
+            if (narrower.isEmpty()) {
+                neoForgeBus.addListener(EventPriority.NORMAL, false, type, this::forward);
+                return;
+            }
+            neoForgeBus.addListener(EventPriority.NORMAL, false, type, event -> {
+                for (Class<?> other : narrower) {
+                    if (other.isInstance(event)) {
+                        return;
+                    }
+                }
+                forward(event);
+            });
         }
 
         void forward(Event event) {
