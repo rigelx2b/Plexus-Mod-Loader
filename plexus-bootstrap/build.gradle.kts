@@ -1224,9 +1224,11 @@ if (minecraft.startsWith("26.")) {
             // ADR-0051 38: Forge's own records of the mod files, from Forge's parser and scan.
             "Forge on NeoForge: Forge's loading mod list has Forge's records of 2 Forge mod file(s)",
             "[forge_on_neoforge_mod_list] ModList.getModFileById: own file forge-on-neoforge-mod-list",
-            "same as LoadingModList's: true, peer's mods [forge_on_neoforge_mod_list_peer], forge: null",
+            "same as LoadingModList's: true, peer's mods [forge_on_neoforge_mod_list_peer], forge: net.minecraftforge.fml.loading.moddiscovery.ModFileInfo",
             "[forge_on_neoforge_mod_list] own file has mods.toml: true, container's dependencies: [forge!, minecraft!]",
-            "[forge_on_neoforge_mod_list] ModList.getAllScanData() in common setup: 2 file(s), this mod's @Mod found: true",
+            "[forge_on_neoforge_mod_list] ModList.getAllScanData() in common setup: 4 file(s), this mod's @Mod found: true",
+            // ADR-0051 75: the files Forge's own launch lists.
+            "[forge_on_neoforge_mod_list] ModList.getModFileById(minecraft) = $minecraft, ModList.getModFileById(forge) has a version: true",
             "[forge_on_neoforge_mod_list] ModLoadingContext.get() in the constructor: active namespace forge_on_neoforge_mod_list, container forge_on_neoforge_mod_list",
             "[forge_on_neoforge_mod_list] ModLoadingContext.get() in common setup: active namespace forge_on_neoforge_mod_list",
             "[forge_on_neoforge_mod_list] ModList.getMods() in common setup: [forge_on_neoforge_mod_list, forge_on_neoforge_mod_list_peer]",
@@ -1569,7 +1571,7 @@ if (minecraft.startsWith("26.")) {
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
             "[forge_on_neoforge_network] channel built: forge_on_neoforge_network:main",
-            "Forge on NeoForge: 2 Forge channel(s) carried as NeoForge payloads ",
+            "Forge on NeoForge: 3 Forge channel(s) carried as NeoForge payloads ",
             "[forge_on_neoforge_network] sent to ALL with no players",
             "[forge_on_neoforge_network] mock player got 2 packet(s) on the channel",
             // ADR-0051 32: an event channel's send, and the remote check answered from NeoForge's negotiation.
@@ -4167,7 +4169,7 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_config] NeoForge's mod list gets the config screen: Forge on NeoForge Config settings",
             "[forge_on_neoforge_config] server started: SERVER config in the world's serverconfig folder true, file exists true",
             // F-N6 networking: the client's ping and the server's three answers over NeoForge's payloads (in memory).
-            "Forge on NeoForge: 2 Forge channel(s) carried as NeoForge payloads ",
+            "Forge on NeoForge: 3 Forge channel(s) carried as NeoForge payloads ",
             // The SimpleChannel and, since ADR-0051 32, the test mod's event channel.
             "Forge on NeoForge: client handlers for 2 Forge channel(s) (ADR-0051 22)",
             "[forge_on_neoforge_network] client logged in; sending ping 1 to the server",
@@ -4353,6 +4355,84 @@ if (minecraft.startsWith("26.")) {
         unexpectedOutput.addAll("PLEXUS-COMPAT-229", "creative tabs sorted again")
         sameOnBothSides.put(
             "[forge_on_neoforge_late_sync] server ids:", "[forge_on_neoforge_late_sync] client ids in the world:")
+    }
+
+    // ADR-0051 71 and 74: the game itself posts the events and sends the messages. neoforge-window-driver opens the
+    // inventory, crafts, hovers an item, chats and opens the advancements screen; forge-on-neoforge-screens logs Forge's
+    // events, draws from them and marks the chat messages; forge-on-neoforge-network sends a payload channel message to
+    // the server and back. With -PwindowForgeMods=<folder> the Forge mods of that folder join in.
+    val windowForgeMods = providers.gradleProperty("windowForgeMods").map { fileTree(it) { include("*.jar") } }
+    val windowScriptMods = modJars(
+        ":test-mods:neoforge-client-session",
+        ":test-mods:neoforge-window-driver",
+        ":test-mods:forge-on-neoforge-screens",
+        ":test-mods:forge-on-neoforge-network",
+    )
+    val windowScriptLines = listOf(
+        "[forge_on_neoforge_screens] ScreenEvent.Render.Pre for InventoryScreen",
+        "[forge_on_neoforge_screens] ScreenEvent.Render.Post for InventoryScreen",
+        "[forge_on_neoforge_screens] ContainerScreenEvent.Render.Background for InventoryScreen",
+        "[forge_on_neoforge_screens] ContainerScreenEvent.Render.Foreground for InventoryScreen",
+        "minecraft:oak_planks on the client side",
+        "[forge_on_neoforge_screens] ClientChatEvent: hello from the window driver",
+        "hello from the window driver +forge-sent",
+        "[forge_on_neoforge_screens] SystemMessageReceivedEvent: system message from the window driver",
+        "[neoforge_window_driver] script played",
+        "[neoforge_client_session] left the saved world; stopping the client",
+    )
+    clientWorldReload("forgeOnNeoForgeScreensClient") {
+        description = "Plays a script in a NeoForge client window (inventory, crafting, tooltip, chat, advancements) with a Forge mod that listens to Forge's screen, chat and crafting events, with screenshots (ADR-0051 74; opens a window)."
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(windowScriptMods)
+        windowForgeMods.orNull?.let { devModJars.from(it) }
+        systemProperties.addAll("plexus.forgeOnNeoForge=on", "neoforge_client_session.ticks=400")
+        worldName.set("plexus_forge_on_neoforge_screens")
+        runDirectory.set(layout.buildDirectory.dir("plexus/forge-on-neoforge-screens-client-$minecraft"))
+        timeoutSeconds.set(400)
+        gameOptions.add("pauseOnLostFocus:false")
+        expectedOutput.addAll(windowScriptLines)
+        expectedOutput.addAll(
+            "minecraft:oak_planks on the server side",
+            "client got a parcel of 3 minecraft:diamond after 2 hop(s)",
+        )
+    }
+    // The same script over a TCP connection: one client opens the saved world to LAN and a second one joins it, so every
+    // payload is written and read by its codec, which a single player world's memory connection skips. No dedicated server
+    // runs, so no eula.txt is needed. Opens two windows.
+    tasks.register<dev.plexusmodloader.devtools.gradle.minecraft.ClientJoinServerTask>("forgeOnNeoForgeLanJoin") {
+        group = "verification"
+        description = "Opens a saved world to LAN in one NeoForge client and joins it with a second, with Forge mods that send payloads and listen to chat, screen and crafting events on both (ADR-0051 71 and 74; opens two windows)."
+        val reload = tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
+        dependsOn("worldCreateSaveTest", "prepareMinecraftClient")
+        classpath.from(Callable { reload.get().classpath })
+        javaLauncher.set(reload.flatMap { it.javaLauncher })
+        transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
+        clientLaunchSpecFile.set(reload.flatMap { it.launchSpecFile })
+        serverLaunchSpecFile.set(reload.flatMap { it.launchSpecFile })
+        hostWorld.set(reload.flatMap { it.sourceWorld })
+        hostReadyLine.set("[neoforge_window_driver] the world is open to LAN: true")
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(windowScriptMods)
+        windowForgeMods.orNull?.let { devModJars.from(it) }
+        port.set(25598)
+        systemProperties.add("plexus.forgeOnNeoForge=on")
+        // The host stays in its world until the task ends it.
+        serverSystemProperties.addAll("neoforge_window_driver.lanPort=25598", "neoforge_client_session.ticks=100000")
+        clientSystemProperties.add("neoforge_client_session.ticks=400")
+        serverRunDirectory.set(layout.buildDirectory.dir("plexus/forge-on-neoforge-lan-host-$minecraft"))
+        clientRunDirectory.set(layout.buildDirectory.dir("plexus/forge-on-neoforge-lan-join-$minecraft"))
+        timeoutSeconds.set(600)
+        expectedServerOutput.addAll(
+            "PlexusJoiner joined the game",
+            "server got a parcel of 3 minecraft:diamond after 1 hop(s), over a memory connection: false",
+            "the server got the chat message 'hello from the window driver +forge-sent' from PlexusJoiner",
+            "minecraft:oak_planks on the server side",
+        )
+        expectedClientOutput.addAll(windowScriptLines)
+        expectedClientOutput.addAll(
+            "client got pong 2, client side: true",
+            "client got a parcel of 3 minecraft:diamond after 2 hop(s), over a memory connection: false",
+        )
     }
 
     // ADR-0051 54, headless: the Forge jars of corpusForgeOnNeoForgeClient in a client launch run up to FML's start

@@ -11,17 +11,23 @@ import java.util.UUID;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.network.CustomPayloadEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.network.Channel;
 import net.minecraftforge.network.ChannelBuilder;
 import net.minecraftforge.network.EventNetworkChannel;
 import net.minecraftforge.network.PacketDistributor;
@@ -30,7 +36,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Forge on NeoForge, F-N6 networking (ADR-0051 decision 22): a Forge mod with one play-phase {@code SimpleChannel}. A
+ * Forge on NeoForge, F-N6 networking (ADR-0051 decisions 22 and 71): a Forge mod with a play-phase {@code SimpleChannel}, an
+ * event channel and a payload channel, whose message a client sends to the server and gets back. A
  * client that logs in sends a ping to the server; the server answers with a reply, a message to the sender ({@code
  * PacketDistributor.PLAYER}) and one to every player ({@code ALL}). On a game test server (not single player) it sends to
  * {@code ALL} with no players, then to a mock player over a netty {@code EmbeddedChannel}, and writes and reads one of
@@ -50,6 +57,23 @@ public final class ForgeOnNeoForgeNetwork {
     /** From the server to a client. */
     record Pong(int value) {}
 
+    /**
+     * ADR-0051 71: a message of a payload channel, sent under its own type name. An item stack's codec reads the game's
+     * registries from the buffer, as the corpus mods' payloads do.
+     */
+    record Parcel(ItemStack stack, int hops) implements CustomPacketPayload {
+
+        static final Type<Parcel> TYPE = new Type<>(Identifier.fromNamespaceAndPath(MOD_ID, "parcel"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Parcel> CODEC = StreamCodec.composite(
+                ItemStack.STREAM_CODEC, Parcel::stack, ByteBufCodecs.VAR_INT, Parcel::hops, Parcel::new);
+
+        @Override
+        public Type<Parcel> type() {
+            return TYPE;
+        }
+    }
+
+    static Channel<CustomPacketPayload> parcels;
     static SimpleChannel channel;
     static final Identifier EVENTS_NAME = Identifier.fromNamespaceAndPath(MOD_ID, "events");
     /** ADR-0051 32: an event channel, whose payloads reach its listeners as Forge's CustomPayloadEvent. */
@@ -86,11 +110,36 @@ public final class ForgeOnNeoForgeNetwork {
                         MOD_ID,
                         event.getPayload().readableBytes(),
                         event.getSource().isServerSide()));
+        parcels = ChannelBuilder.named(MOD_ID + ":parcels")
+                .networkProtocolVersion(1)
+                .optional()
+                .payloadChannel()
+                .play()
+                .bidirectional()
+                .addMain(Parcel.TYPE, Parcel.CODEC, ForgeOnNeoForgeNetwork::onParcel)
+                .build();
         ServerStartedEvent.BUS.addListener(ForgeOnNeoForgeNetwork::serverStarted);
         ClientPlayerNetworkEvent.LoggingIn.BUS.addListener(event -> {
             LOGGER.info("[{}] client logged in; sending ping 1 to the server", MOD_ID);
             channel.send(new Ping(1), PacketDistributor.SERVER.noArg());
+            parcels.send(new Parcel(new ItemStack(Items.DIAMOND, 3), 1), PacketDistributor.SERVER.noArg());
         });
+    }
+
+    /** On the receiving side's main thread ({@code addMain}); the server sends the parcel back with one more hop. */
+    private static void onParcel(Parcel parcel, CustomPayloadEvent.Context source) {
+        Connection connection = source.getConnection();
+        LOGGER.info(
+                "[{}] {} got a parcel of {} after {} hop(s), over a memory connection: {}",
+                MOD_ID,
+                source.isServerSide() ? "server" : "client",
+                parcel.stack(),
+                parcel.hops(),
+                connection.isMemoryConnection());
+        source.setPacketHandled(true);
+        if (source.isServerSide()) {
+            parcels.reply(new Parcel(parcel.stack(), parcel.hops() + 1), source);
+        }
     }
 
     /** On the server thread, through {@code consumerMainThread}'s {@code enqueueWork}. */

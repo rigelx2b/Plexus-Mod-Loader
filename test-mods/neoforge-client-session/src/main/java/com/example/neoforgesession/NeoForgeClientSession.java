@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Test mod, the NeoForge counterpart of {@code fabric-client-session} (NeoForge mods do not run together with Fabric
- * mods, ADR-0026): plays {@value #TICKS} client ticks in the world, then leaves it with "Save and Quit to Title", stays
+ * mods, ADR-0026): plays 200 client ticks ({@code -Dneoforge_client_session.ticks}) in the world, then leaves it with "Save and Quit to Title", stays
  * on the title screen for {@value #TITLE_TICKS} ticks (so runs also draw the title screen, where Plexus Mod Loader shows
  * the mod counts per loader) and stops the client. Written with NeoForge's own events only.
  *
@@ -36,7 +36,7 @@ public final class NeoForgeClientSession {
 
     static final String MOD_ID = "neoforge_client_session";
     private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
-    private static final int TICKS = 200;
+    private static final int TICKS = Integer.getInteger("neoforge_client_session.ticks", 200);
     private static final int TITLE_TICKS = 40;
     private static final boolean TITLE_SCREENSHOT = Boolean.getBoolean("neoforge_client_session.titleScreenshot");
 

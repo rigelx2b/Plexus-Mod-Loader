@@ -69,6 +69,11 @@ public final class ForgeOnNeoForgeModList {
                             .map(IModInfo::getModId)
                             .sorted()
                             .toList());
+            // ADR-0051 75: the files Forge's own launch lists, which mods look their dependencies up in.
+            System.out.println("[" + MOD_ID + "] ModList.getModFileById(minecraft) = "
+                    + ModList.getModFileById("minecraft").versionString()
+                    + ", ModList.getModFileById(forge) has a version: "
+                    + ModList.getModFileById("forge").versionString().matches("\\d+\\.\\d+\\.\\d+"));
             // ADR-0051 38: Forge's scan of the mod files; this mod's class carries Forge's @Mod.
             System.out.println("[" + MOD_ID + "] ModList.getAllScanData() in common setup: "
                     + ModList.getAllScanData().size() + " file(s), this mod's @Mod found: "
