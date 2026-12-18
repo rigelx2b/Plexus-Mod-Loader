@@ -221,6 +221,58 @@ class ForgeOnNeoForgeMixinsTest {
                 skipped);
     }
 
+    /**
+     * ADR-0051 95, as supermartijn642corelib's {@code GameDataMixin}: in a configuration with a plugin, an injection
+     * into Forge's own {@code GameData.postRegisterEvents}, which Forge on NeoForge never runs, is named; other mixins
+     * of that configuration into loader library classes are left to the plugin, as is an injection into another method
+     * of {@code GameData}.
+     */
+    @Test
+    void anInjectionIntoForgesOwnRegistrationIsNamedEvenWithAPlugin() throws IOException {
+        String gameData = "net/minecraftforge/registries/GameData";
+        Path jar = modJar(
+                config("\"plugin\": \"example.Plugin\", \"mixins\": [\"GameDataMixin\", \"OtherMixin\"],"
+                        + " \"client\": [\"DatagenMixin\"]"),
+                Map.of(
+                        "example/mixin/GameDataMixin",
+                        libraryInjectMixin(gameData, "postRegisterEvents()V"),
+                        "example/mixin/OtherMixin",
+                        libraryInjectMixin(gameData, "getRegistrationOrder()Ljava/util/Set;"),
+                        "example/mixin/DatagenMixin",
+                        libraryInjectMixin("net/minecraftforge/data/loading/DatagenModLoader", "begin()V")));
+        String problem =
+                "example.mixins.json GameDataMixin: net.minecraftforge.registries.GameData.postRegisterEvents()V"
+                        + " is Forge's own and does not run on NeoForge, so the mixin would never apply";
+        assertEquals(
+                List.of(problem),
+                ForgeOnNeoForgeMixins.unfit(
+                        jar, GameSide.CLIENT, game(), name -> Optional.empty(), List.of(), line -> {}));
+        assertEquals(
+                List.of(problem),
+                ForgeOnNeoForgeMixins.unfit(
+                        jar, GameSide.DEDICATED_SERVER, game(), name -> Optional.empty(), List.of(), line -> {}));
+    }
+
+    /** A mixin of {@code target} with one {@code @Inject} into {@code method}, at the head. */
+    private static byte[] libraryInjectMixin(String target, String method) {
+        return mixin(
+                target,
+                type -> type.withMethod(
+                        "onCall",
+                        MethodTypeDesc.of(ConstantDescs.CD_void, CALLBACK_INFO),
+                        ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                        builder -> builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                        ClassDesc.ofDescriptor(INJECT),
+                                        AnnotationElement.of(
+                                                "method", AnnotationValue.ofArray(AnnotationValue.ofString(method))),
+                                        AnnotationElement.of(
+                                                "at",
+                                                AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                                        ClassDesc.ofDescriptor(AT),
+                                                        AnnotationElement.ofString("value", "HEAD"))))))))
+                                .withCode(code -> code.return_())));
+    }
+
     /** ADR-0051 68: beside a configuration with a plugin, a configuration without one is still checked. */
     @Test
     void aPlainConfigurationBesideAPluginOneIsChecked() throws IOException {

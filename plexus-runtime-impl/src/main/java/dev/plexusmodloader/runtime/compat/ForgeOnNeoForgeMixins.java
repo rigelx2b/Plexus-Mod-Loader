@@ -373,6 +373,74 @@ public final class ForgeOnNeoForgeMixins {
                     + "Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemStack;Z)V");
 
     /**
+     * Methods of Forge's own loader classes that Forge on NeoForge never calls, as {@code class.name(descriptor)}
+     * (ADR-0051 95). Forge's classes are loader libraries here, which NeoForge's Mixin does not transform, and the host
+     * does their work its own way: Forge's {@code GameData.postRegisterEvents} is NeoForge's registration with Forge's
+     * {@code RegisterEvent} passed on per mod ({@code ForgeRegistration}). A mixin into one of them applies nowhere and
+     * its handler never runs, whatever its {@code require}: the mod would run without that part, which is a reason to
+     * leave it out until a rule moves the mixin.
+     */
+    private static final Set<String> FORGE_METHODS_NOT_RUN =
+            Set.of("net/minecraftforge/registries/GameData.postRegisterEvents()V");
+
+    /**
+     * The mixins of {@code config} on {@code side}, after the rules that move them ({@code retargets}), with an injector,
+     * {@code @ModifyVariable} included, into one of {@link #FORGE_METHODS_NOT_RUN} (ADR-0051 95), for a configuration
+     * with a plugin: Mixin raises no error for them. Any other mixin of such a configuration into a loader library class
+     * is left alone, since the plugin may turn it off (supermartijn642corelib's {@code dev} mixins outside a development
+     * game); a configuration without a plugin already names every target in the loader libraries.
+     */
+    private static void checkForgeMethodsNotRun(
+            JarFile file,
+            String config,
+            JsonObject json,
+            GameSide side,
+            Function<String, Optional<byte[]>> targetClasses,
+            List<ForeignMixinRetarget> retargets,
+            List<String> problems)
+            throws IOException {
+        String mixinPackage = json.has("package") ? text(json.get("package")) : "";
+        List<String> mixins = new ArrayList<>(names(json.get("mixins")));
+        mixins.addAll(names(json.get(side == GameSide.CLIENT ? "client" : "server")));
+        for (String mixin : mixins) {
+            String className = (mixinPackage.isEmpty() ? mixin : mixinPackage + "." + mixin).replace('.', '/');
+            Optional<byte[]> bytes = read(file, className + ".class")
+                    .map(mixinClass -> ForeignMixinRetargets.apply(mixinClass, retargets, targetClasses));
+            if (bytes.isEmpty()) {
+                continue;
+            }
+            ClassModel model;
+            try {
+                model = ClassFile.of().parse(bytes.get());
+            } catch (IllegalArgumentException e) {
+                continue;
+            }
+            Optional<Annotation> mixinAnnotation = find(annotations(model.attributes()), MIXIN);
+            if (mixinAnnotation.isEmpty()) {
+                continue;
+            }
+            List<String> targets = targets(mixinAnnotation.get());
+            for (MethodModel method : model.methods()) {
+                for (Annotation annotation : annotations(method.attributes())) {
+                    String type = annotation.className().stringValue();
+                    if (!INJECTORS.contains(type) && !type.equals(MODIFY_VARIABLE)) {
+                        continue;
+                    }
+                    for (String selector : strings(element(annotation, "method"))) {
+                        for (String target : targets) {
+                            if (FORGE_METHODS_NOT_RUN.contains(target + "." + selector)) {
+                                problems.add(config + " " + mixin + ": " + target.replace('/', '.') + "." + selector
+                                        + " is Forge's own and does not run on NeoForge, so the mixin would never"
+                                        + " apply");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * For a configuration with a plugin, whose mixins are not checked one by one: the mixins with an injector into one of
      * {@link #FORGE_ONLY_TARGETS} that no rule moves (ADR-0051 82), whose failed injection would stop the game.
      */
@@ -438,6 +506,7 @@ public final class ForgeOnNeoForgeMixins {
             skipped.accept(config + ": plugin " + text(json.get("plugin"))
                     + " decides at launch which mixins apply; the configuration is not checked");
             checkForgeOnlyTargets(file, config, json, targetClasses, retargets, problems);
+            checkForgeMethodsNotRun(file, config, json, side, targetClasses, retargets, problems);
             return;
         }
         // A reference map the jar lacks is none: Mixin warns and uses the names as written.
