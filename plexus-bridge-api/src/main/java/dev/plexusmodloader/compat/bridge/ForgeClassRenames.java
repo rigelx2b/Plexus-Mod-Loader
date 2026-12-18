@@ -14,8 +14,9 @@ import java.util.Optional;
  * otherwise ({@code getModifier}, {@code getValues}; {@code javap}, Forge {@code 26.2-65.1.9}, NeoForge {@code
  * 26.2.0.95}); a mod that calls one does not link and is left out before launch.
  *
- * <p>Also Forge's block model methods that take a {@code ModelData} last ({@link #withoutModelData}): the bodies Forge's
- * extension interface gives them drop it and call the vanilla method.
+ * <p>Also calls whose last argument the host drops ({@link #withoutLastArgument}): Forge's block model methods that take
+ * a {@code ModelData} last, whose bodies in Forge's extension interface drop it and call the vanilla method, and
+ * Forge's {@code KeyMapping} constructors with a sort order last (ADR-0051 89).
  *
  * <p>Thread: immutable.
  */
@@ -38,12 +39,38 @@ public final class ForgeClassRenames {
 
     private ForgeClassRenames() {}
 
+    /** {@code KeyMapping}, whose constructors MinecraftForge's patch gives a sort order last. */
+    private static final String KEY_MAPPING = "net/minecraft/client/KeyMapping";
+
+    /** The constructors of {@code KeyMapping} that Forge has with a sort order last, and NeoForge has without it. */
+    private static final java.util.Set<String> KEY_MAPPING_WITH_ORDER = java.util.Set.of(
+            "(Ljava/lang/String;L" + FORGE_KEYS
+                    + "IKeyConflictContext;Lcom/mojang/blaze3d/platform/InputConstants$Type;"
+                    + "ILnet/minecraft/client/KeyMapping$Category;I)V",
+            "(Ljava/lang/String;L" + FORGE_KEYS + "IKeyConflictContext;Lcom/mojang/blaze3d/platform/InputConstants$Key;"
+                    + "Lnet/minecraft/client/KeyMapping$Category;I)V",
+            "(Ljava/lang/String;L" + FORGE_KEYS + "IKeyConflictContext;L" + FORGE_KEYS + "KeyModifier;"
+                    + "Lcom/mojang/blaze3d/platform/InputConstants$Type;ILnet/minecraft/client/KeyMapping$Category;I)V",
+            "(Ljava/lang/String;L" + FORGE_KEYS + "IKeyConflictContext;L" + FORGE_KEYS + "KeyModifier;"
+                    + "Lcom/mojang/blaze3d/platform/InputConstants$Key;Lnet/minecraft/client/KeyMapping$Category;I)V");
+
     /**
-     * The vanilla descriptor for a Forge mod's call {@code owner.name descriptor} of a block model method MinecraftForge
-     * adds, whose last argument, the model data, the host drops before the call; empty for any other call. Only
-     * a model class of a Forge mod could read the data, and the scope check leaves such a mod out.
+     * The descriptor for a Forge mod's call {@code owner.name descriptor} whose last argument the host drops (a
+     * reference or an {@code int}, one stack slot either way) before the call; empty for any other call. The descriptor
+     * is the one before the Forge key classes are renamed.
+     *
+     * <ul>
+     *   <li>A block model method MinecraftForge adds with the model data last: the vanilla method. Only a model class of
+     *       a Forge mod could read the data, and the scope check leaves such a mod out.
+     *   <li>A {@code KeyMapping} constructor with a sort order last (ADR-0051 89): NeoForge's has the same arguments
+     *       without it and sorts the mapping with order 0. MinecraftForge sorts a category's mappings by that order and
+     *       then by name; here they sort by name. {@code javap}, Forge {@code 26.2-65.1.9}, NeoForge {@code 26.2.0.95}.
+     * </ul>
      */
-    public static Optional<String> withoutModelData(String owner, String name, String descriptor) {
+    public static Optional<String> withoutLastArgument(String owner, String name, String descriptor) {
+        if (owner.equals(KEY_MAPPING) && name.equals("<init>") && KEY_MAPPING_WITH_ORDER.contains(descriptor)) {
+            return Optional.of(descriptor.substring(0, descriptor.length() - "I)V".length()) + ")V");
+        }
         if (!owner.equals(BLOCK_STATE_MODEL)
                 || !(name.equals("collectParts") || name.equals("particleMaterial"))
                 || !descriptor.contains(MODEL_DATA_LAST)) {

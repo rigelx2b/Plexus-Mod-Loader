@@ -53,6 +53,13 @@ public final class ForgeMemberCalls {
             "net/minecraft/client/player/AbstractClientPlayer",
             "net/minecraft/client/player/LocalPlayer");
 
+    /** The Minecraft classes, and Forge's, that the calls of ADR-0051 89 name, as markers of the classes to read too. */
+    public static final String LIQUID_BLOCK = "net/minecraft/world/level/block/LiquidBlock";
+
+    public static final String CLIENT_LEVEL = "net/minecraft/client/multiplayer/ClientLevel";
+
+    private static final String MODEL_DATA_MANAGER = "Lnet/minecraftforge/client/model/data/ModelDataManager;";
+
     private static final Map<String, Answer> ANSWERS = answers();
 
     /** The classes whose calls may be answered, by internal name. */
@@ -72,6 +79,19 @@ public final class ForgeMemberCalls {
         add(answers, ENTITIES, "getCapability", "(" + CAPABILITY + DIRECTION + ")" + OPTIONAL, capabilities);
         add(answers, ENTITIES, "invalidateCaps", "()V", capabilities);
         add(answers, ENTITIES, "reviveCaps", "()V", capabilities);
+        // ADR-0051 89: NeoForge has LiquidBlock's fluid as a public field, and no model data manager of Forge's.
+        add(
+                answers,
+                List.of(LIQUID_BLOCK),
+                "getFluid",
+                "()Lnet/minecraft/world/level/material/FlowingFluid;",
+                "LiquidBlockAdapter");
+        add(
+                answers,
+                List.of(CLIENT_LEVEL),
+                "getModelDataManager",
+                "()" + MODEL_DATA_MANAGER,
+                "ModelDataManagerAdapter");
         return Map.copyOf(answers);
     }
 

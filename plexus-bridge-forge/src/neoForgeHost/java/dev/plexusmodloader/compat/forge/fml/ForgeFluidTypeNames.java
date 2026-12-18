@@ -135,7 +135,7 @@ public final class ForgeFluidTypeNames implements ClassProcessorProvider {
                                     false);
                             return;
                         }
-                        java.util.Optional<String> vanilla = ForgeClassRenames.withoutModelData(owner, member, type);
+                        java.util.Optional<String> vanilla = ForgeClassRenames.withoutLastArgument(owner, member, type);
                         if (vanilla.isPresent()) {
                             super.visitInsn(Opcodes.POP);
                         }

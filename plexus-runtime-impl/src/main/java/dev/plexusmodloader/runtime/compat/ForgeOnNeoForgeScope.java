@@ -98,6 +98,8 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/event/RegisterParticleProvidersEvent",
             "net/minecraftforge/registries/MissingMappingsEvent",
             "net/minecraftforge/registries/MissingMappingsEvent$Mapping",
+            // ADR-0051 89: Forge's model data manager of a client level (ModelDataManagerAdapter; see ONLY_MEMBERS).
+            "net/minecraftforge/client/model/data/ModelDataManager",
             "net/minecraftforge/event/AttachCapabilitiesEvent",
             "net/minecraftforge/event/AttachCapabilitiesEvent$Entities",
             "net/minecraftforge/common/util/BlockSnapshot",
@@ -463,6 +465,7 @@ public final class ForgeOnNeoForgeScope {
             "addAbove",
             "addBelow",
             "addWithCondition",
+            "locateStack",
             "putAbove",
             "putBelow",
             "move",
@@ -615,6 +618,8 @@ public final class ForgeOnNeoForgeScope {
             // ADR-0051 78
             Map.entry("net/minecraftforge/network/NetworkDirection", Set.of("PLAY_TO_CLIENT", "PLAY_TO_SERVER")),
             Map.entry("net/minecraftforge/client/model/data/ModelData", Set.of("EMPTY")),
+            // ADR-0051 89: the lookups of a block's data, which find none (ModelDataManagerAdapter).
+            Map.entry("net/minecraftforge/client/model/data/ModelDataManager", Set.of("getAt", "getAtOrEmpty")),
             Map.entry(
                     "net/minecraftforge/fml/util/ObfuscationReflectionHelper",
                     Set.of("findField", "findMethod", "findConstructor", "getPrivateValue", "setPrivateValue")),
@@ -634,8 +639,9 @@ public final class ForgeOnNeoForgeScope {
             // game only.
             Map.entry(ITEM_EXTENSIONS, Set.of("of", "getFont", "DEFAULT")),
             // ADR-0051 52: the vanilla names and the members that add a mod's layers or move them; not replace,
-            // addConditionTo, getChild, locateStack, getLayer, resolveLayers, extract, init or a new stack, which
-            // change Forge's vanilla layers or reach the host's placeholders.
+            // addConditionTo, getChild, getLayer, resolveLayers, extract, init or a new stack, which change Forge's
+            // vanilla layers or reach the host's placeholders. ADR-0051 89: locateStack, which finds one of the
+            // stacks of the host's mirror by name, where the members here add and move layers as in the root.
             Map.entry("net/minecraftforge/client/gui/overlay/ForgeLayeredDraw", LAYERED_DRAW_MEMBERS),
             // Forge's patch reads the contents it shows from the event, which NeoForge's does not take back.
             Map.entry(

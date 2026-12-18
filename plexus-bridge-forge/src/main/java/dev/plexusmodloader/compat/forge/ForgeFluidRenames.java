@@ -46,7 +46,9 @@ public final class ForgeFluidRenames {
                             ForgeClassRenames.MODEL_DATA,
                             "getCapability",
                             "invalidateCaps",
-                            "reviveCaps"))
+                            "reviveCaps",
+                            ForgeMemberCalls.LIQUID_BLOCK,
+                            "getModelDataManager"))
             .map(name -> name.getBytes(StandardCharsets.UTF_8))
             .toList();
 
@@ -136,7 +138,7 @@ public final class ForgeFluidRenames {
                                     false);
                             return;
                         }
-                        java.util.Optional<String> vanilla = ForgeClassRenames.withoutModelData(owner, member, type);
+                        java.util.Optional<String> vanilla = ForgeClassRenames.withoutLastArgument(owner, member, type);
                         if (vanilla.isPresent()) {
                             super.visitInsn(Opcodes.POP);
                         }
