@@ -98,6 +98,13 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/event/RegisterParticleProvidersEvent",
             "net/minecraftforge/registries/MissingMappingsEvent",
             "net/minecraftforge/registries/MissingMappingsEvent$Mapping",
+            // ADR-0051 88: Forge's fluid type registry, read through FluidTypesAdapter, and the client extensions of
+            // fluid
+            // types, which FluidExtensionsAdapter hands to NeoForge.
+            "net/minecraftforge/registries/DeferredRegister$RegistryHolder",
+            "net/minecraftforge/client/extensions/common/IClientFluidTypeExtensions",
+            // Of ForgeMod only the fluid types (ONLY_MEMBERS).
+            "net/minecraftforge/common/ForgeMod",
             "net/minecraftforge/event/AttachCapabilitiesEvent",
             "net/minecraftforge/event/AttachCapabilitiesEvent$Entities",
             "net/minecraftforge/common/util/BlockSnapshot",
@@ -545,7 +552,8 @@ public final class ForgeOnNeoForgeScope {
      *
      * <p>Forge's {@code ForgeRegistries} (F-N4): its {@code IForgeRegistry} fields of registries the game has among its
      * built-in ones, which the host makes views of those registries ({@code ForgeRegistriesPatch} in the Forge bridge);
-     * not {@code PAINTING_VARIANTS} and {@code BIOMES} (data pack registries) nor the fields of Forge's own registries.
+     * not {@code PAINTING_VARIANTS} and {@code BIOMES} (data pack registries) nor the fields of Forge's own registries,
+     * except {@code FLUID_TYPES}, which mods read through an adapter as NeoForge's fluid types (ADR-0051 88).
      * Of {@code IForgeRegistry}, the members that view answers ({@code ForgeRegistriesPatch.VIEW_METHODS}, and {@code
      * Iterable}'s); not {@code tags}, {@code getSlaveMap}, {@code getCodec}, {@code getDelegate} and
      * {@code getDelegateOrThrow}.
@@ -689,7 +697,12 @@ public final class ForgeOnNeoForgeScope {
                             "CHUNK_STATUS",
                             "BLOCK_STATE_PROVIDER_TYPES",
                             "FOLIAGE_PLACER_TYPES",
-                            "TREE_DECORATOR_TYPES")),
+                            "TREE_DECORATOR_TYPES",
+                            // ADR-0051 88: read through FluidTypesAdapter (ForgeMemberCalls), not this class's field.
+                            "FLUID_TYPES")),
+            // ADR-0051 88: Forge's fluid types, read through FluidTypesAdapter as NeoForge's; ForgeMod itself does not
+            // initialize.
+            Map.entry("net/minecraftforge/common/ForgeMod", Set.of("EMPTY_TYPE", "WATER_TYPE", "LAVA_TYPE")),
             // ADR-0051 57: not NewRegistryEvent.create (Forge's registries) or the 26.3 builder (reloadable and world
             // registries the host does not hand to NeoForge).
             Map.entry("net/minecraftforge/registries/NewRegistryEvent", Set.of("BUS")),

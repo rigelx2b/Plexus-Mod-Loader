@@ -34,6 +34,12 @@ final class ForgeOnNeoForgeFluids {
 
     private static final String FORGE_FLUID_TYPE = "net/minecraftforge/fluids/FluidType";
 
+    /**
+     * Forge-only methods the host calls itself (ADR-0051 88): {@code initializeClient}, which the client adapter {@code
+     * FluidExtensionsAdapter} calls to hand the type's client extensions to NeoForge.
+     */
+    private static final Set<String> CALLED_BY_ADAPTERS = Set.of("initializeClient(Ljava/util/function/Consumer;)V");
+
     private ForgeOnNeoForgeFluids() {}
 
     /**
@@ -55,6 +61,7 @@ final class ForgeOnNeoForgeFluids {
         }
         Set<String> forgeOnly = overridable(ClassFile.of().parse(loaded.apply(forge.get())));
         forgeOnly.removeAll(overridable(ClassFile.of().parse(neoForge.get())));
+        forgeOnly.removeAll(CALLED_BY_ADAPTERS);
         if (forgeOnly.isEmpty()) {
             return List.of();
         }
