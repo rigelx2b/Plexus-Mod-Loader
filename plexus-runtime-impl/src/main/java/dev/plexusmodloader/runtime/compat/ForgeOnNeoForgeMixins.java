@@ -513,8 +513,13 @@ public final class ForgeOnNeoForgeMixins {
         }
 
         private void checkInvoker(Annotation annotation, String name, MethodTypeDesc signature, ClassModel target) {
-            boolean constructor = (name.startsWith("new") || name.startsWith("create"))
-                    && signature.returnType().equals(target.thisClass().asSymbol());
+            List<String> names = memberNames(annotation, name, List.of("call", "invoke"));
+            // Mixin's AccessorInfo: an invoker named "<init>" (Iris's VertexFormatInvoker) or one whose name starts
+            // with
+            // "new" or "create" and that returns the target calls a constructor (ADR-0051 102).
+            boolean constructor = names.contains("<init>")
+                    || ((name.startsWith("new") || name.startsWith("create"))
+                            && signature.returnType().equals(target.thisClass().asSymbol()));
             if (constructor) {
                 String descriptor = signature
                         .changeReturnType(java.lang.constant.ConstantDescs.CD_void)
@@ -524,7 +529,6 @@ public final class ForgeOnNeoForgeMixins {
                 }
                 return;
             }
-            List<String> names = memberNames(annotation, name, List.of("call", "invoke"));
             String descriptor = signature.descriptorString();
             if (names.stream().noneMatch(method -> hasMethod(target, method, descriptor, false))) {
                 missing("@Invoker " + names.getFirst() + descriptor, target);

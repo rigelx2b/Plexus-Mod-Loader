@@ -124,6 +124,26 @@ class ForgeOnNeoForgeMixinsTest {
         assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
     }
 
+    /**
+     * An invoker named {@code "<init>"} calls a constructor whatever its own name (ADR-0051 102): it is looked up as
+     * {@code <init>} returning {@code void}. {@code Server} has no constructor here, so it is named that way.
+     */
+    @Test
+    void anInvokerOfInitCallsAConstructor() throws IOException {
+        byte[] invoker = mixin(
+                SERVER,
+                type -> type.withMethod(
+                        "build",
+                        MethodTypeDesc.of(SERVER_DESC),
+                        ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                        method -> method.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                ClassDesc.ofDescriptor(INVOKER), AnnotationElement.ofString("value", "<init>"))))));
+        Path jar = modJar(config("\"mixins\": [\"ServerAccess\"]"), Map.of("example/mixin/ServerAccess", invoker));
+        assertEquals(
+                List.of("example.mixins.json ServerAccess: @Invoker <init>()V is not in net.minecraft.server.Server"),
+                ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
+    }
+
     /** An accessor, invoker or shadow of a member the game lacks is named. */
     @Test
     void anAccessedMemberTheGameLacksIsNamed() throws IOException {
