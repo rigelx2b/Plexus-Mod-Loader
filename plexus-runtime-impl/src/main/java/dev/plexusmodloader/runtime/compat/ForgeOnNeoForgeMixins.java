@@ -94,6 +94,16 @@ public final class ForgeOnNeoForgeMixins {
     private static final String MIXIN_PACKAGE = "Lorg/spongepowered/asm/mixin/";
     private static final String MIXIN = MIXIN_PACKAGE + "Mixin;";
     private static final String PSEUDO = MIXIN_PACKAGE + "Pseudo;";
+
+    /** Packages of the game, Forge and NeoForge, whose classes a mixin target missing from the game is a reason in. */
+    private static final List<String> GAME_NAMESPACES =
+            List.of("net/minecraft/", "com/mojang/", "net/minecraftforge/", "net/neoforged/");
+
+    /** Whether {@code internalName} is in one of {@link #GAME_NAMESPACES}. */
+    private static boolean gameNamespace(String internalName) {
+        return GAME_NAMESPACES.stream().anyMatch(internalName::startsWith);
+    }
+
     private static final String SHADOW = MIXIN_PACKAGE + "Shadow;";
     private static final String OVERWRITE = MIXIN_PACKAGE + "Overwrite;";
     private static final String ACCESSOR = MIXIN_PACKAGE + "gen/Accessor;";
@@ -389,19 +399,24 @@ public final class ForgeOnNeoForgeMixins {
                             targetClasses,
                             typeClasses,
                             problems,
-                            defaultRequire)
+                            defaultRequire,
+                            json.has("required") && json.get("required").getAsBoolean())
                     .run();
         }
     }
 
-    /** One mixin class against the game; {@code defaultRequire} is its configuration's {@code injectors} default. */
+    /**
+     * One mixin class against the game; {@code defaultRequire} is its configuration's {@code injectors} default and
+     * {@code required} its {@code required}.
+     */
     private record MixinCheck(
             String where,
             ClassModel mixin,
             Function<String, Optional<byte[]>> targetClasses,
             Function<String, Optional<byte[]>> typeClasses,
             List<String> problems,
-            int defaultRequire) {
+            int defaultRequire,
+            boolean required) {
 
         void run() {
             List<Annotation> annotations = annotations(mixin.attributes());
@@ -419,7 +434,10 @@ public final class ForgeOnNeoForgeMixins {
                 } else if (typeClasses.apply(target).isPresent()) {
                     problems.add(where + ": target " + dotted(target)
                             + " is in the loader libraries, which FML's Mixin does not transform");
-                } else if (!pseudo) {
+                } else if (!pseudo && (required || gameNamespace(target))) {
+                    // ADR-0051 100: NeoForge's Mixin (Fabric's, compatibility 0.17.4) throws for a target class it
+                    // cannot find only in a required configuration and otherwise warns, so in a configuration that
+                    // is not required a mixin for another mod that is not installed does nothing, as on MinecraftForge.
                     problems.add(where + ": target " + dotted(target) + " is not in the game");
                 }
             }
@@ -569,7 +587,7 @@ public final class ForgeOnNeoForgeMixins {
                 for (ClassModel target : targets) {
                     List<MethodModel> methods = parsed.get().in(target);
                     if (methods.isEmpty()) {
-                        missing(injector + " method " + selector, target);
+                        noMethod(injector + " method " + selector, target, annotation);
                         continue;
                     }
                     for (Annotation point : points) {
@@ -729,7 +747,7 @@ public final class ForgeOnNeoForgeMixins {
                 for (ClassModel target : targets) {
                     List<MethodModel> methods = parsed.get().in(target);
                     if (methods.isEmpty()) {
-                        missing(injector + " method " + selector, target);
+                        noMethod(injector + " method " + selector, target, annotation);
                         continue;
                     }
                     if (!load) {
@@ -893,7 +911,7 @@ public final class ForgeOnNeoForgeMixins {
                 for (Selector selector : selectors) {
                     List<MethodModel> matched = selector.in(target);
                     if (matched.isEmpty()) {
-                        missing(injector + " method " + selector.name(), target);
+                        noMethod(injector + " method " + selector.name(), target, annotation);
                     }
                     matched.forEach(method -> methods.putIfAbsent(
                             method.methodName().stringValue()
@@ -1045,7 +1063,7 @@ public final class ForgeOnNeoForgeMixins {
                 for (ClassModel target : targets) {
                     List<MethodModel> methods = parsed.get().in(target);
                     if (methods.isEmpty()) {
-                        missing(injector + " method " + selector, target);
+                        noMethod(injector + " method " + selector, target, annotation);
                         continue;
                     }
                     String owner = dotted(target.thisClass().asInternalName());
@@ -1128,6 +1146,23 @@ public final class ForgeOnNeoForgeMixins {
                 problems.add(where + ": " + simpleName(type) + " (MixinExtras) is not checked");
             } else if (type.startsWith(MIXIN_PACKAGE) && !NEUTRAL.contains(type)) {
                 problems.add(where + ": " + simpleName(type) + " is not checked");
+            }
+        }
+
+        /**
+         * A method selector of {@code annotation} that matches no method of {@code target}. Mixin's {@code
+         * TargetSelectors.validate} fails for it only when the injector's {@code require} (its own, else the
+         * configuration's {@code defaultRequire}) is above 0; otherwise the injector does nothing there, on
+         * MinecraftForge as well (ADR-0051 100).
+         */
+        private void noMethod(String what, ClassModel target, Annotation annotation) {
+            int require = element(annotation, "require")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .filter(value -> value >= 0)
+                    .orElse(defaultRequire);
+            if (require > 0) {
+                missing(what, target);
             }
         }
 

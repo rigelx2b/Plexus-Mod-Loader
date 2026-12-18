@@ -89,6 +89,41 @@ class ForgeOnNeoForgeMixinsTest {
                 ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
     }
 
+    /**
+     * ADR-0051 100: NeoForge's Mixin only warns about a missing target class in a configuration that is not required, so a
+     * mixin for another mod's class fits there. The game's own classes and any class in a required configuration are
+     * still named.
+     */
+    @Test
+    void aMixinForAnotherModsClassFitsOnlyInAConfigurationThatIsNotRequired() throws IOException {
+        Map<String, byte[]> mixins = Map.of(
+                "example/mixin/OtherModMixin", mixin("org/othermod/Renderer", type -> {}),
+                "example/mixin/GameMixin", mixin("net/minecraft/server/Gone", type -> {}));
+        Path optional =
+                modJar("{\"package\": \"example.mixin\", \"mixins\": [\"OtherModMixin\", \"GameMixin\"]}", mixins);
+        assertEquals(
+                List.of("example.mixins.json GameMixin: target net.minecraft.server.Gone is not in the game"),
+                ForgeOnNeoForgeMixins.unfit(optional, GameSide.DEDICATED_SERVER, game()));
+        Path required = modJar(config("\"mixins\": [\"OtherModMixin\"]"), mixins);
+        assertEquals(
+                List.of("example.mixins.json OtherModMixin: target org.othermod.Renderer is not in the game"),
+                ForgeOnNeoForgeMixins.unfit(required, GameSide.DEDICATED_SERVER, game()));
+    }
+
+    /**
+     * ADR-0051 100: Mixin fails for a method selector that matches nothing only when the injector's {@code require} is
+     * above 0, so with the configuration's {@code defaultRequire} at 0 or below such an injector fits.
+     */
+    @Test
+    void aMethodTheGameLacksFitsWhenNothingIsRequired() throws IOException {
+        Path jar = modJar(
+                config("\"injectors\": {\"defaultRequire\": -1}, \"mixins\": [\"ServerMixin\"]"),
+                Map.of(
+                        "example/mixin/ServerMixin",
+                        injectMixin("otherModsTick", "Lnet/minecraft/server/Server;tickConnection()V")));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
+    }
+
     /** An accessor, invoker or shadow of a member the game lacks is named. */
     @Test
     void anAccessedMemberTheGameLacksIsNamed() throws IOException {
