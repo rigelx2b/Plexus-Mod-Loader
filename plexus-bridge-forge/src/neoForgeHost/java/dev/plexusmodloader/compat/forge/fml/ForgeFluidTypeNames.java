@@ -112,6 +112,19 @@ public final class ForgeFluidTypeNames implements ClassProcessorProvider {
                         Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
                     @Override
                     public void visitFieldInsn(int opcode, String owner, String field, String type) {
+                        // ADR-0051 88: a Forge field the NeoForge game has nothing like, read through an adapter.
+                        java.util.Optional<ForgeMemberCalls.Answer> answer = opcode == Opcodes.GETSTATIC
+                                ? ForgeMemberCalls.field(owner, field, type)
+                                : java.util.Optional.empty();
+                        if (answer.isPresent()) {
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKESTATIC,
+                                    answer.get().owner(),
+                                    answer.get().name(),
+                                    answer.get().descriptor(),
+                                    false);
+                            return;
+                        }
                         boolean key = opcode == Opcodes.GETSTATIC
                                 && owner.equals(ForgeFluidTypes.KEYS_OWNER)
                                 && field.equals(ForgeFluidTypes.KEY_FIELD);
@@ -123,8 +136,9 @@ public final class ForgeFluidTypeNames implements ClassProcessorProvider {
                     public void visitMethodInsn(
                             int opcode, String owner, String member, String type, boolean isInterface) {
                         // ADR-0051 84: a method only Forge's patch adds, answered by an adapter.
+                        // ADR-0051 88: a static Forge method whose body does not link next to NeoForge.
                         java.util.Optional<ForgeMemberCalls.Answer> answer = opcode == Opcodes.INVOKESTATIC
-                                ? java.util.Optional.empty()
+                                ? ForgeMemberCalls.staticCall(owner, member, type)
                                 : ForgeMemberCalls.answer(owner, member, type);
                         if (answer.isPresent()) {
                             super.visitMethodInsn(

@@ -39,7 +39,7 @@ public final class ForgeFluidRenames {
     private static final SimpleRemapper REMAPPER = new SimpleRemapper(Opcodes.ASM9, ForgeClassRenames.CLASSES);
 
     /** The names whose presence in a class file means {@link #apply} may change it, as bytes of the constant pool. */
-    private static final List<byte[]> MARKERS = java.util.stream.Stream.concat(
+    private static final List<byte[]> MARKERS = java.util.stream.Stream.of(
                     ForgeClassRenames.CLASSES.keySet().stream(),
                     java.util.stream.Stream.of(
                             ForgeFluidTypes.KEYS_OWNER,
@@ -48,7 +48,9 @@ public final class ForgeFluidRenames {
                             "invalidateCaps",
                             "reviveCaps",
                             ForgeMemberCalls.LIQUID_BLOCK,
-                            "getModelDataManager"))
+                            "getModelDataManager"),
+                    ForgeMemberCalls.STATIC_OWNERS.stream())
+            .flatMap(names -> names)
             .map(name -> name.getBytes(StandardCharsets.UTF_8))
             .toList();
 
@@ -115,6 +117,19 @@ public final class ForgeFluidRenames {
                         Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
                     @Override
                     public void visitFieldInsn(int opcode, String owner, String field, String type) {
+                        // ADR-0051 88: a Forge field the NeoForge game has nothing like, read through an adapter.
+                        java.util.Optional<ForgeMemberCalls.Answer> answer = opcode == Opcodes.GETSTATIC
+                                ? ForgeMemberCalls.field(owner, field, type)
+                                : java.util.Optional.empty();
+                        if (answer.isPresent()) {
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKESTATIC,
+                                    answer.get().owner(),
+                                    answer.get().name(),
+                                    answer.get().descriptor(),
+                                    false);
+                            return;
+                        }
                         boolean key = opcode == Opcodes.GETSTATIC
                                 && owner.equals(ForgeFluidTypes.KEYS_OWNER)
                                 && field.equals(ForgeFluidTypes.KEY_FIELD);
@@ -126,8 +141,9 @@ public final class ForgeFluidRenames {
                     public void visitMethodInsn(
                             int opcode, String owner, String member, String type, boolean isInterface) {
                         // ADR-0051 84: a method only Forge's patch adds, answered by an adapter.
+                        // ADR-0051 88: a static Forge method whose body does not link next to NeoForge.
                         java.util.Optional<ForgeMemberCalls.Answer> answer = opcode == Opcodes.INVOKESTATIC
-                                ? java.util.Optional.empty()
+                                ? ForgeMemberCalls.staticCall(owner, member, type)
                                 : ForgeMemberCalls.answer(owner, member, type);
                         if (answer.isPresent()) {
                             super.visitMethodInsn(

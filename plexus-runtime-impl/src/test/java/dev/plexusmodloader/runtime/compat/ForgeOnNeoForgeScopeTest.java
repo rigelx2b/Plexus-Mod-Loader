@@ -569,17 +569,19 @@ class ForgeOnNeoForgeScopeTest {
      * new registry and a key of a registry only Forge has.
      */
     @Test
-    void renamedFluidClassesAreAllowedAndTheClientExtensionsAreNot() {
+    void renamedFluidClassesAndTheClientExtensionsAreAllowed() {
         // ADR-0051 72: renamed to NeoForge's as the mod loads; the link check reads the renamed class.
         assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/fluids/FluidType"));
         assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/fluids/FluidType$Properties"));
         assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/fluids/FluidInteractionRegistry"));
         assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/common/SoundActions"));
-        // NeoForge's has no texture getters, so it is not the same API.
-        assertFalse(
+        // ADR-0051 88: NeoForge's has no texture getters; FluidExtensionsAdapter hands Forge's to NeoForge.
+        assertTrue(
                 ForgeOnNeoForgeScope.allowed("net/minecraftforge/client/extensions/common/IClientFluidTypeExtensions"));
         assertFalse(ForgeOnNeoForgeScope.allowed("net/minecraftforge/fluids/ForgeFlowingFluid"));
     }
+
+    private static final ClassDesc FORGE_MOD = ClassDesc.ofInternalName("net/minecraftforge/common/ForgeMod");
 
     @Test
     void forgeOnlyRegistriesAndUnansweredMembersAreNamed() throws IOException {
@@ -601,14 +603,19 @@ class ForgeOnNeoForgeScopeTest {
             code.pop();
             code.getstatic(KEYS, "FLUID_TYPES", RESOURCE_KEY);
             code.pop();
+            code.getstatic(FORGE_MOD, "WATER_TYPE", REGISTRY_OBJECT);
+            code.pop();
+            code.getstatic(FORGE_MOD, "MILK_TYPE", REGISTRY_OBJECT);
+            code.pop();
         });
         assertEquals(
                 List.of(
-                        "net/minecraftforge/registries/DeferredRegister$RegistryHolder",
+                        // ADR-0051 88: ForgeRegistries.FLUID_TYPES and ForgeMod's fluid types are read through
+                        // FluidTypesAdapter; MILK_TYPE is not.
+                        "net/minecraftforge/common/ForgeMod.MILK_TYPE",
                         "net/minecraftforge/registries/DeferredRegister.makeRegistry",
                         // ADR-0051 72: Keys.FLUID_TYPES is read as NeoForge's key, so it is not named.
                         "net/minecraftforge/registries/ForgeRegistries.BIOMES",
-                        "net/minecraftforge/registries/ForgeRegistries.FLUID_TYPES",
                         "net/minecraftforge/registries/ForgeRegistries.PAINTING_VARIANTS",
                         "net/minecraftforge/registries/IForgeRegistry.tags"),
                 ForgeOnNeoForgeScope.unsupported(jar));

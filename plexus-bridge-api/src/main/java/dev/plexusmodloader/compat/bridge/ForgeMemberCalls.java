@@ -62,14 +62,83 @@ public final class ForgeMemberCalls {
 
     private static final Map<String, Answer> ANSWERS = answers();
 
+    private static final String REGISTRY_OBJECT = "Lnet/minecraftforge/registries/RegistryObject;";
+
+    /**
+     * Static fields of Forge classes the NeoForge game has nothing like, read through an adapter's method without
+     * arguments that returns the field's type (ADR-0051 88): Forge's {@code ForgeMod} fluid types, whose class must not
+     * initialize next to NeoForge, and the holder of Forge's fluid type registry.
+     */
+    private static final Map<String, Answer> FIELDS = Map.of(
+            "net/minecraftforge/common/ForgeMod.EMPTY_TYPE" + REGISTRY_OBJECT,
+            new Answer(ADAPTERS + "FluidTypesAdapter", "emptyType", "()" + REGISTRY_OBJECT),
+            "net/minecraftforge/common/ForgeMod.WATER_TYPE" + REGISTRY_OBJECT,
+            new Answer(ADAPTERS + "FluidTypesAdapter", "waterType", "()" + REGISTRY_OBJECT),
+            "net/minecraftforge/common/ForgeMod.LAVA_TYPE" + REGISTRY_OBJECT,
+            new Answer(ADAPTERS + "FluidTypesAdapter", "lavaType", "()" + REGISTRY_OBJECT),
+            "net/minecraftforge/registries/ForgeRegistries.FLUID_TYPES"
+                    + "Lnet/minecraftforge/registries/DeferredRegister$RegistryHolder;",
+            new Answer(
+                    ADAPTERS + "FluidTypesAdapter",
+                    "fluidTypes",
+                    "()Lnet/minecraftforge/registries/DeferredRegister$RegistryHolder;"));
+
+    private static final String FLUID_EXTENSIONS =
+            "net/minecraftforge/client/extensions/common/IClientFluidTypeExtensions";
+
+    /**
+     * Static methods of Forge classes whose bodies do not link next to NeoForge, answered by an adapter's static method
+     * of the same descriptor (ADR-0051 88): Forge's {@code IClientFluidTypeExtensions.of}, which reads the extensions
+     * MinecraftForge's {@code FluidType} keeps and NeoForge's does not.
+     */
+    private static final Map<String, Answer> STATICS = statics();
+
     /** The classes whose calls may be answered, by internal name. */
     public static final Set<String> OWNERS = owners();
+
+    /**
+     * The classes whose static fields ({@link #field}) or static methods ({@link #staticCall}) may be answered, by
+     * internal name.
+     */
+    public static final Set<String> STATIC_OWNERS = Set.of(
+            "net/minecraftforge/common/ForgeMod", "net/minecraftforge/registries/ForgeRegistries", FLUID_EXTENSIONS);
 
     private ForgeMemberCalls() {}
 
     /** The adapter's method for the instance call {@code owner.name descriptor}; empty for any other call. */
     public static Optional<Answer> answer(String owner, String name, String descriptor) {
         return Optional.ofNullable(ANSWERS.get(owner + "." + name + descriptor));
+    }
+
+    /**
+     * The adapter's method for the static field read {@code getstatic owner.name descriptor}: a static method without
+     * arguments that returns the field's value; empty for any other field.
+     */
+    public static Optional<Answer> field(String owner, String name, String descriptor) {
+        return Optional.ofNullable(FIELDS.get(owner + "." + name + descriptor));
+    }
+
+    /**
+     * The adapter's method for the static call {@code invokestatic owner.name descriptor}, of the same descriptor; empty
+     * for any other call.
+     */
+    public static Optional<Answer> staticCall(String owner, String name, String descriptor) {
+        return Optional.ofNullable(STATICS.get(owner + "." + name + descriptor));
+    }
+
+    private static Map<String, Answer> statics() {
+        Map<String, Answer> statics = new HashMap<>();
+        String self = "L" + FLUID_EXTENSIONS + ";";
+        for (String argument : List.of(
+                "Lnet/minecraft/world/level/material/FluidState;",
+                "Lnet/minecraft/world/level/material/Fluid;",
+                "Lnet/minecraftforge/fluids/FluidType;")) {
+            String descriptor = "(" + argument + ")" + self;
+            statics.put(
+                    FLUID_EXTENSIONS + ".of" + descriptor,
+                    new Answer(ADAPTERS + "FluidExtensionsAdapter", "of", descriptor));
+        }
+        return Map.copyOf(statics);
     }
 
     private static Map<String, Answer> answers() {
