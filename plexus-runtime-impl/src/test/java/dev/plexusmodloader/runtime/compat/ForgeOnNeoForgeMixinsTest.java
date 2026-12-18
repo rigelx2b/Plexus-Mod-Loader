@@ -135,12 +135,12 @@ class ForgeOnNeoForgeMixinsTest {
                                                         RuntimeInvisibleAnnotationsAttribute.of(
                                                                 Annotation.of(
                                                                         ClassDesc.ofDescriptor(
-                                                                                "Lcom/llamalad7/mixinextras/injector/v2/WrapWithCondition;"))))
+                                                                                "Lcom/llamalad7/mixinextras/injector/ModifyReceiver;"))))
                                                 .withCode(code -> code.return_())))));
         assertEquals(
                 List.of(
                         "example.mixins.json: refmap example.refmap.json is not checked",
-                        "example.mixins.json Extras: @WrapWithCondition (MixinExtras) is not checked"),
+                        "example.mixins.json Extras: @ModifyReceiver (MixinExtras) is not checked"),
                 ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
     }
 
@@ -627,6 +627,141 @@ class ForgeOnNeoForgeMixinsTest {
                 List.of(prefix + "at INVOKE " + SCORE
                         + " finds 0 instruction(s) in net.minecraft.server.Server, fewer than require 1"),
                 wrapUnfit(wrapMixin(RESOLVER, SCORE, false, AnnotationElement.ofInt("ordinal", 1))));
+    }
+
+    /**
+     * ADR-0051 91, as GeckoLib's client mixins: a @WrapWithCondition of a void call, whose handler takes the receiver
+     * and the arguments and returns boolean; a @WrapMethod, whose handler takes the method's parameters and an Operation;
+     * a @WrapOperation of a constructor call (NEW), whose handler takes the arguments and an Operation.
+     */
+    @Test
+    void wrapWithConditionWrapMethodAndAWrappedConstructorAreChecked() throws IOException {
+        String condition = "Lcom/llamalad7/mixinextras/injector/v2/WrapWithCondition;";
+        String wrapMethod = "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;";
+        String tickConnection = "Lnet/minecraft/server/Server;tickConnection()V";
+        assertEquals(
+                List.of(),
+                extrasUnfit(
+                        game(),
+                        condition,
+                        "tick",
+                        at("INVOKE", tickConnection),
+                        MethodTypeDesc.of(ConstantDescs.CD_boolean, SERVER_DESC)));
+        assertEquals(
+                List.of("example.mixins.json Extras: @WrapWithCondition handler (Lnet/minecraft/server/Server;)V does"
+                        + " not take [Lnet/minecraft/server/Server;] (then leading arguments of the method) and return Z"
+                        + " for net.minecraft.server.Server#tick"),
+                extrasUnfit(
+                        game(),
+                        condition,
+                        "tick",
+                        at("INVOKE", tickConnection),
+                        MethodTypeDesc.of(ConstantDescs.CD_void, SERVER_DESC)));
+        assertEquals(
+                List.of("example.mixins.json Extras: @WrapWithCondition at INVOKE " + tickConnection
+                        + " finds 0 instruction(s) in net.minecraft.server.Server, fewer than require 1"),
+                extrasUnfit(
+                        game(),
+                        condition,
+                        "save",
+                        at("INVOKE", tickConnection),
+                        MethodTypeDesc.of(ConstantDescs.CD_boolean, SERVER_DESC)));
+        assertEquals(
+                List.of(),
+                extrasUnfit(
+                        game(),
+                        wrapMethod,
+                        "range(F)F",
+                        null,
+                        MethodTypeDesc.of(ConstantDescs.CD_float, ConstantDescs.CD_float, OPERATION)));
+        assertEquals(
+                List.of("example.mixins.json Extras: @WrapMethod handler"
+                        + " (Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)F does not take [F,"
+                        + " Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;] and return F for"
+                        + " net.minecraft.server.Server#range"),
+                extrasUnfit(
+                        game(), wrapMethod, "range(F)F", null, MethodTypeDesc.of(ConstantDescs.CD_float, OPERATION)));
+        assertEquals(
+                List.of(
+                        "example.mixins.json Extras: @WrapMethod method missing is not in net.minecraft.server.Server",
+                        "example.mixins.json Extras: @WrapMethod finds 0 method(s) in net.minecraft.server.Server,"
+                                + " fewer than require 1"),
+                extrasUnfit(
+                        game(), wrapMethod, "missing()V", null, MethodTypeDesc.of(ConstantDescs.CD_void, OPERATION)));
+        ClassDesc builder = ClassDesc.of("java.lang.StringBuilder");
+        byte[] maker = ClassFile.of()
+                .build(
+                        SERVER_DESC,
+                        type -> type.withMethodBody(
+                                "make", MethodTypeDesc.of(ConstantDescs.CD_Object), ClassFile.ACC_PUBLIC, code -> {
+                                    code.new_(builder);
+                                    code.dup();
+                                    code.ldc("x");
+                                    code.invokespecial(
+                                            builder,
+                                            "<init>",
+                                            MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_String));
+                                    code.areturn();
+                                }));
+        java.util.function.Function<String, Optional<byte[]>> makerGame =
+                name -> name.equals(SERVER) ? Optional.of(maker) : Optional.empty();
+        String wrapOperation = "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;";
+        assertEquals(
+                List.of(),
+                extrasUnfit(
+                        makerGame,
+                        wrapOperation,
+                        "make",
+                        at("NEW", "(Ljava/lang/String;)Ljava/lang/StringBuilder;"),
+                        MethodTypeDesc.of(builder, ConstantDescs.CD_String, OPERATION)));
+        assertEquals(
+                List.of("example.mixins.json Extras: @WrapOperation at NEW (I)Ljava/lang/StringBuilder; finds 0"
+                        + " instruction(s) in net.minecraft.server.Server, fewer than require 1"),
+                extrasUnfit(
+                        makerGame,
+                        wrapOperation,
+                        "make",
+                        at("NEW", "(I)Ljava/lang/StringBuilder;"),
+                        MethodTypeDesc.of(builder, ConstantDescs.CD_int, OPERATION)));
+    }
+
+    private static Annotation at(String point, String target) {
+        return Annotation.of(
+                ClassDesc.ofDescriptor(AT),
+                AnnotationElement.ofString("value", point),
+                AnnotationElement.ofString("target", target));
+    }
+
+    /** The problems of a mixin of {@code Server} with one MixinExtras {@code injector} on a handler {@code wrap}. */
+    private List<String> extrasUnfit(
+            java.util.function.Function<String, Optional<byte[]>> game,
+            String injector,
+            String method,
+            Annotation at,
+            MethodTypeDesc handler)
+            throws IOException {
+        List<AnnotationElement> elements = new java.util.ArrayList<>();
+        elements.add(AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString(method))));
+        if (at != null) {
+            elements.add(AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))));
+        }
+        Path jar = modJar(
+                config("\"mixins\": [\"Extras\"]"),
+                Map.of(
+                        "example/mixin/Extras",
+                        mixin(
+                                SERVER,
+                                type -> type.withMethod(
+                                        "wrap",
+                                        handler,
+                                        ClassFile.ACC_PRIVATE,
+                                        builder -> builder.with(RuntimeInvisibleAnnotationsAttribute.of(
+                                                        Annotation.of(ClassDesc.ofDescriptor(injector), elements)))
+                                                .withCode(code -> {
+                                                    code.aconst_null();
+                                                    code.athrow();
+                                                })))));
+        return ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game);
     }
 
     /** What the @WrapOperation check does not read: other elements, several patterns, a call without its owner. */

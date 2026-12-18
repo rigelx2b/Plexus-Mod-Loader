@@ -639,8 +639,10 @@ public final class ForgeOnNeoForgeScope {
             Map.entry(RENDER_TOOLTIP_EVENT, Set.of()),
             // ADR-0051 66: a Forge item's client extensions looked up and their font read, answered from NeoForge's
             // (ForgeItemExtensions in the Forge bridge's host). Its other members are read by MinecraftForge's patched
-            // game only.
-            Map.entry(ITEM_EXTENSIONS, Set.of("of", "getFont", "DEFAULT")),
+            // game only. ADR-0051 91: GeckoLib asks the extensions for an armor model; the view and Forge's default
+            // give back the model they are handed, as MinecraftForge's default does (NeoForge's own armor model hook
+            // takes a layer type Forge's call does not have).
+            Map.entry(ITEM_EXTENSIONS, Set.of("of", "getFont", "DEFAULT", "getGenericArmorModel")),
             // ADR-0051 52: the vanilla names and the members that add a mod's layers or move them; not replace,
             // addConditionTo, getChild, locateStack, getLayer, resolveLayers, extract, init or a new stack, which
             // change Forge's vanilla layers or reach the host's placeholders.

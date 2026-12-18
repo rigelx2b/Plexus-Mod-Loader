@@ -144,6 +144,8 @@ public final class ForgeMemberCalls {
         add(answers, ENTITIES, "getCapability", "(" + CAPABILITY + DIRECTION + ")" + OPTIONAL, capabilities);
         add(answers, ENTITIES, "invalidateCaps", "()V", capabilities);
         add(answers, ENTITIES, "reviveCaps", "()V", capabilities);
+        // ADR-0051 91: Forge's fluid test with a (type, height) predicate; NeoForge's takes the entity too.
+        add(answers, ENTITIES, "isInFluidType", "(Ljava/util/function/BiPredicate;)Z", "EntityFluidsAdapter");
         // ADR-0051 90: Forge Config API Port's registry of NeoForge configs, whose classes the adapter cannot name.
         String spec = "Lnet/minecraftforge/fml/config/ModConfig$Type;Lnet/neoforged/fml/config/IConfigSpec;";
         for (String mod : List.of("Ljava/lang/String;", "Lnet/minecraftforge/fml/ModContainer;")) {

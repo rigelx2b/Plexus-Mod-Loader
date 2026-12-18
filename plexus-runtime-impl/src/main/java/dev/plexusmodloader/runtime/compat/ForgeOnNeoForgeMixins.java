@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import dev.plexusmodloader.api.runtime.GameSide;
+import dev.plexusmodloader.compat.bridge.BridgedInterfaceInjection;
 import dev.plexusmodloader.compat.bridge.ForeignMixinRetarget;
 import dev.plexusmodloader.compat.bridge.ForeignMixinRetargets;
 import dev.plexusmodloader.compat.bridge.MixinMemberNotation;
@@ -108,8 +109,17 @@ public final class ForgeOnNeoForgeMixins {
     private static final String WRAP_OPERATION = MIXIN_EXTRAS + "injector/wrapoperation/WrapOperation;";
     /** MixinExtras' {@code @ModifyExpressionValue} (ADR-0051 59). */
     private static final String MODIFY_EXPRESSION_VALUE = MIXIN_EXTRAS + "injector/ModifyExpressionValue;";
-    /** The MixinExtras injectors {@code checkExpressionInjector} reads (ADR-0051 59). */
-    private static final Set<String> EXPRESSION_INJECTORS = Set.of(WRAP_OPERATION, MODIFY_EXPRESSION_VALUE);
+    /** MixinExtras' {@code @WrapWithCondition}, in its first and second package (ADR-0051 91). */
+    private static final Set<String> WRAP_WITH_CONDITION =
+            Set.of(MIXIN_EXTRAS + "injector/WrapWithCondition;", MIXIN_EXTRAS + "injector/v2/WrapWithCondition;");
+    /** MixinExtras' {@code @WrapMethod} (ADR-0051 91). */
+    private static final String WRAP_METHOD = MIXIN_EXTRAS + "injector/wrapmethod/WrapMethod;";
+    /** The MixinExtras injectors {@code checkExpressionInjector} reads (ADR-0051 59, 91). */
+    private static final Set<String> EXPRESSION_INJECTORS = Set.of(
+            WRAP_OPERATION,
+            MODIFY_EXPRESSION_VALUE,
+            MIXIN_EXTRAS + "injector/WrapWithCondition;",
+            MIXIN_EXTRAS + "injector/v2/WrapWithCondition;");
     /** The {@code Operation} a {@code @WrapOperation} handler takes after the call's receiver and arguments. */
     private static final String OPERATION = MIXIN_EXTRAS + "injector/wrapoperation/Operation;";
     /** The elements of a {@code @Local} or {@code @ModifyVariable} that select its local (ADR-0051 56). */
@@ -277,6 +287,69 @@ public final class ForgeOnNeoForgeMixins {
             }
         }
         return List.copyOf(problems);
+    }
+
+    /**
+     * The interfaces the mod's mixins add to their targets on {@code side} (ADR-0051 91), as Mixin adds them: every
+     * interface a mixin class implements, and an interface mixin (an accessor or invoker) itself. A Forge mod calls their
+     * methods on the game class itself (GeckoLib's {@code EntityRenderState.addGeckolibData}), so the link check counts
+     * them as the target's supertypes ({@code ModLinkVerifier.injectInterfaces}). Read from every configuration the
+     * manifest lists, with a plugin or not, so this is a superset; a configuration or class that cannot be read adds
+     * nothing ({@link #unfit} reports it).
+     *
+     * @throws IOException when the jar cannot be read
+     */
+    public static List<BridgedInterfaceInjection> supertypes(Path jar, GameSide side) throws IOException {
+        List<BridgedInterfaceInjection> supertypes = new ArrayList<>();
+        try (JarFile file = new JarFile(jar.toFile())) {
+            for (String config : configNames(file.getManifest())) {
+                Optional<byte[]> bytes = read(file, config);
+                JsonObject json;
+                try {
+                    json = bytes.isEmpty()
+                            ? null
+                            : JsonParser.parseString(new String(bytes.get(), StandardCharsets.UTF_8))
+                                    .getAsJsonObject();
+                } catch (JsonParseException | IllegalStateException e) {
+                    json = null;
+                }
+                if (json == null) {
+                    continue;
+                }
+                String mixinPackage = json.has("package") ? text(json.get("package")) : "";
+                List<String> mixins = new ArrayList<>(names(json.get("mixins")));
+                mixins.addAll(names(json.get(side == GameSide.CLIENT ? "client" : "server")));
+                for (String mixin : mixins) {
+                    String className = (mixinPackage.isEmpty() ? mixin : mixinPackage + "." + mixin).replace('.', '/');
+                    Optional<byte[]> mixinBytes = read(file, className + ".class");
+                    if (mixinBytes.isEmpty()) {
+                        continue;
+                    }
+                    ClassModel model;
+                    try {
+                        model = ClassFile.of().parse(mixinBytes.get());
+                    } catch (IllegalArgumentException e) {
+                        continue;
+                    }
+                    Optional<Annotation> annotation = find(annotations(model.attributes()), MIXIN);
+                    if (annotation.isEmpty()) {
+                        continue;
+                    }
+                    List<String> added = model.flags().has(java.lang.reflect.AccessFlag.INTERFACE)
+                            ? List.of(className)
+                            : model.interfaces().stream()
+                                    .map(type -> type.asInternalName())
+                                    .toList();
+                    for (String target : targets(annotation.get())) {
+                        for (String interfaceName : added) {
+                            supertypes.add(
+                                    new BridgedInterfaceInjection(config + ":" + mixin, target, interfaceName, false));
+                        }
+                    }
+                }
+            }
+        }
+        return List.copyOf(supertypes);
     }
 
     /**
@@ -448,7 +521,8 @@ public final class ForgeOnNeoForgeMixins {
                         .map(annotation -> annotation.className().stringValue())
                         .anyMatch(type -> INJECTORS.contains(type)
                                 || type.equals(MODIFY_VARIABLE)
-                                || EXPRESSION_INJECTORS.contains(type));
+                                || EXPRESSION_INJECTORS.contains(type)
+                                || type.equals(WRAP_METHOD));
                 checkParameters(method, localsRead);
                 for (Annotation annotation : annotations(method.attributes())) {
                     checkMethod(method, annotation, targets);
@@ -468,6 +542,8 @@ public final class ForgeOnNeoForgeMixins {
                 checkModifyVariable(annotation, method, targets);
             } else if (EXPRESSION_INJECTORS.contains(type)) {
                 checkExpressionInjector(type, annotation, method, targets);
+            } else if (type.equals(WRAP_METHOD)) {
+                checkWrapMethod(annotation, method, targets);
             } else if (type.equals(SHADOW) || type.equals(OVERWRITE)) {
                 for (ClassModel target : targets) {
                     if (!hasMethod(target, name, descriptor, type.equals(SHADOW))) {
@@ -823,6 +899,7 @@ public final class ForgeOnNeoForgeMixins {
         private void checkExpressionInjector(
                 String type, Annotation annotation, MethodModel handler, List<ClassModel> targets) {
             boolean wrap = type.equals(WRAP_OPERATION);
+            boolean condition = WRAP_WITH_CONDITION.contains(type);
             String injector = simpleName(type);
             for (AnnotationElement element : annotation.elements()) {
                 String name = element.name().stringValue();
@@ -837,13 +914,19 @@ public final class ForgeOnNeoForgeMixins {
                 return;
             }
             Annotation at = points.getFirst();
-            Optional<Access> access =
-                    element(at, "target").map(ForgeOnNeoForgeMixins::string).flatMap(Access::parse);
             String point =
                     element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
+            // ADR-0051 91: a @WrapOperation of a constructor call (NEW) names the constructor as (arguments)Lowner;.
+            Optional<Access> access = element(at, "target")
+                    .map(ForgeOnNeoForgeMixins::string)
+                    .flatMap(target -> point.equals("NEW") ? Access.parseNew(target) : Access.parse(target));
             boolean readable = access.isPresent()
                     && (point.equals("INVOKE") && access.get().call() != null
-                            || !wrap && point.equals("FIELD") && access.get().field() != null)
+                            || wrap && point.equals("NEW")
+                            || !wrap
+                                    && !condition
+                                    && point.equals("FIELD")
+                                    && access.get().field() != null)
                     && at.elements().stream()
                             .allMatch(e -> Set.of("value", "target", "ordinal", "remap")
                                     .contains(e.name().stringValue()));
@@ -916,13 +999,26 @@ public final class ForgeOnNeoForgeMixins {
                     }
                     List<ClassDesc> wanted = new ArrayList<>();
                     ClassDesc returned;
-                    if (wrap) {
+                    if (wrap && access.get().constructs()) {
+                        wanted.addAll(access.get().call().parameterList());
+                        wanted.add(ClassDesc.ofDescriptor(OPERATION));
+                        returned = access.get().owner();
+                    } else if (wrap || condition) {
                         if (selected.getFirst().opcode() != java.lang.classfile.Opcode.INVOKESTATIC) {
                             wanted.add(access.get().owner());
                         }
                         wanted.addAll(access.get().call().parameterList());
-                        wanted.add(ClassDesc.ofDescriptor(OPERATION));
-                        returned = access.get().call().returnType();
+                        if (wrap) {
+                            wanted.add(ClassDesc.ofDescriptor(OPERATION));
+                            returned = access.get().call().returnType();
+                        } else if (!access.get().call().returnType().equals(java.lang.constant.ConstantDescs.CD_void)) {
+                            // MixinExtras wraps only a call that leaves no value in a condition.
+                            problems.add(where + ": " + injector + " at " + pointText(at) + " selects a call with a"
+                                    + " value in " + in);
+                            continue;
+                        } else {
+                            returned = java.lang.constant.ConstantDescs.CD_boolean;
+                        }
                     } else {
                         if (selected.stream()
                                 .anyMatch(instruction -> !access.get().hasValue(instruction))) {
@@ -963,6 +1059,85 @@ public final class ForgeOnNeoForgeMixins {
                 if (allow >= 0 && injections > allow) {
                     problems.add(where + ": " + injector + " at " + pointText(at) + " finds " + injections
                             + " instruction(s) in " + owner + ", more than allow " + allow);
+                }
+            }
+        }
+
+        /**
+         * ADR-0051 91: MixinExtras' {@code @WrapMethod}, with only {@code method} (full selectors or names), {@code
+         * remap}, {@code require} and {@code allow}. Its handler takes the method's parameters, then an {@code
+         * Operation}, returns the method's type, and is static when the method is; at least {@code require} (default: the
+         * configuration's {@code defaultRequire}) and at most {@code allow} methods of each target are wrapped.
+         */
+        private void checkWrapMethod(Annotation annotation, MethodModel handler, List<ClassModel> targets) {
+            String injector = "@WrapMethod";
+            for (AnnotationElement element : annotation.elements()) {
+                String name = element.name().stringValue();
+                if (!Set.of("method", "remap", "require", "allow").contains(name)) {
+                    problems.add(where + ": " + injector + " " + name + " is not checked");
+                    return;
+                }
+            }
+            int require = element(annotation, "require")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .filter(value -> value >= 0)
+                    .orElse(defaultRequire);
+            int allow = element(annotation, "allow")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .orElse(-1);
+            List<Selector> selectors = new ArrayList<>();
+            for (String selector : strings(element(annotation, "method"))) {
+                Optional<Selector> parsed = Selector.parse(selector);
+                if (parsed.isEmpty()) {
+                    problems.add(where + ": " + injector + " method " + selector + " is not checked");
+                    return;
+                }
+                selectors.add(parsed.get());
+            }
+            boolean staticHandler = handler.flags().has(java.lang.reflect.AccessFlag.STATIC);
+            for (ClassModel target : targets) {
+                String owner = dotted(target.thisClass().asInternalName());
+                java.util.LinkedHashMap<String, MethodModel> methods = new java.util.LinkedHashMap<>();
+                for (Selector selector : selectors) {
+                    List<MethodModel> matched = selector.in(target);
+                    if (matched.isEmpty()) {
+                        missing(injector + " method " + selector.name(), target);
+                    }
+                    matched.forEach(method -> methods.putIfAbsent(
+                            method.methodName().stringValue()
+                                    + method.methodType().stringValue(),
+                            method));
+                }
+                for (MethodModel method : methods.values()) {
+                    String in = owner + "#" + method.methodName().stringValue();
+                    if (staticHandler != method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                        problems.add(where + ": " + injector + " handler is " + (staticHandler ? "" : "not ")
+                                + "static, unlike " + in);
+                        continue;
+                    }
+                    List<ClassDesc> wanted =
+                            new ArrayList<>(method.methodTypeSymbol().parameterList());
+                    wanted.add(ClassDesc.ofDescriptor(OPERATION));
+                    ClassDesc returned = method.methodTypeSymbol().returnType();
+                    if (!handler.methodTypeSymbol().parameterList().equals(wanted)
+                            || !handler.methodTypeSymbol().returnType().equals(returned)) {
+                        problems.add(where + ": " + injector + " handler "
+                                + handler.methodTypeSymbol().descriptorString() + " does not take "
+                                + wanted.stream()
+                                        .map(ClassDesc::descriptorString)
+                                        .toList() + " and return "
+                                + returned.descriptorString() + " for " + in);
+                    }
+                }
+                if (methods.size() < require) {
+                    problems.add(where + ": " + injector + " finds " + methods.size() + " method(s) in " + owner
+                            + ", fewer than require " + require);
+                }
+                if (allow >= 0 && methods.size() > allow) {
+                    problems.add(where + ": " + injector + " finds " + methods.size() + " method(s) in " + owner
+                            + ", more than allow " + allow);
                 }
             }
         }
@@ -1573,6 +1748,37 @@ public final class ForgeOnNeoForgeMixins {
      * {@code call} is the call's type, {@code field} the field's, the other null.
      */
     private record Access(ClassDesc owner, String name, MethodTypeDesc call, ClassDesc field) {
+
+        /**
+         * The constructor a {@code NEW} point names as {@code (arguments)Lowner;} (ADR-0051 91): its {@code <init>}
+         * call, found where the object is constructed; empty for any other form.
+         */
+        static Optional<Access> parseNew(String written) {
+            String target = written.strip();
+            int close = target.indexOf(')');
+            if (!target.startsWith("(") || close < 0 || !target.endsWith(";")) {
+                return Optional.empty();
+            }
+            try {
+                MethodTypeDesc constructor = MethodTypeDesc.ofDescriptor(target);
+                if (constructor.returnType().isPrimitive()
+                        || constructor.returnType().isArray()) {
+                    return Optional.empty();
+                }
+                return Optional.of(new Access(
+                        constructor.returnType(),
+                        "<init>",
+                        MethodTypeDesc.of(java.lang.constant.ConstantDescs.CD_void, constructor.parameterArray()),
+                        null));
+            } catch (IllegalArgumentException e) {
+                return Optional.empty();
+            }
+        }
+
+        /** Whether this is a constructor ({@link #parseNew}). */
+        boolean constructs() {
+            return name.equals("<init>");
+        }
 
         /** The call or field, or empty when {@code target} lacks the owner or the descriptor. */
         static Optional<Access> parse(String written) {

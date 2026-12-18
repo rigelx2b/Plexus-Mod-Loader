@@ -181,6 +181,16 @@ public final class ForgeOnNeoForgeLinks {
             verifier.answeredByHost(dev.plexusmodloader.compat.bridge.ForgePatchMembers.MEMBERS);
             // ADR-0051 72: the Forge mods' classes as the host defines them (Forge's fluid classes renamed).
             verifier.classBytesAsLoaded(host.forgeModClassBytes());
+            // ADR-0051 91: the interfaces the Forge mods' mixins add to game classes.
+            List<dev.plexusmodloader.compat.bridge.BridgedInterfaceInjection> supertypes = new ArrayList<>();
+            for (Path jar : forgeMods) {
+                try {
+                    supertypes.addAll(ForgeOnNeoForgeMixins.supertypes(jar, side));
+                } catch (IOException e) {
+                    throw new UncheckedIOException("Failed to read " + jar, e);
+                }
+            }
+            verifier.injectInterfaces(supertypes);
             for (Path jar : forgeMods) {
                 List<Path> others =
                         installed.stream().filter(other -> !other.equals(jar)).toList();
