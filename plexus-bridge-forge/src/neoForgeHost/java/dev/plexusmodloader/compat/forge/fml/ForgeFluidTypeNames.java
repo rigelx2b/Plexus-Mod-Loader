@@ -1,5 +1,6 @@
 package dev.plexusmodloader.compat.forge.fml;
 
+import dev.plexusmodloader.compat.bridge.ForgeClassRenames;
 import dev.plexusmodloader.compat.bridge.ForgeFluidTypes;
 import dev.plexusmodloader.compat.forge.ForgeFluidRenames;
 import java.util.Set;
@@ -72,7 +73,8 @@ public final class ForgeFluidTypeNames implements ClassProcessorProvider {
     /** Renames the names in {@code node} in place. */
     static void rename(ClassNode node) {
         ClassNode renamed = new ClassNode();
-        node.accept(keyReading(new ClassRemapper(renamed, new SimpleRemapper(Opcodes.ASM9, ForgeFluidTypes.CLASSES))));
+        node.accept(
+                keyReading(new ClassRemapper(renamed, new SimpleRemapper(Opcodes.ASM9, ForgeClassRenames.CLASSES))));
         node.version = renamed.version;
         node.access = renamed.access;
         node.name = renamed.name;
@@ -113,6 +115,17 @@ public final class ForgeFluidTypeNames implements ClassProcessorProvider {
                                 && owner.equals(ForgeFluidTypes.KEYS_OWNER)
                                 && field.equals(ForgeFluidTypes.KEY_FIELD);
                         super.visitFieldInsn(opcode, key ? ForgeFluidTypes.NEOFORGE_KEYS_OWNER : owner, field, type);
+                    }
+
+                    // ADR-0051 78: a block model method with Forge's model data, which its own body drops.
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String member, String type, boolean isInterface) {
+                        java.util.Optional<String> vanilla = ForgeClassRenames.withoutModelData(owner, member, type);
+                        if (vanilla.isPresent()) {
+                            super.visitInsn(Opcodes.POP);
+                        }
+                        super.visitMethodInsn(opcode, owner, member, vanilla.orElse(type), isInterface);
                     }
                 };
             }

@@ -1,5 +1,6 @@
 package dev.plexusmodloader.compat.forge;
 
+import dev.plexusmodloader.compat.bridge.ForgeClassRenames;
 import dev.plexusmodloader.compat.bridge.ForgeFluidTypes;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,7 +22,7 @@ import org.objectweb.asm.commons.SimpleRemapper;
 
 /**
  * Forge on NeoForge (ADR-0051 decision 72): renames Forge's fluid classes in a Forge mod's class to NeoForge's ({@link
- * ForgeFluidTypes#CLASSES}), and reads Forge's fluid type registry key as NeoForge's. The NeoForge host does this as the
+ * ForgeFluidTypes#CLASSES}) and its key mapping classes ({@link ForgeClassRenames}, decision 78), and reads Forge's fluid type registry key as NeoForge's. The NeoForge host does this as the
  * mod's classes load ({@code ForgeFluidTypeNames} in the host, with the same map and key on FML's own ASM), before
  * NeoForge's Mixin, and the runtime's link check reads the mod's classes through {@link #apply(byte[])} ({@code
  * GameHost.forgeModClassBytes}).
@@ -34,11 +35,12 @@ import org.objectweb.asm.commons.SimpleRemapper;
  */
 public final class ForgeFluidRenames {
 
-    private static final SimpleRemapper REMAPPER = new SimpleRemapper(Opcodes.ASM9, ForgeFluidTypes.CLASSES);
+    private static final SimpleRemapper REMAPPER = new SimpleRemapper(Opcodes.ASM9, ForgeClassRenames.CLASSES);
 
     /** The names whose presence in a class file means {@link #apply} may change it, as bytes of the constant pool. */
     private static final List<byte[]> MARKERS = java.util.stream.Stream.concat(
-                    ForgeFluidTypes.CLASSES.keySet().stream(), java.util.stream.Stream.of(ForgeFluidTypes.KEYS_OWNER))
+                    ForgeClassRenames.CLASSES.keySet().stream(),
+                    java.util.stream.Stream.of(ForgeFluidTypes.KEYS_OWNER, ForgeClassRenames.MODEL_DATA))
             .map(name -> name.getBytes(StandardCharsets.UTF_8))
             .toList();
 
@@ -109,6 +111,17 @@ public final class ForgeFluidRenames {
                                 && owner.equals(ForgeFluidTypes.KEYS_OWNER)
                                 && field.equals(ForgeFluidTypes.KEY_FIELD);
                         super.visitFieldInsn(opcode, key ? ForgeFluidTypes.NEOFORGE_KEYS_OWNER : owner, field, type);
+                    }
+
+                    // ADR-0051 78: a block model method with Forge's model data, which its own body drops.
+                    @Override
+                    public void visitMethodInsn(
+                            int opcode, String owner, String member, String type, boolean isInterface) {
+                        java.util.Optional<String> vanilla = ForgeClassRenames.withoutModelData(owner, member, type);
+                        if (vanilla.isPresent()) {
+                            super.visitInsn(Opcodes.POP);
+                        }
+                        super.visitMethodInsn(opcode, owner, member, vanilla.orElse(type), isInterface);
                     }
                 };
             }

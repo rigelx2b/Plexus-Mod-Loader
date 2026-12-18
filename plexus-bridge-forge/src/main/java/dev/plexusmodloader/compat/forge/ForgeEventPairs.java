@@ -28,7 +28,8 @@ public final class ForgeEventPairs {
                     Constant,
                     Negated,
                     ListenerConsumer,
-                    PartialTick {}
+                    PartialTick,
+                    Narrowed {}
 
     /** The value of the NeoForge event's public no-argument method {@code method}, of the same type. */
     public record Getter(String method) implements Argument {
@@ -152,6 +153,17 @@ public final class ForgeEventPairs {
     public record PartialTick(String trackerGetter) implements Argument {
         public PartialTick {
             Objects.requireNonNull(trackerGetter, "trackerGetter");
+        }
+    }
+
+    /**
+     * The value of the NeoForge event's public no-argument method {@code method} as the game class {@code type} (binary
+     * name), narrower than the method's return type: both games build the event with that class (ADR-0051 78).
+     */
+    public record Narrowed(String method, String type) implements Argument {
+        public Narrowed {
+            Objects.requireNonNull(method, "method");
+            Objects.requireNonNull(type, "type");
         }
     }
 
@@ -754,6 +766,20 @@ public final class ForgeEventPairs {
                             Where.CLIENT,
                             List.of(new ValueWrittenBack("getIncrement", "setIncrement"))))));
 
+    /**
+     * ADR-0051 78: a player's permission level is about to change. Both games post it with the server player and the new
+     * and old permissions, and keep the old ones when it is cancelled ({@code javap}, 26.2 universal jars).
+     */
+    private static final Shaped PERMISSIONS_CHANGED = new Shaped(
+            FORGE + "entity.player.PermissionsChangedEvent",
+            List.of(new Pair(
+                    NEOFORGE + "entity.player.PermissionsChangedEvent",
+                    FORGE + "entity.player.PermissionsChangedEvent",
+                    List.of(
+                            new Narrowed("getEntity", "net.minecraft.server.level.ServerPlayer"),
+                            new Getter("getNewLevel"),
+                            new Getter("getOldLevel")))));
+
     static {
         List<Shaped> events = new java.util.ArrayList<>();
         events.add(TOOLTIP);
@@ -763,6 +789,7 @@ public final class ForgeEventPairs {
         events.add(GATHER_TOOLTIP);
         events.addAll(DRAWING_CRAFTING_AND_CHAT);
         events.addAll(ATLAS_MODEL_AND_BOSS_BAR);
+        events.add(PERMISSIONS_CHANGED);
         RELEASE_EVENTS = List.copyOf(events);
     }
 

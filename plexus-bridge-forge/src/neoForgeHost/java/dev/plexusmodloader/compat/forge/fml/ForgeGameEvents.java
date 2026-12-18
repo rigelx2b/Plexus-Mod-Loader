@@ -330,6 +330,12 @@ final class ForgeGameEvents {
                             types.add(Consumer.class);
                             values.add(MethodHandles.insertArguments(CONSUMER, 0, call));
                         }
+                        case ForgeEventPairs.Narrowed narrowed -> {
+                            Class<?> type = Class.forName(narrowed.type(), false, game);
+                            types.add(type);
+                            values.add(lookup.unreflect(ForgeEventGetters.getter(neoForge, narrowed.method()))
+                                    .asType(MethodType.methodType(type, Object.class)));
+                        }
                         case ForgeEventPairs.PartialTick partialTick -> {
                             Method tracker = ForgeEventGetters.getter(neoForge, partialTick.trackerGetter());
                             types.add(float.class);

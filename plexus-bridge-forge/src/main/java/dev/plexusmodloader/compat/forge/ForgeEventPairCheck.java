@@ -835,6 +835,12 @@ final class ForgeEventPairCheck {
                     }
                     descriptor.append("F");
                 }
+                case ForgeEventPairs.Narrowed narrowed -> {
+                    if (getter(neoForge, neoForgeName, narrowed.method()).isEmpty()) {
+                        reasons.add("no " + narrowed.method() + "()");
+                    }
+                    descriptor.append('L').append(internal(narrowed.type())).append(';');
+                }
             }
         }
         if (pair.where() == ForgeEventPairs.Where.CLIENT_MOD_BUS

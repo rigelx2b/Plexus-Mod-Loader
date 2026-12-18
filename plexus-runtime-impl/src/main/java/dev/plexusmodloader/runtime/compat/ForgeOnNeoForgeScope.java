@@ -220,6 +220,15 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/event/CustomizeGuiOverlayEvent$BossEventProgress",
             "net/minecraftforge/fml/DeferredWorkQueue",
             "net/minecraftforge/fml/ModLoadingStage",
+            // ADR-0051 78: what xaerolib uses; the empty model data goes to the vanilla model methods
+            // (ForgeClassRenames), and the reflection helper finds members by the names it is given.
+            "net/minecraftforge/network/NetworkDirection",
+            "net/minecraftforge/event/entity/player/PermissionsChangedEvent",
+            "net/minecraftforge/client/model/data/ModelData",
+            "net/minecraftforge/fml/util/ObfuscationReflectionHelper",
+            "net/minecraftforge/fml/util/ObfuscationReflectionHelper$UnableToFindFieldException",
+            "net/minecraftforge/fml/util/ObfuscationReflectionHelper$UnableToFindMethodException",
+            "net/minecraftforge/fml/util/ObfuscationReflectionHelper$UnableToAccessFieldException",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",
             "net/minecraftforge/event/server/ServerStoppingEvent",
@@ -323,8 +332,7 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/ConfigScreenHandler$ConfigScreenFactory",
             // F-N6 networking (ADR-0051 22): play-phase SimpleChannel messages, carried over NeoForge's payloads by the
             // host (ForgeNetworking) and Forge's own channel classes, with ForgeNetworkRules' redirects.
-            // NetworkProtocol and
-            // NetworkDirection stay out, and so do the messageBuilder overloads for other phases that name them.
+            // Of NetworkDirection only the play phase's (ADR-0051 78, see ONLY_MEMBERS).
             "net/minecraftforge/network/ChannelBuilder",
             "net/minecraftforge/network/Channel",
             "net/minecraftforge/network/Channel$VersionTest",
@@ -515,6 +523,12 @@ public final class ForgeOnNeoForgeScope {
                     "net/minecraftforge/fml/ModLoadingStage",
                     Set.of("CONSTRUCT", "COMMON_SETUP", "SIDED_SETUP", "COMPLETE", "getDeferredWorkQueue")),
             Map.entry("net/minecraftforge/fml/DeferredWorkQueue", Set.of("enqueueWork")),
+            // ADR-0051 78
+            Map.entry("net/minecraftforge/network/NetworkDirection", Set.of("PLAY_TO_CLIENT", "PLAY_TO_SERVER")),
+            Map.entry("net/minecraftforge/client/model/data/ModelData", Set.of("EMPTY")),
+            Map.entry(
+                    "net/minecraftforge/fml/util/ObfuscationReflectionHelper",
+                    Set.of("findField", "findMethod", "findConstructor", "getPrivateValue", "setPrivateValue")),
             // ADR-0051 49: a client command source for the local player, built from the game alone. Not getDispatcher,
             // runCommand or mergeServerCommands, which read or fill Forge's own client dispatcher; nothing fills it
             // here, as NeoForge's handler keeps the client commands.
@@ -991,8 +1005,9 @@ public final class ForgeOnNeoForgeScope {
     /** Whether a Forge mod handed to NeoForge may name {@code forgeClass} (an internal name). */
     public static boolean allowed(String forgeClass) {
         return CLASSES.contains(forgeClass)
-                // ADR-0051 72: renamed to NeoForge's class as the mod loads; the link check reads the renamed class.
-                || dev.plexusmodloader.compat.bridge.ForgeFluidTypes.CLASSES.containsKey(forgeClass)
+                // ADR-0051 72, 78: renamed to NeoForge's class as the mod loads; the link check reads the renamed
+                // class.
+                || dev.plexusmodloader.compat.bridge.ForgeClassRenames.CLASSES.containsKey(forgeClass)
                 || forgeClass.startsWith(EVENT_BUS_API)
                 || forgeClass.equals(EVENT_BUS_EVENT);
     }
