@@ -79,6 +79,22 @@ final class ForgeClassRenamesTest {
                         "(Lnet/minecraft/util/RandomSource;Ljava/util/List;" + DATA + ")V"))));
     }
 
+    /** ADR-0051 113: Forge's block appearance with a {@code BlockAndTintGetter} is answered by the adapter. */
+    @Test
+    void aBlockAppearanceCallGoesToTheAdapter() {
+        String state = "Lnet/minecraft/world/level/block/state/BlockState;";
+        String arguments = "Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;"
+                + "Lnet/minecraft/core/Direction;" + state + "Lnet/minecraft/core/BlockPos;)" + state;
+        assertEquals(
+                List.of("dev/plexusmodloader/compat/forge/adapter/BlockAppearanceAdapter.getAppearance(" + state
+                        + arguments),
+                instructions(ForgeFluidRenames.apply(caller(
+                        Opcodes.INVOKEVIRTUAL,
+                        "net/minecraft/world/level/block/state/BlockState",
+                        "getAppearance",
+                        "(" + arguments))));
+    }
+
     /**
      * ADR-0051 112: a mod's model implements the adapter's model interface in place of {@code BlockStateModel} and of
      * Forge's extension, once when it named both.

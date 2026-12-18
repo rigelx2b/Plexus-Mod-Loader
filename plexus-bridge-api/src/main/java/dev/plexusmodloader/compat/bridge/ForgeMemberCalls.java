@@ -69,6 +69,12 @@ public final class ForgeMemberCalls {
 
     private static final String MODEL_DATA_MANAGER = "net/minecraftforge/client/model/data/ModelDataManager";
 
+    /** {@code BlockState}, whose {@code getAppearance} Forge's patch adds with a {@code BlockAndTintGetter} (ADR-0051 113). */
+    private static final String BLOCK_STATE = "net/minecraft/world/level/block/state/BlockState";
+
+    /** The name of that method, also a marker of the classes to read ({@code ForgeFluidRenames}). */
+    public static final String APPEARANCE = "getAppearance";
+
     /** The adapter answering Forge's block model methods (ADR-0051 112). */
     private static final String MODELS = "BlockModelsAdapter";
 
@@ -249,6 +255,15 @@ public final class ForgeMemberCalls {
                         + "Lnet/minecraft/world/level/block/state/BlockState;" + data + ")" + data,
                 MODELS);
         add(answers, models, "particleMaterial", "(" + data + ")" + material, MODELS);
+        // ADR-0051 113: Forge's block appearance takes the level as a BlockAndTintGetter, NeoForge's as its supertype.
+        String state = "Lnet/minecraft/world/level/block/state/BlockState;";
+        add(
+                answers,
+                List.of(BLOCK_STATE),
+                APPEARANCE,
+                "(Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;"
+                        + "Lnet/minecraft/core/Direction;" + state + "Lnet/minecraft/core/BlockPos;)" + state,
+                "BlockAppearanceAdapter");
         return Map.copyOf(answers);
     }
 
