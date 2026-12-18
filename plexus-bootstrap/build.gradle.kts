@@ -951,6 +951,7 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_events] FMLConstructModEvent received",
             "[forge_on_neoforge_events] FMLDedicatedServerSetupEvent received",
             "[forge_on_neoforge_events] FMLLoadCompleteEvent received",
+            "[forge_on_neoforge_events] InterModComms greeting from the enqueue stage received",
             "[forge_on_neoforge_events] work queued in common setup ran 1 time(s) received",
             "[forge_on_neoforge_events] RegisterCommandsEvent received",
             "Forge on NeoForge: NeoForge's server reload listener event passed on to Forge mods (experimental, F-N3)",

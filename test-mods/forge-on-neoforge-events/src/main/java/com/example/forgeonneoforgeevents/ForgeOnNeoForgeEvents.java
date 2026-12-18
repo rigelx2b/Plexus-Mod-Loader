@@ -47,12 +47,15 @@ import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
+import net.minecraftforge.fml.InterModComms;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLConstructModEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLDedicatedServerSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent;
+import net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent;
+import net.minecraftforge.fml.event.lifecycle.InterModProcessEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -90,6 +93,13 @@ public final class ForgeOnNeoForgeEvents {
                 .addListener(event -> event.enqueueWork(() -> {
                     queuedRuns.incrementAndGet();
                 }));
+        InterModEnqueueEvent.getBus(modBus)
+                .addListener(event ->
+                        InterModComms.sendTo("forge_on_neoforge_events", "greeting", () -> "from the enqueue stage"));
+        InterModProcessEvent.getBus(modBus)
+                .addListener(event -> InterModComms.getMessages("forge_on_neoforge_events")
+                        .forEach(message -> received("InterModComms " + message.method() + " "
+                                + message.messageSupplier().get())));
         FMLLoadCompleteEvent.getBus(modBus).addListener(event -> {
             received("FMLLoadCompleteEvent");
             received("work queued in common setup ran " + queuedRuns.get() + " time(s)");

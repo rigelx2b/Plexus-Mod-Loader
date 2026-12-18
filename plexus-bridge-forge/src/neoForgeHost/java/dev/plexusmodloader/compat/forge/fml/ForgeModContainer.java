@@ -25,6 +25,8 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLConstructModEvent;
 import net.neoforged.fml.event.lifecycle.FMLDedicatedServerSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
+import net.neoforged.fml.event.lifecycle.InterModEnqueueEvent;
+import net.neoforged.fml.event.lifecycle.InterModProcessEvent;
 import net.neoforged.neoforgespi.language.IModInfo;
 
 /**
@@ -114,6 +116,21 @@ final class ForgeModContainer extends ModContainer {
                         net.minecraftforge.fml.event.lifecycle.FMLDedicatedServerSetupEvent::getBus,
                         net.minecraftforge.fml.event.lifecycle.FMLDedicatedServerSetupEvent::new,
                         ModLoadingStage.SIDED_SETUP));
+        // ADR-0051 83: Forge's messages between mods (InterModComms), which Forge mods send and read among themselves.
+        eventBus.addListener(
+                InterModEnqueueEvent.class,
+                event -> post(
+                        event,
+                        net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent::getBus,
+                        net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent::new,
+                        ModLoadingStage.ENQUEUE_IMC));
+        eventBus.addListener(
+                InterModProcessEvent.class,
+                event -> post(
+                        event,
+                        net.minecraftforge.fml.event.lifecycle.InterModProcessEvent::getBus,
+                        net.minecraftforge.fml.event.lifecycle.InterModProcessEvent::new,
+                        ModLoadingStage.PROCESS_IMC));
         eventBus.addListener(
                 FMLLoadCompleteEvent.class,
                 event -> post(

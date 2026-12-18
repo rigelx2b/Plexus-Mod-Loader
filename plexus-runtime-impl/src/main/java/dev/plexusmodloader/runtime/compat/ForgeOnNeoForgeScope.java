@@ -113,6 +113,12 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/fml/event/lifecycle/FMLClientSetupEvent",
             "net/minecraftforge/fml/event/lifecycle/FMLDedicatedServerSetupEvent",
             "net/minecraftforge/fml/event/lifecycle/FMLLoadCompleteEvent",
+            // ADR-0051 83: messages between Forge mods; a NeoForge mod is not in Forge's mod list, so sendTo answers
+            // false.
+            "net/minecraftforge/fml/event/lifecycle/InterModEnqueueEvent",
+            "net/minecraftforge/fml/event/lifecycle/InterModProcessEvent",
+            "net/minecraftforge/fml/InterModComms",
+            "net/minecraftforge/fml/InterModComms$IMCMessage",
             "net/minecraftforge/fml/LogicalSide",
             "net/minecraftforge/event/TickEvent",
             "net/minecraftforge/event/TickEvent$ServerTickEvent",
@@ -715,7 +721,7 @@ public final class ForgeOnNeoForgeScope {
                     Set.of("addListener", "send", "reply", "isRemotePresent")),
             Map.entry(
                     "net/minecraftforge/network/SimpleChannel$MessageBuilder",
-                    Set.of("encoder", "decoder", "consumerMainThread", "consumerNetworkThread", "add")),
+                    Set.of("encoder", "decoder", "codec", "consumerMainThread", "consumerNetworkThread", "add")),
             Map.entry(
                     "net/minecraftforge/network/PacketDistributor",
                     Set.of(
