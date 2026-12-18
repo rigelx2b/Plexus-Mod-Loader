@@ -114,6 +114,9 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/event/RegisterPictureInPictureRendererEvent",
             // ADR-0051 102: a creative tab's contents (CreativeTabContentsAdapter; see ONLY_MEMBERS).
             "net/minecraftforge/event/BuildCreativeModeTabContentsEvent",
+            // ADR-0051 103: the context of NeoForge's ops (ConditionsAdapter; see ONLY_MEMBERS). Forge's ICondition and
+            // its IContext are renamed to NeoForge's (ForgeClassRenames).
+            "net/minecraftforge/common/crafting/conditions/ConditionCodec",
             // ADR-0051 100: data generation, as types and the members ONLY_MEMBERS lists. On MinecraftForge only
             // DatagenModLoader, in a data run, makes GatherDataEvent and ExistingFileHelper, so a listener or a
             // provider
@@ -757,7 +760,10 @@ public final class ForgeOnNeoForgeScope {
                             "FOLIAGE_PLACER_TYPES",
                             "TREE_DECORATOR_TYPES",
                             // ADR-0051 88: read through FluidTypesAdapter (ForgeMemberCalls), not this class's field.
-                            "FLUID_TYPES")),
+                            "FLUID_TYPES",
+                            // ADR-0051 103: read through ConditionsAdapter as NeoForge's condition codec registry.
+                            "CONDITION_SERIALIZERS")),
+            Map.entry("net/minecraftforge/common/crafting/conditions/ConditionCodec", Set.of("getContext")),
             // ADR-0051 88: Forge's fluid types, read through FluidTypesAdapter as NeoForge's; ForgeMod itself does not
             // initialize.
             Map.entry("net/minecraftforge/common/ForgeMod", Set.of("EMPTY_TYPE", "WATER_TYPE", "LAVA_TYPE")),
@@ -913,7 +919,6 @@ public final class ForgeOnNeoForgeScope {
             // ADR-0051 72: FLUID_TYPES is read as NeoForge's key (ForgeFluidTypes), so it is not here.
             "net/minecraftforge/registries/ForgeRegistries$Keys.HOLDER_SET_TYPES",
             "net/minecraftforge/registries/ForgeRegistries$Keys.DISPLAY_CONTEXTS",
-            "net/minecraftforge/registries/ForgeRegistries$Keys.CONDITION_SERIALIZERS",
             "net/minecraftforge/registries/ForgeRegistries$Keys.INGREDIENT_SERIALIZERS",
             "net/minecraftforge/registries/ForgeRegistries$Keys.BIOME_MODIFIERS",
             "net/minecraftforge/registries/ForgeRegistries$Keys.STRUCTURE_MODIFIERS");

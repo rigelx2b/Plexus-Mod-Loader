@@ -793,10 +793,9 @@ class ForgeOnNeoForgeScopeTest {
             code.invokevirtual(event, "getConditionContext", MethodTypeDesc.of(context));
             code.pop();
         });
+        // ADR-0051 103: the context class itself is renamed to NeoForge's; the member stays named.
         assertEquals(
-                List.of(
-                        "net/minecraftforge/common/crafting/conditions/ICondition$IContext",
-                        "net/minecraftforge/event/AddReloadListenerEvent.getConditionContext"),
+                List.of("net/minecraftforge/event/AddReloadListenerEvent.getConditionContext"),
                 ForgeOnNeoForgeScope.unsupported(reads));
     }
 

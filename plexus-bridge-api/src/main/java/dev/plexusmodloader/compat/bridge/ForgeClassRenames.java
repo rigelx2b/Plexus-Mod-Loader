@@ -18,6 +18,11 @@ import java.util.Optional;
  * makes every server player one, NeoForge's does not, so a mod's {@code instanceof} and casts test the player itself;
  * its two {@code openMenu} methods are answered by an adapter ({@link ForgeMemberCalls}).
  *
+ * <p>Forge's resource condition and its context become NeoForge's (ADR-0051 103). Forge's condition tests itself with
+ * the context and the ops it was read with, NeoForge's with the context alone; a call of Forge's test is answered by an
+ * adapter ({@link ForgeMemberCalls}), and a Forge mod's class that implements Forge's condition implements the adapter's
+ * interface in its place ({@link #INTERFACES}), whose default answers NeoForge's test.
+ *
  * <p>Also calls whose last argument the host drops ({@link #withoutLastArgument}): Forge's block model methods that take
  * a {@code ModelData} last, whose bodies in Forge's extension interface drop it and call the vanilla method, and
  * Forge's {@code KeyMapping} constructors with a sort order last (ADR-0051 89).
@@ -41,7 +46,35 @@ public final class ForgeClassRenames {
 
     private static final String MODEL_DATA_LAST = "L" + MODEL_DATA + ";)";
 
+    /** Forge's resource condition (ADR-0051 103), internal name. */
+    public static final String CONDITION = "net/minecraftforge/common/crafting/conditions/ICondition";
+
+    /** Forge's condition codec helper, whose {@code getContext} is answered by an adapter (ADR-0051 103). */
+    public static final String CONDITION_CODEC = "net/minecraftforge/common/crafting/conditions/ConditionCodec";
+
+    private static final String NEOFORGE_CONDITION = "net/neoforged/neoforge/common/conditions/ICondition";
+
+    /**
+     * Forge interfaces a Forge mod's class implements, to the interface it implements in their place, internal names
+     * (ADR-0051 103). The replacement extends the NeoForge class {@link #CLASSES} renames the Forge one to; the swap is
+     * made before the renaming, in the class's own list of interfaces only.
+     */
+    public static final Map<String, String> INTERFACES =
+            Map.of(CONDITION, ForgeMemberCalls.ADAPTERS + "ForgeCondition");
+
     private ForgeClassRenames() {}
+
+    /** {@code interfaces} (internal names, or {@code null}) with each one in {@link #INTERFACES} replaced. */
+    public static String[] implemented(String[] interfaces) {
+        if (interfaces == null) {
+            return null;
+        }
+        String[] implemented = interfaces.clone();
+        for (int i = 0; i < implemented.length; i++) {
+            implemented[i] = INTERFACES.getOrDefault(implemented[i], implemented[i]);
+        }
+        return implemented;
+    }
 
     /** {@code KeyMapping}, whose constructors MinecraftForge's patch gives a sort order last. */
     private static final String KEY_MAPPING = "net/minecraft/client/KeyMapping";
@@ -91,6 +124,9 @@ public final class ForgeClassRenames {
         // ADR-0051 101: Forge's server player extension, which NeoForge's ServerPlayer does not implement; its menu
         // calls go to an adapter (ForgeMemberCalls).
         classes.put(ForgeMemberCalls.SERVER_PLAYER_EXTENSION, "net/minecraft/server/level/ServerPlayer");
+        // ADR-0051 103: Forge's resource condition and its context; Forge's test is answered by an adapter.
+        classes.put(CONDITION, NEOFORGE_CONDITION);
+        classes.put(CONDITION + "$IContext", NEOFORGE_CONDITION + "$IContext");
         return Map.copyOf(classes);
     }
 }

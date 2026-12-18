@@ -76,7 +76,8 @@ public final class ForgeMemberCalls {
     /**
      * Static fields of Forge classes the NeoForge game has nothing like, read through an adapter's method without
      * arguments that returns the field's type (ADR-0051 88): Forge's {@code ForgeMod} fluid types, whose class must not
-     * initialize next to NeoForge, and the holder of Forge's fluid type registry.
+     * initialize next to NeoForge, and the holder of Forge's fluid type registry; and the holder and key of Forge's
+     * condition codec registry (ADR-0051 103), as NeoForge's.
      */
     private static final Map<String, Answer> FIELDS = Map.of(
             "net/minecraftforge/common/ForgeMod.EMPTY_TYPE" + REGISTRY_OBJECT,
@@ -90,7 +91,20 @@ public final class ForgeMemberCalls {
             new Answer(
                     ADAPTERS + "FluidTypesAdapter",
                     "fluidTypes",
-                    "()Lnet/minecraftforge/registries/DeferredRegister$RegistryHolder;"));
+                    "()Lnet/minecraftforge/registries/DeferredRegister$RegistryHolder;"),
+            // ADR-0051 103: Forge's own condition codec registry, read as NeoForge's.
+            "net/minecraftforge/registries/ForgeRegistries.CONDITION_SERIALIZERS"
+                    + "Lnet/minecraftforge/registries/DeferredRegister$RegistryHolder;",
+            new Answer(
+                    ADAPTERS + "ConditionsAdapter",
+                    "conditionSerializers",
+                    "()Lnet/minecraftforge/registries/DeferredRegister$RegistryHolder;"),
+            "net/minecraftforge/registries/ForgeRegistries$Keys.CONDITION_SERIALIZERS"
+                    + "Lnet/minecraft/resources/ResourceKey;",
+            new Answer(
+                    ADAPTERS + "ConditionsAdapter",
+                    "conditionSerializersKey",
+                    "()Lnet/minecraft/resources/ResourceKey;"));
 
     private static final String FLUID_EXTENSIONS =
             "net/minecraftforge/client/extensions/common/IClientFluidTypeExtensions";
@@ -110,7 +124,10 @@ public final class ForgeMemberCalls {
      * internal name.
      */
     public static final Set<String> STATIC_OWNERS = Set.of(
-            "net/minecraftforge/common/ForgeMod", "net/minecraftforge/registries/ForgeRegistries", FLUID_EXTENSIONS);
+            "net/minecraftforge/common/ForgeMod",
+            "net/minecraftforge/registries/ForgeRegistries",
+            FLUID_EXTENSIONS,
+            ForgeClassRenames.CONDITION_CODEC);
 
     private ForgeMemberCalls() {}
 
@@ -147,6 +164,11 @@ public final class ForgeMemberCalls {
                     FLUID_EXTENSIONS + ".of" + descriptor,
                     new Answer(ADAPTERS + "FluidExtensionsAdapter", "of", descriptor));
         }
+        // ADR-0051 103: Forge's reads the context from a Forge patch of DelegatingOps; the adapter from NeoForge's ops.
+        String context = "(Lcom/mojang/serialization/DynamicOps;)L" + ForgeClassRenames.CONDITION + "$IContext;";
+        statics.put(
+                ForgeClassRenames.CONDITION_CODEC + ".getContext" + context,
+                new Answer(ADAPTERS + "ConditionsAdapter", "getContext", context));
         return Map.copyOf(statics);
     }
 
@@ -180,6 +202,13 @@ public final class ForgeMemberCalls {
                             "openMenu",
                             "(Lnet/minecraft/server/level/ServerPlayer;" + arguments));
         }
+
+        // ADR-0051 103: Forge's condition test with the ops; NeoForge's takes the context alone.
+        String condition = "L" + ForgeClassRenames.CONDITION + ";";
+        String test = "(L" + ForgeClassRenames.CONDITION + "$IContext;Lcom/mojang/serialization/DynamicOps;)Z";
+        answers.put(
+                ForgeClassRenames.CONDITION + ".test" + test,
+                new Answer(ADAPTERS + "ConditionsAdapter", "test", "(" + condition + test.substring(1)));
 
         // ADR-0051 89: NeoForge has LiquidBlock's fluid as a public field, and no model data manager of Forge's.
         add(

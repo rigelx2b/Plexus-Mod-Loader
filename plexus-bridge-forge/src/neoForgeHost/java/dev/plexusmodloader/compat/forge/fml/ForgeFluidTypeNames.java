@@ -105,6 +105,13 @@ public final class ForgeFluidTypeNames implements ClassProcessorProvider {
     /** {@code next}, with a read of Forge's fluid type registry key turned into a read of NeoForge's. */
     private static ClassVisitor keyReading(ClassVisitor next) {
         return new ClassVisitor(Opcodes.ASM9, next) {
+            // ADR-0051 103: a Forge interface implemented through an adapter's interface, which extends NeoForge's.
+            @Override
+            public void visit(
+                    int version, int access, String name, String signature, String superName, String[] interfaces) {
+                super.visit(version, access, name, signature, superName, ForgeClassRenames.implemented(interfaces));
+            }
+
             @Override
             public MethodVisitor visitMethod(
                     int access, String name, String descriptor, String signature, String[] exceptions) {
