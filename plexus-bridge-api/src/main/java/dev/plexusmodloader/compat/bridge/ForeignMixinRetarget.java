@@ -26,7 +26,9 @@ import java.util.Objects;
  *     Lowner;name(Ljava/lang/Object;)type}; for {@link Kind#CONVERTED_LIST}, the static method that adds what the
  *     mixin's handler made to the host's list, {@code Lowner;name(Ljava/util/List;Ljava/util/List;)Ljava/util/List;}; for
  *     {@link Kind#LONGER_CALL}, the host's call, in the same notation as {@code replaced}; for {@link Kind#LONGER_BODY},
- *     the name and descriptor of the host's longer method ({@code replaced} is then the shorter one's)
+ *     the name and descriptor of the host's longer method ({@code replaced} is then the shorter one's); for {@link
+ *     Kind#STAND_IN}, the stand-in's call that takes {@code replaced}'s place, in the same notation, whose owner is the
+ *     stand-in class
  * @param kind how {@code replacement} stands for {@code replaced}
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -104,7 +106,17 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * into it; a handler that takes the method's arguments gets a new handler that drops the extra ones ({@link
          * ForeignMixinLongerBodies}, ADR-0051 99).
          */
-        LONGER_BODY
+        LONGER_BODY,
+        /**
+         * The host never runs {@code method} of {@code targetClass}, a class of the other loader's own that the host's
+         * Mixin does not transform (MinecraftForge's {@code GameData.postRegisterEvents}). The host has a stand-in, the
+         * class that owns {@code replacement}: it has a {@code static} method of {@code method}'s name and descriptor,
+         * which the host calls where the other loader reaches the point an injector targets, and which calls {@code
+         * replacement} where {@code method} calls {@code replaced}. A mixin that targets only {@code targetClass} and
+         * only injects into {@code method} moves whole to the stand-in: its {@code @Mixin} names the stand-in, and each
+         * {@code @At} at {@code replaced} names {@code replacement} ({@link ForeignMixinStandIns}, ADR-0051 106).
+         */
+        STAND_IN
     }
 
     /** A rule of {@link Kind#AFTER_CALL}. */
