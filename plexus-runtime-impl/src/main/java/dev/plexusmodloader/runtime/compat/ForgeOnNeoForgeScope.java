@@ -109,6 +109,14 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/model/data/ModelDataManager",
             // ADR-0051 97: Forge's picture-in-picture renderers, handed to NeoForge's pools (PictureInPictureAdapter).
             "net/minecraftforge/client/event/RegisterPictureInPictureRendererEvent",
+            // ADR-0051 100: data generation, as types and the members ONLY_MEMBERS lists. On MinecraftForge only
+            // DatagenModLoader, in a data run, makes GatherDataEvent and ExistingFileHelper, so a listener or a
+            // provider
+            // never runs in a client or server game there either.
+            "net/minecraftforge/data/event/GatherDataEvent",
+            "net/minecraftforge/data/event/GatherDataEvent$DataGeneratorConfig",
+            "net/minecraftforge/data/loading/DatagenModLoader",
+            "net/minecraftforge/common/data/ExistingFileHelper",
             "net/minecraftforge/event/AttachCapabilitiesEvent",
             "net/minecraftforge/event/AttachCapabilitiesEvent$Entities",
             "net/minecraftforge/common/util/BlockSnapshot",
@@ -564,6 +572,14 @@ public final class ForgeOnNeoForgeScope {
      * {@code getDelegateOrThrow}.
      */
     private static final Map<String, Set<String>> ONLY_MEMBERS = Map.ofEntries(
+            // ADR-0051 100: no member of the data run's event and loader; of ExistingFileHelper only what reads an
+            // instance, which only a data run makes (not its constructors).
+            Map.entry("net/minecraftforge/data/event/GatherDataEvent", Set.of()),
+            Map.entry("net/minecraftforge/data/event/GatherDataEvent$DataGeneratorConfig", Set.of()),
+            Map.entry("net/minecraftforge/data/loading/DatagenModLoader", Set.of()),
+            Map.entry(
+                    "net/minecraftforge/common/data/ExistingFileHelper",
+                    Set.of("exists", "getResource", "trackGenerated")),
             // ADR-0051 35: the host runs Forge's own config tracker (decision 19), so a mod reading its configs or
             // unloading the SERVER ones reaches the same tracker it would under Forge.
             Map.entry("net/minecraftforge/fml/config/ConfigTracker", Set.of("fileMap", "unloadConfigs")),
