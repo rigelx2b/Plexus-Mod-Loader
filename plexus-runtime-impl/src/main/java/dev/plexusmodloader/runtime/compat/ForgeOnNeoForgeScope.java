@@ -112,6 +112,8 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/model/data/ModelDataManager",
             // ADR-0051 97: Forge's picture-in-picture renderers, handed to NeoForge's pools (PictureInPictureAdapter).
             "net/minecraftforge/client/event/RegisterPictureInPictureRendererEvent",
+            // ADR-0051 102: a creative tab's contents (CreativeTabContentsAdapter; see ONLY_MEMBERS).
+            "net/minecraftforge/event/BuildCreativeModeTabContentsEvent",
             // ADR-0051 100: data generation, as types and the members ONLY_MEMBERS lists. On MinecraftForge only
             // DatagenModLoader, in a data run, makes GatherDataEvent and ExistingFileHelper, so a listener or a
             // provider
@@ -667,6 +669,22 @@ public final class ForgeOnNeoForgeScope {
             // Only as a call (MEMBER_ONLY_CLASSES): Forge's other hooks are called from MinecraftForge's patched game,
             // which does not run here, so a Mixin into them or a reflective use would do nothing.
             Map.entry("net/minecraftforge/client/ForgeHooksClient", Set.of("registerLayerDefinition")),
+            // ADR-0051 102: a creative tab's contents, passed on from NeoForge's event (CreativeTabContentsAdapter),
+            // which takes the stacks Forge mods add; not the event's map (getEntries), nor its constructor.
+            Map.entry(
+                    "net/minecraftforge/event/BuildCreativeModeTabContentsEvent",
+                    Set.of(
+                            "BUS",
+                            "getTab",
+                            "getTabKey",
+                            "getParameters",
+                            "getFlags",
+                            "hasPermissions",
+                            "accept",
+                            "acceptAll",
+                            "toString",
+                            "hashCode",
+                            "equals")),
             // ADR-0051 101: a container screen's background and foreground events, which Forge's own methods post on
             // the events' static buses, as the host does for the game's screens (decision 74). Only as calls
             // (MEMBER_ONLY_CLASSES); its other methods are called from MinecraftForge's patched game.

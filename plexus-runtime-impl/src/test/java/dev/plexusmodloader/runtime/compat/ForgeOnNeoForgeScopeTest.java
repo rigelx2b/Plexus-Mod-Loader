@@ -1494,6 +1494,47 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
+     * ADR-0051 102, as supermartijn642corelib: a listener of Forge's creative tab contents event reads the tab and adds
+     * stacks; the event's map, through which a mod could reorder or remove the tab's entries, is named.
+     */
+    @Test
+    void aCreativeTabListenerMayAddStacksButNotReadTheMap() throws IOException {
+        ClassDesc event = ClassDesc.ofInternalName("net/minecraftforge/event/BuildCreativeModeTabContentsEvent");
+        ClassDesc visibility = ClassDesc.of("net.minecraft.world.item.CreativeModeTab$TabVisibility");
+        ClassDesc stack = ClassDesc.of("net.minecraft.world.item.ItemStack");
+        Path adds = jar("creative-tab.jar", Map.of(), null, code -> {
+            code.getstatic(event, "BUS", ClassDesc.of("net.minecraftforge.eventbus.api.bus.EventBus"));
+            code.pop();
+            code.aconst_null();
+            code.checkcast(event);
+            code.invokevirtual(
+                    event, "getTab", MethodTypeDesc.of(ClassDesc.of("net.minecraft.world.item.CreativeModeTab")));
+            code.pop();
+            code.aconst_null();
+            code.checkcast(event);
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(event, "accept", MethodTypeDesc.of(ConstantDescs.CD_void, stack, visibility));
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(adds));
+
+        Path map = jar("creative-tab-map.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.checkcast(event);
+            code.invokevirtual(
+                    event,
+                    "getEntries",
+                    MethodTypeDesc.of(ClassDesc.of("net.minecraftforge.common.util.MutableHashedLinkedMap")));
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/common/util/MutableHashedLinkedMap",
+                        "net/minecraftforge/event/BuildCreativeModeTabContentsEvent.getEntries"),
+                ForgeOnNeoForgeScope.unsupported(map));
+    }
+
+    /**
      * ADR-0051 63, as GlitchCore: a call of Forge's {@code ForgeHooksClient.registerLayerDefinition} runs, on a client and
      * a server. Forge's other hooks stay named, and so does any use of the class other than a call of that member: a
      * class constant, as in a Mixin's target (JourneyMap's {@code @Mixin(ForgeHooksClient.class)} into {@code
