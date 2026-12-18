@@ -90,7 +90,7 @@ class ForgeOnNeoForgeMixinsTest {
     }
 
     /**
-     * ADR-0051 100: NeoForge's Mixin only warns about a missing target class in a configuration that is not required, so a
+     * ADR-0051 92: NeoForge's Mixin only warns about a missing target class in a configuration that is not required, so a
      * mixin for another mod's class fits there. The game's own classes and any class in a required configuration are
      * still named.
      */
@@ -111,7 +111,7 @@ class ForgeOnNeoForgeMixinsTest {
     }
 
     /**
-     * ADR-0051 100: Mixin fails for a method selector that matches nothing only when the injector's {@code require} is
+     * ADR-0051 92: Mixin fails for a method selector that matches nothing only when the injector's {@code require} is
      * above 0, so with the configuration's {@code defaultRequire} at 0 or below such an injector fits.
      */
     @Test
@@ -125,7 +125,7 @@ class ForgeOnNeoForgeMixinsTest {
     }
 
     /**
-     * An invoker named {@code "<init>"} calls a constructor whatever its own name (ADR-0051 102): it is looked up as
+     * An invoker named {@code "<init>"} calls a constructor whatever its own name (ADR-0051 94): it is looked up as
      * {@code <init>} returning {@code void}. {@code Server} has no constructor here, so it is named that way.
      */
     @Test

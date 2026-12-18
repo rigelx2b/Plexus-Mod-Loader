@@ -34,7 +34,7 @@ class ForgeOnNeoForgeAccessTransformersTest {
 
     /**
      * As the corpus's access transformers: classes, fields, methods, constructors and wildcards the game has. A method
-     * descriptor written with '.' reads as with '/', as both engines' parsers read it (ADR-0051 101).
+     * descriptor written with '.' reads as with '/', as both engines' parsers read it (ADR-0051 93).
      */
     @Test
     void linesTheGameHasFit() throws IOException {

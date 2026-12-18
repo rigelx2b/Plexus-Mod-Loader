@@ -435,7 +435,7 @@ public final class ForgeOnNeoForgeMixins {
                     problems.add(where + ": target " + dotted(target)
                             + " is in the loader libraries, which FML's Mixin does not transform");
                 } else if (!pseudo && (required || gameNamespace(target))) {
-                    // ADR-0051 100: NeoForge's Mixin (Fabric's, compatibility 0.17.4) throws for a target class it
+                    // ADR-0051 92: NeoForge's Mixin (Fabric's, compatibility 0.17.4) throws for a target class it
                     // cannot find only in a required configuration and otherwise warns, so in a configuration that
                     // is not required a mixin for another mod that is not installed does nothing, as on MinecraftForge.
                     problems.add(where + ": target " + dotted(target) + " is not in the game");
@@ -516,7 +516,7 @@ public final class ForgeOnNeoForgeMixins {
             List<String> names = memberNames(annotation, name, List.of("call", "invoke"));
             // Mixin's AccessorInfo: an invoker named "<init>" (Iris's VertexFormatInvoker) or one whose name starts
             // with
-            // "new" or "create" and that returns the target calls a constructor (ADR-0051 102).
+            // "new" or "create" and that returns the target calls a constructor (ADR-0051 94).
             boolean constructor = names.contains("<init>")
                     || ((name.startsWith("new") || name.startsWith("create"))
                             && signature.returnType().equals(target.thisClass().asSymbol()));
@@ -1157,7 +1157,7 @@ public final class ForgeOnNeoForgeMixins {
          * A method selector of {@code annotation} that matches no method of {@code target}. Mixin's {@code
          * TargetSelectors.validate} fails for it only when the injector's {@code require} (its own, else the
          * configuration's {@code defaultRequire}) is above 0; otherwise the injector does nothing there, on
-         * MinecraftForge as well (ADR-0051 100).
+         * MinecraftForge as well (ADR-0051 92).
          */
         private void noMethod(String what, ClassModel target, Annotation annotation) {
             int require = element(annotation, "require")

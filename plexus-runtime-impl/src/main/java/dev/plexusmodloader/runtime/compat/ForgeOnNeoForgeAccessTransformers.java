@@ -281,7 +281,7 @@ public final class ForgeOnNeoForgeAccessTransformers {
             return declared ? null : "field " + member + " is not in " + className;
         }
         String name = member.substring(0, open);
-        // ADR-0051 101: both engines' parsers (MinecraftForge's AccessTransformerList, NeoForge's AtParser) read a
+        // ADR-0051 93: both engines' parsers (MinecraftForge's AccessTransformerList, NeoForge's AtParser) read a
         // method descriptor with '.' as '/', so Physics Mod's 'getElements()Ljava.util.List;' applies on both.
         String descriptor = member.substring(open).replace('.', '/');
         if (!name.equals("<init>") && !IDENTIFIER.matcher(name).matches()) {
