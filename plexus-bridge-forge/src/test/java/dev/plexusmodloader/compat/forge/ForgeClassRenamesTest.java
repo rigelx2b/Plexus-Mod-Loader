@@ -1,0 +1,95 @@
+package dev.plexusmodloader.compat.forge;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+/** ADR-0051 78: the key mapping renames and the block model calls with Forge's model data. */
+final class ForgeClassRenamesTest {
+
+    private static final String MODEL = "net/minecraft/client/renderer/block/dispatch/BlockStateModel";
+    private static final String DATA = "Lnet/minecraftforge/client/model/data/ModelData;";
+
+    @Test
+    void aKeyModifierCallNamesNeoForgesClass() {
+        assertEquals(
+                List.of("net/minecraft/client/KeyMapping.getKeyModifier"
+                        + "()Lnet/neoforged/neoforge/client/settings/KeyModifier;"),
+                instructions(ForgeFluidRenames.apply(caller(
+                        Opcodes.INVOKEVIRTUAL,
+                        "net/minecraft/client/KeyMapping",
+                        "getKeyModifier",
+                        "()Lnet/minecraftforge/client/settings/KeyModifier;"))));
+    }
+
+    @Test
+    void aModelCallDropsForgesModelData() {
+        assertEquals(
+                List.of("pop", MODEL + ".collectParts(Lnet/minecraft/util/RandomSource;Ljava/util/List;)V"),
+                instructions(ForgeFluidRenames.apply(caller(
+                        Opcodes.INVOKEINTERFACE,
+                        MODEL,
+                        "collectParts",
+                        "(Lnet/minecraft/util/RandomSource;Ljava/util/List;" + DATA + ")V"))));
+    }
+
+    @Test
+    void anotherMethodWithModelDataAndAnUnrelatedClassStay() {
+        assertEquals(
+                List.of("example/Model.collectParts(" + DATA + ")V"),
+                instructions(ForgeFluidRenames.apply(
+                        caller(Opcodes.INVOKEVIRTUAL, "example/Model", "collectParts", "(" + DATA + ")V"))));
+        byte[] unrelated = caller(Opcodes.INVOKEVIRTUAL, "example/Model", "collectParts", "()V");
+        assertSame(unrelated, ForgeFluidRenames.apply(unrelated));
+    }
+
+    /** A class whose one method calls {@code owner.name descriptor}; its stack is not valid and it is never loaded. */
+    private static byte[] caller(int opcode, String owner, String name, String descriptor) {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "example/Caller", null, "java/lang/Object", null);
+        MethodVisitor method = writer.visitMethod(Opcodes.ACC_STATIC, "call", "()V", null, null);
+        method.visitCode();
+        method.visitMethodInsn(opcode, owner, name, descriptor, opcode == Opcodes.INVOKEINTERFACE);
+        method.visitInsn(Opcodes.RETURN);
+        method.visitMaxs(4, 0);
+        method.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static List<String> instructions(byte[] bytes) {
+        List<String> found = new ArrayList<>();
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    int access, String name, String descriptor, String signature, String[] thrown) {
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitInsn(int opcode) {
+                                        if (opcode == Opcodes.POP) {
+                                            found.add("pop");
+                                        }
+                                    }
+
+                                    @Override
+                                    public void visitMethodInsn(
+                                            int opcode, String owner, String member, String type, boolean isInterface) {
+                                        found.add(owner + "." + member + type);
+                                    }
+                                };
+                            }
+                        },
+                        0);
+        return found;
+    }
+}
