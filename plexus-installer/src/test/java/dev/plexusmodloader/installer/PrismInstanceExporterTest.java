@@ -65,13 +65,21 @@ class PrismInstanceExporterTest {
 
         Map<String, String> entries = entries(zip);
         assertEquals(
-                List.of("instance.cfg", "mmc-pack.json", "patches/dev.plexusmodloader.json"),
+                List.of(
+                        "instance.cfg",
+                        "mmc-pack.json",
+                        "patches/dev.plexusmodloader.json",
+                        "patches/net.fabricmc.fabric-loader.json",
+                        "patches/net.neoforged.json"),
                 List.copyOf(entries.keySet()));
         assertEquals(fixture("instance.cfg"), entries.get("instance.cfg"));
         assertEquals(json(fixture("mmc-pack.json")), json(entries.get("mmc-pack.json")));
-        assertEquals(
-                json(fixture("patches/dev.plexusmodloader.json")),
-                json(entries.get("patches/dev.plexusmodloader.json")));
+        for (String patch : List.of(
+                "patches/dev.plexusmodloader.json",
+                "patches/net.fabricmc.fabric-loader.json",
+                "patches/net.neoforged.json")) {
+            assertEquals(json(fixture(patch)), json(entries.get(patch)), patch);
+        }
         assertEquals(List.of("Wrote the Prism Launcher instance " + zip.toAbsolutePath()), progress);
     }
 
@@ -83,7 +91,7 @@ class PrismInstanceExporterTest {
             JsonObject pack = json(files.componentList());
             assertEquals(1, pack.get("formatVersion").getAsInt(), minecraft);
             var components = pack.getAsJsonArray("components");
-            assertEquals(2, components.size(), minecraft);
+            assertEquals(4, components.size(), minecraft);
             assertEquals(
                     "net.minecraft",
                     components.get(0).getAsJsonObject().get("uid").getAsString());
@@ -91,8 +99,31 @@ class PrismInstanceExporterTest {
                     minecraft,
                     components.get(0).getAsJsonObject().get("version").getAsString());
             assertEquals(
+                    List.of("net.fabricmc.fabric-loader", "net.neoforged"),
+                    List.of(
+                            components.get(1).getAsJsonObject().get("uid").getAsString(),
+                            components.get(2).getAsJsonObject().get("uid").getAsString()));
+            // Plexus Mod Loader last, so its mainClass is the one Prism launches.
+            assertEquals(
                     "dev.plexusmodloader",
-                    components.get(1).getAsJsonObject().get("uid").getAsString());
+                    components.get(3).getAsJsonObject().get("uid").getAsString());
+
+            assertEquals(
+                    List.of("net.fabricmc.fabric-loader", "net.neoforged"),
+                    List.copyOf(files.markers().keySet()));
+            for (Map.Entry<String, String> entry : files.markers().entrySet()) {
+                JsonObject marker = json(entry.getValue());
+                // Only what Prism's "Add Empty" writes: nothing that could reach the launch or pull in the real loader.
+                assertEquals(
+                        List.of("formatVersion", "name", "uid", "version"),
+                        List.copyOf(marker.keySet()),
+                        entry.getKey());
+                assertEquals(entry.getKey(), marker.get("uid").getAsString());
+                assertEquals("plexus", marker.get("version").getAsString());
+                assertTrue(marker.get("name").getAsString().endsWith("(via Plexus)"), entry.getKey());
+            }
+            assertFalse(files.markers().containsKey("org.quiltmc.quilt-loader"));
+            assertFalse(files.markers().containsKey("net.minecraftforge"));
 
             JsonObject component = json(files.component());
             assertEquals(1, component.get("formatVersion").getAsInt());

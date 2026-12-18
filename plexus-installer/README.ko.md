@@ -69,10 +69,10 @@ Plexus 인스톨러는 모든 플랫폼에서 jar 하나로 빌드 및 배포됩
 
 `java -jar PlexusModLoader-<version>.jar install-prism --minecraft <version> --output <파일>.zip`은 Prism Launcher가 가져올 수 있는 인스턴스(인스턴스 추가 > 가져오기)를 만듭니다. 창에서는 고급 설정을 열고 "Prism Launcher용으로 내보내기..."를 누릅니다. 같은 파일을 읽는 FreesM Launcher 같은 포크도 똑같이 가져옵니다.
 
-- ZIP에는 `instance.cfg`, `mmc-pack.json`, `patches/dev.plexusmodloader.json` 세 파일만 들어 있고 Minecraft 파일은 없습니다. Minecraft, Java 25, 라이브러리는 Prism이 직접 내려받습니다.
+- ZIP에는 `instance.cfg`, `mmc-pack.json`, `patches/dev.plexusmodloader.json`과 빈 모드 다운로드 표시 두 개, `patches/net.fabricmc.fabric-loader.json`("Fabric mods (via Plexus)")·`patches/net.neoforged.json`("NeoForge mods (via Plexus)")이 들어 있고 Minecraft 파일은 없습니다. Prism은 아는 모드 로더가 있는 인스턴스에서만 모드 다운로드 창을 열기 때문에, 이 두 표시는 Prism에 어떤 모드를 보여 줄지만 알려 주고 실행에는 아무것도 더하지 않습니다. 이 표시에 "버전 변경"이나 "되돌리기"를 쓰지 마세요. 진짜 로더로 바뀝니다. Minecraft, Java 25, 라이브러리는 Prism이 직접 내려받습니다.
 - Plexus 모드 로더 구성 요소는 위 런처 프로필과 같은 JVM 인자로 `PlexusLauncherMain`을 실행합니다. Plexus 모드 로더 jar는 `https://www.plexusmc.net/maven/`에서, 나머지 라이브러리(ASM, Mixin, tomlj 등)는 Maven Central에서 받으며, Prism이 내려받은 뒤 SHA-1로 확인합니다.
 - 지원 버전은 Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3입니다. 26.1 이전 버전은 종료 코드 1과 지원 버전 목록을 내고 멈춥니다. 이 버전은 플레이어 PC에서 게임 jar를 다시 매핑해야 하는데 Prism 인스턴스는 아직 그렇게 할 수 없습니다. 이 버전은 Minecraft 런처에 설치하세요.
-- 모드는 인스턴스의 `minecraft/mods` 폴더에 넣습니다. Prism은 Plexus 모드 로더를 모드 로더로 알지 못해 모드 검색에서 이 로더에 맞춰 거르지 않습니다.
+- 모드는 인스턴스의 `minecraft/mods` 폴더에 들어갑니다. 2.6.1부터 Prism의 "모드 다운로드"가 위 표시 덕분에 Fabric·NeoForge 모드를 보여 줍니다. Prism은 Plexus 모드 로더 자체를 모드 로더로 알지 못합니다. 2.6.0으로 내보낸 인스턴스에는 표시가 없으니 다시 내보내세요.
 - 인스턴스는 만들 때 고른 Minecraft 버전을 요구합니다. 다른 버전으로 하려면 다시 내보냅니다.
 - 설계: ADR-0062.
 
