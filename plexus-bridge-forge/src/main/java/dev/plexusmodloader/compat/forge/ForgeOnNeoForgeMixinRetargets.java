@@ -38,11 +38,22 @@ import java.util.List;
  * <p>{@code Hud.extractPlayerHealth} (GlitchCore's {@code MixinHud}), from {@code javap} on the same two games
  * (ADR-0051 86): vanilla's and MinecraftForge's body draws hearts, armor, food and air; NeoForge made each a HUD layer
  * of its own, and the food part, {@code getVehicleMaxHearts} included, is {@code extractFoodLevel}.
+ *
+ * <p>{@code GuiRenderer}'s picture-in-picture renderers (Physics Mod's {@code MixinGuiRenderer} and
+ * supermartijn642corelib's {@code GuiRendererMixin}), from {@code javap} on the same two games (ADR-0051 97):
+ * MinecraftForge's has the field {@code Map pictureInPictureRenderers} and its constructor takes the renderers as {@code
+ * List<PictureInPictureRenderer<?>>}; NeoForge's has {@code pictureInPictureRendererPools} instead and its constructor
+ * takes {@code List<PictureInPictureRendererRegistration<?>>}, which it hands to {@code
+ * PictureInPictureRendererPool.createPools}. Both mixins read the field; Physics Mod's also adds two renderers to the
+ * argument. The adapter {@code PictureInPictureAdapter} ({@code plexus-forge-on-neoforge-v26_2}) answers both.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
     private static final String CONTAINER_SCREEN = "net/minecraft/client/gui/screens/inventory/AbstractContainerScreen";
     private static final String SOUND_ENGINE = "net/minecraft/client/sounds/SoundEngine";
+    private static final String GUI_RENDERER = "net/minecraft/client/gui/render/GuiRenderer";
+    private static final String PICTURE_IN_PICTURE =
+            "Ldev/plexusmodloader/compat/forge/adapter/PictureInPictureAdapter;";
 
     private static final String PLAYER = "Lnet/minecraft/world/entity/player/Player;";
     private static final String DROP_RESOURCES =
@@ -86,6 +97,19 @@ final class ForgeOnNeoForgeMixinRetargets {
                         "Lnet/minecraft/world/level/Level;getNearestPlayer(Lnet/minecraft/world/entity/Entity;D)"
                                 + PLAYER,
                         "Lnet/neoforged/neoforge/entity/XpOrbTargetingEvent;getFollowingPlayer()" + PLAYER,
-                        ForeignMixinRetarget.Kind.SAME_VALUE));
+                        ForeignMixinRetarget.Kind.SAME_VALUE),
+                new ForeignMixinRetarget(
+                        GUI_RENDERER,
+                        "pictureInPictureRenderers",
+                        "Ljava/util/Map;",
+                        PICTURE_IN_PICTURE + "renderers(Ljava/lang/Object;)Ljava/util/Map;",
+                        ForeignMixinRetarget.Kind.MISSING_FIELD),
+                new ForeignMixinRetarget(
+                        GUI_RENDERER,
+                        "<init>",
+                        "Lnet/neoforged/neoforge/client/gui/PictureInPictureRendererPool;createPools(Ljava/util/List;)"
+                                + "Ljava/util/Map;",
+                        PICTURE_IN_PICTURE + "withRenderers(Ljava/util/List;Ljava/util/List;)Ljava/util/List;",
+                        ForeignMixinRetarget.Kind.CONVERTED_LIST));
     }
 }

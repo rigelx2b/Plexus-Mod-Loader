@@ -30,7 +30,9 @@ import java.util.function.Function;
  * Rewrites another loader's mixin class for a host whose patch moved a call that the mixin injects at ({@link
  * ForeignMixinRetarget}, ADR-0051 67, 73 and 82). Only the {@code target} string of a matching {@code @At}, or the {@code
  * method} selector of a matching injector, changes; the rest of the class is copied as it is. A {@link
- * ForeignMixinRetarget.Kind#DROPPED_FLAG} rule may add a handler too ({@link ForeignMixinDroppedFlags}).
+ * ForeignMixinRetarget.Kind#DROPPED_FLAG} rule may add a handler too ({@link ForeignMixinDroppedFlags}), and so may a
+ * {@link ForeignMixinRetarget.Kind#CONVERTED_LIST} rule ({@link ForeignMixinConvertedLists}); a {@link
+ * ForeignMixinRetarget.Kind#MISSING_FIELD} rule rewrites a field's reads ({@link ForeignMixinMissingFields}).
  *
  * <p>{@link ForeignMixinRetarget.Kind#AFTER_CALL}: an {@code @Inject} (visible or invisible annotation of a method)
  * moves when the class's {@code @Mixin} ({@code value}
@@ -115,7 +117,9 @@ public final class ForeignMixinRetargets {
         Function<String, Optional<ClassModel>> patchedClass = name -> Optional.ofNullable(patched.computeIfAbsent(
                 name, key -> gameClasses.apply(key).map(ClassFile.of()::parse).orElse(null)));
         byte[] moved = moveInjections(mixinClass, mixin, candidates, patchedClass);
-        return ForeignMixinDroppedFlags.apply(moved, candidates, patchedClass);
+        byte[] flags = ForeignMixinDroppedFlags.apply(moved, candidates, patchedClass);
+        byte[] fields = ForeignMixinMissingFields.apply(flags, candidates, patchedClass);
+        return ForeignMixinConvertedLists.apply(fields, candidates, patchedClass);
     }
 
     /** {@code mixinClass} with the annotations that the rules other than the dropped flags move rewritten. */
@@ -193,7 +197,7 @@ public final class ForeignMixinRetargets {
                         SAME_VALUE_INJECTORS.contains(type)
                                 ? sameValue(annotation, rule, patchedClass)
                                 : Optional.empty();
-                    case DROPPED_FLAG -> Optional.empty();
+                    case DROPPED_FLAG, MISSING_FIELD, CONVERTED_LIST -> Optional.empty();
                 };
                 if (retargeted.isPresent()) {
                     moved = retargeted.get();

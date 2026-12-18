@@ -14,14 +14,17 @@ import java.util.Objects;
  *
  * @param targetClass the patched class, internal name ({@code
  *     net/minecraft/client/gui/screens/inventory/AbstractContainerScreen})
- * @param method the method's name, without a descriptor
+ * @param method the method's name, without a descriptor; for {@link Kind#MISSING_FIELD}, the field's name
  * @param replaced the call the patch moved out of {@code method}, in Mixin's target notation ({@code
  *     Lowner;name(arguments)return}); for {@link Kind#DROPPED_FLAG}, the name and descriptor of the method the host does
  *     not have
  * @param replacement for {@link Kind#AFTER_CALL}, the call of a method of {@code targetClass} that took its place, in
  *     the same notation; for {@link Kind#MOVED_BODY}, the name and descriptor ({@code name(arguments)return}) of the
  *     method of {@code targetClass} that now holds {@code method}'s body; for {@link Kind#SAME_VALUE}, the call that
- *     gives the value instead; for {@link Kind#DROPPED_FLAG}, the name and descriptor of the host's method
+ *     gives the value instead; for {@link Kind#DROPPED_FLAG}, the name and descriptor of the host's method; for {@link
+ *     Kind#MISSING_FIELD}, the static method that gives the field's value from the object, {@code
+ *     Lowner;name(Ljava/lang/Object;)type}; for {@link Kind#CONVERTED_LIST}, the static method that adds what the
+ *     mixin's handler made to the host's list, {@code Lowner;name(Ljava/util/List;Ljava/util/List;)Ljava/util/List;}
  * @param kind how {@code replacement} stands for {@code replaced}
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -62,7 +65,23 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * {@code @Inject} or {@code @ModifyArg} into {@code replaced} moves into {@code replacement}; an {@code @Inject}
          * handler that takes the method's arguments is called with {@code true} for the flag (ADR-0051 82).
          */
-        DROPPED_FLAG
+        DROPPED_FLAG,
+        /**
+         * The other loader's patch gave {@code targetClass} a field ({@code method}, of descriptor {@code replaced}) that
+         * the host's class does not have (MinecraftForge's {@code GuiRenderer.pictureInPictureRenderers}). A mixin's
+         * private {@code @Shadow} field of that name and descriptor, which the mixin only reads, goes away, and each read
+         * calls {@code replacement} with the object instead (ADR-0051 97).
+         */
+        MISSING_FIELD,
+        /**
+         * The host's {@code method} takes, where the other loader's takes a {@code List} (the same erased descriptor), a
+         * list of other elements, which it reads with the call {@code replaced} (NeoForge's {@code GuiRenderer}
+         * constructor: {@code PictureInPictureRendererRegistration}s for {@code PictureInPictureRendererPool.createPools},
+         * where MinecraftForge's takes the renderers). A {@code @ModifyVariable} at {@code HEAD} that takes and returns
+         * only that list stays as a plain method; a new handler gives it an empty {@code ArrayList} and returns what
+         * {@code replacement} makes of the host's list and the handler's answer (ADR-0051 97).
+         */
+        CONVERTED_LIST
     }
 
     /** A rule of {@link Kind#AFTER_CALL}. */
