@@ -34,9 +34,13 @@ import java.util.Optional;
  * {@code 26.2-65.1.9} and {@code 26.3-66.1.12}, NeoForge {@code 26.2.0.95} and {@code 26.3.0.119}), and NeoForge's
  * {@code ClientLevel} has the same {@code getModelDataManager()}.
  *
- * <p>Also calls whose last argument the host drops ({@link #withoutLastArgument}): Forge's block model methods that take
- * a {@code ModelData} last, whose bodies in Forge's extension interface drop it and call the vanilla method, and
- * Forge's {@code KeyMapping} constructors with a sort order last (ADR-0051 89).
+ * <p>Forge's block model extension becomes the adapter's model interface (ADR-0051 112), which extends {@code
+ * BlockStateModel}, and a Forge mod's class that implements {@code BlockStateModel} itself implements that interface in
+ * its place ({@link #INTERFACES}): its defaults answer NeoForge's game with the Forge methods. A mod's calls of those
+ * methods through {@code BlockStateModel} are answered by an adapter ({@link ForgeMemberCalls}).
+ *
+ * <p>Also calls whose last argument the host drops ({@link #withoutLastArgument}): Forge's {@code KeyMapping}
+ * constructors with a sort order last (ADR-0051 89).
  *
  * <p>Thread: immutable.
  */
@@ -51,13 +55,18 @@ public final class ForgeClassRenames {
     /** Forge's class name to NeoForge's, internal names. */
     public static final Map<String, String> CLASSES = classes();
 
-    /** The vanilla block model interface Forge's patch adds the {@code ModelData} methods to. */
-    private static final String BLOCK_STATE_MODEL = "net/minecraft/client/renderer/block/dispatch/BlockStateModel";
+    /** The vanilla block model interface Forge's patch adds the {@code ModelData} methods to (internal name). */
+    public static final String BLOCK_STATE_MODEL = "net/minecraft/client/renderer/block/dispatch/BlockStateModel";
 
     /** Forge's model data class (internal name). */
     public static final String MODEL_DATA = "net/minecraftforge/client/model/data/ModelData";
 
-    private static final String MODEL_DATA_LAST = "L" + MODEL_DATA + ";)";
+    /** Forge's block model extension, which its patch makes {@code BlockStateModel} extend (internal name). */
+    public static final String BLOCK_STATE_MODEL_EXTENSION =
+            "net/minecraftforge/client/extensions/IForgeBlockStateModel";
+
+    /** The adapter's block model interface a Forge mod's models implement (ADR-0051 112), internal name. */
+    public static final String FORGE_BLOCK_STATE_MODEL = ForgeMemberCalls.ADAPTERS + "ForgeBlockStateModel";
 
     /** Forge's resource condition (ADR-0051 103), internal name. */
     public static final String CONDITION = "net/minecraftforge/common/crafting/conditions/ICondition";
@@ -72,27 +81,38 @@ public final class ForgeClassRenames {
 
     /**
      * Forge interfaces a Forge mod's class implements, to the interface it implements in their place, internal names
-     * (ADR-0051 103). The replacement extends the NeoForge class {@link #CLASSES} renames the Forge one to; the swap is
-     * made before the renaming, in the class's own list of interfaces only.
+     * (ADR-0051 103). The replacement extends the NeoForge class {@link #CLASSES} renames the Forge one to, or for {@code
+     * BlockStateModel} (ADR-0051 112) that interface itself; the swap is made before the renaming, in the class's own
+     * list of interfaces only.
      */
     public static final Map<String, String> INTERFACES = Map.of(
             CONDITION,
             ForgeMemberCalls.ADAPTERS + "ForgeCondition",
             CONTAINER_FACTORY,
-            ForgeMemberCalls.ADAPTERS + "ForgeContainerFactory");
+            ForgeMemberCalls.ADAPTERS + "ForgeContainerFactory",
+            BLOCK_STATE_MODEL,
+            FORGE_BLOCK_STATE_MODEL);
 
     private ForgeClassRenames() {}
 
-    /** {@code interfaces} (internal names, or {@code null}) with each one in {@link #INTERFACES} replaced. */
+    /**
+     * {@code interfaces} (internal names, or {@code null}) with each one in {@link #INTERFACES} replaced, and without an
+     * interface that the renaming ({@link #CLASSES}) makes the same as one before it: a class that implements both
+     * {@code BlockStateModel} and Forge's extension implements the adapter's interface once.
+     */
     public static String[] implemented(String[] interfaces) {
         if (interfaces == null) {
             return null;
         }
-        String[] implemented = interfaces.clone();
-        for (int i = 0; i < implemented.length; i++) {
-            implemented[i] = INTERFACES.getOrDefault(implemented[i], implemented[i]);
+        java.util.List<String> implemented = new java.util.ArrayList<>();
+        java.util.Set<String> renamed = new java.util.HashSet<>();
+        for (String face : interfaces) {
+            String replaced = INTERFACES.getOrDefault(face, face);
+            if (renamed.add(CLASSES.getOrDefault(replaced, replaced))) {
+                implemented.add(replaced);
+            }
         }
-        return implemented;
+        return implemented.toArray(String[]::new);
     }
 
     /**
@@ -132,8 +152,6 @@ public final class ForgeClassRenames {
      * is the one before the Forge key classes are renamed.
      *
      * <ul>
-     *   <li>A block model method MinecraftForge adds with the model data last: the vanilla method. Only a model class of
-     *       a Forge mod could read the data, and the scope check leaves such a mod out.
      *   <li>A {@code KeyMapping} constructor with a sort order last (ADR-0051 89): NeoForge's has the same arguments
      *       without it and sorts the mapping with order 0. MinecraftForge sorts a category's mappings by that order and
      *       then by name; here they sort by name. {@code javap}, Forge {@code 26.2-65.1.9}, NeoForge {@code 26.2.0.95}.
@@ -143,12 +161,7 @@ public final class ForgeClassRenames {
         if (owner.equals(KEY_MAPPING) && name.equals("<init>") && KEY_MAPPING_WITH_ORDER.contains(descriptor)) {
             return Optional.of(descriptor.substring(0, descriptor.length() - "I)V".length()) + ")V");
         }
-        if (!owner.equals(BLOCK_STATE_MODEL)
-                || !(name.equals("collectParts") || name.equals("particleMaterial"))
-                || !descriptor.contains(MODEL_DATA_LAST)) {
-            return Optional.empty();
-        }
-        return Optional.of(descriptor.replace(MODEL_DATA_LAST, ")"));
+        return Optional.empty();
     }
 
     private static Map<String, String> classes() {
@@ -169,6 +182,8 @@ public final class ForgeClassRenames {
         for (String name : new String[] {"ModelData", "ModelData$Builder", "ModelProperty", "ModelDataManager"}) {
             classes.put(FORGE_MODEL_DATA + name, NEOFORGE_MODEL_DATA + name);
         }
+        // ADR-0051 112: Forge's block model extension, as the adapter's interface that answers NeoForge's game.
+        classes.put(BLOCK_STATE_MODEL_EXTENSION, FORGE_BLOCK_STATE_MODEL);
         return Map.copyOf(classes);
     }
 }

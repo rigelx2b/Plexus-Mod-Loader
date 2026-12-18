@@ -75,6 +75,17 @@ public final class ForgeOnNeoForgeExtensions {
             "net/minecraftforge/client/extensions/IForgeGpuTexture", "com/mojang/renderpearl/api/textures/GpuTexture");
 
     /**
+     * Forge extension interfaces whose methods an adapter's interface has on NeoForge, by name, to the game interface a
+     * mod class implements itself to be given that adapter's interface (ADR-0051 112): the host swaps {@code
+     * BlockStateModel} for the adapter's block model interface in such a class's own list of interfaces ({@code
+     * ForgeClassRenames.INTERFACES}), whose defaults call the Forge methods from NeoForge's game. An override in that
+     * class or a subclass in the same jar is called.
+     */
+    static final Map<String, String> ANSWERED = Map.of(
+            dev.plexusmodloader.compat.bridge.ForgeClassRenames.BLOCK_STATE_MODEL_EXTENSION,
+            dev.plexusmodloader.compat.bridge.ForgeClassRenames.BLOCK_STATE_MODEL);
+
+    /**
      * One Forge extension interface.
      *
      * @param name the interface, as an internal name
@@ -209,13 +220,38 @@ public final class ForgeOnNeoForgeExtensions {
                 }
                 for (Extension extension : candidates) {
                     String target = extension.target().orElseThrow();
-                    if (supertypes.contains(target) && !hierarchy.gameDeclares(supertypes, key)) {
+                    if (supertypes.contains(target)
+                            && !hierarchy.gameDeclares(supertypes, key)
+                            && !implementsItself(own, className, ANSWERED.get(extension.name()))) {
                         found.putIfAbsent(className + " " + key, new Unfit(className, key, extension.name(), target));
                     }
                 }
             }
         }
         return List.copyOf(found.values());
+    }
+
+    /**
+     * Whether {@code className} or one of its superclasses in the mod's own classes lists {@code face} among its own
+     * interfaces; {@code false} when {@code face} is {@code null}.
+     */
+    private static boolean implementsItself(Map<String, ClassModel> own, String className, String face) {
+        if (face == null) {
+            return false;
+        }
+        Set<String> seen = new java.util.HashSet<>();
+        for (ClassModel model = own.get(className); model != null && seen.add(className); model = own.get(className)) {
+            if (model.interfaces().stream()
+                    .anyMatch(entry -> entry.asInternalName().equals(face))) {
+                return true;
+            }
+            Optional<String> superclass = model.superclass().map(ClassEntry::asInternalName);
+            if (superclass.isEmpty()) {
+                return false;
+            }
+            className = superclass.get();
+        }
+        return false;
     }
 
     private static Map<String, ClassModel> read(Path modJar) {

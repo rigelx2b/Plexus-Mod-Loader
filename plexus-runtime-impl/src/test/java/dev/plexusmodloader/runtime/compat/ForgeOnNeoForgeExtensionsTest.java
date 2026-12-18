@@ -109,6 +109,56 @@ class ForgeOnNeoForgeExtensionsTest {
                 ForgeOnNeoForgeExtensions.unfit(mod, extensions, name -> Optional.ofNullable(game.get(name))));
     }
 
+    /**
+     * ADR-0051 112: a Forge block model method is called when the mod class, or its superclass in the same jar,
+     * implements {@code BlockStateModel} itself, since the host gives that class the adapter's model interface; not
+     * when the class has {@code BlockStateModel} only through a game class.
+     */
+    @Test
+    void aModelMethodOfAClassImplementingTheModelItselfIsCalled() throws IOException {
+        String extension = "net/minecraftforge/client/extensions/IForgeBlockStateModel";
+        String model = "net/minecraft/client/renderer/block/dispatch/BlockStateModel";
+        String gameModel = "net/minecraft/client/renderer/block/dispatch/SingleVariant";
+        ClassDesc modelDesc = ClassDesc.ofInternalName(model);
+        byte[] forgeModel = ClassFile.of().build(ClassDesc.ofInternalName(extension), type -> {
+            type.withFlags(AccessFlag.PUBLIC, AccessFlag.INTERFACE, AccessFlag.ABSTRACT);
+            type.withMethodBody("self", MethodTypeDesc.of(modelDesc), ClassFile.ACC_PRIVATE, code -> {
+                code.aload(0);
+                code.checkcast(modelDesc);
+                code.areturn();
+            });
+            defaults(type, FORGE_ONLY);
+        });
+        List<ForgeOnNeoForgeExtensions.Extension> extensions =
+                ForgeOnNeoForgeExtensions.extensions(jar("forge-universal.jar", Map.of(extension, forgeModel)));
+        Map<String, byte[]> game = Map.of(
+                model, type(model, null, List.of(), true),
+                gameModel, type(gameModel, ConstantDescs.CD_Object, List.of(model), false));
+        Path mod = jar(
+                "models.jar",
+                Map.of(
+                        "example/WrappedModel",
+                        type("example/WrappedModel", ConstantDescs.CD_Object, List.of(model), false, FORGE_ONLY),
+                        "example/SubModel",
+                        type(
+                                "example/SubModel",
+                                ClassDesc.ofInternalName("example/WrappedModel"),
+                                List.of(),
+                                false,
+                                FORGE_ONLY),
+                        "example/VariantModel",
+                        type(
+                                "example/VariantModel",
+                                ClassDesc.ofInternalName(gameModel),
+                                List.of(),
+                                false,
+                                FORGE_ONLY)));
+
+        assertEquals(
+                List.of(new ForgeOnNeoForgeExtensions.Unfit("example/VariantModel", FORGE_ONLY, extension, model)),
+                ForgeOnNeoForgeExtensions.unfit(mod, extensions, name -> Optional.ofNullable(game.get(name))));
+    }
+
     private Path forgeUniversal() throws IOException {
         ClassDesc item = ClassDesc.ofInternalName(ITEM);
         byte[] forgeItem = ClassFile.of().build(ClassDesc.ofInternalName(FORGE_ITEM), type -> {

@@ -66,15 +66,32 @@ final class ForgeClassRenamesTest {
                         "()Lnet/minecraftforge/client/settings/KeyModifier;"))));
     }
 
+    /** ADR-0051 112: a Forge model method called through {@code BlockStateModel} is answered by the adapter. */
     @Test
-    void aModelCallDropsForgesModelData() {
+    void aModelCallWithForgesModelDataGoesToTheAdapter() {
         assertEquals(
-                List.of("pop", MODEL + ".collectParts(Lnet/minecraft/util/RandomSource;Ljava/util/List;)V"),
+                List.of("dev/plexusmodloader/compat/forge/adapter/BlockModelsAdapter.collectParts(L" + MODEL
+                        + ";Lnet/minecraft/util/RandomSource;Ljava/util/List;" + NEOFORGE_DATA + ")V"),
                 instructions(ForgeFluidRenames.apply(caller(
                         Opcodes.INVOKEINTERFACE,
                         MODEL,
                         "collectParts",
                         "(Lnet/minecraft/util/RandomSource;Ljava/util/List;" + DATA + ")V"))));
+    }
+
+    /**
+     * ADR-0051 112: a mod's model implements the adapter's model interface in place of {@code BlockStateModel} and of
+     * Forge's extension, once when it named both.
+     */
+    @Test
+    void aModModelImplementsTheAdaptersModelInterfaceOnce() {
+        String extension = "net/minecraftforge/client/extensions/IForgeBlockStateModel";
+        String adapter = "dev/plexusmodloader/compat/forge/adapter/ForgeBlockStateModel";
+        assertEquals(
+                List.of(adapter, "java/lang/Runnable"),
+                List.of(dev.plexusmodloader.compat.bridge.ForgeClassRenames.implemented(
+                        new String[] {MODEL, extension, "java/lang/Runnable"})));
+        assertEquals(adapter, dev.plexusmodloader.compat.bridge.ForgeClassRenames.CLASSES.get(extension));
     }
 
     /** ADR-0051 111: Forge's model data is NeoForge's in another method's descriptor too. */

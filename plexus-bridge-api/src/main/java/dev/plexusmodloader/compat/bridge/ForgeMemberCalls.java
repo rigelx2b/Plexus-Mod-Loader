@@ -69,6 +69,9 @@ public final class ForgeMemberCalls {
 
     private static final String MODEL_DATA_MANAGER = "net/minecraftforge/client/model/data/ModelDataManager";
 
+    /** The adapter answering Forge's block model methods (ADR-0051 112). */
+    private static final String MODELS = "BlockModelsAdapter";
+
     private static final Map<String, Answer> ANSWERS = answers();
 
     private static final String REGISTRY_OBJECT = "Lnet/minecraftforge/registries/RegistryObject;";
@@ -228,6 +231,24 @@ public final class ForgeMemberCalls {
                             name,
                             "(L" + MODEL_DATA_MANAGER + ";" + lookup.substring(1)));
         }
+        // ADR-0051 112: Forge's block model methods with model data, which only a Forge mod's models have on NeoForge.
+        String data = "L" + ForgeClassRenames.MODEL_DATA + ";";
+        String material = "Lnet/minecraft/client/resources/model/sprite/Material$Baked;";
+        List<String> models = List.of(ForgeClassRenames.BLOCK_STATE_MODEL);
+        add(
+                answers,
+                models,
+                "collectParts",
+                "(Lnet/minecraft/util/RandomSource;Ljava/util/List;" + data + ")V",
+                MODELS);
+        add(
+                answers,
+                models,
+                "getModelData",
+                "(Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;"
+                        + "Lnet/minecraft/world/level/block/state/BlockState;" + data + ")" + data,
+                MODELS);
+        add(answers, models, "particleMaterial", "(" + data + ")" + material, MODELS);
         return Map.copyOf(answers);
     }
 
