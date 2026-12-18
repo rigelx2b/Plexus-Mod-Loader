@@ -25,7 +25,8 @@ import java.util.Objects;
  *     Kind#MISSING_FIELD}, the static method that gives the field's value from the object, {@code
  *     Lowner;name(Ljava/lang/Object;)type}; for {@link Kind#CONVERTED_LIST}, the static method that adds what the
  *     mixin's handler made to the host's list, {@code Lowner;name(Ljava/util/List;Ljava/util/List;)Ljava/util/List;}; for
- *     {@link Kind#LONGER_CALL}, the host's call, in the same notation as {@code replaced}
+ *     {@link Kind#LONGER_CALL}, the host's call, in the same notation as {@code replaced}; for {@link Kind#LONGER_BODY},
+ *     the name and descriptor of the host's longer method ({@code replaced} is then the shorter one's)
  * @param kind how {@code replacement} stands for {@code replaced}
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -93,7 +94,17 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * shift = AFTER}: its handler sees neither call's arguments. Another injector, or one at or before the call,
          * does not move (ADR-0051 98).
          */
-        LONGER_CALL
+        LONGER_CALL,
+        /**
+         * The host's patch moved the body of {@code method} ({@code replaced}, its name and descriptor) into {@code
+         * replacement}, a method of {@code targetClass} with the same return type and {@code static}-ness that takes
+         * {@code replaced}'s arguments followed by more; {@code replaced} only calls {@code replacement}, and the host's
+         * game calls {@code replacement} itself (NeoForge's {@code ModelManager.discoverModelDependencies}, which takes
+         * its standalone models as a fourth argument). An {@code @Inject} at a call that {@code replacement} makes moves
+         * into it; a handler that takes the method's arguments gets a new handler that drops the extra ones ({@link
+         * ForeignMixinLongerBodies}, ADR-0051 99).
+         */
+        LONGER_BODY
     }
 
     /** A rule of {@link Kind#AFTER_CALL}. */

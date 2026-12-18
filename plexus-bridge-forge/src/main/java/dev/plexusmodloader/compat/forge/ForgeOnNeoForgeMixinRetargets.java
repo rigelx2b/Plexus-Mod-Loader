@@ -53,6 +53,12 @@ import java.util.List;
  * DynamicOps, Codec, Map)}; NeoForge's calls {@code scanDirectoryWithModifier} with the same arguments and a {@code
  * Consumer} of the read JSON. Like {@code scanDirectory}, it reads each file, parses it with the codec and puts it in the
  * map, and it calls the consumer between reading and parsing. Both return {@code void}.
+ *
+ * <p>{@code ModelManager.discoverModelDependencies} (supermartijn642corelib's {@code ModelManagerMixin}, an {@code
+ * @Inject} before {@code ModelDiscovery.missingModel()} with the method's arguments and a {@code @Local ModelDiscovery}),
+ * from {@code javap} on the same two games (ADR-0051 99): MinecraftForge's three-argument form holds the body.
+ * NeoForge's keeps that form, which only calls a new one with {@code StandaloneModelLoader$LoadedModels} as a fourth
+ * argument (null), and that form holds the body; {@code ModelManager}'s own callers call the four-argument form.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
@@ -72,6 +78,11 @@ final class ForgeOnNeoForgeMixinRetargets {
     private static final String SCAN_ARGUMENTS =
             "Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/resources/FileToIdConverter;"
                     + "Lcom/mojang/serialization/DynamicOps;Lcom/mojang/serialization/Codec;Ljava/util/Map;";
+
+    private static final String DISCOVER = "discoverModelDependencies(Ljava/util/Map;"
+            + "Lnet/minecraft/client/resources/model/BlockStateModelLoader$LoadedModels;"
+            + "Lnet/minecraft/client/resources/model/ClientItemInfoLoader$LoadedClientInfos;";
+    private static final String RESOLVED = "Lnet/minecraft/client/resources/model/ModelManager$ResolvedModels;";
 
     private ForgeOnNeoForgeMixinRetargets() {}
 
@@ -129,6 +140,14 @@ final class ForgeOnNeoForgeMixinRetargets {
                         "L" + JSON_LISTENER + ";scanDirectory(" + SCAN_ARGUMENTS + ")V",
                         "L" + JSON_LISTENER + ";scanDirectoryWithModifier(" + SCAN_ARGUMENTS
                                 + "Ljava/util/function/Consumer;)V",
-                        ForeignMixinRetarget.Kind.LONGER_CALL));
+                        ForeignMixinRetarget.Kind.LONGER_CALL),
+                new ForeignMixinRetarget(
+                        "net/minecraft/client/resources/model/ModelManager",
+                        "discoverModelDependencies",
+                        DISCOVER + ")" + RESOLVED,
+                        DISCOVER
+                                + "Lnet/neoforged/neoforge/client/model/standalone/StandaloneModelLoader$LoadedModels;)"
+                                + RESOLVED,
+                        ForeignMixinRetarget.Kind.LONGER_BODY));
     }
 }
