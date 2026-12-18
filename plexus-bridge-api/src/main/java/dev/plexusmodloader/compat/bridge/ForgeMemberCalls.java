@@ -67,7 +67,7 @@ public final class ForgeMemberCalls {
 
     public static final String CLIENT_LEVEL = "net/minecraft/client/multiplayer/ClientLevel";
 
-    private static final String MODEL_DATA_MANAGER = "Lnet/minecraftforge/client/model/data/ModelDataManager;";
+    private static final String MODEL_DATA_MANAGER = "net/minecraftforge/client/model/data/ModelDataManager";
 
     private static final Map<String, Answer> ANSWERS = answers();
 
@@ -210,19 +210,24 @@ public final class ForgeMemberCalls {
                 ForgeClassRenames.CONDITION + ".test" + test,
                 new Answer(ADAPTERS + "ConditionsAdapter", "test", "(" + condition + test.substring(1)));
 
-        // ADR-0051 89: NeoForge has LiquidBlock's fluid as a public field, and no model data manager of Forge's.
+        // ADR-0051 89: NeoForge has LiquidBlock's fluid as a public field.
         add(
                 answers,
                 List.of(LIQUID_BLOCK),
                 "getFluid",
                 "()Lnet/minecraft/world/level/material/FlowingFluid;",
                 "LiquidBlockAdapter");
-        add(
-                answers,
-                List.of(CLIENT_LEVEL),
-                "getModelDataManager",
-                "()" + MODEL_DATA_MANAGER,
-                "ModelDataManagerAdapter");
+        // ADR-0051 89, 111: the lookups of a block's model data find none, as before the manager was renamed to
+        // NeoForge's (ForgeClassRenames).
+        String lookup = "(Lnet/minecraft/core/BlockPos;)Lnet/minecraftforge/client/model/data/ModelData;";
+        for (String name : List.of("getAt", "getAtOrEmpty")) {
+            answers.put(
+                    MODEL_DATA_MANAGER + "." + name + lookup,
+                    new Answer(
+                            ADAPTERS + "ModelDataManagerAdapter",
+                            name,
+                            "(L" + MODEL_DATA_MANAGER + ";" + lookup.substring(1)));
+        }
         return Map.copyOf(answers);
     }
 

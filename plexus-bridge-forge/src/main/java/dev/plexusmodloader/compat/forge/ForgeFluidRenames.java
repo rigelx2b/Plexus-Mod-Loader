@@ -49,8 +49,7 @@ public final class ForgeFluidRenames {
                             "reviveCaps",
                             ForgeMemberCalls.CONFIG_REGISTRY,
                             "isInFluidType",
-                            ForgeMemberCalls.LIQUID_BLOCK,
-                            "getModelDataManager"),
+                            ForgeMemberCalls.LIQUID_BLOCK),
                     ForgeMemberCalls.STATIC_OWNERS.stream())
             .flatMap(names -> names)
             .map(name -> name.getBytes(StandardCharsets.UTF_8))

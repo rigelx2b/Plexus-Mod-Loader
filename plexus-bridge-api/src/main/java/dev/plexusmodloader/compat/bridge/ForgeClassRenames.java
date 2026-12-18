@@ -29,6 +29,11 @@ import java.util.Optional;
  * adapter's interface in its place ({@link #INTERFACES}, {@link #lambdaDescriptor}), whose default passes NeoForge's
  * call on to the mod's {@code create}. A mod's own call of Forge's {@code create} with a buffer does not link.
  *
+ * <p>Forge's model data classes become NeoForge's (ADR-0051 111): {@code ModelData}, its {@code Builder}, {@code
+ * ModelProperty} and {@code ModelDataManager}. NeoForge's have every public member Forge's have ({@code javap}, Forge
+ * {@code 26.2-65.1.9} and {@code 26.3-66.1.12}, NeoForge {@code 26.2.0.95} and {@code 26.3.0.119}), and NeoForge's
+ * {@code ClientLevel} has the same {@code getModelDataManager()}.
+ *
  * <p>Also calls whose last argument the host drops ({@link #withoutLastArgument}): Forge's block model methods that take
  * a {@code ModelData} last, whose bodies in Forge's extension interface drop it and call the vanilla method, and
  * Forge's {@code KeyMapping} constructors with a sort order last (ADR-0051 89).
@@ -40,6 +45,8 @@ public final class ForgeClassRenames {
 
     private static final String FORGE_KEYS = "net/minecraftforge/client/settings/";
     private static final String NEOFORGE_KEYS = "net/neoforged/neoforge/client/settings/";
+    private static final String FORGE_MODEL_DATA = "net/minecraftforge/client/model/data/";
+    private static final String NEOFORGE_MODEL_DATA = "net/neoforged/neoforge/model/data/";
 
     /** Forge's class name to NeoForge's, internal names. */
     public static final Map<String, String> CLASSES = classes();
@@ -157,6 +164,11 @@ public final class ForgeClassRenames {
         classes.put(CONDITION + "$IContext", NEOFORGE_CONDITION + "$IContext");
         // ADR-0051 105: Forge's menu factory; a mod's class or lambda implements the adapter's interface (INTERFACES).
         classes.put(CONTAINER_FACTORY, "net/neoforged/neoforge/network/IContainerFactory");
+        // ADR-0051 111: Forge's model data, its builder and property, and its manager; NeoForge's have every public
+        // member Forge's have. The manager's lookups keep ADR-0051 89's answers (ForgeMemberCalls).
+        for (String name : new String[] {"ModelData", "ModelData$Builder", "ModelProperty", "ModelDataManager"}) {
+            classes.put(FORGE_MODEL_DATA + name, NEOFORGE_MODEL_DATA + name);
+        }
         return Map.copyOf(classes);
     }
 }

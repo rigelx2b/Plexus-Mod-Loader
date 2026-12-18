@@ -1,38 +1,37 @@
 package dev.plexusmodloader.compat.forge.adapter;
 
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraftforge.client.model.data.ModelDataManager;
+import net.minecraft.core.BlockPos;
+import net.neoforged.neoforge.model.data.ModelData;
+import net.neoforged.neoforge.model.data.ModelDataManager;
 
 /**
  * MinecraftForge's patch gives each level a {@code ModelDataManager}, which keeps the model data of the block entities
- * that ask for a refresh ({@code BlockEntity.requestModelDataUpdate}, also Forge's patch). NeoForge's game has its own
- * manager of NeoForge's model data and no such method. The Forge mods' calls of {@code ClientLevel.getModelDataManager()}
- * come here ({@code ForgeMemberCalls}, ADR-0051 89) and get Forge's own manager for that level.
+ * that ask for a refresh ({@code BlockEntity.requestModelDataUpdate}, also Forge's patch). The host renames Forge's
+ * manager and model data to NeoForge's in a Forge mod's classes (ADR-0051 111), so {@code
+ * ClientLevel.getModelDataManager()} returns NeoForge's manager. The Forge mods' lookups of one block's data come here
+ * ({@code ForgeMemberCalls}, ADR-0051 89) and find none: {@code getAt} answers {@code null} and {@code getAtOrEmpty}
+ * {@code ModelData.EMPTY}, as MinecraftForge's does for a block without model data.
  *
- * <p>No block entity asks Forge's manager for a refresh here, so it holds nothing: {@code getAt} answers {@code null}
- * and {@code getAtOrEmpty} {@code ModelData.EMPTY}, as MinecraftForge's does for a block without model data. A Forge
- * mod that reads model data of block entities this way gets none; the scope check allows only those two lookups.
+ * <p>NeoForge's own {@code getAt} would read the data, but it also refreshes the block's section as it reads, and it
+ * accepts a client level only; no Forge mod that runs here yet reads model data this way, so which thread such a mod
+ * reads on is unknown. Handing out the data stays a decision of its own.
  *
- * <p>Thread: the client thread; the manager of the last level asked for is kept, so a client keeps at most one.
+ * <p>Thread: any; stateless.
  */
 public final class ModelDataManagerAdapter implements ForgeAdapter {
 
-    private record Kept(ClientLevel level, ModelDataManager manager) {}
-
-    private static volatile Kept kept;
-
     @Override
     public void install(AdapterHost host) {
-        // Nothing to listen to: the calls come to getModelDataManager.
+        // Nothing to listen to: the calls come to getAt and getAtOrEmpty.
     }
 
-    /** In place of Forge's {@code level.getModelDataManager()}: Forge's manager for {@code level}. */
-    public static ModelDataManager getModelDataManager(ClientLevel level) {
-        Kept current = kept;
-        if (current == null || current.level() != level) {
-            current = new Kept(level, new ModelDataManager(level));
-            kept = current;
-        }
-        return current.manager();
+    /** In place of Forge's {@code manager.getAt(pos)}: no data. */
+    public static ModelData getAt(ModelDataManager manager, BlockPos pos) {
+        return null;
+    }
+
+    /** In place of Forge's {@code manager.getAtOrEmpty(pos)}: {@code ModelData.EMPTY}. */
+    public static ModelData getAtOrEmpty(ModelDataManager manager, BlockPos pos) {
+        return ModelData.EMPTY;
     }
 }

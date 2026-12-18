@@ -108,8 +108,6 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/extensions/common/IClientFluidTypeExtensions",
             // Of ForgeMod only the fluid types (ONLY_MEMBERS).
             "net/minecraftforge/common/ForgeMod",
-            // ADR-0051 89: Forge's model data manager of a client level (ModelDataManagerAdapter; see ONLY_MEMBERS).
-            "net/minecraftforge/client/model/data/ModelDataManager",
             // ADR-0051 97: Forge's picture-in-picture renderers, handed to NeoForge's pools (PictureInPictureAdapter).
             "net/minecraftforge/client/event/RegisterPictureInPictureRendererEvent",
             // ADR-0051 102: a creative tab's contents (CreativeTabContentsAdapter; see ONLY_MEMBERS).
@@ -344,7 +342,6 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/event/level/ChunkWatchEvent$Watch",
             "net/minecraftforge/event/level/ExplosionEvent",
             "net/minecraftforge/event/level/ExplosionEvent$Detonate",
-            "net/minecraftforge/client/model/data/ModelData",
             "net/minecraftforge/fml/util/ObfuscationReflectionHelper",
             "net/minecraftforge/fml/util/ObfuscationReflectionHelper$UnableToFindFieldException",
             "net/minecraftforge/fml/util/ObfuscationReflectionHelper$UnableToFindMethodException",
@@ -662,8 +659,9 @@ public final class ForgeOnNeoForgeScope {
             Map.entry("net/minecraftforge/fml/DeferredWorkQueue", Set.of("enqueueWork")),
             // ADR-0051 78
             Map.entry("net/minecraftforge/network/NetworkDirection", Set.of("PLAY_TO_CLIENT", "PLAY_TO_SERVER")),
-            Map.entry("net/minecraftforge/client/model/data/ModelData", Set.of("EMPTY")),
-            // ADR-0051 89: the lookups of a block's data, which find none (ModelDataManagerAdapter).
+            // ADR-0051 89: the lookups of a block's data, which find none (ModelDataManagerAdapter). The manager and
+            // the
+            // model data classes are renamed to NeoForge's (ADR-0051 111, ForgeClassRenames), so allowed as classes.
             Map.entry("net/minecraftforge/client/model/data/ModelDataManager", Set.of("getAt", "getAtOrEmpty")),
             Map.entry(
                     "net/minecraftforge/fml/util/ObfuscationReflectionHelper",

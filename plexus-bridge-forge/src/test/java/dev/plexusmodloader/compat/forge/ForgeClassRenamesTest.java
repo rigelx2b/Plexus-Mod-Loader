@@ -17,6 +17,42 @@ final class ForgeClassRenamesTest {
 
     private static final String MODEL = "net/minecraft/client/renderer/block/dispatch/BlockStateModel";
     private static final String DATA = "Lnet/minecraftforge/client/model/data/ModelData;";
+    private static final String NEOFORGE_DATA = "Lnet/neoforged/neoforge/model/data/ModelData;";
+
+    /**
+     * ADR-0051 111: the model data classes are NeoForge's; a lookup of one block's data goes to the adapter, which finds
+     * none (ADR-0051 89), and the level's manager is NeoForge's own.
+     */
+    @Test
+    void forgesModelDataIsNeoForgesAndItsLookupsFindNone() {
+        String forgeManager = "net/minecraftforge/client/model/data/ModelDataManager";
+        String manager = "net/neoforged/neoforge/model/data/ModelDataManager";
+        assertEquals(
+                List.of("dev/plexusmodloader/compat/forge/adapter/ModelDataManagerAdapter.getAtOrEmpty(L" + manager
+                        + ";Lnet/minecraft/core/BlockPos;)" + NEOFORGE_DATA),
+                instructions(ForgeFluidRenames.apply(caller(
+                        Opcodes.INVOKEVIRTUAL,
+                        forgeManager,
+                        "getAtOrEmpty",
+                        "(Lnet/minecraft/core/BlockPos;)" + DATA))));
+        assertEquals(
+                List.of("net/minecraft/client/multiplayer/ClientLevel.getModelDataManager()L" + manager + ";"),
+                instructions(ForgeFluidRenames.apply(caller(
+                        Opcodes.INVOKEVIRTUAL,
+                        "net/minecraft/client/multiplayer/ClientLevel",
+                        "getModelDataManager",
+                        "()L" + forgeManager + ";"))));
+        assertEquals(
+                List.of("net/neoforged/neoforge/model/data/ModelData$Builder.with"
+                        + "(Lnet/neoforged/neoforge/model/data/ModelProperty;Ljava/lang/Object;)"
+                        + "Lnet/neoforged/neoforge/model/data/ModelData$Builder;"),
+                instructions(ForgeFluidRenames.apply(caller(
+                        Opcodes.INVOKEVIRTUAL,
+                        "net/minecraftforge/client/model/data/ModelData$Builder",
+                        "with",
+                        "(Lnet/minecraftforge/client/model/data/ModelProperty;Ljava/lang/Object;)"
+                                + "Lnet/minecraftforge/client/model/data/ModelData$Builder;"))));
+    }
 
     @Test
     void aKeyModifierCallNamesNeoForgesClass() {
@@ -41,10 +77,11 @@ final class ForgeClassRenamesTest {
                         "(Lnet/minecraft/util/RandomSource;Ljava/util/List;" + DATA + ")V"))));
     }
 
+    /** ADR-0051 111: Forge's model data is NeoForge's in another method's descriptor too. */
     @Test
     void anotherMethodWithModelDataAndAnUnrelatedClassStay() {
         assertEquals(
-                List.of("example/Model.collectParts(" + DATA + ")V"),
+                List.of("example/Model.collectParts(" + NEOFORGE_DATA + ")V"),
                 instructions(ForgeFluidRenames.apply(
                         caller(Opcodes.INVOKEVIRTUAL, "example/Model", "collectParts", "(" + DATA + ")V"))));
         byte[] unrelated = caller(Opcodes.INVOKEVIRTUAL, "example/Model", "collectParts", "()V");
