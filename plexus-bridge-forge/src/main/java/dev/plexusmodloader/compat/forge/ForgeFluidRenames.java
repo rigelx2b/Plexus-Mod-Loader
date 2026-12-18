@@ -160,7 +160,9 @@ public final class ForgeFluidRenames {
                         if (vanilla.isPresent()) {
                             super.visitInsn(Opcodes.POP);
                         }
-                        super.visitMethodInsn(opcode, owner, member, vanilla.orElse(type), isInterface);
+                        // ADR-0051 101: a method of a renamed class that NeoForge's names otherwise.
+                        String name = ForgeFluidTypes.METHODS.getOrDefault(owner + "." + member + type, member);
+                        super.visitMethodInsn(opcode, owner, name, vanilla.orElse(type), isInterface);
                     }
                 };
             }

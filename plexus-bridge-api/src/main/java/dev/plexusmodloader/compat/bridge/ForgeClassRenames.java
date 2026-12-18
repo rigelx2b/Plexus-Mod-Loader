@@ -14,6 +14,10 @@ import java.util.Optional;
  * otherwise ({@code getModifier}, {@code getValues}; {@code javap}, Forge {@code 26.2-65.1.9}, NeoForge {@code
  * 26.2.0.95}); a mod that calls one does not link and is left out before launch.
  *
+ * <p>Forge's {@code IForgeServerPlayer} becomes Minecraft's {@code ServerPlayer} (ADR-0051 101): MinecraftForge's patch
+ * makes every server player one, NeoForge's does not, so a mod's {@code instanceof} and casts test the player itself;
+ * its two {@code openMenu} methods are answered by an adapter ({@link ForgeMemberCalls}).
+ *
  * <p>Also calls whose last argument the host drops ({@link #withoutLastArgument}): Forge's block model methods that take
  * a {@code ModelData} last, whose bodies in Forge's extension interface drop it and call the vanilla method, and
  * Forge's {@code KeyMapping} constructors with a sort order last (ADR-0051 89).
@@ -84,6 +88,9 @@ public final class ForgeClassRenames {
         for (String name : new String[] {"KeyModifier", "IKeyConflictContext", "KeyConflictContext"}) {
             classes.put(FORGE_KEYS + name, NEOFORGE_KEYS + name);
         }
+        // ADR-0051 101: Forge's server player extension, which NeoForge's ServerPlayer does not implement; its menu
+        // calls go to an adapter (ForgeMemberCalls).
+        classes.put(ForgeMemberCalls.SERVER_PLAYER_EXTENSION, "net/minecraft/server/level/ServerPlayer");
         return Map.copyOf(classes);
     }
 }

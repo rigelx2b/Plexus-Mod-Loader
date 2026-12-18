@@ -53,6 +53,12 @@ public final class ForgeMemberCalls {
             "net/minecraft/client/player/AbstractClientPlayer",
             "net/minecraft/client/player/LocalPlayer");
 
+    /**
+     * Forge's server player extension (ADR-0051 101), renamed to {@code ServerPlayer} ({@link ForgeClassRenames}); its
+     * {@code openMenu} methods return nothing on Forge and an {@code OptionalInt} on NeoForge.
+     */
+    public static final String SERVER_PLAYER_EXTENSION = "net/minecraftforge/common/extensions/IForgeServerPlayer";
+
     /** Forge Config API Port's registry of NeoForge configs (ADR-0051 90). */
     public static final String CONFIG_REGISTRY = "fuzs/forgeconfigapiport/forge/api/v5/NeoForgeConfigRegistry";
 
@@ -162,6 +168,17 @@ public final class ForgeMemberCalls {
                         CONFIG_REGISTRY + ".register(" + arguments,
                         new Answer(ADAPTERS + "NeoForgeConfigAdapter", "register", "(Ljava/lang/Object;" + arguments));
             }
+        }
+
+        // ADR-0051 101: Forge's openMenu with extra data or a block position; NeoForge's returns the menu's id.
+        for (String extra : List.of("Ljava/util/function/Consumer;", "Lnet/minecraft/core/BlockPos;")) {
+            String arguments = "Lnet/minecraft/world/MenuProvider;" + extra + ")V";
+            answers.put(
+                    SERVER_PLAYER_EXTENSION + ".openMenu(" + arguments,
+                    new Answer(
+                            ADAPTERS + "ServerPlayerMenusAdapter",
+                            "openMenu",
+                            "(Lnet/minecraft/server/level/ServerPlayer;" + arguments));
         }
 
         // ADR-0051 89: NeoForge has LiquidBlock's fluid as a public field, and no model data manager of Forge's.

@@ -117,7 +117,8 @@ class ForgeOnNeoForgeScopeTest {
 
     /**
      * The context's other members need Forge's loading context state; its mod container (ADR-0051 36) is Forge's own
-     * {@code FMLModContainer}, which the host constructed.
+     * {@code FMLModContainer}, which the host constructed. {@code get()} reads the context of the container the host
+     * makes active, as Forge's loading does (ADR-0051 101).
      */
     @Test
     void theContextsOtherMembersAreNamed() throws IOException {
@@ -132,9 +133,7 @@ class ForgeOnNeoForgeScopeTest {
             code.pop();
         });
         assertEquals(
-                List.of(
-                        "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.get",
-                        "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getActiveNamespace"),
+                List.of("net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext.getActiveNamespace"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
@@ -1193,6 +1192,10 @@ class ForgeOnNeoForgeScopeTest {
             code.aconst_null();
             code.invokeinterface(connection, "configuration", MethodTypeDesc.of(protocol));
             code.pop();
+            // ADR-0051 101, as supermartijn642corelib's PacketChannel: a channel of any phase.
+            code.aconst_null();
+            code.invokeinterface(connection, "any", MethodTypeDesc.of(protocol));
+            code.pop();
             code.getstatic(networkProtocol, "PLAY", networkProtocol);
             code.pop();
             for (String target : List.of("TRACKING_ENTITY_AND_SELF", "TRACKING_CHUNK", "NEAR")) {
@@ -1446,6 +1449,48 @@ class ForgeOnNeoForgeScopeTest {
         assertEquals(
                 List.of("net/minecraftforge/server/permission/events/PermissionGatherEvent$Handler"),
                 ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 101, as supermartijn642corelib's {@code WidgetContainerScreen}: Forge's container screen background and
+     * foreground events posted through Forge's own client event factory run on a client, and on a server the class is as
+     * on MinecraftForge's. Its other methods, and other uses of the class, are named on a client.
+     */
+    @Test
+    void theContainerScreenEventsOfForgesClientFactoryRun() throws IOException {
+        ClassDesc factory = ClassDesc.ofInternalName("net/minecraftforge/client/event/ForgeEventFactoryClient");
+        MethodTypeDesc render = MethodTypeDesc.of(
+                ConstantDescs.CD_void,
+                ClassDesc.of("net.minecraft.client.gui.screens.inventory.AbstractContainerScreen"),
+                ClassDesc.of("net.minecraft.client.gui.GuiGraphicsExtractor"),
+                ConstantDescs.CD_int,
+                ConstantDescs.CD_int);
+        Path runs = jar("container-screen.jar", Map.of(), null, code -> {
+            for (String method : List.of("onContainerRenderBackground", "onContainerRenderForeground")) {
+                code.aconst_null();
+                code.aconst_null();
+                code.iconst_0();
+                code.iconst_0();
+                code.invokestatic(factory, method, render);
+            }
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(runs));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(runs, true));
+
+        Path other = jar("factory-other.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.invokestatic(
+                    factory, "onScreenOpening", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object));
+            code.aconst_null();
+            code.checkcast(factory);
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/client/event/ForgeEventFactoryClient",
+                        "net/minecraftforge/client/event/ForgeEventFactoryClient.onScreenOpening"),
+                ForgeOnNeoForgeScope.unsupported(other));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(other, true));
     }
 
     /**

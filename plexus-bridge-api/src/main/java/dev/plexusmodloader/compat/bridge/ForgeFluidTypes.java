@@ -18,9 +18,11 @@ import java.util.Map;
  * {@code FluidType$Properties}, {@code FluidInteractionRegistry} and its nested classes, and {@code SoundAction}, is in
  * NeoForge's class with the renamed descriptor. Forge's {@code FluidType} has ten members NeoForge's lacks (the {@code
  * LevelReader} forms of six methods, {@code shouldUpdateWhileBoating}, {@code initializeClient} and {@code
- * getRenderPropertiesInternal}), and Forge's {@code FluidStack} is the NBT one, whose tag members and {@code
- * getDisplayName} NeoForge's lacks: a mod that calls one of those does not link after the rename, and a mod class that
- * overrides one is never called, so the check before launch leaves such a mod out. Forge's {@code
+ * getRenderPropertiesInternal}), and Forge's {@code FluidStack} is the NBT one, whose tag members NeoForge's lacks: a
+ * mod that calls one of those does not link after the rename, and a mod class that overrides one is never called, so
+ * the check before launch leaves such a mod out. Forge's {@code FluidStack.getDisplayName()} is NeoForge's {@code
+ * getHoverName()}: both return {@code getFluidType().getDescription(this)} ({@code javap -c}), so a call of it is
+ * renamed ({@link #METHODS}, ADR-0051 101). Forge's {@code
  * IClientFluidTypeExtensions} is not here: NeoForge's has no texture getters (it builds a {@code FluidModel}), so it
  * is not the same API.
  *
@@ -49,6 +51,14 @@ public final class ForgeFluidTypes {
                     "net/neoforged/neoforge/fluids/FluidInteractionRegistry$HasFluidInteraction",
             "net/minecraftforge/common/SoundAction", "net/neoforged/neoforge/common/SoundAction",
             "net/minecraftforge/common/SoundActions", "net/neoforged/neoforge/common/SoundActions");
+
+    /**
+     * Forge's methods of the renamed classes that NeoForge has under another name, keyed by Forge's owner, name and
+     * descriptor (before the rename), to NeoForge's name.
+     */
+    public static final Map<String, String> METHODS = Map.of(
+            "net/minecraftforge/fluids/FluidStack.getDisplayName()Lnet/minecraft/network/chat/Component;",
+            "getHoverName");
 
     /** The owner of Forge's fluid type registry key field {@link #KEY_FIELD}. */
     public static final String KEYS_OWNER = "net/minecraftforge/registries/ForgeRegistries$Keys";

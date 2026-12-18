@@ -9,6 +9,7 @@ import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -139,5 +140,117 @@ class ForgeFluidRenamesTest {
         assertTrue(model.methods().stream()
                 .flatMap(method -> method.code().orElseThrow().elementStream())
                 .noneMatch(FieldInstruction.class::isInstance));
+    }
+
+    private static final String SERVER_PLAYER_EXTENSION = "net/minecraftforge/common/extensions/IForgeServerPlayer";
+
+    /**
+     * As supermartijn642corelib's {@code CommonUtils.openContainer}: a player tested and cast to Forge's server player
+     * extension, then its {@code openMenu(MenuProvider, Consumer)}; and the {@code BlockPos} form.
+     */
+    private static byte[] menuOpeningClass() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "example/Menus", null, "java/lang/Object", null);
+        MethodVisitor open = writer.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "open",
+                "(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/MenuProvider;)V",
+                null,
+                null);
+        open.visitCode();
+        open.visitVarInsn(Opcodes.ALOAD, 0);
+        open.visitTypeInsn(Opcodes.INSTANCEOF, SERVER_PLAYER_EXTENSION);
+        open.visitInsn(Opcodes.POP);
+        open.visitVarInsn(Opcodes.ALOAD, 0);
+        open.visitTypeInsn(Opcodes.CHECKCAST, SERVER_PLAYER_EXTENSION);
+        open.visitVarInsn(Opcodes.ALOAD, 1);
+        open.visitInsn(Opcodes.ACONST_NULL);
+        open.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE,
+                SERVER_PLAYER_EXTENSION,
+                "openMenu",
+                "(Lnet/minecraft/world/MenuProvider;Ljava/util/function/Consumer;)V",
+                true);
+        open.visitVarInsn(Opcodes.ALOAD, 0);
+        open.visitTypeInsn(Opcodes.CHECKCAST, SERVER_PLAYER_EXTENSION);
+        open.visitVarInsn(Opcodes.ALOAD, 1);
+        open.visitInsn(Opcodes.ACONST_NULL);
+        open.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE,
+                SERVER_PLAYER_EXTENSION,
+                "openMenu",
+                "(Lnet/minecraft/world/MenuProvider;Lnet/minecraft/core/BlockPos;)V",
+                true);
+        open.visitInsn(Opcodes.RETURN);
+        open.visitMaxs(0, 0);
+        open.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** ADR-0051 101: NeoForge's server player is the extension's receiver, and its menu calls go to the adapter. */
+    @Test
+    void opensForgeMenusThroughNeoForgesServerPlayer() {
+        ClassModel model = ClassFile.of().parse(ForgeFluidRenames.apply(menuOpeningClass()));
+
+        List<String> types = model.methods().stream()
+                .flatMap(method -> method.code().orElseThrow().elementStream())
+                .filter(TypeCheckInstruction.class::isInstance)
+                .map(TypeCheckInstruction.class::cast)
+                .map(check -> check.type().asInternalName())
+                .distinct()
+                .toList();
+        assertEquals(List.of("net/minecraft/server/level/ServerPlayer"), types);
+        List<InvokeInstruction> calls = model.methods().stream()
+                .flatMap(method -> method.code().orElseThrow().elementStream())
+                .filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast)
+                .toList();
+        String adapter = "dev/plexusmodloader/compat/forge/adapter/ServerPlayerMenusAdapter.openMenu"
+                + "(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/MenuProvider;";
+        assertEquals(
+                List.of(adapter + "Ljava/util/function/Consumer;)V", adapter + "Lnet/minecraft/core/BlockPos;)V"),
+                calls.stream()
+                        .map(call -> call.owner().asInternalName() + "."
+                                + call.name().stringValue() + call.type().stringValue())
+                        .toList());
+        assertTrue(calls.stream()
+                .allMatch(call -> call.opcode() == java.lang.classfile.Opcode.INVOKESTATIC && !call.isInterface()));
+    }
+
+    /** ADR-0051 101: Forge's {@code FluidStack.getDisplayName()} is called as NeoForge's {@code getHoverName()}. */
+    @Test
+    void callsAFluidStacksDisplayNameAsNeoForgesHoverName() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "example/FluidText", null, "java/lang/Object", null);
+        MethodVisitor name = writer.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "name",
+                "(Lnet/minecraftforge/fluids/FluidStack;)Lnet/minecraft/network/chat/Component;",
+                null,
+                null);
+        name.visitCode();
+        name.visitVarInsn(Opcodes.ALOAD, 0);
+        name.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "net/minecraftforge/fluids/FluidStack",
+                "getDisplayName",
+                "()Lnet/minecraft/network/chat/Component;",
+                false);
+        name.visitInsn(Opcodes.ARETURN);
+        name.visitMaxs(0, 0);
+        name.visitEnd();
+        writer.visitEnd();
+
+        InvokeInstruction call = ClassFile.of().parse(ForgeFluidRenames.apply(writer.toByteArray())).methods().stream()
+                .flatMap(method -> method.code().orElseThrow().elementStream())
+                .filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "net/neoforged/neoforge/fluids/FluidStack.getHoverName()Lnet/minecraft/network/chat/Component;",
+                call.owner().asInternalName() + "." + call.name().stringValue()
+                        + call.type().stringValue());
     }
 }

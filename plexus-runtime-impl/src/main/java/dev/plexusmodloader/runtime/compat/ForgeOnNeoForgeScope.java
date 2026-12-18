@@ -57,6 +57,9 @@ public final class ForgeOnNeoForgeScope {
      */
     static final String ITEM_EXTENSIONS = "net/minecraftforge/client/extensions/common/IClientItemExtensions";
 
+    /** Forge's client event factory, of which a mod may call the container screen events' (ADR-0051 101). */
+    static final String FORGE_EVENT_FACTORY_CLIENT = "net/minecraftforge/client/event/ForgeEventFactoryClient";
+
     /**
      * The Forge classes that run: the mod annotation and loading context (F-N2), the lifecycle events passed on (F-N2,
      * F-N3; {@code FMLConstructModEvent} F-N6), the game events of the Forge bridge's {@code ForgeEventPairs.GAME_EVENTS} with the interfaces and types
@@ -548,8 +551,10 @@ public final class ForgeOnNeoForgeScope {
      * {@code FMLJavaModLoadingContext}: its mod bus group (F-N2) and its extension points, which Forge's own {@code
      * FMLModContainer} keeps (with Forge's {@code IExtensionPoint.DisplayTest}, the only extension point class allowed;
      * nothing on NeoForge reads them), its configs, and the container itself ({@code getContainer()}, ADR-0051 36), of
-     * which only what a {@code ModContainer} may use is allowed. Its other members need Forge's {@code ModLoadingContext}
-     * state ({@code get()}, {@code getActiveNamespace()}).
+     * which only what a {@code ModContainer} may use is allowed. {@code get()} (ADR-0051 101) reads the context of the
+     * container active in Forge's {@code ModLoadingContext}, which the host sets as Forge's loading does: while the mod
+     * is constructed, gets a lifecycle event, and gets a registry event; elsewhere it fails as it does on Forge. Its
+     * other members need more of Forge's {@code ModLoadingContext} state ({@code getActiveNamespace()}).
      *
      * <p>Forge's {@code ModList} holds the containers of the Forge mods the host runs ({@code ForgeModList} in the Forge
      * bridge): its members that read those containers, and {@code getMods()}, which the host answers with their mod
@@ -559,7 +564,8 @@ public final class ForgeOnNeoForgeScope {
      * jar's signature data, its language providers, locator, access transformers or module name, which Forge's launch
      * sets and the host does not, and not the loading errors and broken files. Forge's {@code ModLoadingContext} has the
      * mod's container as the active one while the mod is constructed and while it gets a lifecycle event; its config
-     * ({@code registerConfig}, F-N6) and language extension ({@code extension}) are not set. Of a Forge mod container and
+     * ({@code registerConfig}, F-N6) is not set, and its language extension ({@code extension}) is the
+     * active container's {@code FMLJavaModLoadingContext}. Of a Forge mod container and
      * its {@code IModInfo}, what Forge's own {@code FMLModContainer} and the host's view of the mod's {@code mods.toml}
      * answer, the mod's file and dependencies from Forge's own {@code ModInfo}; not its configs.
      *
@@ -595,7 +601,10 @@ public final class ForgeOnNeoForgeScope {
                             "registerDisplayTest",
                             "registerConfig",
                             // ADR-0051 36: the mod's own container, Forge's FMLModContainer that the host constructed.
-                            "getContainer")),
+                            "getContainer",
+                            // ADR-0051 101: the context of the container the host makes active, as Forge's loading
+                            // does.
+                            "get")),
             Map.entry(
                     "net/minecraftforge/fml/ModList",
                     Set.of(
@@ -658,6 +667,10 @@ public final class ForgeOnNeoForgeScope {
             // Only as a call (MEMBER_ONLY_CLASSES): Forge's other hooks are called from MinecraftForge's patched game,
             // which does not run here, so a Mixin into them or a reflective use would do nothing.
             Map.entry("net/minecraftforge/client/ForgeHooksClient", Set.of("registerLayerDefinition")),
+            // ADR-0051 101: a container screen's background and foreground events, which Forge's own methods post on
+            // the events' static buses, as the host does for the game's screens (decision 74). Only as calls
+            // (MEMBER_ONLY_CLASSES); its other methods are called from MinecraftForge's patched game.
+            Map.entry(FORGE_EVENT_FACTORY_CLIENT, Set.of("onContainerRenderBackground", "onContainerRenderForeground")),
             // ADR-0051 66: no member; the name only as the outer class of GatherComponents (MEMBER_ONLY_CLASSES). Its
             // BUS and Pre are not passed on.
             Map.entry(RENDER_TOOLTIP_EVENT, Set.of()),
@@ -805,7 +818,9 @@ public final class ForgeOnNeoForgeScope {
             // ADR-0051 71: a play message's vanilla packet; the login phase and Forge's own configuration tasks stay
             // out.
             Map.entry("net/minecraftforge/network/NetworkProtocol", Set.of("PLAY", "buildPacket")),
-            Map.entry("net/minecraftforge/network/payload/PayloadConnection", Set.of("play", "configuration")),
+            // ADR-0051 101: any is Forge's protocol(null), whose messages Forge checks against the connection's own
+            // phase; the host carries a payload channel's messages in play and configuration (decision 71).
+            Map.entry("net/minecraftforge/network/payload/PayloadConnection", Set.of("play", "configuration", "any")),
             Map.entry(
                     "net/minecraftforge/network/payload/PayloadProtocol",
                     Set.of("play", "configuration", "flow", "clientbound", "serverbound", "bidirectional")),
@@ -993,7 +1008,7 @@ public final class ForgeOnNeoForgeScope {
      * its dotted name.
      */
     static final Set<String> MEMBER_ONLY_CLASSES =
-            Set.of("net/minecraftforge/client/ForgeHooksClient", RENDER_TOOLTIP_EVENT);
+            Set.of("net/minecraftforge/client/ForgeHooksClient", RENDER_TOOLTIP_EVENT, FORGE_EVENT_FACTORY_CLIENT);
 
     /**
      * Whether {@code owner} is used only through {@link #MEMBER_ONLY_CLASSES}'s rule in this game: on a server, a client
@@ -1154,6 +1169,9 @@ public final class ForgeOnNeoForgeScope {
      * members, and a class implementing them, stay named there.
      */
     static final Set<String> SERVER_CLASSES = Set.of(
+            // ADR-0051 101: Forge's client event factory names client classes, so a mod calls it from client classes
+            // only; on a server it behaves as on MinecraftForge's.
+            FORGE_EVENT_FACTORY_CLIENT,
             "net/minecraftforge/client/extensions/common/IClientItemExtensions",
             "net/minecraftforge/client/extensions/common/IClientItemExtensions$FontContext",
             // ADR-0051 42: Forge's GUI layers and client command handler, which behave on a server as on
