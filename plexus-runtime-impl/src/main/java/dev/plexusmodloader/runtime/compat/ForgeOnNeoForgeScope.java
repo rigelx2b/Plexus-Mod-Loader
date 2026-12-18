@@ -22,6 +22,7 @@ import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -1050,6 +1051,7 @@ public final class ForgeOnNeoForgeScope {
         ClassModel model = ClassFile.of().parse(classBytes);
         // ADR-0051 74: a class named only in stack map frames is widened to Object by the host as the class loads.
         Set<String> frameOnly = dev.plexusmodloader.compat.bridge.ForgeFrameOnlyTypes.frameOnly(classBytes);
+        Set<String> mixinOnly = mixinAnnotationOnly(model);
         for (PoolEntry entry : model.constantPool()) {
             if (entry instanceof Utf8Entry utf8) {
                 String text = utf8.stringValue();
@@ -1064,7 +1066,7 @@ public final class ForgeOnNeoForgeScope {
                         if (!text.equals(owner)) {
                             found.add(owner);
                         }
-                    } else if (!allowed(owner, server)) {
+                    } else if (!allowed(owner, server) && !mixinOnly.contains(owner)) {
                         found.add(owner);
                     }
                 }
@@ -1100,6 +1102,52 @@ public final class ForgeOnNeoForgeScope {
                         .anyMatch(type -> type.asInternalName().equals(ITEM_EXTENSIONS))) {
             found.add(ITEM_EXTENSIONS);
         }
+    }
+
+    /**
+     * Forge classes a mixin class may name in its Mixin annotations only (ADR-0051 106): Forge's own registration,
+     * which never runs next to NeoForge. The rule {@code STAND_IN} moves such a mixin to a stand-in, and the link check
+     * names it when no rule moved it ({@code ForgeOnNeoForgeMixins}, the classes and methods Forge on NeoForge never
+     * runs), so the name alone is no reason. Any other use, such as a call, a cast or a handler's parameter type, still is.
+     */
+    static final Set<String> MIXIN_ANNOTATION_CLASSES =
+            Set.of("net/minecraftforge/registries/GameData", "net/minecraftforge/registries/ObjectHolderRegistry");
+
+    private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
+
+    /**
+     * The classes of {@link #MIXIN_ANNOTATION_CLASSES} that {@code model}, a mixin class, names only in annotations:
+     * not in a field's or method's type, a string constant or a class entry, and not as a member's owner. Empty for a
+     * class that is not a mixin.
+     */
+    private static Set<String> mixinAnnotationOnly(ClassModel model) {
+        if (annotations(model).stream()
+                .noneMatch(annotation -> annotation.className().stringValue().equals(MIXIN))) {
+            return Set.of();
+        }
+        Set<String> only = new HashSet<>();
+        for (String owner : MIXIN_ANNOTATION_CLASSES) {
+            String type = "L" + owner + ";";
+            boolean inTypes = model.fields().stream()
+                            .anyMatch(field -> field.fieldType().stringValue().contains(type))
+                    || model.methods().stream()
+                            .anyMatch(
+                                    method -> method.methodType().stringValue().contains(type));
+            boolean otherwise = false;
+            for (PoolEntry entry : model.constantPool()) {
+                if ((entry instanceof StringEntry string
+                                && (string.stringValue().contains(owner)
+                                        || string.stringValue().contains(owner.replace('/', '.'))))
+                        || (entry instanceof MemberRefEntry member
+                                && member.owner().asInternalName().equals(owner))) {
+                    otherwise = true;
+                }
+            }
+            if (!inTypes && !otherwise && !usesClassEntry(model, owner)) {
+                only.add(owner);
+            }
+        }
+        return only;
     }
 
     /**

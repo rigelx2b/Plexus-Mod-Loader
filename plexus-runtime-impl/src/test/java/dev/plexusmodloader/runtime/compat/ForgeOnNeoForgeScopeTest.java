@@ -1611,6 +1611,73 @@ class ForgeOnNeoForgeScopeTest {
         }
     }
 
+    /**
+     * ADR-0051 106, as supermartijn642corelib's {@code GameDataMixin}: a mixin class may name Forge's {@code GameData}
+     * and {@code ObjectHolderRegistry} in its Mixin annotations, which the link check judges; the same names in a
+     * class that is not a mixin, or a call into one of them from a mixin, are still named.
+     */
+    @Test
+    void forgesRegistrationIsNamedOnlyOutsideAMixinsAnnotations() {
+        ClassDesc gameData = ClassDesc.ofInternalName("net/minecraftforge/registries/GameData");
+        ClassDesc mixin = ClassDesc.of("org.spongepowered.asm.mixin.Mixin");
+        ClassDesc inject = ClassDesc.of("org.spongepowered.asm.mixin.injection.Inject");
+        ClassDesc at = ClassDesc.of("org.spongepowered.asm.mixin.injection.At");
+        String holders = "Lnet/minecraftforge/registries/ObjectHolderRegistry;applyObjectHolders("
+                + "Lnet/minecraft/resources/Identifier;)V";
+        Annotation injection = Annotation.of(
+                inject,
+                AnnotationElement.of(
+                        "method", AnnotationValue.ofArray(AnnotationValue.ofString("postRegisterEvents()V"))),
+                AnnotationElement.of(
+                        "at",
+                        AnnotationValue.ofArray(AnnotationValue.ofAnnotation(Annotation.of(
+                                at,
+                                AnnotationElement.ofString("value", "INVOKE"),
+                                AnnotationElement.ofString("target", holders))))));
+        for (boolean isMixin : List.of(true, false)) {
+            for (boolean calls : List.of(false, true)) {
+                byte[] bytes = ClassFile.of().build(ClassDesc.of("example.GameDataMixin"), type -> {
+                    if (isMixin) {
+                        type.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                mixin,
+                                AnnotationElement.of(
+                                        "value", AnnotationValue.ofArray(AnnotationValue.ofClass(gameData))))));
+                    }
+                    type.withMethodBody(
+                            "afterHolders",
+                            MethodTypeDesc.of(ConstantDescs.CD_void),
+                            ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                            code -> {
+                                if (calls) {
+                                    code.invokestatic(
+                                            gameData,
+                                            "getRegistrationOrder",
+                                            MethodTypeDesc.of(ClassDesc.of("java.util.Set")));
+                                    code.pop();
+                                }
+                                code.return_();
+                            });
+                    type.withMethod(
+                            "annotated",
+                            MethodTypeDesc.of(ConstantDescs.CD_void),
+                            ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                            method -> method.with(RuntimeInvisibleAnnotationsAttribute.of(injection))
+                                    .withCode(CodeBuilder::return_));
+                });
+                Set<String> found = new TreeSet<>();
+                ForgeOnNeoForgeScope.collect(bytes, found);
+                Set<String> expected = new TreeSet<>();
+                if (!isMixin) {
+                    expected.add("net/minecraftforge/registries/ObjectHolderRegistry");
+                }
+                if (calls) {
+                    expected.add("net/minecraftforge/registries/GameData");
+                }
+                assertEquals(expected, found, "mixin " + isMixin + ", calls " + calls);
+            }
+        }
+    }
+
     private interface Body {
         void emit(CodeBuilder code);
     }

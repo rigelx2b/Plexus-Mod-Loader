@@ -59,6 +59,13 @@ import java.util.List;
  * from {@code javap} on the same two games (ADR-0051 99): MinecraftForge's three-argument form holds the body.
  * NeoForge's keeps that form, which only calls a new one with {@code StandaloneModelLoader$LoadedModels} as a fourth
  * argument (null), and that form holds the body; {@code ModelManager}'s own callers call the four-argument form.
+ *
+ * <p>Forge's {@code GameData.postRegisterEvents()} (supermartijn642corelib's {@code GameDataMixin}, a {@code
+ * @ModifyVariable} that keeps the registry event Forge stores in a local, and an {@code @Inject} after Forge applies its
+ * object holders), from {@code javap} on MinecraftForge {@code 26.2-65.1.9} (ADR-0051 106): that method never runs next
+ * to NeoForge, and its class makes Forge's registries when it loads. The mixin moves whole ({@code STAND_IN}) to the
+ * adapter {@code ForgeGameData} ({@code plexus-forge-on-neoforge-v26_2}), which Forge on NeoForge calls once per registry
+ * after every Forge mod got the registry's event.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
@@ -83,6 +90,18 @@ final class ForgeOnNeoForgeMixinRetargets {
             + "Lnet/minecraft/client/resources/model/BlockStateModelLoader$LoadedModels;"
             + "Lnet/minecraft/client/resources/model/ClientItemInfoLoader$LoadedClientInfos;";
     private static final String RESOLVED = "Lnet/minecraft/client/resources/model/ModelManager$ResolvedModels;";
+
+    /** Forge's {@code GameData}, whose {@code postRegisterEvents()} never runs next to NeoForge (ADR-0051 106). */
+    static final String FORGE_GAME_DATA = "net/minecraftforge/registries/GameData";
+
+    /** The adapter that stands in for it, in its own package ({@link #STAND_IN_PACKAGE}). */
+    static final String STAND_IN_GAME_DATA = "dev/plexusmodloader/compat/forge/adapter/standin/ForgeGameData";
+
+    /**
+     * The package of the stand-ins (ADR-0051 106), the only adapter classes that go through the transformers and FML's
+     * processors, so that NeoForge's Mixin applies the moved mixins to them.
+     */
+    static final String STAND_IN_PACKAGE = "dev.plexusmodloader.compat.forge.adapter.standin";
 
     private ForgeOnNeoForgeMixinRetargets() {}
 
@@ -148,6 +167,14 @@ final class ForgeOnNeoForgeMixinRetargets {
                         DISCOVER
                                 + "Lnet/neoforged/neoforge/client/model/standalone/StandaloneModelLoader$LoadedModels;)"
                                 + RESOLVED,
-                        ForeignMixinRetarget.Kind.LONGER_BODY));
+                        ForeignMixinRetarget.Kind.LONGER_BODY),
+                new ForeignMixinRetarget(
+                        FORGE_GAME_DATA,
+                        "postRegisterEvents",
+                        "Lnet/minecraftforge/registries/ObjectHolderRegistry;applyObjectHolders("
+                                + "Lnet/minecraft/resources/Identifier;)V",
+                        "L" + STAND_IN_GAME_DATA
+                                + ";objectHoldersApplied(Lnet/minecraftforge/registries/RegisterEvent;)V",
+                        ForeignMixinRetarget.Kind.STAND_IN));
     }
 }

@@ -242,7 +242,7 @@ final class ForgeModContainer extends ModContainer {
                 // ADR-0051 77: Forge's texture atlas and model bake events, from NeoForge's mod buses.
                 ForgeGameEvents.listenOnModBus(eventBus);
             }
-            ForgeRegistration.of(gameClassLoader).listen(eventBus, forge);
+            ForgeRegistration.of(gameClassLoader).listen(eventBus, forge, gameClassLoader);
             // ADR-0051 57: Forge's new registry and data pack registry events, once each.
             ForgeNewRegistries.listen(eventBus, gameClassLoader, PlexusFml::log);
             // F-N6 networking: Forge channels as NeoForge payloads, Forge's work queues (ADR-0051 22).
