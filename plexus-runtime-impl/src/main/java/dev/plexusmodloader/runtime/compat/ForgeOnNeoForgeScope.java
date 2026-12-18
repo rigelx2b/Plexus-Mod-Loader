@@ -572,10 +572,11 @@ public final class ForgeOnNeoForgeScope {
      * {@code getDelegateOrThrow}.
      */
     private static final Map<String, Set<String>> ONLY_MEMBERS = Map.ofEntries(
-            // ADR-0051 100: no member of the data run's event and loader; of ExistingFileHelper only what reads an
-            // instance, which only a data run makes (not its constructors).
+            // ADR-0051 100: no member of the data run's event and loader; of its generator config and
+            // ExistingFileHelper
+            // only what reads an instance, which only a data run makes (not their constructors).
             Map.entry("net/minecraftforge/data/event/GatherDataEvent", Set.of()),
-            Map.entry("net/minecraftforge/data/event/GatherDataEvent$DataGeneratorConfig", Set.of()),
+            Map.entry("net/minecraftforge/data/event/GatherDataEvent$DataGeneratorConfig", Set.of("getMods")),
             Map.entry("net/minecraftforge/data/loading/DatagenModLoader", Set.of()),
             Map.entry(
                     "net/minecraftforge/common/data/ExistingFileHelper",
