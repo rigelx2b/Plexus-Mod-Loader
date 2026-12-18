@@ -32,7 +32,10 @@ class ForgeOnNeoForgeAccessTransformersTest {
     @TempDir
     Path directory;
 
-    /** As the corpus's access transformers: classes, fields, methods, constructors and wildcards the game has. */
+    /**
+     * As the corpus's access transformers: classes, fields, methods, constructors and wildcards the game has. A method
+     * descriptor written with '.' reads as with '/', as both engines' parsers read it (ADR-0051 101).
+     */
     @Test
     void linesTheGameHasFit() throws IOException {
         Path jar = jar("""
@@ -41,6 +44,7 @@ class ForgeOnNeoForgeAccessTransformersTest {
                 public-f net.minecraft.server.Bootstrap isBootstrapped # Z
                 protected net.minecraft.server.Bootstrap wrapStreams()V
                 public net.minecraft.server.Bootstrap <init>()V
+                public net.minecraft.server.Bootstrap name()Ljava.lang.String;
                 public net.minecraft.server.Bootstrap *
                 public net.minecraft.server.Bootstrap *()
 
@@ -205,7 +209,7 @@ class ForgeOnNeoForgeAccessTransformersTest {
                 jar, side, name -> Optional.ofNullable(game.get(name)), libraries);
     }
 
-    /** {@code Bootstrap} as javap shows it in NeoForge's patched game: a field, a method and a constructor. */
+    /** {@code Bootstrap} as javap shows it in NeoForge's patched game: a field, two methods and a constructor. */
     private static byte[] gameClass() {
         return ClassFile.of().build(ClassDesc.ofInternalName(GAME_CLASS), type -> {
             type.withField("isBootstrapped", ConstantDescs.CD_boolean, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC);
@@ -214,6 +218,14 @@ class ForgeOnNeoForgeAccessTransformersTest {
                     MethodTypeDesc.of(ConstantDescs.CD_void),
                     ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
                     code -> code.return_());
+            type.withMethodBody(
+                    "name",
+                    MethodTypeDesc.of(ConstantDescs.CD_String),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                    code -> {
+                        code.ldc("bootstrap");
+                        code.areturn();
+                    });
             type.withMethodBody(
                     ConstantDescs.INIT_NAME, MethodTypeDesc.of(ConstantDescs.CD_void), ClassFile.ACC_PUBLIC, code -> {
                         code.aload(0);
