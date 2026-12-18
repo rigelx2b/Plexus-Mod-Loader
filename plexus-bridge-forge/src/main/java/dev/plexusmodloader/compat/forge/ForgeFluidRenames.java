@@ -2,6 +2,7 @@ package dev.plexusmodloader.compat.forge;
 
 import dev.plexusmodloader.compat.bridge.ForgeClassRenames;
 import dev.plexusmodloader.compat.bridge.ForgeFluidTypes;
+import dev.plexusmodloader.compat.bridge.ForgeMemberCalls;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -40,7 +41,12 @@ public final class ForgeFluidRenames {
     /** The names whose presence in a class file means {@link #apply} may change it, as bytes of the constant pool. */
     private static final List<byte[]> MARKERS = java.util.stream.Stream.concat(
                     ForgeClassRenames.CLASSES.keySet().stream(),
-                    java.util.stream.Stream.of(ForgeFluidTypes.KEYS_OWNER, ForgeClassRenames.MODEL_DATA))
+                    java.util.stream.Stream.of(
+                            ForgeFluidTypes.KEYS_OWNER,
+                            ForgeClassRenames.MODEL_DATA,
+                            "getCapability",
+                            "invalidateCaps",
+                            "reviveCaps"))
             .map(name -> name.getBytes(StandardCharsets.UTF_8))
             .toList();
 
@@ -117,6 +123,19 @@ public final class ForgeFluidRenames {
                     @Override
                     public void visitMethodInsn(
                             int opcode, String owner, String member, String type, boolean isInterface) {
+                        // ADR-0051 84: a method only Forge's patch adds, answered by an adapter.
+                        java.util.Optional<ForgeMemberCalls.Answer> answer = opcode == Opcodes.INVOKESTATIC
+                                ? java.util.Optional.empty()
+                                : ForgeMemberCalls.answer(owner, member, type);
+                        if (answer.isPresent()) {
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKESTATIC,
+                                    answer.get().owner(),
+                                    answer.get().name(),
+                                    answer.get().descriptor(),
+                                    false);
+                            return;
+                        }
                         java.util.Optional<String> vanilla = ForgeClassRenames.withoutModelData(owner, member, type);
                         if (vanilla.isPresent()) {
                             super.visitInsn(Opcodes.POP);

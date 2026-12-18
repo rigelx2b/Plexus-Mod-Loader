@@ -13,6 +13,15 @@ dependencies {
     compileOnly(libs.forge.eventbus) { isTransitive = false }
 }
 
+// EntityCapabilities calls Entity.getCapability, which only Forge's patched game has: that one class is compiled against a
+// stand-in Entity (src/stubs, never packed), as forge-on-neoforge-patch-member's are.
+val stubs: SourceSet by sourceSets.creating { compileClasspath += sourceSets.main.get().compileClasspath }
+val capabilities: SourceSet by sourceSets.creating {
+    compileClasspath += stubs.output + sourceSets.main.get().compileClasspath
+}
+sourceSets.main { compileClasspath += capabilities.output }
+tasks.jar { from(capabilities.output) }
+
 // The game jar references JetBrains annotations that are not on the class path (classfile lint, -Werror).
 tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Xlint:-classfile")

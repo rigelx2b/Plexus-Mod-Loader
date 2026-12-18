@@ -4,6 +4,7 @@ import dev.plexusmodloader.api.runtime.GameSide;
 import dev.plexusmodloader.compat.bridge.BridgeClassTransformer;
 import dev.plexusmodloader.compat.bridge.BridgeLaunchContext;
 import dev.plexusmodloader.compat.bridge.ForeignMixinRetarget;
+import dev.plexusmodloader.compat.bridge.ForgeNestedMixinExtras;
 import dev.plexusmodloader.compat.bridge.GameClassBytes;
 import dev.plexusmodloader.compat.bridge.GameHost;
 import dev.plexusmodloader.compat.bridge.GameModuleLayers;
@@ -1040,6 +1041,10 @@ final class NeoForgeGameHost implements GameHost {
             rules.addAll(ForgeNetworkRules.rules(request.gameVersion(), gameLayerPackage));
             // ADR-0051 81: Forge's block break event without a Forge patch member its constructor calls.
             rules.add(ForgeBlockBreakRule.rule(request.gameVersion()));
+            // ADR-0051 84: Forge's entity capabilities, saved, loaded and invalidated with the entity.
+            if (forgeMods.adapters().contains(ForgeEntityCapabilityRules.ADAPTER)) {
+                rules.addAll(ForgeEntityCapabilityRules.rules(request.gameVersion()));
+            }
             // ADR-0051 63: Forge's entity model layer definitions, into NeoForge's map of the same kind (client only).
             rules.add(ForgeLayerDefinitionRules.rule(request.gameVersion(), gameLayerPackage));
             // ADR-0051 66: Forge's client item extensions, answered from NeoForge's (client only).
@@ -1104,6 +1109,13 @@ final class NeoForgeGameHost implements GameHost {
             }
             Set<String> services;
             try {
+                if (ForgeNestedMixinExtras.onlyNested(jar)) {
+                    hidden.computeIfAbsent(jar.toAbsolutePath().normalize(), key -> new TreeSet<>())
+                            .add(ForgeNestedMixinExtras.METADATA);
+                    request.log()
+                            .accept("Forge on NeoForge: " + jar.getFileName() + " nests Forge's build of MixinExtras;"
+                                    + " NeoForge's serves the mod (ADR-0051 85)");
+                }
                 services = ForgeServiceFiles.unprovided(jar);
             } catch (IOException e) {
                 throw new UncheckedIOException("Failed to read " + jar, e);

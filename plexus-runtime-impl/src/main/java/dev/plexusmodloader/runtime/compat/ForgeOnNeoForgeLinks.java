@@ -244,6 +244,11 @@ public final class ForgeOnNeoForgeLinks {
                                 || game.read(internal).isPresent()
                                 || platform.getResource(name) != null;
                     });
+                    Optional<String> mixinExtras = ForgeOnNeoForgeJarInJar.mixinExtras(file, patched);
+                    if (mixinExtras.isPresent()) {
+                        clashes = new ArrayList<>(clashes);
+                        clashes.add(mixinExtras.get());
+                    }
                 }
                 if (!clashes.isEmpty()) {
                     reasons.computeIfAbsent(jar, key -> new ArrayList<>())

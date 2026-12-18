@@ -19,6 +19,7 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -30,6 +31,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -113,6 +116,7 @@ public final class ForgeOnNeoForgeEvents {
         TickEvent.LevelTickEvent.Pre.BUS.addListener(event -> received("LevelTickEvent.Pre on " + event.side()));
         TickEvent.LevelTickEvent.Post.BUS.addListener(event -> received("LevelTickEvent.Post on " + event.side()));
         RegisterCommandsEvent.BUS.addListener(this::registerCommands);
+        EntityCapabilities.listen();
         EntityJoinLevelEvent.BUS.addListener((Predicate<EntityJoinLevelEvent>) ForgeOnNeoForgeEvents::cancelTagged);
         PlayerInteractEvent.RightClickBlock.BUS.addListener(
                 (Predicate<PlayerInteractEvent.RightClickBlock>) ForgeOnNeoForgeEvents::rightClickBlock);
@@ -235,7 +239,9 @@ public final class ForgeOnNeoForgeEvents {
         ItemEntity plain = new ItemEntity(level, 0.5, 100, 0.5, new ItemStack(Items.STONE));
         boolean taggedJoined = level.addFreshEntity(tagged);
         boolean plainJoined = level.addFreshEntity(plain);
+        capabilities(level, plain);
         plain.discard();
+        LOGGER.info("[{}] capability of a removed entity: {}", MOD_ID, EntityCapabilities.read(plain));
         LOGGER.info(
                 "[{}] EntityJoinLevelEvent: tagged entity joined {}, untagged entity joined {}",
                 MOD_ID,
@@ -245,6 +251,22 @@ public final class ForgeOnNeoForgeEvents {
         if (!server.isSingleplayer()) {
             playerJourney(server, level);
         }
+    }
+
+    /** A Forge capability of an entity, saved and loaded into a second entity (ADR-0051 84). */
+    private static void capabilities(ServerLevel level, ItemEntity entity) {
+        String first = EntityCapabilities.read(entity);
+        EntityCapabilities.write(entity, "kept");
+        TagValueOutput saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+        entity.saveWithoutId(saved);
+        ItemEntity loaded = new ItemEntity(level, 0.5, 100, 0.5, new ItemStack(Items.STONE));
+        loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), saved.buildResult()));
+        LOGGER.info(
+                "[{}] entity capability: first {}, loaded {}, registered {}",
+                MOD_ID,
+                first,
+                EntityCapabilities.read(loaded),
+                EntityCapabilities.registered());
     }
 
     /**

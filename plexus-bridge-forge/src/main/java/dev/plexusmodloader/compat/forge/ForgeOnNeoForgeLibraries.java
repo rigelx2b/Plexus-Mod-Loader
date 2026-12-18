@@ -144,6 +144,15 @@ final class ForgeOnNeoForgeLibraries {
             linked.add(neoForgeUniversal);
             linked.addAll(libraries);
             ForgeAdapterCheck.Result adapted = ForgeAdapterCheck.check(adaptersJar, linked, request.side());
+            // ADR-0051 84: the places in the patched Entity that call the capability adapter.
+            List<String> unplaced = ForgeEntityCapabilityRules.missing(gameJars.getFirst());
+            if (!unplaced.isEmpty()) {
+                for (ForgeAdapterCheck.Adapter adapter : ForgeAdapterCheck.index(adaptersJar)) {
+                    if (adapter.name().equals(ForgeEntityCapabilityRules.ADAPTER)) {
+                        adapted = adapted.without(adapter, String.join(", ", unplaced));
+                    }
+                }
+            }
             adapters = adapted.fitting();
             Map<String, String> withAdapters = new LinkedHashMap<>(unpassed);
             withAdapters.putAll(adapted.unfit());

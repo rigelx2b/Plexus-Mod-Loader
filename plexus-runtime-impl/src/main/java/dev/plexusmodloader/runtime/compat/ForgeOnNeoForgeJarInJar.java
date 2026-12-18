@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import dev.plexusmodloader.compat.bridge.ForgeNestedMixinExtras;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.jar.JarEntry;
@@ -113,6 +115,10 @@ public final class ForgeOnNeoForgeJarInJar {
             found.add(METADATA + " (" + e.getMessage() + ")");
             return;
         }
+        if (ForgeNestedMixinExtras.onlyNested(jar)) {
+            // ADR-0051 85: NeoForge's MixinExtras serves the mod; clashes() checks that it is not older.
+            return;
+        }
         for (Nested library : nested) {
             JarEntry entry = jar.getJarEntry(library.path());
             if (entry == null) {
@@ -208,6 +214,45 @@ public final class ForgeOnNeoForgeJarInJar {
     }
 
     /**
+     * ADR-0051 85: why the host's MixinExtras, nested in one of {@code hostJars}, cannot serve {@code jar}, which nests
+     * Forge's build of it: the host has none or an older one. Empty when it can, or the jar nests something else.
+     *
+     * @throws IOException when a jar cannot be read
+     */
+    static Optional<String> mixinExtras(JarFile jar, List<Path> hostJars) throws IOException {
+        if (!ForgeNestedMixinExtras.onlyNested(jar)) {
+            return Optional.empty();
+        }
+        String needed = nested(jar).getFirst().version();
+        for (Path hostJar : hostJars) {
+            try (JarFile file = new JarFile(hostJar.toFile())) {
+                for (Nested library : nested(file)) {
+                    if (library.id().equals(ForgeNestedMixinExtras.NEOFORGE_ARTIFACT)) {
+                        return older(library.version(), needed)
+                                ? Optional.of("MixinExtras " + needed + " (the host has " + library.version() + ")")
+                                : Optional.empty();
+                    }
+                }
+            }
+        }
+        return Optional.of("MixinExtras " + needed + " (the host has none)");
+    }
+
+    /** Whether the version {@code version} ({@code a.b.c}) is lower than {@code other}; text after a {@code -} is not read. */
+    static boolean older(String version, String other) {
+        String[] left = version.split("-", 2)[0].split("\\.");
+        String[] right = other.split("-", 2)[0].split("\\.");
+        for (int i = 0; i < Math.max(left.length, right.length); i++) {
+            int a = i < left.length ? Integer.parseInt(left[i]) : 0;
+            int b = i < right.length ? Integer.parseInt(right[i]) : 0;
+            if (a != b) {
+                return a < b;
+            }
+        }
+        return false;
+    }
+
+    /**
      * What keeps the plain libraries {@code jar} nests from joining the game next to the host's: a class the host
      * already has ({@code hostHas}, by class file name; two modules cannot hold one package), or the same library
      * nested by another jar of the launch with another range or version, where NeoForge's jar-in-jar selection may find
@@ -219,6 +264,9 @@ public final class ForgeOnNeoForgeJarInJar {
     static List<String> clashes(JarFile jar, Map<Path, List<Nested>> others, Predicate<String> hostHas)
             throws IOException {
         List<String> reasons = new ArrayList<>();
+        if (ForgeNestedMixinExtras.onlyNested(jar)) {
+            return reasons;
+        }
         for (Nested library : nested(jar)) {
             JarEntry entry = jar.getJarEntry(library.path());
             if (entry == null) {

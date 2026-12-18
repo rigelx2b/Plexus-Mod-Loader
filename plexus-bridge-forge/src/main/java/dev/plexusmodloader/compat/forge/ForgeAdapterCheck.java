@@ -76,6 +76,18 @@ final class ForgeAdapterCheck {
             fitting = List.copyOf(fitting);
             unfit = Map.copyOf(unfit);
         }
+
+        /** This result without {@code adapter}, for the reason {@code lacks}, when it is among the fitting ones. */
+        Result without(Adapter adapter, String lacks) {
+            if (!fitting.contains(adapter.name())) {
+                return this;
+            }
+            List<String> others = new ArrayList<>(fitting);
+            others.remove(adapter.name());
+            Map<String, String> reasons = new TreeMap<>(unfit);
+            adapter.forgeClasses().forEach(forge -> reasons.put(forge, adapter.name() + " lacks " + lacks));
+            return new Result(others, reasons);
+        }
     }
 
     private ForgeAdapterCheck() {}

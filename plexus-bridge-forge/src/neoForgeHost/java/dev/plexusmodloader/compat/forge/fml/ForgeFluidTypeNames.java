@@ -2,6 +2,7 @@ package dev.plexusmodloader.compat.forge.fml;
 
 import dev.plexusmodloader.compat.bridge.ForgeClassRenames;
 import dev.plexusmodloader.compat.bridge.ForgeFluidTypes;
+import dev.plexusmodloader.compat.bridge.ForgeMemberCalls;
 import dev.plexusmodloader.compat.forge.ForgeFluidRenames;
 import java.util.Set;
 import net.neoforged.neoforgespi.transformation.ClassProcessor;
@@ -121,6 +122,19 @@ public final class ForgeFluidTypeNames implements ClassProcessorProvider {
                     @Override
                     public void visitMethodInsn(
                             int opcode, String owner, String member, String type, boolean isInterface) {
+                        // ADR-0051 84: a method only Forge's patch adds, answered by an adapter.
+                        java.util.Optional<ForgeMemberCalls.Answer> answer = opcode == Opcodes.INVOKESTATIC
+                                ? java.util.Optional.empty()
+                                : ForgeMemberCalls.answer(owner, member, type);
+                        if (answer.isPresent()) {
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKESTATIC,
+                                    answer.get().owner(),
+                                    answer.get().name(),
+                                    answer.get().descriptor(),
+                                    false);
+                            return;
+                        }
                         java.util.Optional<String> vanilla = ForgeClassRenames.withoutModelData(owner, member, type);
                         if (vanilla.isPresent()) {
                             super.visitInsn(Opcodes.POP);

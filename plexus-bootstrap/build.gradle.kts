@@ -962,6 +962,9 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_events] ServerStartedEvent received",
             "[forge_on_neoforge_events] command /forge_on_neoforge_events registered: true",
             "[forge_on_neoforge_events] EntityJoinLevelEvent: tagged entity joined false, untagged entity joined true",
+            // ADR-0051 84: a Forge capability of an entity, saved, loaded and invalidated with it.
+            "[forge_on_neoforge_events] entity capability: first new, loaded kept, registered true",
+            "[forge_on_neoforge_events] capability of a removed entity: absent",
             "[forge_on_neoforge_events] ServerTickEvent.Pre received",
             "[forge_on_neoforge_events] ServerTickEvent.Post received",
             "[forge_on_neoforge_events] LevelTickEvent.Pre on SERVER received",

@@ -1,6 +1,7 @@
 package dev.plexusmodloader.runtime.compat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -162,12 +163,22 @@ class ForgeOnNeoForgeJarInJarTest {
                                 null))));
     }
 
+    /** ADR-0051 85: the host's MixinExtras serves a mod that needs the same or an older one. */
+    @Test
+    void mixinExtrasVersionsCompareByNumber() {
+        assertTrue(ForgeOnNeoForgeJarInJar.older("0.5.5", "0.5.10"));
+        assertFalse(ForgeOnNeoForgeJarInJar.older("0.5.5", "0.5.4"));
+        assertFalse(ForgeOnNeoForgeJarInJar.older("0.5.0-beta.1", "0.5"));
+    }
+
     /** The nested library's classes are checked against the Forge API scope like the mod's own. */
     @Test
     void aNestedLibrarysForgeUseIsNamed() throws IOException {
-        Path jar = outer("forge-use.jar", library(Map.of(), null, "net/minecraftforge/common/capabilities/Capability"));
+        Path jar = outer(
+                "forge-use.jar", library(Map.of(), null, "net/minecraftforge/common/capabilities/ForgeCapabilities"));
         assertEquals(
-                List.of("net/minecraftforge/common/capabilities/Capability"), ForgeOnNeoForgeScope.unsupported(jar));
+                List.of("net/minecraftforge/common/capabilities/ForgeCapabilities"),
+                ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /** Metadata that names a jar the mod does not have is named. */
