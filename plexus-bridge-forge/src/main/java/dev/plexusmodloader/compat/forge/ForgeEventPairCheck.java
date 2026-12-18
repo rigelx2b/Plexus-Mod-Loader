@@ -189,7 +189,8 @@ final class ForgeEventPairCheck {
      * key, Forge's registry ({@code null} here) and the registry, the static {@code getBus(BusGroup)}, and {@code
      * register(ResourceKey, Identifier, Supplier)}, which adds to the registry it was given when it has no Forge registry;
      * Forge's {@code RegistryObject} has the one {@code MappedRegistry.isIntrusive()} call the host redirects ({@link
-     * ForgeRegistryObjectPatch}); Forge's {@code ForgeRegistries} has the calls of its registry set-up the host redirects
+     * ForgeRegistryObjectPatch}) and its {@code RegisterEvent.getForgeRegistry()} the one read ({@link
+     * ForgeRegisterEventPatch}); Forge's {@code ForgeRegistries} has the calls of its registry set-up the host redirects
      * ({@link ForgeRegistriesPatch}); and Forge's {@code IForgeRegistry} declares the members the host's view of a game
      * registry answers ({@link ForgeRegistriesPatch#VIEW_METHODS}).
      *
@@ -228,6 +229,16 @@ final class ForgeEventPairCheck {
                 }
                 if (!has(model, "register", FORGE_REGISTER, false)) {
                     missing.add(FORGE_REGISTER_EVENT + ": no register" + FORGE_REGISTER);
+                }
+            }
+            JarEntry registerEvent = forgeJar.getJarEntry(ForgeRegisterEventPatch.CLASS_FILE);
+            if (registerEvent != null) {
+                try (InputStream input = forgeJar.getInputStream(registerEvent)) {
+                    int reads = ForgeRegisterEventPatch.reads(input.readAllBytes());
+                    if (reads != 1) {
+                        missing.add(
+                                FORGE_REGISTER_EVENT + ": getForgeRegistry() reads its registry " + reads + " time(s)");
+                    }
                 }
             }
             JarEntry registryObject = forgeJar.getJarEntry(ForgeRegistryObjectPatch.CLASS_FILE);
@@ -641,6 +652,7 @@ final class ForgeEventPairCheck {
     private static final String RESULT_HOLDER = "Lnet/minecraftforge/common/util/Result$Holder;";
     private static final String CONSUMER = "Ljava/util/function/Consumer;";
     private static final String ITEM_STACK = "Lnet/minecraft/world/item/ItemStack;";
+    private static final String DELTA_TRACKER = "Lnet/minecraft/client/DeltaTracker;";
     private static final String TOOLTIP_DISPLAY = "Lnet/minecraft/world/item/component/TooltipDisplay;";
 
     /**
@@ -816,7 +828,18 @@ final class ForgeEventPairCheck {
                     }
                     descriptor.append(CONSUMER);
                 }
+                case ForgeEventPairs.PartialTick partialTick -> {
+                    if (!getter(neoForge, neoForgeName, partialTick.trackerGetter())
+                            .equals(Optional.of(DELTA_TRACKER))) {
+                        reasons.add("no " + partialTick.trackerGetter() + "()" + DELTA_TRACKER);
+                    }
+                    descriptor.append("F");
+                }
             }
+        }
+        if (pair.where() == ForgeEventPairs.Where.CLIENT_MOD_BUS
+                && !implementsInterface(neoForge, neoForgeName, NEOFORGE_MOD_BUS_EVENT)) {
+            reasons.add(neoForgeName + " is not " + NEOFORGE_MOD_BUS_EVENT);
         }
         for (ForgeEventPairs.WriteBack writeBack : pair.writeBacks()) {
             reasons.addAll(writeBack(writeBack, neoForge, neoForgeName, forge, forgeName));

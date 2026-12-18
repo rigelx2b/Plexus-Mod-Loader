@@ -210,6 +210,16 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/event/ContainerScreenEvent$Render",
             "net/minecraftforge/client/event/ContainerScreenEvent$Render$Background",
             "net/minecraftforge/client/event/ContainerScreenEvent$Render$Foreground",
+            // ADR-0051 77: the finished atlas and model bake and the boss bars (ForgeEventPairs.RELEASE_EVENTS), and a
+            // loading stage's work queue, which the host runs for the stages it passes on (see ONLY_MEMBERS).
+            "net/minecraftforge/client/event/TextureStitchEvent",
+            "net/minecraftforge/client/event/TextureStitchEvent$Post",
+            "net/minecraftforge/client/event/ModelEvent",
+            "net/minecraftforge/client/event/ModelEvent$BakingCompleted",
+            "net/minecraftforge/client/event/CustomizeGuiOverlayEvent",
+            "net/minecraftforge/client/event/CustomizeGuiOverlayEvent$BossEventProgress",
+            "net/minecraftforge/fml/DeferredWorkQueue",
+            "net/minecraftforge/fml/ModLoadingStage",
             "net/minecraftforge/event/server/ServerStartingEvent",
             "net/minecraftforge/event/server/ServerStartedEvent",
             "net/minecraftforge/event/server/ServerStoppingEvent",
@@ -440,7 +450,7 @@ public final class ForgeOnNeoForgeScope {
      * built-in ones, which the host makes views of those registries ({@code ForgeRegistriesPatch} in the Forge bridge);
      * not {@code PAINTING_VARIANTS} and {@code BIOMES} (data pack registries) nor the fields of Forge's own registries.
      * Of {@code IForgeRegistry}, the members that view answers ({@code ForgeRegistriesPatch.VIEW_METHODS}, and {@code
-     * Iterable}'s); not {@code register}, {@code tags}, {@code getSlaveMap}, {@code getCodec}, {@code getDelegate} and
+     * Iterable}'s); not {@code tags}, {@code getSlaveMap}, {@code getCodec}, {@code getDelegate} and
      * {@code getDelegateOrThrow}.
      */
     private static final Map<String, Set<String>> ONLY_MEMBERS = Map.ofEntries(
@@ -500,6 +510,11 @@ public final class ForgeOnNeoForgeScope {
                             "registerDisplayTest",
                             "registerConfig")),
             Map.entry("net/minecraftforge/fml/ModContainer", CONTAINER_MEMBERS),
+            // ADR-0051 77: the stages whose queue the host runs (ForgeModContainer.post), and adding work to one.
+            Map.entry(
+                    "net/minecraftforge/fml/ModLoadingStage",
+                    Set.of("CONSTRUCT", "COMMON_SETUP", "SIDED_SETUP", "COMPLETE", "getDeferredWorkQueue")),
+            Map.entry("net/minecraftforge/fml/DeferredWorkQueue", Set.of("enqueueWork")),
             // ADR-0051 49: a client command source for the local player, built from the game alone. Not getDispatcher,
             // runCommand or mergeServerCommands, which read or fill Forge's own client dispatcher; nothing fills it
             // here, as NeoForge's handler keeps the client commands.
@@ -594,6 +609,8 @@ public final class ForgeOnNeoForgeScope {
                             "getValues",
                             "getEntries",
                             "getHolder",
+                            // ADR-0051 77: adds to the game's registry.
+                            "register",
                             "iterator",
                             "forEach",
                             "spliterator")),
@@ -689,7 +706,7 @@ public final class ForgeOnNeoForgeScope {
      * event interface whose other events are not passed on ({@code LevelEvent} has {@code Save}, {@code
      * CreateSpawnPosition} and {@code PotentialSpawns} too). For registration (F-N4): new registries and optional tag defaults (both need Forge's
      * registries), a {@code RegistryObject} made outside a {@code DeferredRegister} (filled by Forge's object holders,
-     * which do not run), Forge's registry of the registry event ({@code null} here), and the keys of registries only
+     * which do not run), and the keys of registries only
      * Forge has, for which NeoForge sends no registry event.
      */
     private static final Set<String> MEMBERS = Set.of(
@@ -703,7 +720,6 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/registries/DeferredRegister.addOptionalTagDefaults",
             "net/minecraftforge/registries/RegistryObject.create",
             "net/minecraftforge/registries/RegistryObject.createOptional",
-            "net/minecraftforge/registries/RegisterEvent.getForgeRegistry",
             "net/minecraftforge/common/MinecraftForge.initialize",
             "net/minecraftforge/fml/loading/FMLPaths.setup",
             "net/minecraftforge/fml/loading/FMLPaths.loadAbsolutePaths",

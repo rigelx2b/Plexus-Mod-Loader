@@ -25,8 +25,9 @@ import java.util.Set;
  * have, as Forge's does); {@code getDefaultKey} from a defaulted registry, otherwise {@code null}; {@code containsValue}
  * and {@code isEmpty} from {@code getResourceKey} and {@code size}; {@code getValues} as a live collection of the
  * registry; {@code getHolder} from the registry's {@code get} (by key, by name, or by the value's key, like Forge's
- * holders by value); iteration from the registry. Forge's other members ({@code register}, {@code tags}, {@code
- * getSlaveMap}, {@code getCodec}, {@code getDelegate}, {@code getDelegateOrThrow}) throw: the runtime scope check leaves
+ * holders by value); iteration from the registry; {@code register} adds to the game registry with {@code Registry.register}, which refuses
+ * a taken name or a frozen registry as the game does, a name without a namespace in the active mod's (ADR-0051 77).
+ * Forge's other members ({@code tags}, {@code getSlaveMap}, {@code getCodec}, {@code getDelegate}, {@code getDelegateOrThrow}) throw: the runtime scope check leaves
  * out the Forge mods that use them.
  *
  * <p>The game registry is found the first time a member needs it (the fields are made when a Forge mod first reads
@@ -111,6 +112,9 @@ final class ForgeRegistryView implements InvocationHandler {
                 return game.getDefaultKey == null ? null : game.getDefaultKey.invokeExact(registry);
             case "getHolder":
                 return game.holder(method.getParameterTypes()[0], args[0]);
+            case "register":
+                game.register(args[0], args[1]);
+                return null;
             default:
                 throw new UnsupportedOperationException("PLEXUS-COMPAT-229 IForgeRegistry." + name
                         + " is not supported by Forge on NeoForge's view of the game registry " + key);
@@ -154,6 +158,8 @@ final class ForgeRegistryView implements InvocationHandler {
         private final MethodHandle getByKey;
         private final MethodHandle getByName;
         private final MethodHandle getDefaultKey;
+        private final MethodHandle register;
+        private final MethodHandle parse;
 
         Bound(Object key) throws ReflectiveOperationException {
             ClassLoader game = key.getClass().getClassLoader();
@@ -199,6 +205,26 @@ final class ForgeRegistryView implements InvocationHandler {
             getDefaultKey = defaulted.isInstance(registry)
                     ? generic(lookup.findVirtual(defaulted, "getDefaultKey", MethodType.methodType(identifierType)))
                     : null;
+            register = generic(lookup.findStatic(
+                    registryType,
+                    "register",
+                    MethodType.methodType(Object.class, registryType, identifierType, Object.class)));
+            parse = generic(
+                    lookup.findStatic(identifierType, "parse", MethodType.methodType(identifierType, String.class)));
+        }
+
+        /** Adds {@code value} under {@code name}, an {@code Identifier} or a text as Forge reads it. */
+        // Forge marks ModLoadingContext.get() for removal, but its own registry reads the active mod there.
+        @SuppressWarnings("removal")
+        void register(Object name, Object value) throws Throwable {
+            Object identifier = name;
+            if (name instanceof String text) {
+                String full = text.indexOf(':') >= 0
+                        ? text
+                        : net.minecraftforge.fml.ModLoadingContext.get().getActiveNamespace() + ":" + text;
+                identifier = parse.invokeExact((Object) full);
+            }
+            Object registered = register.invokeExact(registry, identifier, value);
         }
 
         /** {@code handle} with every reference type as {@code Object}. */

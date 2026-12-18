@@ -180,9 +180,9 @@ final class ForgeModContainer extends ModContainer {
         }
     }
 
-    /** The Forge mod's bus group, for its registry events after a late construction ({@link ForgeLateMods}). */
-    BusGroup forgeModBus() {
-        return forge.getModBusGroup();
+    /** The Forge mod's own container, for its registry events after a late construction ({@link ForgeLateMods}). */
+    FMLModContainer forge() {
+        return forge;
     }
 
     /** The game class loader the mod's classes and Minecraft's come from. */
@@ -219,8 +219,10 @@ final class ForgeModContainer extends ModContainer {
                 // ADR-0051 66: Forge's tooltip component factories and client item extensions.
                 ForgeTooltipComponentFactories.listen(eventBus, gameClassLoader, PlexusFml::log);
                 ForgeItemExtensions.install(gameClassLoader, PlexusFml::log);
+                // ADR-0051 77: Forge's texture atlas and model bake events, from NeoForge's mod buses.
+                ForgeGameEvents.listenOnModBus(eventBus);
             }
-            ForgeRegistration.of(gameClassLoader).listen(eventBus, forge.getModBusGroup());
+            ForgeRegistration.of(gameClassLoader).listen(eventBus, forge);
             // ADR-0051 57: Forge's new registry and data pack registry events, once each.
             ForgeNewRegistries.listen(eventBus, gameClassLoader, PlexusFml::log);
             // F-N6 networking: Forge channels as NeoForge payloads, Forge's work queues (ADR-0051 22).

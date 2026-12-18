@@ -191,7 +191,7 @@ final class ForgeLateMods {
                 Object registryKey = key.invoke(null, id);
                 for (ForgeModContainer mod : mods) {
                     current[0] = mod;
-                    registration.postLate(registryKey, target, mod.forgeModBus());
+                    registration.postLate(registryKey, target, mod.forge());
                 }
             }
         } catch (java.lang.reflect.InvocationTargetException e) {

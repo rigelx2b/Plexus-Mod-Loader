@@ -590,12 +590,7 @@ class ForgeOnNeoForgeScopeTest {
             code.dup();
             code.invokeinterface(FORGE_REGISTRY, "tags", MethodTypeDesc.of(ConstantDescs.CD_Object));
             code.pop();
-            code.aconst_null();
-            code.aconst_null();
-            code.invokeinterface(
-                    FORGE_REGISTRY,
-                    "register",
-                    MethodTypeDesc.of(ConstantDescs.CD_void, IDENTIFIER, ConstantDescs.CD_Object));
+            code.pop();
             code.getstatic(FORGE_REGISTRIES, "PAINTING_VARIANTS", FORGE_REGISTRY);
             code.pop();
             code.getstatic(FORGE_REGISTRIES, "FLUID_TYPES", registryHolder);
@@ -615,9 +610,53 @@ class ForgeOnNeoForgeScopeTest {
                         "net/minecraftforge/registries/ForgeRegistries.BIOMES",
                         "net/minecraftforge/registries/ForgeRegistries.FLUID_TYPES",
                         "net/minecraftforge/registries/ForgeRegistries.PAINTING_VARIANTS",
-                        "net/minecraftforge/registries/IForgeRegistry.register",
                         "net/minecraftforge/registries/IForgeRegistry.tags"),
                 ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
+     * ADR-0051 77: the registry event's Forge registry and adding to it run, and so does work queued on a loading stage
+     * the host passes on, as Xaero's mods do; a stage the host does not run and the queue's own run are named.
+     */
+    @Test
+    void registeringThroughTheEventsForgeRegistryAndQueuedStageWorkRun() throws IOException {
+        ClassDesc registerEvent = ClassDesc.ofInternalName("net/minecraftforge/registries/RegisterEvent");
+        ClassDesc stage = ClassDesc.ofInternalName("net/minecraftforge/fml/ModLoadingStage");
+        ClassDesc queue = ClassDesc.ofInternalName("net/minecraftforge/fml/DeferredWorkQueue");
+        ClassDesc container = ClassDesc.ofInternalName("net/minecraftforge/fml/ModContainer");
+        Path runs = jar("stage-work.jar", Map.of(), null, code -> {
+            code.aconst_null();
+            code.invokevirtual(registerEvent, "getForgeRegistry", MethodTypeDesc.of(FORGE_REGISTRY));
+            code.aconst_null();
+            code.aconst_null();
+            code.invokeinterface(
+                    FORGE_REGISTRY,
+                    "register",
+                    MethodTypeDesc.of(ConstantDescs.CD_void, IDENTIFIER, ConstantDescs.CD_Object));
+            code.getstatic(stage, "SIDED_SETUP", stage);
+            code.invokevirtual(stage, "getDeferredWorkQueue", MethodTypeDesc.of(queue));
+            code.aconst_null();
+            code.aconst_null();
+            code.invokevirtual(
+                    queue,
+                    "enqueueWork",
+                    MethodTypeDesc.of(
+                            ClassDesc.of("java.util.concurrent.CompletableFuture"),
+                            container,
+                            ClassDesc.of("java.lang.Runnable")));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(runs));
+        Path named = jar("other-stage.jar", Map.of(), null, code -> {
+            code.getstatic(stage, "ENQUEUE_IMC", stage);
+            code.invokevirtual(stage, "getDeferredWorkQueue", MethodTypeDesc.of(queue));
+            code.invokevirtual(queue, "runTasks", MethodTypeDesc.of(ConstantDescs.CD_void));
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/fml/DeferredWorkQueue.runTasks",
+                        "net/minecraftforge/fml/ModLoadingStage.ENQUEUE_IMC"),
+                ForgeOnNeoForgeScope.unsupported(named));
     }
 
     /**

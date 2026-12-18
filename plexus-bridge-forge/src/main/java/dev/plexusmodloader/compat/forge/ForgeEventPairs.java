@@ -20,7 +20,15 @@ public final class ForgeEventPairs {
 
     /** One constructor argument of the Forge event. */
     public sealed interface Argument
-            permits Getter, TimeLeft, Side, HeldResult, StackTooltipDisplay, Constant, Negated, ListenerConsumer {}
+            permits Getter,
+                    TimeLeft,
+                    Side,
+                    HeldResult,
+                    StackTooltipDisplay,
+                    Constant,
+                    Negated,
+                    ListenerConsumer,
+                    PartialTick {}
 
     /** The value of the NeoForge event's public no-argument method {@code method}, of the same type. */
     public record Getter(String method) implements Argument {
@@ -136,6 +144,17 @@ public final class ForgeEventPairs {
         }
     }
 
+    /**
+     * The {@code float} partial tick of the game's delta tracker that the NeoForge event's public no-argument method
+     * {@code trackerGetter} returns, as Forge's hook reads it before it builds its event: {@code
+     * getGameTimeDeltaPartialTick(false)} (ADR-0051 77). The host looks that method up on the getter's type.
+     */
+    public record PartialTick(String trackerGetter) implements Argument {
+        public PartialTick {
+            Objects.requireNonNull(trackerGetter, "trackerGetter");
+        }
+    }
+
     /** Where a pair is passed on. */
     public enum Where {
         /** In every game. */
@@ -144,7 +163,17 @@ public final class ForgeEventPairs {
          * In a client game only: both events name client classes in their members, which a dedicated server does not
          * have. The pre-launch check still checks the pair on every side.
          */
-        CLIENT
+        CLIENT,
+        /**
+         * In a client game only, from NeoForge's mod bus (ADR-0051 77): NeoForge posts the event once to every mod's
+         * bus, Forge once to the event's own, so the host passes each NeoForge event on once.
+         */
+        CLIENT_MOD_BUS;
+
+        /** Whether the pair is for a client game only. */
+        public boolean clientOnly() {
+            return this != ANY;
+        }
     }
 
     /**
@@ -681,6 +710,50 @@ public final class ForgeEventPairs {
                             Where.CLIENT,
                             List.of(new ValueWrittenBack("getMessage", "setMessage"))))));
 
+    /**
+     * ADR-0051 77: the finished texture atlas and model bake, and the boss bars ({@code javap}, Forge {@code
+     * 26.2-65.1.9}, NeoForge {@code 26.2.0.95}).
+     *
+     * <ul>
+     *   <li>{@code TextureStitchEvent$Post}: Forge's {@code ForgeHooksClient.onTextureStitchedPost} and NeoForge's {@code
+     *       ClientHooks.onTextureAtlasStitched} post the atlas, NeoForge's to the mod buses.
+     *   <li>{@code ModelEvent$BakingCompleted}: both {@code onModelBake} hooks, NeoForge's to the mod buses with the
+     *       baking result too, which Forge's event does not have.
+     *   <li>{@code CustomizeGuiOverlayEvent$BossEventProgress}: both {@code onCustomizeBossEventProgress} hooks build it
+     *       from the same values and read the increment back; Forge's takes the partial tick instead of the tracker.
+     * </ul>
+     */
+    private static final List<Shaped> ATLAS_MODEL_AND_BOSS_BAR = List.of(
+            new Shaped(
+                    FORGE_CLIENT + "TextureStitchEvent$Post",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + "TextureAtlasStitchedEvent",
+                            FORGE_CLIENT + "TextureStitchEvent$Post",
+                            List.of(new Getter("getAtlas")),
+                            Where.CLIENT_MOD_BUS))),
+            new Shaped(
+                    FORGE_CLIENT + "ModelEvent$BakingCompleted",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + "ModelEvent$BakingCompleted",
+                            FORGE_CLIENT + "ModelEvent$BakingCompleted",
+                            List.of(new Getter("getModelManager"), new Getter("getModelBakery")),
+                            Where.CLIENT_MOD_BUS))),
+            new Shaped(
+                    FORGE_CLIENT + "CustomizeGuiOverlayEvent$BossEventProgress",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + "CustomizeGuiOverlayEvent$BossEventProgress",
+                            FORGE_CLIENT + "CustomizeGuiOverlayEvent$BossEventProgress",
+                            List.of(
+                                    new Getter("getWindow"),
+                                    new Getter("getGuiGraphics"),
+                                    new PartialTick("getPartialTick"),
+                                    new Getter("getBossEvent"),
+                                    new Getter("getX"),
+                                    new Getter("getY"),
+                                    new Getter("getIncrement")),
+                            Where.CLIENT,
+                            List.of(new ValueWrittenBack("getIncrement", "setIncrement"))))));
+
     static {
         List<Shaped> events = new java.util.ArrayList<>();
         events.add(TOOLTIP);
@@ -689,6 +762,7 @@ public final class ForgeEventPairs {
         events.add(CLIENT_COMMANDS);
         events.add(GATHER_TOOLTIP);
         events.addAll(DRAWING_CRAFTING_AND_CHAT);
+        events.addAll(ATLAS_MODEL_AND_BOSS_BAR);
         RELEASE_EVENTS = List.copyOf(events);
     }
 

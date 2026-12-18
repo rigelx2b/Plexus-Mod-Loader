@@ -148,16 +148,14 @@ public final class ForgeOnNeoForgeJarInJar {
 
     /**
      * Whether the nested jar {@code bytes} is a Forge mod the host can take as one of its own (ADR-0051 60): a {@code
-     * META-INF/mods.toml}, and no {@code neoforge.mods.toml}, {@code FMLModType}, {@code MixinConfigs}, jar-in-jar file
-     * or loader service.
+     * META-INF/mods.toml}, and no {@code neoforge.mods.toml}, {@code FMLModType}, jar-in-jar file or loader service. Its
+     * Mixin configurations are checked and applied as any handed-over mod's (ADR-0051 77).
      */
     static boolean isForgeMod(byte[] bytes) throws IOException {
         boolean forgeMetadata = false;
         try (JarInputStream input = new JarInputStream(new ByteArrayInputStream(bytes))) {
             Manifest manifest = input.getManifest();
-            if (manifest != null
-                    && (manifest.getMainAttributes().getValue("FMLModType") != null
-                            || manifest.getMainAttributes().getValue("MixinConfigs") != null)) {
+            if (manifest != null && manifest.getMainAttributes().getValue("FMLModType") != null) {
                 return false;
             }
             for (JarEntry entry = input.getNextJarEntry(); entry != null; entry = input.getNextJarEntry()) {

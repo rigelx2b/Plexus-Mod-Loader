@@ -59,6 +59,9 @@ final class ForgeGameEvents {
 
     private static boolean installed;
 
+    /** ADR-0051 77: the forwardings from NeoForge's mod bus ({@link ForgeEventPairs.Where#CLIENT_MOD_BUS}). */
+    private static final List<ModBusForwarding> MOD_BUS = new ArrayList<>();
+
     private ForgeGameEvents() {}
 
     /**
@@ -89,13 +92,18 @@ final class ForgeGameEvents {
         }
         int paired = forwardings.size();
         for (ForgeEventPairs.Shaped shaped : ForgeEventPairs.RELEASE_EVENTS) {
-            if (!client && shaped.shapes().stream().allMatch(shape -> shape.where() == ForgeEventPairs.Where.CLIENT)) {
+            if (!client
+                    && shaped.shapes().stream().allMatch(shape -> shape.where().clientOnly())) {
                 continue;
             }
             List<String> unfit = new ArrayList<>();
             java.util.Optional<Forwarding> forwarding = shaped(shaped, game, lookup, unfit);
             if (forwarding.isPresent()) {
-                forwardings.add(forwarding.get());
+                if (forwarding.get().modBus()) {
+                    MOD_BUS.add(new ModBusForwarding(forwarding.get()));
+                } else {
+                    forwardings.add(forwarding.get());
+                }
                 log.accept("Forge on NeoForge: " + shaped.forge() + " is passed on with its "
                         + forwarding.get().arguments() + "-argument constructor (ADR-0051 25)");
             } else {
@@ -118,6 +126,39 @@ final class ForgeGameEvents {
         installed = true;
         log.accept("Forge on NeoForge: " + paired
                 + " NeoForge game event(s) passed on to Forge mods (experimental, F-N3)");
+    }
+
+    /**
+     * Adds the listeners of the events NeoForge posts to every mod's bus to {@code modBus}, a Forge mod's container's
+     * (ADR-0051 77); after {@link #install}. Each NeoForge event is passed on once, by the first Forge mod it reaches.
+     */
+    static synchronized void listenOnModBus(IEventBus modBus) {
+        for (ModBusForwarding forwarding : MOD_BUS) {
+            forwarding.listen(modBus);
+        }
+    }
+
+    /** A forwarding from NeoForge's mod bus, where one event object comes to each container in turn. */
+    private static final class ModBusForwarding {
+        private final Forwarding forwarding;
+        private Event last;
+
+        ModBusForwarding(Forwarding forwarding) {
+            this.forwarding = forwarding;
+        }
+
+        @SuppressWarnings("unchecked")
+        void listen(IEventBus modBus) {
+            modBus.addListener(EventPriority.NORMAL, false, (Class<Event>) forwarding.neoForge(), event -> {
+                synchronized (this) {
+                    if (event == last) {
+                        return;
+                    }
+                    last = event;
+                }
+                forwarding.forward(event);
+            });
+        }
     }
 
     /**
@@ -204,7 +245,8 @@ final class ForgeGameEvents {
             boolean cancellable,
             int arguments,
             ResultWriteBack result,
-            List<Carried> carried) {
+            List<Carried> carried,
+            boolean modBus) {
 
         static Forwarding of(ForgeEventPairs.Pair pair, ClassLoader game, MethodHandles.Lookup lookup) {
             try {
@@ -288,6 +330,14 @@ final class ForgeGameEvents {
                             types.add(Consumer.class);
                             values.add(MethodHandles.insertArguments(CONSUMER, 0, call));
                         }
+                        case ForgeEventPairs.PartialTick partialTick -> {
+                            Method tracker = ForgeEventGetters.getter(neoForge, partialTick.trackerGetter());
+                            types.add(float.class);
+                            values.add(MethodHandles.filterReturnValue(
+                                    lookup.unreflect(tracker)
+                                            .asType(MethodType.methodType(tracker.getReturnType(), Object.class)),
+                                    partialTick(tracker.getReturnType(), lookup)));
+                        }
                     }
                 }
                 MethodHandle constructor = lookup.findConstructor(forge, MethodType.methodType(void.class, types));
@@ -306,7 +356,15 @@ final class ForgeGameEvents {
                 for (ForgeEventPairs.WriteBack writeBack : pair.writeBacks()) {
                     carried.add(Carried.of(writeBack, neoForge, forge, lookup));
                 }
-                return new Forwarding(neoForge, bus, factory, cancellable, types.size(), result, List.copyOf(carried));
+                return new Forwarding(
+                        neoForge,
+                        bus,
+                        factory,
+                        cancellable,
+                        types.size(),
+                        result,
+                        List.copyOf(carried),
+                        pair.where() == ForgeEventPairs.Where.CLIENT_MOD_BUS);
             } catch (GameMismatch e) {
                 throw e;
             } catch (ReflectiveOperationException | RuntimeException e) {
@@ -534,6 +592,26 @@ final class ForgeGameEvents {
     static boolean post(EventBus<?> bus, Object event) {
         return ((EventBus<net.minecraftforge.eventbus.internal.Event>) bus)
                 .post((net.minecraftforge.eventbus.internal.Event) event);
+    }
+
+    /**
+     * ADR-0051 77 ({@link ForgeEventPairs.PartialTick}): from the game's delta tracker ({@code type}), its {@code
+     * getGameTimeDeltaPartialTick(false)}.
+     *
+     * @throws GameMismatch when the game's tracker has no such method
+     */
+    private static MethodHandle partialTick(Class<?> type, MethodHandles.Lookup lookup) {
+        try {
+            return MethodHandles.insertArguments(
+                    lookup.findVirtual(
+                            type, "getGameTimeDeltaPartialTick", MethodType.methodType(float.class, boolean.class)),
+                    1,
+                    false);
+        } catch (ReflectiveOperationException e) {
+            throw new GameMismatch(
+                    "Forge on NeoForge cannot read the partial tick from " + type.getName() + " (ADR-0051 77): " + e,
+                    e);
+        }
     }
 
     private static BooleanSupplier timeLeft(MethodHandle hasTime, Object event) {

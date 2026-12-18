@@ -7,6 +7,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.eventbus.api.bus.EventBus;
+import net.minecraftforge.fml.javafmlmod.FMLModContainer;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.IEventBus;
 
@@ -86,23 +87,20 @@ final class ForgeRegistration {
         }
     }
 
-    /** Adds the listener that passes NeoForge's registry events on to {@code forgeModBus}, on the mod's {@code modBus}. */
-    <T extends Event> void listen(IEventBus modBus, BusGroup forgeModBus) {
+    /**
+     * Adds the listener that passes NeoForge's registry events on to the bus group of the Forge mod {@code mod}, on the
+     * mod's {@code modBus}.
+     */
+    <T extends Event> void listen(IEventBus modBus, FMLModContainer mod) {
         @SuppressWarnings("unchecked")
         Class<T> type = (Class<T>) neoForgeEvent;
-        modBus.addListener(type, event -> post(event, forgeModBus));
+        modBus.addListener(type, event -> post(event, mod));
     }
 
-    /** Posts Forge's registry event for NeoForge's {@code event} to {@code forgeModBus}, when it has listeners. */
-    void post(Object event, BusGroup forgeModBus) {
+    /** Posts Forge's registry event for NeoForge's {@code event} to {@code mod}, when it has listeners. */
+    private void post(Object event, FMLModContainer mod) {
         try {
-            EventBus<?> bus = (EventBus<?>) forgeBus.invoke(forgeModBus);
-            if (!bus.hasListeners()) {
-                return;
-            }
-            Object forge = forgeEvent.newInstance(
-                    (Object) registryKey.invokeExact(event), null, (Object) registry.invokeExact(event));
-            post(bus, forge);
+            post((Object) registryKey.invokeExact(event), (Object) registry.invokeExact(event), mod);
         } catch (InvocationTargetException e) {
             throw e.getCause() instanceof RuntimeException runtime ? runtime : new IllegalStateException(e.getCause());
         } catch (RuntimeException | Error e) {
@@ -113,17 +111,12 @@ final class ForgeRegistration {
     }
 
     /**
-     * Posts Forge's registry event for the registry {@code registry} under {@code registryKey} to {@code forgeModBus},
-     * when it has listeners, without NeoForge's event: for the Forge mods constructed late (ADR-0051 54), which get it
+     * Posts Forge's registry event for the registry {@code registry} under {@code registryKey} to {@code mod}, when it has listeners, without NeoForge's event: for the Forge mods constructed late (ADR-0051 54), which get it
      * after NeoForge's own registration ({@link ForgeLateMods}).
      */
-    void postLate(Object registryKey, Object registry, BusGroup forgeModBus) {
+    void postLate(Object registryKey, Object registry, FMLModContainer mod) {
         try {
-            EventBus<?> bus = (EventBus<?>) forgeBus.invoke(forgeModBus);
-            if (!bus.hasListeners()) {
-                return;
-            }
-            post(bus, forgeEvent.newInstance(registryKey, null, registry));
+            post(registryKey, registry, mod);
         } catch (InvocationTargetException e) {
             throw e.getCause() instanceof RuntimeException runtime ? runtime : new IllegalStateException(e.getCause());
         } catch (RuntimeException | Error e) {
@@ -131,6 +124,16 @@ final class ForgeRegistration {
         } catch (Throwable e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** Posts with {@code mod} as Forge's active container, as Forge's loading does (ADR-0051 77). */
+    private void post(Object registryKey, Object registry, FMLModContainer mod) throws Throwable {
+        EventBus<?> bus = (EventBus<?>) forgeBus.invoke(mod.getModBusGroup());
+        if (!bus.hasListeners()) {
+            return;
+        }
+        Object event = forgeEvent.newInstance(registryKey, null, registry);
+        ForgeModList.runAs(mod, () -> post(bus, event));
     }
 
     @SuppressWarnings("unchecked")

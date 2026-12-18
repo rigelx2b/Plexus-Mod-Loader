@@ -383,12 +383,20 @@ class ForgeEventPairCheckTest {
         List<ForgeEventPairs.Shaped> input = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().startsWith("net.minecraftforge.client.event."))
                 .toList();
-        assertEquals(27, input.size());
+        assertEquals(30, input.size());
         for (ForgeEventPairs.Shaped shaped : input) {
             assertEquals(1, shaped.shapes().size(), shaped.forge());
-            assertEquals(
-                    ForgeEventPairs.Where.CLIENT, shaped.shapes().getFirst().where(), shaped.forge());
+            assertTrue(shaped.shapes().getFirst().where().clientOnly(), shaped.forge());
         }
+        // ADR-0051 77: the ones NeoForge posts to the mod buses.
+        assertEquals(
+                List.of(
+                        "net.minecraftforge.client.event.TextureStitchEvent$Post",
+                        "net.minecraftforge.client.event.ModelEvent$BakingCompleted"),
+                input.stream()
+                        .filter(shaped -> shaped.shapes().getFirst().where() == ForgeEventPairs.Where.CLIENT_MOD_BUS)
+                        .map(ForgeEventPairs.Shaped::forge)
+                        .toList());
         assertEquals(
                 List.of(),
                 ForgeEventPairCheck.missing(

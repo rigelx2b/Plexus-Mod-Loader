@@ -91,6 +91,27 @@ class ForgeOnNeoForgeJarInJarTest {
                 expansion.coupled(List.of(copy)));
     }
 
+    /**
+     * ADR-0051 77: a nested Forge mod with Mixin configurations (xaerolib) is handed over too; a nested library with them
+     * is not a plain library.
+     */
+    @Test
+    void aNestedForgeModWithMixinConfigurationsIsHandedOver() throws IOException {
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().putValue("MixinConfigs", "child.mixins.json");
+        Path mod = outer("mod.jar", library(Map.of("META-INF/mods.toml", MODS_TOML), manifest, null));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(mod));
+        assertEquals(
+                2,
+                ForgeOnNeoForgeNestedMods.expand(List.of(mod), List.of(), directory.resolve("nested"))
+                        .jars()
+                        .size());
+        assertEquals(
+                List.of("META-INF/jarjar/metadata.json (" + NESTED + " has Mixin configurations)"),
+                ForgeOnNeoForgeScope.unsupported(outer("library.jar", library(Map.of(), manifest, null))));
+    }
+
     /** ADR-0051 60: two mod files of one mod ID would stop FML, so the jar whose nested mod repeats one is left out. */
     @Test
     void aNestedForgeModWhoseIdIsTakenLeavesItsJarOut() throws IOException {
