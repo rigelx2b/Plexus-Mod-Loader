@@ -22,6 +22,8 @@ import java.lang.classfile.FieldModel;
 import java.lang.classfile.Instruction;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.attribute.CodeAttribute;
+import java.lang.classfile.constantpool.PoolEntry;
+import java.lang.classfile.constantpool.Utf8Entry;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LabelTarget;
@@ -278,6 +280,38 @@ public final class ForgeOnNeoForgeMixins {
         return List.copyOf(problems);
     }
 
+    /**
+     * The methods only MinecraftForge's patched game has that a real mod's mixin, in a configuration with a plugin, is
+     * known to inject into (ADR-0051 81): by name and descriptor, as the annotation names them.
+     */
+    private static final List<String> FORGE_ONLY_TARGETS = List.of(
+            // Open Parties and Claims: the shape with MinecraftForge's "drop experience" flag.
+            "dropResources(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;"
+                    + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/BlockEntity;"
+                    + "Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemStack;Z)V");
+
+    /**
+     * For a configuration with a plugin, whose mixins are not checked one by one: the mixins that name one of {@link
+     * #FORGE_ONLY_TARGETS}, whose failed injection would stop the game.
+     */
+    private static void checkForgeOnlyTargets(JarFile file, String config, JsonObject json, List<String> problems)
+            throws IOException {
+        String mixinPackage = json.has("package") ? text(json.get("package")) : "";
+        for (String mixin : names(json.get("mixins"))) {
+            String className = (mixinPackage.isEmpty() ? mixin : mixinPackage + "." + mixin).replace('.', '/');
+            Optional<byte[]> bytes = read(file, className + ".class");
+            if (bytes.isEmpty()) {
+                continue;
+            }
+            for (PoolEntry entry : ClassFile.of().parse(bytes.get()).constantPool()) {
+                if (entry instanceof Utf8Entry text && FORGE_ONLY_TARGETS.contains(text.stringValue())) {
+                    problems.add(config + " " + mixin + ": " + text.stringValue()
+                            + " is only in MinecraftForge's patched game");
+                }
+            }
+        }
+    }
+
     private static void checkConfig(
             JarFile file,
             String config,
@@ -307,6 +341,7 @@ public final class ForgeOnNeoForgeMixins {
         if (json.has("plugin")) {
             skipped.accept(config + ": plugin " + text(json.get("plugin"))
                     + " decides at launch which mixins apply; the configuration is not checked");
+            checkForgeOnlyTargets(file, config, json, problems);
             return;
         }
         // A reference map the jar lacks is none: Mixin warns and uses the names as written.

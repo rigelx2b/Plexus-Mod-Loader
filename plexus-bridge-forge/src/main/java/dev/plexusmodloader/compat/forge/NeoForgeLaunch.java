@@ -64,6 +64,7 @@ public interface NeoForgeLaunch {
      *     pre-launch check found matching ({@code HostClassCopies}, ADR-0051 35)
      * @param forgeLaunchFiles the files MinecraftForge's own launch adds to its mod list, {@code minecraft} and {@code
      *     forge}; empty without Forge mods (ADR-0051 75)
+     * @param forgeAdapters the adapters of Forge's API to install, by class name (ADR-0051 81); empty without Forge mods
      */
     record Request(
             String dist,
@@ -84,10 +85,12 @@ public interface NeoForgeLaunch {
             List<Path> forgeModJars,
             List<Path> lateForgeModJars,
             Map<Path, Set<String>> hiddenPackages,
-            List<ForgeLaunchFile> forgeLaunchFiles) {
+            List<ForgeLaunchFile> forgeLaunchFiles,
+            List<String> forgeAdapters) {
         public Request {
             hiddenPackages = Map.copyOf(hiddenPackages);
             forgeLaunchFiles = List.copyOf(forgeLaunchFiles);
+            forgeAdapters = List.copyOf(forgeAdapters);
             programArguments = List.copyOf(programArguments);
             claimedFiles = Set.copyOf(claimedFiles);
             modJars = List.copyOf(modJars);

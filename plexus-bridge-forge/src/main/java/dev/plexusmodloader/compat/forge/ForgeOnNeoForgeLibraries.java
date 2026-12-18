@@ -65,16 +65,18 @@ final class ForgeOnNeoForgeLibraries {
             String forgeVersion,
             boolean strictPackMetadata,
             boolean packMetadataFallback,
-            Map<String, String> unpassedEvents) {
+            Map<String, String> unpassedEvents,
+            List<String> adapters) {
         Mods {
             libraries = List.copyOf(libraries);
             kept = List.copyOf(kept);
             declined = List.copyOf(declined);
             unpassedEvents = Map.copyOf(unpassedEvents);
+            adapters = List.copyOf(adapters);
         }
 
         Mods(List<Path> libraries, List<Path> kept, List<Path> declined, String forgeVersion) {
-            this(libraries, kept, declined, forgeVersion, false, false, Map.of());
+            this(libraries, kept, declined, forgeVersion, false, false, Map.of(), List.of());
         }
     }
 
@@ -101,7 +103,12 @@ final class ForgeOnNeoForgeLibraries {
      * Forge's {@code ModList} cannot be set up ({@link ForgeModListCheck}), is
      * declined rather than stopping NeoForge, so that the NeoForge mods still run.
      */
-    static Mods mods(GameHost.Request request, Path mavenArtifact, Path neoForgeUniversal) {
+    static Mods mods(
+            GameHost.Request request,
+            Path mavenArtifact,
+            Path neoForgeUniversal,
+            Path adaptersJar,
+            List<Path> gameJars) {
         List<Path> jars = request.forgeModJars();
         if (jars.isEmpty()) {
             return new Mods(List.of(), List.of(), List.of(), "");
@@ -109,6 +116,7 @@ final class ForgeOnNeoForgeLibraries {
         List<Path> libraries;
         String forgeVersion;
         Map<String, String> unpassed;
+        List<String> adapters;
         try {
             ForgeInstallation.Release release = ForgeInstallation.release(request.gameVersion())
                     .orElseThrow(() -> new IOException(
@@ -130,6 +138,16 @@ final class ForgeOnNeoForgeLibraries {
             }
             unpassed = ForgeEventPairCheck.unshaped(
                     ForgeEventPairs.RELEASE_EVENTS, neoForgeUniversal, libraries.getLast());
+            // ADR-0051 81: the adapters compiled against NeoForge 26.2 that link here; the mods naming what another
+            // one would make work go.
+            List<Path> linked = new ArrayList<>(gameJars);
+            linked.add(neoForgeUniversal);
+            linked.addAll(libraries);
+            ForgeAdapterCheck.Result adapted = ForgeAdapterCheck.check(adaptersJar, linked, request.side());
+            adapters = adapted.fitting();
+            Map<String, String> withAdapters = new LinkedHashMap<>(unpassed);
+            withAdapters.putAll(adapted.unfit());
+            unpassed = Map.copyOf(withAdapters);
             // ADR-0051 43: Forge's permission API answered by NeoForge's; without its hooks the mods naming it go.
             List<String> unpermitted = ForgePermissionCheck.missing(libraries.getLast(), neoForgeUniversal);
             if (!unpermitted.isEmpty()) {
@@ -300,7 +318,8 @@ final class ForgeOnNeoForgeLibraries {
                 forgeVersion,
                 strictPackMetadata,
                 !checked.kept().isEmpty() && packMetadataFallback,
-                unpassed);
+                unpassed,
+                adapters);
     }
 
     /**

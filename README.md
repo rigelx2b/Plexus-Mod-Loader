@@ -81,6 +81,7 @@ The public repository holds the loader's source and build. The website, design d
 | `plexus-transform-api`, `plexus-transform-engine` | Declarative bytecode transformation |
 | `plexus-bridge-api`, `plexus-bridge-fabric`, `plexus-bridge-forge` | Bridges that run Fabric/Quilt and Forge/NeoForge mods |
 | `plexus-fabric-api-forge-v*`, `plexus-fabric-api-neoforge-v*` | Fabric API modules adapted to run next to Forge and NeoForge |
+| `plexus-forge-on-neoforge-v*` | Adapters that make Forge's API work while NeoForge hosts the game |
 | `plexus-game-api`, `plexus-event-api`, `plexus-lifecycle-api`, `plexus-system-api`, `plexus-system-registry` | The Native API and replaceable systems |
 | `plexus-version-adapter-api`, `plexus-version-adapter-v<id>`, `plexus-game-v<id>` | Per-Minecraft-version adapters and game layers (the only code naming Minecraft classes) |
 | `plexus-early-window` | The early loading window |

@@ -92,6 +92,8 @@ includeIfPresent(
     // Fabric API modules implemented on NeoForge and on MinecraftForge (ADR-0031).
     "plexus-fabric-api-neoforge-v26_2",
     "plexus-fabric-api-neoforge-v26_3",
+    // Forge API adapters for Forge on NeoForge, packed into plexus-bridge-forge (ADR-0051 81).
+    "plexus-forge-on-neoforge-v26_2",
     "plexus-fabric-api-forge-v26_2",
     "plexus-fabric-api-forge-v26_3",
     "plexus-bootstrap",

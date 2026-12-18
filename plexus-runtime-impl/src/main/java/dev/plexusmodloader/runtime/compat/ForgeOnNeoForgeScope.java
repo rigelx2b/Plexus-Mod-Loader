@@ -73,6 +73,36 @@ public final class ForgeOnNeoForgeScope {
      * the ones it would take on a player's Forge.
      */
     private static final Set<String> CLASSES = Set.of(
+            // ADR-0051 81: what the adapters of plexus-forge-on-neoforge-v26_2 make work; the host leaves out the mods
+            // naming a class whose adapter does not link on the release.
+            "net/minecraftforge/common/ToolAction",
+            "net/minecraftforge/common/ToolActions",
+            "net/minecraftforge/common/util/BlockSnapshot",
+            "net/minecraftforge/event/entity/EntityMobGriefingEvent",
+            "net/minecraftforge/event/entity/ProjectileImpactEvent",
+            "net/minecraftforge/event/entity/ProjectileImpactEvent$ImpactResult",
+            "net/minecraftforge/event/entity/living/LivingAttackEvent",
+            "net/minecraftforge/event/entity/living/MobSpawnEvent",
+            "net/minecraftforge/event/entity/living/MobSpawnEvent$FinalizeSpawn",
+            "net/minecraftforge/event/entity/player/EntityItemPickupEvent",
+            "net/minecraftforge/event/entity/player/FillBucketEvent",
+            "net/minecraftforge/event/entity/player/PlayerEvent$BreakSpeed",
+            "net/minecraftforge/event/entity/player/PlayerInteractEvent$EntityInteractSpecific",
+            "net/minecraftforge/event/entity/player/PlayerInteractEvent$LeftClickBlock",
+            "net/minecraftforge/event/entity/player/PlayerInteractEvent$LeftClickBlock$Action",
+            "net/minecraftforge/event/level/BlockEvent$BlockToolModificationEvent",
+            "net/minecraftforge/event/level/BlockEvent$BreakEvent",
+            "net/minecraftforge/event/level/BlockEvent$CropGrowEvent",
+            "net/minecraftforge/event/level/BlockEvent$CropGrowEvent$Post",
+            "net/minecraftforge/event/level/BlockEvent$CropGrowEvent$Pre",
+            "net/minecraftforge/event/level/BlockEvent$EntityMultiPlaceEvent",
+            "net/minecraftforge/event/level/BlockEvent$EntityPlaceEvent",
+            "net/minecraftforge/event/level/NoteBlockEvent",
+            "net/minecraftforge/event/level/NoteBlockEvent$Change",
+            "net/minecraftforge/event/level/NoteBlockEvent$Note",
+            "net/minecraftforge/event/level/NoteBlockEvent$Octave",
+            "net/minecraftforge/event/level/NoteBlockEvent$Play",
+            "net/minecraftforge/server/ServerLifecycleHooks",
             "net/minecraftforge/fml/common/Mod",
             // F-N6: Forge's FMLModContainer registers these with the scan data the host gives it.
             "net/minecraftforge/fml/common/Mod$EventBusSubscriber",

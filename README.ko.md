@@ -81,6 +81,7 @@ cd Plexus-Mod-Loader
 | `plexus-transform-api`, `plexus-transform-engine` | 선언적 바이트코드 변환 |
 | `plexus-bridge-api`, `plexus-bridge-fabric`, `plexus-bridge-forge` | Fabric/Quilt 및 Forge/NeoForge 모드를 실행하는 브리지 |
 | `plexus-fabric-api-forge-v*`, `plexus-fabric-api-neoforge-v*` | Forge 및 NeoForge와 함께 실행되도록 조정된 Fabric API 모듈 |
+| `plexus-forge-on-neoforge-v*` | NeoForge가 게임을 실행할 때 Forge API가 동작하게 하는 어댑터 |
 | `plexus-game-api`, `plexus-event-api`, `plexus-lifecycle-api`, `plexus-system-api`, `plexus-system-registry` | Native API 및 교체 가능한 시스템 |
 | `plexus-version-adapter-api`, `plexus-version-adapter-v<id>`, `plexus-game-v<id>` | Minecraft 버전별 어댑터 및 게임 계층 (Minecraft 클래스 이름을 사용하는 유일한 코드) |
 | `plexus-early-window` | 초기 로딩 창 |

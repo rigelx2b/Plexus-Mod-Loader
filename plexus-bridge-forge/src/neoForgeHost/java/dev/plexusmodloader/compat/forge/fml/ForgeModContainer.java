@@ -1,5 +1,6 @@
 package dev.plexusmodloader.compat.forge.fml;
 
+import dev.plexusmodloader.compat.forge.adapter.ForgeAdapters;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Optional;
@@ -203,6 +204,8 @@ final class ForgeModContainer extends ModContainer {
     private void construct() {
         try {
             ForgeGameEvents.install(gameClassLoader, PlexusFml.isClient(), PlexusFml::log);
+            // ADR-0051 81: the adapters compiled against the patched game.
+            ForgeAdapters.install(PlexusFml.forgeAdapters(), eventBus, PlexusFml.isClient(), PlexusFml::log);
             ForgeReloadListeners.install(gameClassLoader, PlexusFml::log);
             ForgePermissions.install(gameClassLoader, PlexusFml::log);
             ForgeConfigs.installServer(gameClassLoader, PlexusFml::log);
