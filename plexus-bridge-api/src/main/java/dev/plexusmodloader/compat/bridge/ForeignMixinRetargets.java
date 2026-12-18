@@ -28,8 +28,9 @@ import java.util.function.Function;
 
 /**
  * Rewrites another loader's mixin class for a host whose patch moved a call that the mixin injects at ({@link
- * ForeignMixinRetarget}, ADR-0051 67 and 73). Only the {@code target} string of a matching {@code @At}, or the {@code
- * method} selector of a matching injector, changes; the rest of the class is copied as it is.
+ * ForeignMixinRetarget}, ADR-0051 67, 73 and 82). Only the {@code target} string of a matching {@code @At}, or the {@code
+ * method} selector of a matching injector, changes; the rest of the class is copied as it is. A {@link
+ * ForeignMixinRetarget.Kind#DROPPED_FLAG} rule may add a handler too ({@link ForeignMixinDroppedFlags}).
  *
  * <p>{@link ForeignMixinRetarget.Kind#AFTER_CALL}: an {@code @Inject} (visible or invisible annotation of a method)
  * moves when the class's {@code @Mixin} ({@code value}
@@ -53,6 +54,13 @@ import java.util.function.Function;
  * descriptor and {@code static}-ness and calls {@code replaced} more times than the {@code ordinal}. Then the selector
  * names {@code replacement} (with its descriptor when the selector had one). Otherwise the injection stays as written.
  *
+ * <p>{@link ForeignMixinRetarget.Kind#SAME_VALUE}: an {@code @Inject} or {@code @ModifyVariable} moves when the class's
+ * {@code @Mixin} names the rule's {@code targetClass}; its {@code method} is one selector naming the rule's method; it
+ * has no {@code slice}, no {@code target} and no {@code locals}; and it has exactly one {@code @At}, with {@code value =
+ * "INVOKE_ASSIGN"}, {@code target} equal to the rule's {@code replaced}, and no other element but {@code remap}. Before
+ * it moves, the patched {@code targetClass} is read: each method the selector names calls {@code replacement} exactly
+ * once and never calls {@code replaced}, and both return the same type.
+ *
  * <p>Thread: stateless.
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -74,6 +82,10 @@ public final class ForeignMixinRetargets {
     /** The {@code @At} elements a {@link ForeignMixinRetarget.Kind#MOVED_BODY} rule allows. */
     private static final Set<String> MOVED_BODY_AT_ELEMENTS =
             Set.of("value", "target", "ordinal", "shift", "by", "remap");
+
+    /** The injectors a {@link ForeignMixinRetarget.Kind#SAME_VALUE} rule moves. */
+    private static final Set<String> SAME_VALUE_INJECTORS =
+            Set.of(INJECT, "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;");
 
     private ForeignMixinRetargets() {}
 
@@ -102,6 +114,16 @@ public final class ForeignMixinRetargets {
         Map<String, ClassModel> patched = new HashMap<>();
         Function<String, Optional<ClassModel>> patchedClass = name -> Optional.ofNullable(patched.computeIfAbsent(
                 name, key -> gameClasses.apply(key).map(ClassFile.of()::parse).orElse(null)));
+        byte[] moved = moveInjections(mixinClass, mixin, candidates, patchedClass);
+        return ForeignMixinDroppedFlags.apply(moved, candidates, patchedClass);
+    }
+
+    /** {@code mixinClass} with the annotations that the rules other than the dropped flags move rewritten. */
+    private static byte[] moveInjections(
+            byte[] mixinClass,
+            ClassModel mixin,
+            List<ForeignMixinRetarget> candidates,
+            Function<String, Optional<ClassModel>> patchedClass) {
         // The rewritten annotations attributes by method (name and descriptor).
         Map<String, List<Attribute<?>>> rewritten = new HashMap<>();
         for (MethodModel method : mixin.methods()) {
@@ -167,6 +189,11 @@ public final class ForeignMixinRetargets {
                         MOVED_BODY_INJECTORS.contains(type)
                                 ? movedBody(annotation, rule, patchedClass)
                                 : Optional.empty();
+                    case SAME_VALUE ->
+                        SAME_VALUE_INJECTORS.contains(type)
+                                ? sameValue(annotation, rule, patchedClass)
+                                : Optional.empty();
+                    case DROPPED_FLAG -> Optional.empty();
                 };
                 if (retargeted.isPresent()) {
                     moved = retargeted.get();
@@ -214,21 +241,100 @@ public final class ForeignMixinRetargets {
         if (!fits || !patchedShape(rule, named.get().descriptor(), patchedClass)) {
             return Optional.empty();
         }
+        return Optional.of(withAtTarget(inject, at, atValue.get(), rule.replacement()));
+    }
+
+    /** {@code injector} with the {@code target} of {@code at}, the one point of its {@code at} element, replaced. */
+    private static Annotation withAtTarget(Annotation injector, Annotation at, AnnotationValue atValue, String target) {
         List<AnnotationElement> atElements = new ArrayList<>();
         for (AnnotationElement element : at.elements()) {
             atElements.add(
-                    element.name().equalsString("target")
-                            ? AnnotationElement.ofString("target", rule.replacement())
-                            : element);
+                    element.name().equalsString("target") ? AnnotationElement.ofString("target", target) : element);
         }
         AnnotationValue movedAt = AnnotationValue.ofAnnotation(Annotation.of(at.className(), atElements));
-        AnnotationValue newAt =
-                atValue.get() instanceof AnnotationValue.OfArray ? AnnotationValue.ofArray(movedAt) : movedAt;
-        List<AnnotationElement> injectElements = new ArrayList<>();
-        for (AnnotationElement element : inject.elements()) {
-            injectElements.add(element.name().equalsString("at") ? AnnotationElement.of("at", newAt) : element);
+        AnnotationValue newAt = atValue instanceof AnnotationValue.OfArray ? AnnotationValue.ofArray(movedAt) : movedAt;
+        List<AnnotationElement> elements = new ArrayList<>();
+        for (AnnotationElement element : injector.elements()) {
+            elements.add(element.name().equalsString("at") ? AnnotationElement.of("at", newAt) : element);
         }
-        return Optional.of(Annotation.of(inject.className(), injectElements));
+        return Annotation.of(injector.className(), elements);
+    }
+
+    /**
+     * The injector with its {@code @At} target moved by a {@link ForeignMixinRetarget.Kind#SAME_VALUE} {@code rule}, or
+     * empty when the rule does not move it.
+     */
+    private static Optional<Annotation> sameValue(
+            Annotation injector, ForeignMixinRetarget rule, Function<String, Optional<ClassModel>> patchedClass) {
+        if (element(injector, "slice").isPresent()
+                || element(injector, "target").isPresent()
+                || element(injector, "locals").isPresent()) {
+            return Optional.empty();
+        }
+        Optional<Call> named = soleSelector(injector)
+                .filter(call -> call.name().equals(rule.method())
+                        && (call.owner() == null || call.owner().equals(rule.targetClass())));
+        Optional<AnnotationValue> atValue = element(injector, "at");
+        List<AnnotationValue> points =
+                atValue.map(ForeignMixinRetargets::values).orElse(List.of());
+        if (named.isEmpty()
+                || points.size() != 1
+                || !(points.getFirst() instanceof AnnotationValue.OfAnnotation nested)) {
+            return Optional.empty();
+        }
+        Annotation at = nested.annotation();
+        boolean fits = at.elements().stream()
+                        .allMatch(e -> Set.of("value", "target", "remap")
+                                .contains(e.name().stringValue()))
+                && element(at, "value")
+                        .filter(v -> isString(v, "INVOKE_ASSIGN"))
+                        .isPresent()
+                && element(at, "target")
+                        .filter(v -> isString(v, rule.replaced()))
+                        .isPresent();
+        if (!fits || !sameValueShape(rule, named.get().descriptor(), patchedClass)) {
+            return Optional.empty();
+        }
+        return Optional.of(withAtTarget(injector, at, atValue.get(), rule.replacement()));
+    }
+
+    /** Whether the methods the selector names call {@code replacement} once, never {@code replaced}, for one type. */
+    private static boolean sameValueShape(
+            ForeignMixinRetarget rule, String descriptor, Function<String, Optional<ClassModel>> patchedClass) {
+        Optional<Call> replaced = Call.parse(rule.replaced());
+        Optional<Call> replacement = Call.parse(rule.replacement());
+        Optional<ClassModel> target = patchedClass.apply(rule.targetClass());
+        if (replaced.isEmpty()
+                || replacement.isEmpty()
+                || target.isEmpty()
+                || !returnType(replaced.get()).equals(returnType(replacement.get()))) {
+            return false;
+        }
+        List<MethodModel> methods = target.get().methods().stream()
+                .filter(method -> method.methodName().equalsString(rule.method())
+                        && (descriptor == null || method.methodType().equalsString(descriptor)))
+                .toList();
+        return !methods.isEmpty()
+                && methods.stream()
+                        .map(ForeignMixinRetargets::invokes)
+                        .allMatch(calls -> calls.stream()
+                                                .filter(replacement.get()::matches)
+                                                .count()
+                                        == 1
+                                && calls.stream().noneMatch(replaced.get()::matches));
+    }
+
+    private static String returnType(Call call) {
+        return call.descriptor().substring(call.descriptor().indexOf(')') + 1);
+    }
+
+    /** The one {@code method} selector of {@code injector}, when it has one and it has no pattern. */
+    static Optional<Call> soleSelector(Annotation injector) {
+        List<AnnotationValue> methods =
+                element(injector, "method").map(ForeignMixinRetargets::values).orElse(List.of());
+        return methods.size() == 1 && methods.getFirst() instanceof AnnotationValue.OfString selector
+                ? Call.selector(selector.stringValue())
+                : Optional.empty();
     }
 
     /**
@@ -459,7 +565,7 @@ public final class ForeignMixinRetargets {
                 && text.stringValue().equals(expected);
     }
 
-    private static Optional<AnnotationValue> element(Annotation annotation, String name) {
+    static Optional<AnnotationValue> element(Annotation annotation, String name) {
         return annotation.elements().stream()
                 .filter(element -> element.name().equalsString(name))
                 .map(AnnotationElement::value)
@@ -474,7 +580,7 @@ public final class ForeignMixinRetargets {
      * A call in Mixin's target notation, {@code Lowner;name(arguments)return}; for a {@code method} selector the owner
      * and the descriptor may be absent (null).
      */
-    private record Call(String owner, String name, String descriptor) {
+    record Call(String owner, String name, String descriptor) {
 
         /** The call, or empty unless {@code target} has an owner, a name and a method descriptor. */
         static Optional<Call> parse(String target) {

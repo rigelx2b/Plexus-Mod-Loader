@@ -26,11 +26,25 @@ import java.util.List;
  * {@code Multimap.put} included (its lambdas are renamed {@code lambda$playWithoutEvent$N}). The rule moves such an
  * injection into {@code playWithoutEvent} only where {@code play} has that shape, so it changes nothing on 26.2 and
  * 26.3.0.98.
+ *
+ * <p>{@code Block.dropResources} and {@code ExperienceOrb.followNearbyPlayer} (Open Parties and Claims' {@code
+ * MixinForgeBlock} and {@code MixinOptionalExperienceOrb}), from {@code javap} on MinecraftForge {@code 26.2-65.1.9} and
+ * NeoForge {@code 26.2.0.95} (ADR-0051 82): MinecraftForge's six-argument {@code dropResources} only calls a form with a
+ * "drop experience" {@code boolean} that holds the body; NeoForge has only the six-argument form, whose {@code
+ * CommonHooks.handleBlockDrops} drops the experience too. NeoForge's {@code followNearbyPlayer} posts {@code
+ * XpOrbTargetingEvent} and takes the player from its {@code getFollowingPlayer}, where MinecraftForge's calls {@code
+ * Level.getNearestPlayer}.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
     private static final String CONTAINER_SCREEN = "net/minecraft/client/gui/screens/inventory/AbstractContainerScreen";
     private static final String SOUND_ENGINE = "net/minecraft/client/sounds/SoundEngine";
+
+    private static final String PLAYER = "Lnet/minecraft/world/entity/player/Player;";
+    private static final String DROP_RESOURCES =
+            "dropResources(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;"
+                    + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/BlockEntity;"
+                    + "Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemStack;";
 
     private ForgeOnNeoForgeMixinRetargets() {}
 
@@ -49,6 +63,19 @@ final class ForgeOnNeoForgeMixinRetargets {
                         "Lcom/google/common/collect/Multimap;put(Ljava/lang/Object;Ljava/lang/Object;)Z",
                         "playWithoutEvent(Lnet/minecraft/client/resources/sounds/SoundInstance;)"
                                 + "Lnet/minecraft/client/sounds/SoundEngine$PlayResult;",
-                        ForeignMixinRetarget.Kind.MOVED_BODY));
+                        ForeignMixinRetarget.Kind.MOVED_BODY),
+                new ForeignMixinRetarget(
+                        "net/minecraft/world/level/block/Block",
+                        "dropResources",
+                        DROP_RESOURCES + "Z)V",
+                        DROP_RESOURCES + ")V",
+                        ForeignMixinRetarget.Kind.DROPPED_FLAG),
+                new ForeignMixinRetarget(
+                        "net/minecraft/world/entity/ExperienceOrb",
+                        "followNearbyPlayer",
+                        "Lnet/minecraft/world/level/Level;getNearestPlayer(Lnet/minecraft/world/entity/Entity;D)"
+                                + PLAYER,
+                        "Lnet/neoforged/neoforge/entity/XpOrbTargetingEvent;getFollowingPlayer()" + PLAYER,
+                        ForeignMixinRetarget.Kind.SAME_VALUE));
     }
 }

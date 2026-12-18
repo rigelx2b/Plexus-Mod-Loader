@@ -6,7 +6,7 @@ import java.util.Objects;
 
 /**
  * Where a host loader's patch moved a call that another loader's mixin injects at, for that loader's mixin classes as
- * the host's own Mixin reads them (Forge on NeoForge, ADR-0051 67 and 73). {@link #kind()} says how; {@link
+ * the host's own Mixin reads them (Forge on NeoForge, ADR-0051 67, 73 and 82). {@link #kind()} says how; {@link
  * ForeignMixinRetargets} checks the patched class for that shape before it moves anything.
  *
  * <p>Unlike {@link InjectionPointReplacement}, which the bridge whose Mixin applies other loaders' mixins reads, these
@@ -16,10 +16,12 @@ import java.util.Objects;
  *     net/minecraft/client/gui/screens/inventory/AbstractContainerScreen})
  * @param method the method's name, without a descriptor
  * @param replaced the call the patch moved out of {@code method}, in Mixin's target notation ({@code
- *     Lowner;name(arguments)return})
+ *     Lowner;name(arguments)return}); for {@link Kind#DROPPED_FLAG}, the name and descriptor of the method the host does
+ *     not have
  * @param replacement for {@link Kind#AFTER_CALL}, the call of a method of {@code targetClass} that took its place, in
  *     the same notation; for {@link Kind#MOVED_BODY}, the name and descriptor ({@code name(arguments)return}) of the
- *     method of {@code targetClass} that now holds {@code method}'s body
+ *     method of {@code targetClass} that now holds {@code method}'s body; for {@link Kind#SAME_VALUE}, the call that
+ *     gives the value instead; for {@link Kind#DROPPED_FLAG}, the name and descriptor of the host's method
  * @param kind how {@code replacement} stands for {@code replaced}
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -44,7 +46,23 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * replaced} moves into {@code replacement}: its {@code method} selector names {@code replacement} instead, and
          * its handler keeps fitting, as the descriptor is the same (ADR-0051 73).
          */
-        MOVED_BODY
+        MOVED_BODY,
+        /**
+         * In {@code method}, the host's patch gets the value that {@code replaced} gave from {@code replacement}, a call
+         * that returns the same type (NeoForge's {@code ExperienceOrb.followNearbyPlayer}, which asks its {@code
+         * XpOrbTargetingEvent} for the player instead of {@code Level.getNearestPlayer}). An {@code @Inject} or {@code
+         * @ModifyVariable} at {@code INVOKE_ASSIGN} {@code replaced} moves to {@code INVOKE_ASSIGN} {@code replacement}:
+         * neither handler sees the call's receiver or arguments (ADR-0051 82).
+         */
+        SAME_VALUE,
+        /**
+         * The other loader's patch gave {@code method} a form with one more {@code boolean} at the end, and moved the
+         * body into it ({@code replaced}); the host has only the form without it ({@code replacement}), which always does
+         * what {@code true} asks for (MinecraftForge's {@code Block.dropResources} with its "drop experience" flag). An
+         * {@code @Inject} or {@code @ModifyArg} into {@code replaced} moves into {@code replacement}; an {@code @Inject}
+         * handler that takes the method's arguments is called with {@code true} for the flag (ADR-0051 82).
+         */
+        DROPPED_FLAG
     }
 
     /** A rule of {@link Kind#AFTER_CALL}. */

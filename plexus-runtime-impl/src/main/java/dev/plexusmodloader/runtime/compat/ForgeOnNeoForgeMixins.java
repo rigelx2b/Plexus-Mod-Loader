@@ -22,8 +22,6 @@ import java.lang.classfile.FieldModel;
 import java.lang.classfile.Instruction;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.attribute.CodeAttribute;
-import java.lang.classfile.constantpool.PoolEntry;
-import java.lang.classfile.constantpool.Utf8Entry;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LabelTarget;
@@ -291,22 +289,36 @@ public final class ForgeOnNeoForgeMixins {
                     + "Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemStack;Z)V");
 
     /**
-     * For a configuration with a plugin, whose mixins are not checked one by one: the mixins that name one of {@link
-     * #FORGE_ONLY_TARGETS}, whose failed injection would stop the game.
+     * For a configuration with a plugin, whose mixins are not checked one by one: the mixins with an injector into one of
+     * {@link #FORGE_ONLY_TARGETS} that no rule moves (ADR-0051 82), whose failed injection would stop the game.
      */
-    private static void checkForgeOnlyTargets(JarFile file, String config, JsonObject json, List<String> problems)
+    private static void checkForgeOnlyTargets(
+            JarFile file,
+            String config,
+            JsonObject json,
+            Function<String, Optional<byte[]>> targetClasses,
+            List<ForeignMixinRetarget> retargets,
+            List<String> problems)
             throws IOException {
         String mixinPackage = json.has("package") ? text(json.get("package")) : "";
         for (String mixin : names(json.get("mixins"))) {
             String className = (mixinPackage.isEmpty() ? mixin : mixinPackage + "." + mixin).replace('.', '/');
-            Optional<byte[]> bytes = read(file, className + ".class");
+            Optional<byte[]> bytes = read(file, className + ".class")
+                    .map(mixinClass -> ForeignMixinRetargets.apply(mixinClass, retargets, targetClasses));
             if (bytes.isEmpty()) {
                 continue;
             }
-            for (PoolEntry entry : ClassFile.of().parse(bytes.get()).constantPool()) {
-                if (entry instanceof Utf8Entry text && FORGE_ONLY_TARGETS.contains(text.stringValue())) {
-                    problems.add(config + " " + mixin + ": " + text.stringValue()
-                            + " is only in MinecraftForge's patched game");
+            for (MethodModel method : ClassFile.of().parse(bytes.get()).methods()) {
+                for (Annotation annotation : annotations(method.attributes())) {
+                    if (!INJECTORS.contains(annotation.className().stringValue())) {
+                        continue;
+                    }
+                    for (String target : strings(element(annotation, "method"))) {
+                        if (FORGE_ONLY_TARGETS.contains(target)) {
+                            problems.add(
+                                    config + " " + mixin + ": " + target + " is only in MinecraftForge's patched game");
+                        }
+                    }
                 }
             }
         }
@@ -341,7 +353,7 @@ public final class ForgeOnNeoForgeMixins {
         if (json.has("plugin")) {
             skipped.accept(config + ": plugin " + text(json.get("plugin"))
                     + " decides at launch which mixins apply; the configuration is not checked");
-            checkForgeOnlyTargets(file, config, json, problems);
+            checkForgeOnlyTargets(file, config, json, targetClasses, retargets, problems);
             return;
         }
         // A reference map the jar lacks is none: Mixin warns and uses the names as written.
