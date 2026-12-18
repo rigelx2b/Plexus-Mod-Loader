@@ -1,7 +1,9 @@
 package dev.plexusmodloader.compat.forge.adapter;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
@@ -64,11 +66,20 @@ public final class FillBucketAdapter implements ForgeAdapter {
                 if (bucket.isEmpty()) {
                     player.setItemInHand(event.getHand(), forge.getFilledBucket());
                 } else if (!player.getInventory().add(forge.getFilledBucket())) {
-                    player.drop(forge.getFilledBucket(), false);
+                    drop(player, forge.getFilledBucket());
                 }
             }
             event.setCancellationResult(InteractionResult.SUCCESS);
             event.setCanceled(true);
+        }
+    }
+
+    /** Drops {@code stack} at the player, as {@code Player.drop} does, whose parameters differ between releases. */
+    private static void drop(Player player, ItemStack stack) {
+        if (!stack.isEmpty() && player.level() instanceof ServerLevel level) {
+            ItemEntity item = new ItemEntity(level, player.getX(), player.getEyeY() - 0.3, player.getZ(), stack);
+            item.setPickUpDelay(40);
+            level.addFreshEntity(item);
         }
     }
 }

@@ -7,7 +7,7 @@ import net.neoforged.bus.api.EventPriority;
 
 /**
  * Forge's {@code PlayerInteractEvent.LeftClickBlock} and {@code EntityInteractSpecific} and {@code
- * PlayerEvent.BreakSpeed} from NeoForge's. Since Minecraft 26.1 a player interacts with an entity in one step, at a
+ * PlayerEvent.BreakSpeed} from NeoForge's. In Minecraft 26.2 and 26.3 a player interacts with an entity in one step, at a
  * point of it; Forge names that event {@code EntityInteractSpecific} and NeoForge {@code EntityInteract}.
  */
 public final class PlayerInteractAdapter implements ForgeAdapter {
