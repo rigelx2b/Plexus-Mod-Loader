@@ -122,6 +122,22 @@ public final class ForgeOnNeoForgeMixins {
     /** MixinExtras' {@code @WrapWithCondition}, in its first and second package (ADR-0051 91). */
     private static final Set<String> WRAP_WITH_CONDITION =
             Set.of(MIXIN_EXTRAS + "injector/WrapWithCondition;", MIXIN_EXTRAS + "injector/v2/WrapWithCondition;");
+    /** MixinExtras' {@code @ModifyReturnValue} (ADR-0051 110). */
+    private static final String MODIFY_RETURN_VALUE = MIXIN_EXTRAS + "injector/ModifyReturnValue;";
+    /** MixinExtras' {@code @Share}, on a handler parameter: a local the handlers share, not one of the method's. */
+    private static final String SHARE = MIXIN_EXTRAS + "sugar/Share;";
+    /** MixinExtras' mutable local references and the type of the local each refers to (ADR-0051 110). */
+    private static final Map<String, String> LOCAL_REFERENCES = Map.of(
+            "Lcom/llamalad7/mixinextras/sugar/ref/LocalBooleanRef;", "Z",
+            "Lcom/llamalad7/mixinextras/sugar/ref/LocalByteRef;", "B",
+            "Lcom/llamalad7/mixinextras/sugar/ref/LocalCharRef;", "C",
+            "Lcom/llamalad7/mixinextras/sugar/ref/LocalDoubleRef;", "D",
+            "Lcom/llamalad7/mixinextras/sugar/ref/LocalFloatRef;", "F",
+            "Lcom/llamalad7/mixinextras/sugar/ref/LocalIntRef;", "I",
+            "Lcom/llamalad7/mixinextras/sugar/ref/LocalLongRef;", "J",
+            "Lcom/llamalad7/mixinextras/sugar/ref/LocalShortRef;", "S");
+    /** MixinExtras' {@code LocalRef}, whose local's type is its type argument. */
+    private static final String LOCAL_REF = "Lcom/llamalad7/mixinextras/sugar/ref/LocalRef;";
     /** MixinExtras' {@code @WrapMethod} (ADR-0051 91). */
     private static final String WRAP_METHOD = MIXIN_EXTRAS + "injector/wrapmethod/WrapMethod;";
     /** The MixinExtras injectors {@code checkExpressionInjector} reads (ADR-0051 59, 91). */
@@ -172,7 +188,8 @@ public final class ForgeOnNeoForgeMixins {
         if (LOCAL_POINTS.contains(value)) {
             return at.elements().size() == 1;
         }
-        if (!(value.equals("INVOKE") || value.equals("FIELD"))
+        // ADR-0051 110: INVOKE_ASSIGN as well.
+        if (!(value.equals("INVOKE") || value.equals("INVOKE_ASSIGN") || value.equals("FIELD"))
                 || element(at, "target").isEmpty()) {
             return false;
         }
@@ -384,6 +401,16 @@ public final class ForgeOnNeoForgeMixins {
             Set.of("net/minecraftforge/registries/GameData.postRegisterEvents()V");
 
     /**
+     * Forge's loader classes that only a data generation run uses (ADR-0051 110): MinecraftForge's {@code
+     * DatagenModLoader} runs only when FML starts a data run, which Forge on NeoForge never does in a game (decision
+     * 100). A mixin into it applies nowhere, as into any loader library class, but the game loses nothing by it, so it is
+     * no reason to leave the mod out. Mixin raises no error for such a target, which is present but not transformed
+     * (ADR-0051 47).
+     */
+    private static final Set<String> FORGE_DATA_RUN_CLASSES =
+            Set.of("net/minecraftforge/data/loading/DatagenModLoader");
+
+    /**
      * The mixins of {@code config} on {@code side}, after the rules that move them ({@code retargets}), with an injector,
      * {@code @ModifyVariable} included, into one of {@link #FORGE_METHODS_NOT_RUN} (ADR-0051 95), for a configuration
      * with a plugin: Mixin raises no error for them. Any other mixin of such a configuration into a loader library class
@@ -573,6 +600,8 @@ public final class ForgeOnNeoForgeMixins {
                 Optional<ClassModel> model = targetClasses.apply(target).map(ClassFile.of()::parse);
                 if (model.isPresent()) {
                     targets.add(model.get());
+                } else if (FORGE_DATA_RUN_CLASSES.contains(target)) {
+                    continue;
                 } else if (typeClasses.apply(target).isPresent()) {
                     problems.add(where + ": target " + dotted(target)
                             + " is in the loader libraries, which FML's Mixin does not transform");
@@ -609,6 +638,7 @@ public final class ForgeOnNeoForgeMixins {
                         .anyMatch(type -> INJECTORS.contains(type)
                                 || type.equals(MODIFY_VARIABLE)
                                 || EXPRESSION_INJECTORS.contains(type)
+                                || type.equals(MODIFY_RETURN_VALUE)
                                 || type.equals(WRAP_METHOD));
                 checkParameters(method, localsRead);
                 for (Annotation annotation : annotations(method.attributes())) {
@@ -631,6 +661,8 @@ public final class ForgeOnNeoForgeMixins {
                 checkExpressionInjector(type, annotation, method, targets);
             } else if (type.equals(WRAP_METHOD)) {
                 checkWrapMethod(annotation, method, targets);
+            } else if (type.equals(MODIFY_RETURN_VALUE)) {
+                checkModifyReturnValue(annotation, method, targets);
             } else if (type.equals(SHADOW) || type.equals(OVERWRITE)) {
                 for (ClassModel target : targets) {
                     if (!hasMethod(target, name, descriptor, type.equals(SHADOW))) {
@@ -688,9 +720,11 @@ public final class ForgeOnNeoForgeMixins {
                 return;
             }
             // ADR-0051 56: an @Inject handler's @Local parameters, at points the captured locals check reads, without a
-            // slice; MixinExtras' other injectors and other @Local uses are not read.
+            // slice; MixinExtras' other injectors and other @Local uses are not read. ADR-0051 110: a @ModifyArg's as
+            // well
+            // (it injects at its call as an @Inject there does).
             List<Annotation> atPoints = nestedAnnotations(element(annotation, "at"));
-            boolean sugarRead = injector.equals("@Inject")
+            boolean sugarRead = (injector.equals("@Inject") || injector.equals("@ModifyArg"))
                     && element(annotation, "slice").isEmpty()
                     && atPoints.stream().allMatch(ForgeOnNeoForgeMixins::localsReadable);
             List<LocalSelector> locals = new ArrayList<>();
@@ -745,7 +779,7 @@ public final class ForgeOnNeoForgeMixins {
                     if (capture.isPresent()) {
                         for (MethodModel method : methods) {
                             for (Annotation point : capturePoints) {
-                                checkLocals(handler, sugar.keySet(), target, method, point);
+                                checkLocals(handler, sugarIndexes(handler, sugar), target, method, point);
                             }
                         }
                     }
@@ -1010,12 +1044,17 @@ public final class ForgeOnNeoForgeMixins {
             String point =
                     element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
             // ADR-0051 91: a @WrapOperation of a constructor call (NEW) names the constructor as (arguments)Lowner;.
+            // ADR-0051 110: a @ModifyExpressionValue of a new object (NEW) names only its class, Lowner;.
+            boolean newValue = !wrap && !condition && point.equals("NEW");
             Optional<Access> access = element(at, "target")
                     .map(ForgeOnNeoForgeMixins::string)
-                    .flatMap(target -> point.equals("NEW") ? Access.parseNew(target) : Access.parse(target));
+                    .flatMap(target -> newValue
+                            ? Access.parseNewClass(target)
+                            : point.equals("NEW") ? Access.parseNew(target) : Access.parse(target));
             boolean readable = access.isPresent()
                     && (point.equals("INVOKE") && access.get().call() != null
                             || wrap && point.equals("NEW")
+                            || newValue
                             || !wrap
                                     && !condition
                                     && point.equals("FIELD")
@@ -1033,8 +1072,9 @@ public final class ForgeOnNeoForgeMixins {
                 return;
             }
             List<ClassDesc> parameters = handler.methodTypeSymbol().parameterList();
-            int leading = parameters.size() - sugar.size();
-            if (sugar.keySet().stream().anyMatch(index -> index < leading)) {
+            Set<Integer> sugarIndexes = sugarIndexes(handler, sugar);
+            int leading = parameters.size() - sugarIndexes.size();
+            if (sugarIndexes.stream().anyMatch(index -> index < leading)) {
                 problems.add(where + ": " + injector + " handler with @Local before other parameters is not checked");
                 return;
             }
@@ -1079,7 +1119,9 @@ public final class ForgeOnNeoForgeMixins {
                 int injections = 0;
                 for (MethodModel method : methods.values()) {
                     String in = owner + "#" + method.methodName().stringValue();
-                    List<Instruction> found = access.get().in(method);
+                    List<Instruction> found = newValue
+                            ? newObjects(method, access.get().owner())
+                            : access.get().in(method);
                     List<Instruction> selected =
                             ordinal < 0 ? found : ordinal < found.size() ? List.of(found.get(ordinal)) : List.of();
                     if (selected.isEmpty()) {
@@ -1112,6 +1154,9 @@ public final class ForgeOnNeoForgeMixins {
                         } else {
                             returned = java.lang.constant.ConstantDescs.CD_boolean;
                         }
+                    } else if (newValue) {
+                        returned = access.get().owner();
+                        wanted.add(returned);
                     } else {
                         if (selected.stream()
                                 .anyMatch(instruction -> !access.get().hasValue(instruction))) {
@@ -1152,6 +1197,136 @@ public final class ForgeOnNeoForgeMixins {
                 if (allow >= 0 && injections > allow) {
                     problems.add(where + ": " + injector + " at " + pointText(at) + " finds " + injections
                             + " instruction(s) in " + owner + ", more than allow " + allow);
+                }
+            }
+        }
+
+        /** The {@code new} instructions of {@code owner} in {@code method}, in order. */
+        private static List<Instruction> newObjects(MethodModel method, ClassDesc owner) {
+            List<Instruction> found = new ArrayList<>();
+            method.findAttribute(Attributes.code()).ifPresent(code -> {
+                for (CodeElement element : code.elementList()) {
+                    if (element instanceof NewObjectInstruction created
+                            && created.className().asSymbol().equals(owner)) {
+                        found.add(created);
+                    }
+                }
+            });
+            return found;
+        }
+
+        /**
+         * ADR-0051 110: MixinExtras' {@code @ModifyReturnValue}, with only {@code method} (full selectors or names),
+         * {@code at} (one plain {@code RETURN} or {@code TAIL}), {@code remap}, {@code require} and {@code allow}. Its
+         * handler takes the method's return type (then, optionally, the method's leading arguments, as Mixin's {@code
+         * captureTargetArgs} allows, then {@code @Local} and {@code @Share} parameters), returns that type, and is static
+         * when the method is; the method returns a value; its {@code @Local} parameters find their locals at each
+         * return; at least {@code require} (default: the configuration's {@code defaultRequire}) and at most {@code
+         * allow} returns of each target are found.
+         */
+        private void checkModifyReturnValue(Annotation annotation, MethodModel handler, List<ClassModel> targets) {
+            String injector = "@ModifyReturnValue";
+            for (AnnotationElement element : annotation.elements()) {
+                String name = element.name().stringValue();
+                if (!Set.of("method", "at", "remap", "require", "allow").contains(name)) {
+                    problems.add(where + ": " + injector + " " + name + " is not checked");
+                    return;
+                }
+            }
+            List<Annotation> points = nestedAnnotations(element(annotation, "at"));
+            String point = points.size() == 1
+                    ? element(points.getFirst(), "value")
+                            .map(ForgeOnNeoForgeMixins::string)
+                            .orElse("")
+                    : "";
+            if (!Set.of("RETURN", "TAIL").contains(point)
+                    || points.getFirst().elements().size() != 1) {
+                problems.add(where + ": " + injector + " without one plain @At(RETURN) or @At(TAIL) is not checked");
+                return;
+            }
+            Annotation at = points.getFirst();
+            Map<Integer, Optional<LocalSelector>> sugar = localSugar(handler);
+            if (sugar.values().stream().anyMatch(Optional::isEmpty)) {
+                other(LOCAL);
+                return;
+            }
+            List<ClassDesc> parameters = handler.methodTypeSymbol().parameterList();
+            Set<Integer> sugarIndexes = sugarIndexes(handler, sugar);
+            int leading = parameters.size() - sugarIndexes.size();
+            if (leading < 1 || sugarIndexes.stream().anyMatch(index -> index < leading)) {
+                problems.add(where + ": " + injector + " handler with sugar before other parameters is not checked");
+                return;
+            }
+            List<ClassDesc> taken = parameters.subList(0, leading);
+            boolean staticHandler = handler.flags().has(java.lang.reflect.AccessFlag.STATIC);
+            int require = element(annotation, "require")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .filter(value -> value >= 0)
+                    .orElse(defaultRequire);
+            int allow = element(annotation, "allow")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .orElse(-1);
+            List<Selector> selectors = new ArrayList<>();
+            for (String selector : strings(element(annotation, "method"))) {
+                Optional<Selector> parsed = Selector.parse(selector).or(() -> Selector.namePattern(selector));
+                if (parsed.isEmpty()) {
+                    problems.add(where + ": " + injector + " method " + selector + " is not checked");
+                    return;
+                }
+                selectors.add(parsed.get());
+            }
+            for (ClassModel target : targets) {
+                String owner = dotted(target.thisClass().asInternalName());
+                java.util.LinkedHashMap<String, MethodModel> methods = new java.util.LinkedHashMap<>();
+                for (Selector selector : selectors) {
+                    List<MethodModel> matched = selector.in(target);
+                    if (matched.isEmpty()) {
+                        noMethod(injector + " method " + selector.name(), target, annotation);
+                    }
+                    matched.forEach(method -> methods.putIfAbsent(
+                            method.methodName().stringValue()
+                                    + method.methodType().stringValue(),
+                            method));
+                }
+                int injections = 0;
+                for (MethodModel method : methods.values()) {
+                    String in = owner + "#" + method.methodName().stringValue();
+                    ClassDesc returned = method.methodTypeSymbol().returnType();
+                    if (returned.equals(java.lang.constant.ConstantDescs.CD_void)) {
+                        problems.add(where + ": " + injector + " selects " + in + ", which returns no value");
+                        continue;
+                    }
+                    injections += Points.of(method, at)
+                            .map(found -> found.offsets().size())
+                            .orElse(0);
+                    if (!staticHandler && method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                        problems.add(where + ": " + injector + " handler is not static, unlike " + in);
+                        continue;
+                    }
+                    List<ClassDesc> arguments = method.methodTypeSymbol().parameterList();
+                    boolean fits = taken.getFirst().equals(returned)
+                            && taken.size() - 1 <= arguments.size()
+                            && taken.subList(1, taken.size()).equals(arguments.subList(0, taken.size() - 1))
+                            && handler.methodTypeSymbol().returnType().equals(returned);
+                    if (!fits) {
+                        problems.add(where + ": " + injector + " handler "
+                                + handler.methodTypeSymbol().descriptorString() + " does not take and return "
+                                + returned.descriptorString() + " (then leading arguments of the method) for " + in);
+                        continue;
+                    }
+                    for (Optional<LocalSelector> local : sugar.values()) {
+                        checkLocalSelector(local.orElseThrow(), target, method, at);
+                    }
+                }
+                if (injections < require) {
+                    problems.add(where + ": " + injector + " at " + pointText(at) + " finds " + injections
+                            + " return(s) in " + owner + ", fewer than require " + require);
+                }
+                if (allow >= 0 && injections > allow) {
+                    problems.add(where + ": " + injector + " at " + pointText(at) + " finds " + injections
+                            + " return(s) in " + owner + ", more than allow " + allow);
                 }
             }
         }
@@ -1235,6 +1410,50 @@ public final class ForgeOnNeoForgeMixins {
             }
         }
 
+        /** The indexes of the handler's sugar parameters: its {@code @Local} ones ({@code locals}) and {@code @Share} ones. */
+        private static Set<Integer> sugarIndexes(MethodModel handler, Map<Integer, Optional<LocalSelector>> locals) {
+            Set<Integer> indexes = new java.util.TreeSet<>(locals.keySet());
+            List<List<Annotation>> parameters = parameterAnnotations(handler);
+            for (int i = 0; i < parameters.size(); i++) {
+                if (parameters.get(i).stream().anyMatch(a -> a.className().equalsString(SHARE))) {
+                    indexes.add(i);
+                }
+            }
+            return indexes;
+        }
+
+        /**
+         * The type of the local a parameter of type {@code type} selects: a mutable reference's local type ({@code
+         * LocalRef}'s from the handler's generic signature), else {@code type} itself; a reference the signature does
+         * not name a class for stays {@code type} (and is not read).
+         */
+        private static String referredType(MethodModel handler, int index, String type) {
+            if (LOCAL_REFERENCES.containsKey(type)) {
+                return LOCAL_REFERENCES.get(type);
+            }
+            if (!type.equals(LOCAL_REF)) {
+                return type;
+            }
+            return handler.findAttribute(Attributes.signature())
+                    .map(signature -> java.lang.classfile.MethodSignature.parseFrom(
+                            signature.signature().stringValue()))
+                    .filter(signature -> signature.arguments().size()
+                            == handler.methodTypeSymbol().parameterCount())
+                    .map(signature -> signature.arguments().get(index))
+                    .filter(argument -> argument instanceof java.lang.classfile.Signature.ClassTypeSig)
+                    .map(argument -> ((java.lang.classfile.Signature.ClassTypeSig) argument).typeArgs())
+                    .filter(arguments -> arguments.size() == 1
+                            && arguments.getFirst() instanceof java.lang.classfile.Signature.TypeArg.Bounded bounded
+                            && bounded.wildcardIndicator()
+                                    == java.lang.classfile.Signature.TypeArg.Bounded.WildcardIndicator.NONE
+                            && bounded.boundType() instanceof java.lang.classfile.Signature.ClassTypeSig)
+                    .map(arguments -> ((java.lang.classfile.Signature.ClassTypeSig)
+                                    ((java.lang.classfile.Signature.TypeArg.Bounded) arguments.getFirst()).boundType())
+                            .classDesc()
+                            .descriptorString())
+                    .orElse(type);
+        }
+
         /** The handler's {@code @Local} parameters by index: the selector, or empty when the check does not read it. */
         private Map<Integer, Optional<LocalSelector>> localSugar(MethodModel handler) {
             Map<Integer, Optional<LocalSelector>> sugar = new java.util.TreeMap<>();
@@ -1245,10 +1464,10 @@ public final class ForgeOnNeoForgeMixins {
                     if (!annotation.className().equalsString(LOCAL)) {
                         continue;
                     }
-                    // A mutable reference (LocalRef and the like) and a parameter list Mixin does not line up with the
-                    // descriptor are not read.
+                    // A parameter list Mixin does not line up with the descriptor is not read. ADR-0051 110: a mutable
+                    // reference selects a local of the type it refers to (LocalRef: its type argument).
                     String type = parameters.size() == types.size()
-                            ? types.get(i).descriptorString()
+                            ? referredType(handler, i, types.get(i).descriptorString())
                             : "Lcom/llamalad7/mixinextras/sugar/ref/";
                     sugar.put(
                             i,
@@ -1383,7 +1602,7 @@ public final class ForgeOnNeoForgeMixins {
             for (List<Annotation> list : parameterAnnotations(method)) {
                 for (Annotation annotation : list) {
                     String type = annotation.className().stringValue();
-                    if (!(localsRead && type.equals(LOCAL))) {
+                    if (!(localsRead && (type.equals(LOCAL) || type.equals(SHARE)))) {
                         other(type);
                     }
                 }
@@ -1513,6 +1732,10 @@ public final class ForgeOnNeoForgeMixins {
             List<Integer> offsets = new ArrayList<>();
             int matched = 0;
             boolean afterMatch = false;
+            // ADR-0051 110: INVOKE_ASSIGN (Mixin's AfterInvoke) points at the instruction after the call, or after the
+            // store that follows it; then countdown counts the instructions left before the point (and its shift).
+            boolean assigned = false;
+            int countdown = -1;
             Map<java.lang.classfile.Label, Integer> labels = new java.util.HashMap<>();
             int offset = 0;
             for (CodeElement element : code.get().elementList()) {
@@ -1525,9 +1748,20 @@ public final class ForgeOnNeoForgeMixins {
                         offsets.add(offset);
                         afterMatch = false;
                     }
+                    if (assigned) {
+                        assigned = false;
+                        countdown = (instruction instanceof java.lang.classfile.instruction.StoreInstruction ? 1 : 0)
+                                + (after ? 1 : 0);
+                    }
+                    if (countdown == 0) {
+                        offsets.add(offset);
+                    }
+                    if (countdown >= 0) {
+                        countdown--;
+                    }
                     boolean here = switch (point) {
                         case "HEAD" -> offset == 0;
-                        case "INVOKE" ->
+                        case "INVOKE", "INVOKE_ASSIGN" ->
                             instruction instanceof InvokeInstruction invoke
                                     && matches(
                                             member,
@@ -1545,7 +1779,9 @@ public final class ForgeOnNeoForgeMixins {
                                     && (ordinal < 0 || matched++ == ordinal);
                         default -> instruction instanceof ReturnInstruction;
                     };
-                    if (here && after && (point.equals("INVOKE") || point.equals("FIELD"))) {
+                    if (here && point.equals("INVOKE_ASSIGN")) {
+                        assigned = true;
+                    } else if (here && after && (point.equals("INVOKE") || point.equals("FIELD"))) {
                         afterMatch = true;
                     } else if (here) {
                         offsets.add(offset);
@@ -1880,6 +2116,22 @@ public final class ForgeOnNeoForgeMixins {
                         "<init>",
                         MethodTypeDesc.of(java.lang.constant.ConstantDescs.CD_void, constructor.parameterArray()),
                         null));
+            } catch (IllegalArgumentException e) {
+                return Optional.empty();
+            }
+        }
+
+        /**
+         * ADR-0051 110: the new objects of a class, written {@code Lowner;} (Mixin's {@code BeforeNew} without a
+         * constructor); empty for anything else, such as an array.
+         */
+        static Optional<Access> parseNewClass(String written) {
+            String target = written.strip();
+            if (!target.startsWith("L") || !target.endsWith(";") || target.indexOf('(') >= 0) {
+                return Optional.empty();
+            }
+            try {
+                return Optional.of(new Access(ClassDesc.ofDescriptor(target), "<init>", null, null));
             } catch (IllegalArgumentException e) {
                 return Optional.empty();
             }

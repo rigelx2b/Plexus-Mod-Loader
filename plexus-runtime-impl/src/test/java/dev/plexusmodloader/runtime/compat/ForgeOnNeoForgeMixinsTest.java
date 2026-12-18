@@ -327,15 +327,34 @@ class ForgeOnNeoForgeMixinsTest {
      */
     @Test
     void aTargetInTheLoaderLibrariesIsNamed() throws IOException {
-        String library = "net/minecraftforge/data/loading/DatagenModLoader";
+        String library = "net/minecraftforge/registries/ForgeRegistry";
         byte[] libraryClass = ClassFile.of().build(ClassDesc.ofInternalName(library), type -> {});
         Path jar = modJar(
                 config("\"mixins\": [\"LibraryMixin\"]"),
                 Map.of("example/mixin/LibraryMixin", mixin(library, type -> {})));
         assertEquals(
-                List.of(
-                        "example.mixins.json LibraryMixin: target net.minecraftforge.data.loading.DatagenModLoader is in"
-                                + " the loader libraries, which FML's Mixin does not transform"),
+                List.of("example.mixins.json LibraryMixin: target net.minecraftforge.registries.ForgeRegistry is in"
+                        + " the loader libraries, which FML's Mixin does not transform"),
+                ForgeOnNeoForgeMixins.unfit(
+                        jar,
+                        GameSide.DEDICATED_SERVER,
+                        game(),
+                        name -> name.equals(library) ? Optional.of(libraryClass) : Optional.empty()));
+    }
+
+    /**
+     * ADR-0051 110, as fusion's forge.DatagenModLoaderMixin: Forge's DatagenModLoader runs only in a data run, which
+     * Forge on NeoForge never starts, so a mixin into it loses the game nothing.
+     */
+    @Test
+    void aTargetOnlyDataRunsUseIsNoReason() throws IOException {
+        String library = "net/minecraftforge/data/loading/DatagenModLoader";
+        byte[] libraryClass = ClassFile.of().build(ClassDesc.ofInternalName(library), type -> {});
+        Path jar = modJar(
+                config("\"mixins\": [\"LibraryMixin\"]"),
+                Map.of("example/mixin/LibraryMixin", libraryInjectMixin(library, "begin()V")));
+        assertEquals(
+                List.of(),
                 ForgeOnNeoForgeMixins.unfit(
                         jar,
                         GameSide.DEDICATED_SERVER,
@@ -568,14 +587,23 @@ class ForgeOnNeoForgeMixinsTest {
                 ForgeOnNeoForgeMixins.unfit(after, GameSide.DEDICATED_SERVER, localsGame(true)));
     }
 
-    /** A capture at INVOKE_ASSIGN, PRINT, and a method without a local variable table are not read. */
+    /**
+     * A capture at INVOKE_STRING, PRINT, and a method without a local variable table are not read (ADR-0051 110: one at
+     * INVOKE_ASSIGN is).
+     */
     @Test
     void capturedLocalsTheCheckDoesNotReadAreNamed() throws IOException {
-        Path atCall = modJar(
+        Path assigned = modJar(
                 config("\"mixins\": [\"Locals\"]"),
                 Map.of(
                         "example/mixin/Locals",
                         localsMixin(ConstantDescs.CD_boolean, "INVOKE_ASSIGN", "CAPTURE_FAILHARD")));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(assigned, GameSide.DEDICATED_SERVER, localsGame(true)));
+        Path atCall = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of(
+                        "example/mixin/Locals",
+                        localsMixin(ConstantDescs.CD_boolean, "INVOKE_STRING", "CAPTURE_FAILHARD")));
         assertEquals(
                 List.of("example.mixins.json Locals: @Inject captured locals are not checked"),
                 ForgeOnNeoForgeMixins.unfit(atCall, GameSide.DEDICATED_SERVER, localsGame(true)));
@@ -1002,7 +1030,9 @@ class ForgeOnNeoForgeMixinsTest {
                         + " finds 0 instruction(s) in net.minecraft.server.Server, fewer than require 1"),
                 wrapUnfit(expressionMixin(RESOLVER, "FIELD", TICKS, ConstantDescs.CD_int)));
         assertEquals(
-                List.of(prefix + "at NEW Lnet/minecraft/server/Server; is not checked"),
+                // ADR-0051 110: read now; read() makes no new Server.
+                List.of(prefix + "at NEW Lnet/minecraft/server/Server; finds 0 instruction(s) in"
+                        + " net.minecraft.server.Server, fewer than require 1"),
                 wrapUnfit(expressionMixin("read", "NEW", "Lnet/minecraft/server/Server;", SERVER_DESC)));
         // A handler that takes arguments the method does not lead with.
         assertEquals(
@@ -1550,6 +1580,214 @@ class ForgeOnNeoForgeMixinsTest {
                         ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Constant;"), constant)))));
         return Annotation.of(
                 ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/ModifyConstant;"), injector);
+    }
+
+    /**
+     * ADR-0051 110, as fusion's LevelRendererMixin and ModelDiscoveryMixin: an @Inject at INVOKE_ASSIGN takes @Local
+     * mutable references; the stored result is in scope after the store, not before the call.
+     */
+    @Test
+    void localReferencesAtAnAssignedCallAreChecked() throws IOException {
+        ClassDesc intRef = ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/sugar/ref/LocalIntRef;");
+        ClassDesc ref = ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/sugar/ref/LocalRef;");
+        assertEquals(List.of(), unfit110(injectWithSugar("INVOKE_ASSIGN", intRef, null, LOCAL_SUGAR)));
+        assertEquals(List.of(), unfit110(injectWithSugar("INVOKE_ASSIGN:AFTER", intRef, null, LOCAL_SUGAR)));
+        List<String> beforeTheCall = unfit110(injectWithSugar("INVOKE", intRef, null, LOCAL_SUGAR));
+        assertEquals(1, beforeTheCall.size());
+        assertTrue(beforeTheCall.getFirst().contains("@Local I (implicit) finds 0 locals of its type at INVOKE"));
+        assertEquals(List.of(), unfit110(injectWithSugar("INVOKE_ASSIGN", ref, "Ljava/lang/String;", LOCAL_SUGAR)));
+        List<String> wrongType = unfit110(injectWithSugar("INVOKE_ASSIGN", ref, "Ljava/lang/Integer;", LOCAL_SUGAR));
+        assertEquals(1, wrongType.size());
+        assertTrue(wrongType.getFirst().contains("@Local Ljava/lang/Integer; (implicit) finds 0 locals"));
+        // @Share makes a local of the handlers' own; nothing in the method is read for it.
+        assertEquals(List.of(), unfit110(injectWithSugar("INVOKE", ref, "Ljava/lang/Integer;", SHARE_SUGAR)));
+    }
+
+    /** ADR-0051 110, as fusion's EntityModelSetMixin and ModelBakeryMixin: MixinExtras' @ModifyReturnValue. */
+    @Test
+    void aModifyReturnValueIsChecked() throws IOException {
+        String modify = "Lcom/llamalad7/mixinextras/injector/ModifyReturnValue;";
+        MethodTypeDesc intHandler = MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int);
+        MethodTypeDesc withArgument =
+                MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int, ConstantDescs.CD_String);
+        assertEquals(List.of(), unfit110(handler110(modify, "count", at("RETURN"), intHandler, null, null)));
+        assertEquals(List.of(), unfit110(handler110(modify, "count", at("TAIL"), withArgument, null, null)));
+        assertEquals(
+                List.of("example.mixins.json Locals: @ModifyReturnValue handler (J)J does not take and return I (then"
+                        + " leading arguments of the method) for net.minecraft.server.Server#count"),
+                unfit110(handler110(
+                        modify,
+                        "count",
+                        at("RETURN"),
+                        MethodTypeDesc.of(ConstantDescs.CD_long, ConstantDescs.CD_long),
+                        null,
+                        null)));
+        List<String> noValue = unfit110(handler110(modify, "reset", at("RETURN"), intHandler, null, null));
+        assertTrue(noValue.getFirst().contains("selects net.minecraft.server.Server#reset, which returns no value"));
+    }
+
+    /** ADR-0051 110, as fusion's LevelExtractorMixin: a @ModifyExpressionValue of a new object, with a @Share. */
+    @Test
+    void aModifyExpressionValueOfANewObjectIsChecked() throws IOException {
+        String modify = "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;";
+        ClassDesc builder = ClassDesc.of("java.lang.StringBuilder");
+        ClassDesc ref = ClassDesc.ofDescriptor("Lcom/llamalad7/mixinextras/sugar/ref/LocalRef;");
+        Annotation newBuilder = Annotation.of(
+                ClassDesc.ofDescriptor(AT),
+                AnnotationElement.ofString("value", "NEW"),
+                AnnotationElement.ofString("target", "Ljava/lang/StringBuilder;"));
+        assertEquals(
+                List.of(),
+                unfit110(handler110(
+                        modify, "build", newBuilder, MethodTypeDesc.of(builder, builder, ref), SHARE_SUGAR, null)));
+        List<String> wrongHandler = unfit110(handler110(
+                modify,
+                "build",
+                newBuilder,
+                MethodTypeDesc.of(ConstantDescs.CD_String, ConstantDescs.CD_String),
+                null,
+                null));
+        assertTrue(wrongHandler.getFirst().contains("does not take [Ljava/lang/StringBuilder;]"));
+        Annotation newThread = Annotation.of(
+                ClassDesc.ofDescriptor(AT),
+                AnnotationElement.ofString("value", "NEW"),
+                AnnotationElement.ofString("target", "Ljava/lang/Thread;"));
+        List<String> none = unfit110(handler110(
+                modify,
+                "build",
+                newThread,
+                MethodTypeDesc.of(ClassDesc.of("java.lang.Thread"), ClassDesc.of("java.lang.Thread")),
+                null,
+                null));
+        assertTrue(none.getFirst().contains("finds 0 instruction(s)"));
+    }
+
+    /** ADR-0051 110, as fusion's PackMixin: a @ModifyArg's @Local is read at its call. */
+    @Test
+    void aModifyArgsLocalIsChecked() throws IOException {
+        String modifyArg = "Lorg/spongepowered/asm/mixin/injection/ModifyArg;";
+        Annotation parse = Annotation.of(
+                ClassDesc.ofDescriptor(AT),
+                AnnotationElement.ofString("value", "INVOKE"),
+                AnnotationElement.ofString("target", PARSE));
+        MethodTypeDesc handler =
+                MethodTypeDesc.of(ConstantDescs.CD_String, ConstantDescs.CD_String, ConstantDescs.CD_String);
+        assertEquals(List.of(), unfit110(handler110(modifyArg, "count", parse, handler, LOCAL_SUGAR, null)));
+        List<String> missing = unfit110(handler110(
+                modifyArg,
+                "count",
+                parse,
+                MethodTypeDesc.of(ConstantDescs.CD_String, ConstantDescs.CD_String, ConstantDescs.CD_int),
+                LOCAL_SUGAR,
+                null));
+        assertTrue(missing.getFirst().contains("@Local I (implicit) finds 0 locals"));
+    }
+
+    private static final String LOCAL_SUGAR = "Lcom/llamalad7/mixinextras/sugar/Local;";
+    private static final String SHARE_SUGAR = "Lcom/llamalad7/mixinextras/sugar/Share;";
+
+    private List<String> unfit110(byte[] mixin) throws IOException {
+        Path jar = modJar(config("\"mixins\": [\"Locals\"]"), Map.of("example/mixin/Locals", mixin));
+        return ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, assignGame());
+    }
+
+    /**
+     * {@code @Inject(method = "count", at = @At(point))} with a handler {@code (String, CallbackInfoReturnable,
+     * @sugar reference)}; {@code referred}, when not null, is the reference's type argument in the generic signature.
+     */
+    private static byte[] injectWithSugar(String point, ClassDesc reference, String referred, String sugar) {
+        ClassDesc returnable =
+                ClassDesc.ofInternalName("org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable");
+        MethodTypeDesc handler =
+                MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_String, returnable, reference);
+        String signature = referred == null
+                ? null
+                : "(Ljava/lang/String;" + returnable.descriptorString()
+                        + reference.descriptorString().replace(";", "<" + referred + ">;") + ")V";
+        Annotation at = at(point);
+        return handler110(INJECT, "count", at, handler, sugar, signature);
+    }
+
+    /**
+     * A mixin into {@code Server} whose one handler of type {@code handler} has the injector {@code injector} on {@code
+     * method} at {@code at}, {@code sugar} (when not null) on its last parameter, and {@code signature} (when not
+     * null).
+     */
+    private static byte[] handler110(
+            String injector, String method, Annotation at, MethodTypeDesc handler, String sugar, String signature) {
+        List<List<Annotation>> parameters = new java.util.ArrayList<>();
+        for (int i = 0; i < handler.parameterCount(); i++) {
+            parameters.add(
+                    sugar != null && i == handler.parameterCount() - 1
+                            ? List.of(Annotation.of(ClassDesc.ofDescriptor(sugar)))
+                            : List.of());
+        }
+        return mixin(
+                SERVER,
+                type -> type.withMethod("handle", handler, ClassFile.ACC_PRIVATE, builder -> {
+                    builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                            ClassDesc.ofDescriptor(injector),
+                            AnnotationElement.of("method", AnnotationValue.ofArray(AnnotationValue.ofString(method))),
+                            AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))))));
+                    builder.with(RuntimeInvisibleParameterAnnotationsAttribute.of(parameters));
+                    if (signature != null) {
+                        builder.with(java.lang.classfile.attribute.SignatureAttribute.of(
+                                java.lang.classfile.MethodSignature.parseFrom(signature)));
+                    }
+                    builder.withCode(code -> {
+                        if (handler.returnType().equals(ConstantDescs.CD_void)) {
+                            code.return_();
+                        } else {
+                            code.aconst_null();
+                            code.athrow();
+                        }
+                    });
+                }));
+    }
+
+    /**
+     * {@code Server} with {@code count(String)I}: {@code Integer.parseInt(criterion)} (dropped), then {@code length =
+     * criterion.length()} stored and returned; {@code build()Object}: a new {@code StringBuilder}; {@code reset()V}.
+     */
+    private static java.util.function.Function<String, Optional<byte[]>> assignGame() {
+        byte[] server = ClassFile.of().build(SERVER_DESC, type -> {
+            type.withMethodBody(
+                    "count",
+                    MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_String),
+                    ClassFile.ACC_PUBLIC,
+                    code -> {
+                        java.lang.classfile.Label start = code.newLabel();
+                        java.lang.classfile.Label stored = code.newLabel();
+                        java.lang.classfile.Label end = code.newLabel();
+                        code.labelBinding(start);
+                        code.aload(1);
+                        code.invokestatic(
+                                ConstantDescs.CD_Integer,
+                                "parseInt",
+                                MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_String));
+                        code.pop();
+                        code.aload(1);
+                        code.invokevirtual(ConstantDescs.CD_String, "length", MethodTypeDesc.of(ConstantDescs.CD_int));
+                        code.istore(2);
+                        code.labelBinding(stored);
+                        code.iload(2);
+                        code.ireturn();
+                        code.labelBinding(end);
+                        code.localVariable(0, "this", SERVER_DESC, start, end);
+                        code.localVariable(1, "criterion", ConstantDescs.CD_String, start, end);
+                        code.localVariable(2, "length", ConstantDescs.CD_int, stored, end);
+                    });
+            type.withMethodBody("build", MethodTypeDesc.of(ConstantDescs.CD_Object), ClassFile.ACC_PUBLIC, code -> {
+                ClassDesc builder = ClassDesc.of("java.lang.StringBuilder");
+                code.new_(builder);
+                code.dup();
+                code.invokespecial(builder, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void));
+                code.areturn();
+            });
+            type.withMethodBody(
+                    "reset", MethodTypeDesc.of(ConstantDescs.CD_void), ClassFile.ACC_PUBLIC, code -> code.return_());
+        });
+        return name -> name.equals(SERVER) ? Optional.of(server) : Optional.empty();
     }
 
     private static byte[] mixin(String target, Consumer<ClassBuilder> members) {
