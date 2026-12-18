@@ -138,6 +138,15 @@ public final class ForgeFluidTypeNames implements ClassProcessorProvider {
                         super.visitFieldInsn(opcode, key ? ForgeFluidTypes.NEOFORGE_KEYS_OWNER : owner, field, type);
                     }
 
+                    // ADR-0051 105: a lambda of a Forge interface implemented through an adapter's interface.
+                    @Override
+                    public void visitInvokeDynamicInsn(
+                            String member, String type, org.objectweb.asm.Handle bootstrap, Object... arguments) {
+                        boolean lambda = bootstrap.getOwner().equals("java/lang/invoke/LambdaMetafactory");
+                        super.visitInvokeDynamicInsn(
+                                member, lambda ? ForgeClassRenames.lambdaDescriptor(type) : type, bootstrap, arguments);
+                    }
+
                     // ADR-0051 78: a block model method with Forge's model data, which its own body drops.
                     @Override
                     public void visitMethodInsn(

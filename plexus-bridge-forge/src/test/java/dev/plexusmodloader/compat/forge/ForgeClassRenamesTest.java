@@ -92,4 +92,17 @@ final class ForgeClassRenamesTest {
                         0);
         return found;
     }
+
+    /** ADR-0051 105: only a lambda returning an interface of {@code INTERFACES} implements the adapter's in its place. */
+    @Test
+    void aLambdaOfForgesMenuFactoryImplementsTheAdaptersInterface() {
+        assertEquals(
+                "(Ljava/util/function/BiFunction;)Ldev/plexusmodloader/compat/forge/adapter/ForgeContainerFactory;",
+                dev.plexusmodloader.compat.bridge.ForgeClassRenames.lambdaDescriptor(
+                        "(Ljava/util/function/BiFunction;)Lnet/minecraftforge/network/IContainerFactory;"));
+        assertEquals(
+                "()Ljava/lang/Runnable;",
+                dev.plexusmodloader.compat.bridge.ForgeClassRenames.lambdaDescriptor("()Ljava/lang/Runnable;"));
+        assertEquals("()[I", dev.plexusmodloader.compat.bridge.ForgeClassRenames.lambdaDescriptor("()[I"));
+    }
 }
