@@ -780,6 +780,199 @@ public final class ForgeEventPairs {
                             new Getter("getNewLevel"),
                             new Getter("getOldLevel")))));
 
+    /** A game event of one shape, its names under the event packages, passed on in every game. */
+    private static Shaped common(String neoForge, String forge, List<Argument> arguments, List<WriteBack> writeBacks) {
+        return new Shaped(
+                FORGE + forge, List.of(new Pair(NEOFORGE + neoForge, FORGE + forge, arguments, Where.ANY, writeBacks)));
+    }
+
+    /**
+     * ADR-0051 80: entity, player, block, chunk and held item events whose Forge event is built from NeoForge's getters
+     * alone ({@code javap}, Forge {@code 26.2-65.1.9}, NeoForge {@code 26.2.0.95}). Every named subclass of Forge's
+     * {@code EntityTeleportEvent} is here, so a listener of the base event misses none. Forge's chorus fruit event is
+     * NeoForge's item consumption event.
+     */
+    private static final List<Shaped> WORLD_AND_ENTITY = List.of(
+            common(
+                    "entity.living.LivingDeathEvent",
+                    "entity.living.LivingDeathEvent",
+                    List.of(new Getter("getEntity"), new Getter("getSource")),
+                    List.of()),
+            common(
+                    "entity.player.AttackEntityEvent",
+                    "entity.player.AttackEntityEvent",
+                    List.of(new Getter("getEntity"), new Getter("getTarget")),
+                    List.of()),
+            common(
+                    "entity.player.PlayerEvent$StartTracking",
+                    "entity.player.PlayerEvent$StartTracking",
+                    List.of(new Getter("getEntity"), new Getter("getTarget")),
+                    List.of()),
+            common(
+                    "entity.player.PlayerInteractEvent$RightClickItem",
+                    "entity.player.PlayerInteractEvent$RightClickItem",
+                    List.of(new Getter("getEntity"), new Getter("getHand")),
+                    List.of(new ValueWrittenBack("getCancellationResult", "setCancellationResult"))),
+            common(
+                    "entity.living.LivingEntityUseItemEvent$Stop",
+                    "entity.living.LivingEntityUseItemEvent$Stop",
+                    List.of(new Getter("getEntity"), new Getter("getItem"), new Getter("getDuration")),
+                    List.of(new ValueWrittenBack("getDuration", "setDuration"))),
+            common(
+                    "entity.living.LivingEntityUseItemEvent$Tick",
+                    "entity.living.LivingEntityUseItemEvent$Tick",
+                    List.of(new Getter("getEntity"), new Getter("getItem"), new Getter("getDuration")),
+                    List.of(new ValueWrittenBack("getDuration", "setDuration"))),
+            common(
+                    "entity.EntityLeaveLevelEvent",
+                    "entity.EntityLeaveLevelEvent",
+                    List.of(new Getter("getEntity"), new Getter("getLevel")),
+                    List.of()),
+            common(
+                    "entity.EntityEvent$EnteringSection",
+                    "entity.EntityEvent$EnteringSection",
+                    List.of(new Getter("getEntity"), new Getter("getPackedOldPos"), new Getter("getPackedNewPos")),
+                    List.of()),
+            common(
+                    "entity.EntityTeleportEvent$EnderEntity",
+                    "entity.EntityTeleportEvent$EnderEntity",
+                    List.of(
+                            new Getter("getEntityLiving"),
+                            new Getter("getTargetX"),
+                            new Getter("getTargetY"),
+                            new Getter("getTargetZ")),
+                    List.of(
+                            new ValueWrittenBack("getTargetX", "setTargetX"),
+                            new ValueWrittenBack("getTargetY", "setTargetY"),
+                            new ValueWrittenBack("getTargetZ", "setTargetZ"))),
+            common(
+                    "entity.EntityTeleportEvent$ItemConsumption",
+                    "entity.EntityTeleportEvent$ChorusFruit",
+                    List.of(
+                            new Getter("getEntityLiving"),
+                            new Getter("getTargetX"),
+                            new Getter("getTargetY"),
+                            new Getter("getTargetZ")),
+                    List.of(
+                            new ValueWrittenBack("getTargetX", "setTargetX"),
+                            new ValueWrittenBack("getTargetY", "setTargetY"),
+                            new ValueWrittenBack("getTargetZ", "setTargetZ"))),
+            common(
+                    "entity.EntityTeleportEvent$EnderPearl",
+                    "entity.EntityTeleportEvent$EnderPearl",
+                    List.of(
+                            new Getter("getPlayer"),
+                            new Getter("getTargetX"),
+                            new Getter("getTargetY"),
+                            new Getter("getTargetZ"),
+                            new Getter("getPearlEntity"),
+                            new Getter("getAttackDamage"),
+                            new Getter("getHitResult")),
+                    List.of(
+                            new ValueWrittenBack("getTargetX", "setTargetX"),
+                            new ValueWrittenBack("getTargetY", "setTargetY"),
+                            new ValueWrittenBack("getTargetZ", "setTargetZ"),
+                            new ValueWrittenBack("getAttackDamage", "setAttackDamage"))),
+            common(
+                    "entity.EntityTeleportEvent$TeleportCommand",
+                    "entity.EntityTeleportEvent$TeleportCommand",
+                    List.of(
+                            new Getter("getEntity"),
+                            new Getter("getTargetX"),
+                            new Getter("getTargetY"),
+                            new Getter("getTargetZ")),
+                    List.of(
+                            new ValueWrittenBack("getTargetX", "setTargetX"),
+                            new ValueWrittenBack("getTargetY", "setTargetY"),
+                            new ValueWrittenBack("getTargetZ", "setTargetZ"))),
+            common(
+                    "entity.EntityTeleportEvent$SpreadPlayersCommand",
+                    "entity.EntityTeleportEvent$SpreadPlayersCommand",
+                    List.of(
+                            new Getter("getEntity"),
+                            new Getter("getTargetX"),
+                            new Getter("getTargetY"),
+                            new Getter("getTargetZ")),
+                    List.of(
+                            new ValueWrittenBack("getTargetX", "setTargetX"),
+                            new ValueWrittenBack("getTargetY", "setTargetY"),
+                            new ValueWrittenBack("getTargetZ", "setTargetZ"))),
+            common(
+                    "level.BlockEvent$FarmlandTrampleEvent",
+                    "level.BlockEvent$FarmlandTrampleEvent",
+                    List.of(
+                            new Getter("getLevel"),
+                            new Getter("getPos"),
+                            new Getter("getState"),
+                            new Getter("getFallDistance"),
+                            new Getter("getEntity")),
+                    List.of()),
+            common(
+                    "level.BlockEvent$FluidPlaceBlockEvent",
+                    "level.BlockEvent$FluidPlaceBlockEvent",
+                    List.of(
+                            new Getter("getLevel"),
+                            new Getter("getPos"),
+                            new Getter("getLiquidPos"),
+                            new Getter("getNewState")),
+                    List.of(new ValueWrittenBack("getNewState", "setNewState"))),
+            common(
+                    "level.BlockEvent$NeighborNotifyEvent",
+                    "level.BlockEvent$NeighborNotifyEvent",
+                    List.of(
+                            new Getter("getLevel"),
+                            new Getter("getPos"),
+                            new Getter("getState"),
+                            new Getter("getNotifiedSides"),
+                            new Getter("getForceRedstoneUpdate")),
+                    List.of()),
+            common(
+                    "level.BlockEvent$PortalSpawnEvent",
+                    "level.BlockEvent$PortalSpawnEvent",
+                    List.of(
+                            new Getter("getLevel"),
+                            new Getter("getPos"),
+                            new Getter("getState"),
+                            new Getter("getPortalSize")),
+                    List.of()),
+            common(
+                    "level.ChunkEvent$Load",
+                    "level.ChunkEvent$Load",
+                    List.of(new Getter("getChunk"), new Getter("isNewChunk")),
+                    List.of()),
+            common("level.ChunkEvent$Unload", "level.ChunkEvent$Unload", List.of(new Getter("getChunk")), List.of()),
+            common(
+                    "level.ChunkWatchEvent$Watch",
+                    "level.ChunkWatchEvent$Watch",
+                    List.of(new Getter("getPlayer"), new Getter("getChunk"), new Getter("getLevel")),
+                    List.of()),
+            common(
+                    "level.ExplosionEvent$Detonate",
+                    "level.ExplosionEvent$Detonate",
+                    List.of(
+                            new Getter("getLevel"),
+                            new Narrowed("getExplosion", "net.minecraft.world.level.Explosion"),
+                            new Getter("getAffectedBlocks"),
+                            new Getter("getAffectedEntities")),
+                    List.of()),
+            common(
+                    "OnDatapackSyncEvent",
+                    "OnDatapackSyncEvent",
+                    List.of(new Getter("getPlayerList"), new Getter("getPlayer")),
+                    List.of()),
+            client(
+                    "RenderHandEvent",
+                    List.of(
+                            new Getter("getHand"),
+                            new Getter("getPoseStack"),
+                            new Getter("getSubmitNodeCollector"),
+                            new Getter("getPackedLight"),
+                            new Getter("getPartialTick"),
+                            new Getter("getInterpolatedPitch"),
+                            new Getter("getSwingProgress"),
+                            new Getter("getEquipProgress"),
+                            new Getter("getItemStack"))));
+
     static {
         List<Shaped> events = new java.util.ArrayList<>();
         events.add(TOOLTIP);
@@ -790,6 +983,7 @@ public final class ForgeEventPairs {
         events.addAll(DRAWING_CRAFTING_AND_CHAT);
         events.addAll(ATLAS_MODEL_AND_BOSS_BAR);
         events.add(PERMISSIONS_CHANGED);
+        events.addAll(WORLD_AND_ENTITY);
         RELEASE_EVENTS = List.copyOf(events);
     }
 

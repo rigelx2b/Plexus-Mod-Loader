@@ -264,9 +264,14 @@ class ForgeEventPairCheckTest {
     void theTooltipEventHasAShapeOnEveryRelease(String neoForge, String forge) throws IOException {
         List<ForgeEventPairs.Shaped> everyRelease = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> !shaped.forge().equals(TAGS_UPDATED))
+                // ADR-0051 80: Forge 26.3 has no such event, so no mod built for it names one.
+                .filter(shaped ->
+                        !(forge.startsWith("forge-26.3-") && shaped.forge().equals(ENDER_ENTITY)))
                 .toList();
         assertEquals(java.util.Map.of(), ForgeEventPairCheck.unshaped(everyRelease, jar(neoForge), jar(forge)));
     }
+
+    private static final String ENDER_ENTITY = "net.minecraftforge.event.entity.EntityTeleportEvent$EnderEntity";
 
     private static final String TAGS_UPDATED = "net.minecraftforge.event.TagsUpdatedEvent";
 
@@ -383,7 +388,7 @@ class ForgeEventPairCheckTest {
         List<ForgeEventPairs.Shaped> input = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().startsWith("net.minecraftforge.client.event."))
                 .toList();
-        assertEquals(30, input.size());
+        assertEquals(31, input.size());
         for (ForgeEventPairs.Shaped shaped : input) {
             assertEquals(1, shaped.shapes().size(), shaped.forge());
             assertTrue(shaped.shapes().getFirst().where().clientOnly(), shaped.forge());
