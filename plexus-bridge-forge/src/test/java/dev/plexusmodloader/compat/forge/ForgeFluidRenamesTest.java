@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.instruction.FieldInstruction;
+import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.nio.charset.StandardCharsets;
@@ -252,5 +253,63 @@ class ForgeFluidRenamesTest {
                 "net/neoforged/neoforge/fluids/FluidStack.getHoverName()Lnet/minecraft/network/chat/Component;",
                 call.owner().asInternalName() + "." + call.name().stringValue()
                         + call.type().stringValue());
+    }
+
+    /**
+     * ADR-0051 105: a lambda of Forge's menu factory (corelib's {@code BaseContainerType}) implements the adapter's
+     * interface, with its own method types Forge's, and a field of Forge's factory is NeoForge's.
+     */
+    @Test
+    void makesAForgeMenuFactoryLambdaTheAdaptersInterface() {
+        String forgeFactory = "Lnet/minecraftforge/network/IContainerFactory;";
+        String create = "(ILnet/minecraft/world/entity/player/Inventory;Lnet/minecraft/network/FriendlyByteBuf;)";
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "example/MenuTypes", null, "java/lang/Object", null);
+        writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "factory", forgeFactory, null, null)
+                .visitEnd();
+        MethodVisitor make = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "make", "()V", null, null);
+        make.visitCode();
+        make.visitInvokeDynamicInsn(
+                "create",
+                "()" + forgeFactory,
+                new org.objectweb.asm.Handle(
+                        Opcodes.H_INVOKESTATIC,
+                        "java/lang/invoke/LambdaMetafactory",
+                        "metafactory",
+                        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                                + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;"
+                                + "Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;",
+                        false),
+                org.objectweb.asm.Type.getMethodType(create + "Lnet/minecraft/world/inventory/AbstractContainerMenu;"),
+                new org.objectweb.asm.Handle(
+                        Opcodes.H_INVOKESTATIC,
+                        "example/MenuTypes",
+                        "menu",
+                        create + "Lnet/minecraft/world/inventory/AbstractContainerMenu;",
+                        false),
+                org.objectweb.asm.Type.getMethodType(create + "Lnet/minecraft/world/inventory/AbstractContainerMenu;"));
+        make.visitFieldInsn(Opcodes.PUTSTATIC, "example/MenuTypes", "factory", forgeFactory);
+        make.visitInsn(Opcodes.RETURN);
+        make.visitMaxs(0, 0);
+        make.visitEnd();
+        writer.visitEnd();
+
+        ClassModel model = ClassFile.of().parse(ForgeFluidRenames.apply(writer.toByteArray()));
+
+        InvokeDynamicInstruction lambda = model.methods().stream()
+                .flatMap(method -> method.code().orElseThrow().elementStream())
+                .filter(InvokeDynamicInstruction.class::isInstance)
+                .map(InvokeDynamicInstruction.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "()Ldev/plexusmodloader/compat/forge/adapter/ForgeContainerFactory;",
+                lambda.typeSymbol().descriptorString());
+        assertEquals(
+                create + "Lnet/minecraft/world/inventory/AbstractContainerMenu;",
+                ((java.lang.constant.MethodTypeDesc) lambda.bootstrapArgs().getFirst()).descriptorString());
+        assertEquals(
+                "Lnet/neoforged/neoforge/network/IContainerFactory;",
+                model.fields().getFirst().fieldType().stringValue());
     }
 }

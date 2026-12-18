@@ -23,6 +23,12 @@ import java.util.Optional;
  * adapter ({@link ForgeMemberCalls}), and a Forge mod's class that implements Forge's condition implements the adapter's
  * interface in its place ({@link #INTERFACES}), whose default answers NeoForge's test.
  *
+ * <p>Forge's menu factory becomes NeoForge's (ADR-0051 105). Both extend vanilla's menu supplier; their {@code create}
+ * with a buffer differs only in the buffer's class (Forge's {@code FriendlyByteBuf}, NeoForge's {@code
+ * RegistryFriendlyByteBuf}). A class or a lambda of a Forge mod that implemented Forge's factory implements the
+ * adapter's interface in its place ({@link #INTERFACES}, {@link #lambdaDescriptor}), whose default passes NeoForge's
+ * call on to the mod's {@code create}. A mod's own call of Forge's {@code create} with a buffer does not link.
+ *
  * <p>Also calls whose last argument the host drops ({@link #withoutLastArgument}): Forge's block model methods that take
  * a {@code ModelData} last, whose bodies in Forge's extension interface drop it and call the vanilla method, and
  * Forge's {@code KeyMapping} constructors with a sort order last (ADR-0051 89).
@@ -54,13 +60,19 @@ public final class ForgeClassRenames {
 
     private static final String NEOFORGE_CONDITION = "net/neoforged/neoforge/common/conditions/ICondition";
 
+    /** Forge's menu factory (ADR-0051 105), internal name. */
+    public static final String CONTAINER_FACTORY = "net/minecraftforge/network/IContainerFactory";
+
     /**
      * Forge interfaces a Forge mod's class implements, to the interface it implements in their place, internal names
      * (ADR-0051 103). The replacement extends the NeoForge class {@link #CLASSES} renames the Forge one to; the swap is
      * made before the renaming, in the class's own list of interfaces only.
      */
-    public static final Map<String, String> INTERFACES =
-            Map.of(CONDITION, ForgeMemberCalls.ADAPTERS + "ForgeCondition");
+    public static final Map<String, String> INTERFACES = Map.of(
+            CONDITION,
+            ForgeMemberCalls.ADAPTERS + "ForgeCondition",
+            CONTAINER_FACTORY,
+            ForgeMemberCalls.ADAPTERS + "ForgeContainerFactory");
 
     private ForgeClassRenames() {}
 
@@ -74,6 +86,22 @@ public final class ForgeClassRenames {
             implemented[i] = INTERFACES.getOrDefault(implemented[i], implemented[i]);
         }
         return implemented;
+    }
+
+    /**
+     * The descriptor of a lambda's {@code invokedynamic} (bootstrapped by {@code LambdaMetafactory}) with a returned
+     * interface of {@link #INTERFACES} replaced, so that the lambda implements the adapter's interface (ADR-0051 105);
+     * {@code descriptor} itself for any other. The descriptor is the one before the Forge classes are renamed. The
+     * lambda's own method types stay Forge's, which the adapter's interface declares.
+     */
+    public static String lambdaDescriptor(String descriptor) {
+        int close = descriptor.lastIndexOf(')');
+        String returned = descriptor.substring(close + 1);
+        if (!returned.startsWith("L") || !returned.endsWith(";")) {
+            return descriptor;
+        }
+        String replacement = INTERFACES.get(returned.substring(1, returned.length() - 1));
+        return replacement == null ? descriptor : descriptor.substring(0, close + 1) + "L" + replacement + ";";
     }
 
     /** {@code KeyMapping}, whose constructors MinecraftForge's patch gives a sort order last. */
@@ -127,6 +155,8 @@ public final class ForgeClassRenames {
         // ADR-0051 103: Forge's resource condition and its context; Forge's test is answered by an adapter.
         classes.put(CONDITION, NEOFORGE_CONDITION);
         classes.put(CONDITION + "$IContext", NEOFORGE_CONDITION + "$IContext");
+        // ADR-0051 105: Forge's menu factory; a mod's class or lambda implements the adapter's interface (INTERFACES).
+        classes.put(CONTAINER_FACTORY, "net/neoforged/neoforge/network/IContainerFactory");
         return Map.copyOf(classes);
     }
 }

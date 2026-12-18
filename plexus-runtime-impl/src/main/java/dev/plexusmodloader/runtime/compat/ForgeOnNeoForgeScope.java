@@ -117,6 +117,10 @@ public final class ForgeOnNeoForgeScope {
             // ADR-0051 103: the context of NeoForge's ops (ConditionsAdapter; see ONLY_MEMBERS). Forge's ICondition and
             // its IContext are renamed to NeoForge's (ForgeClassRenames).
             "net/minecraftforge/common/crafting/conditions/ConditionCodec",
+            // ADR-0051 104: Forge's item handler, an interface of vanilla types only with no default method, which a
+            // mod implements or calls on an object another mod gave it. Forge's own class runs; NeoForge has no such
+            // interface, and the capability that hands one out stays left out.
+            "net/minecraftforge/items/IItemHandler",
             // ADR-0051 100: data generation, as types and the members ONLY_MEMBERS lists. On MinecraftForge only
             // DatagenModLoader, in a data run, makes GatherDataEvent and ExistingFileHelper, so a listener or a
             // provider
