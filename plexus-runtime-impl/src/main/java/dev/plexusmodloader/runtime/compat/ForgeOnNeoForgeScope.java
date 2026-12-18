@@ -1094,6 +1094,11 @@ public final class ForgeOnNeoForgeScope {
      */
     static final Set<String> VERIFIED_MINECRAFT = Set.of("26.1", "26.1.1", "26.1.2", "26.2", "26.3");
 
+    /** Whether Forge on NeoForge is checked on {@code gameVersion}, which is where it is on without a setting. */
+    public static boolean runsOn(String gameVersion) {
+        return gameVersion != null && VERIFIED_MINECRAFT.contains(gameVersion);
+    }
+
     /**
      * What a Forge mod with Mixin configurations is left out with when Fabric or Quilt mods share NeoForge's Mixin
      * (ADR-0026 30), which Forge mods' configurations have not been run with.

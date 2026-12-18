@@ -211,9 +211,10 @@ public final class PlexusRuntime {
         // mods, NeoForge through FML 11 (ADR-0026).
         List<Path> forgeJars = forgeJars(files);
         boolean forgeAlways = System.getProperty("plexus.forge", "auto").equals("always");
-        // Forge on NeoForge (experimental, off by default): with Forge and NeoForge mods together, NeoForge hosts the
-        // game and the Forge mods are diagnosed and left out (PLEXUS-COMPAT-229), instead of Forge hosting it (221).
-        boolean neoForgeHostsForge = !forgeAlways && forgeOnNeoForge(files, forgeJars);
+        // Forge on NeoForge (on by default on the Minecraft versions it is checked on): with Forge and NeoForge mods
+        // together, NeoForge hosts the game and runs the Forge mods; those it cannot run are left out
+        // (PLEXUS-COMPAT-229). Elsewhere Forge hosts the game and the NeoForge mods are left out (221).
+        boolean neoForgeHostsForge = !forgeAlways && forgeOnNeoForge(files, forgeJars, gameVersion);
         boolean forge = (!forgeJars.isEmpty() && !neoForgeHostsForge) || forgeAlways;
         List<Path> neoForgeJars = forge ? List.of() : neoForgeJars(files);
         // F-N2: the Forge mods that use only the Forge API NeoForge's host runs are handed to it; the others stay left
@@ -261,9 +262,9 @@ public final class PlexusRuntime {
                         startup.shows());
         if (neoForgeHostsForge && chosenHost.isEmpty()) {
             // NeoForge cannot host this game (no release for this version, -Dplexus.neoforge=off, or its files could
-            // not be prepared): MinecraftForge runs it as without the setting, so not both loaders' mods are lost.
+            // not be prepared): MinecraftForge runs it, so not both loaders' mods are lost.
             LOGGER.warn(
-                    "[Plexus Mod Loader] NeoForge cannot host this game with -Dplexus.forgeOnNeoForge=on, so MinecraftForge runs the game as it does without the setting.");
+                    "[Plexus Mod Loader] NeoForge cannot host this game, so MinecraftForge runs it as it does with -Dplexus.forgeOnNeoForge=off.");
             neoForgeHostsForge = false;
             forge = true;
             neoForgeJars = List.of();
@@ -1763,14 +1764,14 @@ public final class PlexusRuntime {
     }
 
     /**
-     * Whether Forge on NeoForge is asked for ({@code -Dplexus.forgeOnNeoForge=on}, experimental, off by default) and
-     * applies: there are Forge mods ({@code forgeJars}) and NeoForge mods together. NeoForge then hosts the game and the
-     * Forge mods are left out with {@code PLEXUS-COMPAT-229} ({@code docs/plans/FORGE_ON_NEOFORGE.md}, F-N1).
+     * Whether NeoForge hosts this game for its Forge mods ({@code forgeJars}) too: there are NeoForge mods beside them,
+     * and {@code -Dplexus.forgeOnNeoForge} is {@code on}, or is not set and {@code gameVersion} is one Forge on NeoForge
+     * is checked on (ADR-0051 79). With {@code off}, MinecraftForge hosts the game and the NeoForge mods are left out.
      */
-    static boolean forgeOnNeoForge(List<DiscoveredModFile> files, List<Path> forgeJars) {
-        return System.getProperty("plexus.forgeOnNeoForge", "off").equals("on")
-                && !forgeJars.isEmpty()
-                && files.stream().anyMatch(file -> file.kind() == ModFileKind.NEOFORGE);
+    static boolean forgeOnNeoForge(List<DiscoveredModFile> files, List<Path> forgeJars, String gameVersion) {
+        String setting = System.getProperty("plexus.forgeOnNeoForge", "auto");
+        boolean wanted = setting.equals("on") || (!setting.equals("off") && ForgeOnNeoForgeScope.runsOn(gameVersion));
+        return wanted && !forgeJars.isEmpty() && files.stream().anyMatch(file -> file.kind() == ModFileKind.NEOFORGE);
     }
 
     /**
@@ -1905,7 +1906,7 @@ public final class PlexusRuntime {
         }
         LOGGER.warn(
                 "[Plexus Mod Loader] PLEXUS-COMPAT-229 {} Forge mod file(s) are NOT loaded: NeoForge hosts the game and "
-                        + "these MinecraftForge mods use Forge API or Forge-patched Minecraft members that do not run on NeoForge yet. Remove -Dplexus.forgeOnNeoForge=on to let MinecraftForge run them, but then the NeoForge mods are left out: {}",
+                        + "these MinecraftForge mods use Forge API or Forge-patched Minecraft members that do not run on NeoForge. Use these mods' NeoForge builds, or set -Dplexus.forgeOnNeoForge=off to let MinecraftForge run them, but then the NeoForge mods are left out: {}",
                 split.leftOut().size(),
                 split.leftOut().stream()
                         .map(left -> left.jar().getFileName().toString())

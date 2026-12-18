@@ -653,9 +653,8 @@ if (minecraft == "26.2") {
             native,
         ),
     ) {
-        description = "Forge on NeoForge (F-N2): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs a Forge mod that uses only @Mod, its mod bus and FMLCommonSetupEvent with Forge's own FMLModContainer, and forge-hello, which also reads Forge's ModList; a mod whose mixin does not fit is left out (PLEXUS-COMPAT-229)."
+        description = "Forge on NeoForge (F-N2): by default on this Minecraft version, NeoForge's FML constructs a Forge mod that uses only @Mod, its mod bus and FMLCommonSetupEvent with Forge's own FMLModContainer, and forge-hello, which also reads Forge's ModList; a mod whose mixin does not fit is left out (PLEXUS-COMPAT-229)."
         runsNeoForge()
-        systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
             "[Plexus Mod Loader] Forge on NeoForge: ",
             "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
@@ -680,24 +679,25 @@ if (minecraft == "26.2") {
         modJars(":test-mods:neoforge-hello", ":test-mods:forge-hello", native),
     ) {
         classpath(forgeClassPath)
-        description = "Forge on NeoForge (F-N1): with -Dplexus.forgeOnNeoForge=on and NeoForge turned off, MinecraftForge hosts the game as without the setting."
+        description = "Forge on NeoForge (F-N1): with NeoForge turned off, MinecraftForge hosts the game as with -Dplexus.forgeOnNeoForge=off."
         systemProperty("plexus.forgeOnNeoForge", "on")
         systemProperty("plexus.neoforge", "off")
         expectedOutput.addAll(
-            "[Plexus Mod Loader] NeoForge cannot host this game with -Dplexus.forgeOnNeoForge=on, so MinecraftForge runs the game as it does without the setting.",
+            "[Plexus Mod Loader] NeoForge cannot host this game, so MinecraftForge runs it as it does with -Dplexus.forgeOnNeoForge=off.",
             "[Plexus Mod Loader] PLEXUS-COMPAT-221 1 NeoForge mod file(s) are NOT loaded",
             "[forge_hello] Constructed by FML in module ",
             nativeHello,
         )
         unexpectedOutput.addAll("PLEXUS-COMPAT-229", "[neoforge_hello] Constructed by FML")
     }
-    // The same mods without the setting: Forge hosts the game as before, and the NeoForge mod is left out (221).
+    // The same mods with the setting off: Forge hosts the game, and the NeoForge mod is left out (221).
     scenarios.gameTest(
         "forgeBesideNeoForge",
         modJars(":test-mods:neoforge-hello", ":test-mods:forge-hello", native),
     ) {
         classpath(forgeClassPath)
-        description = "Without -Dplexus.forgeOnNeoForge, MinecraftForge hosts a game with a Forge mod and a NeoForge mod as before; the NeoForge mod is left out (PLEXUS-COMPAT-221)."
+        description = "With -Dplexus.forgeOnNeoForge=off, MinecraftForge hosts a game with a Forge mod and a NeoForge mod; the NeoForge mod is left out (PLEXUS-COMPAT-221)."
+        systemProperty("plexus.forgeOnNeoForge", "off")
         expectedOutput.addAll(
             "[Plexus Mod Loader] PLEXUS-COMPAT-221 1 NeoForge mod file(s) are NOT loaded",
             "Forge mod loading, version 65.1.9",
@@ -2774,7 +2774,9 @@ val corpusScenarios = listOf(
     },
     scenarios.gameTest("corpusAll", gameTestCorpus("fabric", "neoforge", "forge") + modJars(native, fabric, gameTestHarness)) {
         dependsOn(modCorpus)
-        // With Forge mods, NeoForge does not run (ADR-0026 34): its mods are named with the reason, then diagnosed.
+        // With Forge on NeoForge off, NeoForge does not run beside Forge mods (ADR-0026 34): its mods are named with the
+        // reason, then diagnosed.
+        systemProperty("plexus.forgeOnNeoForge", "off")
         expectedOutput.add("NeoForge mod file(s) are NOT loaded: MinecraftForge mods are in the same game")
         expectedOutput.addAll(nativeHello, fabricHello, corpusCounts("[Plexus Mod Loader] Foreign mods: 98 loaded, 160 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 92 loaded, 157 not loaded"), corpusCounts("[Plexus Mod Loader] Initialising 98 foreign mod(s)", "[Plexus Mod Loader] Initialising ", "[Plexus Mod Loader] Initialising 92 foreign mod(s)"), worldsSavedLine)
     },
