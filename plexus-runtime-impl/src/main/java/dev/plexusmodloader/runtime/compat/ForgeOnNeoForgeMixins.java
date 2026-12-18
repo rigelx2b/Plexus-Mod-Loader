@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import dev.plexusmodloader.api.runtime.GameSide;
 import dev.plexusmodloader.compat.bridge.ForeignMixinRetarget;
 import dev.plexusmodloader.compat.bridge.ForeignMixinRetargets;
+import dev.plexusmodloader.compat.bridge.MixinMemberNotation;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -679,14 +680,15 @@ public final class ForgeOnNeoForgeMixins {
 
         /**
          * ADR-0051 56: a {@code @ModifyVariable} with only a method, a point the captured locals check reads and the
-         * local's selector, whose handler takes and returns the variable's type (and is static when the method is),
+         * local's selector, whose handler takes and returns the variable's type (and is static when the method is; ADR-0051 86: it may take
+         * the method's first arguments after the variable, as Mixin's {@code ModifyVariableInjector} allows),
          * finds its local in each method it names.
          */
         private void checkModifyVariable(Annotation annotation, MethodModel handler, List<ClassModel> targets) {
             String injector = "@ModifyVariable";
             for (AnnotationElement element : annotation.elements()) {
                 String name = element.name().stringValue();
-                if (!Set.of("method", "at", "remap").contains(name) && !DISCRIMINATOR.contains(name)) {
+                if (!Set.of("method", "at", "remap", "require").contains(name) && !DISCRIMINATOR.contains(name)) {
                     problems.add(where + ": " + injector + " " + name + " is not checked");
                     return;
                 }
@@ -697,7 +699,8 @@ public final class ForgeOnNeoForgeMixins {
                 return;
             }
             Annotation at = points.getFirst();
-            if (!localsReadable(at)) {
+            boolean load = argumentLoad(annotation, at);
+            if (!load && !localsReadable(at)) {
                 problems.add(where + ": " + injector + " at "
                         + element(at, "value")
                                 .map(ForgeOnNeoForgeMixins::string)
@@ -705,12 +708,12 @@ public final class ForgeOnNeoForgeMixins {
                 return;
             }
             MethodTypeDesc signature = handler.methodTypeSymbol();
-            if (signature.parameterCount() != 1 || !signature.parameterType(0).equals(signature.returnType())) {
+            if (signature.parameterCount() < 1 || !signature.parameterType(0).equals(signature.returnType())) {
                 problems.add(where + ": " + injector + " handler " + signature.descriptorString() + " is not checked");
                 return;
             }
             Optional<LocalSelector> parsedLocal = LocalSelector.parse(
-                    injector, annotation, signature.returnType().descriptorString(), Set.of("method", "at"));
+                    injector, annotation, signature.returnType().descriptorString(), Set.of("method", "at", "require"));
             if (parsedLocal.isEmpty()) {
                 problems.add(where + ": " + injector + " local selector is not checked");
                 return;
@@ -729,7 +732,9 @@ public final class ForgeOnNeoForgeMixins {
                         missing(injector + " method " + selector, target);
                         continue;
                     }
-                    checkPoint(injector, at, target, methods);
+                    if (!load) {
+                        checkPoint(injector, at, target, methods);
+                    }
                     for (MethodModel method : methods) {
                         if (staticHandler != method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
                             problems.add(where + ": " + injector + " handler is " + (staticHandler ? "" : "not ")
@@ -738,9 +743,67 @@ public final class ForgeOnNeoForgeMixins {
                                     + method.methodName().stringValue());
                             continue;
                         }
+                        List<ClassDesc> captured = signature.parameterList().subList(1, signature.parameterCount());
+                        List<ClassDesc> arguments = method.methodTypeSymbol().parameterList();
+                        if (captured.size() > arguments.size()
+                                || !arguments.subList(0, captured.size()).equals(captured)) {
+                            problems.add(where + ": " + injector + " handler " + signature.descriptorString()
+                                    + " does not take the arguments of "
+                                    + dotted(target.thisClass().asInternalName()) + "#"
+                                    + method.methodName().stringValue());
+                            continue;
+                        }
+                        if (load) {
+                            checkArgumentLoad(local, target, method, at);
+                            continue;
+                        }
                         checkLocalSelector(local, target, method, at);
                     }
                 }
+            }
+        }
+
+        /** Whether {@code at} is a {@code LOAD} with at most an {@code ordinal}, of an argument ({@code argsOnly}). */
+        private static boolean argumentLoad(Annotation injector, Annotation at) {
+            return element(at, "value")
+                            .filter(value -> string(value).equals("LOAD"))
+                            .isPresent()
+                    && at.elements().stream()
+                            .allMatch(e ->
+                                    Set.of("value", "ordinal").contains(e.name().stringValue()))
+                    && element(injector, "argsOnly")
+                            .filter(value -> value instanceof AnnotationValue.OfBoolean flag && flag.booleanValue())
+                            .isPresent();
+        }
+
+        /**
+         * ADR-0051 86: Mixin's {@code BeforeLoadLocal} takes each instruction that loads the slot the selector finds
+         * (or the {@code ordinal}-th). An argument keeps its slot and type for the whole method, so the frame at the
+         * method's start answers for every load.
+         */
+        private void checkArgumentLoad(LocalSelector local, ClassModel target, MethodModel method, Annotation at) {
+            String in = dotted(target.thisClass().asInternalName()) + "#"
+                    + method.methodName().stringValue();
+            int base = method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? 0 : 1;
+            Optional<CodeAttribute> code = method.findAttribute(Attributes.code());
+            Slot[] frame = code.isEmpty()
+                    ? new Slot[0]
+                    : new Points(List.of(), List.of(), Map.of(), 0).frame(target, method, 0, true);
+            int slot = local.find(frame, base);
+            if (slot < 0) {
+                problems.add(where + ": " + local + " finds no argument of " + in);
+                return;
+            }
+            int ordinal = element(at, "ordinal")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .orElse(0);
+            long loads = code.get().elementList().stream()
+                    .filter(element -> element instanceof java.lang.classfile.instruction.LoadInstruction instruction
+                            && instruction.slot() == slot)
+                    .count();
+            if (loads <= Math.max(ordinal, 0)) {
+                problems.add(where + ": " + local + " at LOAD " + ordinal + " finds " + loads + " load(s) in " + in);
             }
         }
 
@@ -1512,7 +1575,8 @@ public final class ForgeOnNeoForgeMixins {
     private record Access(ClassDesc owner, String name, MethodTypeDesc call, ClassDesc field) {
 
         /** The call or field, or empty when {@code target} lacks the owner or the descriptor. */
-        static Optional<Access> parse(String target) {
+        static Optional<Access> parse(String written) {
+            String target = MixinMemberNotation.canonical(written);
             int end = target.indexOf(';');
             if (!target.startsWith("L") || end < 0) {
                 return Optional.empty();
@@ -1673,7 +1737,7 @@ public final class ForgeOnNeoForgeMixins {
      * names {@code owner.name} with {@code descriptor} (a method's, or {@code :} and a field's).
      */
     private static boolean matches(String target, String owner, String name, String descriptor) {
-        String rest = target;
+        String rest = MixinMemberNotation.canonical(target);
         if (rest.startsWith("L") && rest.indexOf(';') > 0) {
             int end = rest.indexOf(';');
             if (!rest.substring(1, end).equals(owner)) {

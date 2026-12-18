@@ -89,6 +89,15 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/common/util/NonNullConsumer",
             "net/minecraftforge/common/util/NonNullFunction",
             "net/minecraftforge/common/util/NonNullPredicate",
+            // ADR-0051 87: adapters.
+            "net/minecraftforge/client/event/EntityRenderersEvent",
+            "net/minecraftforge/client/event/EntityRenderersEvent$RegisterRenderers",
+            "net/minecraftforge/client/event/EntityRenderersEvent$RegisterLayerDefinitions",
+            "net/minecraftforge/client/event/RegisterColorHandlersEvent",
+            "net/minecraftforge/client/event/RegisterColorHandlersEvent$Block",
+            "net/minecraftforge/client/event/RegisterParticleProvidersEvent",
+            "net/minecraftforge/registries/MissingMappingsEvent",
+            "net/minecraftforge/registries/MissingMappingsEvent$Mapping",
             "net/minecraftforge/event/AttachCapabilitiesEvent",
             "net/minecraftforge/event/AttachCapabilitiesEvent$Entities",
             "net/minecraftforge/common/util/BlockSnapshot",
@@ -739,6 +748,8 @@ public final class ForgeOnNeoForgeScope {
             Map.entry(
                     "net/minecraftforge/network/PacketDistributor",
                     Set.of(
+                            // ADR-0051 87: a mod's own target; its function sends the packet with the game's methods.
+                            "<init>",
                             "PLAYER",
                             "SERVER",
                             "ALL",

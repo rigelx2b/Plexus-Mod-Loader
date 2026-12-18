@@ -34,6 +34,10 @@ import java.util.List;
  * CommonHooks.handleBlockDrops} drops the experience too. NeoForge's {@code followNearbyPlayer} posts {@code
  * XpOrbTargetingEvent} and takes the player from its {@code getFollowingPlayer}, where MinecraftForge's calls {@code
  * Level.getNearestPlayer}.
+ *
+ * <p>{@code Hud.extractPlayerHealth} (GlitchCore's {@code MixinHud}), from {@code javap} on the same two games
+ * (ADR-0051 86): vanilla's and MinecraftForge's body draws hearts, armor, food and air; NeoForge made each a HUD layer
+ * of its own, and the food part, {@code getVehicleMaxHearts} included, is {@code extractFoodLevel}.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
@@ -63,6 +67,12 @@ final class ForgeOnNeoForgeMixinRetargets {
                         "Lcom/google/common/collect/Multimap;put(Ljava/lang/Object;Ljava/lang/Object;)Z",
                         "playWithoutEvent(Lnet/minecraft/client/resources/sounds/SoundInstance;)"
                                 + "Lnet/minecraft/client/sounds/SoundEngine$PlayResult;",
+                        ForeignMixinRetarget.Kind.MOVED_BODY),
+                new ForeignMixinRetarget(
+                        "net/minecraft/client/gui/Hud",
+                        "extractPlayerHealth",
+                        "Lnet/minecraft/client/gui/Hud;getVehicleMaxHearts(Lnet/minecraft/world/entity/LivingEntity;)I",
+                        "extractFoodLevel(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
                         ForeignMixinRetarget.Kind.MOVED_BODY),
                 new ForeignMixinRetarget(
                         "net/minecraft/world/level/block/Block",

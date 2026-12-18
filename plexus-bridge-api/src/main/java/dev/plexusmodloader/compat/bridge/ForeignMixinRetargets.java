@@ -562,7 +562,7 @@ public final class ForeignMixinRetargets {
 
     private static boolean isString(AnnotationValue value, String expected) {
         return value instanceof AnnotationValue.OfString text
-                && text.stringValue().equals(expected);
+                && MixinMemberNotation.canonical(text.stringValue()).equals(expected);
     }
 
     static Optional<AnnotationValue> element(Annotation annotation, String name) {
