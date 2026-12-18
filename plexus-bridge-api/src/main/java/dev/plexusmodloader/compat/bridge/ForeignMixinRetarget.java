@@ -26,7 +26,9 @@ import java.util.Objects;
  *     Lowner;name(Ljava/lang/Object;)type}; for {@link Kind#CONVERTED_LIST}, the static method that adds what the
  *     mixin's handler made to the host's list, {@code Lowner;name(Ljava/util/List;Ljava/util/List;)Ljava/util/List;}; for
  *     {@link Kind#LONGER_CALL}, the host's call, in the same notation as {@code replaced}; for {@link Kind#LONGER_BODY},
- *     the name and descriptor of the host's longer method ({@code replaced} is then the shorter one's)
+ *     the name and descriptor of the host's longer method ({@code replaced} is then the shorter one's); for {@link
+ *     Kind#DROPPED_ARGUMENT}, the name and descriptor of the host's method, {@code #}, and the static method that gives
+ *     the dropped argument from the host method's arguments, {@code Lowner;name(arguments)type}
  * @param kind how {@code replacement} stands for {@code replaced}
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -68,6 +70,17 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * handler that takes the method's arguments is called with {@code true} for the flag (ADR-0051 82).
          */
         DROPPED_FLAG,
+        /**
+         * The other loader's patch gave {@code method} one more argument at the end, of a reference type, and moved the
+         * body into that form ({@code replaced}); the host has only the form without it, which works the value out
+         * itself (MinecraftForge's {@code ModelBlockRenderer.tesselateBlock} with the block's {@code ModelData}, which
+         * NeoForge's model asks the level for). An injector into {@code replaced} whose handler does not take the
+         * argument moves into the host's form. An {@code @Inject} handler that takes the method's arguments stays as a
+         * plain method, and a new handler with the host's arguments calls it with the value the rule's static method
+         * gives. A {@code @Shadow} of {@code replaced} shadows the host's form, and the mixin's own calls of it drop the
+         * argument (ADR-0051 114).
+         */
+        DROPPED_ARGUMENT,
         /**
          * The other loader's patch gave {@code targetClass} a field ({@code method}, of descriptor {@code replaced}) that
          * the host's class does not have (MinecraftForge's {@code GuiRenderer.pictureInPictureRenderers}). A mixin's

@@ -1,6 +1,7 @@
 package dev.plexusmodloader.compat.forge;
 
 import dev.plexusmodloader.compat.bridge.ForeignMixinRetarget;
+import dev.plexusmodloader.compat.bridge.ForgeClassRenames;
 import java.util.List;
 
 /**
@@ -59,6 +60,13 @@ import java.util.List;
  * from {@code javap} on the same two games (ADR-0051 99): MinecraftForge's three-argument form holds the body.
  * NeoForge's keeps that form, which only calls a new one with {@code StandaloneModelLoader$LoadedModels} as a fourth
  * argument (null), and that form holds the body; {@code ModelManager}'s own callers call the four-argument form.
+ *
+ * <p>{@code ModelBlockRenderer.tesselateBlock} (Fusion's {@code ModelBlockRendererMixin}: a {@code @Shadow}, an {@code
+ * @Inject} at {@code HEAD} with the method's arguments and a {@code @ModifyExpressionValue} at {@code
+ * BlockState.getOffset}), from {@code javap} on the same two games (ADR-0051 114): MinecraftForge's takes the block's
+ * {@code ModelData} after the seed; NeoForge 26.2.0.95 has only the nine-argument form, which asks the model for its
+ * parts with the level ({@code collectParts} with five arguments) and calls {@code getOffset}. The handler gets the
+ * model's data for the block from {@code BlockModelsAdapter.tesselatedModelData}, as the model works it out there.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
@@ -73,6 +81,12 @@ final class ForgeOnNeoForgeMixinRetargets {
             "dropResources(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;"
                     + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/BlockEntity;"
                     + "Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemStack;";
+
+    private static final String TESSELATE_ARGUMENTS = "Lnet/minecraft/client/renderer/block/BlockQuadOutput;FFF"
+            + "Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;"
+            + "Lnet/minecraft/world/level/block/state/BlockState;"
+            + "Lnet/minecraft/client/renderer/block/dispatch/BlockStateModel;J";
+    private static final String BLOCK_MODELS = "dev/plexusmodloader/compat/forge/adapter/BlockModelsAdapter";
 
     private static final String JSON_LISTENER = "net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener";
     private static final String SCAN_ARGUMENTS =
@@ -114,6 +128,13 @@ final class ForgeOnNeoForgeMixinRetargets {
                         DROP_RESOURCES + "Z)V",
                         DROP_RESOURCES + ")V",
                         ForeignMixinRetarget.Kind.DROPPED_FLAG),
+                new ForeignMixinRetarget(
+                        "net/minecraft/client/renderer/block/ModelBlockRenderer",
+                        "tesselateBlock",
+                        "tesselateBlock(" + TESSELATE_ARGUMENTS + "L" + ForgeClassRenames.MODEL_DATA + ";)V",
+                        "tesselateBlock(" + TESSELATE_ARGUMENTS + ")V#L" + BLOCK_MODELS + ";tesselatedModelData("
+                                + TESSELATE_ARGUMENTS + ")L" + ForgeClassRenames.MODEL_DATA + ";",
+                        ForeignMixinRetarget.Kind.DROPPED_ARGUMENT),
                 new ForeignMixinRetarget(
                         "net/minecraft/world/entity/ExperienceOrb",
                         "followNearbyPlayer",

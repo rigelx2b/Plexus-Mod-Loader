@@ -31,6 +31,8 @@ import java.util.function.Function;
  * ForeignMixinRetarget}, ADR-0051 67, 73 and 82). Only the {@code target} string of a matching {@code @At}, or the {@code
  * method} selector of a matching injector, changes; the rest of the class is copied as it is. A {@link
  * ForeignMixinRetarget.Kind#DROPPED_FLAG} rule may add a handler too ({@link ForeignMixinDroppedFlags}), and so may a
+ * {@link ForeignMixinRetarget.Kind#DROPPED_ARGUMENT} rule, which also moves a {@code @Shadow} ({@link
+ * ForeignMixinDroppedArguments}), a
  * {@link ForeignMixinRetarget.Kind#CONVERTED_LIST} rule ({@link ForeignMixinConvertedLists}) and a {@link
  * ForeignMixinRetarget.Kind#LONGER_BODY} rule ({@link ForeignMixinLongerBodies}); a {@link
  * ForeignMixinRetarget.Kind#MISSING_FIELD} rule rewrites a field's reads ({@link ForeignMixinMissingFields}).
@@ -125,7 +127,8 @@ public final class ForeignMixinRetargets {
                 name, key -> gameClasses.apply(key).map(ClassFile.of()::parse).orElse(null)));
         byte[] moved = moveInjections(mixinClass, mixin, candidates, patchedClass);
         byte[] flags = ForeignMixinDroppedFlags.apply(moved, candidates, patchedClass);
-        byte[] bodies = ForeignMixinLongerBodies.apply(flags, candidates, patchedClass);
+        byte[] arguments = ForeignMixinDroppedArguments.apply(flags, candidates, patchedClass);
+        byte[] bodies = ForeignMixinLongerBodies.apply(arguments, candidates, patchedClass);
         byte[] fields = ForeignMixinMissingFields.apply(bodies, candidates, patchedClass);
         return ForeignMixinConvertedLists.apply(fields, candidates, patchedClass);
     }
@@ -205,7 +208,7 @@ public final class ForeignMixinRetargets {
                         SAME_VALUE_INJECTORS.contains(type)
                                 ? sameValue(annotation, rule, patchedClass)
                                 : Optional.empty();
-                    case DROPPED_FLAG, LONGER_BODY, MISSING_FIELD, CONVERTED_LIST -> Optional.empty();
+                    case DROPPED_FLAG, DROPPED_ARGUMENT, LONGER_BODY, MISSING_FIELD, CONVERTED_LIST -> Optional.empty();
                 };
                 if (retargeted.isPresent()) {
                     moved = retargeted.get();

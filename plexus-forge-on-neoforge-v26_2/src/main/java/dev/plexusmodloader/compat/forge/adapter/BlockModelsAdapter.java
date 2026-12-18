@@ -2,6 +2,7 @@ package dev.plexusmodloader.compat.forge.adapter;
 
 import java.util.List;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.resources.model.sprite.Material;
@@ -77,6 +78,25 @@ public final class BlockModelsAdapter implements ForgeAdapter {
     public static ModelData getModelData(
             BlockStateModel model, BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
         return model instanceof ForgeBlockStateModel forge ? forge.getModelData(level, pos, state, data) : data;
+    }
+
+    /**
+     * The model data Forge's {@code ModelBlockRenderer.tesselateBlock} takes as its last argument, which NeoForge's form
+     * does not (ADR-0051 114): what the model makes of the level's data for the block, as a {@link
+     * ForgeBlockStateModel} works it out when NeoForge's game asks it for its parts. A Forge mod's mixin handler of
+     * Forge's form gets it from here. The other arguments are those of NeoForge's form, which the rule passes on.
+     */
+    public static ModelData tesselatedModelData(
+            BlockQuadOutput output,
+            float x,
+            float y,
+            float z,
+            BlockAndTintGetter level,
+            BlockPos pos,
+            BlockState state,
+            BlockStateModel model,
+            long seed) {
+        return getModelData(model, level, pos, state, level.getModelData(pos));
     }
 
     /** In place of Forge's {@code model.particleMaterial(data)}. */
