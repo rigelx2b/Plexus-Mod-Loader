@@ -46,6 +46,13 @@ import java.util.List;
  * takes {@code List<PictureInPictureRendererRegistration<?>>}, which it hands to {@code
  * PictureInPictureRendererPool.createPools}. Both mixins read the field; Physics Mod's also adds two renderers to the
  * argument. The adapter {@code PictureInPictureAdapter} ({@code plexus-forge-on-neoforge-v26_2}) answers both.
+ *
+ * <p>{@code RecipeManager.prepare} (supermartijn642corelib's {@code RecipeManagerMixin}, an {@code @Inject} after {@code
+ * scanDirectory} that reads the recipes it put in the map), from {@code javap} on the same two games (ADR-0051 98):
+ * MinecraftForge's calls {@code SimpleJsonResourceReloadListener.scanDirectory(ResourceManager, FileToIdConverter,
+ * DynamicOps, Codec, Map)}; NeoForge's calls {@code scanDirectoryWithModifier} with the same arguments and a {@code
+ * Consumer} of the read JSON. Like {@code scanDirectory}, it reads each file, parses it with the codec and puts it in the
+ * map, and it calls the consumer between reading and parsing. Both return {@code void}.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
@@ -60,6 +67,11 @@ final class ForgeOnNeoForgeMixinRetargets {
             "dropResources(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;"
                     + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/BlockEntity;"
                     + "Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemStack;";
+
+    private static final String JSON_LISTENER = "net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener";
+    private static final String SCAN_ARGUMENTS =
+            "Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/resources/FileToIdConverter;"
+                    + "Lcom/mojang/serialization/DynamicOps;Lcom/mojang/serialization/Codec;Ljava/util/Map;";
 
     private ForgeOnNeoForgeMixinRetargets() {}
 
@@ -110,6 +122,13 @@ final class ForgeOnNeoForgeMixinRetargets {
                         "Lnet/neoforged/neoforge/client/gui/PictureInPictureRendererPool;createPools(Ljava/util/List;)"
                                 + "Ljava/util/Map;",
                         PICTURE_IN_PICTURE + "withRenderers(Ljava/util/List;Ljava/util/List;)Ljava/util/List;",
-                        ForeignMixinRetarget.Kind.CONVERTED_LIST));
+                        ForeignMixinRetarget.Kind.CONVERTED_LIST),
+                new ForeignMixinRetarget(
+                        "net/minecraft/world/item/crafting/RecipeManager",
+                        "prepare",
+                        "L" + JSON_LISTENER + ";scanDirectory(" + SCAN_ARGUMENTS + ")V",
+                        "L" + JSON_LISTENER + ";scanDirectoryWithModifier(" + SCAN_ARGUMENTS
+                                + "Ljava/util/function/Consumer;)V",
+                        ForeignMixinRetarget.Kind.LONGER_CALL));
     }
 }

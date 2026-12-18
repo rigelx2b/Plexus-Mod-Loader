@@ -45,6 +45,12 @@ import java.util.function.Function;
  * and the host's Mixin reports it as it would without the rule. Early returns in {@code replacement} before that call are
  * not looked at.
  *
+ * <p>{@link ForeignMixinRetarget.Kind#LONGER_CALL}: an {@code @Inject} moves under the same conditions as for {@link
+ * ForeignMixinRetarget.Kind#AFTER_CALL}, but the patched {@code targetClass} is read for another shape: each method the
+ * selector names, other than a bridge method, calls {@code replacement} exactly once and never calls {@code replaced},
+ * and {@code replacement} has {@code replaced}'s owner and return type and takes {@code replaced}'s arguments followed by at least one more. That
+ * {@code replacement} does {@code replaced}'s work is the rule's claim, checked with {@code javap} when it was written.
+ *
  * <p>{@link ForeignMixinRetarget.Kind#MOVED_BODY}: an {@code @Inject}, {@code @ModifyArg}, {@code @ModifyArgs}, {@code
  * @Redirect}, or MixinExtras {@code @WrapOperation}, {@code @ModifyExpressionValue}, {@code @ModifyReceiver} or {@code
  * @WrapWithCondition} moves when the class's {@code @Mixin} names the rule's {@code targetClass}; its {@code method} is one
@@ -187,7 +193,7 @@ public final class ForeignMixinRetargets {
             String type = annotation.className().stringValue();
             for (ForeignMixinRetarget rule : rules) {
                 Optional<Annotation> retargeted = switch (rule.kind()) {
-                    case AFTER_CALL ->
+                    case AFTER_CALL, LONGER_CALL ->
                         type.equals(INJECT) ? retarget(annotation, rule, patchedClass) : Optional.empty();
                     case MOVED_BODY ->
                         MOVED_BODY_INJECTORS.contains(type)
@@ -242,7 +248,10 @@ public final class ForeignMixinRetargets {
                         .filter(v -> v instanceof AnnotationValue.OfEnum shift
                                 && shift.constantName().equalsString("AFTER"))
                         .isPresent();
-        if (!fits || !patchedShape(rule, named.get().descriptor(), patchedClass)) {
+        boolean shape = rule.kind() == ForeignMixinRetarget.Kind.LONGER_CALL
+                ? longerCallShape(rule, named.get().descriptor(), patchedClass)
+                : patchedShape(rule, named.get().descriptor(), patchedClass);
+        if (!fits || !shape) {
             return Optional.empty();
         }
         return Optional.of(withAtTarget(inject, at, atValue.get(), rule.replacement()));
@@ -317,6 +326,48 @@ public final class ForeignMixinRetargets {
         List<MethodModel> methods = target.get().methods().stream()
                 .filter(method -> method.methodName().equalsString(rule.method())
                         && (descriptor == null || method.methodType().equalsString(descriptor)))
+                .toList();
+        return !methods.isEmpty()
+                && methods.stream()
+                        .map(ForeignMixinRetargets::invokes)
+                        .allMatch(calls -> calls.stream()
+                                                .filter(replacement.get()::matches)
+                                                .count()
+                                        == 1
+                                && calls.stream().noneMatch(replaced.get()::matches));
+    }
+
+    /**
+     * Whether, for a {@link ForeignMixinRetarget.Kind#LONGER_CALL} {@code rule}, {@code replacement} is a method of
+     * {@code replaced}'s class with its return type and its arguments followed by more, and the methods the selector
+     * names (bridge methods aside) call {@code replacement} exactly once and never {@code replaced}.
+     */
+    private static boolean longerCallShape(
+            ForeignMixinRetarget rule, String descriptor, Function<String, Optional<ClassModel>> patchedClass) {
+        Optional<Call> replaced = Call.parse(rule.replaced());
+        Optional<Call> replacement = Call.parse(rule.replacement());
+        if (replaced.isEmpty()
+                || replacement.isEmpty()
+                || !replaced.get().owner().equals(replacement.get().owner())
+                || !returnType(replaced.get()).equals(returnType(replacement.get()))) {
+            return false;
+        }
+        String arguments = replaced.get()
+                .descriptor()
+                .substring(0, replaced.get().descriptor().indexOf(')'));
+        String longer = replacement
+                .get()
+                .descriptor()
+                .substring(0, replacement.get().descriptor().indexOf(')'));
+        Optional<ClassModel> target = patchedClass.apply(rule.targetClass());
+        if (longer.length() <= arguments.length() || !longer.startsWith(arguments) || target.isEmpty()) {
+            return false;
+        }
+        // A bridge method of that name (RecipeManager's prepare returning Object) only calls the real one.
+        List<MethodModel> methods = target.get().methods().stream()
+                .filter(method -> method.methodName().equalsString(rule.method())
+                        && (descriptor == null || method.methodType().equalsString(descriptor))
+                        && (method.flags().flagsMask() & ClassFile.ACC_BRIDGE) == 0)
                 .toList();
         return !methods.isEmpty()
                 && methods.stream()

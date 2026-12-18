@@ -24,7 +24,8 @@ import java.util.Objects;
  *     gives the value instead; for {@link Kind#DROPPED_FLAG}, the name and descriptor of the host's method; for {@link
  *     Kind#MISSING_FIELD}, the static method that gives the field's value from the object, {@code
  *     Lowner;name(Ljava/lang/Object;)type}; for {@link Kind#CONVERTED_LIST}, the static method that adds what the
- *     mixin's handler made to the host's list, {@code Lowner;name(Ljava/util/List;Ljava/util/List;)Ljava/util/List;}
+ *     mixin's handler made to the host's list, {@code Lowner;name(Ljava/util/List;Ljava/util/List;)Ljava/util/List;}; for
+ *     {@link Kind#LONGER_CALL}, the host's call, in the same notation as {@code replaced}
  * @param kind how {@code replacement} stands for {@code replaced}
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -81,7 +82,18 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * only that list stays as a plain method; a new handler gives it an empty {@code ArrayList} and returns what
          * {@code replacement} makes of the host's list and the handler's answer (ADR-0051 97).
          */
-        CONVERTED_LIST
+        CONVERTED_LIST,
+        /**
+         * In {@code method}, the host's patch calls {@code replacement} where the other loader's calls {@code
+         * replaced}: a method of the same class that returns the same type and takes {@code replaced}'s arguments
+         * followed by more, and that does the same work with them (NeoForge's {@code RecipeManager.prepare}, which calls
+         * {@code SimpleJsonResourceReloadListener.scanDirectoryWithModifier} with a {@code Consumer} of the read JSON
+         * where MinecraftForge's calls {@code scanDirectory}; both fill the same map). An {@code @Inject} at {@code
+         * INVOKE} {@code replaced} with {@code shift = AFTER} moves to {@code INVOKE} {@code replacement}, still {@code
+         * shift = AFTER}: its handler sees neither call's arguments. Another injector, or one at or before the call,
+         * does not move (ADR-0051 98).
+         */
+        LONGER_CALL
     }
 
     /** A rule of {@link Kind#AFTER_CALL}. */
