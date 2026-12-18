@@ -107,6 +107,8 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/common/ForgeMod",
             // ADR-0051 89: Forge's model data manager of a client level (ModelDataManagerAdapter; see ONLY_MEMBERS).
             "net/minecraftforge/client/model/data/ModelDataManager",
+            // ADR-0051 97: Forge's picture-in-picture renderers, handed to NeoForge's pools (PictureInPictureAdapter).
+            "net/minecraftforge/client/event/RegisterPictureInPictureRendererEvent",
             "net/minecraftforge/event/AttachCapabilitiesEvent",
             "net/minecraftforge/event/AttachCapabilitiesEvent$Entities",
             "net/minecraftforge/common/util/BlockSnapshot",
