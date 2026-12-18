@@ -53,6 +53,9 @@ public final class ForgeMemberCalls {
             "net/minecraft/client/player/AbstractClientPlayer",
             "net/minecraft/client/player/LocalPlayer");
 
+    /** Forge Config API Port's registry of NeoForge configs (ADR-0051 90). */
+    public static final String CONFIG_REGISTRY = "fuzs/forgeconfigapiport/forge/api/v5/NeoForgeConfigRegistry";
+
     private static final Map<String, Answer> ANSWERS = answers();
 
     private static final String REGISTRY_OBJECT = "Lnet/minecraftforge/registries/RegistryObject;";
@@ -141,6 +144,16 @@ public final class ForgeMemberCalls {
         add(answers, ENTITIES, "getCapability", "(" + CAPABILITY + DIRECTION + ")" + OPTIONAL, capabilities);
         add(answers, ENTITIES, "invalidateCaps", "()V", capabilities);
         add(answers, ENTITIES, "reviveCaps", "()V", capabilities);
+        // ADR-0051 90: Forge Config API Port's registry of NeoForge configs, whose classes the adapter cannot name.
+        String spec = "Lnet/minecraftforge/fml/config/ModConfig$Type;Lnet/neoforged/fml/config/IConfigSpec;";
+        for (String mod : List.of("Ljava/lang/String;", "Lnet/minecraftforge/fml/ModContainer;")) {
+            for (String file : List.of("", "Ljava/lang/String;")) {
+                String arguments = mod + spec + file + ")V";
+                answers.put(
+                        CONFIG_REGISTRY + ".register(" + arguments,
+                        new Answer(ADAPTERS + "NeoForgeConfigAdapter", "register", "(Ljava/lang/Object;" + arguments));
+            }
+        }
         return Map.copyOf(answers);
     }
 
