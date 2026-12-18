@@ -56,6 +56,13 @@ public final class ForgeMemberCalls {
     /** Forge Config API Port's registry of NeoForge configs (ADR-0051 90). */
     public static final String CONFIG_REGISTRY = "fuzs/forgeconfigapiport/forge/api/v5/NeoForgeConfigRegistry";
 
+    /** The Minecraft classes, and Forge's, that the calls of ADR-0051 89 name, as markers of the classes to read too. */
+    public static final String LIQUID_BLOCK = "net/minecraft/world/level/block/LiquidBlock";
+
+    public static final String CLIENT_LEVEL = "net/minecraft/client/multiplayer/ClientLevel";
+
+    private static final String MODEL_DATA_MANAGER = "Lnet/minecraftforge/client/model/data/ModelDataManager;";
+
     private static final Map<String, Answer> ANSWERS = answers();
 
     private static final String REGISTRY_OBJECT = "Lnet/minecraftforge/registries/RegistryObject;";
@@ -156,6 +163,20 @@ public final class ForgeMemberCalls {
                         new Answer(ADAPTERS + "NeoForgeConfigAdapter", "register", "(Ljava/lang/Object;" + arguments));
             }
         }
+
+        // ADR-0051 89: NeoForge has LiquidBlock's fluid as a public field, and no model data manager of Forge's.
+        add(
+                answers,
+                List.of(LIQUID_BLOCK),
+                "getFluid",
+                "()Lnet/minecraft/world/level/material/FlowingFluid;",
+                "LiquidBlockAdapter");
+        add(
+                answers,
+                List.of(CLIENT_LEVEL),
+                "getModelDataManager",
+                "()" + MODEL_DATA_MANAGER,
+                "ModelDataManagerAdapter");
         return Map.copyOf(answers);
     }
 

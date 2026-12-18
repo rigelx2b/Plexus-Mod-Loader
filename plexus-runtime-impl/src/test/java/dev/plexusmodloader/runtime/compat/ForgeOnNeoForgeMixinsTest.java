@@ -89,6 +89,61 @@ class ForgeOnNeoForgeMixinsTest {
                 ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
     }
 
+    /**
+     * ADR-0051 92: NeoForge's Mixin only warns about a missing target class in a configuration that is not required, so a
+     * mixin for another mod's class fits there. The game's own classes and any class in a required configuration are
+     * still named.
+     */
+    @Test
+    void aMixinForAnotherModsClassFitsOnlyInAConfigurationThatIsNotRequired() throws IOException {
+        Map<String, byte[]> mixins = Map.of(
+                "example/mixin/OtherModMixin", mixin("org/othermod/Renderer", type -> {}),
+                "example/mixin/GameMixin", mixin("net/minecraft/server/Gone", type -> {}));
+        Path optional =
+                modJar("{\"package\": \"example.mixin\", \"mixins\": [\"OtherModMixin\", \"GameMixin\"]}", mixins);
+        assertEquals(
+                List.of("example.mixins.json GameMixin: target net.minecraft.server.Gone is not in the game"),
+                ForgeOnNeoForgeMixins.unfit(optional, GameSide.DEDICATED_SERVER, game()));
+        Path required = modJar(config("\"mixins\": [\"OtherModMixin\"]"), mixins);
+        assertEquals(
+                List.of("example.mixins.json OtherModMixin: target org.othermod.Renderer is not in the game"),
+                ForgeOnNeoForgeMixins.unfit(required, GameSide.DEDICATED_SERVER, game()));
+    }
+
+    /**
+     * ADR-0051 92: Mixin fails for a method selector that matches nothing only when the injector's {@code require} is
+     * above 0, so with the configuration's {@code defaultRequire} at 0 or below such an injector fits.
+     */
+    @Test
+    void aMethodTheGameLacksFitsWhenNothingIsRequired() throws IOException {
+        Path jar = modJar(
+                config("\"injectors\": {\"defaultRequire\": -1}, \"mixins\": [\"ServerMixin\"]"),
+                Map.of(
+                        "example/mixin/ServerMixin",
+                        injectMixin("otherModsTick", "Lnet/minecraft/server/Server;tickConnection()V")));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
+    }
+
+    /**
+     * An invoker named {@code "<init>"} calls a constructor whatever its own name (ADR-0051 94): it is looked up as
+     * {@code <init>} returning {@code void}. {@code Server} has no constructor here, so it is named that way.
+     */
+    @Test
+    void anInvokerOfInitCallsAConstructor() throws IOException {
+        byte[] invoker = mixin(
+                SERVER,
+                type -> type.withMethod(
+                        "build",
+                        MethodTypeDesc.of(SERVER_DESC),
+                        ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                        method -> method.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                ClassDesc.ofDescriptor(INVOKER), AnnotationElement.ofString("value", "<init>"))))));
+        Path jar = modJar(config("\"mixins\": [\"ServerAccess\"]"), Map.of("example/mixin/ServerAccess", invoker));
+        assertEquals(
+                List.of("example.mixins.json ServerAccess: @Invoker <init>()V is not in net.minecraft.server.Server"),
+                ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
+    }
+
     /** An accessor, invoker or shadow of a member the game lacks is named. */
     @Test
     void anAccessedMemberTheGameLacksIsNamed() throws IOException {

@@ -242,7 +242,7 @@ public final class ForgeOnNeoForgeAccessTransformers {
         }
         MethodTypeDesc type;
         try {
-            type = MethodTypeDesc.ofDescriptor(member.substring(open));
+            type = MethodTypeDesc.ofDescriptor(member.substring(open).replace('.', '/'));
         } catch (IllegalArgumentException e) {
             return false; // named as a line without a valid descriptor
         }
@@ -281,7 +281,9 @@ public final class ForgeOnNeoForgeAccessTransformers {
             return declared ? null : "field " + member + " is not in " + className;
         }
         String name = member.substring(0, open);
-        String descriptor = member.substring(open);
+        // ADR-0051 93: both engines' parsers (MinecraftForge's AccessTransformerList, NeoForge's AtParser) read a
+        // method descriptor with '.' as '/', so Physics Mod's 'getElements()Ljava.util.List;' applies on both.
+        String descriptor = member.substring(open).replace('.', '/');
         if (!name.equals("<init>") && !IDENTIFIER.matcher(name).matches()) {
             return "'" + member + "' is not a method";
         }
