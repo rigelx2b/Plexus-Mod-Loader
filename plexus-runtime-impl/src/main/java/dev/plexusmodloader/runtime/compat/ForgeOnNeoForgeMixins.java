@@ -903,9 +903,11 @@ public final class ForgeOnNeoForgeMixins {
                         checkPoint(injector, at, target, methods);
                     }
                     for (MethodModel method : methods) {
-                        if (staticHandler != method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
-                            problems.add(where + ": " + injector + " handler is " + (staticHandler ? "" : "not ")
-                                    + "static, unlike "
+                        // ADR-0051 96: Mixin checks a @ModifyVariable handler's modifiers only loosely (Injector
+                        // checkTargetForNode -> checkTargetModifiers(target, false)): a static handler may modify a
+                        // local of an instance method; a handler that is not static may not serve a static method.
+                        if (!staticHandler && method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                            problems.add(where + ": " + injector + " handler is not static, unlike "
                                     + dotted(target.thisClass().asInternalName()) + "#"
                                     + method.methodName().stringValue());
                             continue;

@@ -648,6 +648,14 @@ class ForgeOnNeoForgeMixinsTest {
     /** ADR-0051 56, as Sound Physics Remastered's SourceMixin: a @ModifyVariable of an argument at HEAD. */
     @Test
     void aModifyVariableOfAnArgumentIsChecked() throws IOException {
+        // ADR-0051 96, as Physics Mod's MixinGuiRenderer: a static handler may modify an instance method's argument.
+        Path staticHandler = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of(
+                        "example/mixin/Locals",
+                        modifyVariableMixin(ConstantDescs.CD_String, ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC)));
+        assertEquals(
+                List.of(), ForgeOnNeoForgeMixins.unfit(staticHandler, GameSide.DEDICATED_SERVER, localsGame(true)));
         Path fits = modJar(
                 config("\"mixins\": [\"Locals\"]"),
                 Map.of("example/mixin/Locals", modifyVariableMixin(ConstantDescs.CD_String)));
@@ -1293,12 +1301,18 @@ class ForgeOnNeoForgeMixinsTest {
 
     /** {@code @ModifyVariable(method = "award", at = @At("HEAD"), ordinal = 0, argsOnly = true)} of {@code type}. */
     private static byte[] modifyVariableMixin(ClassDesc type) {
+        return modifyVariableMixin(type, ClassFile.ACC_PRIVATE);
+    }
+
+    /** {@link #modifyVariableMixin(ClassDesc)} with the handler's access {@code flags}. */
+    private static byte[] modifyVariableMixin(ClassDesc type, int flags) {
+        int slot = (flags & ClassFile.ACC_STATIC) != 0 ? 0 : 1;
         return mixin(
                 SERVER,
                 members -> members.withMethod(
                         "modify",
                         MethodTypeDesc.of(type, type),
-                        ClassFile.ACC_PRIVATE,
+                        flags,
                         builder -> builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
                                         ClassDesc.ofDescriptor(
                                                 "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;"),
@@ -1309,10 +1323,10 @@ class ForgeOnNeoForgeMixinsTest {
                                         AnnotationElement.ofBoolean("argsOnly", true))))
                                 .withCode(code -> {
                                     if (type.equals(ConstantDescs.CD_int)) {
-                                        code.iload(1);
+                                        code.iload(slot);
                                         code.ireturn();
                                     } else {
-                                        code.aload(1);
+                                        code.aload(slot);
                                         code.areturn();
                                     }
                                 })));
