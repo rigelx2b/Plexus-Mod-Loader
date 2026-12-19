@@ -80,6 +80,46 @@ class ForgePatchMemberRulesTest {
                 rule.action());
     }
 
+    /**
+     * ADR-0051 138, as Forge's own {@code ChunkEvent.getLevel()}: a default method of an interface that calls {@code
+     * ChunkAccess.getWorldForge()} is a call site, rewritten to the hook of the same name.
+     */
+    @Test
+    void forgesChunkEventLevelIsACallSite() throws IOException {
+        ClassDesc chunk = ClassDesc.of("net.minecraft.world.level.chunk.ChunkAccess");
+        ClassDesc levelAccessor = ClassDesc.of("net.minecraft.world.level.LevelAccessor");
+        ClassDesc event = ClassDesc.of("com.example.Handler");
+        Path jar = jar(ClassFile.of(ClassFile.StackMapsOption.DROP_STACK_MAPS).build(event, type -> {
+            type.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT);
+            type.withMethod(
+                    "getChunk", MethodTypeDesc.of(chunk), ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, method -> {});
+            type.withMethodBody("getLevel", MethodTypeDesc.of(levelAccessor), ClassFile.ACC_PUBLIC, code -> {
+                code.aload(0);
+                code.invokeinterface(event, "getChunk", MethodTypeDesc.of(chunk));
+                code.invokevirtual(chunk, "getWorldForge", MethodTypeDesc.of(levelAccessor));
+                code.areturn();
+            });
+        }));
+        List<ForgePatchMembers.CallSite> sites = ForgePatchMemberRules.callSites(List.of(jar));
+        assertEquals(1, sites.size());
+        assertEquals("getLevel", sites.getFirst().methodName());
+
+        TransformRuleDefinition rule = ForgePatchMemberRules.rules(
+                        "26.2", "dev/plexusmodloader/game/layer/v26_2", sites)
+                .getFirst();
+        assertEquals("plexus:forge_patch_member/1/getworldforge", rule.ruleId());
+        assertEquals(
+                new RedirectCall(
+                        new MethodTarget(
+                                "net/minecraft/world/level/chunk/ChunkAccess",
+                                "getWorldForge",
+                                "()Lnet/minecraft/world/level/LevelAccessor;"),
+                        RedirectCall.ALL,
+                        "dev/plexusmodloader/game/layer/v26_2/ForgePatchMemberHooks",
+                        "getWorldForge"),
+                rule.action());
+    }
+
     private Path jar(byte[] handler) throws IOException {
         Path path = directory.resolve("forge-mod.jar");
         try (OutputStream file = Files.newOutputStream(path);

@@ -5,6 +5,9 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.MappedRegistry;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.chunk.ChunkAccess;
 
 /**
  * Forge on NeoForge (ADR-0051 decision 50): the hooks a Forge mod's call of a member MinecraftForge's patches add is
@@ -101,5 +104,36 @@ public final class ForgePatchMemberHooks {
     /** MinecraftForge's {@code AbstractContainerScreen.getYSize()}: the container's height on the screen. */
     public static int getYSize(AbstractContainerScreen<?> screen) {
         return ContainerScreen.read(ContainerScreen.HEIGHT, screen);
+    }
+
+    /** NeoForge's {@code ChunkAccess.getLevel()}, which the vanilla game this layer is compiled against does not have. */
+    private static final class ChunkLevel {
+        static final MethodHandle GET_LEVEL;
+
+        static {
+            try {
+                GET_LEVEL = MethodHandles.publicLookup()
+                        .findVirtual(ChunkAccess.class, "getLevel", MethodType.methodType(Level.class));
+            } catch (ReflectiveOperationException e) {
+                throw new ExceptionInInitializerError(e);
+            }
+        }
+    }
+
+    /**
+     * MinecraftForge's {@code ChunkAccess.getWorldForge()} (ADR-0051 138): NeoForge's {@code getLevel()}, the level of a
+     * loaded chunk and {@code null} for any other chunk, as Forge's.
+     *
+     * @throws ExceptionInInitializerError when this game's {@code ChunkAccess} has no {@code getLevel()}; the link check
+     *     leaves such a mod out first
+     */
+    public static LevelAccessor getWorldForge(ChunkAccess chunk) {
+        try {
+            return (Level) ChunkLevel.GET_LEVEL.invoke(chunk);
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

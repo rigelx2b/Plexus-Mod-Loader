@@ -1051,9 +1051,12 @@ final class NeoForgeGameHost implements GameHost {
             rules.add(ForgeLayerDefinitionRules.rule(request.gameVersion(), gameLayerPackage));
             // ADR-0051 66: Forge's client item extensions, answered from NeoForge's (client only).
             rules.add(ForgeItemExtensionRules.rule(request.gameVersion(), gameLayerPackage));
-            // ADR-0051 50: calls of Forge patch members in the Forge mods, to NeoForge's members of the same effect.
+            // ADR-0051 50: calls of Forge patch members in the Forge mods, to NeoForge's members of the same effect;
+            // ADR-0051 138: and in Forge's universal jar, whose ChunkEvent.getLevel() calls one.
+            List<Path> callers = new ArrayList<>(forgeModJars);
+            callers.add(forgeLibraries.getLast());
             rules.addAll(ForgePatchMemberRules.rules(
-                    request.gameVersion(), gameLayerPackage, ForgePatchMemberRules.callSites(forgeModJars)));
+                    request.gameVersion(), gameLayerPackage, ForgePatchMemberRules.callSites(callers)));
             // ADR-0051 54: the Forge mods held back are constructed where MinecraftForge constructs its mods.
             if (!lateForgeModJars.isEmpty()) {
                 rules.add(ForgeLateConstruction.rule(

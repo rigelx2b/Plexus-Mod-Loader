@@ -83,7 +83,20 @@ public final class ForgePatchMembers {
             containerScreenGetter("getGuiLeft", "getLeftPos", "leftPos"),
             containerScreenGetter("getGuiTop", "getTopPos", "topPos"),
             containerScreenGetter("getXSize", "getImageWidth", "imageWidth"),
-            containerScreenGetter("getYSize", "getImageHeight", "imageHeight"));
+            containerScreenGetter("getYSize", "getImageHeight", "imageHeight"),
+            new Member(
+                    "net/minecraft/world/level/chunk/ChunkAccess",
+                    "getWorldForge",
+                    "()Lnet/minecraft/world/level/LevelAccessor;",
+                    "getLevel",
+                    "()Lnet/minecraft/world/level/Level;",
+                    "getWorldForge",
+                    "javap -c on the patched client jars (2026-12-19): Forge 26.2-65.1.9's ChunkAccess.getWorldForge()"
+                            + " returns null and LevelChunk's returns getLevel(); NeoForge 26.2.0.95's"
+                            + " ChunkAccess.getLevel() returns null and LevelChunk's returns its level field, which"
+                            + " LevelChunk.getLevel() also returns on Forge; NeoForge 26.3.0.119 has the same getLevel()."
+                            + " Forge's own ChunkEvent.getLevel() calls it, so JourneyMap's chunk load listener does"
+                            + " (ADR-0051 138)."));
 
     /** ADR-0051 76: a getter Forge's patch adds for a protected field of the container screen, and NeoForge's for it. */
     private static Member containerScreenGetter(String name, String neoForgeName, String field) {
