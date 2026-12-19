@@ -31,6 +31,7 @@ Compile only: NeoForge 26.2's patched game and API, Forge 26.2's universal jar a
 
 ```
 .\gradlew.bat :plexus-forge-on-neoforge-v26_2:jar
+.\gradlew.bat :plexus-forge-on-neoforge-v26_2:test
 .\gradlew.bat :plexus-bridge-forge:test --tests "*ForgeAdapterCheckTest*"
 .\gradlew.bat :plexus-bootstrap:forgeOnNeoForgeHello "-PplexusMinecraft=26.2"
 ```

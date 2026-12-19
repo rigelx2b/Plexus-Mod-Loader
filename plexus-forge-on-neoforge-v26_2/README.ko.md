@@ -31,6 +31,7 @@ NeoForge가 게임을 실행할 때 MinecraftForge API의 일부가 동작하게
 
 ```
 .\gradlew.bat :plexus-forge-on-neoforge-v26_2:jar
+.\gradlew.bat :plexus-forge-on-neoforge-v26_2:test
 .\gradlew.bat :plexus-bridge-forge:test --tests "*ForgeAdapterCheckTest*"
 .\gradlew.bat :plexus-bootstrap:forgeOnNeoForgeHello "-PplexusMinecraft=26.2"
 ```
