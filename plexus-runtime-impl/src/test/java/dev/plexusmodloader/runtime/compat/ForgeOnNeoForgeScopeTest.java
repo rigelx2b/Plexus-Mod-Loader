@@ -211,6 +211,27 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
+     * ADR-0051 134, as JourneyMap's operator check: the side of the current thread, which the host's patch of Forge's
+     * {@code EffectiveSide.get()} answers; not a new instance of the class.
+     */
+    @Test
+    void theEffectiveSideIsNotNamedButANewInstanceIs() throws IOException {
+        ClassDesc side = ClassDesc.ofInternalName("net/minecraftforge/fml/util/thread/EffectiveSide");
+        ClassDesc logical = ClassDesc.ofInternalName("net/minecraftforge/fml/LogicalSide");
+        Path jar = jar("side.jar", Map.of(), null, code -> {
+            code.invokestatic(side, "get", MethodTypeDesc.of(logical));
+            code.pop();
+            code.new_(side);
+            code.dup();
+            code.invokespecial(side, "<init>", MethodTypeDesc.of(ConstantDescs.CD_void));
+            code.pop();
+        });
+        assertEquals(
+                List.of("net/minecraftforge/fml/util/thread/EffectiveSide.<init>"),
+                ForgeOnNeoForgeScope.unsupported(jar));
+    }
+
+    /**
      * ADR-0051 41, as spark's platform information: the Forge and Minecraft versions; not the update check's status and
      * target, which read the forge mod's file in Forge's ModList.
      */

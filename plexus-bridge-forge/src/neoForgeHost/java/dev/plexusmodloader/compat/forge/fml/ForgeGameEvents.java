@@ -16,7 +16,6 @@ import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.ICancellableEvent;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.util.thread.EffectiveSide;
 
 /**
  * Forge on NeoForge, F-N3 (ADR-0051): listens on NeoForge's game bus for each event of {@link
@@ -650,8 +649,6 @@ final class ForgeGameEvents {
     }
 
     private static net.minecraftforge.fml.LogicalSide side(Object event) {
-        return EffectiveSide.get().isClient()
-                ? net.minecraftforge.fml.LogicalSide.CLIENT
-                : net.minecraftforge.fml.LogicalSide.SERVER;
+        return ForgeSideHooks.effectiveSide();
     }
 }

@@ -290,6 +290,17 @@ final class ForgeOnNeoForgeLibraries {
             if (!noModList.isEmpty()) {
                 return declineAll(request, jars, "Forge's ModList cannot be set up: " + String.join("; ", noModList));
             }
+            // ADR-0051 134: the one read of LogicalSide.CLIENT that the host's patch of EffectiveSide.get() replaces.
+            int sideReads = ForgeEffectiveSidePatch.reads(
+                    only(libraries, name -> name.startsWith("fmlcore-"), "fmlcore-*.jar"));
+            if (sideReads != 1) {
+                return declineAll(
+                        request,
+                        jars,
+                        "Forge's effective side hook missing: " + ForgeEffectiveSidePatch.OWNER + "."
+                                + ForgeEffectiveSidePatch.METHOD + "() has " + sideReads + " read(s) of "
+                                + ForgeEffectiveSidePatch.SIDE + "." + ForgeEffectiveSidePatch.FIELD);
+            }
         } catch (IOException e) {
             return declineAll(request, jars, e.toString());
         }

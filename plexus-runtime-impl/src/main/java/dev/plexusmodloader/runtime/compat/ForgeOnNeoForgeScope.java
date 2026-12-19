@@ -370,6 +370,9 @@ public final class ForgeOnNeoForgeScope {
             // ADR-0051 60: the folder of default config files (defaultConfigPath only, see ONLY_MEMBERS), which the
             // host's patch of Forge's fmlloader answers with NeoForge's setting.
             "net/minecraftforge/fml/loading/FMLConfig",
+            // ADR-0051 134: the side of the current thread (get only, see ONLY_MEMBERS), which the host's patch of
+            // Forge's fmlcore answers with NeoForge's.
+            "net/minecraftforge/fml/util/thread/EffectiveSide",
             "net/minecraftforge/api/distmarker/Dist",
             "net/minecraftforge/api/distmarker/OnlyIn",
             "net/minecraftforge/api/distmarker/OnlyIns",
@@ -599,6 +602,7 @@ public final class ForgeOnNeoForgeScope {
             Map.entry("net/minecraftforge/fml/loading/FMLEnvironment", Set.of("dist", "production")),
             Map.entry("net/minecraftforge/fml/loading/FMLLoader", Set.of("getDist", "getGamePath", "isProduction")),
             Map.entry("net/minecraftforge/fml/loading/FMLConfig", Set.of("defaultConfigPath")),
+            Map.entry("net/minecraftforge/fml/util/thread/EffectiveSide", Set.of("get")),
             Map.entry(
                     "net/minecraftforge/fml/javafmlmod/FMLJavaModLoadingContext",
                     Set.of(
