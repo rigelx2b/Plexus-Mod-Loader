@@ -78,7 +78,10 @@ public final class NeoForgeWindowDriver {
         server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command));
     }
 
-    /** Opens the world to LAN. 26.3's publish command has no game mode argument; earlier versions take one. */
+    /**
+     * Opens the world to LAN. 26.3's publish command has no game mode argument ({@code javap}); the form with one is
+     * tried first and kept where it parses.
+     */
     private static void publish(MinecraftServer server) {
         server.execute(() -> {
             CommandSourceStack source = server.createCommandSourceStack();

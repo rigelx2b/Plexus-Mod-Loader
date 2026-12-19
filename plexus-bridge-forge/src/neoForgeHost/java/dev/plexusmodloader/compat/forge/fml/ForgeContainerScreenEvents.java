@@ -167,7 +167,8 @@ final class ForgeContainerScreenEvents {
         neoForgeBus.addListener(
                 EventPriority.NORMAL, false, (Class<Event>) neoForgeForeground, forwarding::forwardForeground);
         log.accept("Forge on NeoForge: Forge's container screen background and foreground events passed on from"
-                + " NeoForge's screen events (experimental, ADR-0051 74)");
+                + " NeoForge's " + neoForgeBackground.getName() + " and " + neoForgeForeground.getName()
+                + " (experimental, ADR-0051 74 and 139)");
     }
 
     private void forwardBackground(Event event) {
