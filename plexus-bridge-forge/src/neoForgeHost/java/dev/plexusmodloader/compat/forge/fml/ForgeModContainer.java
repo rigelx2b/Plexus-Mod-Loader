@@ -312,7 +312,8 @@ final class ForgeModContainer extends ModContainer {
      * Hands Forge's queued work of {@code stage} to the render thread's task queue without waiting for it (ADR-0051
      * 137). NeoForge's render thread waits for loading without running its queue, so the work runs at its first round of
      * tasks after loading, before the first resource reload is applied. The game's queue would only log a failure; it
-     * becomes FML's loading issue instead, which NeoForge's loading error screen shows once the first reload is done.
+     * becomes FML's loading issue instead, which NeoForge's loading error screen should show once the first reload is
+     * done (read with {@code javap}; no run has failed this way yet).
      * With no {@code Minecraft} yet the work runs here.
      */
     private void onRenderThread(ModLoadingStage stage) {

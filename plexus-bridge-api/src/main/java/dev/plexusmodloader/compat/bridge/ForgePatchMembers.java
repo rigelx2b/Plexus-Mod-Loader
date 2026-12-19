@@ -94,7 +94,8 @@ public final class ForgePatchMembers {
                     "javap -c on the patched client jars (2026-12-19): Forge 26.2-65.1.9's ChunkAccess.getWorldForge()"
                             + " returns null and LevelChunk's returns getLevel(); NeoForge 26.2.0.95's"
                             + " ChunkAccess.getLevel() returns null and LevelChunk's returns its level field, which"
-                            + " LevelChunk.getLevel() also returns on Forge; NeoForge 26.3.0.119 has the same getLevel()."
+                            + " LevelChunk.getLevel() also returns on Forge; NeoForge 26.1.0.19-beta and 26.3.0.119 have the same"
+                            + " getLevel()."
                             + " Forge's own ChunkEvent.getLevel() calls it, so JourneyMap's chunk load listener does"
                             + " (ADR-0051 138)."));
 
