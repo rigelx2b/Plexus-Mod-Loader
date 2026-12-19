@@ -97,6 +97,15 @@ import java.util.List;
  * removeBlock(BlockPos pos, BlockState state, boolean canHarvest, ItemStack toolStack)}, which does the same with the
  * state its caller passes and the tool, {@code removed} in local 5. So the map is {@code pos}, {@code canHarvest},
  * {@code state}, {@code removed} to the host's 0, 2, 1 and its first local.
+ *
+ * <p>{@code ForgeLayerInstance.drawScreen} (JourneyMap's {@code ClientHooksMixin}, an {@code @Inject} at {@code HEAD} of
+ * this method of Forge's own library and a {@code @Shadow} of {@code screen()}), from {@code javap -c -l} on
+ * MinecraftForge {@code 26.2-65.1.9} and {@code 26.3-66.1.12} and NeoForge {@code 26.2.0.95} and {@code 26.3.0.119}
+ * (ADR-0051 133): MinecraftForge's {@code Gui} extends {@code ForgeLayerInstance}, and its {@code
+ * extractRenderState(DeltaTracker, boolean, boolean)} is the one caller ({@code drawScreen(graphics, xMouse, yMouse,
+ * realtime delta)}). At that place NeoForge's calls {@code ClientHooks.extractScreen(screen, screenLayers, graphics,
+ * xMouse, yMouse, game time delta)} once, and its {@code Gui} declares {@code screen()}. The handler does not read the
+ * partial tick, the only value that differs. Not read on 26.1, where the rule applies only if the shape matches.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
@@ -130,6 +139,7 @@ final class ForgeOnNeoForgeMixinRetargets {
     private static final String SPRITE_LAMBDA = "lambda$create$0(Ljava/util/Set;Lnet/minecraft/resources/Identifier;"
             + "Lnet/minecraft/server/packs/resources/Resource;";
     private static final String SPRITE_CONTENTS = "Lnet/minecraft/client/renderer/texture/SpriteContents;";
+    private static final String GRAPHICS = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;";
 
     private ForgeOnNeoForgeMixinRetargets() {}
 
@@ -230,6 +240,15 @@ final class ForgeOnNeoForgeMixinRetargets {
                         "removeBlock(Lnet/minecraft/core/BlockPos;Z)Z",
                         "removeBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z"
                                 + "Lnet/minecraft/world/item/ItemStack;)Z#0,2,1,4",
-                        ForeignMixinRetarget.Kind.LOCAL_TO_ARGUMENT));
+                        ForeignMixinRetarget.Kind.LOCAL_TO_ARGUMENT),
+                new ForeignMixinRetarget(
+                        "net/minecraftforge/client/gui/overlay/ForgeLayerInstance",
+                        "drawScreen",
+                        "drawScreen(" + GRAPHICS + "IIF)V",
+                        "Lnet/minecraft/client/gui/Gui;extractRenderState(Lnet/minecraft/client/DeltaTracker;ZZ)V"
+                                + "#Lnet/neoforged/neoforge/client/ClientHooks;extractScreen("
+                                + "Lnet/minecraft/client/gui/screens/Screen;Ljava/util/Stack;" + GRAPHICS + "IIF)V"
+                                + "#2,3,4,5",
+                        ForeignMixinRetarget.Kind.CALL_SITE));
     }
 }

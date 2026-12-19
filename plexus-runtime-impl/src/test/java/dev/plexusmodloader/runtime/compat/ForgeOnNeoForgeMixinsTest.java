@@ -79,6 +79,10 @@ class ForgeOnNeoForgeMixinsTest {
                 ForgeOnNeoForgeMixins.unfit(jar, GameSide.DEDICATED_SERVER, game()));
     }
 
+    /**
+     * A Forge class the game lacks, such as Forge's {@code ForgeLayerInstance} in a mixin no {@code CALL_SITE} rule moved,
+     * is named; the scope check relies on this for that class (ADR-0051 133).
+     */
     @Test
     void aTargetClassTheGameLacksIsNamed() throws IOException {
         Path jar = modJar(

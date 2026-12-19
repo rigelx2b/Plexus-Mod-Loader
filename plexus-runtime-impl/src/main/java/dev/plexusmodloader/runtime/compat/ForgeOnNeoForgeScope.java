@@ -3,6 +3,7 @@ package dev.plexusmodloader.runtime.compat;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.classfile.Annotation;
+import java.lang.classfile.AnnotationElement;
 import java.lang.classfile.AnnotationValue;
 import java.lang.classfile.AttributedElement;
 import java.lang.classfile.Attributes;
@@ -1066,7 +1067,7 @@ public final class ForgeOnNeoForgeScope {
                         if (!text.equals(owner)) {
                             found.add(owner);
                         }
-                    } else if (!allowed(owner, server)) {
+                    } else if (!allowed(owner, server) && !callSiteMixinTargetOnly(model, owner)) {
                         found.add(owner);
                     }
                 }
@@ -1175,6 +1176,80 @@ public final class ForgeOnNeoForgeScope {
                         .anyMatch(argument -> argument instanceof ClassEntry type
                                 && type.asInternalName().equals(owner)))
                 .orElse(false);
+    }
+
+    /**
+     * Classes of Forge's own library that a mixin class may name as its {@code @Mixin} target and nowhere else (ADR-0051
+     * 133): a {@code CALL_SITE} rule of the host moves such a mixin to the game's class that calls the library method.
+     * The link check ({@code ForgeOnNeoForgeMixins}) reads the mixin as the rules leave it and reports a target that is not
+     * in the game, so a mixin no rule moved is still a reason.
+     */
+    static final Set<String> CALL_SITE_MIXIN_TARGETS =
+            Set.of("net/minecraftforge/client/gui/overlay/ForgeLayerInstance");
+
+    private static final String MIXIN_DESCRIPTOR = "Lorg/spongepowered/asm/mixin/Mixin;";
+    private static final String PSEUDO_DESCRIPTOR = "Lorg/spongepowered/asm/mixin/Pseudo;";
+
+    /**
+     * Whether {@code model} names {@code owner}, one of {@link #CALL_SITE_MIXIN_TARGETS}, only as a class in the {@code
+     * value} of its {@code @Mixin}, without {@code @Pseudo}: no other text of its constant pool names the class (as a class entry, a descriptor, a
+     * signature or a string does), no field or member reference has the class as its type, and no other annotation of
+     * the class, its fields or methods names it.
+     */
+    private static boolean callSiteMixinTargetOnly(ClassModel model, String owner) {
+        if (!CALL_SITE_MIXIN_TARGETS.contains(owner)) {
+            return false;
+        }
+        String type = "L" + owner + ";";
+        String dotted = owner.replace('/', '.');
+        boolean mixinTarget = false;
+        for (Annotation annotation : annotations(model)) {
+            if (annotation.className().equalsString(PSEUDO_DESCRIPTOR)) {
+                // The link check does not report a missing target of a @Pseudo mixin, which then does nothing.
+                return false;
+            }
+            boolean mixin = annotation.className().equalsString(MIXIN_DESCRIPTOR);
+            for (AnnotationElement element : annotation.elements()) {
+                boolean names = namesClass(element.value(), type);
+                if (names && !(mixin && element.name().equalsString("value"))) {
+                    return false;
+                }
+                mixinTarget |= names;
+            }
+        }
+        if (!mixinTarget) {
+            return false;
+        }
+        for (PoolEntry entry : model.constantPool()) {
+            if (entry instanceof Utf8Entry utf8) {
+                String text = utf8.stringValue();
+                if (!text.equals(type) && (text.contains(owner) || text.contains(dotted))) {
+                    return false;
+                }
+            } else if (entry instanceof MemberRefEntry member && member.type().equalsString(type)) {
+                return false;
+            }
+        }
+        if (model.fields().stream().anyMatch(field -> field.fieldType().equalsString(type))) {
+            return false;
+        }
+        List<Annotation> members = new ArrayList<>();
+        model.fields().forEach(field -> members.addAll(annotations(field)));
+        model.methods().forEach(method -> members.addAll(annotations(method)));
+        return members.stream()
+                .flatMap(annotation -> annotation.elements().stream())
+                .noneMatch(element -> namesClass(element.value(), type));
+    }
+
+    /** Whether {@code value} is, or has among its items or nested annotations, the class of descriptor {@code type}. */
+    private static boolean namesClass(AnnotationValue value, String type) {
+        return switch (value) {
+            case AnnotationValue.OfClass named -> named.className().equalsString(type);
+            case AnnotationValue.OfArray array -> array.values().stream().anyMatch(item -> namesClass(item, type));
+            case AnnotationValue.OfAnnotation nested ->
+                nested.annotation().elements().stream().anyMatch(element -> namesClass(element.value(), type));
+            default -> false;
+        };
     }
 
     /** Whether a Forge mod handed to NeoForge may name {@code forgeClass} (an internal name). */

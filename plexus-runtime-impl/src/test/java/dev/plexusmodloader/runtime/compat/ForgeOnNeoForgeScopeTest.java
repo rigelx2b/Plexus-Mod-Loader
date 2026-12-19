@@ -1632,6 +1632,108 @@ class ForgeOnNeoForgeScopeTest {
         }
     }
 
+    /**
+     * ADR-0051 133, as JourneyMap's {@code ClientHooksMixin}: a mixin may name Forge's {@code ForgeLayerInstance} as its
+     * {@code @Mixin} target, which a {@code CALL_SITE} rule moves to the game's {@code Gui}; any other use of the class
+     * is still a reason, in that mixin too.
+     */
+    @Test
+    void aMixinMayNameForgesLayerInstanceAsItsTargetOnly() {
+        ClassDesc layers = ClassDesc.ofInternalName("net/minecraftforge/client/gui/overlay/ForgeLayerInstance");
+        ClassDesc screen = ClassDesc.ofInternalName("net/minecraft/client/gui/screens/Screen");
+        ClassDesc mixin = ClassDesc.of("org.spongepowered.asm.mixin.Mixin");
+        ClassDesc shadow = ClassDesc.of("org.spongepowered.asm.mixin.Shadow");
+        Annotation target = Annotation.of(
+                mixin, AnnotationElement.of("value", AnnotationValue.ofArray(AnnotationValue.ofClass(layers))));
+        Set<String> found = new TreeSet<>();
+        ForgeOnNeoForgeScope.collect(layerMixin(target, shadow, null), found);
+        assertEquals(Set.of(), found);
+
+        // A call of a member of the class, a field of its type, a string naming it, or another annotation naming it.
+        Body call = code -> {
+            code.aconst_null();
+            code.invokevirtual(layers, "screen", MethodTypeDesc.of(screen));
+            code.pop();
+        };
+        Body string = code -> {
+            code.ldc("net.minecraftforge.client.gui.overlay.ForgeLayerInstance");
+            code.pop();
+        };
+        Body field = code -> {
+            code.aconst_null();
+            code.getfield(ClassDesc.of("example.Other"), "layers", layers);
+            code.pop();
+        };
+        for (Body body : List.of(call, string, field)) {
+            Set<String> named = new TreeSet<>();
+            ForgeOnNeoForgeScope.collect(layerMixin(target, shadow, body), named);
+            assertEquals(Set.of("net/minecraftforge/client/gui/overlay/ForgeLayerInstance"), named);
+        }
+        Set<String> otherAnnotation = new TreeSet<>();
+        ForgeOnNeoForgeScope.collect(
+                layerMixin(
+                        target,
+                        ClassDesc.of("example.Marker"),
+                        null,
+                        AnnotationElement.of("value", AnnotationValue.ofClass(layers))),
+                otherAnnotation);
+        assertEquals(Set.of("net/minecraftforge/client/gui/overlay/ForgeLayerInstance"), otherAnnotation);
+
+        // A @Pseudo mixin's missing target is not reported by the link check, so the name is a reason.
+        byte[] pseudo = ClassFile.of()
+                .transformClass(ClassFile.of().parse(layerMixin(target, shadow, null)), (builder, element) -> {
+                    if (element instanceof RuntimeInvisibleAnnotationsAttribute) {
+                        builder.with(RuntimeInvisibleAnnotationsAttribute.of(
+                                target, Annotation.of(ClassDesc.of("org.spongepowered.asm.mixin.Pseudo"))));
+                    } else {
+                        builder.with(element);
+                    }
+                });
+        Set<String> pseudoNamed = new TreeSet<>();
+        ForgeOnNeoForgeScope.collect(pseudo, pseudoNamed);
+        assertEquals(Set.of("net/minecraftforge/client/gui/overlay/ForgeLayerInstance"), pseudoNamed);
+
+        // Without @Mixin the name is a reason.
+        Set<String> notMixin = new TreeSet<>();
+        ForgeOnNeoForgeScope.collect(
+                layerMixin(
+                        Annotation.of(
+                                ClassDesc.of("example.Marker"),
+                                AnnotationElement.of("value", AnnotationValue.ofClass(layers))),
+                        shadow,
+                        null),
+                notMixin);
+        assertEquals(Set.of("net/minecraftforge/client/gui/overlay/ForgeLayerInstance"), notMixin);
+    }
+
+    /**
+     * A mixin class with {@code annotation}, a method {@code screen()} with an annotation of {@code methodAnnotation} (with
+     * {@code elements}), and a method {@code handle()} with {@code body}, when given.
+     */
+    private static byte[] layerMixin(
+            Annotation annotation, ClassDesc methodAnnotation, Body body, AnnotationElement... elements) {
+        ClassDesc screen = ClassDesc.ofInternalName("net/minecraft/client/gui/screens/Screen");
+        return ClassFile.of().build(ClassDesc.of("example.ClientHooksMixin"), type -> {
+            type.with(RuntimeInvisibleAnnotationsAttribute.of(annotation));
+            type.withMethod(
+                    "screen",
+                    MethodTypeDesc.of(screen),
+                    ClassFile.ACC_PROTECTED | ClassFile.ACC_ABSTRACT,
+                    method -> method.with(
+                            RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(methodAnnotation, elements))));
+            if (body != null) {
+                type.withMethodBody(
+                        "handle",
+                        MethodTypeDesc.of(ConstantDescs.CD_void),
+                        ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                        code -> {
+                            body.emit(code);
+                            code.return_();
+                        });
+            }
+        });
+    }
+
     private interface Body {
         void emit(CodeBuilder code);
     }
