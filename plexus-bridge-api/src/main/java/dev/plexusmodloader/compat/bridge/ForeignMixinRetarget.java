@@ -14,7 +14,8 @@ import java.util.Objects;
  *
  * @param targetClass the patched class, internal name ({@code
  *     net/minecraft/client/gui/screens/inventory/AbstractContainerScreen})
- * @param method the method's name, without a descriptor; for {@link Kind#MISSING_FIELD}, the field's name
+ * @param method the method's name, without a descriptor; for {@link Kind#MISSING_FIELD} and {@link
+ *     Kind#RENAMED_FIELD}, the field's name
  * @param replaced the call the patch moved out of {@code method}, in Mixin's target notation ({@code
  *     Lowner;name(arguments)return}); for {@link Kind#DROPPED_FLAG}, the name and descriptor of the method the host does
  *     not have
@@ -29,7 +30,8 @@ import java.util.Objects;
  *     replaced}; for {@link Kind#LONGER_BODY} and {@link Kind#ADDED_ARGUMENT}, the name and descriptor of the host's
  *     longer method ({@code replaced} is then the shorter one's); for {@link
  *     Kind#DROPPED_ARGUMENT}, the name and descriptor of the host's method, {@code #}, and the static method that gives
- *     the dropped argument from the host method's arguments, {@code Lowner;name(arguments)type}
+ *     the dropped argument from the host method's arguments, {@code Lowner;name(arguments)type}; for {@link
+ *     Kind#RENAMED_FIELD}, the host's name of the field ({@code replaced} is then the field's descriptor)
  * @param kind how {@code replacement} stands for {@code replaced}
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -136,7 +138,15 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * {@code javap} when it was written. An {@code @Inject} moves as for {@link #LONGER_BODY} ({@link
          * ForeignMixinLongerBodies}, ADR-0051 116).
          */
-        ADDED_ARGUMENT
+        ADDED_ARGUMENT,
+        /**
+         * The other loader's patch gave {@code targetClass} a field ({@code method}, of descriptor {@code replaced})
+         * that the host's class has under another name, {@code replacement}, with the same descriptor and the same
+         * contents (MinecraftForge's {@code ParticleResources.providersByName}, NeoForge's {@code providers}). That the
+         * contents are the same is the rule's claim, checked with {@code javap} when it was written. An {@code
+         * @Accessor} whose {@code value} is {@code method} names {@code replacement} instead (ADR-0051 118).
+         */
+        RENAMED_FIELD
     }
 
     /** A rule of {@link Kind#AFTER_CALL}. */

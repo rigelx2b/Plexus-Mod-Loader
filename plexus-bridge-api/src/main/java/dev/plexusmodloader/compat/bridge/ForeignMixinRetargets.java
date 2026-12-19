@@ -81,6 +81,11 @@ import java.util.function.Function;
  * the moved point. Before it moves, the patched {@code targetClass} is read: each method the selector names calls {@code
  * replacement} exactly once and never calls {@code replaced}, and both calls take the same arguments.
  *
+ * <p>{@link ForeignMixinRetarget.Kind#RENAMED_FIELD}: an {@code @Accessor} (visible or invisible annotation of a
+ * method) whose {@code value} is the rule's field name names the rule's {@code replacement} instead, when the class's
+ * {@code @Mixin} names the rule's {@code targetClass} and the patched {@code targetClass} has no field of the old name
+ * and a field named {@code replacement} of the rule's descriptor. An accessor without a {@code value} stays as written.
+ *
  * <p>Thread: stateless.
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -88,6 +93,7 @@ public final class ForeignMixinRetargets {
 
     private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
     private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
+    private static final String ACCESSOR = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
     private static final Set<String> AT_ELEMENTS = Set.of("value", "target", "shift", "remap");
     /** The injectors a {@link ForeignMixinRetarget.Kind#MOVED_BODY} rule moves. */
     private static final Set<String> MOVED_BODY_INJECTORS = Set.of(
@@ -219,6 +225,8 @@ public final class ForeignMixinRetargets {
                                 : Optional.empty();
                     case SWAPPED_CALL ->
                         type.equals(INJECT) ? swappedCall(annotation, rule, patchedClass) : Optional.empty();
+                    case RENAMED_FIELD ->
+                        type.equals(ACCESSOR) ? renamedField(annotation, rule, patchedClass) : Optional.empty();
                     case DROPPED_FLAG, DROPPED_ARGUMENT, LONGER_BODY, ADDED_ARGUMENT, MISSING_FIELD, CONVERTED_LIST ->
                         Optional.empty();
                 };
@@ -272,6 +280,37 @@ public final class ForeignMixinRetargets {
             return Optional.empty();
         }
         return Optional.of(withAtTarget(inject, at, atValue.get(), rule.replacement()));
+    }
+
+    /**
+     * The {@code @Accessor} naming the host's field by a {@link ForeignMixinRetarget.Kind#RENAMED_FIELD} {@code rule}, or
+     * empty when the rule does not rename it.
+     */
+    private static Optional<Annotation> renamedField(
+            Annotation accessor, ForeignMixinRetarget rule, Function<String, Optional<ClassModel>> patchedClass) {
+        if (!element(accessor, "value")
+                .filter(value -> isString(value, rule.method()))
+                .isPresent()) {
+            return Optional.empty();
+        }
+        Optional<ClassModel> target = patchedClass.apply(rule.targetClass());
+        boolean renamed = target.isPresent()
+                && target.get().fields().stream()
+                        .noneMatch(field -> field.fieldName().equalsString(rule.method()))
+                && target.get().fields().stream()
+                        .anyMatch(field -> field.fieldName().equalsString(rule.replacement())
+                                && field.fieldType().equalsString(rule.replaced()));
+        if (!renamed) {
+            return Optional.empty();
+        }
+        List<AnnotationElement> elements = new ArrayList<>();
+        for (AnnotationElement element : accessor.elements()) {
+            elements.add(
+                    element.name().equalsString("value")
+                            ? AnnotationElement.ofString("value", rule.replacement())
+                            : element);
+        }
+        return Optional.of(Annotation.of(accessor.className(), elements));
     }
 
     /** {@code injector} with the {@code target} of {@code at}, the one point of its {@code at} element, replaced. */

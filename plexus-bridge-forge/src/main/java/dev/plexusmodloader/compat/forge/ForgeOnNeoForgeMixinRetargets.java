@@ -81,6 +81,13 @@ import java.util.List;
  * {@code javap -c -l} on the same two games (ADR-0051 116): MinecraftForge's {@code lambda$create$0} takes {@code (Set,
  * Identifier, Resource)}; NeoForge's has only a form that also takes a {@code SpriteContentsConstructor}. Up to the one
  * {@code isPresent} call both read the same metadata and image into the same locals, one slot later in NeoForge's.
+ *
+ * <p>{@code ParticleResources.providersByName} (Physics Mod's {@code MixinParticleResourcesAccessor}, an {@code
+ * @Accessor}), from {@code javap -c} on the same two games (ADR-0051 118): MinecraftForge's class keeps the providers
+ * by numeric id in {@code providers} ({@code Int2ObjectMap}) and by name in {@code providersByName}
+ * ({@code Map<Identifier, ParticleProvider>}); NeoForge's has only {@code providers}, a {@code Map<Identifier,
+ * ParticleProvider>}. Both games' {@code register(ParticleType, ParticleProvider)} put the provider under {@code
+ * BuiltInRegistries.PARTICLE_TYPE.getKey(type)} in that map.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
@@ -201,6 +208,12 @@ final class ForgeOnNeoForgeMixinRetargets {
                         SPRITE_LAMBDA + ")" + SPRITE_CONTENTS,
                         SPRITE_LAMBDA + "Lnet/neoforged/neoforge/client/textures/SpriteContentsConstructor;)"
                                 + SPRITE_CONTENTS,
-                        ForeignMixinRetarget.Kind.ADDED_ARGUMENT));
+                        ForeignMixinRetarget.Kind.ADDED_ARGUMENT),
+                new ForeignMixinRetarget(
+                        "net/minecraft/client/particle/ParticleResources",
+                        "providersByName",
+                        "Ljava/util/Map;",
+                        "providers",
+                        ForeignMixinRetarget.Kind.RENAMED_FIELD));
     }
 }
