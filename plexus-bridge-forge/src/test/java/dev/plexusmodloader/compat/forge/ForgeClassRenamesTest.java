@@ -2,6 +2,7 @@ package dev.plexusmodloader.compat.forge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -77,6 +78,57 @@ final class ForgeClassRenamesTest {
                         MODEL,
                         "collectParts",
                         "(Lnet/minecraft/util/RandomSource;Ljava/util/List;" + DATA + ")V"))));
+    }
+
+    /**
+     * ADR-0051 135: {@code BlockStateModel.super} with Forge's model data calls the default of the adapter's model
+     * interface, which the class implements in place of {@code BlockStateModel}, not the adapter's static answer, which
+     * would call the class's own override again.
+     */
+    @Test
+    void aSuperCallWithForgesModelDataRunsTheAdaptersDefault() {
+        byte[] patched = ForgeFluidRenames.apply(caller(
+                Opcodes.INVOKESPECIAL,
+                MODEL,
+                "collectParts",
+                "(Lnet/minecraft/util/RandomSource;Ljava/util/List;" + DATA + ")V"));
+        List<String> calls = new ArrayList<>();
+        new ClassReader(patched)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    int access, String name, String descriptor, String signature, String[] thrown) {
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            int opcode, String owner, String member, String type, boolean isInterface) {
+                                        calls.add(opcode + " " + owner + "." + member + type + " " + isInterface);
+                                    }
+                                };
+                            }
+                        },
+                        0);
+        assertEquals(
+                List.of(Opcodes.INVOKESPECIAL + " dev/plexusmodloader/compat/forge/adapter/ForgeBlockStateModel"
+                        + ".collectParts(Lnet/minecraft/util/RandomSource;Ljava/util/List;" + NEOFORGE_DATA
+                        + ")V true"),
+                calls);
+    }
+
+    /**
+     * ADR-0051 135: a model class that implements {@code BlockStateModel} and names nothing of Forge's still implements
+     * the adapter's model interface in its place, so a Forge override in a subclass is called.
+     */
+    @Test
+    void aModelThatNamesNothingOfForgesImplementsTheAdaptersInterface() {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "example/Model", null, "java/lang/Object", new String[] {MODEL});
+        writer.visitEnd();
+        byte[] model = writer.toByteArray();
+        assertTrue(ForgeFluidRenames.names(model));
+        String[] interfaces = new ClassReader(ForgeFluidRenames.apply(model)).getInterfaces();
+        assertEquals(List.of("dev/plexusmodloader/compat/forge/adapter/ForgeBlockStateModel"), List.of(interfaces));
     }
 
     /** ADR-0051 113: Forge's block appearance with a {@code BlockAndTintGetter} is answered by the adapter. */

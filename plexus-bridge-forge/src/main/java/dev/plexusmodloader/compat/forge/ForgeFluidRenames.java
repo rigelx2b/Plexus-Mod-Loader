@@ -50,7 +50,10 @@ public final class ForgeFluidRenames {
                             ForgeMemberCalls.CONFIG_REGISTRY,
                             "isInFluidType",
                             ForgeMemberCalls.LIQUID_BLOCK,
-                            ForgeMemberCalls.APPEARANCE),
+                            ForgeMemberCalls.APPEARANCE,
+                            // ADR-0051 135: a model that implements BlockStateModel itself implements the adapter's
+                            // interface in its place, also when the class names nothing of Forge's.
+                            ForgeClassRenames.BLOCK_STATE_MODEL),
                     ForgeMemberCalls.STATIC_OWNERS.stream())
             .flatMap(names -> names)
             .map(name -> name.getBytes(StandardCharsets.UTF_8))
@@ -158,6 +161,20 @@ public final class ForgeFluidRenames {
                     @Override
                     public void visitMethodInsn(
                             int opcode, String owner, String member, String type, boolean isInterface) {
+                        // ADR-0051 135: BlockStateModel.super.collectParts(..., data) and Forge's other two model
+                        // methods run the adapter interface's default, which the class now implements in place of
+                        // BlockStateModel; the adapter's static answer would call the class's own override again.
+                        if (opcode == Opcodes.INVOKESPECIAL
+                                && owner.equals(ForgeClassRenames.BLOCK_STATE_MODEL)
+                                && ForgeMemberCalls.answer(owner, member, type).isPresent()) {
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKESPECIAL,
+                                    ForgeClassRenames.FORGE_BLOCK_STATE_MODEL,
+                                    member,
+                                    type,
+                                    true);
+                            return;
+                        }
                         // ADR-0051 84: a method only Forge's patch adds, answered by an adapter.
                         // ADR-0051 88: a static Forge method whose body does not link next to NeoForge.
                         java.util.Optional<ForgeMemberCalls.Answer> answer = opcode == Opcodes.INVOKESTATIC
