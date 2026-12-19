@@ -67,6 +67,20 @@ import java.util.List;
  * {@code ModelData} after the seed; NeoForge 26.2.0.95 has only the nine-argument form, which asks the model for its
  * parts with the level ({@code collectParts} with five arguments) and calls {@code getOffset}. The handler gets the
  * model's data for the block from {@code BlockModelsAdapter.tesselatedModelData}, as the model works it out there.
+ *
+ * <p>{@code ModelManager}'s block model lambda (Fusion's {@code ModelManagerMixin}, an {@code @Inject} before {@code
+ * CuboidModel.fromStream} that captures the model's name), from {@code javap -c -l} on the same two games (ADR-0051
+ * 115): both games have {@code lambda$loadBlockModels$2(Map$Entry)Pair} with the same code and local variable table,
+ * except that NeoForge's calls {@code UnbakedModelParser.parse(Reader)} where MinecraftForge's calls {@code
+ * fromStream(Reader)}. {@code parse} reads the file with {@code CuboidModel.GSON}, whose NeoForge deserializer hands a
+ * model without a {@code loader} to {@code CuboidModel$Deserializer}, which Fusion's {@code
+ * CuboidModelDeserializerMixin} hooks.
+ *
+ * <p>{@code SpriteResourceLoader}'s lambda (Fusion's {@code SpriteResourceLoaderMixin}, an interface mixin with an
+ * {@code @Inject} before {@code Optional.isPresent} that takes the lambda's arguments and captures four locals), from
+ * {@code javap -c -l} on the same two games (ADR-0051 116): MinecraftForge's {@code lambda$create$0} takes {@code (Set,
+ * Identifier, Resource)}; NeoForge's has only a form that also takes a {@code SpriteContentsConstructor}. Up to the one
+ * {@code isPresent} call both read the same metadata and image into the same locals, one slot later in NeoForge's.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
@@ -97,6 +111,9 @@ final class ForgeOnNeoForgeMixinRetargets {
             + "Lnet/minecraft/client/resources/model/BlockStateModelLoader$LoadedModels;"
             + "Lnet/minecraft/client/resources/model/ClientItemInfoLoader$LoadedClientInfos;";
     private static final String RESOLVED = "Lnet/minecraft/client/resources/model/ModelManager$ResolvedModels;";
+    private static final String SPRITE_LAMBDA = "lambda$create$0(Ljava/util/Set;Lnet/minecraft/resources/Identifier;"
+            + "Lnet/minecraft/server/packs/resources/Resource;";
+    private static final String SPRITE_CONTENTS = "Lnet/minecraft/client/renderer/texture/SpriteContents;";
 
     private ForgeOnNeoForgeMixinRetargets() {}
 
@@ -169,6 +186,21 @@ final class ForgeOnNeoForgeMixinRetargets {
                         DISCOVER
                                 + "Lnet/neoforged/neoforge/client/model/standalone/StandaloneModelLoader$LoadedModels;)"
                                 + RESOLVED,
-                        ForeignMixinRetarget.Kind.LONGER_BODY));
+                        ForeignMixinRetarget.Kind.LONGER_BODY),
+                new ForeignMixinRetarget(
+                        "net/minecraft/client/resources/model/ModelManager",
+                        "lambda$loadBlockModels$2",
+                        "Lnet/minecraft/client/resources/model/cuboid/CuboidModel;fromStream(Ljava/io/Reader;)"
+                                + "Lnet/minecraft/client/resources/model/cuboid/CuboidModel;",
+                        "Lnet/neoforged/neoforge/client/model/UnbakedModelParser;parse(Ljava/io/Reader;)"
+                                + "Lnet/minecraft/client/resources/model/UnbakedModel;",
+                        ForeignMixinRetarget.Kind.SWAPPED_CALL),
+                new ForeignMixinRetarget(
+                        "net/minecraft/client/renderer/texture/atlas/SpriteResourceLoader",
+                        "lambda$create$0",
+                        SPRITE_LAMBDA + ")" + SPRITE_CONTENTS,
+                        SPRITE_LAMBDA + "Lnet/neoforged/neoforge/client/textures/SpriteContentsConstructor;)"
+                                + SPRITE_CONTENTS,
+                        ForeignMixinRetarget.Kind.ADDED_ARGUMENT));
     }
 }

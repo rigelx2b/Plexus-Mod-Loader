@@ -25,8 +25,9 @@ import java.util.Objects;
  *     Kind#MISSING_FIELD}, the static method that gives the field's value from the object, {@code
  *     Lowner;name(Ljava/lang/Object;)type}; for {@link Kind#CONVERTED_LIST}, the static method that adds what the
  *     mixin's handler made to the host's list, {@code Lowner;name(Ljava/util/List;Ljava/util/List;)Ljava/util/List;}; for
- *     {@link Kind#LONGER_CALL}, the host's call, in the same notation as {@code replaced}; for {@link Kind#LONGER_BODY},
- *     the name and descriptor of the host's longer method ({@code replaced} is then the shorter one's); for {@link
+ *     {@link Kind#LONGER_CALL} and {@link Kind#SWAPPED_CALL}, the host's call, in the same notation as {@code
+ *     replaced}; for {@link Kind#LONGER_BODY} and {@link Kind#ADDED_ARGUMENT}, the name and descriptor of the host's
+ *     longer method ({@code replaced} is then the shorter one's); for {@link
  *     Kind#DROPPED_ARGUMENT}, the name and descriptor of the host's method, {@code #}, and the static method that gives
  *     the dropped argument from the host method's arguments, {@code Lowner;name(arguments)type}
  * @param kind how {@code replacement} stands for {@code replaced}
@@ -117,7 +118,25 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * into it; a handler that takes the method's arguments gets a new handler that drops the extra ones ({@link
          * ForeignMixinLongerBodies}, ADR-0051 99).
          */
-        LONGER_BODY
+        LONGER_BODY,
+        /**
+         * In {@code method}, the host's patch calls {@code replacement} at the point where the other loader's calls
+         * {@code replaced}, with the same arguments; the two may return different types (NeoForge's block model loading
+         * in {@code ModelManager}, which reads each file with {@code UnbakedModelParser.parse} where MinecraftForge's
+         * calls {@code CuboidModel.fromStream}). An {@code @Inject} at {@code INVOKE} {@code replaced} before the call
+         * ({@code shift = BEFORE}, or no shift) moves to {@code INVOKE} {@code replacement}. Its handler sees the locals
+         * there, never the call's result (ADR-0051 115).
+         */
+        SWAPPED_CALL,
+        /**
+         * The host's patch gave {@code method} more arguments at the end, and the host has only that form: {@code
+         * replaced} is the other loader's name and descriptor, {@code replacement} the host's, with the same return type
+         * (NeoForge's lambda in {@code SpriteResourceLoader.create}, which also takes a {@code
+         * SpriteContentsConstructor}). That the body is otherwise the other loader's is the rule's claim, checked with
+         * {@code javap} when it was written. An {@code @Inject} moves as for {@link #LONGER_BODY} ({@link
+         * ForeignMixinLongerBodies}, ADR-0051 116).
+         */
+        ADDED_ARGUMENT
     }
 
     /** A rule of {@link Kind#AFTER_CALL}. */

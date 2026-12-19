@@ -34,7 +34,8 @@ import java.util.function.Function;
  * {@link ForeignMixinRetarget.Kind#DROPPED_ARGUMENT} rule, which also moves a {@code @Shadow} ({@link
  * ForeignMixinDroppedArguments}), a
  * {@link ForeignMixinRetarget.Kind#CONVERTED_LIST} rule ({@link ForeignMixinConvertedLists}) and a {@link
- * ForeignMixinRetarget.Kind#LONGER_BODY} rule ({@link ForeignMixinLongerBodies}); a {@link
+ * ForeignMixinRetarget.Kind#LONGER_BODY} or {@link ForeignMixinRetarget.Kind#ADDED_ARGUMENT} rule ({@link
+ * ForeignMixinLongerBodies}); a {@link
  * ForeignMixinRetarget.Kind#MISSING_FIELD} rule rewrites a field's reads ({@link ForeignMixinMissingFields}).
  *
  * <p>{@link ForeignMixinRetarget.Kind#AFTER_CALL}: an {@code @Inject} (visible or invisible annotation of a method)
@@ -71,6 +72,14 @@ import java.util.function.Function;
  * "INVOKE_ASSIGN"}, {@code target} equal to the rule's {@code replaced}, and no other element but {@code remap}. Before
  * it moves, the patched {@code targetClass} is read: each method the selector names calls {@code replacement} exactly
  * once and never calls {@code replaced}, and both return the same type.
+ *
+ * <p>{@link ForeignMixinRetarget.Kind#SWAPPED_CALL}: an {@code @Inject} moves when the class's {@code @Mixin} names the
+ * rule's {@code targetClass}; its {@code method} is one selector naming the rule's method; it has no {@code slice} and
+ * no {@code target}; and it has exactly one {@code @At}, with {@code value = "INVOKE"}, {@code target} equal to the
+ * rule's {@code replaced}, {@code shift} {@code BEFORE}, {@code NONE} or none, and no other element but {@code remap}.
+ * Its {@code locals} may capture: the host's Mixin, and before it Plexus's check of the Forge mod, compare the locals at
+ * the moved point. Before it moves, the patched {@code targetClass} is read: each method the selector names calls {@code
+ * replacement} exactly once and never calls {@code replaced}, and both calls take the same arguments.
  *
  * <p>Thread: stateless.
  */
@@ -208,7 +217,10 @@ public final class ForeignMixinRetargets {
                         SAME_VALUE_INJECTORS.contains(type)
                                 ? sameValue(annotation, rule, patchedClass)
                                 : Optional.empty();
-                    case DROPPED_FLAG, DROPPED_ARGUMENT, LONGER_BODY, MISSING_FIELD, CONVERTED_LIST -> Optional.empty();
+                    case SWAPPED_CALL ->
+                        type.equals(INJECT) ? swappedCall(annotation, rule, patchedClass) : Optional.empty();
+                    case DROPPED_FLAG, DROPPED_ARGUMENT, LONGER_BODY, ADDED_ARGUMENT, MISSING_FIELD, CONVERTED_LIST ->
+                        Optional.empty();
                 };
                 if (retargeted.isPresent()) {
                     moved = retargeted.get();
@@ -340,6 +352,79 @@ public final class ForeignMixinRetargets {
                                                 .count()
                                         == 1
                                 && calls.stream().noneMatch(replaced.get()::matches));
+    }
+
+    /**
+     * The {@code @Inject} with its {@code @At} target moved by a {@link ForeignMixinRetarget.Kind#SWAPPED_CALL} {@code
+     * rule}, or empty when the rule does not move it.
+     */
+    private static Optional<Annotation> swappedCall(
+            Annotation inject, ForeignMixinRetarget rule, Function<String, Optional<ClassModel>> patchedClass) {
+        if (element(inject, "slice").isPresent() || element(inject, "target").isPresent()) {
+            return Optional.empty();
+        }
+        Optional<Call> named = soleSelector(inject)
+                .filter(call -> call.name().equals(rule.method())
+                        && (call.owner() == null || call.owner().equals(rule.targetClass())));
+        Optional<AnnotationValue> atValue = element(inject, "at");
+        List<AnnotationValue> points =
+                atValue.map(ForeignMixinRetargets::values).orElse(List.of());
+        if (named.isEmpty()
+                || points.size() != 1
+                || !(points.getFirst() instanceof AnnotationValue.OfAnnotation nested)) {
+            return Optional.empty();
+        }
+        Annotation at = nested.annotation();
+        // Mixin's default shift, NONE, is the point before the call too.
+        boolean fits = at.elements().stream()
+                        .allMatch(e -> AT_ELEMENTS.contains(e.name().stringValue()))
+                && element(at, "value").filter(v -> isString(v, "INVOKE")).isPresent()
+                && element(at, "target")
+                        .filter(v -> isString(v, rule.replaced()))
+                        .isPresent()
+                && element(at, "shift")
+                        .map(v -> v instanceof AnnotationValue.OfEnum shift
+                                && (shift.constantName().equalsString("BEFORE")
+                                        || shift.constantName().equalsString("NONE")))
+                        .orElse(true);
+        if (!fits || !swappedCallShape(rule, named.get().descriptor(), patchedClass)) {
+            return Optional.empty();
+        }
+        return Optional.of(withAtTarget(inject, at, atValue.get(), rule.replacement()));
+    }
+
+    /**
+     * Whether, for a {@link ForeignMixinRetarget.Kind#SWAPPED_CALL} {@code rule}, {@code replaced} and {@code
+     * replacement} take the same arguments, and the methods the selector names call {@code replacement} exactly once and
+     * never {@code replaced}.
+     */
+    private static boolean swappedCallShape(
+            ForeignMixinRetarget rule, String descriptor, Function<String, Optional<ClassModel>> patchedClass) {
+        Optional<Call> replaced = Call.parse(rule.replaced());
+        Optional<Call> replacement = Call.parse(rule.replacement());
+        Optional<ClassModel> target = patchedClass.apply(rule.targetClass());
+        if (replaced.isEmpty()
+                || replacement.isEmpty()
+                || target.isEmpty()
+                || !arguments(replaced.get()).equals(arguments(replacement.get()))) {
+            return false;
+        }
+        List<MethodModel> methods = target.get().methods().stream()
+                .filter(method -> method.methodName().equalsString(rule.method())
+                        && (descriptor == null || method.methodType().equalsString(descriptor)))
+                .toList();
+        return !methods.isEmpty()
+                && methods.stream()
+                        .map(ForeignMixinRetargets::invokes)
+                        .allMatch(calls -> calls.stream()
+                                                .filter(replacement.get()::matches)
+                                                .count()
+                                        == 1
+                                && calls.stream().noneMatch(replaced.get()::matches));
+    }
+
+    private static String arguments(Call call) {
+        return call.descriptor().substring(0, call.descriptor().indexOf(')') + 1);
     }
 
     /**

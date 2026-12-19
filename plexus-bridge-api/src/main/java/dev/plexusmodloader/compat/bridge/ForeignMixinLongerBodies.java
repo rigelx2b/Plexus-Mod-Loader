@@ -24,19 +24,23 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * The {@link ForeignMixinRetarget.Kind#LONGER_BODY} rules (ADR-0051 99): an injection into a method whose body the
- * host moved into a form with more arguments moves into that form.
+ * The {@link ForeignMixinRetarget.Kind#LONGER_BODY} and {@link ForeignMixinRetarget.Kind#ADDED_ARGUMENT} rules (ADR-0051
+ * 99 and 116): an injection into a method whose body the host moved into a form with more arguments, or whose only form
+ * in the host has more arguments, moves into that form.
  *
- * <p>The rule applies only where the patched class has both forms ({@code replaced} and {@code replacement}, names with
- * descriptors), with the same {@code static}-ness and return type, {@code replacement} takes {@code replaced}'s arguments
- * followed by at least one more, and {@code replaced} calls {@code replacement} once and makes no other call. An {@code
- * @Inject} moves when its one {@code method} selector names {@code replaced} (with or without a descriptor; an owner, if
- * any, is the rule's class), it has no {@code slice}, {@code target} or {@code locals}, and it has one {@code @At} of
- * {@code INVOKE} whose call {@code replacement} makes and {@code replaced} does not. Its selector then names {@code
- * replacement} with its descriptor. A handler that takes the method's arguments stays as a plain method, and a new handler
- * takes the host's arguments, then the callback and the handler's parameters after it (MixinExtras' {@code @Local} and
- * other sugar, with their parameter annotations), and calls it without the extra arguments. Any other handler stays as
- * written, and the host's Mixin reports it.
+ * <p>A {@code LONGER_BODY} rule applies only where the patched class has both forms ({@code replaced} and {@code
+ * replacement}, names with descriptors), with the same {@code static}-ness and return type, {@code replacement} takes
+ * {@code replaced}'s arguments followed by at least one more, and {@code replaced} calls {@code replacement} once and
+ * makes no other call. An {@code ADDED_ARGUMENT} rule applies only where the patched class has {@code replacement} and
+ * not {@code replaced}, and the two descriptors have that relation. An {@code @Inject} moves when its one {@code method}
+ * selector names {@code replaced} (with or without a descriptor; an owner, if any, is the rule's class), it has no {@code
+ * slice} or {@code target}, and it has one {@code @At} of {@code INVOKE} whose call {@code replacement} makes and, for
+ * {@code LONGER_BODY}, {@code replaced} does not. Its selector then names {@code replacement} with its descriptor. A
+ * handler that takes the method's arguments stays as a plain method, and a new handler takes the host's arguments, then
+ * the callback and the handler's parameters after it (with {@code locals}, the captured locals; otherwise only
+ * MixinExtras' {@code @Local} and other sugar; with their parameter annotations), and calls it without the extra
+ * arguments. The captured locals are not compared here: the host's Mixin, and before it Plexus's check of the Forge mod,
+ * compare them at the moved point. Any other handler stays as written, and the host's Mixin reports it.
  */
 final class ForeignMixinLongerBodies {
 
@@ -53,6 +57,8 @@ final class ForeignMixinLongerBodies {
         for (ForeignMixinRetarget rule : rules) {
             if (rule.kind() == ForeignMixinRetarget.Kind.LONGER_BODY) {
                 movedCalls(rule, patchedClass).ifPresent(calls -> bodies.put(rule, calls));
+            } else if (rule.kind() == ForeignMixinRetarget.Kind.ADDED_ARGUMENT) {
+                addedArgumentCalls(rule, patchedClass).ifPresent(calls -> bodies.put(rule, calls));
             }
         }
         if (bodies.isEmpty()) {
@@ -127,10 +133,44 @@ final class ForeignMixinLongerBodies {
                         .equals(rule.replacement())) {
             return Optional.empty();
         }
-        return Optional.of(ForeignMixinRetargets.invokes(longer.get()).stream()
+        return Optional.of(calls(longer.get()));
+    }
+
+    /**
+     * For an {@link ForeignMixinRetarget.Kind#ADDED_ARGUMENT} rule, the calls {@code replacement} makes, when the patched
+     * class has {@code replacement} and not {@code replaced} and {@code replacement}'s descriptor is {@code replaced}'s
+     * with more arguments at the end; empty otherwise.
+     */
+    private static Optional<List<String>> addedArgumentCalls(
+            ForeignMixinRetarget rule, Function<String, Optional<ClassModel>> patchedClass) {
+        Optional<ClassModel> target = patchedClass.apply(rule.targetClass());
+        if (target.isEmpty()
+                || method(target.get(), rule.replaced()).isPresent()
+                || rule.replaced().indexOf('(') <= 0) {
+            return Optional.empty();
+        }
+        Optional<MethodModel> longer = method(target.get(), rule.replacement());
+        if (longer.isEmpty()) {
+            return Optional.empty();
+        }
+        MethodTypeDesc shorterType = MethodTypeDesc.ofDescriptor(
+                rule.replaced().substring(rule.replaced().indexOf('(')));
+        MethodTypeDesc longerType = longer.get().methodTypeSymbol();
+        boolean shape = shorterType.returnType().equals(longerType.returnType())
+                && longerType.parameterCount() > shorterType.parameterCount()
+                && longerType
+                        .parameterList()
+                        .subList(0, shorterType.parameterCount())
+                        .equals(shorterType.parameterList());
+        return shape ? Optional.of(calls(longer.get())) : Optional.empty();
+    }
+
+    /** The calls {@code method} makes, in Mixin's target notation. */
+    private static List<String> calls(MethodModel method) {
+        return ForeignMixinRetargets.invokes(method).stream()
                 .map(call -> "L" + call.owner().asInternalName() + ";"
                         + call.name().stringValue() + call.type().stringValue())
-                .toList());
+                .toList();
     }
 
     private static Optional<MethodModel> method(ClassModel model, String nameAndDescriptor) {
@@ -160,7 +200,9 @@ final class ForeignMixinLongerBodies {
                     rule.replacement().substring(rule.replacement().indexOf('(')));
             List<ClassDesc> parameters = method.methodTypeSymbol().parameterList();
             int callback = callbackIndex(parameters);
-            if (callback < 0 || !sugarOnly(method, callback + 1)) {
+            boolean captures =
+                    ForeignMixinRetargets.element(annotation, "locals").isPresent();
+            if (callback < 0 || (!captures && !sugarOnly(method, callback + 1))) {
                 return Optional.empty();
             }
             if (callback > 0) {
@@ -217,8 +259,7 @@ final class ForeignMixinLongerBodies {
 
     private static boolean names(Annotation injector, ForeignMixinRetarget rule, List<String> movedCalls) {
         if (ForeignMixinRetargets.element(injector, "slice").isPresent()
-                || ForeignMixinRetargets.element(injector, "target").isPresent()
-                || ForeignMixinRetargets.element(injector, "locals").isPresent()) {
+                || ForeignMixinRetargets.element(injector, "target").isPresent()) {
             return false;
         }
         String name = rule.replaced().substring(0, rule.replaced().indexOf('('));
@@ -292,8 +333,12 @@ final class ForeignMixinLongerBodies {
                         code.loadLocal(TypeKind.from(descriptor.parameterType(i)), code.parameterSlot(i));
                     }
                 }
+                // An interface mixin's own methods are interface methods (SpriteResourceLoaderMixin's).
+                boolean isInterface = mixin.flags().has(AccessFlag.INTERFACE);
                 if (isStatic) {
-                    code.invokestatic(owner, name, original);
+                    code.invokestatic(owner, name, original, isInterface);
+                } else if (isInterface) {
+                    code.invokeinterface(owner, name, original);
                 } else {
                     code.invokevirtual(owner, name, original);
                 }
