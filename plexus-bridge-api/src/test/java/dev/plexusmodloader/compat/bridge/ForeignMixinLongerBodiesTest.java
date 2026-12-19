@@ -113,6 +113,65 @@ class ForeignMixinLongerBodiesTest {
     }
 
     /**
+     * fusion's {@code ModelManagerMixin} on NeoForge 26.2 (ADR-0051 136): an {@code @Inject} at {@code HEAD} of the
+     * shorter form, whose handler takes the method's arguments and the callback, moves to the head of the longer form,
+     * which the host's game calls itself.
+     */
+    @Test
+    void injectionAtTheHeadMovesToTheLongerForm() {
+        byte[] rewritten = ForeignMixinRetargets.apply(headMixin(false), RULES, game(true));
+        MethodTypeDesc added = MethodTypeDesc.of(
+                ConstantDescs.CD_void, ConstantDescs.CD_Map, ConstantDescs.CD_String, STANDALONE, CALLBACK);
+        assertEquals(Map.of("handler$plexusLongerBody" + added.descriptorString(), LONGER_NAME), selectors(rewritten));
+    }
+
+    /** A head injection with a captured local stays as written: the local could name another value at the new head. */
+    @Test
+    void injectionAtTheHeadWithALocalStaysAsWritten() {
+        byte[] mixin = headMixin(true);
+        assertSame(mixin, ForeignMixinRetargets.apply(mixin, RULES, game(true)));
+        byte[] plain = headMixin(false);
+        assertSame(plain, ForeignMixinRetargets.apply(plain, RULES, game(false)));
+    }
+
+    /**
+     * A mixin of {@code ModelManager} with a static {@code @Inject} handler at {@code HEAD} of {@code
+     * discoverModelDependencies}, taking {@code (Map, String, CallbackInfoReturnable)} and, with {@code local}, a
+     * MixinExtras {@code @Local ModelDiscovery} after them.
+     */
+    private static byte[] headMixin(boolean local) {
+        List<ClassDesc> parameters = new ArrayList<>(List.of(ConstantDescs.CD_Map, ConstantDescs.CD_String, CALLBACK));
+        List<List<Annotation>> parameterAnnotations = new ArrayList<>(List.of(List.of(), List.of(), List.of()));
+        if (local) {
+            parameters.add(DISCOVERY);
+            parameterAnnotations.add(List.of(Annotation.of(ClassDesc.ofDescriptor(LOCAL))));
+        }
+        Annotation at = Annotation.of(
+                ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At;"),
+                AnnotationElement.ofString("value", "HEAD"));
+        return ClassFile.of().build(MIXIN_DESC, type -> {
+            type.withFlags(ClassFile.ACC_PUBLIC);
+            type.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                    ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/Mixin;"),
+                    AnnotationElement.of("value", AnnotationValue.ofArray(AnnotationValue.ofClass(MODELS_DESC))))));
+            type.withMethod(
+                    "handler",
+                    MethodTypeDesc.of(ConstantDescs.CD_void, parameters),
+                    ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
+                    builder -> builder.with(RuntimeVisibleAnnotationsAttribute.of(Annotation.of(
+                                    ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
+                                    AnnotationElement.of(
+                                            "method",
+                                            AnnotationValue.ofArray(
+                                                    AnnotationValue.ofString("discoverModelDependencies"))),
+                                    AnnotationElement.of(
+                                            "at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))))))
+                            .with(RuntimeInvisibleParameterAnnotationsAttribute.of(parameterAnnotations))
+                            .withCode(CodeBuilder::return_));
+        });
+    }
+
+    /**
      * The patched class: with {@code neoForge}, the shorter form calls the longer one with null, which holds the body;
      * without, only the shorter form, with the body.
      */

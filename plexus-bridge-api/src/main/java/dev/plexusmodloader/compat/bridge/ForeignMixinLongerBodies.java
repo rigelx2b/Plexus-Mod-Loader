@@ -35,7 +35,10 @@ import java.util.function.Function;
  * not {@code replaced}, and the two descriptors have that relation. An {@code @Inject} moves when its one {@code method}
  * selector names {@code replaced} (with or without a descriptor; an owner, if any, is the rule's class), it has no {@code
  * slice} or {@code target}, and it has one {@code @At} of {@code INVOKE} whose call {@code replacement} makes and, for
- * {@code LONGER_BODY}, {@code replaced} does not. Its selector then names {@code replacement} with its descriptor. A
+ * {@code LONGER_BODY}, {@code replaced} does not. For {@code LONGER_BODY} its one {@code @At} may instead be a plain
+ * {@code HEAD} (no {@code target}, {@code shift} or {@code by}) when the handler captures no locals and takes nothing
+ * after the callback: {@code replaced} only calls {@code replacement}, so the head of {@code replacement} runs once on
+ * either path (ADR-0051 136). Its selector then names {@code replacement} with its descriptor. A
  * handler that takes the method's arguments stays as a plain method, and a new handler takes the host's arguments, then
  * the callback and the handler's parameters after it (with {@code locals}, the captured locals; otherwise only
  * MixinExtras' {@code @Local} and other sugar; with their parameter annotations), and calls it without the extra
@@ -270,6 +273,10 @@ final class ForeignMixinLongerBodies {
             if (callback < 0 || (!captures && !sugarOnly(method, callback + 1))) {
                 return Optional.empty();
             }
+            // At the head no local is set yet; a captured one could name another value in the longer form.
+            if (atHead(annotation) && (captures || callback != parameters.size() - 1)) {
+                return Optional.empty();
+            }
             if (rule.kind() == ForeignMixinRetarget.Kind.LOCAL_TO_ARGUMENT) {
                 Optional<Moved> mapped = mapped(method, rule, shorter, longer, callback, captures);
                 if (mapped.isEmpty()) {
@@ -435,6 +442,9 @@ final class ForeignMixinLongerBodies {
             return false;
         }
         Annotation at = nested.annotation();
+        if (rule.kind() == ForeignMixinRetarget.Kind.LONGER_BODY && atHead(injector)) {
+            return true;
+        }
         return ForeignMixinRetargets.element(at, "value")
                         .filter(value -> ForeignMixinRetargets.isString(value, "INVOKE"))
                         .isPresent()
@@ -442,6 +452,21 @@ final class ForeignMixinLongerBodies {
                         .filter(value -> value instanceof AnnotationValue.OfString call
                                 && movedCalls.contains(call.stringValue()))
                         .isPresent();
+    }
+
+    /** Whether the injector's one {@code @At} is {@code HEAD}, with no {@code target}, {@code shift} or {@code by}. */
+    private static boolean atHead(Annotation injector) {
+        List<AnnotationValue> points = ForeignMixinRetargets.element(injector, "at")
+                .map(ForeignMixinRetargets::values)
+                .orElse(List.of());
+        if (points.size() != 1 || !(points.getFirst() instanceof AnnotationValue.OfAnnotation nested)) {
+            return false;
+        }
+        Annotation at = nested.annotation();
+        return ForeignMixinRetargets.element(at, "value")
+                        .filter(value -> ForeignMixinRetargets.isString(value, "HEAD"))
+                        .isPresent()
+                && at.elements().stream().allMatch(element -> element.name().equalsString("value"));
     }
 
     private static Annotation withSelector(Annotation injector, ForeignMixinRetarget rule) {

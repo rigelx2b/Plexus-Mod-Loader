@@ -118,9 +118,9 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * replacement}, a method of {@code targetClass} with the same return type and {@code static}-ness that takes
          * {@code replaced}'s arguments followed by more; {@code replaced} only calls {@code replacement}, and the host's
          * game calls {@code replacement} itself (NeoForge's {@code ModelManager.discoverModelDependencies}, which takes
-         * its standalone models as a fourth argument). An {@code @Inject} at a call that {@code replacement} makes moves
-         * into it; a handler that takes the method's arguments gets a new handler that drops the extra ones ({@link
-         * ForeignMixinLongerBodies}, ADR-0051 99).
+         * its standalone models as a fourth argument). An {@code @Inject} at a call that {@code replacement} makes, or at
+         * {@code HEAD} without captured locals (ADR-0051 136), moves into it; a handler that takes the method's arguments
+         * gets a new handler that drops the extra ones ({@link ForeignMixinLongerBodies}, ADR-0051 99).
          */
         LONGER_BODY,
         /**

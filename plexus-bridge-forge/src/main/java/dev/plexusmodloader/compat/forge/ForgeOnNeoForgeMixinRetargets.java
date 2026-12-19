@@ -106,6 +106,15 @@ import java.util.List;
  * realtime delta)}). At that place NeoForge's calls {@code ClientHooks.extractScreen(screen, screenLayers, graphics,
  * xMouse, yMouse, game time delta)} once, and its {@code Gui} declares {@code screen()}. The handler does not read the
  * partial tick, the only value that differs. Not read on 26.1, where the rule applies only if the shape matches.
+ *
+ * <p>{@code ModelManager.loadModels} (Fusion's {@code ModelManagerMixin}, an {@code @Inject} at {@code HEAD} of {@code
+ * "loadModels"} that takes the method's seven arguments and keeps the block and item atlases for its models), from
+ * {@code javap -c} on MinecraftForge {@code 26.2-65.1.9} and {@code 26.3-66.1.12} and NeoForge {@code 26.2.0.95} and
+ * {@code 26.3.0.119} (ADR-0051 136): MinecraftForge has only the seven-argument form, which holds the body. NeoForge's
+ * seven-argument form only calls a form with {@code AnimationLoader$PendingAnimations} as an eighth argument ({@code
+ * PendingAnimations.EMPTY}), which holds the body, and {@code reload} calls the eight-argument form itself. Mixin picks
+ * the first {@code loadModels} for a selector without a descriptor, the seven-argument one, so the handler never ran and
+ * every model Fusion baked found no atlas (a client window on 26.2, 2026-12-19).
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
@@ -140,6 +149,14 @@ final class ForgeOnNeoForgeMixinRetargets {
             + "Lnet/minecraft/server/packs/resources/Resource;";
     private static final String SPRITE_CONTENTS = "Lnet/minecraft/client/renderer/texture/SpriteContents;";
     private static final String GRAPHICS = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;";
+    private static final String LOAD_MODELS =
+            "loadModels(Lnet/minecraft/client/renderer/texture/SpriteLoader$Preparations;"
+                    + "Lnet/minecraft/client/renderer/texture/SpriteLoader$Preparations;"
+                    + "Lnet/minecraft/client/resources/model/ModelBakery;"
+                    + "Lnet/minecraft/client/renderer/block/LoadedBlockModels;"
+                    + "Lit/unimi/dsi/fastutil/objects/Object2IntMap;Lnet/minecraft/client/model/geom/EntityModelSet;"
+                    + "Ljava/util/concurrent/Executor;";
+    private static final String RELOAD_STATE = "Ljava/util/concurrent/CompletableFuture;";
 
     private ForgeOnNeoForgeMixinRetargets() {}
 
@@ -212,6 +229,14 @@ final class ForgeOnNeoForgeMixinRetargets {
                         DISCOVER
                                 + "Lnet/neoforged/neoforge/client/model/standalone/StandaloneModelLoader$LoadedModels;)"
                                 + RESOLVED,
+                        ForeignMixinRetarget.Kind.LONGER_BODY),
+                new ForeignMixinRetarget(
+                        "net/minecraft/client/resources/model/ModelManager",
+                        "loadModels",
+                        LOAD_MODELS + ")" + RELOAD_STATE,
+                        LOAD_MODELS
+                                + "Lnet/neoforged/neoforge/client/entity/animation/json/AnimationLoader$PendingAnimations;)"
+                                + RELOAD_STATE,
                         ForeignMixinRetarget.Kind.LONGER_BODY),
                 new ForeignMixinRetarget(
                         "net/minecraft/client/resources/model/ModelManager",
