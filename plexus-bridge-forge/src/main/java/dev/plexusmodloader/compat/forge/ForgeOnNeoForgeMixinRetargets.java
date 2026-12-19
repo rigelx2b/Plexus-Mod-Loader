@@ -122,6 +122,15 @@ import java.util.List;
  * to NeoForge, and its class makes Forge's registries when it loads. The mixin moves whole ({@code STAND_IN}) to the
  * adapter {@code ForgeGameData} ({@code plexus-forge-on-neoforge-v26_2}), which Forge on NeoForge calls once per registry
  * after every Forge mod got the registry's event.
+ *
+ * <p>Forge's {@code ForgeRegistry.add(int, Identifier, Object, String)} (Physics Mod's {@code MixinForgeRegistry}, an
+ * instance {@code @Inject} at {@code TAIL} that compares {@code this} with Forge's {@code ForgeRegistries.BLOCKS}, {@code
+ * PARTICLE_TYPES} and {@code SOUND_EVENTS} and records the added block, particle or sound), from {@code javap} on
+ * MinecraftForge {@code 26.2-65.1.9} (ADR-0051 140): the package-private method adds each entry of a Forge registry, the
+ * game's own included ({@code NamespacedWrapper.register} calls it), and runs the registry's add callbacks ({@code
+ * IForgeRegistry$AddCallback.onAdd}) before its last return. No {@code ForgeRegistry} exists next to NeoForge. The mixin
+ * moves whole ({@code STAND_IN}) to the adapter {@code ForgeRegistryStandIn}, which is in each field of {@code
+ * ForgeRegistries} and whose {@code add} Forge on NeoForge calls for each entry of the game's registry.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
@@ -170,6 +179,12 @@ final class ForgeOnNeoForgeMixinRetargets {
 
     /** The adapter that stands in for it, in its own package ({@link #STAND_IN_PACKAGE}). */
     static final String STAND_IN_GAME_DATA = "dev/plexusmodloader/compat/forge/adapter/standin/ForgeGameData";
+
+    /** Forge's {@code ForgeRegistry}, whose objects Forge on NeoForge never makes (ADR-0051 140). */
+    static final String FORGE_REGISTRY = "net/minecraftforge/registries/ForgeRegistry";
+
+    /** The adapter that stands in for it, an object of which is in each field of Forge's {@code ForgeRegistries}. */
+    static final String STAND_IN_REGISTRY = "dev/plexusmodloader/compat/forge/adapter/standin/ForgeRegistryStandIn";
 
     /**
      * The package of the stand-ins (ADR-0051 106), the only adapter classes that go through the transformers and FML's
@@ -301,6 +316,15 @@ final class ForgeOnNeoForgeMixinRetargets {
                                 + "Lnet/minecraft/resources/Identifier;)V",
                         "L" + STAND_IN_GAME_DATA
                                 + ";objectHoldersApplied(Lnet/minecraftforge/registries/RegisterEvent;)V",
+                        ForeignMixinRetarget.Kind.STAND_IN),
+                new ForeignMixinRetarget(
+                        FORGE_REGISTRY,
+                        "add",
+                        "Lnet/minecraftforge/registries/IForgeRegistry$AddCallback;onAdd("
+                                + "Lnet/minecraftforge/registries/IForgeRegistryInternal;"
+                                + "Lnet/minecraftforge/registries/RegistryManager;I"
+                                + "Lnet/minecraft/resources/ResourceKey;Ljava/lang/Object;Ljava/lang/Object;)V",
+                        "L" + STAND_IN_REGISTRY + ";added()V",
                         ForeignMixinRetarget.Kind.STAND_IN));
     }
 }

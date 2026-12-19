@@ -411,10 +411,12 @@ public final class ForgeOnNeoForgeMixins {
             Set.of("net/minecraftforge/data/loading/DatagenModLoader");
 
     /**
-     * Forge's own loader classes none of whose methods Forge on NeoForge runs as Forge does (ADR-0051 106): a mixin into
-     * any method of one is a reason, as for {@link #FORGE_METHODS_NOT_RUN}, unless a rule moved it to a stand-in.
+     * Forge's own loader classes none of whose methods Forge on NeoForge runs as Forge does (ADR-0051 106; {@code
+     * ForgeRegistry}, whose objects Forge on NeoForge never makes, ADR-0051 140): a mixin into any method of one is a
+     * reason, as for {@link #FORGE_METHODS_NOT_RUN}, unless a rule moved it to a stand-in.
      */
-    private static final Set<String> FORGE_CLASSES_NOT_RUN = Set.of("net/minecraftforge/registries/GameData");
+    private static final Set<String> FORGE_CLASSES_NOT_RUN =
+            Set.of("net/minecraftforge/registries/GameData", "net/minecraftforge/registries/ForgeRegistry");
 
     /**
      * The mixins of {@code config} on {@code side}, after the rules that move them ({@code retargets}), with an injector,

@@ -53,7 +53,9 @@ public final class ForgeRegistryHooks {
      * In place of Forge's {@code ForgeRegistries.active(ResourceKey)}, called from {@code ForgeRegistries}' static
      * initializer for each of its {@code IForgeRegistry} fields: a view of the game's registry under {@code key} ({@code
      * ForgeRegistryView}), which finds that registry the first time a member needs it. The view implements the {@code
-     * IForgeRegistry} of the calling {@code ForgeRegistries}' class loader; the patch casts the result to it.
+     * IForgeRegistry} of the calling {@code ForgeRegistries}' class loader; the patch casts the result to it. With the
+     * adapters' stand-in for Forge's {@code ForgeRegistry}, the view is behind one of those ({@link
+     * ForgeStandIns#registry}, ADR-0051 140), so that a Forge mixin moved to it finds itself in the field.
      *
      * @throws IllegalStateException when that class loader has no {@code IForgeRegistry}
      */
@@ -62,7 +64,13 @@ public final class ForgeRegistryHooks {
                 .getCallerClass();
         try {
             Class<?> forgeRegistry = Class.forName(FORGE_REGISTRY, false, caller.getClassLoader());
-            return VIEWS.computeIfAbsent(key, registry -> ForgeRegistryView.of(forgeRegistry, registry));
+            return VIEWS.computeIfAbsent(
+                    key,
+                    registry -> ForgeStandIns.registry(
+                            caller.getClassLoader(),
+                            forgeRegistry,
+                            ForgeRegistryView.of(forgeRegistry, registry),
+                            registry));
         } catch (ClassNotFoundException e) {
             throw new IllegalStateException(FORGE_REGISTRY + " from " + caller.getName() + ": " + e, e);
         }

@@ -116,6 +116,91 @@ class ForeignMixinStandInsTest {
         assertSame(mixin, ForeignMixinRetargets.apply(mixin, RULES, host()));
     }
 
+    /**
+     * ADR-0051 140, on the shape of Physics Mod's {@code MixinForgeRegistry}: an instance handler at {@code TAIL} of
+     * Forge's {@code ForgeRegistry.add}, which compares {@code this} with Forge's registries. It moves only to an instance
+     * method of the stand-in; a static stand-in method, which Mixin cannot give an instance handler, leaves it.
+     */
+    @Test
+    void instanceHandlerMovesToAnInstanceMethodOnly() {
+        byte[] mixin = registryMixin(false);
+        byte[] moved = ForeignMixinRetargets.apply(mixin, REGISTRY_RULES, registryStandIn(false));
+        ClassModel model = ClassFile.of().parse(moved);
+        assertEquals(List.of(REGISTRY_STAND_IN), mixinTargets(model));
+        assertEquals(List.of(ADD), selectors(model, INJECT));
+        assertEquals(List.of(), atTargets(model, INJECT));
+
+        assertSame(mixin, ForeignMixinRetargets.apply(mixin, REGISTRY_RULES, registryStandIn(true)));
+    }
+
+    /** A static handler does not move to an instance method, nor a mixin whose handlers differ. */
+    @Test
+    void staticHandlerDoesNotMoveToAnInstanceMethod() {
+        byte[] mixin = registryMixin(true);
+        assertSame(mixin, ForeignMixinRetargets.apply(mixin, REGISTRY_RULES, registryStandIn(false)));
+    }
+
+    private static final String FORGE_REGISTRY = "net/minecraftforge/registries/ForgeRegistry";
+    private static final String REGISTRY_STAND_IN = "example/host/standin/ForgeRegistryStandIn";
+    private static final String ADD = "add(ILnet/minecraft/resources/Identifier;Ljava/lang/Object;Ljava/lang/String;)I";
+    private static final String ADD_CALLBACK = "Lnet/minecraftforge/registries/IForgeRegistry$AddCallback;onAdd("
+            + "Lnet/minecraftforge/registries/IForgeRegistryInternal;Lnet/minecraftforge/registries/RegistryManager;I"
+            + "Lnet/minecraft/resources/ResourceKey;Ljava/lang/Object;Ljava/lang/Object;)V";
+    private static final String ADDED = "L" + REGISTRY_STAND_IN + ";added()V";
+    private static final List<ForeignMixinRetarget> REGISTRY_RULES = List.of(
+            new ForeignMixinRetarget(FORGE_REGISTRY, "add", ADD_CALLBACK, ADDED, ForeignMixinRetarget.Kind.STAND_IN));
+
+    /** A stand-in with {@code add} (static or not) that calls {@code added()} once. */
+    private static Function<String, Optional<byte[]>> registryStandIn(boolean isStatic) {
+        byte[] standIn = ClassFile.of().build(ClassDesc.ofInternalName(REGISTRY_STAND_IN), type -> {
+            type.withMethodBody(
+                    "add",
+                    MethodTypeDesc.ofDescriptor(ADD.substring(ADD.indexOf('('))),
+                    ClassFile.ACC_PUBLIC | (isStatic ? ClassFile.ACC_STATIC : 0),
+                    code -> {
+                        code.invokestatic(
+                                ClassDesc.ofInternalName(REGISTRY_STAND_IN),
+                                "added",
+                                MethodTypeDesc.of(ConstantDescs.CD_void));
+                        code.iload(isStatic ? 0 : 1);
+                        code.ireturn();
+                    });
+            type.withMethodBody(
+                    "added", MethodTypeDesc.of(ConstantDescs.CD_void), ClassFile.ACC_STATIC, code -> code.return_());
+        });
+        return name -> name.equals(REGISTRY_STAND_IN) ? Optional.of(standIn) : Optional.empty();
+    }
+
+    /** Physics Mod's {@code MixinForgeRegistry}: an {@code @Inject} at {@code TAIL} of {@code add}, static or not. */
+    private static byte[] registryMixin(boolean staticHandler) {
+        ClassDesc returnable = ClassDesc.of("org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable");
+        return ClassFile.of().build(ClassDesc.of("example.mixin.MixinForgeRegistry"), type -> {
+            type.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                    ClassDesc.ofDescriptor(MIXIN),
+                    AnnotationElement.of(
+                            "value",
+                            AnnotationValue.ofArray(
+                                    AnnotationValue.ofClass(ClassDesc.ofInternalName(FORGE_REGISTRY)))))));
+            type.withMethod(
+                    "add",
+                    MethodTypeDesc.of(
+                            ConstantDescs.CD_void,
+                            ConstantDescs.CD_int,
+                            ClassDesc.of("net.minecraft.resources.Identifier"),
+                            ConstantDescs.CD_Object,
+                            ConstantDescs.CD_String,
+                            returnable),
+                    ClassFile.ACC_PUBLIC | (staticHandler ? ClassFile.ACC_STATIC : 0),
+                    method -> method.with(RuntimeVisibleAnnotationsAttribute.of(Annotation.of(
+                                    ClassDesc.ofDescriptor(INJECT),
+                                    AnnotationElement.of("at", AnnotationValue.ofArray(at("TAIL", null))),
+                                    AnnotationElement.of(
+                                            "method", AnnotationValue.ofArray(AnnotationValue.ofString(ADD))),
+                                    AnnotationElement.ofBoolean("cancellable", true))))
+                            .withCode(code -> code.return_()));
+        });
+    }
+
     /** The host: a stand-in whose static {@code postRegisterEvents()V} calls the marker once. */
     private static Function<String, Optional<byte[]>> host() {
         return standIn(true, 1, false);

@@ -26,7 +26,10 @@ import java.util.function.Function;
  * {@code @Unique} or an injector whose {@code method} selectors all name the rule's {@code method} (with or without a
  * descriptor, with no owner or {@code targetClass}); and the stand-in, the owner of the rule's {@code replacement}, is a
  * class of the host's patched game with exactly one method of that name (and descriptor, when a selector gives one). That
- * method is {@code static}, calls {@code replacement} exactly once and never calls {@code replaced}. A {@code @Shadow},
+ * method is {@code static} exactly when the mixin's handlers are, as Mixin requires of a handler and its target (all
+ * handlers {@code static}, as for Forge's {@code GameData.postRegisterEvents()}, or none, as for an instance method of
+ * Forge's {@code ForgeRegistry}, ADR-0051 140), calls {@code replacement} exactly once and never calls {@code
+ * replaced}. A {@code @Shadow},
  * {@code @Overwrite}, accessor or invoker names a member of {@code targetClass} the stand-in does not have, so such a mixin
  * stays as written.
  *
@@ -57,13 +60,21 @@ final class ForeignMixinStandIns {
                 continue;
             }
             Optional<String> descriptor = selectorsFit(mixin, rule);
+            Optional<Boolean> handlersStatic = handlersStatic(mixin);
             Optional<ForeignMixinRetargets.Call> replaced = ForeignMixinRetargets.Call.parse(rule.replaced());
             Optional<ForeignMixinRetargets.Call> replacement = ForeignMixinRetargets.Call.parse(rule.replacement());
             if (descriptor.isEmpty()
+                    || handlersStatic.isEmpty()
                     || replaced.isEmpty()
                     || replacement.isEmpty()
                     || !onlyTarget(mixin, rule.targetClass())
-                    || !standInFits(rule, descriptor.get(), replaced.get(), replacement.get(), patchedClass)) {
+                    || !standInFits(
+                            rule,
+                            descriptor.get(),
+                            handlersStatic.get(),
+                            replaced.get(),
+                            replacement.get(),
+                            patchedClass)) {
                 continue;
             }
             return moved(mixin, rule, replacement.get().owner());
@@ -120,6 +131,27 @@ final class ForeignMixinStandIns {
         return injector ? Optional.of(descriptor) : Optional.empty();
     }
 
+    /**
+     * Whether the handlers of {@code mixin}'s injectors are {@code static}, when they all are or none is; empty when they
+     * differ. Mixin requires a handler to be {@code static} exactly when its target method is (ADR-0051 140).
+     */
+    private static Optional<Boolean> handlersStatic(ClassModel mixin) {
+        Boolean found = null;
+        for (MethodModel method : mixin.methods()) {
+            boolean injector = annotations(method.attributes()).stream()
+                    .anyMatch(annotation -> mixinAnnotation(annotation) && !unique(annotation));
+            if (!injector) {
+                continue;
+            }
+            boolean isStatic = method.flags().has(AccessFlag.STATIC);
+            if (found != null && found != isStatic) {
+                return Optional.empty();
+            }
+            found = isStatic;
+        }
+        return Optional.ofNullable(found);
+    }
+
     /** Whether {@code mixin} extends {@code Object}, implements nothing and its {@code @Mixin} names only {@code target}. */
     private static boolean onlyTarget(ClassModel mixin, String target) {
         if (!mixin.superclass()
@@ -157,11 +189,13 @@ final class ForeignMixinStandIns {
 
     /**
      * Whether the stand-in has exactly one method named {@code rule.method()} (with {@code descriptor}, when not empty),
-     * which is static, calls {@code replacement} exactly once and never {@code replaced}.
+     * which is {@code static} exactly when the mixin's handlers are ({@code handlersStatic}), calls {@code replacement}
+     * exactly once and never {@code replaced}.
      */
     private static boolean standInFits(
             ForeignMixinRetarget rule,
             String descriptor,
+            boolean handlersStatic,
             ForeignMixinRetargets.Call replaced,
             ForeignMixinRetargets.Call replacement,
             Function<String, Optional<ClassModel>> patchedClass) {
@@ -173,7 +207,7 @@ final class ForeignMixinStandIns {
                 .filter(method -> method.methodName().equalsString(rule.method())
                         && (descriptor.isEmpty() || method.methodType().equalsString(descriptor)))
                 .toList();
-        if (methods.size() != 1 || !methods.getFirst().flags().has(AccessFlag.STATIC)) {
+        if (methods.size() != 1 || methods.getFirst().flags().has(AccessFlag.STATIC) != handlersStatic) {
             return false;
         }
         List<java.lang.classfile.instruction.InvokeInstruction> calls =

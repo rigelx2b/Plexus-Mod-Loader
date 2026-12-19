@@ -530,7 +530,8 @@ public final class PlexusFml implements NeoForgeLaunch {
     /**
      * {@code PLEXUS-COMPAT-320} problems among {@code unhandled}, the targets Mixin has not transformed (ADR-0051 106): a
      * stand-in ({@link #STAND_IN_PACKAGE}) that was loaded without Mixin applying the mixins moved to it, or Forge's own
-     * {@code GameData}, which a mixin still targets that should have moved to its stand-in. Either way the mixin's
+     * {@code GameData} or {@code ForgeRegistry} (ADR-0051 140), which a mixin still targets that should have moved to its
+     * stand-in. Either way the mixin's
      * handlers never run, and Mixin itself reports nothing.
      *
      * <p>Call it after loading the stand-ins; a stand-in not loaded yet is a problem too.
@@ -541,7 +542,7 @@ public final class PlexusFml implements NeoForgeLaunch {
             if (target.startsWith(STAND_IN_PACKAGE + ".")) {
                 problems.add("PLEXUS-COMPAT-320 NeoForge's Mixin did not apply the Forge mixins moved to " + target
                         + " when it loaded");
-            } else if (target.equals(ForgeStandIns.FORGE_GAME_DATA)) {
+            } else if (target.equals(ForgeStandIns.FORGE_GAME_DATA) || target.equals(ForgeStandIns.FORGE_REGISTRY)) {
                 problems.add("PLEXUS-COMPAT-320 a Forge mixin still targets " + target
                         + ", which never runs next to NeoForge; it was not moved to its stand-in");
             }
