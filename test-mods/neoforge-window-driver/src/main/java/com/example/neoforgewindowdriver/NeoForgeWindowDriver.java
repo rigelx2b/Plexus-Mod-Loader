@@ -2,6 +2,7 @@ package com.example.neoforgewindowdriver;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.Window;
+import com.mojang.brigadier.ParseResults;
 import java.lang.reflect.Field;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
@@ -11,6 +12,7 @@ import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
@@ -76,6 +78,19 @@ public final class NeoForgeWindowDriver {
         server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command));
     }
 
+    /** Opens the world to LAN. 26.3's publish command has no game mode argument; earlier versions take one. */
+    private static void publish(MinecraftServer server) {
+        server.execute(() -> {
+            CommandSourceStack source = server.createCommandSourceStack();
+            String withGameMode = "publish false survival " + LAN_PORT;
+            ParseResults<CommandSourceStack> parsed =
+                    server.getCommands().getDispatcher().parse(withGameMode, source);
+            boolean fits =
+                    !parsed.getReader().canRead() && parsed.getExceptions().isEmpty();
+            server.getCommands().performPrefixedCommand(source, fits ? withGameMode : "publish false " + LAN_PORT);
+        });
+    }
+
     private void tick() {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
@@ -88,7 +103,7 @@ public final class NeoForgeWindowDriver {
             if (ticks == 20 && server != null) {
                 // Development players have no Mojang account, so the LAN server must not ask for one.
                 server.setUsesAuthentication(false);
-                run(server, "publish false survival " + LAN_PORT);
+                publish(server);
             } else if (ticks == 40) {
                 LOGGER.info("[{}] the world is open to LAN: {}", MOD_ID, server != null && server.isPublished());
             }
