@@ -757,6 +757,131 @@ class ForgeOnNeoForgeMixinsTest {
                 ForgeOnNeoForgeMixins.unfit(unfit, GameSide.DEDICATED_SERVER, localsGame(true)));
     }
 
+    /**
+     * ADR-0051 131, as Physics Mod's MixinLivingEntityRenderer: a @ModifyVariable at STORE counts each store of its
+     * type whose slot the selector finds right after it.
+     */
+    @Test
+    void aModifyVariableAtStoreFindsTheStoredLocal() throws IOException {
+        Path fits = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", storeMixin(ConstantDescs.CD_boolean, -1)));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(fits, GameSide.DEDICATED_SERVER, twoCallsGame()));
+        Path first = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", storeMixin(ConstantDescs.CD_boolean, 0)));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(first, GameSide.DEDICATED_SERVER, twoCallsGame()));
+        Path second = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", storeMixin(ConstantDescs.CD_boolean, 1)));
+        assertEquals(
+                List.of("example.mixins.json Locals: @ModifyVariable Z (ordinal 0) at STORE 1 finds 1 store(s) in"
+                        + " net.minecraft.server.Server#award"),
+                ForgeOnNeoForgeMixins.unfit(second, GameSide.DEDICATED_SERVER, twoCallsGame()));
+        Path text = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", storeMixin(ConstantDescs.CD_String, -1)));
+        assertEquals(
+                List.of("example.mixins.json Locals: @ModifyVariable Ljava/lang/String; (ordinal 0) at STORE finds 0"
+                        + " store(s) in net.minecraft.server.Server#award"),
+                ForgeOnNeoForgeMixins.unfit(text, GameSide.DEDICATED_SERVER, twoCallsGame()));
+    }
+
+    /**
+     * ADR-0051 132: a method name without a descriptor or quantifier picks only the first method of that name, as
+     * Physics Mod's "submit" picks LivingEntityRenderer's own method before the compiler's bridge.
+     */
+    @Test
+    void aMethodNameSelectsOnlyTheFirstMethodOfThatName() throws IOException {
+        Path store = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", storeMixin(ConstantDescs.CD_boolean, -1)));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(store, GameSide.DEDICATED_SERVER, overloadsGame(true)));
+        assertEquals(
+                List.of("example.mixins.json Locals: @ModifyVariable Z (ordinal 0) at STORE finds 0 store(s) in"
+                        + " net.minecraft.server.Server#award"),
+                ForgeOnNeoForgeMixins.unfit(store, GameSide.DEDICATED_SERVER, overloadsGame(false)));
+    }
+
+    /**
+     * {@code Server} with {@code award(String)} storing a boolean local and {@code award(int)} storing none, the one
+     * storing first when {@code storeFirst}.
+     */
+    private static java.util.function.Function<String, Optional<byte[]>> overloadsGame(boolean storeFirst) {
+        java.util.function.Consumer<java.lang.classfile.ClassBuilder> stores = type -> type.withMethodBody(
+                "award",
+                MethodTypeDesc.of(ConstantDescs.CD_boolean, ConstantDescs.CD_String),
+                ClassFile.ACC_PUBLIC,
+                code -> {
+                    java.lang.classfile.Label start = code.newLabel();
+                    java.lang.classfile.Label stored = code.newLabel();
+                    java.lang.classfile.Label end = code.newLabel();
+                    code.labelBinding(start);
+                    code.iconst_1();
+                    code.istore(2);
+                    code.labelBinding(stored);
+                    code.iload(2);
+                    code.ireturn();
+                    code.labelBinding(end);
+                    code.localVariable(0, "this", SERVER_DESC, start, end);
+                    code.localVariable(1, "criterion", ConstantDescs.CD_String, start, end);
+                    code.localVariable(2, "result", ConstantDescs.CD_boolean, stored, end);
+                });
+        java.util.function.Consumer<java.lang.classfile.ClassBuilder> plain = type -> type.withMethodBody(
+                "award",
+                MethodTypeDesc.of(ConstantDescs.CD_boolean, ConstantDescs.CD_int),
+                ClassFile.ACC_PUBLIC,
+                code -> {
+                    java.lang.classfile.Label start = code.newLabel();
+                    java.lang.classfile.Label end = code.newLabel();
+                    code.labelBinding(start);
+                    code.iconst_0();
+                    code.ireturn();
+                    code.labelBinding(end);
+                    code.localVariable(0, "this", SERVER_DESC, start, end);
+                    code.localVariable(1, "points", ConstantDescs.CD_int, start, end);
+                });
+        byte[] server = ClassFile.of().build(SERVER_DESC, type -> {
+            (storeFirst ? stores : plain).accept(type);
+            (storeFirst ? plain : stores).accept(type);
+        });
+        return name -> name.equals(SERVER) ? Optional.of(server) : Optional.empty();
+    }
+
+    /** {@code @ModifyVariable(method = "award", at = @At(value = "STORE", ordinal = at), ordinal = 0)} of {@code type}. */
+    private static byte[] storeMixin(ClassDesc type, int at) {
+        List<AnnotationElement> point = new java.util.ArrayList<>();
+        point.add(AnnotationElement.ofString("value", "STORE"));
+        if (at >= 0) {
+            point.add(AnnotationElement.ofInt("ordinal", at));
+        }
+        return mixin(
+                SERVER,
+                members -> members.withMethod(
+                        "modify",
+                        MethodTypeDesc.of(type, type),
+                        ClassFile.ACC_PRIVATE,
+                        builder -> builder.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                        ClassDesc.ofDescriptor(
+                                                "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;"),
+                                        AnnotationElement.of(
+                                                "method", AnnotationValue.ofArray(AnnotationValue.ofString("award"))),
+                                        AnnotationElement.of(
+                                                "at",
+                                                AnnotationValue.ofAnnotation(
+                                                        Annotation.of(ClassDesc.ofDescriptor(AT), point))),
+                                        AnnotationElement.ofInt("ordinal", 0))))
+                                .withCode(code -> {
+                                    if (type.equals(ConstantDescs.CD_boolean)) {
+                                        code.iload(1);
+                                        code.ireturn();
+                                    } else {
+                                        code.aload(1);
+                                        code.areturn();
+                                    }
+                                })));
+    }
+
     /** A @Local with an element the check does not read, or on a @Redirect, is still named. */
     @Test
     void localSugarTheCheckDoesNotReadIsNamed() throws IOException {

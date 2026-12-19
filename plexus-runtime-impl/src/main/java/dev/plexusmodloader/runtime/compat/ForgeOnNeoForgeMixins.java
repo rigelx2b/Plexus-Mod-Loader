@@ -919,7 +919,8 @@ public final class ForgeOnNeoForgeMixins {
             }
             Annotation at = points.getFirst();
             boolean load = argumentLoad(annotation, at);
-            if (!load && !localsReadable(at)) {
+            boolean store = storePoint(at);
+            if (!load && !store && !localsReadable(at)) {
                 problems.add(where + ": " + injector + " at "
                         + element(at, "value")
                                 .map(ForgeOnNeoForgeMixins::string)
@@ -951,7 +952,7 @@ public final class ForgeOnNeoForgeMixins {
                         noMethod(injector + " method " + selector, target, annotation);
                         continue;
                     }
-                    if (!load) {
+                    if (!load && !store) {
                         checkPoint(injector, at, target, methods);
                     }
                     for (MethodModel method : methods) {
@@ -978,10 +979,24 @@ public final class ForgeOnNeoForgeMixins {
                             checkArgumentLoad(local, target, method, at);
                             continue;
                         }
+                        if (store) {
+                            checkStore(local, target, method, at);
+                            continue;
+                        }
                         checkLocalSelector(local, target, method, at, false);
                     }
                 }
             }
+        }
+
+        /** ADR-0051 131: whether {@code at} is a {@code STORE} with at most an {@code ordinal}. */
+        private static boolean storePoint(Annotation at) {
+            return element(at, "value")
+                            .filter(value -> string(value).equals("STORE"))
+                            .isPresent()
+                    && at.elements().stream()
+                            .allMatch(e ->
+                                    Set.of("value", "ordinal").contains(e.name().stringValue()));
         }
 
         /** Whether {@code at} is a {@code LOAD} with at most an {@code ordinal}, of an argument ({@code argsOnly}). */
@@ -1025,6 +1040,57 @@ public final class ForgeOnNeoForgeMixins {
                     .count();
             if (loads <= Math.max(ordinal, 0)) {
                 problems.add(where + ": " + local + " at LOAD " + ordinal + " finds " + loads + " load(s) in " + in);
+            }
+        }
+
+        /**
+         * ADR-0051 131: Mixin's {@code AfterStoreLocal} ({@code STORE}) takes each store instruction of the handler's
+         * type ({@code Type.getOpcode(ISTORE)}: one opcode for every reference type, one for the int-like types) and,
+         * at the instruction after it, asks the selector for its local; the store counts when that local is the slot
+         * it stored to. The {@code @At}'s {@code ordinal} picks one of the counted stores; without it, each one.
+         */
+        private void checkStore(LocalSelector local, ClassModel target, MethodModel method, Annotation at) {
+            String in = dotted(target.thisClass().asInternalName()) + "#"
+                    + method.methodName().stringValue();
+            Optional<Points> found = Points.of(method, at);
+            Optional<CodeAttribute> code = method.findAttribute(Attributes.code());
+            if (found.isEmpty() || code.isEmpty()) {
+                return;
+            }
+            Points points = found.get();
+            if (points.table().isEmpty() && (!local.argsOnly() || !local.names().isEmpty())) {
+                problems.add(
+                        where + ": " + local + " in " + in + ", which has no local variable table, is not checked");
+                return;
+            }
+            java.lang.classfile.TypeKind kind = java.lang.classfile.TypeKind.from(ClassDesc.ofDescriptor(local.type()))
+                    .asLoadable();
+            int base = method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? 0 : 1;
+            int ordinal = element(at, "ordinal")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .orElse(-1);
+            int stores = 0;
+            int offset = 0;
+            for (CodeElement element : code.get().elementList()) {
+                if (!(element instanceof Instruction instruction)) {
+                    continue;
+                }
+                offset += instruction.sizeInBytes();
+                if (instruction instanceof java.lang.classfile.instruction.StoreInstruction stored
+                        && stored.typeKind() == kind) {
+                    Slot[] frame = points.frame(target, method, local.argsOnly() ? 0 : offset, local.argsOnly());
+                    if (local.argsOnly()) {
+                        frame = java.util.Arrays.copyOf(frame, Math.min(frame.length, argumentSlots(method)));
+                    }
+                    if (local.find(frame, base) == stored.slot()) {
+                        stores++;
+                    }
+                }
+            }
+            if (stores <= Math.max(ordinal, 0)) {
+                problems.add(where + ": " + local + " at STORE" + (ordinal < 0 ? "" : " " + ordinal) + " finds "
+                        + stores + " store(s) in " + in);
             }
         }
 
@@ -2271,6 +2337,12 @@ public final class ForgeOnNeoForgeMixins {
                     : Optional.of(new Selector(text.substring(0, parenthesis), text.substring(parenthesis)));
         }
 
+        /**
+         * The methods of {@code target} the selector picks. ADR-0051 132: without a quantifier Mixin's {@code
+         * MemberInfo.configure(SELECT_MEMBER)} takes {@code Quantifier.SINGLE}, and {@code
+         * TargetSelectors.findRootTargets} stops at that many matches, so a name (with or without a descriptor) picks
+         * only the first such method in the class's order, as on MinecraftForge. A name pattern keeps every match.
+         */
         List<MethodModel> in(ClassModel target) {
             return target.methods().stream()
                     .filter(method -> pattern != null
@@ -2278,6 +2350,7 @@ public final class ForgeOnNeoForgeMixins {
                             : method.methodName().equalsString(name)
                                     && (descriptor == null
                                             || method.methodType().equalsString(descriptor)))
+                    .limit(pattern != null ? Long.MAX_VALUE : 1)
                     .toList();
         }
     }
