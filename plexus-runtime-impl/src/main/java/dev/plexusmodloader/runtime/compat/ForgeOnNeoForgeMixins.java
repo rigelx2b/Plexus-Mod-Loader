@@ -419,6 +419,13 @@ public final class ForgeOnNeoForgeMixins {
             Set.of("net/minecraftforge/registries/GameData", "net/minecraftforge/registries/ForgeRegistry");
 
     /**
+     * The package of the adapters' stand-ins, internal name with its last slash (ADR-0051 106): loader library classes
+     * that FML's processors, its Mixin among them, transform as they do the game's (the host's {@code PlexusFml}), and
+     * so targets a moved mixin may have (ADR-0051 140).
+     */
+    private static final String STAND_IN_PACKAGE = "dev/plexusmodloader/compat/forge/adapter/standin/";
+
+    /**
      * The mixins of {@code config} on {@code side}, after the rules that move them ({@code retargets}), with an injector,
      * {@code @ModifyVariable} included, into one of {@link #FORGE_METHODS_NOT_RUN} (ADR-0051 95), for a configuration
      * with a plugin: Mixin raises no error for them. Any other mixin of such a configuration into a loader library class
@@ -613,6 +620,10 @@ public final class ForgeOnNeoForgeMixins {
                     targets.add(model.get());
                 } else if (FORGE_DATA_RUN_CLASSES.contains(target)) {
                     continue;
+                } else if (target.startsWith(STAND_IN_PACKAGE)
+                        && typeClasses.apply(target).isPresent()) {
+                    // ADR-0051 140: a stand-in is among the loader libraries, but FML's processors reach it.
+                    targets.add(ClassFile.of().parse(typeClasses.apply(target).get()));
                 } else if (typeClasses.apply(target).isPresent()) {
                     problems.add(where + ": target " + dotted(target)
                             + " is in the loader libraries, which FML's Mixin does not transform");

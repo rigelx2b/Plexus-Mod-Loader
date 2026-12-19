@@ -1123,9 +1123,12 @@ public final class ForgeOnNeoForgeScope {
      * which never runs next to NeoForge. The rule {@code STAND_IN} moves such a mixin to a stand-in, and the link check
      * names it when no rule moved it ({@code ForgeOnNeoForgeMixins}, the classes and methods Forge on NeoForge never
      * runs), so the name alone is no reason. Any other use, such as a call, a cast or a handler's parameter type, still is.
+     * Forge's {@code ForgeRegistry} joins them for its {@code add} (ADR-0051 140).
      */
-    static final Set<String> MIXIN_ANNOTATION_CLASSES =
-            Set.of("net/minecraftforge/registries/GameData", "net/minecraftforge/registries/ObjectHolderRegistry");
+    static final Set<String> MIXIN_ANNOTATION_CLASSES = Set.of(
+            "net/minecraftforge/registries/GameData",
+            "net/minecraftforge/registries/ObjectHolderRegistry",
+            "net/minecraftforge/registries/ForgeRegistry");
 
     private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
 
