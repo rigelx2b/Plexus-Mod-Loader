@@ -661,16 +661,75 @@ class ForgeOnNeoForgeMixinsTest {
         assertEquals(
                 List.of("example.mixins.json Locals: @Local Z (name [missing]) finds no local at INVOKE"
                         + " Ljava/lang/String;length()I of net.minecraft.server.Server#award, where the locals are"
-                        + " [this:Lnet/minecraft/server/Server;, criterion:Ljava/lang/String;, result:Z]"),
+                        + " [this:Lnet/minecraft/server/Server;, criterion:Ljava/lang/String;, result:Z], nor at any"
+                        + " other point"),
                 ForgeOnNeoForgeMixins.unfit(byName, GameSide.DEDICATED_SERVER, localsGame(true)));
         Path implicit = modJar(
                 config("\"mixins\": [\"Locals\"]"),
                 Map.of("example/mixin/Locals", sugarMixin(ConstantDescs.CD_boolean, "HEAD")));
         assertEquals(
-                List.of("example.mixins.json Locals: @Local Z (implicit) finds 0 locals of its type at HEAD of"
-                        + " net.minecraft.server.Server#award, where the locals are"
-                        + " [this:Lnet/minecraft/server/Server;, criterion:Ljava/lang/String;]"),
+                List.of(
+                        "example.mixins.json Locals: @Local Z (implicit) finds 0 locals of its type at HEAD of"
+                                + " net.minecraft.server.Server#award, where the locals are"
+                                + " [this:Lnet/minecraft/server/Server;, criterion:Ljava/lang/String;], nor at any other point"),
                 ForgeOnNeoForgeMixins.unfit(implicit, GameSide.DEDICATED_SERVER, localsGame(true)));
+    }
+
+    /**
+     * ADR-0051 119, as Physics Mod's MixinGlCommandEncoder: MixinExtras drops each point where a @Local finds no local
+     * and injects at the others, so a @Local that finds its local at one of two calls fits.
+     */
+    @Test
+    void aLocalSugarThatFindsItsLocalAtOnePointOfTwoFits() throws IOException {
+        Path byName = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", sugarMixin(ConstantDescs.CD_boolean, "INVOKE", name("result"))));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(byName, GameSide.DEDICATED_SERVER, twoCallsGame()));
+        Path implicit = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", sugarMixin(ConstantDescs.CD_boolean, "INVOKE")));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(implicit, GameSide.DEDICATED_SERVER, twoCallsGame()));
+        Path missing = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", sugarMixin(ConstantDescs.CD_boolean, "INVOKE", name("missing"))));
+        assertEquals(
+                1,
+                ForgeOnNeoForgeMixins.unfit(missing, GameSide.DEDICATED_SERVER, twoCallsGame())
+                        .size());
+    }
+
+    /** {@code Server.award} calling {@code String.length()} before {@code result} is stored and again after. */
+    private static java.util.function.Function<String, Optional<byte[]>> twoCallsGame() {
+        byte[] server = ClassFile.of()
+                .build(
+                        SERVER_DESC,
+                        type -> type.withMethodBody(
+                                "award",
+                                MethodTypeDesc.of(ConstantDescs.CD_boolean, ConstantDescs.CD_String),
+                                ClassFile.ACC_PUBLIC,
+                                code -> {
+                                    java.lang.classfile.Label start = code.newLabel();
+                                    java.lang.classfile.Label stored = code.newLabel();
+                                    java.lang.classfile.Label end = code.newLabel();
+                                    MethodTypeDesc length = MethodTypeDesc.of(ConstantDescs.CD_int);
+                                    code.labelBinding(start);
+                                    code.aload(1);
+                                    code.invokevirtual(ConstantDescs.CD_String, "length", length);
+                                    code.pop();
+                                    code.iconst_0();
+                                    code.istore(2);
+                                    code.labelBinding(stored);
+                                    code.aload(1);
+                                    code.invokevirtual(ConstantDescs.CD_String, "length", length);
+                                    code.pop();
+                                    code.iload(2);
+                                    code.ireturn();
+                                    code.labelBinding(end);
+                                    code.localVariable(0, "this", SERVER_DESC, start, end);
+                                    code.localVariable(1, "criterion", ConstantDescs.CD_String, start, end);
+                                    code.localVariable(2, "result", ConstantDescs.CD_boolean, stored, end);
+                                }));
+        return name -> name.equals(SERVER) ? Optional.of(server) : Optional.empty();
     }
 
     /** ADR-0051 56, as Sound Physics Remastered's SourceMixin: a @ModifyVariable of an argument at HEAD. */
@@ -753,7 +812,8 @@ class ForgeOnNeoForgeMixinsTest {
         assertEquals(
                 List.of("example.mixins.json Wrap: @Local I (ordinal 2, argsOnly) finds no local at INVOKE " + SCORE
                         + " of net.minecraft.server.Server#lambda$createResolver$0, where the locals are"
-                        + " [?:Lnet/minecraft/server/Server;, ?:Ljava/lang/String;, ?:I, ?:I]"),
+                        + " [?:Lnet/minecraft/server/Server;, ?:Ljava/lang/String;, ?:I, ?:I], nor at any other"
+                        + " point"),
                 wrapUnfit(wrapMixin(RESOLVER, SCORE, false, 2)));
         assertEquals(
                 List.of(prefix + "handler is not static, unlike net.minecraft.server.Server#lambda$static$0"),

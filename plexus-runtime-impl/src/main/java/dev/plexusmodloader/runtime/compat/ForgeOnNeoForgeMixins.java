@@ -786,7 +786,7 @@ public final class ForgeOnNeoForgeMixins {
                     for (LocalSelector local : locals) {
                         for (MethodModel method : methods) {
                             for (Annotation point : atPoints) {
-                                checkLocalSelector(local, target, method, point);
+                                checkLocalSelector(local, target, method, point, true);
                             }
                         }
                     }
@@ -842,8 +842,14 @@ public final class ForgeOnNeoForgeMixins {
         /**
          * ADR-0051 56: {@code local} finds its local at each point {@code at} injects at in {@code method}, as Mixin's
          * {@code LocalVariableDiscriminator.findLocal} does.
+         *
+         * <p>ADR-0051 119: for a MixinExtras {@code @Local} ({@code sugar}), at one point at least. MixinExtras's {@code
+         * SugarInjector.validateApplicators} (0.5.4 in Forge mods, 0.5.5 in NeoForge 26.2) drops each point where a
+         * sugar fails to validate and keeps the error only for when the injection fails afterwards, so the handler
+         * still injects at the other points, on Forge as on NeoForge.
          */
-        private void checkLocalSelector(LocalSelector local, ClassModel target, MethodModel method, Annotation at) {
+        private void checkLocalSelector(
+                LocalSelector local, ClassModel target, MethodModel method, Annotation at, boolean sugar) {
             String in = dotted(target.thisClass().asInternalName()) + "#"
                     + method.methodName().stringValue();
             Optional<Points> found = Points.of(method, at);
@@ -857,12 +863,19 @@ public final class ForgeOnNeoForgeMixins {
                 return;
             }
             int base = method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? 0 : 1;
+            String missed = null;
             for (int position : points.offsets()) {
                 Slot[] frame = points.frame(target, method, local.argsOnly() ? 0 : position, local.argsOnly());
                 if (local.argsOnly()) {
                     frame = java.util.Arrays.copyOf(frame, Math.min(frame.length, argumentSlots(method)));
                 }
-                if (local.find(frame, base) < 0) {
+                if (local.find(frame, base) >= 0) {
+                    if (sugar) {
+                        return;
+                    }
+                    continue;
+                }
+                if (missed == null) {
                     String what = local.implicit(base)
                             ? "finds " + local.count(frame, base) + " locals of its type"
                             : "finds no local";
@@ -872,10 +885,15 @@ public final class ForgeOnNeoForgeMixins {
                             locals.add(slot.toString());
                         }
                     }
-                    problems.add(where + ": " + local + " " + what + " at " + pointText(at) + " of " + in
-                            + ", where the locals are " + locals);
-                    return;
+                    missed = local + " " + what + " at " + pointText(at) + " of " + in + ", where the locals are "
+                            + locals;
                 }
+                if (!sugar) {
+                    break;
+                }
+            }
+            if (missed != null) {
+                problems.add(where + ": " + (sugar ? missed + ", nor at any other point" : missed));
             }
         }
 
@@ -960,7 +978,7 @@ public final class ForgeOnNeoForgeMixins {
                             checkArgumentLoad(local, target, method, at);
                             continue;
                         }
-                        checkLocalSelector(local, target, method, at);
+                        checkLocalSelector(local, target, method, at, false);
                     }
                 }
             }
@@ -1187,7 +1205,7 @@ public final class ForgeOnNeoForgeMixins {
                         continue;
                     }
                     for (Optional<LocalSelector> local : sugar.values()) {
-                        checkLocalSelector(local.orElseThrow(), target, method, at);
+                        checkLocalSelector(local.orElseThrow(), target, method, at, true);
                     }
                 }
                 if (injections < require) {
@@ -1317,7 +1335,7 @@ public final class ForgeOnNeoForgeMixins {
                         continue;
                     }
                     for (Optional<LocalSelector> local : sugar.values()) {
-                        checkLocalSelector(local.orElseThrow(), target, method, at);
+                        checkLocalSelector(local.orElseThrow(), target, method, at, true);
                     }
                 }
                 if (injections < require) {
