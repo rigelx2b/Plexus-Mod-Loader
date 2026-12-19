@@ -102,6 +102,10 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/event/RegisterParticleProvidersEvent",
             "net/minecraftforge/registries/MissingMappingsEvent",
             "net/minecraftforge/registries/MissingMappingsEvent$Mapping",
+            // ADR-0051 121: a registry's IDs may have changed (IdMappingAdapter; see ONLY_MEMBERS). Not IdRemapping,
+            // which only the event's constructor takes.
+            "net/minecraftforge/registries/IdMappingEvent",
+            "net/minecraftforge/registries/IdMappingEvent$ModRemapping",
             // ADR-0051 88: Forge's fluid type registry, read through FluidTypesAdapter, and the client extensions of
             // fluid
             // types, which FluidExtensionsAdapter hands to NeoForge.
@@ -693,6 +697,11 @@ public final class ForgeOnNeoForgeScope {
                             "toString",
                             "hashCode",
                             "equals")),
+            // ADR-0051 121: the event IdMappingAdapter posts after NeoForge bakes a registry; not its constructor, as
+            // only Forge's registries post it.
+            Map.entry(
+                    "net/minecraftforge/registries/IdMappingEvent",
+                    Set.of("BUS", "getRegistries", "getRemaps", "isFrozen")),
             // ADR-0051 101: a container screen's background and foreground events, which Forge's own methods post on
             // the events' static buses, as the host does for the game's screens (decision 74). Only as calls
             // (MEMBER_ONLY_CLASSES); its other methods are called from MinecraftForge's patched game.

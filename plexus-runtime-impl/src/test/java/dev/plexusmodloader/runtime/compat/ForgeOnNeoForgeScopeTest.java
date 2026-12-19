@@ -1534,6 +1534,58 @@ class ForgeOnNeoForgeScopeTest {
     }
 
     /**
+     * ADR-0051 121, as supermartijn642corelib: a listener of Forge's {@code IdMappingEvent} on its static bus, which
+     * reads the event, runs. Posting one, with the event's constructor or its {@code IdRemapping}, is still named.
+     */
+    @Test
+    void anIdMappingListenerRunsButPostingOneIsNamed() throws IOException {
+        ClassDesc event = ClassDesc.ofInternalName("net/minecraftforge/registries/IdMappingEvent");
+        ClassDesc remapping = ClassDesc.ofInternalName("net/minecraftforge/registries/IdMappingEvent$ModRemapping");
+        ClassDesc identifier = ClassDesc.of("net.minecraft.resources.Identifier");
+        Path listens = jar("id-mapping.jar", Map.of(), null, code -> {
+            code.getstatic(event, "BUS", ClassDesc.of("net.minecraftforge.eventbus.api.bus.EventBus"));
+            code.pop();
+            code.aconst_null();
+            code.checkcast(event);
+            code.aconst_null();
+            code.invokevirtual(
+                    event,
+                    "getRemaps",
+                    MethodTypeDesc.of(ClassDesc.of("com.google.common.collect.ImmutableList"), identifier));
+            code.pop();
+            code.aconst_null();
+            code.checkcast(remapping);
+            code.getfield(remapping, "newId", ConstantDescs.CD_int);
+            code.pop();
+            code.aconst_null();
+            code.checkcast(event);
+            code.invokevirtual(event, "isFrozen", MethodTypeDesc.of(ConstantDescs.CD_boolean));
+            code.pop();
+        });
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(listens));
+
+        ClassDesc idRemapping = ClassDesc.ofInternalName("net/minecraftforge/registries/IdMappingEvent$IdRemapping");
+        Path posts = jar("id-mapping-post.jar", Map.of(), null, code -> {
+            code.new_(event);
+            code.dup();
+            code.aconst_null();
+            code.iconst_1();
+            code.invokespecial(
+                    event,
+                    "<init>",
+                    MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Map, ConstantDescs.CD_boolean));
+            code.pop();
+            code.new_(idRemapping);
+            code.pop();
+        });
+        assertEquals(
+                List.of(
+                        "net/minecraftforge/registries/IdMappingEvent$IdRemapping",
+                        "net/minecraftforge/registries/IdMappingEvent.<init>"),
+                ForgeOnNeoForgeScope.unsupported(posts));
+    }
+
+    /**
      * ADR-0051 63, as GlitchCore: a call of Forge's {@code ForgeHooksClient.registerLayerDefinition} runs, on a client and
      * a server. Forge's other hooks stay named, and so does any use of the class other than a call of that member: a
      * class constant, as in a Mixin's target (JourneyMap's {@code @Mixin(ForgeHooksClient.class)} into {@code
