@@ -33,7 +33,8 @@ import java.util.Objects;
  *     the dropped argument from the host method's arguments, {@code Lowner;name(arguments)type}; for {@link
  *     Kind#RENAMED_FIELD}, the host's name of the field ({@code replaced} is then the field's descriptor); for {@link
  *     Kind#LOCAL_TO_ARGUMENT}, the host's name and descriptor, {@code #} and the map; for {@link Kind#CALL_SITE}, the
- *     host's method with its owner, {@code #}, the host's call, {@code #} and the map
+ *     host's method with its owner, {@code #}, the host's call, {@code #} and the map; for {@link Kind#STAND_IN}, the
+ *     stand-in's call that takes {@code replaced}'s place, in the same notation, whose owner is the stand-in class
  * @param kind how {@code replacement} stands for {@code replaced}
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -173,7 +174,17 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * {@code targetClass} with only {@code @Inject}s at {@code HEAD} of {@code replaced} moves whole to the host's
          * class, around the call ({@link ForeignMixinCallSites}, ADR-0051 133).
          */
-        CALL_SITE
+        CALL_SITE,
+        /**
+         * The host never runs {@code method} of {@code targetClass}, a class of the other loader's own that the host's
+         * Mixin does not transform (MinecraftForge's {@code GameData.postRegisterEvents}). The host has a stand-in, the
+         * class that owns {@code replacement}: it has a {@code static} method of {@code method}'s name and descriptor,
+         * which the host calls where the other loader reaches the point an injector targets, and which calls {@code
+         * replacement} where {@code method} calls {@code replaced}. A mixin that targets only {@code targetClass} and
+         * only injects into {@code method} moves whole to the stand-in: its {@code @Mixin} names the stand-in, and each
+         * {@code @At} at {@code replaced} names {@code replacement} ({@link ForeignMixinStandIns}, ADR-0051 106).
+         */
+        STAND_IN
     }
 
     /** A rule of {@link Kind#AFTER_CALL}. */

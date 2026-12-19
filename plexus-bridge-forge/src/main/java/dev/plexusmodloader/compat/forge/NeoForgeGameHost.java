@@ -744,11 +744,15 @@ final class NeoForgeGameHost implements GameHost {
         Configuration configuration =
                 ModuleLayer.boot().configuration().resolveAndBind(finder, ModuleFinder.of(), rewritten.keySet());
         // Forge on NeoForge, F-N6: Forge's universal jar goes through the transformers for ForgeNetworkRules; the rest
-        // of
-        // the loader libraries are defined as they are.
+        // of the loader libraries are defined as they are. The adapters go through them too, for the stand-ins that
+        // Forge mods' moved mixins target (ADR-0051 106); of FML's processors only those reach them (PlexusFml), and
+        // Plexus Mod Loader's own rules name no adapter class.
         ModuleLayer.Controller controller = forgeModJars.isEmpty()
                 ? layers.define(configuration, List.of(ModuleLayer.boot()), false)
-                : layers.define(configuration, List.of(ModuleLayer.boot()), FORGE_UNIVERSAL_MODULE::equals);
+                : layers.define(
+                        configuration,
+                        List.of(ModuleLayer.boot()),
+                        module -> module.equals(FORGE_UNIVERSAL_MODULE) || module.equals(ADAPTERS_MODULE));
         Module classPath = NeoForgeGameHost.class.getClassLoader().getUnnamedModule();
         for (Module module : controller.layer().modules()) {
             controller.addReads(module, classPath);

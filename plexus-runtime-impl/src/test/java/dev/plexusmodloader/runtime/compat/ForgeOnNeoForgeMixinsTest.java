@@ -227,9 +227,9 @@ class ForgeOnNeoForgeMixinsTest {
 
     /**
      * ADR-0051 95, as supermartijn642corelib's {@code GameDataMixin}: in a configuration with a plugin, an injection
-     * into Forge's own {@code GameData.postRegisterEvents}, which Forge on NeoForge never runs, is named; other mixins
-     * of that configuration into loader library classes are left to the plugin, as is an injection into another method
-     * of {@code GameData}.
+     * into Forge's own {@code GameData.postRegisterEvents}, which Forge on NeoForge never runs, is named, and since
+     * ADR-0051 106 so is one into any other method of {@code GameData}; other mixins of that configuration into loader
+     * library classes are left to the plugin.
      */
     @Test
     void anInjectionIntoForgesOwnRegistrationIsNamedEvenWithAPlugin() throws IOException {
@@ -244,17 +244,73 @@ class ForgeOnNeoForgeMixinsTest {
                         libraryInjectMixin(gameData, "getRegistrationOrder()Ljava/util/Set;"),
                         "example/mixin/DatagenMixin",
                         libraryInjectMixin("net/minecraftforge/data/loading/DatagenModLoader", "begin()V")));
-        String problem =
+        List<String> problems = List.of(
                 "example.mixins.json GameDataMixin: net.minecraftforge.registries.GameData.postRegisterEvents()V"
-                        + " is Forge's own and does not run on NeoForge, so the mixin would never apply";
+                        + " is Forge's own and does not run on NeoForge, so the mixin would never apply",
+                "example.mixins.json OtherMixin: net.minecraftforge.registries.GameData.getRegistrationOrder()"
+                        + "Ljava/util/Set; is Forge's own and does not run on NeoForge, so the mixin would never apply");
         assertEquals(
-                List.of(problem),
+                problems,
                 ForgeOnNeoForgeMixins.unfit(
                         jar, GameSide.CLIENT, game(), name -> Optional.empty(), List.of(), line -> {}));
         assertEquals(
-                List.of(problem),
+                problems,
                 ForgeOnNeoForgeMixins.unfit(
                         jar, GameSide.DEDICATED_SERVER, game(), name -> Optional.empty(), List.of(), line -> {}));
+    }
+
+    /**
+     * ADR-0051 106: in a configuration with a plugin, a mixin into {@code GameData.postRegisterEvents} that the rule
+     * {@code STAND_IN} moves to a stand-in among the loader libraries is not named; without the stand-in it still is.
+     */
+    @Test
+    void aMixinMovedToAStandInAmongTheLibrariesIsNotNamed() throws IOException {
+        String gameData = "net/minecraftforge/registries/GameData";
+        String standIn = "example/standin/ForgeGameData";
+        String holders = "Lnet/minecraftforge/registries/ObjectHolderRegistry;applyObjectHolders("
+                + "Lnet/minecraft/resources/Identifier;)V";
+        MethodTypeDesc marker = MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object);
+        byte[] standInClass = ClassFile.of()
+                .build(
+                        ClassDesc.ofInternalName(standIn),
+                        type -> type.withMethodBody(
+                                        "postRegisterEvents",
+                                        MethodTypeDesc.of(ConstantDescs.CD_void),
+                                        ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                        code -> {
+                                            code.aconst_null();
+                                            code.invokestatic(
+                                                    ClassDesc.ofInternalName(standIn), "objectHoldersApplied", marker);
+                                            code.return_();
+                                        })
+                                .withMethodBody(
+                                        "objectHoldersApplied",
+                                        marker,
+                                        ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                                        code -> code.return_()));
+        List<ForeignMixinRetarget> rules = List.of(new ForeignMixinRetarget(
+                gameData,
+                "postRegisterEvents",
+                holders,
+                "L" + standIn + ";objectHoldersApplied(Ljava/lang/Object;)V",
+                ForeignMixinRetarget.Kind.STAND_IN));
+        Path jar = modJar(
+                config("\"plugin\": \"example.Plugin\", \"mixins\": [\"GameDataMixin\"]"),
+                Map.of("example/mixin/GameDataMixin", libraryInjectMixin(gameData, "postRegisterEvents()V")));
+        assertEquals(
+                List.of(),
+                ForgeOnNeoForgeMixins.unfit(
+                        jar,
+                        GameSide.CLIENT,
+                        game(),
+                        name -> name.equals(standIn) ? Optional.of(standInClass) : Optional.empty(),
+                        rules,
+                        line -> {}));
+        assertEquals(
+                List.of(
+                        "example.mixins.json GameDataMixin: net.minecraftforge.registries.GameData.postRegisterEvents()V"
+                                + " is Forge's own and does not run on NeoForge, so the mixin would never apply"),
+                ForgeOnNeoForgeMixins.unfit(jar, GameSide.CLIENT, game(), name -> Optional.empty(), rules, line -> {}));
     }
 
     /** A mixin of {@code target} with one {@code @Inject} into {@code method}, at the head. */

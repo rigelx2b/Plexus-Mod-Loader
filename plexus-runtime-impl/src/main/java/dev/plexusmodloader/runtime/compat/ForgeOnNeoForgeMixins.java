@@ -411,6 +411,12 @@ public final class ForgeOnNeoForgeMixins {
             Set.of("net/minecraftforge/data/loading/DatagenModLoader");
 
     /**
+     * Forge's own loader classes none of whose methods Forge on NeoForge runs as Forge does (ADR-0051 106): a mixin into
+     * any method of one is a reason, as for {@link #FORGE_METHODS_NOT_RUN}, unless a rule moved it to a stand-in.
+     */
+    private static final Set<String> FORGE_CLASSES_NOT_RUN = Set.of("net/minecraftforge/registries/GameData");
+
+    /**
      * The mixins of {@code config} on {@code side}, after the rules that move them ({@code retargets}), with an injector,
      * {@code @ModifyVariable} included, into one of {@link #FORGE_METHODS_NOT_RUN} (ADR-0051 95), for a configuration
      * with a plugin: Mixin raises no error for them. Any other mixin of such a configuration into a loader library class
@@ -455,7 +461,8 @@ public final class ForgeOnNeoForgeMixins {
                     }
                     for (String selector : strings(element(annotation, "method"))) {
                         for (String target : targets) {
-                            if (FORGE_METHODS_NOT_RUN.contains(target + "." + selector)) {
+                            if (FORGE_CLASSES_NOT_RUN.contains(target)
+                                    || FORGE_METHODS_NOT_RUN.contains(target + "." + selector)) {
                                 problems.add(config + " " + mixin + ": " + target.replace('/', '.') + "." + selector
                                         + " is Forge's own and does not run on NeoForge, so the mixin would never"
                                         + " apply");
@@ -532,8 +539,10 @@ public final class ForgeOnNeoForgeMixins {
         if (json.has("plugin")) {
             skipped.accept(config + ": plugin " + text(json.get("plugin"))
                     + " decides at launch which mixins apply; the configuration is not checked");
-            checkForgeOnlyTargets(file, config, json, targetClasses, retargets, problems);
-            checkForgeMethodsNotRun(file, config, json, side, targetClasses, retargets, problems);
+            // The rules read the classes a mixin may move to from the loader libraries too: the adapters' stand-ins
+            // (ADR-0051 106).
+            checkForgeOnlyTargets(file, config, json, typeClasses, retargets, problems);
+            checkForgeMethodsNotRun(file, config, json, side, typeClasses, retargets, problems);
             return;
         }
         // A reference map the jar lacks is none: Mixin warns and uses the names as written.
@@ -556,7 +565,7 @@ public final class ForgeOnNeoForgeMixins {
             String className = (mixinPackage.isEmpty() ? mixin : mixinPackage + "." + mixin).replace('.', '/');
             // ADR-0051 67: the class as the host's Mixin reads it, with the injections its patch moved retargeted.
             Optional<byte[]> classBytes = read(file, className + ".class")
-                    .map(mixinClass -> ForeignMixinRetargets.apply(mixinClass, retargets, targetClasses));
+                    .map(mixinClass -> ForeignMixinRetargets.apply(mixinClass, retargets, typeClasses));
             String where = config + " " + mixin;
             if (classBytes.isEmpty()) {
                 problems.add(where + ": the mixin class is not in the jar");

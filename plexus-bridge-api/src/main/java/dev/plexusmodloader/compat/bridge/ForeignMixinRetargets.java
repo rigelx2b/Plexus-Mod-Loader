@@ -36,7 +36,9 @@ import java.util.function.Function;
  * {@link ForeignMixinRetarget.Kind#CONVERTED_LIST} rule ({@link ForeignMixinConvertedLists}) and a {@link
  * ForeignMixinRetarget.Kind#LONGER_BODY} or {@link ForeignMixinRetarget.Kind#ADDED_ARGUMENT} rule ({@link
  * ForeignMixinLongerBodies}); a {@link
- * ForeignMixinRetarget.Kind#MISSING_FIELD} rule rewrites a field's reads ({@link ForeignMixinMissingFields}).
+ * ForeignMixinRetarget.Kind#MISSING_FIELD} rule rewrites a field's reads ({@link ForeignMixinMissingFields}). A {@link
+ * ForeignMixinRetarget.Kind#STAND_IN} rule moves the whole mixin to the host's stand-in class ({@link
+ * ForeignMixinStandIns}); the other rules then do not apply to it.
  *
  * <p>{@link ForeignMixinRetarget.Kind#AFTER_CALL}: an {@code @Inject} (visible or invisible annotation of a method)
  * moves when the class's {@code @Mixin} ({@code value}
@@ -140,6 +142,11 @@ public final class ForeignMixinRetargets {
         Map<String, ClassModel> patched = new HashMap<>();
         Function<String, Optional<ClassModel>> patchedClass = name -> Optional.ofNullable(patched.computeIfAbsent(
                 name, key -> gameClasses.apply(key).map(ClassFile.of()::parse).orElse(null)));
+        // A mixin moved to a stand-in no longer targets the class the other rules are about.
+        byte[] standIn = ForeignMixinStandIns.apply(mixinClass, mixin, candidates, patchedClass);
+        if (standIn != mixinClass) {
+            return standIn;
+        }
         byte[] moved = moveInjections(mixinClass, mixin, candidates, patchedClass);
         byte[] flags = ForeignMixinDroppedFlags.apply(moved, candidates, patchedClass);
         byte[] arguments = ForeignMixinDroppedArguments.apply(flags, candidates, patchedClass);
@@ -235,7 +242,8 @@ public final class ForeignMixinRetargets {
                             LOCAL_TO_ARGUMENT,
                             MISSING_FIELD,
                             CONVERTED_LIST,
-                            CALL_SITE -> Optional.empty();
+                            CALL_SITE,
+                            STAND_IN -> Optional.empty();
                 };
                 if (retargeted.isPresent()) {
                     moved = retargeted.get();
