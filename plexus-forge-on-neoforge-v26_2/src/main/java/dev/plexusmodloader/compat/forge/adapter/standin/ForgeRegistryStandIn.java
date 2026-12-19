@@ -74,22 +74,27 @@ public final class ForgeRegistryStandIn<V> implements IForgeRegistry<V> {
      * Gives {@link #add} of each stand-in made so far every entry its game registry has, and adds a callback that gives it
      * each entry added later. A stand-in already watched is left as it is. Call it after Forge's {@code ForgeRegistries}
      * made its fields, so that a handler that reads them finds this object there.
+     *
+     * @return the number of existing entries given, for the host's log
      */
-    public static void watchAll() {
+    public static int watchAll() {
+        int given = 0;
         for (ForgeRegistryStandIn<?> standIn : MADE) {
-            standIn.watch();
+            given += standIn.watch();
         }
+        return given;
     }
 
+    /** Watches this stand-in's registry; the number of existing entries given to {@link #add}. */
     @SuppressWarnings("unchecked")
-    private synchronized void watch() {
+    private synchronized int watch() {
         if (watched) {
-            return;
+            return 0;
         }
         watched = true;
         Registry<V> registry = (Registry<V>) BuiltInRegistries.REGISTRY.getValue(key.identifier());
         if (registry == null) {
-            return;
+            return 0;
         }
         // The callback first: an entry added while the existing ones are given is then given twice, not missed.
         // Fully named: IForgeRegistry has a member type of the same simple name.
@@ -99,10 +104,13 @@ public final class ForgeRegistryStandIn<V> implements IForgeRegistry<V> {
                 add(id, entryKey.identifier(), value, entryKey.identifier().getNamespace());
             }
         });
+        int given = 0;
         for (V value : registry) {
             Identifier name = registry.getKey(value);
             add(registry.getId(value), name, value, name.getNamespace());
+            given++;
         }
+        return given;
     }
 
     /**

@@ -151,9 +151,11 @@ final class ForgeStandIns {
             return;
         }
         try {
-            MethodHandles.publicLookup()
-                    .findStatic(standIn, "watchAll", MethodType.methodType(void.class))
+            int given = (int) MethodHandles.publicLookup()
+                    .findStatic(standIn, "watchAll", MethodType.methodType(int.class))
                     .invoke();
+            log.accept("Forge on NeoForge: the registry stand-ins in ForgeRegistries took " + given
+                    + " existing entries; methods merged in by Mixin: " + merged(standIn) + " (ADR-0051 140)");
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {
