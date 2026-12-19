@@ -1,6 +1,7 @@
 package dev.plexusmodloader.runtime.compat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.plexusmodloader.api.runtime.GameSide;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -400,6 +402,36 @@ class ForgeOnNeoForgeMixinsTest {
                         GameSide.DEDICATED_SERVER,
                         game(),
                         name -> name.equals(library) ? Optional.of(libraryClass) : Optional.empty()));
+    }
+
+    /**
+     * ADR-0051 140: a target in the adapters' stand-in package is among the loader libraries, but FML's processors
+     * reach it, so the mixin is checked against the stand-in: a method it has fits and one it lacks is named.
+     */
+    @Test
+    void aTargetInTheStandInPackageIsCheckedAgainstTheStandIn() throws IOException {
+        String standIn = "dev/plexusmodloader/compat/forge/adapter/standin/ExampleStandIn";
+        byte[] standInClass = ClassFile.of()
+                .build(
+                        ClassDesc.ofInternalName(standIn),
+                        type -> type.withMethodBody(
+                                "added",
+                                MethodTypeDesc.of(ConstantDescs.CD_void),
+                                ClassFile.ACC_STATIC,
+                                code -> code.return_()));
+        Function<String, Optional<byte[]>> libraries =
+                name -> name.equals(standIn) ? Optional.of(standInClass) : Optional.empty();
+        Path fits = modJar(
+                config("\"mixins\": [\"StandInMixin\"]"),
+                Map.of("example/mixin/StandInMixin", libraryInjectMixin(standIn, "added()V")));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(fits, GameSide.DEDICATED_SERVER, game(), libraries));
+        Path lacks = modJar(
+                config("\"mixins\": [\"StandInMixin\"]"),
+                Map.of("example/mixin/StandInMixin", libraryInjectMixin(standIn, "removed()V")));
+        List<String> problems = ForgeOnNeoForgeMixins.unfit(lacks, GameSide.DEDICATED_SERVER, game(), libraries);
+        assertEquals(1, problems.size(), problems.toString());
+        assertTrue(problems.getFirst().contains("removed"), problems.toString());
+        assertFalse(problems.getFirst().contains("loader libraries"), problems.toString());
     }
 
     /**
