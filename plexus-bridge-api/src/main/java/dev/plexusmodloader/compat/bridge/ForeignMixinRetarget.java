@@ -31,7 +31,8 @@ import java.util.Objects;
  *     longer method ({@code replaced} is then the shorter one's); for {@link
  *     Kind#DROPPED_ARGUMENT}, the name and descriptor of the host's method, {@code #}, and the static method that gives
  *     the dropped argument from the host method's arguments, {@code Lowner;name(arguments)type}; for {@link
- *     Kind#RENAMED_FIELD}, the host's name of the field ({@code replaced} is then the field's descriptor)
+ *     Kind#RENAMED_FIELD}, the host's name of the field ({@code replaced} is then the field's descriptor); for {@link
+ *     Kind#LOCAL_TO_ARGUMENT}, the host's name and descriptor, {@code #} and the map
  * @param kind how {@code replacement} stands for {@code replaced}
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -146,7 +147,19 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * contents are the same is the rule's claim, checked with {@code javap} when it was written. An {@code
          * @Accessor} whose {@code value} is {@code method} names {@code replacement} instead (ADR-0051 118).
          */
-        RENAMED_FIELD
+        RENAMED_FIELD,
+        /**
+         * The host's form of {@code method} takes as arguments values that the other loader's form keeps in locals, or
+         * the other way round, and the host has only that form: {@code replaced} is the other loader's name and
+         * descriptor, {@code replacement} the host's, {@code #}, and a map ({@code 0,2,1,4}) that gives, for each of the
+         * other loader's arguments and then each of its locals after them, the index of the same value in the host's
+         * form, counting the host's arguments and then its locals after them (NeoForge's {@code
+         * ServerPlayerGameMode.removeBlock}, which takes the block state that MinecraftForge's reads into a local).
+         * That the values are the same is the rule's claim, checked with {@code javap} when it was written. An {@code
+         * @Inject} moves as for {@link #ADDED_ARGUMENT}, and its new handler gives the old one its values by the map
+         * ({@link ForeignMixinLongerBodies}, ADR-0051 130).
+         */
+        LOCAL_TO_ARGUMENT
     }
 
     /** A rule of {@link Kind#AFTER_CALL}. */

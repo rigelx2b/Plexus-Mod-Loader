@@ -88,6 +88,15 @@ import java.util.List;
  * ({@code Map<Identifier, ParticleProvider>}); NeoForge's has only {@code providers}, a {@code Map<Identifier,
  * ParticleProvider>}. Both games' {@code register(ParticleType, ParticleProvider)} put the provider under {@code
  * BuiltInRegistries.PARTICLE_TYPE.getKey(type)} in that map.
+ *
+ * <p>{@code ServerPlayerGameMode.removeBlock} (Physics Mod's Fabric API {@code MixinServerPlayerInteractionManager}, an
+ * {@code @Inject} before {@code Block.destroy} that captures the block state and the result), from {@code javap -c -l}
+ * on the same two games (ADR-0051 130): MinecraftForge's {@code removeBlock(BlockPos pos, boolean canHarvest)} reads
+ * {@code state} from the level into local 3, stores {@code onDestroyedByPlayer}'s result in {@code removed} (local 4)
+ * and, when true, calls {@code state.getBlock().destroy(level, pos, state)}. NeoForge has only {@code
+ * removeBlock(BlockPos pos, BlockState state, boolean canHarvest, ItemStack toolStack)}, which does the same with the
+ * state its caller passes and the tool, {@code removed} in local 5. So the map is {@code pos}, {@code canHarvest},
+ * {@code state}, {@code removed} to the host's 0, 2, 1 and its first local.
  */
 final class ForgeOnNeoForgeMixinRetargets {
 
@@ -214,6 +223,13 @@ final class ForgeOnNeoForgeMixinRetargets {
                         "providersByName",
                         "Ljava/util/Map;",
                         "providers",
-                        ForeignMixinRetarget.Kind.RENAMED_FIELD));
+                        ForeignMixinRetarget.Kind.RENAMED_FIELD),
+                new ForeignMixinRetarget(
+                        "net/minecraft/server/level/ServerPlayerGameMode",
+                        "removeBlock",
+                        "removeBlock(Lnet/minecraft/core/BlockPos;Z)Z",
+                        "removeBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z"
+                                + "Lnet/minecraft/world/item/ItemStack;)Z#0,2,1,4",
+                        ForeignMixinRetarget.Kind.LOCAL_TO_ARGUMENT));
     }
 }

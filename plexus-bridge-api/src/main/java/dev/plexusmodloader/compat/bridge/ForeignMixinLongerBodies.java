@@ -41,6 +41,13 @@ import java.util.function.Function;
  * MixinExtras' {@code @Local} and other sugar; with their parameter annotations), and calls it without the extra
  * arguments. The captured locals are not compared here: the host's Mixin, and before it Plexus's check of the Forge mod,
  * compare them at the moved point. Any other handler stays as written, and the host's Mixin reports it.
+ *
+ * <p>A {@link ForeignMixinRetarget.Kind#LOCAL_TO_ARGUMENT} rule applies where the patched class has the host's form and
+ * not {@code replaced}, both return the same type, and the rule has a map. An {@code @Inject} moves as for {@code
+ * ADDED_ARGUMENT} when its handler takes {@code replaced}'s arguments, the callback and then only captured locals, has
+ * no parameter annotations, and the map gives each of these values a host value of the same type. The new handler takes
+ * the host's arguments, the callback and the host's locals the map names (which must be the first ones, without a gap),
+ * and passes each value to the old handler by the map.
  */
 final class ForeignMixinLongerBodies {
 
@@ -59,6 +66,8 @@ final class ForeignMixinLongerBodies {
                 movedCalls(rule, patchedClass).ifPresent(calls -> bodies.put(rule, calls));
             } else if (rule.kind() == ForeignMixinRetarget.Kind.ADDED_ARGUMENT) {
                 addedArgumentCalls(rule, patchedClass).ifPresent(calls -> bodies.put(rule, calls));
+            } else if (rule.kind() == ForeignMixinRetarget.Kind.LOCAL_TO_ARGUMENT) {
+                localToArgumentCalls(rule, patchedClass).ifPresent(calls -> bodies.put(rule, calls));
             }
         }
         if (bodies.isEmpty()) {
@@ -83,11 +92,11 @@ final class ForeignMixinLongerBodies {
             type.transformMethod(method, (builder, part) -> {
                 if (!(part instanceof RuntimeVisibleAnnotationsAttribute)) {
                     builder.with(part);
-                } else if (move.extra().isEmpty()) {
+                } else if (move.handler() == null) {
                     builder.with(RuntimeVisibleAnnotationsAttribute.of(move.annotations()));
                 }
             });
-            if (!move.extra().isEmpty()) {
+            if (move.handler() != null) {
                 addHandler(type, mixin, method, move);
             }
         });
@@ -96,11 +105,42 @@ final class ForeignMixinLongerBodies {
     /**
      * A handler's annotations as they move.
      *
-     * @param extra the host's extra arguments, which a new handler takes before the callback; empty when the handler does
-     *     not take the method's arguments and only its selector changes
+     * @param handler the new handler's descriptor; null when the handler does not take the method's arguments and only
+     *     its selector changes
+     * @param sources for each of the handler's parameters, the new handler's parameter it is given
+     * @param extra how many parameters without annotations the new handler has before the handler's {@code arguments}th
+     *     (its extra arguments), for the parameter annotations
      * @param arguments how many of the handler's parameters are the method's arguments
      */
-    private record Moved(List<Annotation> annotations, List<ClassDesc> extra, int arguments) {}
+    private record Moved(
+            List<Annotation> annotations, MethodTypeDesc handler, int[] sources, int extra, int arguments) {}
+
+    /** The rule's host method, name and descriptor, without a {@code LOCAL_TO_ARGUMENT} rule's map. */
+    static String hostMethod(ForeignMixinRetarget rule) {
+        int map = rule.replacement().indexOf('#');
+        return map < 0 ? rule.replacement() : rule.replacement().substring(0, map);
+    }
+
+    /**
+     * A {@code LOCAL_TO_ARGUMENT} rule's map: for each of the other loader's arguments, then each of its locals after
+     * them, the index of the host's value, counting the host's arguments and then its locals after them; empty when the
+     * rule has no valid map.
+     */
+    private static Optional<int[]> map(ForeignMixinRetarget rule) {
+        int at = rule.replacement().indexOf('#');
+        if (at < 0) {
+            return Optional.empty();
+        }
+        try {
+            int[] map = java.util.Arrays.stream(
+                            rule.replacement().substring(at + 1).split(","))
+                    .mapToInt(Integer::parseInt)
+                    .toArray();
+            return java.util.Arrays.stream(map).allMatch(index -> index >= 0) ? Optional.of(map) : Optional.empty();
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
 
     /**
      * The calls {@code replacement} makes, when the patched class has the shape the rule describes; empty otherwise.
@@ -165,6 +205,32 @@ final class ForeignMixinLongerBodies {
         return shape ? Optional.of(calls(longer.get())) : Optional.empty();
     }
 
+    /**
+     * For a {@link ForeignMixinRetarget.Kind#LOCAL_TO_ARGUMENT} rule, the calls the host's method makes, when the patched
+     * class has it and not {@code replaced}, both return the same type and the rule has a map; empty otherwise.
+     */
+    private static Optional<List<String>> localToArgumentCalls(
+            ForeignMixinRetarget rule, Function<String, Optional<ClassModel>> patchedClass) {
+        Optional<ClassModel> target = patchedClass.apply(rule.targetClass());
+        String host = hostMethod(rule);
+        if (target.isEmpty()
+                || map(rule).isEmpty()
+                || method(target.get(), rule.replaced()).isPresent()
+                || rule.replaced().indexOf('(') <= 0
+                || host.indexOf('(') <= 0) {
+            return Optional.empty();
+        }
+        Optional<MethodModel> hostForm = method(target.get(), host);
+        if (hostForm.isEmpty()) {
+            return Optional.empty();
+        }
+        MethodTypeDesc other = MethodTypeDesc.ofDescriptor(
+                rule.replaced().substring(rule.replaced().indexOf('(')));
+        return other.returnType().equals(hostForm.get().methodTypeSymbol().returnType())
+                ? Optional.of(calls(hostForm.get()))
+                : Optional.empty();
+    }
+
     /** The calls {@code method} makes, in Mixin's target notation. */
     private static List<String> calls(MethodModel method) {
         return ForeignMixinRetargets.invokes(method).stream()
@@ -186,8 +252,7 @@ final class ForeignMixinLongerBodies {
                 .map(RuntimeVisibleAnnotationsAttribute::annotations)
                 .orElse(List.of());
         List<Annotation> moved = new ArrayList<>();
-        List<ClassDesc> extra = List.of();
-        int argumentCount = 0;
+        Moved handler = null;
         boolean changed = false;
         for (Annotation annotation : annotations) {
             if (!annotation.className().equalsString(INJECT) || !names(annotation, rule, movedCalls)) {
@@ -196,8 +261,8 @@ final class ForeignMixinLongerBodies {
             }
             MethodTypeDesc shorter = MethodTypeDesc.ofDescriptor(
                     rule.replaced().substring(rule.replaced().indexOf('(')));
-            MethodTypeDesc longer = MethodTypeDesc.ofDescriptor(
-                    rule.replacement().substring(rule.replacement().indexOf('(')));
+            String host = hostMethod(rule);
+            MethodTypeDesc longer = MethodTypeDesc.ofDescriptor(host.substring(host.indexOf('(')));
             List<ClassDesc> parameters = method.methodTypeSymbol().parameterList();
             int callback = callbackIndex(parameters);
             boolean captures =
@@ -205,19 +270,114 @@ final class ForeignMixinLongerBodies {
             if (callback < 0 || (!captures && !sugarOnly(method, callback + 1))) {
                 return Optional.empty();
             }
-            if (callback > 0) {
+            if (rule.kind() == ForeignMixinRetarget.Kind.LOCAL_TO_ARGUMENT) {
+                Optional<Moved> mapped = mapped(method, rule, shorter, longer, callback, captures);
+                if (mapped.isEmpty()) {
+                    return Optional.empty();
+                }
+                handler = mapped.get();
+            } else if (callback > 0) {
                 boolean staticButNotPrivate =
                         method.flags().has(AccessFlag.STATIC) && !method.flags().has(AccessFlag.PRIVATE);
                 if (!parameters.subList(0, callback).equals(shorter.parameterList()) || staticButNotPrivate) {
                     return Optional.empty();
                 }
-                extra = longer.parameterList().subList(shorter.parameterCount(), longer.parameterCount());
-                argumentCount = callback;
+                List<ClassDesc> extra =
+                        longer.parameterList().subList(shorter.parameterCount(), longer.parameterCount());
+                List<ClassDesc> handlerParameters = new ArrayList<>(parameters);
+                handlerParameters.addAll(callback, extra);
+                int[] sources = new int[parameters.size()];
+                for (int i = 0; i < sources.length; i++) {
+                    sources[i] = i < callback ? i : i + extra.size();
+                }
+                handler = new Moved(
+                        List.of(),
+                        MethodTypeDesc.of(method.methodTypeSymbol().returnType(), handlerParameters),
+                        sources,
+                        extra.size(),
+                        callback);
             }
             moved.add(withSelector(annotation, rule));
             changed = true;
         }
-        return changed ? Optional.of(new Moved(moved, extra, argumentCount)) : Optional.empty();
+        if (!changed) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                handler == null
+                        ? new Moved(moved, null, new int[0], 0, 0)
+                        : new Moved(moved, handler.handler(), handler.sources(), handler.extra(), handler.arguments()));
+    }
+
+    /**
+     * For a {@code LOCAL_TO_ARGUMENT} rule, the new handler of {@code method}, which takes the other loader's arguments
+     * ({@code shorter}) before its callback, at {@code callback}, and captured locals after it: the host's arguments
+     * ({@code longer}), the callback, and the host's locals the map names, each of the type of the handler's parameter
+     * that the map gives it to. Empty when a type differs, the map leaves a gap among the host's locals or is too short,
+     * or the handler has parameter annotations.
+     */
+    private static Optional<Moved> mapped(
+            MethodModel method,
+            ForeignMixinRetarget rule,
+            MethodTypeDesc shorter,
+            MethodTypeDesc longer,
+            int callback,
+            boolean captures) {
+        List<ClassDesc> parameters = method.methodTypeSymbol().parameterList();
+        int[] map = map(rule).orElseThrow();
+        int values = parameters.size() - 1;
+        boolean annotated = method.findAttribute(Attributes.runtimeInvisibleParameterAnnotations())
+                        .isPresent()
+                || method.findAttribute(Attributes.runtimeVisibleParameterAnnotations())
+                        .isPresent();
+        if (!parameters.subList(0, callback).equals(shorter.parameterList())
+                || callback != shorter.parameterCount()
+                || map.length < values
+                || annotated
+                || (method.flags().has(AccessFlag.STATIC) && !method.flags().has(AccessFlag.PRIVATE))) {
+            return Optional.empty();
+        }
+        int hostArguments = longer.parameterCount();
+        Map<Integer, ClassDesc> hostLocals = new HashMap<>();
+        for (int value = 0; value < values; value++) {
+            ClassDesc type = parameters.get(value < callback ? value : value + 1);
+            int index = map[value];
+            if (index < hostArguments) {
+                if (!longer.parameterType(index).equals(type)) {
+                    return Optional.empty();
+                }
+            } else if (!type.equals(hostLocals.getOrDefault(index - hostArguments, type))) {
+                return Optional.empty();
+            } else {
+                hostLocals.put(index - hostArguments, type);
+            }
+        }
+        List<ClassDesc> handlerParameters = new ArrayList<>(longer.parameterList());
+        handlerParameters.add(parameters.get(callback));
+        for (int local = 0; local < hostLocals.size(); local++) {
+            if (!hostLocals.containsKey(local)) {
+                return Optional.empty();
+            }
+            handlerParameters.add(hostLocals.get(local));
+        }
+        if (!hostLocals.isEmpty() && !captures) {
+            return Optional.empty();
+        }
+        int[] sources = new int[parameters.size()];
+        for (int i = 0; i < sources.length; i++) {
+            if (i == callback) {
+                sources[i] = hostArguments;
+            } else {
+                int index = map[i < callback ? i : i - 1];
+                sources[i] = index < hostArguments ? index : index + 1;
+            }
+        }
+        return Optional.of(new Moved(
+                List.of(),
+                MethodTypeDesc.of(method.methodTypeSymbol().returnType(), handlerParameters),
+                sources,
+                0,
+                0));
     }
 
     /** The index of the one callback parameter, or -1 when there is none or more than one. */
@@ -288,7 +448,7 @@ final class ForeignMixinLongerBodies {
         List<AnnotationElement> elements = new ArrayList<>();
         for (AnnotationElement element : injector.elements()) {
             if (element.name().equalsString("method")) {
-                AnnotationValue selector = AnnotationValue.ofString(rule.replacement());
+                AnnotationValue selector = AnnotationValue.ofString(hostMethod(rule));
                 elements.add(AnnotationElement.of(
                         "method",
                         element.value() instanceof AnnotationValue.OfArray
@@ -307,9 +467,7 @@ final class ForeignMixinLongerBodies {
      */
     private static void addHandler(ClassBuilder type, ClassModel mixin, MethodModel method, Moved move) {
         MethodTypeDesc original = method.methodTypeSymbol();
-        List<ClassDesc> parameters = new ArrayList<>(original.parameterList());
-        parameters.addAll(move.arguments(), move.extra());
-        MethodTypeDesc descriptor = MethodTypeDesc.of(original.returnType(), parameters);
+        MethodTypeDesc descriptor = move.handler();
         boolean isStatic = method.flags().has(AccessFlag.STATIC);
         int flags = ClassFile.ACC_PRIVATE | (isStatic ? ClassFile.ACC_STATIC : 0);
         ClassDesc owner = mixin.thisClass().asSymbol();
@@ -326,12 +484,8 @@ final class ForeignMixinLongerBodies {
                 if (!isStatic) {
                     code.aload(0);
                 }
-                for (int i = 0; i < descriptor.parameterCount(); i++) {
-                    boolean extra = i >= move.arguments()
-                            && i < move.arguments() + move.extra().size();
-                    if (!extra) {
-                        code.loadLocal(TypeKind.from(descriptor.parameterType(i)), code.parameterSlot(i));
-                    }
+                for (int source : move.sources()) {
+                    code.loadLocal(TypeKind.from(descriptor.parameterType(source)), code.parameterSlot(source));
                 }
                 // An interface mixin's own methods are interface methods (SpriteResourceLoaderMixin's).
                 boolean isInterface = mixin.flags().has(AccessFlag.INTERFACE);
@@ -350,7 +504,7 @@ final class ForeignMixinLongerBodies {
     /** {@code annotations} of the original parameters, with none for the extra arguments put in. */
     private static List<List<Annotation>> shifted(List<List<Annotation>> annotations, Moved move) {
         List<List<Annotation>> result = new ArrayList<>(annotations);
-        for (int i = 0; i < move.extra().size(); i++) {
+        for (int i = 0; i < move.extra(); i++) {
             result.add(move.arguments(), List.of());
         }
         return result;

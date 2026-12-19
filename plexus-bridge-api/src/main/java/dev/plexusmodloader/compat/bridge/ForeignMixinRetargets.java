@@ -227,8 +227,13 @@ public final class ForeignMixinRetargets {
                         type.equals(INJECT) ? swappedCall(annotation, rule, patchedClass) : Optional.empty();
                     case RENAMED_FIELD ->
                         type.equals(ACCESSOR) ? renamedField(annotation, rule, patchedClass) : Optional.empty();
-                    case DROPPED_FLAG, DROPPED_ARGUMENT, LONGER_BODY, ADDED_ARGUMENT, MISSING_FIELD, CONVERTED_LIST ->
-                        Optional.empty();
+                    case DROPPED_FLAG,
+                            DROPPED_ARGUMENT,
+                            LONGER_BODY,
+                            ADDED_ARGUMENT,
+                            LOCAL_TO_ARGUMENT,
+                            MISSING_FIELD,
+                            CONVERTED_LIST -> Optional.empty();
                 };
                 if (retargeted.isPresent()) {
                     moved = retargeted.get();
