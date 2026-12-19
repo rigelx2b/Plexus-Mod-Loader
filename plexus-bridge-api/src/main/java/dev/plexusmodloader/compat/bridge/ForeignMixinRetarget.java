@@ -32,7 +32,8 @@ import java.util.Objects;
  *     Kind#DROPPED_ARGUMENT}, the name and descriptor of the host's method, {@code #}, and the static method that gives
  *     the dropped argument from the host method's arguments, {@code Lowner;name(arguments)type}; for {@link
  *     Kind#RENAMED_FIELD}, the host's name of the field ({@code replaced} is then the field's descriptor); for {@link
- *     Kind#LOCAL_TO_ARGUMENT}, the host's name and descriptor, {@code #} and the map
+ *     Kind#LOCAL_TO_ARGUMENT}, the host's name and descriptor, {@code #} and the map; for {@link Kind#CALL_SITE}, the
+ *     host's method with its owner, {@code #}, the host's call, {@code #} and the map
  * @param kind how {@code replacement} stands for {@code replaced}
  */
 @ApiStability(StabilityLevel.INTERNAL)
@@ -159,7 +160,20 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
          * @Inject} moves as for {@link #ADDED_ARGUMENT}, and its new handler gives the old one its values by the map
          * ({@link ForeignMixinLongerBodies}, ADR-0051 130).
          */
-        LOCAL_TO_ARGUMENT
+        LOCAL_TO_ARGUMENT,
+        /**
+         * {@code targetClass} is a class of the other loader's own library, not of the game, and the other loader's game
+         * calls its method {@code replaced} (name and descriptor; {@code method} is the name) from one place only; the
+         * host's game makes another call at that place with the same values among its arguments. {@code replacement} is
+         * the host's method that has that place ({@code Lowner;name(arguments)return}), {@code #}, the host's call there
+         * in the same notation, {@code #}, and a map that gives, for each of {@code replaced}'s arguments, the index of
+         * the call's argument with the same value (MinecraftForge's {@code ForgeLayerInstance.drawScreen}, which its
+         * {@code Gui.extractRenderState} calls where NeoForge's calls {@code ClientHooks.extractScreen}). That the place
+         * and the values are the same is the rule's claim, checked with {@code javap} when it was written. A mixin of
+         * {@code targetClass} with only {@code @Inject}s at {@code HEAD} of {@code replaced} moves whole to the host's
+         * class, around the call ({@link ForeignMixinCallSites}, ADR-0051 133).
+         */
+        CALL_SITE
     }
 
     /** A rule of {@link Kind#AFTER_CALL}. */

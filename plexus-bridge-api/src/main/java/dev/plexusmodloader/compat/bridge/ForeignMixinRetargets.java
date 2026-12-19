@@ -145,7 +145,8 @@ public final class ForeignMixinRetargets {
         byte[] arguments = ForeignMixinDroppedArguments.apply(flags, candidates, patchedClass);
         byte[] bodies = ForeignMixinLongerBodies.apply(arguments, candidates, patchedClass);
         byte[] fields = ForeignMixinMissingFields.apply(bodies, candidates, patchedClass);
-        return ForeignMixinConvertedLists.apply(fields, candidates, patchedClass);
+        byte[] lists = ForeignMixinConvertedLists.apply(fields, candidates, patchedClass);
+        return ForeignMixinCallSites.apply(lists, candidates, patchedClass);
     }
 
     /** {@code mixinClass} with the annotations that the rules other than the dropped flags move rewritten. */
@@ -233,7 +234,8 @@ public final class ForeignMixinRetargets {
                             ADDED_ARGUMENT,
                             LOCAL_TO_ARGUMENT,
                             MISSING_FIELD,
-                            CONVERTED_LIST -> Optional.empty();
+                            CONVERTED_LIST,
+                            CALL_SITE -> Optional.empty();
                 };
                 if (retargeted.isPresent()) {
                     moved = retargeted.get();
