@@ -29,6 +29,11 @@ import net.neoforged.bus.api.IEventBus;
  * draw there is under the screen's widgets, where Forge draws it over them; that is the one difference. The mouse
  * position is the screen's in both.
  *
+ * <p>NeoForge {@code 26.1.0.19-beta} has no {@code ScreenEvent$Render$Foreground}, but still has its own {@code
+ * ContainerScreenEvent$Render$Foreground}, which its {@code AbstractContainerScreen.extractContents} posts after the
+ * slots and before the pose is moved back, as Forge does ({@code javap}, 2026-12-19). There the foreground comes from
+ * that event and is passed on without moving the pose (ADR-0051 139).
+ *
  * <p>Classes and members are found by name in the game class loader. {@code leftPos} and {@code topPos} are protected
  * fields of a class in an automatic module, whose packages are open.
  *
@@ -38,6 +43,8 @@ final class ForgeContainerScreenEvents {
 
     static final String NEOFORGE_BACKGROUND = "net.neoforged.neoforge.client.event.ScreenEvent$Render$Background";
     static final String NEOFORGE_FOREGROUND = "net.neoforged.neoforge.client.event.ScreenEvent$Render$Foreground";
+    static final String NEOFORGE_CONTAINER_FOREGROUND =
+            "net.neoforged.neoforge.client.event.ContainerScreenEvent$Render$Foreground";
     static final String FORGE_BACKGROUND = "net.minecraftforge.client.event.ContainerScreenEvent$Render$Background";
     static final String FORGE_FOREGROUND = "net.minecraftforge.client.event.ContainerScreenEvent$Render$Foreground";
     static final String CONTAINER_SCREEN = "net.minecraft.client.gui.screens.inventory.AbstractContainerScreen";
@@ -45,10 +52,9 @@ final class ForgeContainerScreenEvents {
     private static boolean installed;
 
     private final Class<?> containerScreen;
-    private final MethodHandle screen;
-    private final MethodHandle graphics;
-    private final MethodHandle mouseX;
-    private final MethodHandle mouseY;
+    private final Reading backgroundReading;
+    private final Reading foregroundReading;
+    private final boolean foregroundInScreenCoordinates;
     private final MethodHandle leftPos;
     private final MethodHandle topPos;
     private final MethodHandle pose;
@@ -60,16 +66,30 @@ final class ForgeContainerScreenEvents {
     private final EventBus<?> backgroundBus;
     private final EventBus<?> foregroundBus;
 
-    private ForgeContainerScreenEvents(Class<?> neoForgeBackground, ClassLoader game)
+    /** The getters of one NeoForge event: the screen, the graphics and the mouse position. */
+    private record Reading(MethodHandle screen, MethodHandle graphics, MethodHandle mouseX, MethodHandle mouseY) {
+
+        static Reading of(MethodHandles.Lookup lookup, Class<?> event, String screenGetter)
+                throws ReflectiveOperationException {
+            return new Reading(
+                    getter(lookup, event, screenGetter),
+                    getter(lookup, event, "getGuiGraphics"),
+                    lookup.unreflect(event.getMethod("getMouseX"))
+                            .asType(MethodType.methodType(int.class, Object.class)),
+                    lookup.unreflect(event.getMethod("getMouseY"))
+                            .asType(MethodType.methodType(int.class, Object.class)));
+        }
+    }
+
+    private ForgeContainerScreenEvents(
+            Class<?> neoForgeBackground, Class<?> neoForgeForeground, boolean inScreenCoordinates, ClassLoader game)
             throws ReflectiveOperationException {
         MethodHandles.Lookup lookup = MethodHandles.publicLookup();
         containerScreen = Class.forName(CONTAINER_SCREEN, false, game);
-        screen = getter(lookup, neoForgeBackground, "getScreen");
-        graphics = getter(lookup, neoForgeBackground, "getGuiGraphics");
-        mouseX = lookup.unreflect(neoForgeBackground.getMethod("getMouseX"))
-                .asType(MethodType.methodType(int.class, Object.class));
-        mouseY = lookup.unreflect(neoForgeBackground.getMethod("getMouseY"))
-                .asType(MethodType.methodType(int.class, Object.class));
+        backgroundReading = Reading.of(lookup, neoForgeBackground, "getScreen");
+        foregroundReading =
+                Reading.of(lookup, neoForgeForeground, inScreenCoordinates ? "getScreen" : "getContainerScreen");
+        foregroundInScreenCoordinates = inScreenCoordinates;
         leftPos = field(containerScreen, "leftPos");
         topPos = field(containerScreen, "topPos");
         Class<?> graphicsType = neoForgeBackground.getMethod("getGuiGraphics").getReturnType();
@@ -125,8 +145,18 @@ final class ForgeContainerScreenEvents {
                     .findStaticGetter(holder, "EVENT_BUS", IEventBus.class)
                     .invoke();
             neoForgeBackground = Class.forName(NEOFORGE_BACKGROUND, false, game).asSubclass(Event.class);
-            neoForgeForeground = Class.forName(NEOFORGE_FOREGROUND, false, game).asSubclass(Event.class);
-            forwarding = new ForgeContainerScreenEvents(neoForgeBackground, game);
+            boolean inScreenCoordinates;
+            try {
+                neoForgeForeground =
+                        Class.forName(NEOFORGE_FOREGROUND, false, game).asSubclass(Event.class);
+                inScreenCoordinates = true;
+            } catch (ClassNotFoundException e) {
+                neoForgeForeground = Class.forName(NEOFORGE_CONTAINER_FOREGROUND, false, game)
+                        .asSubclass(Event.class);
+                inScreenCoordinates = false;
+            }
+            forwarding =
+                    new ForgeContainerScreenEvents(neoForgeBackground, neoForgeForeground, inScreenCoordinates, game);
         } catch (Throwable e) {
             log.accept("Forge on NeoForge: NeoForge's screen background and foreground events are not passed on as"
                     + " Forge's container screen events in this release (" + e + ") (ADR-0051 74)");
@@ -145,15 +175,16 @@ final class ForgeContainerScreenEvents {
             return;
         }
         try {
-            Object shown = (Object) screen.invokeExact((Object) event);
+            Reading reading = backgroundReading;
+            Object shown = (Object) reading.screen().invokeExact((Object) event);
             if (!containerScreen.isInstance(shown)) {
                 return;
             }
             Object forge = (Object) background.invokeExact(
                     shown,
-                    (Object) graphics.invokeExact((Object) event),
-                    (int) mouseX.invokeExact((Object) event),
-                    (int) mouseY.invokeExact((Object) event));
+                    (Object) reading.graphics().invokeExact((Object) event),
+                    (int) reading.mouseX().invokeExact((Object) event),
+                    (int) reading.mouseY().invokeExact((Object) event));
             ForgeGameEvents.post(backgroundBus, forge);
         } catch (RuntimeException | Error e) {
             throw e;
@@ -167,13 +198,20 @@ final class ForgeContainerScreenEvents {
             return;
         }
         try {
-            Object shown = (Object) screen.invokeExact((Object) event);
+            Reading reading = foregroundReading;
+            Object shown = (Object) reading.screen().invokeExact((Object) event);
             if (!containerScreen.isInstance(shown)) {
                 return;
             }
-            Object drawn = (Object) graphics.invokeExact((Object) event);
-            Object forge = (Object) foreground.invokeExact(
-                    shown, drawn, (int) mouseX.invokeExact((Object) event), (int) mouseY.invokeExact((Object) event));
+            Object drawn = (Object) reading.graphics().invokeExact((Object) event);
+            Object forge = (Object)
+                    foreground.invokeExact(shown, drawn, (int) reading.mouseX().invokeExact((Object) event), (int)
+                            reading.mouseY().invokeExact((Object) event));
+            if (!foregroundInScreenCoordinates) {
+                // NeoForge's own container event is posted where Forge posts its own, with the pose already moved.
+                ForgeGameEvents.post(foregroundBus, forge);
+                return;
+            }
             Object matrices = (Object) pose.invokeExact(drawn);
             push.invokeExact(matrices);
             try {
