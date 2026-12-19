@@ -12,6 +12,8 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.SystemMessageReceivedEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,7 +35,16 @@ public final class ForgeOnNeoForgeScreens {
 
     private final Set<String> logged = ConcurrentHashMap.newKeySet();
 
-    public ForgeOnNeoForgeScreens() {
+    public ForgeOnNeoForgeScreens(FMLJavaModLoadingContext context) {
+        // ADR-0051 137: on Forge's client, work queued in load complete runs on the render thread (JourneyMap makes its
+        // minimap's render targets there).
+        FMLLoadCompleteEvent.getBus(context.getModBusGroup())
+                .addListener(event -> event.enqueueWork(() -> LOGGER.info(
+                        "[{}] work queued in load complete ran on the {}",
+                        MOD_ID,
+                        Minecraft.getInstance().isSameThread()
+                                ? "render thread"
+                                : "thread " + Thread.currentThread().getName())));
         ScreenEvent.Render.Pre.BUS.addListener(event -> {
             once("ScreenEvent.Render.Pre for " + event.getScreen().getClass().getSimpleName());
         });

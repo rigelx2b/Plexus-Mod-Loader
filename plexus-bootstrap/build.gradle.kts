@@ -4383,6 +4383,7 @@ if (minecraft.startsWith("26.")) {
         "[forge_on_neoforge_screens] ClientChatEvent: hello from the window driver",
         "hello from the window driver +forge-sent",
         "[forge_on_neoforge_screens] SystemMessageReceivedEvent: system message from the window driver",
+        "[forge_on_neoforge_screens] work queued in load complete ran on the render thread",
         "[neoforge_window_driver] script played",
         "[neoforge_client_session] left the saved world; stopping the client",
     )

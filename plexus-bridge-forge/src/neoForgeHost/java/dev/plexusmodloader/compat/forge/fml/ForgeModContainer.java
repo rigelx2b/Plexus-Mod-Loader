@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
@@ -17,6 +18,7 @@ import net.neoforged.bus.api.BusBuilder;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.IExtensionPoint;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModLoader;
 import net.neoforged.fml.ModLoadingException;
 import net.neoforged.fml.ModLoadingIssue;
 import net.neoforged.fml.event.IModBusEvent;
@@ -41,8 +43,10 @@ import net.neoforged.neoforgespi.language.IModInfo;
  * group ({@link ForgeRegistration}, F-N4). Forge mods' configs are loaded by Forge's own config tracker when Forge's
  * loading would load them ({@link ForgeConfigs}, F-N6).
  *
- * <p>Work a Forge mod queues with {@code enqueueWork} on a lifecycle event runs on the main thread after the stage, as
- * in Forge's loading, through NeoForge's queue of the same stage (F-N6). No other Forge event or loading stage is passed
+ * <p>Work a Forge mod queues with {@code enqueueWork} on a lifecycle event runs once after the stage, as in Forge's
+ * loading, through NeoForge's queue of the same stage (F-N6), which runs on NeoForge's loading thread. On the client,
+ * Forge runs that work on the render thread; the load complete stage's work goes on to the render thread's task queue,
+ * where mods make render targets (ADR-0051 137). No other Forge event or loading stage is passed
  * on yet; the runtime hands over only mods that use none of that ({@code ForgeOnNeoForgeScope}).
  *
  * <p>Thread: FML constructs mods and sends setup events on its worker threads, one container at a time.
@@ -278,8 +282,10 @@ final class ForgeModContainer extends ModContainer {
      * Posts Forge's lifecycle event made by {@code event} for {@code stage} to the Forge mod's bus group, as FML's {@code
      * neoForge} event of the stage came. The first Forge mod to get a stage also queues the work Forge mods queue in the
      * stage with Forge's {@code enqueueWork} on NeoForge's event (F-N6): Forge's loading runs a stage's queue ({@code
-     * DeferredWorkQueue.runTasks()}, which does not empty it) once, on the main thread, after every mod has had the
-     * stage's event, which is when NeoForge runs the work queued on its event.
+     * DeferredWorkQueue.runTasks()}, which does not empty it) once, after every mod has had the stage's event, which is
+     * when NeoForge runs the work queued on its event. NeoForge runs it on its loading thread while the render thread
+     * waits for loading, so the client's load complete work is handed to the render thread's task queue without waiting
+     * for it (ADR-0051 137).
      */
     private <E extends ParallelDispatchEvent> void post(
             net.neoforged.fml.event.lifecycle.ParallelDispatchEvent neoForge,
@@ -287,7 +293,11 @@ final class ForgeModContainer extends ModContainer {
             BiFunction<net.minecraftforge.fml.ModContainer, ModLoadingStage, E> event,
             ModLoadingStage stage) {
         if (QUEUED_STAGES.add(stage)) {
-            neoForge.enqueueWork(() -> stage.getDeferredWorkQueue().runTasks());
+            if (stage == ModLoadingStage.COMPLETE && PlexusFml.isClient()) {
+                neoForge.enqueueWork(() -> onRenderThread(stage));
+            } else {
+                neoForge.enqueueWork(() -> stage.getDeferredWorkQueue().runTasks());
+            }
         }
         try {
             ForgeModList.runAs(forge, () -> bus.apply(forge.getModBusGroup()).post(event.apply(forge, stage)));
@@ -296,6 +306,63 @@ final class ForgeModContainer extends ModContainer {
         } catch (Throwable e) {
             throw failed(e);
         }
+    }
+
+    /**
+     * Hands Forge's queued work of {@code stage} to the render thread's task queue without waiting for it (ADR-0051
+     * 137). NeoForge's render thread waits for loading without running its queue, so the work runs at its first round of
+     * tasks after loading, before the first resource reload is applied. The game's queue would only log a failure; it
+     * becomes FML's loading issue instead, which NeoForge's loading error screen shows once the first reload is done.
+     * With no {@code Minecraft} yet the work runs here.
+     */
+    private void onRenderThread(ModLoadingStage stage) {
+        Executor renderThread = renderThread();
+        if (renderThread == null) {
+            PlexusFml.log("Forge on NeoForge: no Minecraft instance for Forge's " + stage
+                    + " work; it runs on NeoForge's loading thread (ADR-0051 137)");
+            stage.getDeferredWorkQueue().runTasks();
+            return;
+        }
+        renderThread.execute(() -> {
+            try {
+                stage.getDeferredWorkQueue().runTasks();
+            } catch (RuntimeException e) {
+                // Forge logs each failed task with its mod and throws one exception holding them as suppressed ones.
+                PlexusFml.log("Forge on NeoForge: Forge's " + stage + " work failed on the render thread: " + e
+                        + " (ADR-0051 137)");
+                ModLoader.addLoadingIssue(ModLoadingIssue.error(
+                                "fml.modloadingissue.technical_error",
+                                "Forge mods' load complete work failed on the render thread (ADR-0051 137)")
+                        .withCause(e));
+            }
+        });
+    }
+
+    /**
+     * The game's {@code Minecraft.getInstance()}, the render thread's task queue, or {@code null} while there is none
+     * (ADR-0051 137).
+     *
+     * @throws IllegalStateException when {@code Minecraft} is not there or not an {@link Executor}
+     */
+    private Executor renderThread() {
+        Object minecraft;
+        try {
+            minecraft = Class.forName(ForgeConfigScreens.MINECRAFT, false, gameClassLoader)
+                    .getMethod("getInstance")
+                    .invoke(null);
+        } catch (InvocationTargetException e) {
+            throw new IllegalStateException("Minecraft.getInstance() failed (ADR-0051 137)", e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Minecraft.getInstance() is not there (ADR-0051 137)", e);
+        }
+        if (minecraft == null) {
+            return null;
+        }
+        if (minecraft instanceof Executor executor) {
+            return executor;
+        }
+        throw new IllegalStateException("Minecraft.getInstance() gave " + minecraft
+                + ", not the render thread's task queue, for Forge's load complete work (ADR-0051 137)");
     }
 
     @Override
