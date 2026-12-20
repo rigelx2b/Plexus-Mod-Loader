@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0 — Unreleased
+
+### License
+
+- License Plexus Mod Loader under MPL-2.0 starting with 3.0.0 (ADR-0061). Existing releases retain their terms; templates and examples remain MIT-0.
+
 ## 2.6.1 — 2026-12-12
 
 ### Summary

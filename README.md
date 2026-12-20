@@ -100,11 +100,10 @@ Every module has its own README in English and Korean.
 
 ## License
 
-Licensed under the **MIT License** (see [`LICENSE`](LICENSE)). Copyright 2026 rigelx2b and the Plexus Mod Loader contributors.
+Licensed under **MPL-2.0** starting with 3.0.0 (see [LICENSE](LICENSE) and [contributors](AUTHORS.md)). Copyright 2026 rigelx2b and the Plexus Mod Loader contributors.
 
-- You may use, copy, modify, merge, publish, distribute, sublicense, and sell Plexus Mod Loader for any purpose, including in commercial or closed-source works, provided the copyright and license notice are kept in all copies or substantial portions. Releases after 1.1.0 up to 2.0.0 remain under MPL-2.0.
-- Mods, modpacks, and launchers that use Plexus Mod Loader choose their own license. `templates/` is under MIT No Attribution (see [`templates/LICENSE`](templates/LICENSE)).
-- The license does not cover the names "Plexus" and "Plexus Mod Loader" or the logo: a modified version needs its own name (see [`TRADEMARKS.md`](TRADEMARKS.md)).
-- Third-party components: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- Distributions of MPL-covered files, including modifications, must make their covered source available under MPL-2.0. For binaries, tell recipients where to obtain the corresponding source. Official releases use the matching tag in the [source repository](https://github.com/rigelx2b/Plexus-Mod-Loader).
+- Existing releases keep their original terms. The MIT-licensed 2.x releases starting with 2.1.0 stay MIT; 2.0.0 remains MPL-2.0.
+- Mods, modpacks and launchers can choose their own licenses if they only use Plexus. Templates and examples stay MIT-0. [Third-party notices](THIRD_PARTY_NOTICES.md) are unchanged. See [TRADEMARKS.md](TRADEMARKS.md) for branding.
 
 Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
