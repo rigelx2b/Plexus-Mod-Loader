@@ -1,5 +1,6 @@
 package dev.plexusmodloader.compat.forge;
 
+import dev.plexusmodloader.compat.bridge.ForgeCallRewrite;
 import dev.plexusmodloader.compat.bridge.ForgeClassRenames;
 import dev.plexusmodloader.compat.bridge.ForgeFluidTypes;
 import dev.plexusmodloader.compat.bridge.ForgeMemberCalls;
@@ -157,45 +158,16 @@ public final class ForgeFluidRenames {
                                 member, lambda ? ForgeClassRenames.lambdaDescriptor(type) : type, bootstrap, arguments);
                     }
 
-                    // ADR-0051 78: a block model method with Forge's model data, which its own body drops.
+                    // The same rewrite as the host's ForgeFluidTypeNames: one rule for both (ForgeCallRewrite).
                     @Override
                     public void visitMethodInsn(
                             int opcode, String owner, String member, String type, boolean isInterface) {
-                        // ADR-0051 135: BlockStateModel.super.collectParts(..., data) and Forge's other two model
-                        // methods run the adapter interface's default, which the class now implements in place of
-                        // BlockStateModel; the adapter's static answer would call the class's own override again.
-                        if (opcode == Opcodes.INVOKESPECIAL
-                                && owner.equals(ForgeClassRenames.BLOCK_STATE_MODEL)
-                                && ForgeMemberCalls.answer(owner, member, type).isPresent()) {
-                            super.visitMethodInsn(
-                                    Opcodes.INVOKESPECIAL,
-                                    ForgeClassRenames.FORGE_BLOCK_STATE_MODEL,
-                                    member,
-                                    type,
-                                    true);
-                            return;
-                        }
-                        // ADR-0051 84: a method only Forge's patch adds, answered by an adapter.
-                        // ADR-0051 88: a static Forge method whose body does not link next to NeoForge.
-                        java.util.Optional<ForgeMemberCalls.Answer> answer = opcode == Opcodes.INVOKESTATIC
-                                ? ForgeMemberCalls.staticCall(owner, member, type)
-                                : ForgeMemberCalls.answer(owner, member, type);
-                        if (answer.isPresent()) {
-                            super.visitMethodInsn(
-                                    Opcodes.INVOKESTATIC,
-                                    answer.get().owner(),
-                                    answer.get().name(),
-                                    answer.get().descriptor(),
-                                    false);
-                            return;
-                        }
-                        java.util.Optional<String> vanilla = ForgeClassRenames.withoutLastArgument(owner, member, type);
-                        if (vanilla.isPresent()) {
+                        ForgeCallRewrite call = ForgeCallRewrite.of(opcode, owner, member, type, isInterface);
+                        if (call.dropLastArgument()) {
                             super.visitInsn(Opcodes.POP);
                         }
-                        // ADR-0051 101: a method of a renamed class that NeoForge's names otherwise.
-                        String name = ForgeFluidTypes.METHODS.getOrDefault(owner + "." + member + type, member);
-                        super.visitMethodInsn(opcode, owner, name, vanilla.orElse(type), isInterface);
+                        super.visitMethodInsn(
+                                call.opcode(), call.owner(), call.name(), call.descriptor(), call.isInterface());
                     }
                 };
             }
