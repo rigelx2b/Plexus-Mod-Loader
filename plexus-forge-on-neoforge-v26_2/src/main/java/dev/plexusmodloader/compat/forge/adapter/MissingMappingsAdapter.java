@@ -3,12 +3,12 @@ package dev.plexusmodloader.compat.forge.adapter;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import net.minecraft.core.Registry;
@@ -34,7 +34,8 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
  * from MinecraftForge, and one of its own ({@value #FILE} in the world's folder, in Forge's layout), posts the event
  * before the levels load, and gives each remapped name to NeoForge's registry as an alias, which NeoForge resolves when it
  * reads chunks, items and entities, and sends to clients. Names still missing stay in the list, so a mod that comes back
- * or learns a new name later still gets them.
+ * or learns a new name later still gets them. A list that cannot be read stops the world from loading and is kept as it
+ * is, and the adapter's own file is replaced only by a whole new one ({@link RegistryNamesFile}).
  */
 public final class MissingMappingsAdapter implements ForgeAdapter {
 
@@ -121,8 +122,7 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
                     "A Forge mod does not let this world load without these registered names: " + failed);
         }
         try {
-            Files.createDirectories(own.getParent());
-            NbtIo.writeCompressed(saved, own);
+            RegistryNamesFile.replace(saved, own, NbtIo::writeCompressed);
         } catch (IOException e) {
             log.accept(
                     "Forge on NeoForge: the registered names of this world could not be written to " + FILE + ": " + e);
@@ -195,19 +195,17 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
         return registries;
     }
 
-    /** Adds the names in {@code file} to {@code known}: Forge's part of {@code level.dat}, or a file of this adapter. */
-    private void read(Path file, boolean levelData, Map<Identifier, Map<Identifier, Integer>> known) {
-        if (!Files.isRegularFile(file)) {
+    /**
+     * Adds the names in {@code file} to {@code known}: Forge's part of {@code level.dat}, or a file of this adapter. A
+     * file that exists but cannot be read stops the world from loading, before {@link #load} writes anything.
+     */
+    private static void read(Path file, boolean levelData, Map<Identifier, Map<Identifier, Integer>> known) {
+        Optional<CompoundTag> read =
+                RegistryNamesFile.read(file, path -> NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap()));
+        if (read.isEmpty()) {
             return;
         }
-        CompoundTag registries;
-        try {
-            registries = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
-        } catch (IOException e) {
-            log.accept("Forge on NeoForge: the registered names of this world could not be read from "
-                    + file.getFileName() + ": " + e);
-            return;
-        }
+        CompoundTag registries = read.get();
         if (levelData) {
             registries = registries.getCompoundOrEmpty("fml").getCompoundOrEmpty("Registries");
         }

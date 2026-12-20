@@ -1,0 +1,93 @@
+package dev.plexusmodloader.compat.forge.adapter;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** ADR-0051 87: the registered names of a world are never lost to a failed read or write. */
+class RegistryNamesFileTest {
+
+    @TempDir
+    Path folder;
+
+    @Test
+    void aMissingFileReadsAsNothing() {
+        assertEquals(Optional.empty(), RegistryNamesFile.read(folder.resolve("none.dat"), Files::readString));
+    }
+
+    @Test
+    void aFileThatCannotBeReadStopsTheLoadAndIsKept() throws IOException {
+        Path file = folder.resolve("data/plexus_forge_registries.dat");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "old names");
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> RegistryNamesFile.read(file, path -> {
+                    throw new IOException("truncated");
+                }));
+
+        assertInstanceOf(IOException.class, failure.getCause());
+        assertTrue(failure.getMessage().contains(file.toString()), failure.getMessage());
+        assertEquals("old names", Files.readString(file));
+    }
+
+    @Test
+    void aWriteReplacesTheFileAndLeavesNothingElse() throws IOException {
+        Path file = folder.resolve("data/plexus_forge_registries.dat");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "old names");
+
+        RegistryNamesFile.replace("new names", file, RegistryNamesFileTest::write);
+
+        assertEquals("new names", Files.readString(file));
+        assertEquals(List.of(file), files(file.getParent()));
+    }
+
+    @Test
+    void aWriteMakesTheFolderOfANewFile() throws IOException {
+        Path file = folder.resolve("data/plexus_forge_registries.dat");
+
+        RegistryNamesFile.replace("names", file, RegistryNamesFileTest::write);
+
+        assertEquals("names", Files.readString(file));
+    }
+
+    @Test
+    void aFailedWriteKeepsTheOldFileWhole() throws IOException {
+        Path file = folder.resolve("data/plexus_forge_registries.dat");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "old names");
+
+        assertThrows(
+                IOException.class,
+                () -> RegistryNamesFile.replace("new names", file, (content, path) -> {
+                    Files.writeString(path, "new na");
+                    throw new IOException("disk full");
+                }));
+
+        assertEquals("old names", Files.readString(file));
+        assertEquals(List.of(file), files(file.getParent()));
+    }
+
+    private static void write(String content, Path file) throws IOException {
+        Files.writeString(file, content, StandardCharsets.UTF_8);
+    }
+
+    private static List<Path> files(Path folder) throws IOException {
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.toList();
+        }
+    }
+}

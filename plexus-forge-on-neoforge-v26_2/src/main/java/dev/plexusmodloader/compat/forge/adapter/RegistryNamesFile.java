@@ -1,0 +1,77 @@
+package dev.plexusmodloader.compat.forge.adapter;
+
+import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Optional;
+
+/**
+ * Reads and replaces a file that keeps the registered names of a world, for {@link MissingMappingsAdapter} (ADR-0051
+ * 87). The class has no game type, so it is tested without the game.
+ *
+ * <p>A file that exists but cannot be read stops the world from loading, so the names in it are not lost: the adapter
+ * would otherwise write a new file without them over the old one. A new file is written next to the old one first and
+ * then moved over it, so a failed write keeps the old file whole.
+ *
+ * <p>Thread: stateless; the adapter uses it on the server thread before the levels load.
+ */
+final class RegistryNamesFile {
+
+    /** Reads a file's content. */
+    @FunctionalInterface
+    interface Reader<T> {
+        T read(Path file) throws IOException;
+    }
+
+    /** Writes content to a file. */
+    @FunctionalInterface
+    interface Writer<T> {
+        void write(T content, Path file) throws IOException;
+    }
+
+    private RegistryNamesFile() {}
+
+    /**
+     * Reads {@code file}.
+     *
+     * @return the content, or empty when there is no such file
+     * @throws IllegalStateException when the file exists but cannot be read; the file is left as it is
+     */
+    static <T> Optional<T> read(Path file, Reader<T> reader) {
+        if (!Files.isRegularFile(file)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(reader.read(file));
+        } catch (IOException e) {
+            throw new IllegalStateException(
+                    "Forge on NeoForge: the registered names of this world could not be read from " + file
+                            + ". The world is not loaded, so the names in it are not lost, and the file is kept as it"
+                            + " is. Restore it from a backup or move it away to load the world without those names.",
+                    e);
+        }
+    }
+
+    /**
+     * Replaces {@code file} with {@code content}: writes a file next to it, then moves that file over it.
+     *
+     * @throws IOException when the content cannot be written or moved; {@code file} then keeps what it had
+     */
+    static <T> void replace(T content, Path file, Writer<T> writer) throws IOException {
+        Path folder = file.toAbsolutePath().getParent();
+        Files.createDirectories(folder);
+        Path written = Files.createTempFile(folder, file.getFileName().toString(), ".tmp");
+        try {
+            writer.write(content, written);
+            try {
+                Files.move(written, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(written, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(written);
+        }
+    }
+}
