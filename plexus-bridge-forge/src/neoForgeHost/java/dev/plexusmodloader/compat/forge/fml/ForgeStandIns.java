@@ -73,8 +73,10 @@ final class ForgeStandIns {
                 continue;
             }
             try {
-                if (Modifier.isAbstract(standIn.getMethod(method.getName(), method.getParameterTypes())
-                        .getModifiers())) {
+                Method answer = standIn.getMethod(method.getName(), method.getParameterTypes());
+                // A method of another return type does not implement this one; the JVM would call the abstract one.
+                if (Modifier.isAbstract(answer.getModifiers())
+                        || !method.getReturnType().isAssignableFrom(answer.getReturnType())) {
                     missing.add(method.getName());
                 }
             } catch (NoSuchMethodException e) {
