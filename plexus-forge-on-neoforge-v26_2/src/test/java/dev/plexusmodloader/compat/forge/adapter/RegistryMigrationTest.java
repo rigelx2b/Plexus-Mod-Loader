@@ -51,6 +51,7 @@ class RegistryMigrationTest {
         recovered.save(recovered.known(), RegistryMigrationTest::writeNames, log::add);
         assertEquals(first.known(), readNames(record));
         assertTrue(Files.notExists(backup));
+        assertTrue(Files.notExists(root.resolve(RegistryMigration.FINISHING)));
         assertTrue(log.isEmpty());
     }
 
@@ -103,6 +104,46 @@ class RegistryMigrationTest {
         migration.save("resolved", this::failWrite, log::add);
         assertEquals(1, log.size());
         assertEquals("mod:adapter=7", Files.readString(record));
+    }
+
+    @Test
+    void aCompletedRecordRetiresLeftoversEvenIfThatRecordIsLaterRemoved() throws IOException {
+        Path level = Files.writeString(root.resolve("level.dat"), "mod:stale=9");
+        load();
+        Files.writeString(level, "");
+        Path backup = root.resolve(RegistryMigration.BACKUP);
+        Path finishing = Files.copy(backup, root.resolve(RegistryMigration.FINISHING));
+        Path record = root.resolve(RegistryMigration.FILE);
+        Files.createDirectories(record.getParent());
+        Files.writeString(record, "mod:resolved=3");
+
+        assertEquals(Map.of("mod:resolved", 3), load().known().get("items"));
+        assertTrue(Files.notExists(backup));
+        assertTrue(Files.notExists(finishing));
+        try (var files = Files.list(root)) {
+            List<Path> retired = files.filter(path -> path.getFileName().toString().contains(".retired-"))
+                    .toList();
+            assertEquals(2, retired.size());
+            for (Path file : retired) {
+                assertEquals(Map.of("mod:stale", 9), readPending(file).names().get("items"));
+            }
+        }
+        Files.move(record, root.resolve("removed.dat"));
+        assertFalse(load().hasForgeNames());
+    }
+
+    @Test
+    void anInterruptedCommitCannotSilentlyReactivateOrDiscardNames() throws IOException {
+        Path level = Files.writeString(root.resolve("level.dat"), "mod:lost=42");
+        load();
+        Files.writeString(level, "");
+        Path finishing = Files.move(root.resolve(RegistryMigration.BACKUP), root.resolve(RegistryMigration.FINISHING));
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, this::load);
+        assertTrue(failure.getMessage().contains("Back up the world before restarting"));
+        assertTrue(failure.getMessage().contains(RegistryMigration.FINISHING));
+        assertEquals(Map.of("mod:lost", 42), readPending(finishing).names().get("items"));
+        assertTrue(Files.notExists(root.resolve(RegistryMigration.FILE)));
     }
 
     @Test

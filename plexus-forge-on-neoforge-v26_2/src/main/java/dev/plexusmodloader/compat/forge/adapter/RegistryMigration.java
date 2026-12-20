@@ -12,17 +12,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
  * The names read by {@link MissingMappingsAdapter} on the server thread, before posting missing mappings. Minecraft
  * can rotate both level files before the next attempt. Keep the original names outside that rotation until the first
- * adapter snapshot succeeds (ADR-0051 144–146).
+ * adapter snapshot succeeds (ADR-0051 144–147).
  */
 record RegistryMigration<K>(Path root, Map<K, Map<K, Integer>> known, boolean hasForgeNames, boolean hasRecord) {
 
     static final String FILE = "data/plexus_forge_registries.dat";
     static final String BACKUP = "plexus_forge_registries.pending.dat";
+    static final String FINISHING = BACKUP + ".finishing";
 
     private static final int FORMAT = 1;
 
@@ -39,6 +41,15 @@ record RegistryMigration<K>(Path root, Map<K, Map<K, Integer>> known, boolean ha
         Optional<Map<K, Map<K, Integer>>> record = RegistryNamesFile.read(root.resolve(FILE), readRecord);
         Map<K, Map<K, Integer>> known = new TreeMap<>();
         Path backup = root.resolve(BACKUP);
+        Path finishing = root.resolve(FINISHING);
+        if (record.isPresent()) {
+            // A readable completed snapshot supersedes leftovers, including those from older adapter versions.
+            retire(backup);
+            retire(finishing);
+        } else if (exists(finishing)) {
+            throw RegistryNamesFile.failure(
+                    "Interrupted registry migration at " + finishing + ". Check the saved files before recovery.", null);
+        }
         Optional<Pending<K>> pending =
                 record.isEmpty() ? RegistryNamesFile.read(backup, readBackup) : Optional.empty();
         if (pending.isPresent()) {
@@ -85,16 +96,49 @@ record RegistryMigration<K>(Path root, Map<K, Map<K, Integer>> known, boolean ha
         source.forEach((registry, names) -> known.computeIfAbsent(registry, key -> new TreeMap<>()).putAll(names));
     }
 
+    private static boolean exists(Path file) {
+        return RegistryNamesFile.read(file, path -> true).isPresent();
+    }
+
+    private static void retire(Path file) {
+        if (exists(file)) {
+            move(file, file.resolveSibling(file.getFileName() + ".retired-" + UUID.randomUUID()));
+        }
+    }
+
+    private static void move(Path from, Path to) {
+        try {
+            Files.move(from, to);
+        } catch (IOException | RuntimeException e) {
+            throw RegistryNamesFile.failure("Cannot move " + from + " to " + to + ".", e);
+        }
+    }
+
     <T> void save(T snapshot, RegistryNamesFile.Writer<T> writer, Consumer<String> log) {
-        RegistryNamesFile.save(snapshot, root.resolve(FILE), writer, hasForgeNames, hasRecord, log);
-        if (hasForgeNames && !hasRecord) {
-            // A failed first save throws above. A completed record always takes precedence over a leftover backup.
-            Path backup = root.resolve(BACKUP);
+        Path record = root.resolve(FILE);
+        if (!hasForgeNames || hasRecord) {
+            RegistryNamesFile.save(snapshot, record, writer, hasForgeNames, hasRecord, log);
+            return;
+        }
+
+        // Deactivate before publishing the first snapshot. Even a failed deletion cannot leave an active backup.
+        Path backup = root.resolve(BACKUP);
+        Path finishing = root.resolve(FINISHING);
+        move(backup, finishing);
+        try {
+            RegistryNamesFile.save(snapshot, record, writer, true, false, log);
+        } catch (RuntimeException | Error failure) {
             try {
-                Files.deleteIfExists(backup);
-            } catch (IOException e) {
-                log.accept("Forge on NeoForge: could not remove the migration backup " + backup + ": " + e);
+                move(finishing, backup);
+            } catch (IllegalStateException rollback) {
+                failure.addSuppressed(rollback);
             }
+            throw failure;
+        }
+        try {
+            Files.delete(finishing);
+        } catch (IOException | SecurityException e) {
+            log.accept("Forge on NeoForge: inactive registry backup left at " + finishing + ": " + e);
         }
     }
 }
