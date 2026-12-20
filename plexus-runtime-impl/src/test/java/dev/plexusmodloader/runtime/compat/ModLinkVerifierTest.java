@@ -388,7 +388,10 @@ class ModLinkVerifierTest {
             code.pop();
         });
 
-        for (Path mod : List.of(loaded, argument)) {
+        // ADR-0051 141 checks the entire pool, even when no instruction loads the constant or uses it as an argument.
+        Path unused = mod("unused", code -> code.constantPool().constantDynamicEntry(inner));
+
+        for (Path mod : List.of(loaded, argument, unused)) {
             try (ModLinkVerifier verifier =
                     new ModLinkVerifier(List.of(game), getClass().getClassLoader(), GameSide.CLIENT)) {
                 verifier.builtForAnotherPatch("only the other loader's patches add them");
