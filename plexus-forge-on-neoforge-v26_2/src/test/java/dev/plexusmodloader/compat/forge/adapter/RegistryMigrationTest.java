@@ -55,6 +55,57 @@ class RegistryMigrationTest {
     }
 
     @Test
+    void onlyTheOldLevelFileHasForgeNames() throws IOException {
+        Files.writeString(root.resolve("level.dat_old"), "mod:old=1");
+        Files.writeString(root.resolve("level.dat"), "");
+
+        RegistryMigration<String> migration = load();
+
+        assertTrue(migration.hasForgeNames());
+        assertFalse(migration.hasRecord());
+        assertEquals(Map.of("items", Map.of("mod:old", 1)), migration.known());
+        assertEquals(migration.known(), readNames(root.resolve(RegistryMigration.BACKUP)));
+    }
+
+    @Test
+    void forgeNamesAreDetectedBeforeTheExistingRecordWinsConflictingIds() throws IOException {
+        Files.write(root.resolve("level.dat_old"), List.of("mod:old=1", "mod:shared=2"));
+        Files.write(root.resolve("level.dat"), List.of("mod:current=3", "mod:shared=4"));
+        Path record = root.resolve(RegistryMigration.FILE);
+        Files.createDirectories(record.getParent());
+        Files.writeString(record, "mod:shared=5");
+
+        RegistryMigration<String> migration = load();
+
+        assertTrue(migration.hasForgeNames());
+        assertTrue(migration.hasRecord());
+        assertEquals(Map.of("mod:old", 1, "mod:current", 3, "mod:shared", 5), migration.known().get("items"));
+        assertTrue(Files.notExists(root.resolve(RegistryMigration.BACKUP)));
+        migration.save("resolved", this::failWrite, log::add);
+        assertEquals(1, log.size());
+        assertEquals("mod:shared=5", Files.readString(record));
+    }
+
+    @Test
+    void anExistingRecordAloneDoesNotCountAsForgeNames() throws IOException {
+        Files.writeString(root.resolve("level.dat"), "");
+        Path record = root.resolve(RegistryMigration.FILE);
+        Files.createDirectories(record.getParent());
+        Files.writeString(record, "mod:adapter=7");
+        // A leftover backup after a successful migration must not reintroduce stale names.
+        Files.writeString(root.resolve(RegistryMigration.BACKUP), "mod:stale=9");
+
+        RegistryMigration<String> migration = load();
+
+        assertFalse(migration.hasForgeNames());
+        assertTrue(migration.hasRecord());
+        assertEquals(Map.of("items", Map.of("mod:adapter", 7)), migration.known());
+        migration.save("resolved", this::failWrite, log::add);
+        assertEquals(1, log.size());
+        assertEquals("mod:adapter=7", Files.readString(record));
+    }
+
+    @Test
     void aFailedBackupStopsBeforeResolutionAndNamesBothFilesToProtect() throws IOException {
         Path level = Files.writeString(root.resolve("level.dat"), "mod:lost=42");
         IllegalStateException failure = assertThrows(
