@@ -16,6 +16,8 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 
 ### Improvements & Fixes
 
+- Forge on NeoForge skips the Forge build of CrashAssistant (`PLEXUS-COMPAT-229`) because it hooks into MinecraftForge startup. Use the NeoForge build for your Minecraft version if available.
+- Forge on NeoForge also skips the Forge build of CustomSkinLoader (`PLEXUS-COMPAT-229`) because it relies on MinecraftForge launcher internals. Use the NeoForge build for your Minecraft version if available.
 - A world's saved Forge registry names are kept when their file cannot be read: the world does not load and the file stays as it was, so the names are not written away.
 - A Forge block model that calls `BlockStateModel.super` with Forge's model data runs the default method in the game too, instead of calling itself without end.
 - A Forge mod's method reference to a member only MinecraftForge's patch adds, such as `ChunkAccess::getWorldForge`, is rewritten like a call of it. A use that cannot be rewritten leaves the mod out before launch instead of failing in the game.
