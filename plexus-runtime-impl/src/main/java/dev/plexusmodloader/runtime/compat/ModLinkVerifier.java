@@ -321,14 +321,19 @@ public final class ModLinkVerifier implements AutoCloseable {
         answeredByHost.addAll(members);
     }
 
-    /** Whether the call {@code owner.name descriptor} is one {@link #answeredByHost} rewrites and the game answers. */
-    private boolean answered(String owner, String name, String descriptor) {
+    /**
+     * Whether the call {@code owner.name descriptor} is one {@link #answeredByHost} rewrites and the game answers. A
+     * class that also uses the member in a way the host does not rewrite (ADR-0051 141: {@code invokespecial}, a
+     * {@code super::} handle, an {@code ldc} of a handle) does not link.
+     */
+    private boolean answered(ClassModel model, String owner, String name, String descriptor) {
         for (dev.plexusmodloader.compat.bridge.ForgePatchMembers.Member member : answeredByHost) {
             if (member.owner().equals(owner)
                     && member.name().equals(name)
                     && member.descriptor().equals(descriptor)
                     && hasMember(owner, member.neoForgeName(), member.neoForgeDescriptor(), false)) {
-                return true;
+                return !dev.plexusmodloader.compat.bridge.ForgePatchMembers.notRewritten(model)
+                        .contains(member);
             }
         }
         return false;
@@ -531,7 +536,7 @@ public final class ModLinkVerifier implements AutoCloseable {
                         String name = member.name().stringValue();
                         String descriptor = member.type().stringValue();
                         if (!hasMember(owner, name, descriptor, field)
-                                && (field || !answered(owner, name, descriptor))) {
+                                && (field || !answered(model, owner, name, descriptor))) {
                             // A member whose type names a class nothing installed has belongs to an optional
                             // integration (another loader's code path in a multi-loader jar): it fails only if run.
                             // So does any member a class of another loader's code path uses.

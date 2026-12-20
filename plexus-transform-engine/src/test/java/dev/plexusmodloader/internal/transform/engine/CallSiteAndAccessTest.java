@@ -80,6 +80,43 @@ class CallSiteAndAccessTest {
         assertEquals("hi  x!", type.getMethod("greet", String.class).invoke(target, " x "));
     }
 
+    /**
+     * ADR-0051 141: with method references, the {@code String::trim} handles of a lambda go to the hook too, and
+     * {@code LambdaMetafactory} links the hook in their place, unbound and bound; without them the method has nothing
+     * to redirect.
+     */
+    @Test
+    void redirectWithMethodReferencesReplacesTheHandlesOfLambdas() throws Exception {
+        String target = FIXTURE + "MethodReferenceTarget";
+        MethodTarget trimmed = new MethodTarget(target, "trimmed", VISIT);
+        TransformPlan plan = plan(new TransformRuleDefinition(
+                "test:trim_references",
+                "test",
+                "26.2",
+                EnumSet.allOf(GameSide.class),
+                trimmed,
+                new RedirectCall(TRIM, RedirectCall.ALL, HOOKS, "trim", true),
+                TransformFailurePolicy.ABORT_STARTUP));
+        assertEquals(List.of(), plan.rejected());
+
+        Class<?> type = load(plan, target);
+
+        assertEquals("x!|x!", type.getMethod("trimmed", String.class).invoke(null, " x "));
+
+        TransformPlan callsOnly = plan(new TransformRuleDefinition(
+                "test:trim_calls",
+                "test",
+                "26.2",
+                EnumSet.allOf(GameSide.class),
+                trimmed,
+                new RedirectCall(TRIM, RedirectCall.ALL, HOOKS, "trim"),
+                TransformFailurePolicy.ABORT_STARTUP));
+        assertEquals(
+                List.of(TransformProblemCode.PRECONDITION_FAILED),
+                callsOnly.rejected().stream().map(TransformProblem::code).toList());
+        assertThrows(IllegalArgumentException.class, () -> new RedirectCall(TRIM, 0, HOOKS, "trim", true));
+    }
+
     @Test
     void redirectWithoutAMatchingCallIsRejected() {
         TransformPlan plan = plan(

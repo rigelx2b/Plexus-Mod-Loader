@@ -21,13 +21,27 @@ import java.util.Objects;
  * parameters and return type {@code R}; the receiver is omitted when {@code invoked} is static. The
  * stack shape does not change, so no stack map frame changes.
  *
+ * <p><b>Method references</b> ({@link #methodReferences()}, ADR-0051 141): the rule also replaces each method handle
+ * of {@code invoked} among the bootstrap arguments of the target's {@code invokedynamic} instructions, such as the
+ * {@code Owner::method} of a lambda, with a handle of the hook. The hook's method type is the handle's, the receiver
+ * first, so {@code LambdaMetafactory} links it in the same place. A handle that calls {@code invoked} as {@code
+ * invokespecial} ({@code super::method}) fails the precondition. Only with {@link #ALL}; the target needs one matching
+ * call or handle.
+ *
  * @param invoked the called method, as written in the call instruction
  * @param ordinal which matching call to replace, counted from 0 in instruction order, or {@link #ALL}
  * @param hookOwnerInternalName JVM internal name of the class declaring the hook
  * @param hookMethodName name of the public static hook method
+ * @param methodReferences whether the method handles of {@code invoked} in {@code invokedynamic} instructions are
+ *     replaced too
  */
 @ApiStability(StabilityLevel.INTERNAL)
-public record RedirectCall(MethodTarget invoked, int ordinal, String hookOwnerInternalName, String hookMethodName)
+public record RedirectCall(
+        MethodTarget invoked,
+        int ordinal,
+        String hookOwnerInternalName,
+        String hookMethodName,
+        boolean methodReferences)
         implements MethodTransformAction {
 
     /** {@link #ordinal()} value that replaces every matching call. */
@@ -41,12 +55,21 @@ public record RedirectCall(MethodTarget invoked, int ordinal, String hookOwnerIn
         if (invoked.name().equals("<init>") || invoked.name().equals("<clinit>")) {
             throw new IllegalArgumentException("constructor and class initialiser calls cannot be redirected");
         }
+        if (methodReferences && ordinal != ALL) {
+            throw new IllegalArgumentException("method references are redirected only with every call (ALL)");
+        }
         HookReference.validate(hookOwnerInternalName, hookMethodName);
+    }
+
+    /** A redirect of calls only, not of method references. */
+    public RedirectCall(MethodTarget invoked, int ordinal, String hookOwnerInternalName, String hookMethodName) {
+        this(invoked, ordinal, hookOwnerInternalName, hookMethodName, false);
     }
 
     @Override
     public String describe() {
-        return "redirect " + (ordinal == ALL ? "every call" : "call #" + ordinal) + " to " + invoked + " to "
+        return "redirect " + (ordinal == ALL ? "every call" : "call #" + ordinal)
+                + (methodReferences ? " and method reference" : "") + " to " + invoked + " to "
                 + hookOwnerInternalName.replace('/', '.') + "." + hookMethodName;
     }
 }

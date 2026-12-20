@@ -6,16 +6,24 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
+import java.lang.classfile.CodeElement;
 import java.lang.classfile.CodeModel;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.Opcode;
+import java.lang.classfile.constantpool.LoadableConstantEntry;
+import java.lang.classfile.constantpool.MemberRefEntry;
+import java.lang.classfile.constantpool.MethodHandleEntry;
+import java.lang.classfile.instruction.ConstantInstruction;
+import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -27,7 +35,8 @@ import java.util.jar.JarFile;
  *
  * <p>Each entry names its evidence: the {@code javap -c} comparison of both patched games that shows the two members
  * do the same. The link check takes a call to an entry's Forge member as linking only when the game has the entry's
- * NeoForge member ({@code ModLinkVerifier.answeredByHost}).
+ * NeoForge member ({@code ModLinkVerifier.answeredByHost}) and the class uses the member only in ways the host
+ * rewrites ({@link #notRewritten}): calls and method references to it in lambdas.
  *
  * <p>Thread: immutable; {@link #callSites} reads a jar on the calling thread.
  */
@@ -120,7 +129,9 @@ public final class ForgePatchMembers {
 
     /**
      * Every method in {@code jar}'s classes that calls a member of {@link #MEMBERS} with {@code invokevirtual} naming
-     * the member's owner, once per method and member, in the order of the jar; nested jars are not read.
+     * the member's owner, or names it in a virtual method handle of an {@code invokedynamic} ({@code
+     * ChunkAccess::getWorldForge}, ADR-0051 141), once per method and member, in the order of the jar; nested jars are
+     * not read.
      *
      * @throws IOException when the jar or one of its classes cannot be read
      */
@@ -159,14 +170,8 @@ public final class ForgePatchMembers {
                 continue;
             }
             for (Member member : MEMBERS) {
-                boolean calls = code.get()
-                        .elementStream()
-                        .anyMatch(element -> element instanceof InvokeInstruction invoke
-                                && invoke.opcode() == Opcode.INVOKEVIRTUAL
-                                && invoke.owner().asInternalName().equals(member.owner())
-                                && invoke.name().equalsString(member.name())
-                                && invoke.type().equalsString(member.descriptor()));
-                if (calls) {
+                boolean uses = code.get().elementStream().anyMatch(element -> use(element, member) == Use.REWRITTEN);
+                if (uses) {
                     sites.add(new CallSite(
                             className,
                             method.methodName().stringValue(),
@@ -176,5 +181,68 @@ public final class ForgePatchMembers {
             }
         }
         return sites;
+    }
+
+    /**
+     * The members of {@link #MEMBERS} that {@code model} uses in a way the host does not rewrite (ADR-0051 141): an
+     * {@code invokespecial} of the member, a {@code super::} or other method handle that is not a virtual call, or a
+     * method handle loaded as a constant ({@code ldc}). Such a use names the Forge member as the rewritten ones do, so
+     * the link check takes a class with one as not linking.
+     */
+    public static Set<Member> notRewritten(ClassModel model) {
+        Set<Member> members = new HashSet<>();
+        for (MethodModel method : model.methods()) {
+            Optional<CodeModel> code = method.code();
+            if (code.isEmpty()) {
+                continue;
+            }
+            code.get().elementStream().forEach(element -> {
+                for (Member member : MEMBERS) {
+                    if (use(element, member) == Use.NOT_REWRITTEN) {
+                        members.add(member);
+                    }
+                }
+            });
+        }
+        return Set.copyOf(members);
+    }
+
+    /** How a code element uses a member. */
+    private enum Use {
+        NONE,
+        /** An {@code invokevirtual}, or a virtual method handle among an {@code invokedynamic}'s arguments. */
+        REWRITTEN,
+        NOT_REWRITTEN
+    }
+
+    private static Use use(CodeElement element, Member member) {
+        return switch (element) {
+            case InvokeInstruction invoke
+            when names(invoke.method(), member) ->
+                invoke.opcode() == Opcode.INVOKEVIRTUAL ? Use.REWRITTEN : Use.NOT_REWRITTEN;
+            case InvokeDynamicInstruction dynamic -> {
+                Use use = Use.NONE;
+                for (LoadableConstantEntry argument :
+                        dynamic.invokedynamic().bootstrap().arguments()) {
+                    if (argument instanceof MethodHandleEntry handle && names(handle.reference(), member)) {
+                        if (handle.kind() != java.lang.invoke.MethodHandleInfo.REF_invokeVirtual) {
+                            yield Use.NOT_REWRITTEN;
+                        }
+                        use = Use.REWRITTEN;
+                    }
+                }
+                yield use;
+            }
+            case ConstantInstruction.LoadConstantInstruction load
+            when load.constantEntry() instanceof MethodHandleEntry handle && names(handle.reference(), member) ->
+                Use.NOT_REWRITTEN;
+            default -> Use.NONE;
+        };
+    }
+
+    private static boolean names(MemberRefEntry reference, Member member) {
+        return reference.owner().asInternalName().equals(member.owner())
+                && reference.name().equalsString(member.name())
+                && reference.type().equalsString(member.descriptor());
     }
 }

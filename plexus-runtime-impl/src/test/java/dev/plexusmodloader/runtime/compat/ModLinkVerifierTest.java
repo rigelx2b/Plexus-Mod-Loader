@@ -328,6 +328,27 @@ class ModLinkVerifierTest {
                         game.getFileName().toString());
             }
         }
+
+        // ADR-0051 141: a super call of the member is not rewritten by the host, so it blocks even with the
+        // counterpart.
+        byte[] superCaller = ClassFile.of(ClassFile.StackMapsOption.DROP_STACK_MAPS)
+                .build(
+                        ClassDesc.of("com.example.unfreeze.OwnRegistry"),
+                        cb -> cb.withSuperclass(registry)
+                                .withMethodBody("open", MethodTypeDesc.of(CD_void), ClassFile.ACC_PUBLIC, code -> {
+                                    code.aload(0);
+                                    code.invokespecial(registry, "unfreeze", MethodTypeDesc.of(CD_void));
+                                    code.return_();
+                                }));
+        Path superMod = jar("unfreeze-super.jar", Map.of("com/example/unfreeze/OwnRegistry", superCaller));
+        try (ModLinkVerifier verifier =
+                new ModLinkVerifier(List.of(withCounterpart), getClass().getClassLoader(), GameSide.CLIENT)) {
+            verifier.builtForAnotherPatch("only the other loader's patches add them");
+            verifier.answeredByHost(dev.plexusmodloader.compat.bridge.ForgePatchMembers.MEMBERS);
+            assertEquals(
+                    List.of("PLEXUS-COMPAT-112"),
+                    blockingCodes(verifier.verify(superMod, List.of(), FABRIC_LIKE, List.of())));
+        }
     }
 
     /**
