@@ -36,7 +36,7 @@ class RegistryMigrationTest {
                 assertThrows(IllegalStateException.class, () -> first.save("resolved", this::failWrite, log::add));
         assertInstanceOf(IOException.class, failure.getCause());
         assertTrue(Files.notExists(record));
-        assertEquals(Map.of("items", Map.of("mod:lost", 42)), readNames(backup));
+        assertEquals(Map.of("items", Map.of("mod:lost", 42)), readPending(backup).names());
 
         // On restart the game has replaced the only level file that still held Forge names.
         Files.writeString(root.resolve("level.dat_old"), "");
@@ -45,7 +45,7 @@ class RegistryMigrationTest {
         assertTrue(retry.hasForgeNames());
         assertFalse(retry.hasRecord());
         assertThrows(IllegalStateException.class, () -> retry.save("resolved", this::failWrite, log::add));
-        assertEquals(first.known(), readNames(backup));
+        assertEquals(first.known(), readPending(backup).names());
 
         RegistryMigration<String> recovered = load();
         recovered.save(recovered.known(), RegistryMigrationTest::writeNames, log::add);
@@ -64,7 +64,7 @@ class RegistryMigrationTest {
         assertTrue(migration.hasForgeNames());
         assertFalse(migration.hasRecord());
         assertEquals(Map.of("items", Map.of("mod:old", 1)), migration.known());
-        assertEquals(migration.known(), readNames(root.resolve(RegistryMigration.BACKUP)));
+        assertEquals(migration.known(), readPending(root.resolve(RegistryMigration.BACKUP)).names());
     }
 
     @Test
@@ -112,9 +112,11 @@ class RegistryMigrationTest {
                 IllegalStateException.class,
                 () -> RegistryMigration.read(
                         root,
+                        17L,
                         List.of(level),
                         RegistryMigrationTest::readNames,
                         RegistryMigrationTest::readNames,
+                        RegistryMigrationTest::readPending,
                         (names, file) -> {
                             throw new IOException("disk full");
                         }));
@@ -129,10 +131,12 @@ class RegistryMigrationTest {
     private RegistryMigration<String> load() {
         return RegistryMigration.read(
                 root,
+                17L,
                 List.of(root.resolve("level.dat_old"), root.resolve("level.dat")),
                 RegistryMigrationTest::readNames,
                 RegistryMigrationTest::readNames,
-                RegistryMigrationTest::writeNames);
+                RegistryMigrationTest::readPending,
+                RegistryMigrationTest::writePending);
     }
 
     private void failWrite(String content, Path file) throws IOException {
@@ -140,8 +144,25 @@ class RegistryMigrationTest {
     }
 
     private static Map<String, Map<String, Integer>> readNames(Path file) throws IOException {
+        return parse(Files.readAllLines(file));
+    }
+
+    private static RegistryMigration.Pending<String> readPending(Path file) throws IOException {
+        List<String> lines = Files.readAllLines(file);
+        return new RegistryMigration.Pending<>(Integer.parseInt(lines.removeFirst()), lines.removeFirst(), parse(lines));
+    }
+
+    private static void writePending(RegistryMigration.Pending<String> pending, Path file) throws IOException {
+        writeNames(pending.names(), file);
+        List<String> lines = Files.readAllLines(file);
+        lines.addFirst(pending.world());
+        lines.addFirst(Integer.toString(pending.format()));
+        Files.write(file, lines);
+    }
+
+    private static Map<String, Map<String, Integer>> parse(List<String> lines) {
         Map<String, Integer> names = new TreeMap<>();
-        for (String line : Files.readAllLines(file)) {
+        for (String line : lines) {
             String[] pair = line.split("=");
             names.put(pair[0], Integer.valueOf(pair[1]));
         }

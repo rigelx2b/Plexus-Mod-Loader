@@ -1,6 +1,5 @@
 package dev.plexusmodloader.compat.forge.adapter;
 
-import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
@@ -8,13 +7,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.function.Consumer;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.storage.LevelResource;
@@ -90,19 +86,22 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
                         false,
                         ServerAboutToStartEvent.class,
                         event -> load(
+                                event.getServer().getWorldGenSettings().options().seed(),
                                 List.of(
                                         event.getServer().getWorldPath(LevelResource.OLD_LEVEL_DATA_FILE),
                                         event.getServer().getWorldPath(LevelResource.LEVEL_DATA_FILE)),
                                 event.getServer().getWorldPath(LevelResource.ROOT)));
     }
 
-    private void load(List<Path> levelData, Path root) {
+    private void load(long seed, List<Path> levelData, Path root) {
         RegistryMigration<Identifier> migration = RegistryMigration.read(
                 root,
+                seed,
                 levelData,
-                file -> read(file, true),
-                file -> read(file, false),
-                MissingMappingsAdapter::writeBackup);
+                RegistrySnapshots::readLevel,
+                RegistrySnapshots::readRecord,
+                RegistrySnapshots::readBackup,
+                RegistrySnapshots::writeBackup);
         Map<Identifier, Map<Identifier, Integer>> known = migration.known();
         CompoundTag saved = new CompoundTag();
         List<String> failed = new ArrayList<>();
@@ -154,26 +153,7 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
                 }
             }
         }
-        return snapshot(keep);
-    }
-
-    private static void writeBackup(Map<Identifier, Map<Identifier, Integer>> known, Path file) throws IOException {
-        CompoundTag backup = new CompoundTag();
-        known.forEach((registry, names) -> backup.put(registry.toString(), snapshot(names)));
-        NbtIo.writeCompressed(backup, file);
-    }
-
-    private static CompoundTag snapshot(Map<Identifier, Integer> keep) {
-        ListTag ids = new ListTag();
-        keep.forEach((name, id) -> {
-            CompoundTag entry = new CompoundTag();
-            entry.putString("K", name.toString());
-            entry.putInt("V", id);
-            ids.add(entry);
-        });
-        CompoundTag snapshot = new CompoundTag();
-        snapshot.put("ids", ids);
-        return snapshot;
+        return RegistrySnapshots.snapshot(keep);
     }
 
     @SuppressWarnings("unchecked")
@@ -196,32 +176,5 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
             }
         }
         return registries;
-    }
-
-    /** Reads Forge's part of a level file or the adapter's own snapshot layout. */
-    private static Map<Identifier, Map<Identifier, Integer>> read(Path file, boolean levelData) throws IOException {
-        Map<Identifier, Map<Identifier, Integer>> known = new TreeMap<>();
-        CompoundTag registries = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
-        if (levelData) {
-            registries = registries.getCompoundOrEmpty("fml").getCompoundOrEmpty("Registries");
-        }
-        for (String registry : registries.keySet()) {
-            Identifier key = Identifier.tryParse(registry);
-            if (key == null) {
-                continue;
-            }
-            Map<Identifier, Integer> names = known.computeIfAbsent(key, missing -> new TreeMap<>());
-            registries
-                    .getCompoundOrEmpty(registry)
-                    .getListOrEmpty("ids")
-                    .compoundStream()
-                    .forEach(entry -> {
-                        Identifier name = Identifier.tryParse(entry.getStringOr("K", ""));
-                        if (name != null && !name.getPath().isEmpty()) {
-                            names.put(name, entry.getIntOr("V", -1));
-                        }
-                    });
-        }
-        return known;
     }
 }
