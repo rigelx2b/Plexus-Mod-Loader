@@ -23,7 +23,7 @@ import org.objectweb.asm.tree.MethodNode;
 /**
  * Turns declared rules into a {@link TransformPlan} before any game class is loaded (design doc
  * §11 step 6, §12.4). For each rule it checks, in order: unique rule ID, matching game version,
- * conflicts with other rules on the same method, target class presence, exact method
+ * conflicts on the same method (resolving declared host renames first), target class presence, exact method
  * name + descriptor, and the action's bytecode precondition. A rule that fails any check is
  * rejected with a {@link TransformProblem}; it is never partially applied.
  *
@@ -108,12 +108,24 @@ public final class ClassTransformPlanner {
             candidates.add(rule);
         }
 
+        Map<String, Optional<ClassNode>> parsedClasses = new LinkedHashMap<>();
         Map<MethodTarget, List<TransformRuleDefinition>> byMethod = new LinkedHashMap<>();
-        candidates.forEach(rule -> byMethod.computeIfAbsent(rule.target(), target -> new ArrayList<>())
-                .add(rule));
+        for (TransformRuleDefinition rule : candidates) {
+            MethodTarget target = rule.target();
+            if (rule.action() instanceof RedirectCall redirect && redirect.renamedCallerDescriptor().isPresent()) {
+                // Group by the method the executor would actually change. Keep the rule's original target for
+                // the late pass, and the declared key for missing targets so their diagnostics stay unchanged.
+                String owner = target.ownerInternalName();
+                target = parsedClasses
+                        .computeIfAbsent(owner, name -> classes.read(name).map(ClassTransformPlanner::parse))
+                        .flatMap(node -> findMethod(node, rule))
+                        .map(method -> new MethodTarget(owner, method.name, method.desc))
+                        .orElse(target);
+            }
+            byMethod.computeIfAbsent(target, key -> new ArrayList<>()).add(rule);
+        }
 
         Map<String, List<TransformRuleDefinition>> accepted = new LinkedHashMap<>();
-        Map<String, Optional<ClassNode>> parsedClasses = new LinkedHashMap<>();
         for (Map.Entry<MethodTarget, List<TransformRuleDefinition>> entry : byMethod.entrySet()) {
             List<TransformRuleDefinition> sameMethod = entry.getValue();
             if (sameMethod.size() > 1) {

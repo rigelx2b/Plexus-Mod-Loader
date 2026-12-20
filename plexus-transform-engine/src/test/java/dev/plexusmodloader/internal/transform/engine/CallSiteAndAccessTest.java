@@ -181,6 +181,36 @@ class CallSiteAndAccessTest {
     }
 
     @Test
+    void originalAndRenamedDescriptorsShareConflictAndOrderChecks() {
+        TransformRuleDefinition original = rule(
+                "test:original",
+                "greet",
+                "(Lexample/Original;)Ljava/lang/String;",
+                new RedirectCall(TRIM, RedirectCall.ALL, HOOKS, "trim", false, Optional.of(VISIT)));
+        TransformRuleDefinition renamed =
+                rule("test:renamed", "greet", VISIT, new RedirectCall(TRIM, RedirectCall.ALL, HOOKS, "trim"));
+
+        assertEquals(1, plan(original).acceptedRuleCount());
+        assertEquals(1, plan(renamed).acceptedRuleCount());
+        TransformPlan conflict = plan(original, renamed);
+        assertEquals(0, conflict.acceptedRuleCount());
+        assertEquals(
+                List.of(TransformProblemCode.CONFLICTING_RULES, TransformProblemCode.CONFLICTING_RULES),
+                conflict.rejected().stream().map(TransformProblem::code).toList());
+        assertTrue(conflict.rejected().getFirst().message().contains("both redirect calls"));
+
+        TransformRuleDefinition append = rule(
+                "test:append",
+                "greet",
+                VISIT,
+                new InvokeHookAtCall(APPEND, 0, InvokeHookAtCall.Timing.BEFORE, HOOKS, "seeAppend"),
+                "test:original");
+        TransformPlan ordered = plan(append, original);
+        assertEquals(List.of(), ordered.rejected());
+        assertEquals(List.of(original, append), ordered.rulesByClass().get(TARGET));
+    }
+
+    @Test
     void constantReplacementsAndRepeatedRedirectsCannotBeCombined() {
         TransformPlan constant = plan(
                 rule("test:a", VISIT, head("visitHeadFirst")),
