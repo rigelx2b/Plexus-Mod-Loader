@@ -181,8 +181,29 @@ public final class ClassTransformPlanner {
         return new TransformPlan(accepted, rejected);
     }
 
+    /** Could these rules on one live method have matched different overloads during planning? */
+    static boolean mayHaveMerged(List<TransformRuleDefinition> group) {
+        if (group.size() < 2) {
+            return false;
+        }
+        MethodTarget first = group.getFirst().target();
+        if (group.stream().anyMatch(rule -> !rule.target().equals(first))) {
+            return true;
+        }
+        // With one common original, a split is possible only if it was absent and each rule
+        // matched a fallback. A rule without a fallback proves the original was present.
+        Set<String> alternatives = new HashSet<>();
+        for (TransformRuleDefinition rule : group) {
+            if (!(rule.action() instanceof RedirectCall redirect) || redirect.renamedCallerDescriptor().isEmpty()) {
+                return false;
+            }
+            alternatives.add(redirect.renamedCallerDescriptor().orElseThrow());
+        }
+        return alternatives.size() > 1;
+    }
+
     /** Why rules on one method cannot be combined, or empty when they can. */
-    private static Optional<String> combinationProblem(List<TransformRuleDefinition> sameMethod) {
+    static Optional<String> combinationProblem(List<TransformRuleDefinition> sameMethod) {
         for (TransformRuleDefinition rule : sameMethod) {
             if (MethodActionApplier.isExclusive(rule.action())) {
                 return Optional.of(rule.ruleId() + " replaces the body's constant, which cannot be combined with"
