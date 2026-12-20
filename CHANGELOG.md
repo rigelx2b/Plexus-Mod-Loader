@@ -2,9 +2,27 @@
 
 ## 3.0.0 — Unreleased
 
-### License
+### Summary
 
-- License Plexus Mod Loader under MPL-2.0 starting with 3.0.0 (ADR-0061). Existing releases retain their terms; templates and examples remain MIT-0.
+Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game on Minecraft 26.1 to 26.3 and moves to the MPL-2.0 license.
+
+### What's New
+
+- Forge mods now run beside NeoForge mods by default on Minecraft 26.1, 26.1.1, 26.1.2, 26.2 and 26.3: NeoForge hosts the game and Plexus Mod Loader runs the Forge mods in it (Forge on NeoForge, ADR-0051). Start the game with `-Dplexus.forgeOnNeoForge=off` to get the 2.x behaviour back.
+- A Forge mod that cannot run beside NeoForge is left out before launch with `PLEXUS-COMPAT-229`, and the rest of the pack starts. A pack of only Forge mods or only NeoForge mods starts on MinecraftForge or NeoForge as before.
+- Plexus Mod Loader is licensed under MPL-2.0 from 3.0.0 (ADR-0061). The 2.x releases from 2.1.0 keep the MIT License, and the templates and examples stay MIT-0.
+- The mod templates and examples require Plexus Mod Loader 3.x.
+
+### Improvements & Fixes
+
+- A world's saved Forge registry names are kept when their file cannot be read: the world does not load and the file stays as it was, so the names are not written away.
+- A Forge block model that calls `BlockStateModel.super` with Forge's model data runs the default method in the game too, instead of calling itself without end.
+- A Forge mod's method reference to a member only MinecraftForge's patch adds, such as `ChunkAccess::getWorldForge`, is rewritten like a call of it. A use that cannot be rewritten leaves the mod out before launch instead of failing in the game.
+
+### Known Limitations
+
+- Forge on NeoForge covers Minecraft 26.1 to 26.3 only. On 1.20.1 to 1.21.11 MinecraftForge still runs Forge mods, and NeoForge mods beside them are left out with `PLEXUS-COMPAT-221`.
+- Not every Forge mod runs beside NeoForge. The compatibility page lists what was measured.
 
 ## 2.6.1 — 2026-12-12
 
