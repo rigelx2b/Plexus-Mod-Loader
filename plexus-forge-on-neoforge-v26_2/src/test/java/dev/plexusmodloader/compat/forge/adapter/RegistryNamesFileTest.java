@@ -2,6 +2,7 @@ package dev.plexusmodloader.compat.forge.adapter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -131,6 +132,25 @@ class RegistryNamesFileTest {
 
         assertEquals("old names", Files.readString(file));
         assertEquals(List.of(file), files(file.getParent()));
+    }
+
+    @Test
+    void aCleanupFailureIsSuppressedOnTheOriginalWriteFailure() {
+        IOException original = new IOException("write failed");
+
+        IOException failure = assertThrows(
+                IOException.class,
+                () -> RegistryNamesFile.replace("names", folder.resolve("names.dat"), (content, path) -> {
+                    // A nonempty directory makes deletion fail on both Windows and Unix.
+                    Files.delete(path);
+                    Files.createDirectory(path);
+                    Files.writeString(path.resolve("entry"), content);
+                    throw original;
+                }));
+
+        assertSame(original, failure);
+        assertEquals(1, failure.getSuppressed().length);
+        assertInstanceOf(IOException.class, failure.getSuppressed()[0]);
     }
 
     @Test

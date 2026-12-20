@@ -105,8 +105,13 @@ final class RegistryNamesFile {
             writer.write(content, written);
             // A non-atomic retry could remove the original before the replacement fails.
             move.move(written, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(written);
+        } catch (IOException | RuntimeException | Error failure) {
+            try {
+                Files.deleteIfExists(written);
+            } catch (IOException | RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
     }
 }
