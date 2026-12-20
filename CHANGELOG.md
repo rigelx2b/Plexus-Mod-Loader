@@ -12,6 +12,7 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 - A Forge mod that cannot run beside NeoForge is left out before launch with `PLEXUS-COMPAT-229`, and the rest of the pack starts. A pack of only Forge mods or only NeoForge mods starts on MinecraftForge or NeoForge as before.
 - Plexus Mod Loader is licensed under MPL-2.0 from 3.0.0 (ADR-0061). The 2.x releases from 2.1.0 keep the MIT License, and the templates and examples stay MIT-0.
 - The mod templates and examples require Plexus Mod Loader 3.x.
+- Plexus Mods built for 2.x do not load on 3.0.0: a mod whose `plexus` dependency range is `>=2.0.0 <3.0.0` is refused with `PLEXUS-DEPENDENCY-003`. Mod authors change the range to `>=3.0.0 <4.0.0` and rebuild.
 
 ### Improvements & Fixes
 
