@@ -170,7 +170,7 @@ public final class ClassTransformExecutor {
         new ClassReader(bytes).accept(classNode, 0);
         List<TransformRuleDefinition> applicable = new ArrayList<>();
         for (TransformRuleDefinition rule : rules) {
-            Optional<MethodNode> method = ClassTransformPlanner.findMethod(classNode, rule.target());
+            Optional<MethodNode> method = ClassTransformPlanner.findMethod(classNode, rule);
             Optional<String> problem = method.isEmpty()
                     ? Optional.of("the method is gone")
                     : MethodActionApplier.checkPrecondition(rule.action(), method.get());
@@ -287,7 +287,7 @@ public final class ClassTransformExecutor {
         // precondition was checked on the untouched method.
         Map<MethodNode, List<MethodTransformAction>> byMethod = new LinkedHashMap<>();
         for (TransformRuleDefinition rule : rules) {
-            MethodNode method = ClassTransformPlanner.findMethod(classNode, rule.target())
+            MethodNode method = ClassTransformPlanner.findMethod(classNode, rule)
                     .orElseThrow(() -> failure(
                             TransformProblemCode.TARGET_METHOD_NOT_FOUND,
                             rule,

@@ -19,7 +19,7 @@ import org.objectweb.asm.tree.ClassNode;
  * The host's renaming ({@link ForgeFluidTypeNames#rename}, which FML runs as a Forge mod's classes load) against the
  * bridge's ({@link ForgeFluidRenames#apply}, which the link check reads): the same calls come out of both.
  */
-final class ForgeFluidTypeNamesTest {
+public final class ForgeFluidTypeNamesTest {
 
     private static final String MODEL = "net/minecraft/client/renderer/block/dispatch/BlockStateModel";
     private static final String DATA = "Lnet/minecraftforge/client/model/data/ModelData;";
@@ -89,7 +89,7 @@ final class ForgeFluidTypeNamesTest {
     }
 
     /** {@code bytes} as the host's processor leaves them. */
-    private static byte[] host(byte[] bytes) {
+    public static byte[] host(byte[] bytes) {
         ClassNode node = new ClassNode();
         new ClassReader(bytes).accept(node, 0);
         ForgeFluidTypeNames.rename(node);

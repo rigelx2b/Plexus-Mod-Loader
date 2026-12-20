@@ -146,7 +146,7 @@ public final class ClassTransformPlanner {
                             "class " + owner + " is not in the game"));
                     continue;
                 }
-                Optional<MethodNode> method = findMethod(classNode.get(), rule.target());
+                Optional<MethodNode> method = findMethod(classNode.get(), rule);
                 if (method.isEmpty()) {
                     rejected.add(new TransformProblem(
                             TransformProblemCode.TARGET_METHOD_NOT_FOUND,
@@ -232,9 +232,20 @@ public final class ClassTransformPlanner {
         return node;
     }
 
-    static Optional<MethodNode> findMethod(ClassNode classNode, MethodTarget target) {
+    /** A host may rename types between the plan and the late pass. Only a declared exact descriptor can match. */
+    static Optional<MethodNode> findMethod(ClassNode classNode, TransformRuleDefinition rule) {
+        MethodTarget target = rule.target();
+        Optional<MethodNode> original = findMethod(classNode, target.name(), target.descriptor());
+        if (original.isEmpty() && rule.action() instanceof RedirectCall redirect) {
+            return redirect.renamedCallerDescriptor()
+                    .flatMap(descriptor -> findMethod(classNode, target.name(), descriptor));
+        }
+        return original;
+    }
+
+    private static Optional<MethodNode> findMethod(ClassNode classNode, String name, String descriptor) {
         return classNode.methods.stream()
-                .filter(method -> method.name.equals(target.name()) && method.desc.equals(target.descriptor()))
+                .filter(method -> method.name.equals(name) && method.desc.equals(descriptor))
                 .findFirst();
     }
 

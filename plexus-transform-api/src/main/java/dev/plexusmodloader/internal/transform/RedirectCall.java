@@ -3,6 +3,7 @@ package dev.plexusmodloader.internal.transform;
 import dev.plexusmodloader.api.stability.ApiStability;
 import dev.plexusmodloader.api.stability.StabilityLevel;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Replaces calls from the target method to {@link #invoked()} with a call to a static hook, which can
@@ -35,6 +36,7 @@ import java.util.Objects;
  * @param hookMethodName name of the public static hook method
  * @param methodReferences whether the method handles of {@code invoked} in {@code invokedynamic} instructions are
  *     replaced too
+ * @param renamedCallerDescriptor exact descriptor of the enclosing method after a host type rename, if different
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public record RedirectCall(
@@ -42,7 +44,8 @@ public record RedirectCall(
         int ordinal,
         String hookOwnerInternalName,
         String hookMethodName,
-        boolean methodReferences)
+        boolean methodReferences,
+        Optional<String> renamedCallerDescriptor)
         implements MethodTransformAction {
 
     /** {@link #ordinal()} value that replaces every matching call. */
@@ -50,6 +53,7 @@ public record RedirectCall(
 
     public RedirectCall {
         Objects.requireNonNull(invoked, "invoked");
+        Objects.requireNonNull(renamedCallerDescriptor, "renamedCallerDescriptor");
         if (ordinal < ALL) {
             throw new IllegalArgumentException("ordinal must be " + ALL + " (all calls) or at least 0, got " + ordinal);
         }
@@ -60,6 +64,16 @@ public record RedirectCall(
             throw new IllegalArgumentException("method references are redirected only with every call (ALL)");
         }
         HookReference.validate(hookOwnerInternalName, hookMethodName);
+    }
+
+    /** A redirect whose enclosing method keeps its descriptor. */
+    public RedirectCall(
+            MethodTarget invoked,
+            int ordinal,
+            String hookOwnerInternalName,
+            String hookMethodName,
+            boolean methodReferences) {
+        this(invoked, ordinal, hookOwnerInternalName, hookMethodName, methodReferences, Optional.empty());
     }
 
     /** A redirect of calls only, not of method references. */

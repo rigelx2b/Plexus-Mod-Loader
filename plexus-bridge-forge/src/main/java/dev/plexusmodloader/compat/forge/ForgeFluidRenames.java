@@ -62,6 +62,11 @@ public final class ForgeFluidRenames {
 
     private ForgeFluidRenames() {}
 
+    /** The enclosing method's descriptor after FML runs ForgeFluidTypeNames, using the same class map. */
+    static String methodDescriptor(String original) {
+        return REMAPPER.mapMethodDesc(original);
+    }
+
     /** Whether class file {@code bytes} names a renamed class or the key's owner (its constant pool has the name). */
     public static boolean names(byte[] bytes) {
         for (byte[] marker : MARKERS) {

@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -56,6 +57,8 @@ final class ForgePatchMemberRules {
             MethodTarget target = new MethodTarget(site.className(), site.methodName(), site.methodDescriptor());
             String id = "plexus:forge_patch_member/" + (rules.size() + 1) + "/" + idPart(member.name());
             String earlier = lastOnMethod.put(target, id);
+            // Planning reads the jar. Late redirects see the descriptor FML gave the enclosing method (ADR-0051 141).
+            String renamed = ForgeFluidRenames.methodDescriptor(target.descriptor());
             rules.add(new TransformRuleDefinition(
                     id,
                     "plexus",
@@ -67,7 +70,8 @@ final class ForgePatchMemberRules {
                             RedirectCall.ALL,
                             gameLayerPackage + "/" + ForgePatchMembers.HOOKS,
                             member.hook(),
-                            true),
+                            true,
+                            renamed.equals(target.descriptor()) ? Optional.empty() : Optional.of(renamed)),
                     TransformFailurePolicy.DISABLE_RULE,
                     earlier == null ? List.of() : List.of(earlier)));
         }

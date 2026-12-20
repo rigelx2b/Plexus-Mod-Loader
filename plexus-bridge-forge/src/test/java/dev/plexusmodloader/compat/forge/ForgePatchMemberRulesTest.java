@@ -3,13 +3,20 @@ package dev.plexusmodloader.compat.forge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.plexusmodloader.api.runtime.GameSide;
+import dev.plexusmodloader.compat.bridge.ForgeClassRenames;
 import dev.plexusmodloader.compat.bridge.ForgePatchMembers;
+import dev.plexusmodloader.compat.forge.fml.ForgeFluidTypeNamesTest;
 import dev.plexusmodloader.internal.transform.MethodTarget;
 import dev.plexusmodloader.internal.transform.RedirectCall;
 import dev.plexusmodloader.internal.transform.TransformRuleDefinition;
+import dev.plexusmodloader.internal.transform.engine.ClassTransformExecutor;
+import dev.plexusmodloader.internal.transform.engine.ClassTransformPlanner;
+import dev.plexusmodloader.internal.transform.engine.TransformPlan;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.classfile.ClassFile;
+import java.lang.classfile.CodeBuilder;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.DirectMethodHandleDesc;
@@ -18,11 +25,19 @@ import java.lang.constant.MethodHandleDesc;
 import java.lang.constant.MethodTypeDesc;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.MethodNode;
 
 /** ADR-0051 50: the Forge patch member table's call sites in a Forge mod, and the rules that rewrite them. */
 class ForgePatchMemberRulesTest {
@@ -141,23 +156,7 @@ class ForgePatchMemberRulesTest {
                     type.withSuperclass(CHUNK);
                     type.withMethodBody(
                             "levels", MethodTypeDesc.of(ConstantDescs.CD_Object), ClassFile.ACC_STATIC, code -> {
-                                code.invokedynamic(DynamicCallSiteDesc.of(
-                                        ConstantDescs.ofCallsiteBootstrap(
-                                                ClassDesc.of("java.lang.invoke.LambdaMetafactory"),
-                                                "metafactory",
-                                                ConstantDescs.CD_CallSite,
-                                                ConstantDescs.CD_MethodType,
-                                                ConstantDescs.CD_MethodHandle,
-                                                ConstantDescs.CD_MethodType),
-                                        "apply",
-                                        MethodTypeDesc.of(FUNCTION),
-                                        MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object),
-                                        MethodHandleDesc.ofMethod(
-                                                DirectMethodHandleDesc.Kind.VIRTUAL,
-                                                CHUNK,
-                                                "getWorldForge",
-                                                MethodTypeDesc.of(LEVEL_ACCESSOR)),
-                                        MethodTypeDesc.of(LEVEL_ACCESSOR, CHUNK)));
+                                code.invokedynamic(levelReference());
                                 code.areturn();
                             });
                     type.withMethodBody("superLevel", MethodTypeDesc.of(LEVEL_ACCESSOR), ClassFile.ACC_PUBLIC, code -> {
@@ -182,6 +181,69 @@ class ForgePatchMemberRulesTest {
                         .findFirst()
                         .orElseThrow()),
                 ForgePatchMembers.notRewritten(ClassFile.of().parse(handler)));
+    }
+
+    private static DynamicCallSiteDesc levelReference() {
+        return DynamicCallSiteDesc.of(
+                ConstantDescs.ofCallsiteBootstrap(
+                        ClassDesc.of("java.lang.invoke.LambdaMetafactory"),
+                        "metafactory",
+                        ConstantDescs.CD_CallSite,
+                        ConstantDescs.CD_MethodType,
+                        ConstantDescs.CD_MethodHandle,
+                        ConstantDescs.CD_MethodType),
+                "apply",
+                MethodTypeDesc.of(FUNCTION),
+                MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object),
+                MethodHandleDesc.ofMethod(
+                        DirectMethodHandleDesc.Kind.VIRTUAL,
+                        CHUNK,
+                        "getWorldForge",
+                        MethodTypeDesc.of(LEVEL_ACCESSOR)),
+                MethodTypeDesc.of(LEVEL_ACCESSOR, CHUNK));
+    }
+
+    @Test
+    void aReferenceInARenamedMethodSurvivesTheHostBetweenTheTwoPasses() throws IOException {
+        String owner = "com/example/Handler";
+        String layer = "dev/plexusmodloader/game/layer/v26_2";
+        ClassDesc data = ClassDesc.ofInternalName(ForgeClassRenames.MODEL_DATA);
+        byte[] original = ClassFile.of().build(ClassDesc.ofInternalName(owner), type -> {
+            // The first overload must never be selected by name alone.
+            type.withMethodBody(
+                    "levels", MethodTypeDesc.of(ConstantDescs.CD_void), ClassFile.ACC_STATIC, CodeBuilder::return_);
+            type.withMethodBody("levels", MethodTypeDesc.of(FUNCTION, data), ClassFile.ACC_STATIC, code -> {
+                code.invokedynamic(levelReference());
+                code.areturn();
+            });
+        });
+        List<TransformRuleDefinition> rules =
+                ForgePatchMemberRules.rules("26.2", layer, ForgePatchMemberRules.callSites(List.of(jar(original))));
+        ClassTransformPlanner planner = new ClassTransformPlanner();
+        TransformPlan plan = planner.plan(rules, "26.2", GameSide.CLIENT, name -> Optional.of(original));
+        assertEquals(1, plan.acceptedRuleCount(), plan.rejected().toString());
+
+        ClassTransformExecutor executor = new ClassTransformExecutor(plan, Optional.empty(), entry -> {});
+        byte[] renamed = ForgeFluidTypeNamesTest.host(executor.transformEarly(owner, original));
+        TransformPlan renamedPlan = planner.plan(rules, "26.2", GameSide.CLIENT, name -> Optional.of(renamed));
+        assertEquals(1, renamedPlan.acceptedRuleCount(), renamedPlan.rejected().toString());
+        List<String> skipped = new ArrayList<>();
+        byte[] result = executor.transformLate(owner, renamed, skipped);
+        assertEquals(List.of(), skipped);
+
+        ClassNode node = new ClassNode();
+        new ClassReader(result).accept(node, 0);
+        MethodNode method = node.methods.get(1);
+        assertEquals("(Lnet/neoforged/neoforge/model/data/ModelData;)Ljava/util/function/Function;", method.desc);
+        InvokeDynamicInsnNode lambda = (InvokeDynamicInsnNode) method.instructions.getFirst();
+        assertEquals(
+                new Handle(
+                        Opcodes.H_INVOKESTATIC,
+                        layer + "/" + ForgePatchMembers.HOOKS,
+                        "getWorldForge",
+                        MethodTypeDesc.of(LEVEL_ACCESSOR, CHUNK).descriptorString(),
+                        false),
+                lambda.bsmArgs[1]);
     }
 
     /** The rules on one method that calls two table members come one after the other, so the planner combines them. */
