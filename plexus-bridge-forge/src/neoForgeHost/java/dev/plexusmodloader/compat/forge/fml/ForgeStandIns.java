@@ -54,6 +54,24 @@ final class ForgeStandIns {
     private ForgeStandIns() {}
 
     /**
+     * Whether {@code standIn} has a public method that is not abstract with {@code method}'s name, parameters and exact
+     * return type, the descriptor the JVM links a call of {@code method} to. A covariant override compiled against the
+     * same interface has such a bridge method; a method that only returns a narrower type does not, and a call would
+     * fail with {@link AbstractMethodError}.
+     */
+    static boolean answers(Class<?> standIn, Method method) {
+        for (Method candidate : standIn.getMethods()) {
+            if (!Modifier.isAbstract(candidate.getModifiers())
+                    && candidate.getName().equals(method.getName())
+                    && candidate.getReturnType() == method.getReturnType()
+                    && java.util.Arrays.equals(candidate.getParameterTypes(), method.getParameterTypes())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The object for the field of Forge's {@code ForgeRegistries} for the registry {@code key}: the adapters' stand-in for
      * Forge's {@code ForgeRegistry} with {@code view} behind it, or {@code view} itself when {@code game} has no such
      * stand-in or the stand-in does not answer every member of {@code forgeRegistry}, this launch's {@code
@@ -72,14 +90,7 @@ final class ForgeStandIns {
             if (!Modifier.isAbstract(method.getModifiers())) {
                 continue;
             }
-            try {
-                Method answer = standIn.getMethod(method.getName(), method.getParameterTypes());
-                // A method of another return type does not implement this one; the JVM would call the abstract one.
-                if (Modifier.isAbstract(answer.getModifiers())
-                        || !method.getReturnType().isAssignableFrom(answer.getReturnType())) {
-                    missing.add(method.getName());
-                }
-            } catch (NoSuchMethodException e) {
+            if (!answers(standIn, method)) {
                 missing.add(method.getName());
             }
         }
