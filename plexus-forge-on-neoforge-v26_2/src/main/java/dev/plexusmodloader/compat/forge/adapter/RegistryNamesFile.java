@@ -3,8 +3,11 @@ package dev.plexusmodloader.compat.forge.adapter;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Optional;
 
 /**
@@ -37,13 +40,24 @@ final class RegistryNamesFile {
      * Reads {@code file}.
      *
      * @return the content, or empty when there is no such file
-     * @throws IllegalStateException when the file exists but cannot be read; the file is left as it is
+     * @throws IllegalStateException when the file cannot be inspected or read
      */
     static <T> Optional<T> read(Path file, Reader<T> reader) {
-        if (!Files.isRegularFile(file)) {
-            return Optional.empty();
-        }
+        return read(
+                file, reader, path -> Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
+    }
+
+    static <T> Optional<T> read(Path file, Reader<T> reader, Reader<BasicFileAttributes> attributes) {
         try {
+            BasicFileAttributes status;
+            try {
+                status = attributes.read(file);
+            } catch (NoSuchFileException missing) {
+                return Optional.empty();
+            }
+            if (!status.isRegularFile()) {
+                throw new IOException("Expected a regular file at " + file);
+            }
             return Optional.of(reader.read(file));
         } catch (IOException e) {
             throw new IllegalStateException(

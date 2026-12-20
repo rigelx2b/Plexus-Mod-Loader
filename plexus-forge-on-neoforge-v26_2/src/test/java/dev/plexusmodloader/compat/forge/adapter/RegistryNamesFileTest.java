@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +26,37 @@ class RegistryNamesFileTest {
     @Test
     void aMissingFileReadsAsNothing() {
         assertEquals(Optional.empty(), RegistryNamesFile.read(folder.resolve("none.dat"), Files::readString));
+    }
+
+    @Test
+    void aFailedStatStopsTheLoadAndKeepsTheFile() throws IOException {
+        Path file = Files.writeString(folder.resolve("names.dat"), "old names");
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> RegistryNamesFile.read(file, Files::readString, path -> {
+                    throw new AccessDeniedException(path.toString());
+                }));
+
+        assertInstanceOf(AccessDeniedException.class, failure.getCause());
+        assertTrue(failure.getMessage().contains(file.toString()));
+        assertEquals("old names", Files.readString(file));
+    }
+
+    @Test
+    void aDirectoryIsNotAnAbsentFile() {
+        assertThrows(IllegalStateException.class, () -> RegistryNamesFile.read(folder, path -> "ignored"));
+    }
+
+    @Test
+    void aFileMissingOnlyAtReadTimeStopsTheLoad() throws IOException {
+        Path file = Files.writeString(folder.resolve("names.dat"), "old names");
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> RegistryNamesFile.read(file, path -> {
+                    throw new NoSuchFileException(path.toString());
+                }));
     }
 
     @Test
