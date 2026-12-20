@@ -11,6 +11,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
@@ -48,22 +51,115 @@ class RegistrySnapshotsTest {
         assertRejected(root, 42L, pending);
     }
 
+    @Test
+    void corruptSnapshotNeverDisplacesARecoverablePendingFile() throws IOException {
+        Path pending = startMigration();
+        byte[] original = Files.readAllBytes(pending);
+        Path file = root.resolve(RegistryMigration.FILE);
+        Files.createDirectories(file.getParent());
+        for (CompoundTag corrupt : corruptRegistries()) {
+            NbtIo.writeCompressed(corrupt, file);
+            byte[] snapshot = Files.readAllBytes(file);
+            IllegalStateException failure = assertThrows(IllegalStateException.class, () -> load(root, 42L));
+            assertTrue(failure.getMessage().contains(file.toString()));
+            assertArrayEquals(snapshot, Files.readAllBytes(file));
+            assertArrayEquals(original, Files.readAllBytes(pending));
+        }
+        Files.move(file, root.resolve("corrupt.dat"));
+        assertEquals(
+                Map.of(Identifier.parse("minecraft:item"), Map.of(Identifier.parse("mod:lost"), 7)),
+                load(root, 42L).known());
+    }
+
+    @Test
+    void corruptPendingStopsEvenWithFreshForgeNamesAvailable() throws IOException {
+        Path pending = startMigration();
+        CompoundTag backup = NbtIo.readCompressed(pending, NbtAccounter.unlimitedHeap());
+        writeLevel(root.resolve("level.dat"));
+        for (CompoundTag corrupt : corruptRegistries()) {
+            backup.put("Registries", corrupt);
+            NbtIo.writeCompressed(backup, pending);
+            assertRejected(root, 42L, pending);
+        }
+        backup.putString("Registries", "invalid");
+        NbtIo.writeCompressed(backup, pending);
+        assertRejected(root, 42L, pending);
+    }
+
+    @Test
+    void anEmptyIdsListIsValidInACompletedSnapshot() throws IOException {
+        Path file = root.resolve(RegistryMigration.FILE);
+        Files.createDirectories(file.getParent());
+        CompoundTag snapshot = new CompoundTag();
+        snapshot.put("minecraft:item", RegistrySnapshots.snapshot(Map.of()));
+        NbtIo.writeCompressed(snapshot, file);
+        assertTrue(load(root, 42L).hasRecord());
+    }
+
+    private static List<CompoundTag> corruptRegistries() {
+        CompoundTag wrongList = new CompoundTag();
+        wrongList.putInt("ids", 7);
+        CompoundTag noKey = new CompoundTag();
+        noKey.putInt("V", 7);
+        CompoundTag noId = new CompoundTag();
+        noId.putString("K", "mod:lost");
+        CompoundTag wrongId = new CompoundTag();
+        wrongId.putString("K", "mod:lost");
+        wrongId.putString("V", "7");
+        CompoundTag numeric = new CompoundTag();
+        numeric.putString("K", "mod:lost");
+        numeric.putLong("V", 7L);
+        CompoundTag negative = new CompoundTag();
+        negative.putString("K", "mod:lost");
+        negative.putInt("V", -1);
+        ListTag wrongEntry = new ListTag();
+        wrongEntry.add(IntTag.valueOf(7));
+        CompoundTag nonCompound = new CompoundTag();
+        nonCompound.put("ids", wrongEntry);
+        return List.of(
+                new CompoundTag(),
+                registry(new CompoundTag()),
+                registry(wrongList),
+                registry(nonCompound),
+                entry(noKey),
+                entry(noId),
+                entry(wrongId),
+                entry(numeric),
+                entry(negative));
+    }
+
+    private static CompoundTag entry(CompoundTag entry) {
+        ListTag ids = new ListTag();
+        ids.add(entry);
+        CompoundTag snapshot = new CompoundTag();
+        snapshot.put("ids", ids);
+        return registry(snapshot);
+    }
+
+    private static CompoundTag registry(CompoundTag snapshot) {
+        CompoundTag record = new CompoundTag();
+        record.put("minecraft:item", snapshot);
+        return record;
+    }
+
     private Path startMigration() throws IOException {
-        CompoundTag fml = new CompoundTag();
-        fml.put("Registries", record());
-        CompoundTag level = new CompoundTag();
-        level.put("fml", fml);
         Path old = root.resolve("level.dat_old");
-        NbtIo.writeCompressed(level, old);
+        writeLevel(old);
         load(root, 42L);
         NbtIo.writeCompressed(new CompoundTag(), old);
         return root.resolve(RegistryMigration.BACKUP);
     }
 
+    private static void writeLevel(Path file) throws IOException {
+        CompoundTag fml = new CompoundTag();
+        fml.put("Registries", record());
+        CompoundTag level = new CompoundTag();
+        level.put("fml", fml);
+        NbtIo.writeCompressed(level, file);
+    }
+
     private static CompoundTag record() {
-        CompoundTag record = new CompoundTag();
-        record.put("minecraft:item", RegistrySnapshots.snapshot(Map.of(Identifier.parse("mod:lost"), 7)));
-        return record;
+        return registry(RegistrySnapshots.snapshot(Map.of(Identifier.parse("mod:lost"), 7)));
     }
 
     private static void assertRejected(Path directory, long seed, Path pending) throws IOException {
