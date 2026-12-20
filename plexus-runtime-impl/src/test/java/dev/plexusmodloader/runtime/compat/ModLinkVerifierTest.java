@@ -24,6 +24,10 @@ import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeBuilder;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
+import java.lang.constant.DirectMethodHandleDesc;
+import java.lang.constant.DynamicCallSiteDesc;
+import java.lang.constant.DynamicConstantDesc;
+import java.lang.constant.MethodHandleDesc;
 import java.lang.constant.MethodTypeDesc;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -302,18 +306,7 @@ class ModLinkVerifierTest {
                                     code.return_();
                                 }));
         Path mod = jar("unfreeze.jar", Map.of("com/example/unfreeze/Caller", caller));
-        Path withCounterpart = jar(
-                "neoforge-game.jar",
-                Map.of(
-                        "net/minecraft/core/MappedRegistry",
-                        ClassFile.of()
-                                .build(
-                                        registry,
-                                        type -> type.withMethodBody(
-                                                "unfreeze",
-                                                MethodTypeDesc.of(CD_void, ConstantDescs.CD_boolean),
-                                                ClassFile.ACC_PUBLIC,
-                                                CodeBuilder::return_))));
+        Path withCounterpart = gameWithRegistryCounterpart(registry);
         Path withoutCounterpart = jar(
                 "other-game.jar",
                 Map.of("net/minecraft/core/MappedRegistry", ClassFile.of().build(registry, type -> {})));
@@ -348,6 +341,63 @@ class ModLinkVerifierTest {
             assertEquals(
                     List.of("PLEXUS-COMPAT-112"),
                     blockingCodes(verifier.verify(superMod, List.of(), FABRIC_LIKE, List.of())));
+        }
+    }
+
+    private Path gameWithRegistryCounterpart(ClassDesc registry) throws IOException {
+        return jar(
+                "neoforge-game.jar",
+                Map.of(
+                        "net/minecraft/core/MappedRegistry",
+                        ClassFile.of()
+                                .build(
+                                        registry,
+                                        type -> type.withMethodBody(
+                                                "unfreeze",
+                                                MethodTypeDesc.of(CD_void, ConstantDescs.CD_boolean),
+                                                ClassFile.ACC_PUBLIC,
+                                                CodeBuilder::return_))));
+    }
+
+    @Test
+    void aForgeHandleInsideADynamicConstantBlocksEvenWithTheCounterpart() throws IOException {
+        ClassDesc registry = ClassDesc.of("net.minecraft.core.MappedRegistry");
+        Path game = gameWithRegistryCounterpart(registry);
+        DirectMethodHandleDesc handle = MethodHandleDesc.ofMethod(
+                DirectMethodHandleDesc.Kind.VIRTUAL, registry, "unfreeze", MethodTypeDesc.of(CD_void));
+        DynamicConstantDesc<?> inner = DynamicConstantDesc.ofNamed(
+                ConstantDescs.BSM_EXPLICIT_CAST, "inner", ConstantDescs.CD_MethodHandle, handle);
+        DynamicConstantDesc<?> outer = DynamicConstantDesc.ofNamed(
+                ConstantDescs.BSM_EXPLICIT_CAST, "outer", ConstantDescs.CD_MethodHandle, inner);
+        Path loaded = mod("loaded", code -> {
+            code.ldc(outer);
+            code.pop();
+        });
+        Path argument = mod("argument", code -> {
+            code.invokedynamic(DynamicCallSiteDesc.of(
+                    ConstantDescs.ofCallsiteBootstrap(
+                            ClassDesc.of("java.lang.invoke.StringConcatFactory"),
+                            "makeConcatWithConstants",
+                            ConstantDescs.CD_CallSite,
+                            CD_String,
+                            CD_Object.arrayType()),
+                    "concat",
+                    MethodTypeDesc.of(CD_String),
+                    "\002",
+                    outer));
+            code.pop();
+        });
+
+        for (Path mod : List.of(loaded, argument)) {
+            try (ModLinkVerifier verifier =
+                    new ModLinkVerifier(List.of(game), getClass().getClassLoader(), GameSide.CLIENT)) {
+                verifier.builtForAnotherPatch("only the other loader's patches add them");
+                verifier.answeredByHost(dev.plexusmodloader.compat.bridge.ForgePatchMembers.MEMBERS);
+                assertEquals(
+                        List.of("PLEXUS-COMPAT-112"),
+                        blockingCodes(verifier.verify(mod, List.of(), FABRIC_LIKE, List.of())),
+                        mod.getFileName().toString());
+            }
         }
     }
 

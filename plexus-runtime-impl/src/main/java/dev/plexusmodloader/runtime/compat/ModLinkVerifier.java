@@ -324,7 +324,7 @@ public final class ModLinkVerifier implements AutoCloseable {
     /**
      * Whether the call {@code owner.name descriptor} is one {@link #answeredByHost} rewrites and the game answers. A
      * class that also uses the member in a way the host does not rewrite (ADR-0051 141: {@code invokespecial}, a
-     * {@code super::} handle, an {@code ldc} of a handle) does not link.
+     * {@code super::} handle, a handle loaded by {@code ldc} or used in a dynamic constant) does not link.
      */
     private boolean answered(ClassModel model, String owner, String name, String descriptor) {
         for (dev.plexusmodloader.compat.bridge.ForgePatchMembers.Member member : answeredByHost) {

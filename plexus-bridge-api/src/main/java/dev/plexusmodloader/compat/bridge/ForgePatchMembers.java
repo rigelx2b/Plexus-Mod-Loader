@@ -10,9 +10,12 @@ import java.lang.classfile.CodeElement;
 import java.lang.classfile.CodeModel;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.Opcode;
+import java.lang.classfile.constantpool.ConstantDynamicEntry;
+import java.lang.classfile.constantpool.DynamicConstantPoolEntry;
 import java.lang.classfile.constantpool.LoadableConstantEntry;
 import java.lang.classfile.constantpool.MemberRefEntry;
 import java.lang.classfile.constantpool.MethodHandleEntry;
+import java.lang.classfile.constantpool.PoolEntry;
 import java.lang.classfile.instruction.ConstantInstruction;
 import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
@@ -186,11 +189,24 @@ public final class ForgePatchMembers {
     /**
      * The members of {@link #MEMBERS} that {@code model} uses in a way the host does not rewrite (ADR-0051 141): an
      * {@code invokespecial} of the member, a {@code super::} or other method handle that is not a virtual call, or a
-     * method handle loaded as a constant ({@code ldc}). Such a use names the Forge member as the rewritten ones do, so
-     * the link check takes a class with one as not linking.
+     * handle loaded by {@code ldc}, used as a bootstrap method or passed to a dynamic constant. The link check blocks
+     * such a use even when another instruction in the class can be rewritten.
      */
     public static Set<Member> notRewritten(ClassModel model) {
         Set<Member> members = new HashSet<>();
+        // Each nested dynamic constant has its own pool entry. Visiting those once also covers cycles without recursion.
+        for (PoolEntry entry : model.constantPool()) {
+            if (entry instanceof DynamicConstantPoolEntry dynamic) {
+                addReferencedMember(members, dynamic.bootstrap().bootstrapMethod());
+            }
+            if (entry instanceof ConstantDynamicEntry constant) {
+                for (LoadableConstantEntry argument : constant.bootstrap().arguments()) {
+                    if (argument instanceof MethodHandleEntry handle) {
+                        addReferencedMember(members, handle);
+                    }
+                }
+            }
+        }
         for (MethodModel method : model.methods()) {
             Optional<CodeModel> code = method.code();
             if (code.isEmpty()) {
@@ -205,6 +221,14 @@ public final class ForgePatchMembers {
             });
         }
         return Set.copyOf(members);
+    }
+
+    private static void addReferencedMember(Set<Member> members, MethodHandleEntry handle) {
+        for (Member member : MEMBERS) {
+            if (names(handle.reference(), member)) {
+                members.add(member);
+            }
+        }
     }
 
     /** How a code element uses a member. */
