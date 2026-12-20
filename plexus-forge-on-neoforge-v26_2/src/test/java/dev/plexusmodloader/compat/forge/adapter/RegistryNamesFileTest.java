@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -130,6 +131,49 @@ class RegistryNamesFileTest {
 
         assertEquals("old names", Files.readString(file));
         assertEquals(List.of(file), files(file.getParent()));
+    }
+
+    @Test
+    void failureToSaveTheFirstForgeSnapshotStopsMigration() {
+        Path file = folder.resolve("names.dat");
+        List<String> log = new ArrayList<>();
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> RegistryNamesFile.save("names", file, RegistryNamesFileTest::failWrite, true, false, log::add));
+
+        assertInstanceOf(IOException.class, failure.getCause());
+        assertTrue(failure.getMessage().contains(file.toString()));
+        assertTrue(log.isEmpty());
+        assertTrue(Files.notExists(file));
+    }
+
+    @Test
+    void aFailedRefreshLogsAndKeepsThePreviousSnapshot() throws IOException {
+        Path file = Files.writeString(folder.resolve("names.dat"), "old names");
+        List<String> log = new ArrayList<>();
+
+        RegistryNamesFile.save("names", file, RegistryNamesFileTest::failWrite, true, true, log::add);
+
+        assertEquals("old names", Files.readString(file));
+        assertEquals(1, log.size());
+        assertTrue(log.getFirst().contains("disk full"));
+    }
+
+    @Test
+    void aWorldWithoutForgeNamesCanStartWithoutItsFirstSnapshot() {
+        Path file = folder.resolve("names.dat");
+        List<String> log = new ArrayList<>();
+
+        RegistryNamesFile.save("names", file, RegistryNamesFileTest::failWrite, false, false, log::add);
+
+        assertEquals(1, log.size());
+        assertTrue(log.getFirst().contains(file.toString()));
+        assertTrue(Files.notExists(file));
+    }
+
+    private static void failWrite(String content, Path file) throws IOException {
+        throw new IOException("disk full");
     }
 
     private static void write(String content, Path file) throws IOException {

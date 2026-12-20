@@ -1,6 +1,5 @@
 package dev.plexusmodloader.compat.forge.adapter;
 
-import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
@@ -105,7 +104,8 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
         Map<Identifier, Map<Identifier, Integer>> known = new TreeMap<>();
         // The game writes level.dat without Forge's part just before this, and keeps the one it read as level.dat_old.
         levelData.forEach(file -> read(file, true, known));
-        read(own, false, known);
+        boolean hasForgeNames = known.values().stream().anyMatch(names -> !names.isEmpty());
+        boolean hasRecord = read(own, false, known);
         CompoundTag saved = new CompoundTag();
         List<String> failed = new ArrayList<>();
         for (IForgeRegistry<?> registry : registries()) {
@@ -121,12 +121,7 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
             throw new IllegalStateException(
                     "A Forge mod does not let this world load without these registered names: " + failed);
         }
-        try {
-            RegistryNamesFile.replace(saved, own, NbtIo::writeCompressed);
-        } catch (IOException e) {
-            log.accept(
-                    "Forge on NeoForge: the registered names of this world could not be written to " + FILE + ": " + e);
-        }
+        RegistryNamesFile.save(saved, own, NbtIo::writeCompressed, hasForgeNames, hasRecord, log);
     }
 
     /** Posts the event for the names {@code game} lacks; the names to keep, in the layout of Forge's snapshot. */
@@ -199,11 +194,11 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
      * Adds the names in {@code file} to {@code known}: Forge's part of {@code level.dat}, or a file of this adapter. A
      * file that exists but cannot be read stops the world from loading, before {@link #load} writes anything.
      */
-    private static void read(Path file, boolean levelData, Map<Identifier, Map<Identifier, Integer>> known) {
+    private static boolean read(Path file, boolean levelData, Map<Identifier, Map<Identifier, Integer>> known) {
         Optional<CompoundTag> read =
                 RegistryNamesFile.read(file, path -> NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap()));
         if (read.isEmpty()) {
-            return;
+            return false;
         }
         CompoundTag registries = read.get();
         if (levelData) {
@@ -226,5 +221,6 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
                         }
                     });
         }
+        return true;
     }
 }

@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Reads and replaces a file that keeps the registered names of a world, for {@link MissingMappingsAdapter} (ADR-0051
@@ -70,6 +71,20 @@ final class RegistryNamesFile {
                             + ". The world is not loaded, so the names in it are not lost, and the file is kept as it"
                             + " is. Restore it from a backup or move it away to load the world without those names.",
                     e);
+        }
+    }
+
+    /** A first migration must preserve Forge's names before the game rotates level.dat_old again (ADR-0051 144). */
+    static <T> void save(
+            T content, Path file, Writer<T> writer, boolean hasForgeNames, boolean hasRecord, Consumer<String> log) {
+        try {
+            replace(content, file, writer);
+        } catch (IOException e) {
+            String message = "Forge on NeoForge: the registered names of this world could not be written to " + file;
+            if (hasForgeNames && !hasRecord) {
+                throw new IllegalStateException(message + ". The world is not loaded because migration failed.", e);
+            }
+            log.accept(message + ": " + e);
         }
     }
 
