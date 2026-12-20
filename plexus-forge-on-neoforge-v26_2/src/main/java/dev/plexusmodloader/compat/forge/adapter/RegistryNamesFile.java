@@ -1,7 +1,7 @@
 package dev.plexusmodloader.compat.forge.adapter;
 
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -32,6 +32,11 @@ final class RegistryNamesFile {
     @FunctionalInterface
     interface Writer<T> {
         void write(T content, Path file) throws IOException;
+    }
+
+    @FunctionalInterface
+    interface Move {
+        void move(Path source, Path target, CopyOption... options) throws IOException;
     }
 
     private RegistryNamesFile() {}
@@ -74,16 +79,17 @@ final class RegistryNamesFile {
      * @throws IOException when the content cannot be written or moved; {@code file} then keeps what it had
      */
     static <T> void replace(T content, Path file, Writer<T> writer) throws IOException {
+        replace(content, file, writer, Files::move);
+    }
+
+    static <T> void replace(T content, Path file, Writer<T> writer, Move move) throws IOException {
         Path folder = file.toAbsolutePath().getParent();
         Files.createDirectories(folder);
         Path written = Files.createTempFile(folder, file.getFileName().toString(), ".tmp");
         try {
             writer.write(content, written);
-            try {
-                Files.move(written, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(written, file, StandardCopyOption.REPLACE_EXISTING);
-            }
+            // A non-atomic retry could remove the original before the replacement fails.
+            move.move(written, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(written);
         }

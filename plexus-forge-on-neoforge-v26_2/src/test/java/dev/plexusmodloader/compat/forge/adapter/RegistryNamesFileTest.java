@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -95,6 +97,22 @@ class RegistryNamesFileTest {
         RegistryNamesFile.replace("names", file, RegistryNamesFileTest::write);
 
         assertEquals("names", Files.readString(file));
+    }
+
+    @Test
+    void anUnsupportedAtomicMoveFailsWithoutRetryingOrLosingTheOriginal() throws IOException {
+        Path file = Files.writeString(folder.resolve("names.dat"), "old names");
+
+        assertThrows(
+                AtomicMoveNotSupportedException.class,
+                () -> RegistryNamesFile.replace("new names", file, RegistryNamesFileTest::write, (from, to, options) -> {
+                    assertTrue(List.of(options).contains(StandardCopyOption.ATOMIC_MOVE));
+                    assertEquals("new names", Files.readString(from));
+                    throw new AtomicMoveNotSupportedException(from.toString(), to.toString(), "unsupported");
+                }));
+
+        assertEquals("old names", Files.readString(file));
+        assertEquals(List.of(file), files(folder));
     }
 
     @Test
