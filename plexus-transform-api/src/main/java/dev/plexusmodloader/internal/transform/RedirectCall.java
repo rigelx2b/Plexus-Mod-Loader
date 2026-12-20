@@ -15,7 +15,8 @@ import java.util.Objects;
  *
  * <p><b>Precondition:</b> the target has a body, and at least {@code ordinal + 1} matching calls (at
  * least one when {@code ordinal} is {@link #ALL}). Constructor calls ({@code <init>}), {@code super} and
- * other {@code invokespecial} calls, and {@code invokedynamic} cannot be redirected.
+ * other {@code invokespecial} calls, and an {@code invokedynamic} itself cannot be redirected; only the method
+ * handles among an {@code invokedynamic}'s arguments can, with {@link #methodReferences()}.
  *
  * <p><b>Hook signature:</b> {@code static R hook(Owner receiver, P1 p1, ..., Pn pn)} with {@code invoked}'s
  * parameters and return type {@code R}; the receiver is omitted when {@code invoked} is static. The
