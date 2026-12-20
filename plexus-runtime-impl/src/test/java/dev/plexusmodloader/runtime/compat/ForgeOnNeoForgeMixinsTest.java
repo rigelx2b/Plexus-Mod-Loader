@@ -262,6 +262,25 @@ class ForgeOnNeoForgeMixinsTest {
     }
 
     /**
+     * ADR-0051 142: the scope check lets a mixin of {@code ForgeLayerInstance} through because this check names it when no
+     * {@code CALL_SITE} rule moved it, so a plugin in its configuration does not hide it.
+     */
+    @Test
+    void aCallSiteTargetNoRuleMovedIsNamedEvenWithAPlugin() throws IOException {
+        String layer = "net/minecraftforge/client/gui/overlay/ForgeLayerInstance";
+        assertTrue(ForgeOnNeoForgeScope.CALL_SITE_MIXIN_TARGETS.contains(layer));
+        Path jar = modJar(
+                config("\"plugin\": \"example.Plugin\", \"client\": [\"LayerMixin\"]"),
+                Map.of("example/mixin/LayerMixin", libraryInjectMixin(layer, "render()V")));
+        assertEquals(
+                List.of(
+                        "example.mixins.json LayerMixin: target net.minecraftforge.client.gui.overlay.ForgeLayerInstance"
+                                + " is in the loader libraries, which FML's Mixin does not transform"),
+                ForgeOnNeoForgeMixins.unfit(
+                        jar, GameSide.CLIENT, game(), name -> Optional.empty(), List.of(), line -> {}));
+    }
+
+    /**
      * ADR-0051 106: in a configuration with a plugin, a mixin into {@code GameData.postRegisterEvents} that the rule
      * {@code STAND_IN} moves to a stand-in among the loader libraries is not named; without the stand-in it still is.
      */

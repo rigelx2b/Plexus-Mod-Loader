@@ -428,9 +428,11 @@ public final class ForgeOnNeoForgeMixins {
     /**
      * The mixins of {@code config} on {@code side}, after the rules that move them ({@code retargets}), with an injector,
      * {@code @ModifyVariable} included, into one of {@link #FORGE_METHODS_NOT_RUN} (ADR-0051 95), for a configuration
-     * with a plugin: Mixin raises no error for them. Any other mixin of such a configuration into a loader library class
-     * is left alone, since the plugin may turn it off (supermartijn642corelib's {@code dev} mixins outside a development
-     * game); a configuration without a plugin already names every target in the loader libraries.
+     * with a plugin: Mixin raises no error for them. So is a mixin that still targets a class of {@link
+     * ForgeOnNeoForgeScope#CALL_SITE_MIXIN_TARGETS} after the rules (ADR-0051 142), which the scope check lets through
+     * only because this check names it. Any other mixin of such a configuration into a loader library class is left
+     * alone, since the plugin may turn it off (supermartijn642corelib's {@code dev} mixins outside a development game); a
+     * configuration without a plugin already names every target in the loader libraries.
      */
     private static void checkForgeMethodsNotRun(
             JarFile file,
@@ -462,6 +464,16 @@ public final class ForgeOnNeoForgeMixins {
                 continue;
             }
             List<String> targets = targets(mixinAnnotation.get());
+            // ADR-0051 142: the scope check lets a mixin of a CALL_SITE target class through because this check names
+            // one that no rule moved; a plugin does not change that, the target is still a loader library class.
+            if (find(annotations(model.attributes()), PSEUDO).isEmpty()) {
+                for (String target : targets) {
+                    if (ForgeOnNeoForgeScope.CALL_SITE_MIXIN_TARGETS.contains(target)) {
+                        problems.add(config + " " + mixin + ": target " + dotted(target)
+                                + " is in the loader libraries, which FML's Mixin does not transform");
+                    }
+                }
+            }
             for (MethodModel method : model.methods()) {
                 for (Annotation annotation : annotations(method.attributes())) {
                     String type = annotation.className().stringValue();
