@@ -119,8 +119,9 @@ final class ForgeStandIns {
      * first time, also starts the registry stand-ins.
      *
      * @throws IllegalStateException with {@code PLEXUS-COMPAT-320} when NeoForge's Mixin did not apply the mixins moved
-     *     to a stand-in, a mixin still targets Forge's {@code GameData} or {@code ForgeRegistry}, or mixins moved to the
-     *     registry stand-in that the fields of {@code ForgeRegistries} do not hold
+     *     to a stand-in, a mixin still targets Forge's {@code GameData} or {@code ForgeRegistry}, mixins moved to the
+     *     registry stand-in that the fields of {@code ForgeRegistries} do not hold, or NeoForge's Mixin state cannot be
+     *     read for that check (ADR-0051 143)
      */
     static synchronized void postRegisterEvents(ClassLoader game, Object event, Consumer<String> log) {
         if (!resolved) {
@@ -208,10 +209,12 @@ final class ForgeStandIns {
         try {
             problems = PlexusFml.standInProblems(PlexusFml.unhandledTargets(PlexusFml.mixinConfigs(game)));
         } catch (ReflectiveOperationException | RuntimeException e) {
-            // Without Mixin's state the check cannot run; the moved mixins may still have applied.
-            log.accept(
-                    "Forge on NeoForge: could not read NeoForge's Mixin to check the stand-ins (ADR-0051 106): " + e);
-            return post;
+            // ADR-0051 143: without Mixin's state nothing shows that the moved mixins applied, and a mixin that did not
+            // apply fails silently, so the launch stops as for a mixin that did not apply.
+            throw new IllegalStateException(
+                    "PLEXUS-COMPAT-320 could not read NeoForge's Mixin to check the Forge mixins moved to the stand-ins: "
+                            + e,
+                    e);
         }
         if (!problems.isEmpty()) {
             throw new IllegalStateException(String.join("; ", problems));

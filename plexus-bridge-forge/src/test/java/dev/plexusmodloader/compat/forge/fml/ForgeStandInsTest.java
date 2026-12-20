@@ -1,9 +1,14 @@
 package dev.plexusmodloader.compat.forge.fml;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -50,5 +55,19 @@ final class ForgeStandInsTest {
         assertTrue(ForgeStandIns.answers(Covariant.class, values));
         assertFalse(ForgeStandIns.answers(Narrower.class, values));
         assertFalse(ForgeStandIns.answers(Missing.class, values));
+    }
+
+    /**
+     * ADR-0051 143: a game whose Mixin state cannot be read (here a loader without Mixin) stops the launch instead of
+     * going on with moved mixins nobody checked.
+     */
+    @Test
+    void anUnreadableMixinStateStopsTheLaunch() throws IOException {
+        List<String> log = new ArrayList<>();
+        try (URLClassLoader game = new URLClassLoader(new URL[0], null)) {
+            IllegalStateException stop = assertThrows(
+                    IllegalStateException.class, () -> ForgeStandIns.postRegisterEvents(game, new Object(), log::add));
+            assertTrue(stop.getMessage().startsWith("PLEXUS-COMPAT-320 could not read NeoForge's Mixin"));
+        }
     }
 }
