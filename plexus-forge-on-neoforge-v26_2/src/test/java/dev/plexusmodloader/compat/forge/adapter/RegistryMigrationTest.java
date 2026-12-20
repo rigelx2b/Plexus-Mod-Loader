@@ -123,6 +123,7 @@ class RegistryMigrationTest {
 
         assertInstanceOf(IOException.class, failure.getCause());
         assertTrue(failure.getMessage().contains(RegistryMigration.BACKUP));
+        assertTrue(failure.getMessage().contains("Back up the world before restarting"));
         assertTrue(failure.getMessage().contains("level.dat and level.dat_old"));
         assertEquals("mod:lost=42", Files.readString(level));
         assertTrue(Files.notExists(root.resolve(RegistryMigration.FILE)));

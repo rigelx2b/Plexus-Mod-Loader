@@ -65,13 +65,17 @@ final class RegistryNamesFile {
                 throw new IOException("Expected a regular file at " + file);
             }
             return Optional.of(reader.read(file));
-        } catch (IOException e) {
-            throw new IllegalStateException(
-                    "Forge on NeoForge: the registered names of this world could not be read from " + file
-                            + ". The world is not loaded, so the names in it are not lost, and the file is kept as it"
-                            + " is. Restore it from a backup or move it away to load the world without those names.",
-                    e);
+        } catch (IOException | RuntimeException e) {
+            throw failure("Cannot read registered names from " + file + ". " + e.getMessage(), e);
         }
+    }
+
+    static IllegalStateException failure(String reason, Throwable cause) {
+        return new IllegalStateException(
+                "PLEXUS-COMPAT-321 Forge on NeoForge: " + reason
+                        + " Back up the world before restarting. Keep level.dat and level.dat_old together with any"
+                        + " registry files. Another launch can rotate away the only copy of the Forge names.",
+                cause);
     }
 
     /** A first migration must preserve Forge's names before the game rotates level.dat_old again (ADR-0051 144). */
@@ -79,12 +83,15 @@ final class RegistryNamesFile {
             T content, Path file, Writer<T> writer, boolean hasForgeNames, boolean hasRecord, Consumer<String> log) {
         try {
             replace(content, file, writer);
-        } catch (IOException e) {
-            String message = "Forge on NeoForge: the registered names of this world could not be written to " + file;
+        } catch (IOException | RuntimeException e) {
             if (hasForgeNames && !hasRecord) {
-                throw new IllegalStateException(message + ". The world is not loaded because migration failed.", e);
+                throw failure("Cannot save the first registry snapshot to " + file + ".", e);
             }
-            log.accept(message + ": " + e);
+            if (e instanceof RuntimeException unchecked) {
+                throw unchecked;
+            }
+            log.accept("Forge on NeoForge: the registered names of this world could not be written to " + file + ": "
+                    + e);
         }
     }
 

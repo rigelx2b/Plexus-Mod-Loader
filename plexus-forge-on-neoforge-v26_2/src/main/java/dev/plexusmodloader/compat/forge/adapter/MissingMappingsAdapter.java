@@ -80,20 +80,23 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
     @Override
     public void install(AdapterHost host) {
         log = host.log();
-        host.game()
-                .addListener(
-                        EventPriority.HIGHEST,
-                        false,
-                        ServerAboutToStartEvent.class,
-                        event -> load(
-                                event.getServer().getWorldGenSettings().options().seed(),
-                                List.of(
-                                        event.getServer().getWorldPath(LevelResource.OLD_LEVEL_DATA_FILE),
-                                        event.getServer().getWorldPath(LevelResource.LEVEL_DATA_FILE)),
-                                event.getServer().getWorldPath(LevelResource.ROOT)));
+        host.game().addListener(EventPriority.HIGHEST, false, ServerAboutToStartEvent.class, this::load);
     }
 
-    private void load(long seed, List<Path> levelData, Path root) {
+    private void load(ServerAboutToStartEvent event) {
+        long seed;
+        List<Path> levelData;
+        Path root;
+        try {
+            var server = event.getServer();
+            seed = server.getWorldGenSettings().options().seed();
+            levelData = List.of(
+                    server.getWorldPath(LevelResource.OLD_LEVEL_DATA_FILE),
+                    server.getWorldPath(LevelResource.LEVEL_DATA_FILE));
+            root = server.getWorldPath(LevelResource.ROOT);
+        } catch (RuntimeException e) {
+            throw RegistryNamesFile.failure("Cannot locate this world's registry files.", e);
+        }
         RegistryMigration<Identifier> migration = RegistryMigration.read(
                 root,
                 seed,

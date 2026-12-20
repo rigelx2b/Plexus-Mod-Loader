@@ -44,9 +44,10 @@ record RegistryMigration<K>(Path root, Map<K, Map<K, Integer>> known, boolean ha
         if (pending.isPresent()) {
             Pending<K> saved = pending.orElseThrow();
             if (saved.format() != FORMAT || !world(root, seed).equals(saved.world())) {
-                throw new IllegalStateException("PLEXUS-COMPAT-321 Forge on NeoForge: " + backup
-                        + " has an unknown format or belongs to a different world. Back up the world before restarting."
-                        + " Restore the matching world and pending file together.");
+                throw RegistryNamesFile.failure(
+                        backup + " has an unknown format or belongs to a different world."
+                                + " Restore the matching world and pending file together.",
+                        null);
             }
             merge(known, saved.names());
         }
@@ -56,13 +57,11 @@ record RegistryMigration<K>(Path root, Map<K, Map<K, Integer>> known, boolean ha
         }
         boolean hasForgeNames = known.values().stream().anyMatch(names -> !names.isEmpty());
         if (hasForgeNames && record.isEmpty() && !known.equals(pending.map(Pending::names).orElse(Map.of()))) {
+            Pending<K> saved = new Pending<>(FORMAT, world(root, seed), known);
             try {
-                RegistryNamesFile.replace(new Pending<>(FORMAT, world(root, seed), known), backup, writeBackup);
-            } catch (IOException e) {
-                throw new IllegalStateException(
-                        "Forge on NeoForge: could not preserve Forge names in " + backup
-                                + ". Back up level.dat and level.dat_old before restarting or the names may be lost.",
-                        e);
+                RegistryNamesFile.replace(saved, backup, writeBackup);
+            } catch (IOException | RuntimeException e) {
+                throw RegistryNamesFile.failure("Cannot preserve Forge names in " + backup + ".", e);
             }
         }
         record.ifPresent(names -> merge(known, names));
@@ -77,9 +76,8 @@ record RegistryMigration<K>(Path root, Map<K, Map<K, Integer>> known, boolean ha
             String identity = seed + "\0" + directory + "\0" + key;
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
-        } catch (IOException | NoSuchAlgorithmException e) {
-            throw new IllegalStateException("PLEXUS-COMPAT-321 Forge on NeoForge: cannot identify this world."
-                    + " Back up the world before restarting.", e);
+        } catch (IOException | NoSuchAlgorithmException | RuntimeException e) {
+            throw RegistryNamesFile.failure("Cannot identify this world.", e);
         }
     }
 

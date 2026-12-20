@@ -43,8 +43,25 @@ class RegistryNamesFileTest {
                 }));
 
         assertInstanceOf(AccessDeniedException.class, failure.getCause());
+        assertTrue(failure.getMessage().contains("Back up the world before restarting"));
         assertTrue(failure.getMessage().contains(file.toString()));
         assertEquals("old names", Files.readString(file));
+    }
+
+    @Test
+    void uncheckedDecoderFailureAlsoWarnsBeforeAnotherRotation() throws IOException {
+        Path file = Files.writeString(folder.resolve("level.dat_old"), "only copy");
+        RuntimeException cause = new IllegalArgumentException("invalid NBT");
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> RegistryNamesFile.read(file, path -> {
+                    throw cause;
+                }));
+
+        assertSame(cause, failure.getCause());
+        assertTrue(failure.getMessage().contains("PLEXUS-COMPAT-321"));
+        assertTrue(failure.getMessage().contains("Back up the world before restarting"));
+        assertEquals("only copy", Files.readString(file));
     }
 
     @Test
