@@ -1,5 +1,6 @@
 package dev.plexusmodloader.compat.forge.adapter;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
@@ -7,7 +8,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import net.minecraft.core.Registry;
@@ -30,15 +30,13 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
  *
  * <p>Forge keeps the names of every registry in {@code level.dat} ({@code fml.Registries}) and posts the event for those
  * missing when it reads the world. NeoForge keeps no such list. So this adapter reads Forge's list, when the world came
- * from MinecraftForge, and one of its own ({@value #FILE} in the world's folder, in Forge's layout), posts the event
- * before the levels load, and gives each remapped name to NeoForge's registry as an alias, which NeoForge resolves when it
+ * from MinecraftForge, and its own list ({@value RegistryMigration#FILE} in the world's folder, in Forge's layout).
+ * It posts the event before levels load and gives remapped names to NeoForge as aliases, which NeoForge resolves when it
  * reads chunks, items and entities, and sends to clients. Names still missing stay in the list, so a mod that comes back
  * or learns a new name later still gets them. A list that cannot be read stops the world from loading and is kept as it
  * is, and the adapter's own file is replaced only by a whole new one ({@link RegistryNamesFile}).
  */
 public final class MissingMappingsAdapter implements ForgeAdapter {
-
-    private static final String FILE = "data/plexus_forge_registries.dat";
 
     private Consumer<String> log;
 
@@ -95,17 +93,17 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
                                 List.of(
                                         event.getServer().getWorldPath(LevelResource.OLD_LEVEL_DATA_FILE),
                                         event.getServer().getWorldPath(LevelResource.LEVEL_DATA_FILE)),
-                                event.getServer()
-                                        .getWorldPath(LevelResource.ROOT)
-                                        .resolve(FILE)));
+                                event.getServer().getWorldPath(LevelResource.ROOT)));
     }
 
-    private void load(List<Path> levelData, Path own) {
-        Map<Identifier, Map<Identifier, Integer>> known = new TreeMap<>();
-        // The game writes level.dat without Forge's part just before this, and keeps the one it read as level.dat_old.
-        levelData.forEach(file -> read(file, true, known));
-        boolean hasForgeNames = known.values().stream().anyMatch(names -> !names.isEmpty());
-        boolean hasRecord = read(own, false, known);
+    private void load(List<Path> levelData, Path root) {
+        RegistryMigration<Identifier> migration = RegistryMigration.read(
+                root,
+                levelData,
+                file -> read(file, true),
+                file -> read(file, false),
+                MissingMappingsAdapter::writeBackup);
+        Map<Identifier, Map<Identifier, Integer>> known = migration.known();
         CompoundTag saved = new CompoundTag();
         List<String> failed = new ArrayList<>();
         for (IForgeRegistry<?> registry : registries()) {
@@ -121,7 +119,7 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
             throw new IllegalStateException(
                     "A Forge mod does not let this world load without these registered names: " + failed);
         }
-        RegistryNamesFile.save(saved, own, NbtIo::writeCompressed, hasForgeNames, hasRecord, log);
+        migration.save(saved, NbtIo::writeCompressed, log);
     }
 
     /** Posts the event for the names {@code game} lacks; the names to keep, in the layout of Forge's snapshot. */
@@ -156,6 +154,16 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
                 }
             }
         }
+        return snapshot(keep);
+    }
+
+    private static void writeBackup(Map<Identifier, Map<Identifier, Integer>> known, Path file) throws IOException {
+        CompoundTag backup = new CompoundTag();
+        known.forEach((registry, names) -> backup.put(registry.toString(), snapshot(names)));
+        NbtIo.writeCompressed(backup, file);
+    }
+
+    private static CompoundTag snapshot(Map<Identifier, Integer> keep) {
         ListTag ids = new ListTag();
         keep.forEach((name, id) -> {
             CompoundTag entry = new CompoundTag();
@@ -190,17 +198,10 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
         return registries;
     }
 
-    /**
-     * Adds the names in {@code file} to {@code known}: Forge's part of {@code level.dat}, or a file of this adapter. A
-     * file that exists but cannot be read stops the world from loading, before {@link #load} writes anything.
-     */
-    private static boolean read(Path file, boolean levelData, Map<Identifier, Map<Identifier, Integer>> known) {
-        Optional<CompoundTag> read =
-                RegistryNamesFile.read(file, path -> NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap()));
-        if (read.isEmpty()) {
-            return false;
-        }
-        CompoundTag registries = read.get();
+    /** Reads Forge's part of a level file or the adapter's own snapshot layout. */
+    private static Map<Identifier, Map<Identifier, Integer>> read(Path file, boolean levelData) throws IOException {
+        Map<Identifier, Map<Identifier, Integer>> known = new TreeMap<>();
+        CompoundTag registries = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
         if (levelData) {
             registries = registries.getCompoundOrEmpty("fml").getCompoundOrEmpty("Registries");
         }
@@ -221,6 +222,6 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
                         }
                     });
         }
-        return true;
+        return known;
     }
 }
