@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
@@ -87,6 +88,47 @@ class RegistrySnapshotsTest {
     }
 
     @Test
+    void corruptForgeNamesStopMigrationBeforeReplacingPendingNames() throws IOException {
+        Path pending = startMigration();
+        for (Path file : List.of(root.resolve("level.dat_old"), root.resolve("level.dat"))) {
+            for (CompoundTag corrupt : malformedRegistries()) {
+                writeLevel(file, corrupt);
+                byte[] original = Files.readAllBytes(file);
+                IllegalStateException failure = assertRejected(root, 42L, pending);
+                assertTrue(failure.getMessage().contains(file.toString()));
+                assertArrayEquals(original, Files.readAllBytes(file));
+            }
+            writeLevel(file);
+        }
+    }
+
+    @Test
+    void optionalForgeCompoundsMayBeAbsentOrEmptyButMustBeCompoundsWhenPresent() throws IOException {
+        Path file = root.resolve("level.dat");
+        CompoundTag level = new CompoundTag();
+        NbtIo.writeCompressed(level, file);
+        assertTrue(RegistrySnapshots.readLevel(file).isEmpty());
+        level.putInt("fml", 7);
+        NbtIo.writeCompressed(level, file);
+        assertThrows(IOException.class, () -> RegistrySnapshots.readLevel(file));
+
+        CompoundTag fml = new CompoundTag();
+        level.put("fml", fml);
+        NbtIo.writeCompressed(level, file);
+        assertTrue(RegistrySnapshots.readLevel(file).isEmpty());
+        fml.putInt("Registries", 7);
+        NbtIo.writeCompressed(level, file);
+        assertThrows(IOException.class, () -> RegistrySnapshots.readLevel(file));
+        writeLevel(file, new CompoundTag());
+        assertTrue(RegistrySnapshots.readLevel(file).isEmpty());
+
+        CompoundTag empty = RegistrySnapshots.snapshot(Map.of());
+        empty.putInt("extra", 7);
+        writeLevel(file, registry(empty));
+        assertEquals(Map.of(Identifier.parse("minecraft:item"), Map.of()), RegistrySnapshots.readLevel(file));
+    }
+
+    @Test
     void anEmptyIdsListIsValidInACompletedSnapshot() throws IOException {
         Path file = root.resolve(RegistryMigration.FILE);
         Files.createDirectories(file.getParent());
@@ -97,6 +139,26 @@ class RegistrySnapshotsTest {
     }
 
     private static List<CompoundTag> corruptRegistries() {
+        List<CompoundTag> corrupt = new ArrayList<>(malformedRegistries());
+        corrupt.add(new CompoundTag());
+        return corrupt;
+    }
+
+    private static List<CompoundTag> malformedRegistries() {
+        CompoundTag invalidRegistry = new CompoundTag();
+        invalidRegistry.put("bad registry", RegistrySnapshots.snapshot(Map.of(Identifier.parse("mod:lost"), 7)));
+        CompoundTag wrongRegistry = new CompoundTag();
+        wrongRegistry.putInt("minecraft:item", 7);
+        CompoundTag partial = RegistrySnapshots.snapshot(Map.of(Identifier.parse("mod:other"), 8));
+        CompoundTag badName = new CompoundTag();
+        badName.putString("K", "bad name");
+        badName.putInt("V", 9);
+        partial.getListOrEmpty("ids").add(badName);
+        CompoundTag duplicate = RegistrySnapshots.snapshot(Map.of(Identifier.parse("mod:lost"), 7));
+        CompoundTag repeated = new CompoundTag();
+        repeated.putString("K", "mod:lost");
+        repeated.putInt("V", 8);
+        duplicate.getListOrEmpty("ids").add(repeated);
         CompoundTag wrongList = new CompoundTag();
         wrongList.putInt("ids", 7);
         CompoundTag noKey = new CompoundTag();
@@ -117,7 +179,10 @@ class RegistrySnapshotsTest {
         CompoundTag nonCompound = new CompoundTag();
         nonCompound.put("ids", wrongEntry);
         return List.of(
-                new CompoundTag(),
+                invalidRegistry,
+                wrongRegistry,
+                registry(partial),
+                registry(duplicate),
                 registry(new CompoundTag()),
                 registry(wrongList),
                 registry(nonCompound),
@@ -151,8 +216,12 @@ class RegistrySnapshotsTest {
     }
 
     private static void writeLevel(Path file) throws IOException {
+        writeLevel(file, record());
+    }
+
+    private static void writeLevel(Path file, CompoundTag registries) throws IOException {
         CompoundTag fml = new CompoundTag();
-        fml.put("Registries", record());
+        fml.put("Registries", registries);
         CompoundTag level = new CompoundTag();
         level.put("fml", fml);
         NbtIo.writeCompressed(level, file);
@@ -162,13 +231,14 @@ class RegistrySnapshotsTest {
         return registry(RegistrySnapshots.snapshot(Map.of(Identifier.parse("mod:lost"), 7)));
     }
 
-    private static void assertRejected(Path directory, long seed, Path pending) throws IOException {
+    private static IllegalStateException assertRejected(Path directory, long seed, Path pending) throws IOException {
         byte[] original = Files.readAllBytes(pending);
         IllegalStateException failure = assertThrows(IllegalStateException.class, () -> load(directory, seed));
         assertTrue(failure.getMessage().contains("PLEXUS-COMPAT-321"));
         assertTrue(failure.getMessage().contains("Back up the world before restarting"));
         assertArrayEquals(original, Files.readAllBytes(pending));
         assertTrue(Files.notExists(directory.resolve(RegistryMigration.FILE)));
+        return failure;
     }
 
     private static RegistryMigration<Identifier> load(Path directory, long seed) {

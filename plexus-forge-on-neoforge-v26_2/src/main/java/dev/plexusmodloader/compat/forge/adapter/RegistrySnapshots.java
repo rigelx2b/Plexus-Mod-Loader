@@ -59,32 +59,22 @@ final class RegistrySnapshots {
 
     static Map<Identifier, Map<Identifier, Integer>> readLevel(Path file) throws IOException {
         CompoundTag level = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
-        // Forge may omit empty registries and includes additional fields. Only import its named entries.
-        CompoundTag registries = level.getCompoundOrEmpty("fml").getCompoundOrEmpty("Registries");
-        Map<Identifier, Map<Identifier, Integer>> known = new TreeMap<>();
-        for (String registry : registries.keySet()) {
-            Identifier key = Identifier.tryParse(registry);
-            if (key == null || key.getPath().isEmpty()) {
-                continue;
-            }
-            ListTag ids = registries.getCompoundOrEmpty(registry).getListOrEmpty("ids");
-            Map<Identifier, Integer> names = known.computeIfAbsent(key, missing -> new TreeMap<>());
-            for (int i = 0; i < ids.size(); i++) {
-                if (!(ids.get(i) instanceof CompoundTag entry)) {
-                    continue;
-                }
-                Identifier name = Identifier.tryParse(entry.getStringOr("K", ""));
-                if (name == null || name.getPath().isEmpty()) {
-                    continue;
-                }
-                int id = entry.getIntOr("V", -1);
-                if (id < 0) {
-                    throw new IOException("Invalid Forge registry ID for " + name);
-                }
-                names.put(name, id);
-            }
+        // Forge data is optional. A malformed tag must never look like an empty list of names.
+        var fml = level.get("fml");
+        if (fml == null) {
+            return Map.of();
         }
-        return known;
+        if (!(fml instanceof CompoundTag data)) {
+            throw new IOException("Expected an fml compound.");
+        }
+        var registries = data.get("Registries");
+        if (registries == null) {
+            return Map.of();
+        }
+        if (!(registries instanceof CompoundTag snapshot)) {
+            throw new IOException("Expected an fml.Registries compound.");
+        }
+        return snapshot.isEmpty() ? Map.of() : readSnapshot(snapshot);
     }
 
     static Map<Identifier, Map<Identifier, Integer>> readRecord(Path file) throws IOException {
