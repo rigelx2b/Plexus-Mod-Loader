@@ -1,6 +1,7 @@
 package dev.plexusmodloader.compat.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.lang.classfile.Annotation;
@@ -134,12 +135,26 @@ class ForeignMixinLongerBodiesTest {
         assertSame(plain, ForeignMixinRetargets.apply(plain, RULES, game(false)));
     }
 
+    /** {@code locals = NO_CAPTURE} captures nothing, so the injection moves; any other capture stays as written. */
+    @Test
+    void injectionAtTheHeadWithNoCaptureWrittenOutMoves() {
+        byte[] none = headMixin(false, "NO_CAPTURE");
+        assertNotSame(none, ForeignMixinRetargets.apply(none, RULES, game(true)));
+        byte[] captures = headMixin(false, "CAPTURE_FAILHARD");
+        assertSame(captures, ForeignMixinRetargets.apply(captures, RULES, game(true)));
+    }
+
     /**
      * A mixin of {@code ModelManager} with a static {@code @Inject} handler at {@code HEAD} of {@code
      * discoverModelDependencies}, taking {@code (Map, String, CallbackInfoReturnable)} and, with {@code local}, a
      * MixinExtras {@code @Local ModelDiscovery} after them.
      */
     private static byte[] headMixin(boolean local) {
+        return headMixin(local, null);
+    }
+
+    /** As {@link #headMixin(boolean)}, with the {@code @Inject}'s {@code locals} set to {@code capture} unless null. */
+    private static byte[] headMixin(boolean local, String capture) {
         List<ClassDesc> parameters = new ArrayList<>(List.of(ConstantDescs.CD_Map, ConstantDescs.CD_String, CALLBACK));
         List<List<Annotation>> parameterAnnotations = new ArrayList<>(List.of(List.of(), List.of(), List.of()));
         if (local) {
@@ -160,15 +175,25 @@ class ForeignMixinLongerBodiesTest {
                     ClassFile.ACC_PRIVATE | ClassFile.ACC_STATIC,
                     builder -> builder.with(RuntimeVisibleAnnotationsAttribute.of(Annotation.of(
                                     ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/Inject;"),
-                                    AnnotationElement.of(
-                                            "method",
-                                            AnnotationValue.ofArray(
-                                                    AnnotationValue.ofString("discoverModelDependencies"))),
-                                    AnnotationElement.of(
-                                            "at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at))))))
+                                    injectElements(at, capture))))
                             .with(RuntimeInvisibleParameterAnnotationsAttribute.of(parameterAnnotations))
                             .withCode(CodeBuilder::return_));
         });
+    }
+
+    private static List<AnnotationElement> injectElements(Annotation at, String capture) {
+        List<AnnotationElement> elements = new ArrayList<>(List.of(
+                AnnotationElement.of(
+                        "method", AnnotationValue.ofArray(AnnotationValue.ofString("discoverModelDependencies"))),
+                AnnotationElement.of("at", AnnotationValue.ofArray(AnnotationValue.ofAnnotation(at)))));
+        if (capture != null) {
+            elements.add(AnnotationElement.of(
+                    "locals",
+                    AnnotationValue.ofEnum(
+                            ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/callback/LocalCapture;"),
+                            capture)));
+        }
+        return elements;
     }
 
     /**

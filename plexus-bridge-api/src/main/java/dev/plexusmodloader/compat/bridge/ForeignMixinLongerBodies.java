@@ -268,8 +268,11 @@ final class ForeignMixinLongerBodies {
             MethodTypeDesc longer = MethodTypeDesc.ofDescriptor(host.substring(host.indexOf('(')));
             List<ClassDesc> parameters = method.methodTypeSymbol().parameterList();
             int callback = callbackIndex(parameters);
-            boolean captures =
-                    ForeignMixinRetargets.element(annotation, "locals").isPresent();
+            // locals = NO_CAPTURE, Mixin's default written out, captures nothing.
+            boolean captures = ForeignMixinRetargets.element(annotation, "locals")
+                    .filter(value -> !(value instanceof AnnotationValue.OfEnum constant
+                            && constant.constantName().equalsString("NO_CAPTURE")))
+                    .isPresent();
             if (callback < 0 || (!captures && !sugarOnly(method, callback + 1))) {
                 return Optional.empty();
             }
