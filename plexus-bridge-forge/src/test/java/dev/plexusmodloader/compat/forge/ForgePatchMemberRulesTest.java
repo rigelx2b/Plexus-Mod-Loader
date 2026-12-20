@@ -228,7 +228,7 @@ class ForgePatchMemberRulesTest {
         TransformPlan renamedPlan = planner.plan(rules, "26.2", GameSide.CLIENT, name -> Optional.of(renamed));
         assertEquals(1, renamedPlan.acceptedRuleCount(), renamedPlan.rejected().toString());
         List<String> skipped = new ArrayList<>();
-        byte[] result = executor.transformLate(owner, renamed, skipped);
+        byte[] result = executor.transformLate(owner, renamed, skipped::add);
         assertEquals(List.of(), skipped);
 
         ClassNode node = new ClassNode();
