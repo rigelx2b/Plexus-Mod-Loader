@@ -19,7 +19,7 @@ import java.util.function.Consumer;
 /**
  * The names read by {@link MissingMappingsAdapter} on the server thread, before posting missing mappings. Minecraft
  * can rotate both level files before the next attempt. Keep names missing from the adapter record outside that
- * rotation until a snapshot succeeds (ADR-0051 144–147, 151, 153).
+ * rotation until a snapshot succeeds (ADR-0051 144–147, 151, 153–154).
  */
 record RegistryMigration<K>(
         Path root, Map<K, Map<K, Integer>> known, boolean hasForgeNames, boolean hasRecord, boolean requiresSave) {
@@ -79,11 +79,17 @@ record RegistryMigration<K>(
         known.forEach((registry, names) -> {
             Map<K, Integer> additions = new TreeMap<>(names);
             additions.keySet().removeAll(recorded.getOrDefault(registry, Map.of()).keySet());
-            additions.keySet().removeIf(name -> !includedInSnapshot.test(registry, name));
-            if (!additions.isEmpty()) {
-                unrecorded.put(registry, additions);
-            }
+            unrecorded.put(registry, additions);
         });
+        Throwable lookupFailure = null;
+        try {
+            unrecorded.forEach((registry, names) ->
+                    names.keySet().removeIf(name -> !includedInSnapshot.test(registry, name)));
+        } catch (RuntimeException | LinkageError e) {
+            // Keep the failing key and every unchecked name until the backup is safe.
+            lookupFailure = e;
+        }
+        unrecorded.values().removeIf(Map::isEmpty);
         boolean requiresSave = !unrecorded.isEmpty();
         if (!requiresSave && pending.isPresent()) {
             retire(backup);
@@ -94,6 +100,9 @@ record RegistryMigration<K>(
             } catch (IOException | RuntimeException e) {
                 throw RegistryNamesFile.failure("Cannot preserve Forge names in " + backup + ".", e);
             }
+        }
+        if (lookupFailure != null) {
+            throw RegistryNamesFile.failure("Cannot check registered keys for the registry snapshot.", lookupFailure);
         }
         merge(known, recorded);
         return new RegistryMigration<>(root, known, hasForgeNames, record.isPresent(), requiresSave);

@@ -97,14 +97,21 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
         } catch (RuntimeException e) {
             throw RegistryNamesFile.failure("Cannot locate this world's registry files.", e);
         }
-        List<IForgeRegistry<?>> registries = registries();
+        List<IForgeRegistry<?>> registries;
         Map<Identifier, Registry<?>> gameRegistries = new HashMap<>();
-        for (IForgeRegistry<?> registry : registries) {
-            Identifier key = registry.getRegistryKey().identifier();
-            Registry<?> game = BuiltInRegistries.REGISTRY.getValue(key);
-            if (game != null) {
-                gameRegistries.put(key, game);
+        try {
+            registries = registries();
+            for (IForgeRegistry<?> registry : registries) {
+                Identifier key = registry.getRegistryKey().identifier();
+                Registry<?> game = BuiltInRegistries.REGISTRY.getValue(key);
+                if (game != null) {
+                    gameRegistries.put(key, game);
+                }
             }
+        } catch (RuntimeException | LinkageError e) {
+            // A partial registry list cannot prove that any vanilla key is safe to omit.
+            RegistrySnapshots.readMigration(root, seed, levelData, (key, name) -> false);
+            throw RegistryNamesFile.failure("Cannot enumerate Forge and game registries.", e);
         }
         var migration = RegistrySnapshots.readMigration(root, seed, levelData, (key, name) -> {
             Registry<?> game = gameRegistries.get(key);

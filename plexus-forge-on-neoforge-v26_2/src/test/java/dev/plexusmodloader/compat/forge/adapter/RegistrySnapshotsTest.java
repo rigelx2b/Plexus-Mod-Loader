@@ -3,6 +3,7 @@ package dev.plexusmodloader.compat.forge.adapter;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,6 +24,8 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RegistrySnapshotsTest {
 
@@ -183,6 +186,34 @@ class RegistrySnapshotsTest {
                 log::add);
         assertEquals(1, log.size());
         assertEquals(Map.of(items, Map.of()), RegistrySnapshots.readRecord(root.resolve(RegistryMigration.FILE)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void registrationFailurePreservesOldLevelNamesBeforeStopping(boolean refresh) throws IOException {
+        Path old = root.resolve("level.dat_old");
+        Identifier items = Identifier.parse("minecraft:item");
+        Map<Identifier, Integer> names = Map.of(Identifier.parse("minecraft:old"), 2, Identifier.parse("mod:lost"), 7);
+        writeLevel(old, registry(RegistrySnapshots.snapshot(names)));
+        if (refresh) {
+            Path record = root.resolve(RegistryMigration.FILE);
+            Files.createDirectories(record.getParent());
+            NbtIo.writeCompressed(registry(RegistrySnapshots.snapshot(Map.of())), record);
+        }
+        IllegalStateException cause = new IllegalStateException("registry unavailable");
+        BiPredicate<Identifier, Identifier> registered = (key, name) -> {
+            throw cause;
+        };
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> load(root, 42L, registered));
+
+        assertSame(cause, failure.getCause());
+        assertTrue(failure.getMessage().contains("PLEXUS-COMPAT-321"));
+        assertTrue(failure.getMessage().contains("Back up the world before restarting"));
+        Path backup = root.resolve(refresh ? RegistryMigration.REFRESH : RegistryMigration.BACKUP);
+        assertTrue(Files.isRegularFile(backup));
+        assertEquals(Map.of(items, names), RegistrySnapshots.readBackup(backup).names());
+        NbtIo.writeCompressed(new CompoundTag(), old);
+        assertEquals(Map.of(items, names), load(root, 42L).known());
     }
 
     @Test
