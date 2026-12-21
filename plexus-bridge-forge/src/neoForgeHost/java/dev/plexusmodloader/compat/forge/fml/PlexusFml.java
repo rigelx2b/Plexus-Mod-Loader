@@ -440,6 +440,8 @@ public final class PlexusFml implements NeoForgeLaunch {
             auditMixins(mainClass);
             return;
         }
+        // NeoForge stops on reload listeners it does not know as vanilla: Plexus mods' listeners go through its events.
+        PlexusReloadListeners.install(loader.getCurrentClassLoader(), PlexusFml::log);
         Class<?> main = Class.forName(mainClass, true, loader.getCurrentClassLoader());
         MethodHandle handle = MethodHandles.publicLookup()
                 .findStatic(main, "main", MethodType.methodType(void.class, String[].class));

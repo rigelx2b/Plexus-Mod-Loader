@@ -13,6 +13,7 @@ import dev.plexusmodloader.api.event.world.ChunkListener;
 import dev.plexusmodloader.api.event.world.WorldEvents;
 import dev.plexusmodloader.api.resource.ResourceId;
 import dev.plexusmodloader.api.world.WorldView;
+import dev.plexusmodloader.compat.bridge.HostReloadListeners;
 import dev.plexusmodloader.game.layer.v26_1.commands.CommandInstaller;
 import dev.plexusmodloader.game.layer.v26_1.content.ContentInstaller;
 import dev.plexusmodloader.game.layer.v26_1.content.ItemComponents;
@@ -477,7 +478,10 @@ public final class GameHooks {
     private static final Set<LivingEntity> DIED =
             Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
 
-    /** Before the return of {@code ReloadableServerResources.listeners()}: adds the mod data listener. */
+    /**
+     * Before the return of {@code ReloadableServerResources.listeners()}: adds the mod data listener, or hands it to a
+     * host that adds it through its own event ({@link HostReloadListeners}, NeoForge).
+     */
     public static List<PreparableReloadListener> onServerReloadListeners(
             ReloadableServerResources resources, List<PreparableReloadListener> listeners) {
         List<NativeDeclarations.ReloadListenerDeclaration> data = LayerState.context()
@@ -488,8 +492,12 @@ public final class GameHooks {
         if (data.isEmpty()) {
             return listeners;
         }
+        ModReloadListener listener = new ModReloadListener(data);
+        if (HostReloadListeners.handOver(HostReloadListeners.Kind.SERVER_DATA, listener)) {
+            return listeners;
+        }
         List<PreparableReloadListener> all = new ArrayList<>(listeners);
-        all.add(new ModReloadListener(data));
+        all.add(listener);
         return List.copyOf(all);
     }
 

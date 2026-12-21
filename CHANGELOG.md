@@ -21,6 +21,7 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 - A world's saved Forge registry names are kept when their file cannot be read: the world does not load and the file stays as it was, so the names are not written away.
 - A Forge block model that calls `BlockStateModel.super` with Forge's model data runs the default method in the game too, instead of calling itself without end.
 - A Forge mod's method reference to a member only MinecraftForge's patch adds, such as `ChunkAccess::getWorldForge`, is rewritten like a call of it. A use that cannot be rewritten leaves the mod out before launch instead of failing in the game.
+- On Minecraft 26.1 to 26.3, a Plexus Mod that reads data or asset files on reload now works beside NeoForge mods. NeoForge used to stop the world from loading ("A non-vanilla reload listener ... was added via mixin"). Plexus Mod Loader now adds the mod's listener through NeoForge's own reload events. The client side of this fix has not been tried in a game window yet.
 
 ### Known Limitations
 

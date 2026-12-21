@@ -895,6 +895,27 @@ scenarios.gameTest("neoForgeWorldTest", if (neoForgeOnModLauncher) modJars(":tes
     }
 }
 
+// A Plexus Mod with data reload listeners beside NeoForge 26.x (ADR-0026 44): NeoForge builds its server reload event from
+// the game's listeners and stops on any it does not know as vanilla, so the host adds the Plexus listener through the
+// event. native-showcase reads data files of two directories; the world loading is where it stopped before.
+if (minecraft.startsWith("26.")) {
+    scenarios.gameTest(
+        "neoForgePlexusReloadListeners",
+        modJars(":test-mods:neoforge-gametest-harness", ":examples:native-showcase-mod"),
+    ) {
+        description = "Runs NeoForge with a Plexus Mod that reads data files on reload through Plexus Mod Loader on the game test server: the mod's listener goes through NeoForge's reload event."
+        runsNeoForge()
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] NeoForge's server reload got the reload listener of Plexus mods as plexus:mod_data_files",
+            "[native_showcase] Loaded 2 showcase message(s)",
+            "[native_showcase] Loaded 1 banner file(s)",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("was added via mixin before the AddReloadListenerEvent")
+    }
+}
+
 // Forge on NeoForge, F-N2 on each 26.x version (ADR-0051): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs the Forge
 // mod forge-on-neoforge-hello (Forge's API only, no game classes) with Forge's own FMLModContainer, next to the NeoForge game
 // test harness, and passes FMLCommonSetupEvent on.
@@ -5225,6 +5246,8 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeLateConstructionCheck",
             // The both-sides late mod on a server, where it is constructed at FML's stage (ADR-0051 54).
             "forgeOnNeoForgeLateSyncServer",
+            // A Plexus Mod's data reload listener through NeoForge's reload event (ADR-0026 44).
+            "neoForgePlexusReloadListeners",
         )
     }
     if (minecraft == "26.2") {
