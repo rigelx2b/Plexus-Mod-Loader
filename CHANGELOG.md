@@ -28,6 +28,12 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 - Forge on NeoForge covers Minecraft 26.1 to 26.3 only. On 1.20.1 to 1.21.11 MinecraftForge still runs Forge mods, and NeoForge mods beside them are left out with `PLEXUS-COMPAT-221`.
 - Not every Forge mod runs beside NeoForge. The compatibility page lists what was measured.
 
+### Verification
+
+- Windows 11 and Java 25: root `check`, `build-logic` `check`, `installerDistributions`, and `serverInstallTest` on all nine versions. `compatibilityMatrix` ran on 26.1, 26.2, 26.3, 1.21.11, 1.21.1, 1.20.4 and 1.20.1, and `compatibilityCorpus` on 26.2. All passed. Details: `docs/verification/3.0.0/release.md`.
+- Forge mods beside NeoForge, headless: 35 of 37 in-scope Forge mods run on 26.2, 15 of 35 on 26.1 and 28 of 39 on 26.3.
+- Forge registry recovery and migration were checked on disposable 26.2 worlds. Client windows and manual QA have not run yet.
+
 ## 2.6.1 — 2026-12-12
 
 ### Summary
