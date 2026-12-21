@@ -79,7 +79,12 @@ public final class ClassTransformPlanner {
             }
             acceptedWidenings.computeIfAbsent(owner, name -> new ArrayList<>()).add(widening);
         }
-        return new TransformPlan(rulePlan.rulesByClass(), rulePlan.rejected(), acceptedWidenings, rejectedWidenings);
+        return new TransformPlan(
+                rulePlan.rulesByClass(),
+                rulePlan.rejected(),
+                acceptedWidenings,
+                rejectedWidenings,
+                rulePlan.plannedTargets());
     }
 
     private TransformPlan planRules(
@@ -126,6 +131,7 @@ public final class ClassTransformPlanner {
         }
 
         Map<String, List<TransformRuleDefinition>> accepted = new LinkedHashMap<>();
+        Map<String, MethodTarget> plannedTargets = new LinkedHashMap<>();
         for (Map.Entry<MethodTarget, List<TransformRuleDefinition>> entry : byMethod.entrySet()) {
             List<TransformRuleDefinition> sameMethod = entry.getValue();
             if (sameMethod.size() > 1) {
@@ -176,30 +182,10 @@ public final class ClassTransformPlanner {
                     continue;
                 }
                 accepted.computeIfAbsent(owner, name -> new ArrayList<>()).add(rule);
+                plannedTargets.put(rule.ruleId(), entry.getKey());
             }
         }
-        return new TransformPlan(accepted, rejected);
-    }
-
-    /** Could these rules on one live method have matched different overloads during planning? */
-    static boolean mayHaveMerged(List<TransformRuleDefinition> group) {
-        if (group.size() < 2) {
-            return false;
-        }
-        MethodTarget first = group.getFirst().target();
-        if (group.stream().anyMatch(rule -> !rule.target().equals(first))) {
-            return true;
-        }
-        // With one common original, a split is possible only if it was absent and each rule
-        // matched a fallback. A rule without a fallback proves the original was present.
-        Set<String> alternatives = new HashSet<>();
-        for (TransformRuleDefinition rule : group) {
-            if (!(rule.action() instanceof RedirectCall redirect) || redirect.renamedCallerDescriptor().isEmpty()) {
-                return false;
-            }
-            alternatives.add(redirect.renamedCallerDescriptor().orElseThrow());
-        }
-        return alternatives.size() > 1;
+        return new TransformPlan(accepted, rejected, Map.of(), List.of(), plannedTargets);
     }
 
     /** Why rules on one method cannot be combined, or empty when they can. */

@@ -206,11 +206,11 @@ public final class ClassTransformExecutor {
         return transformed;
     }
 
-    private static List<TransformRuleDefinition> orderLateRules(
+    private List<TransformRuleDefinition> orderLateRules(
             String owner, MethodNode method, List<TransformRuleDefinition> group, Consumer<String> skipped) {
-        // Rules with identical caller lookups were planned together. Preserve that order even if
-        // another transformer took a call in the middle of their "after" chain.
-        if (!ClassTransformPlanner.mayHaveMerged(group)) {
+        // Filtering the plan preserves its order even when the host took a call in the middle
+        // of an "after" chain. Only a merge of previously distinct methods needs a new check.
+        if (group.stream().map(plan::plannedTarget).distinct().limit(2).count() == 1) {
             return group;
         }
         Optional<String> conflict = ClassTransformPlanner.combinationProblem(group);
