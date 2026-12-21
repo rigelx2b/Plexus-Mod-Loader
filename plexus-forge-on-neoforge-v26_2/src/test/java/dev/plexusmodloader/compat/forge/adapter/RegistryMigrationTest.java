@@ -150,6 +150,36 @@ class RegistryMigrationTest {
     }
 
     @Test
+    void failedCleanupAfterRefreshWarnsAboutTheBlockedRestartAndManualRecovery() throws IOException {
+        Path record = root.resolve(RegistryMigration.FILE);
+        Files.createDirectories(record.getParent());
+        Files.writeString(record, "mod:existing=7");
+        Files.writeString(root.resolve("level.dat_old"), "mod:new=42");
+        Path finishing = root.resolve(RegistryMigration.REFRESH_FINISHING);
+        RegistryMigration<String> migration = load();
+
+        migration.save(migration.known(), RegistryMigrationTest::writeNames, log::add, file -> {
+            assertEquals(finishing, file);
+            assertEquals(migration.known(), readNames(record));
+            throw new IOException("file locked");
+        });
+
+        assertEquals(1, log.size());
+        String warning = log.getFirst();
+        assertTrue(warning.contains(finishing.toString()));
+        assertTrue(warning.contains("file locked"));
+        assertTrue(warning.contains("block the next start (PLEXUS-COMPAT-321)"));
+        assertTrue(warning.contains("back up the whole world"));
+        assertTrue(warning.contains("Verify that " + record));
+        assertTrue(warning.contains("moving that file outside the world"));
+        IllegalStateException blocked = assertThrows(IllegalStateException.class, this::load);
+        assertTrue(blocked.getMessage().contains("PLEXUS-COMPAT-321"));
+        assertTrue(blocked.getMessage().contains(finishing.toString()));
+        assertEquals(Map.of("mod:new", 42), readPending(finishing).names().get("items"));
+        assertEquals(migration.known(), readNames(record));
+    }
+
+    @Test
     void anInterruptedRefreshCannotBeRetiredByTheOlderRecord() throws IOException {
         Path old = Files.writeString(root.resolve("level.dat_old"), "mod:new=42");
         Path record = root.resolve(RegistryMigration.FILE);

@@ -138,7 +138,16 @@ record RegistryMigration<K>(
         }
     }
 
+    @FunctionalInterface
+    interface Cleanup {
+        void delete(Path file) throws IOException;
+    }
+
     <T> void save(T snapshot, RegistryNamesFile.Writer<T> writer, Consumer<String> log) {
+        save(snapshot, writer, log, Files::delete);
+    }
+
+    <T> void save(T snapshot, RegistryNamesFile.Writer<T> writer, Consumer<String> log, Cleanup cleanup) {
         Path record = root.resolve(FILE);
         if (!requiresSave) {
             RegistryNamesFile.save(snapshot, record, writer, false, log);
@@ -160,9 +169,16 @@ record RegistryMigration<K>(
             throw failure;
         }
         try {
-            Files.delete(finishing);
+            cleanup.delete(finishing);
         } catch (IOException | SecurityException e) {
-            log.accept("Forge on NeoForge: inactive registry backup left at " + finishing + ": " + e);
+            String warning = "Forge on NeoForge: inactive registry backup left at " + finishing + ": " + e;
+            if (hasRecord) {
+                warning += ". The refresh was saved, but this file will block the next start (PLEXUS-COMPAT-321)."
+                        + " Stop the server and back up the whole world. Verify that " + record
+                        + " contains every name from the .finishing file before moving that file outside the world."
+                        + " If unsure, keep both files and restore a matching world backup.";
+            }
+            log.accept(warning);
         }
     }
 }
