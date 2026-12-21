@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -96,24 +97,27 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
         } catch (RuntimeException e) {
             throw RegistryNamesFile.failure("Cannot locate this world's registry files.", e);
         }
-        RegistryMigration<Identifier> migration = RegistryMigration.read(
-                root,
-                seed,
-                levelData,
-                RegistrySnapshots::readLevel,
-                RegistrySnapshots::readRecord,
-                RegistrySnapshots::readBackup,
-                RegistrySnapshots::writeBackup);
+        List<IForgeRegistry<?>> registries = registries();
+        Map<Identifier, Registry<?>> gameRegistries = new HashMap<>();
+        for (IForgeRegistry<?> registry : registries) {
+            Identifier key = registry.getRegistryKey().identifier();
+            Registry<?> game = BuiltInRegistries.REGISTRY.getValue(key);
+            if (game != null) {
+                gameRegistries.put(key, game);
+            }
+        }
+        var migration = RegistrySnapshots.readMigration(root, seed, levelData, (key, name) -> {
+            Registry<?> game = gameRegistries.get(key);
+            return game != null && game.keySet().contains(name);
+        });
         Map<Identifier, Map<Identifier, Integer>> known = migration.known();
         CompoundTag saved = new CompoundTag();
         List<String> failed = new ArrayList<>();
-        for (IForgeRegistry<?> registry : registries()) {
-            Registry<?> game = BuiltInRegistries.REGISTRY.getValue(
-                    registry.getRegistryKey().identifier());
+        for (IForgeRegistry<?> registry : registries) {
+            Identifier key = registry.getRegistryKey().identifier();
+            Registry<?> game = gameRegistries.get(key);
             if (game != null) {
-                Map<Identifier, Integer> names =
-                        known.getOrDefault(registry.getRegistryKey().identifier(), Map.of());
-                saved.put(registry.getRegistryKey().identifier().toString(), resolve(registry, game, names, failed));
+                saved.put(key.toString(), resolve(registry, game, known.getOrDefault(key, Map.of()), failed));
             }
         }
         if (!failed.isEmpty()) {
@@ -128,10 +132,11 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
     private <T> CompoundTag resolve(
             IForgeRegistry<T> registry, Registry<?> game, Map<Identifier, Integer> known, List<String> failed) {
         List<MissingMappingsEvent.Mapping<?>> missing = new ArrayList<>();
+        var keys = game.keySet();
         Map<Identifier, Integer> keep = RegistrySnapshots.retainUnregistered(
-                known, game::containsKey, game::resolve, (name, id) -> missing.add(new Decided<>(registry, name, id)));
-        game.keySet().stream()
-                .filter(name -> !name.getNamespace().equals(Identifier.DEFAULT_NAMESPACE))
+                known, keys::contains, game::resolve, (name, id) -> missing.add(new Decided<>(registry, name, id)));
+        keys.stream()
+                .filter(RegistrySnapshots::keepRegistered)
                 .sorted()
                 .forEach(name -> keep.put(name, game.getId(name)));
         if (!missing.isEmpty()) {

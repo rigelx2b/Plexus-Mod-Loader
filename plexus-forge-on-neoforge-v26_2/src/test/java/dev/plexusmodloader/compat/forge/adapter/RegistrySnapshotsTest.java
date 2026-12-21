@@ -2,6 +2,7 @@ package dev.plexusmodloader.compat.forge.adapter;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +13,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.BiPredicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
@@ -153,6 +156,70 @@ class RegistrySnapshotsTest {
     }
 
     @Test
+    void registeredVanillaKeysDoNotForceAFirstSaveOrRepeatedRefreshes() throws IOException {
+        Identifier items = Identifier.parse("minecraft:item");
+        Identifier stone = Identifier.parse("minecraft:stone");
+        writeLevel(root.resolve("level.dat_old"), registry(RegistrySnapshots.snapshot(Map.of(stone, 1))));
+        BiPredicate<Identifier, Identifier> registered = (key, name) -> key.equals(items) && name.equals(stone);
+
+        RegistryMigration<Identifier> first = load(root, 42L, registered);
+        assertFalse(first.requiresSave());
+        assertTrue(Files.notExists(root.resolve(RegistryMigration.BACKUP)));
+        assertFalse(RegistrySnapshots.keepRegistered(stone));
+        CompoundTag saved = registry(RegistrySnapshots.snapshot(Map.of()));
+        List<String> log = new ArrayList<>();
+        first.save(saved, NbtIo::writeCompressed, log::add);
+        assertTrue(log.isEmpty());
+
+        RegistryMigration<Identifier> retry = load(root, 42L, registered);
+        assertTrue(retry.hasRecord());
+        assertFalse(retry.requiresSave());
+        assertTrue(Files.notExists(root.resolve(RegistryMigration.REFRESH)));
+        retry.save(
+                saved,
+                (snapshot, file) -> {
+                    throw new IOException("disk full");
+                },
+                log::add);
+        assertEquals(1, log.size());
+        assertEquals(Map.of(items, Map.of()), RegistrySnapshots.readRecord(root.resolve(RegistryMigration.FILE)));
+    }
+
+    @Test
+    void refreshProtectsUnregisteredVanillaNamesModKeysAndUnavailableRegistries() throws IOException {
+        Identifier items = Identifier.parse("minecraft:item");
+        Identifier stone = Identifier.parse("minecraft:stone");
+        Identifier old = Identifier.parse("minecraft:old");
+        Identifier mod = Identifier.parse("mod:current");
+        Identifier unavailable = Identifier.parse("mod:unavailable");
+        Set<Identifier> keys = Set.of(stone, mod);
+        CompoundTag level = registry(RegistrySnapshots.snapshot(Map.of(stone, 1, old, 2, mod, 3)));
+        level.put(unavailable.toString(), RegistrySnapshots.snapshot(Map.of(stone, 4)));
+        writeLevel(root.resolve("level.dat"), level);
+        Path record = root.resolve(RegistryMigration.FILE);
+        Files.createDirectories(record.getParent());
+        NbtIo.writeCompressed(registry(RegistrySnapshots.snapshot(Map.of())), record);
+        BiPredicate<Identifier, Identifier> registered = (key, name) -> key.equals(items) && keys.contains(name);
+
+        RegistryMigration<Identifier> migration = load(root, 42L, registered);
+        assertTrue(migration.requiresSave());
+        Map<Identifier, Map<Identifier, Integer>> expected =
+                Map.of(items, Map.of(old, 2, mod, 3), unavailable, Map.of(stone, 4));
+        assertEquals(expected, RegistrySnapshots.readBackup(root.resolve(RegistryMigration.REFRESH)).names());
+
+        Map<Identifier, Integer> keep = RegistrySnapshots.retainUnregistered(
+                migration.known().get(items), keys::contains, name -> mod, (name, id) -> {});
+        keys.stream().filter(RegistrySnapshots::keepRegistered).forEach(name -> keep.put(name, 3));
+        CompoundTag saved = registry(RegistrySnapshots.snapshot(keep));
+        RegistrySnapshots.retainUnavailable(saved, migration.known());
+        migration.save(saved, NbtIo::writeCompressed, message -> {});
+
+        assertEquals(expected, RegistrySnapshots.readRecord(record));
+        assertFalse(load(root, 42L, registered).requiresSave());
+        assertTrue(Files.notExists(root.resolve(RegistryMigration.REFRESH)));
+    }
+
+    @Test
     void anAliasKeepsItsOriginalIdAndBecomesMissingWhenTheAliasGoesAway() throws IOException {
         Identifier old = Identifier.parse("mod:old");
         Identifier target = Identifier.parse("mod:current");
@@ -290,13 +357,12 @@ class RegistrySnapshotsTest {
     }
 
     private static RegistryMigration<Identifier> load(Path directory, long seed) {
-        return RegistryMigration.read(
-                directory,
-                seed,
-                List.of(directory.resolve("level.dat_old"), directory.resolve("level.dat")),
-                RegistrySnapshots::readLevel,
-                RegistrySnapshots::readRecord,
-                RegistrySnapshots::readBackup,
-                RegistrySnapshots::writeBackup);
+        return load(directory, seed, (registry, name) -> false);
+    }
+
+    private static RegistryMigration<Identifier> load(
+            Path directory, long seed, BiPredicate<Identifier, Identifier> registered) {
+        List<Path> levelData = List.of(directory.resolve("level.dat_old"), directory.resolve("level.dat"));
+        return RegistrySnapshots.readMigration(directory, seed, levelData, registered);
     }
 }

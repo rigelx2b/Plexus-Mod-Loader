@@ -78,7 +78,7 @@ final class RegistryNamesFile {
                 cause);
     }
 
-    /** A snapshot is required whenever the previous record lacks any Forge name (ADR-0051 144, 151). */
+    /** A snapshot is required when the previous record lacks a name it must retain (ADR-0051 144, 151, 153). */
     static <T> void save(T content, Path file, Writer<T> writer, boolean required, Consumer<String> log) {
         try {
             replace(content, file, writer);

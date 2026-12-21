@@ -13,12 +13,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
 /**
  * The names read by {@link MissingMappingsAdapter} on the server thread, before posting missing mappings. Minecraft
  * can rotate both level files before the next attempt. Keep names missing from the adapter record outside that
- * rotation until a snapshot succeeds (ADR-0051 144–147, 151).
+ * rotation until a snapshot succeeds (ADR-0051 144–147, 151, 153).
  */
 record RegistryMigration<K>(
         Path root, Map<K, Map<K, Integer>> known, boolean hasForgeNames, boolean hasRecord, boolean requiresSave) {
@@ -37,6 +38,7 @@ record RegistryMigration<K>(
             Path root,
             long seed,
             List<Path> levelData,
+            BiPredicate<K, K> includedInSnapshot,
             RegistryNamesFile.Reader<Map<K, Map<K, Integer>>> readLevel,
             RegistryNamesFile.Reader<Map<K, Map<K, Integer>>> readRecord,
             RegistryNamesFile.Reader<Pending<K>> readBackup,
@@ -77,6 +79,7 @@ record RegistryMigration<K>(
         known.forEach((registry, names) -> {
             Map<K, Integer> additions = new TreeMap<>(names);
             additions.keySet().removeAll(recorded.getOrDefault(registry, Map.of()).keySet());
+            additions.keySet().removeIf(name -> !includedInSnapshot.test(registry, name));
             if (!additions.isEmpty()) {
                 unrecorded.put(registry, additions);
             }

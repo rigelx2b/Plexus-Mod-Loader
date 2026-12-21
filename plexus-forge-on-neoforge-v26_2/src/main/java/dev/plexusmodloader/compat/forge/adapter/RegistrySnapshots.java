@@ -3,9 +3,11 @@ package dev.plexusmodloader.compat.forge.adapter;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.minecraft.nbt.CompoundTag;
@@ -20,6 +22,24 @@ import net.minecraft.resources.Identifier;
 final class RegistrySnapshots {
 
     private RegistrySnapshots() {}
+
+    /** Only registered vanilla keys in registries refreshed by the adapter are absent from the snapshot. */
+    static RegistryMigration<Identifier> readMigration(
+            Path root, long seed, List<Path> levelData, BiPredicate<Identifier, Identifier> registered) {
+        return RegistryMigration.read(
+                root,
+                seed,
+                levelData,
+                (registry, name) -> keepRegistered(name) || !registered.test(registry, name),
+                RegistrySnapshots::readLevel,
+                RegistrySnapshots::readRecord,
+                RegistrySnapshots::readBackup,
+                RegistrySnapshots::writeBackup);
+    }
+
+    static boolean keepRegistered(Identifier name) {
+        return !name.getNamespace().equals(Identifier.DEFAULT_NAMESPACE);
+    }
 
     static void writeBackup(RegistryMigration.Pending<Identifier> pending, Path file) throws IOException {
         CompoundTag registries = new CompoundTag();
