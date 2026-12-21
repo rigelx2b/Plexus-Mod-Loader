@@ -214,6 +214,60 @@ class CallSiteAndAccessTest {
 
     @Test
     void latePassKeepsPlannedOrderWhenTheHostTakesTheMiddleCallAcrossDescriptors() {
+        byte[] original = visitWithTrim(false);
+        TransformRuleDefinition first = visitRedirect(OVERLOAD, "test:first");
+        TransformRuleDefinition middle = rule(
+                "test:middle",
+                "(Lexample/Original;)Ljava/lang/String;",
+                new RedirectCall(TRIM, RedirectCall.ALL, HOOKS, "trim", false, Optional.of(VISIT)),
+                "test:first");
+        TransformRuleDefinition last =
+                rule("test:last", VISIT, new InvokeHookBeforeReturn(HOOKS, "visitReturnFirst"), "test:middle");
+        TransformPlan plan = new ClassTransformPlanner()
+                .plan(List.of(last, middle, first), "26.2", GameSide.CLIENT, name -> Optional.of(original));
+        assertEquals(List.of(first, middle, last), plan.rulesByClass().get(TARGET));
+        ClassTransformExecutor executor = new ClassTransformExecutor(plan, Optional.empty(), entry -> {});
+        List<String> skipped = new ArrayList<>();
+
+        byte[] late = executor.transformLate(TARGET, bytes(TARGET), skipped::add);
+
+        assertEquals(1, skipped.size());
+        assertTrue(skipped.getFirst().startsWith("PLEXUS-TRANSFORM-011 rule test:middle"));
+        assertEquals(List.of("test:first", "test:last"), executor.report().getFirst().appliedRuleIds());
+        assertTrue(calls(late).contains("visit: " + HOOKS + ".shout"));
+        assertTrue(calls(late).contains("visit: " + HOOKS + ".visitReturnFirst"));
+    }
+
+    @Test
+    void lateMergeKeepsTheOrderAcrossATakenRedirectWhenAnotherOverloadJoins() {
+        byte[] original = visitWithTrim(true);
+        TransformRuleDefinition first = rule("test:a", VISIT, new InvokeHookBeforeReturn(HOOKS, "visitReturnFirst"));
+        TransformRuleDefinition middle =
+                rule("test:b", VISIT, new RedirectCall(TRIM, RedirectCall.ALL, HOOKS, "trim"), "test:a");
+        TransformRuleDefinition last =
+                rule("test:c", VISIT, new InvokeHookBeforeReturn(HOOKS, "visitReturnSecond"), "test:b");
+        TransformRuleDefinition joining = visitRedirect(OVERLOAD, "test:d", "test:c");
+        // D is planned first on its own overload. Only the late merge makes its dependency on C relevant.
+        TransformPlan plan = new ClassTransformPlanner()
+                .plan(List.of(joining, last, middle, first), "26.2", GameSide.CLIENT, name -> Optional.of(original));
+        assertEquals(List.of(joining, first, middle, last), plan.rulesByClass().get(TARGET));
+        ClassTransformExecutor executor = new ClassTransformExecutor(plan, Optional.empty(), entry -> {});
+        List<String> skipped = new ArrayList<>();
+
+        byte[] late = executor.transformLate(TARGET, bytes(TARGET), skipped::add);
+
+        assertEquals(1, skipped.size());
+        assertTrue(skipped.getFirst().startsWith("PLEXUS-TRANSFORM-011 rule test:b"));
+        assertEquals(List.of("test:a", "test:c", "test:d"), executor.report().getFirst().appliedRuleIds());
+        assertEquals(
+                List.of(
+                        "visit: " + HOOKS + ".shout",
+                        "visit: " + HOOKS + ".visitReturnFirst",
+                        "visit: " + HOOKS + ".visitReturnSecond"),
+                calls(late).stream().filter(call -> call.startsWith("visit: " + HOOKS)).toList());
+    }
+
+    private static byte[] visitWithTrim(boolean overload) {
         // Plan against who.trim().toUpperCase(). The host leaves only who.toUpperCase().
         ClassNode node = parse(bytes(TARGET));
         MethodNode visit = node.methods.stream()
@@ -233,29 +287,12 @@ class CallSiteAndAccessTest {
                 break;
             }
         }
+        if (overload) {
+            visit.accept(node.visitMethod(visit.access, visit.name, OVERLOAD, null, null));
+        }
         ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
-        TransformRuleDefinition first = visitRedirect(OVERLOAD, "test:first");
-        TransformRuleDefinition middle = rule(
-                "test:middle",
-                "(Lexample/Original;)Ljava/lang/String;",
-                new RedirectCall(TRIM, RedirectCall.ALL, HOOKS, "trim", false, Optional.of(VISIT)),
-                "test:first");
-        TransformRuleDefinition last =
-                rule("test:last", VISIT, new InvokeHookBeforeReturn(HOOKS, "visitReturnFirst"), "test:middle");
-        TransformPlan plan = new ClassTransformPlanner()
-                .plan(List.of(last, middle, first), "26.2", GameSide.CLIENT, name -> Optional.of(writer.toByteArray()));
-        assertEquals(List.of(first, middle, last), plan.rulesByClass().get(TARGET));
-        ClassTransformExecutor executor = new ClassTransformExecutor(plan, Optional.empty(), entry -> {});
-        List<String> skipped = new ArrayList<>();
-
-        byte[] late = executor.transformLate(TARGET, bytes(TARGET), skipped::add);
-
-        assertEquals(1, skipped.size());
-        assertTrue(skipped.getFirst().startsWith("PLEXUS-TRANSFORM-011 rule test:middle"));
-        assertEquals(List.of("test:first", "test:last"), executor.report().getFirst().appliedRuleIds());
-        assertTrue(calls(late).contains("visit: " + HOOKS + ".shout"));
-        assertTrue(calls(late).contains("visit: " + HOOKS + ".visitReturnFirst"));
+        return writer.toByteArray();
     }
 
     @Test

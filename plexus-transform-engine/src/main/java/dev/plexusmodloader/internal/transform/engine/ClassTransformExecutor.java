@@ -4,6 +4,7 @@ import dev.plexusmodloader.internal.transform.AccessWidening;
 import dev.plexusmodloader.internal.transform.HeadHookResult;
 import dev.plexusmodloader.internal.transform.InvokeHookAtHead;
 import dev.plexusmodloader.internal.transform.InvokeHookBeforeReturn;
+import dev.plexusmodloader.internal.transform.MethodTarget;
 import dev.plexusmodloader.internal.transform.MethodTransformAction;
 import dev.plexusmodloader.internal.transform.RedirectCall;
 import dev.plexusmodloader.internal.transform.TransformFailurePolicy;
@@ -213,9 +214,24 @@ public final class ClassTransformExecutor {
         if (group.stream().map(plan::plannedTarget).distinct().limit(2).count() == 1) {
             return group;
         }
-        Optional<String> conflict = ClassTransformPlanner.combinationProblem(group);
+        // Early rules were appended after late ones. Walk the original plan to link surviving
+        // neighbours within each method, leaving the order across methods to explicit "after" edges.
+        Set<String> surviving = new LinkedHashSet<>();
+        group.forEach(rule -> surviving.add(rule.ruleId()));
+        Map<MethodTarget, String> last = new LinkedHashMap<>();
+        Map<String, String> predecessors = new LinkedHashMap<>();
+        for (TransformRuleDefinition rule : plan.rulesByClass().get(owner)) {
+            if (surviving.contains(rule.ruleId())) {
+                String previous = last.put(plan.plannedTarget(rule), rule.ruleId());
+                if (previous != null) {
+                    predecessors.put(rule.ruleId(), previous);
+                }
+            }
+        }
+        Optional<List<TransformRuleDefinition>> order = ClassTransformPlanner.declaredOrder(group, predecessors);
+        Optional<String> conflict = ClassTransformPlanner.combinationProblem(group, order.isPresent());
         if (conflict.isEmpty()) {
-            return ClassTransformPlanner.declaredOrder(group).orElseThrow();
+            return order.orElseThrow();
         }
         String reason =
                 "after host transformation of " + owner + "." + method.name + method.desc + ": " + conflict.get();

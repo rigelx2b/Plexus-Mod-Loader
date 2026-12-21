@@ -137,9 +137,10 @@ public final class ClassTransformPlanner {
             if (sameMethod.size() > 1) {
                 // Rules on one method are combined only with a declared order and actions that can
                 // be combined; otherwise all are rejected instead of picking a winner (§4.4, §5.7).
-                Optional<String> conflict = combinationProblem(sameMethod);
+                Optional<List<TransformRuleDefinition>> order = declaredOrder(sameMethod, Map.of());
+                Optional<String> conflict = combinationProblem(sameMethod, order.isPresent());
                 if (conflict.isEmpty()) {
-                    sameMethod = declaredOrder(sameMethod).orElseThrow();
+                    sameMethod = order.orElseThrow();
                 } else {
                     List<String> ids = sameMethod.stream()
                             .map(TransformRuleDefinition::ruleId)
@@ -189,7 +190,7 @@ public final class ClassTransformPlanner {
     }
 
     /** Why rules on one method cannot be combined, or empty when they can. */
-    static Optional<String> combinationProblem(List<TransformRuleDefinition> sameMethod) {
+    static Optional<String> combinationProblem(List<TransformRuleDefinition> sameMethod, boolean hasUniqueOrder) {
         for (TransformRuleDefinition rule : sameMethod) {
             if (MethodActionApplier.isExclusive(rule.action())) {
                 return Optional.of(rule.ruleId() + " replaces the body's constant, which cannot be combined with"
@@ -213,7 +214,7 @@ public final class ClassTransformPlanner {
                         + " that " + rule.ruleId() + " observes; remove one of them");
             }
         }
-        if (declaredOrder(sameMethod).isEmpty()) {
+        if (!hasUniqueOrder) {
             return Optional.of("declare an order with \"after\" that puts every rule before or after each"
                     + " other (a cycle or two rules with no order between them is not enough), or remove one");
         }
@@ -221,10 +222,11 @@ public final class ClassTransformPlanner {
     }
 
     /**
-     * The rules in the single order their {@code after} lists allow, or empty when there is no order
-     * or more than one: at every step exactly one rule must have all its earlier rules placed.
+     * The single order allowed by {@code after} and any surviving predecessors from the plan.
+     * At every step exactly one rule must have all its earlier rules placed.
      */
-    static Optional<List<TransformRuleDefinition>> declaredOrder(List<TransformRuleDefinition> sameMethod) {
+    static Optional<List<TransformRuleDefinition>> declaredOrder(
+            List<TransformRuleDefinition> sameMethod, Map<String, String> predecessors) {
         Set<String> ids = new HashSet<>();
         sameMethod.forEach(rule -> ids.add(rule.ruleId()));
         List<TransformRuleDefinition> remaining = new ArrayList<>(sameMethod);
@@ -232,6 +234,8 @@ public final class ClassTransformPlanner {
         List<TransformRuleDefinition> ordered = new ArrayList<>();
         while (!remaining.isEmpty()) {
             List<TransformRuleDefinition> ready = remaining.stream()
+                    .filter(rule -> !predecessors.containsKey(rule.ruleId())
+                            || placed.contains(predecessors.get(rule.ruleId())))
                     .filter(rule -> rule.after().stream().filter(ids::contains).allMatch(placed::contains))
                     .toList();
             if (ready.size() != 1) {
