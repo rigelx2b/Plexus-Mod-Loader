@@ -78,14 +78,13 @@ final class RegistryNamesFile {
                 cause);
     }
 
-    /** A first migration must preserve Forge's names before the game rotates level.dat_old again (ADR-0051 144). */
-    static <T> void save(
-            T content, Path file, Writer<T> writer, boolean hasForgeNames, boolean hasRecord, Consumer<String> log) {
+    /** A snapshot is required whenever the previous record lacks any Forge name (ADR-0051 144, 151). */
+    static <T> void save(T content, Path file, Writer<T> writer, boolean required, Consumer<String> log) {
         try {
             replace(content, file, writer);
         } catch (IOException | RuntimeException e) {
-            if (hasForgeNames && !hasRecord) {
-                throw failure("Cannot save the first registry snapshot to " + file + ".", e);
+            if (required) {
+                throw failure("Cannot save the required registry snapshot to " + file + ".", e);
             }
             if (e instanceof RuntimeException unchecked) {
                 throw unchecked;

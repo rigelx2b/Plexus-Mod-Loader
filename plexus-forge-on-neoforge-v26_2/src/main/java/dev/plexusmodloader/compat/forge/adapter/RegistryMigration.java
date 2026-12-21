@@ -17,14 +17,17 @@ import java.util.function.Consumer;
 
 /**
  * The names read by {@link MissingMappingsAdapter} on the server thread, before posting missing mappings. Minecraft
- * can rotate both level files before the next attempt. Keep the original names outside that rotation until the first
- * adapter snapshot succeeds (ADR-0051 144–147).
+ * can rotate both level files before the next attempt. Keep names missing from the adapter record outside that
+ * rotation until a snapshot succeeds (ADR-0051 144–147, 151).
  */
-record RegistryMigration<K>(Path root, Map<K, Map<K, Integer>> known, boolean hasForgeNames, boolean hasRecord) {
+record RegistryMigration<K>(
+        Path root, Map<K, Map<K, Integer>> known, boolean hasForgeNames, boolean hasRecord, boolean requiresSave) {
 
     static final String FILE = "data/plexus_forge_registries.dat";
     static final String BACKUP = "plexus_forge_registries.pending.dat";
     static final String FINISHING = BACKUP + ".finishing";
+    static final String REFRESH = "plexus_forge_registries.refresh.dat";
+    static final String REFRESH_FINISHING = REFRESH + ".finishing";
 
     private static final int FORMAT = 1;
 
@@ -40,18 +43,20 @@ record RegistryMigration<K>(Path root, Map<K, Map<K, Integer>> known, boolean ha
             RegistryNamesFile.Writer<Pending<K>> writeBackup) {
         Optional<Map<K, Map<K, Integer>>> record = RegistryNamesFile.read(root.resolve(FILE), readRecord);
         Map<K, Map<K, Integer>> known = new TreeMap<>();
-        Path backup = root.resolve(BACKUP);
-        Path finishing = root.resolve(FINISHING);
-        if (record.isPresent()) {
-            // A readable completed snapshot supersedes leftovers, including those from older adapter versions.
-            retire(backup);
-            retire(finishing);
-        } else if (exists(finishing)) {
-            throw RegistryNamesFile.failure(
-                    "Interrupted registry migration at " + finishing + ". Check the saved files before recovery.", null);
+        Path refresh = root.resolve(REFRESH);
+        if (record.isEmpty() && exists(refresh)) {
+            throw RegistryNamesFile.failure("Missing registry record for " + refresh + ".", null);
         }
-        Optional<Pending<K>> pending =
-                record.isEmpty() ? RegistryNamesFile.read(backup, readBackup) : Optional.empty();
+        // An older record cannot prove that an interrupted refresh was published.
+        requireFinished(root.resolve(REFRESH_FINISHING));
+        if (record.isPresent()) {
+            retire(root.resolve(BACKUP));
+            retire(root.resolve(FINISHING));
+        } else {
+            requireFinished(root.resolve(FINISHING));
+        }
+        Path backup = record.isPresent() ? refresh : root.resolve(BACKUP);
+        Optional<Pending<K>> pending = RegistryNamesFile.read(backup, readBackup);
         if (pending.isPresent()) {
             Pending<K> saved = pending.orElseThrow();
             if (saved.format() != FORMAT || !world(root, seed).equals(saved.world())) {
@@ -67,16 +72,28 @@ record RegistryMigration<K>(Path root, Map<K, Map<K, Integer>> known, boolean ha
             RegistryNamesFile.read(file, readLevel).ifPresent(names -> merge(known, names));
         }
         boolean hasForgeNames = known.values().stream().anyMatch(names -> !names.isEmpty());
-        if (hasForgeNames && record.isEmpty() && !known.equals(pending.map(Pending::names).orElse(Map.of()))) {
-            Pending<K> saved = new Pending<>(FORMAT, world(root, seed), known);
+        Map<K, Map<K, Integer>> unrecorded = new TreeMap<>();
+        Map<K, Map<K, Integer>> recorded = record.orElse(Map.of());
+        known.forEach((registry, names) -> {
+            Map<K, Integer> additions = new TreeMap<>(names);
+            additions.keySet().removeAll(recorded.getOrDefault(registry, Map.of()).keySet());
+            if (!additions.isEmpty()) {
+                unrecorded.put(registry, additions);
+            }
+        });
+        boolean requiresSave = !unrecorded.isEmpty();
+        if (!requiresSave && pending.isPresent()) {
+            retire(backup);
+        } else if (requiresSave && !unrecorded.equals(pending.map(Pending::names).orElse(Map.of()))) {
+            Pending<K> saved = new Pending<>(FORMAT, world(root, seed), unrecorded);
             try {
                 RegistryNamesFile.replace(saved, backup, writeBackup);
             } catch (IOException | RuntimeException e) {
                 throw RegistryNamesFile.failure("Cannot preserve Forge names in " + backup + ".", e);
             }
         }
-        record.ifPresent(names -> merge(known, names));
-        return new RegistryMigration<>(root, known, hasForgeNames, record.isPresent());
+        merge(known, recorded);
+        return new RegistryMigration<>(root, known, hasForgeNames, record.isPresent(), requiresSave);
     }
 
     // A seed follows level-file rotation. Bind it to this particular copy without storing a local path in NBT.
@@ -100,6 +117,13 @@ record RegistryMigration<K>(Path root, Map<K, Map<K, Integer>> known, boolean ha
         return RegistryNamesFile.read(file, path -> true).isPresent();
     }
 
+    private static void requireFinished(Path finishing) {
+        if (exists(finishing)) {
+            throw RegistryNamesFile.failure(
+                    "Interrupted registry migration at " + finishing + ". Check the saved files before recovery.", null);
+        }
+    }
+
     private static void retire(Path file) {
         if (exists(file)) {
             move(file, file.resolveSibling(file.getFileName() + ".retired-" + UUID.randomUUID()));
@@ -116,17 +140,17 @@ record RegistryMigration<K>(Path root, Map<K, Map<K, Integer>> known, boolean ha
 
     <T> void save(T snapshot, RegistryNamesFile.Writer<T> writer, Consumer<String> log) {
         Path record = root.resolve(FILE);
-        if (!hasForgeNames || hasRecord) {
-            RegistryNamesFile.save(snapshot, record, writer, hasForgeNames, hasRecord, log);
+        if (!requiresSave) {
+            RegistryNamesFile.save(snapshot, record, writer, false, log);
             return;
         }
 
-        // Deactivate before publishing the first snapshot. Even a failed deletion cannot leave an active backup.
-        Path backup = root.resolve(BACKUP);
-        Path finishing = root.resolve(FINISHING);
+        // Deactivate before publication. A failed cleanup must never reactivate stale names.
+        Path backup = root.resolve(hasRecord ? REFRESH : BACKUP);
+        Path finishing = root.resolve(hasRecord ? REFRESH_FINISHING : FINISHING);
         move(backup, finishing);
         try {
-            RegistryNamesFile.save(snapshot, record, writer, true, false, log);
+            RegistryNamesFile.save(snapshot, record, writer, true, log);
         } catch (RuntimeException | Error failure) {
             try {
                 move(finishing, backup);

@@ -82,9 +82,88 @@ class RegistryMigrationTest {
         assertTrue(migration.hasRecord());
         assertEquals(Map.of("mod:old", 1, "mod:current", 3, "mod:shared", 5), migration.known().get("items"));
         assertTrue(Files.notExists(root.resolve(RegistryMigration.BACKUP)));
+        assertEquals(
+                Map.of("mod:old", 1, "mod:current", 3),
+                readPending(root.resolve(RegistryMigration.REFRESH)).names().get("items"));
+        assertThrows(IllegalStateException.class, () -> migration.save("resolved", this::failWrite, log::add));
+        assertTrue(log.isEmpty());
+        assertEquals("mod:shared=5", Files.readString(record));
+    }
+
+    @Test
+    void failedRefreshPreservesANewNameFromTheOldLevelFileAcrossRotation() throws IOException {
+        Path old = Files.writeString(root.resolve("level.dat_old"), "mod:new=42");
+        Files.writeString(root.resolve("level.dat"), "");
+        Path record = root.resolve(RegistryMigration.FILE);
+        Files.createDirectories(record.getParent());
+        Files.writeString(record, "mod:existing=7");
+        RegistryMigration<String> first = load();
+
+        IllegalStateException failure =
+                assertThrows(IllegalStateException.class, () -> first.save("resolved", this::failWrite, log::add));
+        assertTrue(failure.getMessage().contains("PLEXUS-COMPAT-321"));
+        assertInstanceOf(IOException.class, failure.getCause());
+        assertEquals("mod:existing=7", Files.readString(record));
+
+        Files.writeString(old, "");
+        RegistryMigration<String> retry = load();
+        assertEquals(Map.of("mod:new", 42, "mod:existing", 7), retry.known().get("items"));
+        assertThrows(IllegalStateException.class, () -> retry.save("resolved", this::failWrite, log::add));
+        RegistryMigration<String> recovered = load();
+        recovered.save(recovered.known(), RegistryMigrationTest::writeNames, log::add);
+        assertEquals(first.known(), readNames(record));
+        assertFalse(load().hasForgeNames());
+        assertTrue(log.isEmpty());
+    }
+
+    @Test
+    void aDifferentIdForAnAlreadyRecordedNameDoesNotRequireARefresh() throws IOException {
+        Files.writeString(root.resolve("level.dat_old"), "mod:shared=1");
+        Path record = root.resolve(RegistryMigration.FILE);
+        Files.createDirectories(record.getParent());
+        Files.writeString(record, "mod:shared=5");
+
+        RegistryMigration<String> migration = load();
+        assertEquals(Map.of("mod:shared", 5), migration.known().get("items"));
+        assertTrue(Files.notExists(root.resolve(RegistryMigration.REFRESH)));
         migration.save("resolved", this::failWrite, log::add);
         assertEquals(1, log.size());
         assertEquals("mod:shared=5", Files.readString(record));
+    }
+
+    @Test
+    void aRefreshWithoutItsRecordStopsBeforeStartingAnotherMigration() throws IOException {
+        Path old = Files.writeString(root.resolve("level.dat_old"), "mod:new=42");
+        Path record = root.resolve(RegistryMigration.FILE);
+        Files.createDirectories(record.getParent());
+        Files.writeString(record, "mod:existing=7");
+        load();
+        Files.writeString(old, "");
+        Files.move(record, root.resolve("removed.dat"));
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, this::load);
+        assertTrue(failure.getMessage().contains(RegistryMigration.REFRESH));
+        assertEquals(
+                Map.of("mod:new", 42),
+                readPending(root.resolve(RegistryMigration.REFRESH)).names().get("items"));
+        assertTrue(Files.notExists(root.resolve(RegistryMigration.BACKUP)));
+    }
+
+    @Test
+    void anInterruptedRefreshCannotBeRetiredByTheOlderRecord() throws IOException {
+        Path old = Files.writeString(root.resolve("level.dat_old"), "mod:new=42");
+        Path record = root.resolve(RegistryMigration.FILE);
+        Files.createDirectories(record.getParent());
+        Files.writeString(record, "mod:existing=7");
+        load();
+        Files.writeString(old, "");
+        Path finishing =
+                Files.move(root.resolve(RegistryMigration.REFRESH), root.resolve(RegistryMigration.REFRESH_FINISHING));
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, this::load);
+        assertTrue(failure.getMessage().contains(finishing.toString()));
+        assertEquals(Map.of("mod:new", 42), readPending(finishing).names().get("items"));
+        assertEquals("mod:existing=7", Files.readString(record));
     }
 
     @Test

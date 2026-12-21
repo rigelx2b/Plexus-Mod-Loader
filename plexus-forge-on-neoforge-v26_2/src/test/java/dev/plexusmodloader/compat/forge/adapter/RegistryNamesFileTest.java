@@ -177,7 +177,7 @@ class RegistryNamesFileTest {
 
         IllegalStateException failure = assertThrows(
                 IllegalStateException.class,
-                () -> RegistryNamesFile.save("names", file, RegistryNamesFileTest::failWrite, true, false, log::add));
+                () -> RegistryNamesFile.save("names", file, RegistryNamesFileTest::failWrite, true, log::add));
 
         assertInstanceOf(IOException.class, failure.getCause());
         assertTrue(failure.getMessage().contains(file.toString()));
@@ -190,7 +190,7 @@ class RegistryNamesFileTest {
         Path file = Files.writeString(folder.resolve("names.dat"), "old names");
         List<String> log = new ArrayList<>();
 
-        RegistryNamesFile.save("names", file, RegistryNamesFileTest::failWrite, true, true, log::add);
+        RegistryNamesFile.save("names", file, RegistryNamesFileTest::failWrite, false, log::add);
 
         assertEquals("old names", Files.readString(file));
         assertEquals(1, log.size());
@@ -202,7 +202,7 @@ class RegistryNamesFileTest {
         Path file = folder.resolve("names.dat");
         List<String> log = new ArrayList<>();
 
-        RegistryNamesFile.save("names", file, RegistryNamesFileTest::failWrite, false, false, log::add);
+        RegistryNamesFile.save("names", file, RegistryNamesFileTest::failWrite, false, log::add);
 
         assertEquals(1, log.size());
         assertTrue(log.getFirst().contains(file.toString()));
