@@ -121,6 +121,7 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
             throw new IllegalStateException(
                     "A Forge mod does not let this world load without these registered names: " + failed);
         }
+        RegistrySnapshots.retainUnavailable(saved, known);
         migration.save(saved, NbtIo::writeCompressed, log);
     }
 

@@ -44,6 +44,16 @@ final class RegistrySnapshots {
         return new RegistryMigration.Pending<>(version.value(), world.value(), names);
     }
 
+    /** Forge may omit a registry from its fields, or the game may lack it on this launch. */
+    static void retainUnavailable(CompoundTag saved, Map<Identifier, Map<Identifier, Integer>> known) {
+        known.forEach((registry, names) -> {
+            String key = registry.toString();
+            if (saved.get(key) == null) {
+                saved.put(key, snapshot(names));
+            }
+        });
+    }
+
     static CompoundTag snapshot(Map<Identifier, Integer> keep) {
         ListTag ids = new ListTag();
         keep.forEach((name, id) -> {

@@ -129,6 +129,29 @@ class RegistrySnapshotsTest {
     }
 
     @Test
+    void unavailableRegistriesSurviveRotationWithoutOverwritingRefreshedIds() throws IOException {
+        Identifier lost = Identifier.parse("mod:lost");
+        CompoundTag original = record();
+        original.put("mod:unlisted", RegistrySnapshots.snapshot(Map.of(lost, 8)));
+        original.put("mod:no_game_registry", RegistrySnapshots.snapshot(Map.of(lost, 9)));
+        Path old = root.resolve("level.dat_old");
+        writeLevel(old, original);
+        RegistryMigration<Identifier> migration = load(root, 42L);
+        NbtIo.writeCompressed(new CompoundTag(), old);
+
+        CompoundTag saved = registry(RegistrySnapshots.snapshot(Map.of(lost, 17)));
+        RegistrySnapshots.retainUnavailable(saved, migration.known());
+        migration.save(saved, NbtIo::writeCompressed, message -> {});
+
+        assertEquals(
+                Map.of(
+                        Identifier.parse("minecraft:item"), Map.of(lost, 17),
+                        Identifier.parse("mod:unlisted"), Map.of(lost, 8),
+                        Identifier.parse("mod:no_game_registry"), Map.of(lost, 9)),
+                load(root, 42L).known());
+    }
+
+    @Test
     void anEmptyIdsListIsValidInACompletedSnapshot() throws IOException {
         Path file = root.resolve(RegistryMigration.FILE);
         Files.createDirectories(file.getParent());
