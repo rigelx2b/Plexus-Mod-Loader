@@ -236,7 +236,10 @@ class RegistrySnapshotsTest {
         assertTrue(migration.requiresSave());
         Map<Identifier, Map<Identifier, Integer>> expected =
                 Map.of(items, Map.of(old, 2, mod, 3), unavailable, Map.of(stone, 4));
-        assertEquals(expected, RegistrySnapshots.readBackup(root.resolve(RegistryMigration.REFRESH)).names());
+        assertEquals(
+                expected,
+                RegistrySnapshots.readBackup(root.resolve(RegistryMigration.REFRESH))
+                        .names());
 
         Map<Identifier, Integer> keep = RegistrySnapshots.retainUnregistered(
                 migration.known().get(items), keys::contains, name -> mod, (name, id) -> {});

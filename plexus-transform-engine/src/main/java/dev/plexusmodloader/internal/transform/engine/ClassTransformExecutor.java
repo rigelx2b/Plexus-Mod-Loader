@@ -183,7 +183,8 @@ public final class ClassTransformExecutor {
                         + " to " + internalName + " after another loader's transformer changed it: "
                         + problem.get());
             } else {
-                byMethod.computeIfAbsent(method.orElseThrow(), ignored -> new ArrayList<>()).add(rule);
+                byMethod.computeIfAbsent(method.orElseThrow(), ignored -> new ArrayList<>())
+                        .add(rule);
             }
         }
         // An early observer may already be on the method a redirect now matches. Check it too,

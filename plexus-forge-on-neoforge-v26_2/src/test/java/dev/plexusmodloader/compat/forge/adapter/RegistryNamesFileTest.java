@@ -124,11 +124,12 @@ class RegistryNamesFileTest {
 
         assertThrows(
                 AtomicMoveNotSupportedException.class,
-                () -> RegistryNamesFile.replace("new names", file, RegistryNamesFileTest::write, (from, to, options) -> {
-                    assertTrue(List.of(options).contains(StandardCopyOption.ATOMIC_MOVE));
-                    assertEquals("new names", Files.readString(from));
-                    throw new AtomicMoveNotSupportedException(from.toString(), to.toString(), "unsupported");
-                }));
+                () -> RegistryNamesFile.replace(
+                        "new names", file, RegistryNamesFileTest::write, (from, to, options) -> {
+                            assertTrue(List.of(options).contains(StandardCopyOption.ATOMIC_MOVE));
+                            assertEquals("new names", Files.readString(from));
+                            throw new AtomicMoveNotSupportedException(from.toString(), to.toString(), "unsupported");
+                        }));
 
         assertEquals("old names", Files.readString(file));
         assertEquals(List.of(file), files(folder));

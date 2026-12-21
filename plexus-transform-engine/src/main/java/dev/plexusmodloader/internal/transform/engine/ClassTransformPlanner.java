@@ -117,7 +117,8 @@ public final class ClassTransformPlanner {
         Map<MethodTarget, List<TransformRuleDefinition>> byMethod = new LinkedHashMap<>();
         for (TransformRuleDefinition rule : candidates) {
             MethodTarget target = rule.target();
-            if (rule.action() instanceof RedirectCall redirect && redirect.renamedCallerDescriptor().isPresent()) {
+            if (rule.action() instanceof RedirectCall redirect
+                    && redirect.renamedCallerDescriptor().isPresent()) {
                 // Group by the method the executor would actually change. Keep the rule's original target for
                 // the late pass, and the declared key for missing targets so their diagnostics stay unchanged.
                 String owner = target.ownerInternalName();

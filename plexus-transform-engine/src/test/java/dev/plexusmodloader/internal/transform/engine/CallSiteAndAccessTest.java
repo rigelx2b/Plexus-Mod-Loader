@@ -233,7 +233,8 @@ class CallSiteAndAccessTest {
 
         assertEquals(1, skipped.size());
         assertTrue(skipped.getFirst().startsWith("PLEXUS-TRANSFORM-011 rule test:middle"));
-        assertEquals(List.of("test:first", "test:last"), executor.report().getFirst().appliedRuleIds());
+        assertEquals(
+                List.of("test:first", "test:last"), executor.report().getFirst().appliedRuleIds());
         assertTrue(calls(late).contains("visit: " + HOOKS + ".shout"));
         assertTrue(calls(late).contains("visit: " + HOOKS + ".visitReturnFirst"));
     }
@@ -258,13 +259,17 @@ class CallSiteAndAccessTest {
 
         assertEquals(1, skipped.size());
         assertTrue(skipped.getFirst().startsWith("PLEXUS-TRANSFORM-011 rule test:b"));
-        assertEquals(List.of("test:a", "test:c", "test:d"), executor.report().getFirst().appliedRuleIds());
+        assertEquals(
+                List.of("test:a", "test:c", "test:d"),
+                executor.report().getFirst().appliedRuleIds());
         assertEquals(
                 List.of(
                         "visit: " + HOOKS + ".shout",
                         "visit: " + HOOKS + ".visitReturnFirst",
                         "visit: " + HOOKS + ".visitReturnSecond"),
-                calls(late).stream().filter(call -> call.startsWith("visit: " + HOOKS)).toList());
+                calls(late).stream()
+                        .filter(call -> call.startsWith("visit: " + HOOKS))
+                        .toList());
     }
 
     private static byte[] visitWithTrim(boolean overload) {
@@ -308,9 +313,10 @@ class CallSiteAndAccessTest {
         byte[] late = executor.transformLate(TARGET, bytes(TARGET), skipped::add);
 
         assertEquals(2, skipped.size());
-        assertTrue(skipped.stream().allMatch(message -> message.startsWith("PLEXUS-TRANSFORM-004")
-                && message.contains("visit" + VISIT)
-                && message.contains("both redirect calls")));
+        assertTrue(skipped.stream()
+                .allMatch(message -> message.startsWith("PLEXUS-TRANSFORM-004")
+                        && message.contains("visit" + VISIT)
+                        && message.contains("both redirect calls")));
         assertTrue(skipped.getFirst().contains("rule=test:original"));
         assertTrue(skipped.getLast().contains("rule=test:existing"));
         assertTrue(calls(late).contains("visit: java/lang/String.toUpperCase"));
@@ -342,8 +348,14 @@ class CallSiteAndAccessTest {
 
         assertTrue(skipped.isEmpty());
         assertEquals(List.of("test:head"), executor.report().getFirst().appliedRuleIds());
-        assertEquals(List.of("test:return", "test:original"), executor.report().getLast().appliedRuleIds());
-        assertEquals(1, calls(late).stream().filter(("visit: " + HOOKS + ".visitHeadFirst")::equals).count());
+        assertEquals(
+                List.of("test:return", "test:original"),
+                executor.report().getLast().appliedRuleIds());
+        assertEquals(
+                1,
+                calls(late).stream()
+                        .filter(("visit: " + HOOKS + ".visitHeadFirst")::equals)
+                        .count());
         assertTrue(calls(late).contains("visit: " + HOOKS + ".shout"));
         assertTrue(calls(late).contains("visit: " + HOOKS + ".visitReturnFirst"));
     }

@@ -78,13 +78,15 @@ record RegistryMigration<K>(
         Map<K, Map<K, Integer>> recorded = record.orElse(Map.of());
         known.forEach((registry, names) -> {
             Map<K, Integer> additions = new TreeMap<>(names);
-            additions.keySet().removeAll(recorded.getOrDefault(registry, Map.of()).keySet());
+            additions
+                    .keySet()
+                    .removeAll(recorded.getOrDefault(registry, Map.of()).keySet());
             unrecorded.put(registry, additions);
         });
         Throwable lookupFailure = null;
         try {
-            unrecorded.forEach((registry, names) ->
-                    names.keySet().removeIf(name -> !includedInSnapshot.test(registry, name)));
+            unrecorded.forEach(
+                    (registry, names) -> names.keySet().removeIf(name -> !includedInSnapshot.test(registry, name)));
         } catch (RuntimeException | LinkageError e) {
             // Keep the failing key and every unchecked name until the backup is safe.
             lookupFailure = e;
@@ -93,7 +95,8 @@ record RegistryMigration<K>(
         boolean requiresSave = !unrecorded.isEmpty();
         if (!requiresSave && pending.isPresent()) {
             retire(backup);
-        } else if (requiresSave && !unrecorded.equals(pending.map(Pending::names).orElse(Map.of()))) {
+        } else if (requiresSave
+                && !unrecorded.equals(pending.map(Pending::names).orElse(Map.of()))) {
             Pending<K> saved = new Pending<>(FORMAT, world(root, seed), unrecorded);
             try {
                 RegistryNamesFile.replace(saved, backup, writeBackup);
@@ -112,7 +115,8 @@ record RegistryMigration<K>(
     private static String world(Path root, long seed) {
         try {
             Path directory = root.toRealPath();
-            Object key = Files.readAttributes(directory, BasicFileAttributes.class).fileKey();
+            Object key =
+                    Files.readAttributes(directory, BasicFileAttributes.class).fileKey();
             String identity = seed + "\0" + directory + "\0" + key;
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
@@ -122,7 +126,8 @@ record RegistryMigration<K>(
     }
 
     private static <K> void merge(Map<K, Map<K, Integer>> known, Map<K, Map<K, Integer>> source) {
-        source.forEach((registry, names) -> known.computeIfAbsent(registry, key -> new TreeMap<>()).putAll(names));
+        source.forEach((registry, names) ->
+                known.computeIfAbsent(registry, key -> new TreeMap<>()).putAll(names));
     }
 
     private static boolean exists(Path file) {
@@ -132,7 +137,8 @@ record RegistryMigration<K>(
     private static void requireFinished(Path finishing) {
         if (exists(finishing)) {
             throw RegistryNamesFile.failure(
-                    "Interrupted registry migration at " + finishing + ". Check the saved files before recovery.", null);
+                    "Interrupted registry migration at " + finishing + ". Check the saved files before recovery.",
+                    null);
         }
     }
 

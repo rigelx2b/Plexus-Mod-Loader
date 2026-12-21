@@ -36,7 +36,8 @@ class RegistryMigrationTest {
                 assertThrows(IllegalStateException.class, () -> first.save("resolved", this::failWrite, log::add));
         assertInstanceOf(IOException.class, failure.getCause());
         assertTrue(Files.notExists(record));
-        assertEquals(Map.of("items", Map.of("mod:lost", 42)), readPending(backup).names());
+        assertEquals(
+                Map.of("items", Map.of("mod:lost", 42)), readPending(backup).names());
 
         // On restart the game has replaced the only level file that still held Forge names.
         Files.writeString(root.resolve("level.dat_old"), "");
@@ -65,7 +66,9 @@ class RegistryMigrationTest {
         assertTrue(migration.hasForgeNames());
         assertFalse(migration.hasRecord());
         assertEquals(Map.of("items", Map.of("mod:old", 1)), migration.known());
-        assertEquals(migration.known(), readPending(root.resolve(RegistryMigration.BACKUP)).names());
+        assertEquals(
+                migration.known(),
+                readPending(root.resolve(RegistryMigration.BACKUP)).names());
     }
 
     @Test
@@ -80,7 +83,9 @@ class RegistryMigrationTest {
 
         assertTrue(migration.hasForgeNames());
         assertTrue(migration.hasRecord());
-        assertEquals(Map.of("mod:old", 1, "mod:current", 3, "mod:shared", 5), migration.known().get("items"));
+        assertEquals(
+                Map.of("mod:old", 1, "mod:current", 3, "mod:shared", 5),
+                migration.known().get("items"));
         assertTrue(Files.notExists(root.resolve(RegistryMigration.BACKUP)));
         assertEquals(
                 Map.of("mod:old", 1, "mod:current", 3),
@@ -230,7 +235,8 @@ class RegistryMigrationTest {
         assertTrue(Files.notExists(backup));
         assertTrue(Files.notExists(finishing));
         try (var files = Files.list(root)) {
-            List<Path> retired = files.filter(path -> path.getFileName().toString().contains(".retired-"))
+            List<Path> retired = files.filter(
+                            path -> path.getFileName().toString().contains(".retired-"))
                     .toList();
             assertEquals(2, retired.size());
             for (Path file : retired) {
@@ -302,7 +308,8 @@ class RegistryMigrationTest {
 
     private static RegistryMigration.Pending<String> readPending(Path file) throws IOException {
         List<String> lines = Files.readAllLines(file);
-        return new RegistryMigration.Pending<>(Integer.parseInt(lines.removeFirst()), lines.removeFirst(), parse(lines));
+        return new RegistryMigration.Pending<>(
+                Integer.parseInt(lines.removeFirst()), lines.removeFirst(), parse(lines));
     }
 
     private static void writePending(RegistryMigration.Pending<String> pending, Path file) throws IOException {

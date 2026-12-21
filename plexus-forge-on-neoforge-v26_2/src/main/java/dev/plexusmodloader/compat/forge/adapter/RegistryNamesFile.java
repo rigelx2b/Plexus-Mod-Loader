@@ -89,8 +89,8 @@ final class RegistryNamesFile {
             if (e instanceof RuntimeException unchecked) {
                 throw unchecked;
             }
-            log.accept("Forge on NeoForge: the registered names of this world could not be written to " + file + ": "
-                    + e);
+            log.accept(
+                    "Forge on NeoForge: the registered names of this world could not be written to " + file + ": " + e);
         }
     }
 
