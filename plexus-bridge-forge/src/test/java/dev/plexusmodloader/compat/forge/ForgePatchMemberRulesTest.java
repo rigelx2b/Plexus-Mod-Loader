@@ -196,10 +196,7 @@ class ForgePatchMemberRulesTest {
                 MethodTypeDesc.of(FUNCTION),
                 MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_Object),
                 MethodHandleDesc.ofMethod(
-                        DirectMethodHandleDesc.Kind.VIRTUAL,
-                        CHUNK,
-                        "getWorldForge",
-                        MethodTypeDesc.of(LEVEL_ACCESSOR)),
+                        DirectMethodHandleDesc.Kind.VIRTUAL, CHUNK, "getWorldForge", MethodTypeDesc.of(LEVEL_ACCESSOR)),
                 MethodTypeDesc.of(LEVEL_ACCESSOR, CHUNK));
     }
 

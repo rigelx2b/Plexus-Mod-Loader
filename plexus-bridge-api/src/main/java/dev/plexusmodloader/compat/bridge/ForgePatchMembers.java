@@ -194,7 +194,8 @@ public final class ForgePatchMembers {
      */
     public static Set<Member> notRewritten(ClassModel model) {
         Set<Member> members = new HashSet<>();
-        // Each nested dynamic constant has its own pool entry. Visiting those once also covers cycles without recursion.
+        // Each nested dynamic constant has its own pool entry. Visiting those once also covers cycles without
+        // recursion.
         for (PoolEntry entry : model.constantPool()) {
             if (entry instanceof DynamicConstantPoolEntry dynamic) {
                 addReferencedMember(members, dynamic.bootstrap().bootstrapMethod());
