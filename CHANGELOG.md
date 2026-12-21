@@ -21,17 +21,18 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 - A world's saved Forge registry names are kept when their file cannot be read: the world does not load and the file stays as it was, so the names are not written away.
 - A Forge block model that calls `BlockStateModel.super` with Forge's model data runs the default method in the game too, instead of calling itself without end.
 - A Forge mod's method reference to a member only MinecraftForge's patch adds, such as `ChunkAccess::getWorldForge`, is rewritten like a call of it. A use that cannot be rewritten leaves the mod out before launch instead of failing in the game.
-- On Minecraft 26.1 to 26.3, a Plexus Mod that reads data or asset files on reload now works beside NeoForge mods. NeoForge used to stop the world from loading ("A non-vanilla reload listener ... was added via mixin"). Plexus Mod Loader now adds the mod's listener through NeoForge's own reload events. The client side of this fix has not been tried in a game window yet.
+- On Minecraft 26.1 to 26.3, a Plexus Mod that reads data files on reload now works beside NeoForge mods. Before, NeoForge stopped the world from loading with "A non-vanilla reload listener ... was added via mixin". Plexus Mod Loader now adds the mod's listener through NeoForge's own reload event. Asset files on the client take the same path, but that has not been tried in a game window yet.
 
 ### Known Limitations
 
 - Forge on NeoForge covers Minecraft 26.1 to 26.3 only. On 1.20.1 to 1.21.11 MinecraftForge still runs Forge mods, and NeoForge mods beside them are left out with `PLEXUS-COMPAT-221`.
 - Not every Forge mod runs beside NeoForge. The compatibility page lists what was measured.
+- The NeoForge reload listener fix covers 26.1 to 26.3. Whether NeoForge for 1.21.11 has the same check was not looked at.
 
 ### Verification
 
 - Windows 11 and Java 25: root `check`, `build-logic` `check`, `installerDistributions`, and `serverInstallTest` on all nine versions. `compatibilityMatrix` ran on 26.1, 26.2, 26.3, 1.21.11, 1.21.1, 1.20.4 and 1.20.1, and `compatibilityCorpus` on 26.2. All passed. Details: `docs/verification/3.0.0/release.md`.
-- Forge mods beside NeoForge, headless: 35 of 37 in-scope Forge mods run on 26.2, 15 of 35 on 26.1 and 28 of 39 on 26.3.
+- Forge mods beside NeoForge, headless corpus check: on 26.2, 35 of the 37 in-scope Forge mods run (38 of 40 mod files). On 26.1, 15 of 35 mod files run, and on 26.3, 28 of 39.
 - Forge registry recovery and migration were checked on disposable 26.2 worlds. Client windows and manual QA have not run yet.
 
 ## 2.6.1 — 2026-12-12
