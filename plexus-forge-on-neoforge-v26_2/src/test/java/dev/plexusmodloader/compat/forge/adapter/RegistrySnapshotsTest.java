@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
@@ -149,6 +150,30 @@ class RegistrySnapshotsTest {
                         Identifier.parse("mod:unlisted"), Map.of(lost, 8),
                         Identifier.parse("mod:no_game_registry"), Map.of(lost, 9)),
                 load(root, 42L).known());
+    }
+
+    @Test
+    void anAliasKeepsItsOriginalIdAndBecomesMissingWhenTheAliasGoesAway() throws IOException {
+        Identifier old = Identifier.parse("mod:old");
+        Identifier target = Identifier.parse("mod:current");
+        Identifier lost = Identifier.parse("mod:lost");
+        Map<Identifier, Integer> missing = new LinkedHashMap<>();
+        Map<Identifier, Integer> keep = RegistrySnapshots.retainUnregistered(
+                Map.of(old, 7, target, 8, lost, 9),
+                target::equals,
+                name -> name.equals(old) ? target : name,
+                missing::put);
+        assertEquals(Map.of(lost, 9), missing);
+        assertEquals(Map.of(old, 7, lost, 9), keep);
+
+        keep.put(target, 18);
+        Path file = root.resolve("snapshot.dat");
+        NbtIo.writeCompressed(registry(RegistrySnapshots.snapshot(keep)), file);
+        Map<Identifier, Integer> reloaded = RegistrySnapshots.readRecord(file).get(Identifier.parse("minecraft:item"));
+        assertEquals(Map.of(old, 7, target, 18, lost, 9), reloaded);
+        missing.clear();
+        RegistrySnapshots.retainUnregistered(reloaded, target::equals, name -> name, missing::put);
+        assertEquals(Map.of(old, 7, lost, 9), missing);
     }
 
     @Test

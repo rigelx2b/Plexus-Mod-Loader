@@ -2,8 +2,12 @@ package dev.plexusmodloader.compat.forge.adapter;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
@@ -52,6 +56,24 @@ final class RegistrySnapshots {
                 saved.put(key, snapshot(names));
             }
         });
+    }
+
+    /** Keep original IDs for absent keys. Only names without an alias need a missing mapping event. */
+    static Map<Identifier, Integer> retainUnregistered(
+            Map<Identifier, Integer> known,
+            Predicate<Identifier> registered,
+            UnaryOperator<Identifier> resolve,
+            BiConsumer<Identifier, Integer> missing) {
+        Map<Identifier, Integer> keep = new LinkedHashMap<>();
+        known.forEach((name, id) -> {
+            if (!registered.test(name)) {
+                keep.put(name, id);
+                if (resolve.apply(name).equals(name)) {
+                    missing.accept(name, id);
+                }
+            }
+        });
+        return keep;
     }
 
     static CompoundTag snapshot(Map<Identifier, Integer> keep) {

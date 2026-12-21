@@ -4,7 +4,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -129,12 +128,8 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
     private <T> CompoundTag resolve(
             IForgeRegistry<T> registry, Registry<?> game, Map<Identifier, Integer> known, List<String> failed) {
         List<MissingMappingsEvent.Mapping<?>> missing = new ArrayList<>();
-        known.forEach((name, id) -> {
-            if (!game.containsKey(name) && game.resolve(name).equals(name)) {
-                missing.add(new Decided<>(registry, name, id));
-            }
-        });
-        Map<Identifier, Integer> keep = new LinkedHashMap<>();
+        Map<Identifier, Integer> keep = RegistrySnapshots.retainUnregistered(
+                known, game::containsKey, game::resolve, (name, id) -> missing.add(new Decided<>(registry, name, id)));
         game.keySet().stream()
                 .filter(name -> !name.getNamespace().equals(Identifier.DEFAULT_NAMESPACE))
                 .sorted()
@@ -144,7 +139,6 @@ public final class MissingMappingsAdapter implements ForgeAdapter {
             for (MissingMappingsEvent.Mapping<?> mapping : missing) {
                 Decided<?> decided = (Decided<?>) mapping;
                 Identifier name = mapping.getKey();
-                keep.put(name, mapping.getId());
                 Identifier target = decided.replacement == null ? null : replacement(registry, decided);
                 if (target != null) {
                     game.addAlias(name, target);
