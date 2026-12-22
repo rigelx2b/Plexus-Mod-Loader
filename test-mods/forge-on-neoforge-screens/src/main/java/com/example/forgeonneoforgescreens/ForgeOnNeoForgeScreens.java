@@ -5,6 +5,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.packs.resources.ReloadableResourceManager;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraftforge.client.event.ClientChatEvent;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.ContainerScreenEvent;
@@ -45,6 +47,15 @@ public final class ForgeOnNeoForgeScreens {
                         Minecraft.getInstance().isSameThread()
                                 ? "render thread"
                                 : "thread " + Thread.currentThread().getName())));
+        // ADR-0051 165: Forge's client takes a reload listener registered on the game's manager in load complete, as
+        // JourneyMap does; NeoForge's list is unmodifiable on 26.1 and 26.1.1.
+        FMLLoadCompleteEvent.getBus(context.getModBusGroup())
+                .addListener(event -> event.enqueueWork(() -> {
+                    ResourceManagerReloadListener listener = resources -> {};
+                    ((ReloadableResourceManager) Minecraft.getInstance().getResourceManager())
+                            .registerReloadListener(listener);
+                    LOGGER.info("[{}] reload listener registered in load complete", MOD_ID);
+                }));
         ScreenEvent.Render.Pre.BUS.addListener(event -> {
             once("ScreenEvent.Render.Pre for " + event.getScreen().getClass().getSimpleName());
         });

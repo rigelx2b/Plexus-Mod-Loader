@@ -292,6 +292,12 @@ final class ForgeModContainer extends ModContainer {
             Function<BusGroup, EventBus<E>> bus,
             BiFunction<net.minecraftforge.fml.ModContainer, ModLoadingStage, E> event,
             ModLoadingStage stage) {
+        if (PlexusFml.isClient()) {
+            Executor minecraft = renderThread();
+            if (minecraft != null) {
+                ForgeClientReloadListeners.openListeners(minecraft, PlexusFml::log);
+            }
+        }
         if (QUEUED_STAGES.add(stage)) {
             if (stage == ModLoadingStage.COMPLETE && PlexusFml.isClient()) {
                 neoForge.enqueueWork(() -> onRenderThread(stage));
