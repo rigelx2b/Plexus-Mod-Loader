@@ -90,6 +90,15 @@ class ForeignMixinPictureInPictureRulesTest {
                         .toList());
     }
 
+    /** Physics Mod 3.2.5 for 26.3 names {@code argsOnly}; 3.2.4 for 26.2 does not (ADR-0051 166). */
+    @Test
+    void listHandlerThatTakesArgumentsOnlyMovesToo() throws ReflectiveOperationException {
+        byte[] rewritten = ForeignMixinRetargets.apply(listMixin("HEAD", false, true), RULES, game(false));
+        Method added = load(rewritten).getDeclaredMethod("add$plexusConverted", List.class);
+        added.setAccessible(true);
+        assertEquals(List.of("neo", "forge"), added.invoke(null, List.of("neo")));
+    }
+
     @Test
     void otherListHandlersStay() {
         byte[] head = listMixin("HEAD", false);
@@ -179,6 +188,10 @@ class ForeignMixinPictureInPictureRulesTest {
 
     /** A mixin whose static {@code @ModifyVariable} handler adds {@code "forge"} to a copy of the list it gets. */
     private static byte[] listMixin(String at, boolean named) {
+        return listMixin(at, named, false);
+    }
+
+    private static byte[] listMixin(String at, boolean named, boolean argsOnly) {
         return ClassFile.of().build(MIXIN, type -> {
             mixinAnnotation(type);
             List<AnnotationElement> elements = new java.util.ArrayList<>(List.of(
@@ -189,6 +202,9 @@ class ForeignMixinPictureInPictureRulesTest {
                                     ClassDesc.ofDescriptor(MIXIN_PACKAGE + "injection/At;"),
                                     AnnotationElement.ofString("value", at)))),
                     AnnotationElement.ofInt("ordinal", 0)));
+            if (argsOnly) {
+                elements.add(AnnotationElement.ofBoolean("argsOnly", true));
+            }
             if (named) {
                 elements.add(AnnotationElement.ofString("name", "renderers"));
             }

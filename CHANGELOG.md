@@ -34,7 +34,7 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 
 - Windows 11 and Java 25: root `check`, `build-logic` `check`, `installerDistributions`, and `serverInstallTest` on all nine versions. `compatibilityMatrix` ran on 26.1, 26.2, 26.3, 1.21.11, 1.21.1, 1.20.4 and 1.20.1, and `compatibilityCorpus` on 26.2. All passed. Details: `docs/verification/3.0.0/release.md`.
 - Forge mods beside NeoForge, headless pre-launch check of the corpus, counting the mod files a player installs (nested jars are not counted, and CrashAssistant and CustomSkinLoader are out of scope): 35 of 35 pass on 26.2, 31 of 33 on 26.3, 29 of 32 on 26.1.2, 17 of 30 on 26.1.1, and 17 of 30 on 26.1. This check starts no mod.
-- The same corpus in a client window: 26.1.2 joined a world and quit normally with 32 Forge mod files, nested jars included. 26.1.1 froze after joining because of JourneyMap; the fix above has not run in a window yet, and neither have 26.1, 26.2 and 26.3.
+- The same corpus in a client window joined a world and quit normally on 26.1 and 26.1.1 (19 Forge mod files each, nested jars included), 26.1.2 (32) and 26.2 (38). On 26.3 it does not reach a world yet: a fluid without NeoForge's fluid type stops the first resource load. MinecraftForge itself ran the corpus on all five versions, and on 26.1 and 26.1.1 it leaves out the same nine mod files that need a newer Forge.
 - Forge registry recovery and migration were checked on disposable 26.2 worlds. Other client windows and manual QA have not run yet.
 
 ## 2.6.1 — 2026-12-12

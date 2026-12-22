@@ -29,7 +29,8 @@ import java.util.function.Function;
  * {@code (List, List)List}. A handler moves when it is private, its descriptor is {@code (List)List}, and its visible
  * {@code @ModifyVariable} has one {@code method} selector naming the rule's method (with that method's descriptor or
  * none), one {@code @At} with {@code value = "HEAD"} and nothing but {@code remap}, and no element but {@code at}, {@code
- * method}, {@code remap} and an {@code ordinal} of 0. Then the handler keeps its other annotations as a plain method, and
+ * method}, {@code remap}, {@code argsOnly} (at the head the arguments are the only variables, so either value names the
+ * same list) and an {@code ordinal} of 0. Then the handler keeps its other annotations as a plain method, and
  * a new private handler with the {@code @ModifyVariable} (of the same {@code static}-ness) calls it with a new empty
  * {@code ArrayList} and returns {@code replacement(hostList, answer)}. Any other handler stays as written, and the host's
  * Mixin reads it as before.
@@ -40,7 +41,7 @@ final class ForeignMixinConvertedLists {
     private static final String LIST = "Ljava/util/List;";
     private static final String HANDLER = "(" + LIST + ")" + LIST;
     private static final String CONVERTER = "(" + LIST + LIST + ")" + LIST;
-    private static final Set<String> ELEMENTS = Set.of("at", "method", "remap", "ordinal");
+    private static final Set<String> ELEMENTS = Set.of("at", "method", "remap", "argsOnly", "ordinal");
     private static final String SUFFIX = "$plexusConverted";
 
     private ForeignMixinConvertedLists() {}
