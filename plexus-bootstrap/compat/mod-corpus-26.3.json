@@ -1265,7 +1265,12 @@
       "loader": "forge",
       "projectId": "onSQdWhM",
       "reason": "required by O7RBXm3n",
-      "missing": true
+      "note": "Added by hand: Modrinth tags this 26.3 build with game version 26.2, so a refresh reports it missing",
+      "version": "forge-26.3-6.9.0",
+      "versionId": "DaLgbo0u",
+      "file": "libIPN-forge-26.3-6.9.0.jar",
+      "url": "https://cdn.modrinth.com/data/onSQdWhM/versions/DaLgbo0u/libIPN-forge-26.3-6.9.0.jar",
+      "sha512": "ef5e432bba158b313fa02f6b1d4d6d27cd6a3113875e8ec6f909e54e756349ee02b68007055a34cf2631b2be6a1f7f183643ea6520646bcc86c729f6aac19e71"
     },
     {
       "loader": "forge",
