@@ -118,6 +118,9 @@ public final class ForgeOnNeoForgeScope {
             "net/minecraftforge/client/event/RegisterPictureInPictureRendererEvent",
             // ADR-0051 102: a creative tab's contents (CreativeTabContentsAdapter; see ONLY_MEMBERS).
             "net/minecraftforge/event/BuildCreativeModeTabContentsEvent",
+            // ADR-0051 157: posted by ItemComponentsAdapter as NeoForge builds the default components of items.
+            "net/minecraftforge/event/GatherComponentsEvent",
+            "net/minecraftforge/event/GatherComponentsEvent$Item",
             // ADR-0051 103: the context of NeoForge's ops (ConditionsAdapter; see ONLY_MEMBERS). Forge's ICondition and
             // its IContext are renamed to NeoForge's (ForgeClassRenames).
             "net/minecraftforge/common/crafting/conditions/ConditionCodec",

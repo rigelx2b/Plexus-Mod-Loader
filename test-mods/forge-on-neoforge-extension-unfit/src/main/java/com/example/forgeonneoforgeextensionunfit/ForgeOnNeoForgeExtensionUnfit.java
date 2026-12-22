@@ -1,9 +1,9 @@
 package com.example.forgeonneoforgeextensionunfit;
 
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
@@ -12,7 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Forge on NeoForge, F-N5: a Forge mod whose item overrides {@code getBurnTime(ItemStack, RecipeType)}, a method only
+ * Forge on NeoForge, F-N5: a Forge mod whose item overrides {@code onEntitySwing(ItemStack, LivingEntity)}, a method only
  * Forge's {@code IForgeItem} adds to {@code Item} (NeoForge's {@code IItemExtension} takes a third argument). NeoForge's
  * game would never call it, so the link check leaves the mod out before it runs.
  */
@@ -25,22 +25,22 @@ public final class ForgeOnNeoForgeExtensionUnfit {
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, MOD_ID);
 
     static final RegistryObject<Item> ITEM =
-            ITEMS.register("fuel_item", () -> new FuelItem(new Item.Properties().setId(ITEMS.key("fuel_item"))));
+            ITEMS.register("swing_item", () -> new SwingItem(new Item.Properties().setId(ITEMS.key("swing_item"))));
 
     public ForgeOnNeoForgeExtensionUnfit(FMLJavaModLoadingContext context) {
         ITEMS.register(context.getModBusGroup());
         LOGGER.info("[{}] constructed", MOD_ID);
     }
 
-    /** Overrides Forge's {@code IForgeItem.getBurnTime}, which NeoForge's game does not have. */
-    static final class FuelItem extends Item {
+    /** Overrides Forge's {@code IForgeItem.onEntitySwing}, which NeoForge's game does not have. */
+    static final class SwingItem extends Item {
 
-        FuelItem(Item.Properties properties) {
+        SwingItem(Item.Properties properties) {
             super(properties);
         }
 
-        public int getBurnTime(ItemStack stack, RecipeType<?> recipeType) {
-            return 200;
+        public boolean onEntitySwing(ItemStack stack, LivingEntity entity) {
+            return true;
         }
     }
 }

@@ -1,6 +1,5 @@
 package dev.plexusmodloader.compat.forge.adapter;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -9,15 +8,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
-import net.minecraft.client.Camera;
-import net.minecraft.client.Minecraft;
+import java.util.function.Function;
 import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.color.block.BlockTintSources;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.FluidModel;
-import net.minecraft.client.renderer.fog.FogData;
-import net.minecraft.client.renderer.fog.environment.FogEnvironment;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -30,8 +24,6 @@ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsE
 import net.neoforged.neoforge.common.NeoForgeMod;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
-import org.joml.Vector3f;
-import org.joml.Vector4f;
 
 /**
  * The client extensions of a Forge mod's fluid types (ADR-0051 88). MinecraftForge's {@code FluidType} constructor calls
@@ -71,6 +63,18 @@ public final class FluidExtensionsAdapter implements ForgeAdapter {
 
     private static final Map<FluidType, Optional<IClientFluidTypeExtensions>> FORGE = new ConcurrentHashMap<>();
 
+    /** What makes NeoForge's extensions of Forge's; an overlay adapter's {@link #overlays} sets it before the events. */
+    private static volatile Function<IClientFluidTypeExtensions, ForgeFluidExtensions> extensions =
+            ForgeFluidExtensions::new;
+
+    /**
+     * Sets what makes NeoForge's extensions of Forge's: a {@link ForgeFluidExtensions} that also passes on the overlay,
+     * whose hook has another shape on 26.3 than before it (ADR-0051 156). Called while the adapters are installed.
+     */
+    static void overlays(Function<IClientFluidTypeExtensions, ForgeFluidExtensions> withOverlay) {
+        extensions = withOverlay;
+    }
+
     @Override
     public void install(AdapterHost host) {
         if (!host.client()) {
@@ -94,7 +98,7 @@ public final class FluidExtensionsAdapter implements ForgeAdapter {
         for (FluidType type : NeoForgeRegistries.FLUID_TYPES) {
             Optional<IClientFluidTypeExtensions> forge = forge(type);
             if (forge.isPresent() && !event.isFluidTypeRegistered(type)) {
-                event.registerFluidType(neoForge(forge.get()), type);
+                event.registerFluidType(extensions.apply(forge.get()), type);
             }
         }
     }
@@ -215,51 +219,5 @@ public final class FluidExtensionsAdapter implements ForgeAdapter {
             return given.isEmpty() ? Optional.empty() : Optional.of(given.getLast());
         }
         return Optional.empty();
-    }
-
-    /** NeoForge's extension that passes on {@code forge}'s overlay and fog. */
-    private static net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions neoForge(
-            IClientFluidTypeExtensions forge) {
-        return new net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions() {
-            @Override
-            public Identifier getRenderOverlayTexture(Minecraft minecraft) {
-                return forge.getRenderOverlayTexture(minecraft);
-            }
-
-            @Override
-            public void renderOverlay(Minecraft minecraft, PoseStack poseStack, SubmitNodeCollector collector) {
-                forge.renderOverlay(minecraft, poseStack, collector);
-            }
-
-            @Override
-            public void modifyFogColor(
-                    Camera camera,
-                    float partialTick,
-                    ClientLevel level,
-                    int renderDistance,
-                    float darkenWorldAmount,
-                    Vector4f fluidFogColor) {
-                Vector3f color = forge.modifyFogColor(
-                        camera,
-                        partialTick,
-                        level,
-                        renderDistance,
-                        darkenWorldAmount,
-                        new Vector3f(fluidFogColor.x, fluidFogColor.y, fluidFogColor.z));
-                if (color != null) {
-                    fluidFogColor.set(color.x, color.y, color.z, fluidFogColor.w);
-                }
-            }
-
-            @Override
-            public void modifyFogRender(
-                    Camera camera,
-                    FogEnvironment environment,
-                    float renderDistance,
-                    float partialTick,
-                    FogData fogData) {
-                forge.modifyFogRender(camera, camera.getFluidInCamera(), partialTick, fogData, fogData.color);
-            }
-        };
     }
 }

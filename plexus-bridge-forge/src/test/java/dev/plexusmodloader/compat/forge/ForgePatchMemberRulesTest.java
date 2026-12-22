@@ -270,6 +270,29 @@ class ForgePatchMemberRulesTest {
         assertEquals(List.of(rules.get(0).ruleId()), rules.get(1).after());
     }
 
+    /** ADR-0051 155: Better Advancements calls the getter through {@code InventoryScreen}. */
+    @Test
+    void aGetterCalledThroughTheInventoryScreenIsACallSite() throws IOException {
+        ClassDesc screen = ClassDesc.of("net.minecraft.client.gui.screens.inventory.InventoryScreen");
+        Path jar = jar(ClassFile.of(ClassFile.StackMapsOption.DROP_STACK_MAPS)
+                .build(
+                        ClassDesc.of("com.example.Handler"),
+                        type -> type.withMethodBody(
+                                "left", MethodTypeDesc.of(ConstantDescs.CD_int, screen), ClassFile.ACC_STATIC, code -> {
+                                    code.aload(0);
+                                    code.invokevirtual(screen, "getGuiLeft", MethodTypeDesc.of(ConstantDescs.CD_int));
+                                    code.ireturn();
+                                })));
+
+        List<ForgePatchMembers.CallSite> sites = ForgePatchMemberRules.callSites(List.of(jar));
+
+        assertEquals(1, sites.size());
+        assertEquals(
+                "net/minecraft/client/gui/screens/inventory/InventoryScreen",
+                sites.getFirst().member().owner());
+        assertEquals("getLeftPos", sites.getFirst().member().neoForgeName());
+    }
+
     private Path jar(byte[] handler) throws IOException {
         Path path = directory.resolve("forge-mod.jar");
         try (OutputStream file = Files.newOutputStream(path);

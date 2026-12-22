@@ -177,6 +177,13 @@ public final class ForgeClassRenames {
         classes.put(CONDITION + "$IContext", NEOFORGE_CONDITION + "$IContext");
         // ADR-0051 105: Forge's menu factory; a mod's class or lambda implements the adapter's interface (INTERFACES).
         classes.put(CONTAINER_FACTORY, "net/neoforged/neoforge/network/IContainerFactory");
+        // ADR-0051 158: a mod's item that lists Forge's item extension itself. NeoForge's Item has its own extension
+        // with
+        // defaults of the same methods; implementing both would make each such call ambiguous. The link check reads the
+        // renamed class, so a Forge-only method called through the interface is still reported.
+        classes.put(
+                "net/minecraftforge/common/extensions/IForgeItem",
+                "net/neoforged/neoforge/common/extensions/IItemExtension");
         // ADR-0051 111: Forge's model data, its builder and property, and its manager; NeoForge's have every public
         // member Forge's have. The manager's lookups keep ADR-0051 89's answers (ForgeMemberCalls).
         for (String name : new String[] {"ModelData", "ModelData$Builder", "ModelProperty", "ModelDataManager"}) {

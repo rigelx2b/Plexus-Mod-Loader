@@ -1096,7 +1096,7 @@ if (minecraft.startsWith("26.")) {
     }
     // Forge on NeoForge, F-N5: overrides of the methods Forge's extension interfaces add to game classes. One mod's item
     // overrides IForgeItem.getEntityLifespan, which NeoForge's IItemExtension has too: it runs, and NeoForge's game calls
-    // the override when it makes an item entity. The other's overrides IForgeItem.getBurnTime(ItemStack, RecipeType),
+    // the override when it makes an item entity. The other's overrides IForgeItem.onEntitySwing(ItemStack, LivingEntity),
     // which NeoForge's game does not have: the link check leaves it out before it runs, naming the override.
     scenarios.gameTest(
         "forgeOnNeoForgeExtensions",
@@ -1114,7 +1114,7 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_extension_override] getEntityLifespan called by the game: true",
             "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
             "1 override(s) of Forge extension methods that",
-            "ForgeOnNeoForgeExtensionUnfit\$FuelItem.getBurnTime overrides IForgeItem.getBurnTime(",
+            "ForgeOnNeoForgeExtensionUnfit\$SwingItem.onEntitySwing overrides IForgeItem.onEntitySwing(",
             "All 1 required tests passed",
             worldsSavedLine,
         )

@@ -79,6 +79,14 @@ public final class ForgePatchMembers {
         }
     }
 
+    private static final String CONTAINER_SCREEN = "net/minecraft/client/gui/screens/inventory/AbstractContainerScreen";
+
+    /** The player's inventory screens, which a mod's call can name in place of the container screen (ADR-0051 155). */
+    private static final String INVENTORY_SCREEN = "net/minecraft/client/gui/screens/inventory/InventoryScreen";
+
+    private static final String CREATIVE_SCREEN =
+            "net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen";
+
     /** The members, in the order they were added. */
     public static final List<Member> MEMBERS = List.of(
             new Member(
@@ -92,10 +100,18 @@ public final class ForgePatchMembers {
                             + " unfreeze() sets frozen to false and allTags to MappedRegistry$TagSet.unbound(); NeoForge's"
                             + " unfreeze(boolean) does both when its argument is true. TerraBlender calls it from"
                             + " InitializationHandler$1.create."),
-            containerScreenGetter("getGuiLeft", "getLeftPos", "leftPos"),
-            containerScreenGetter("getGuiTop", "getTopPos", "topPos"),
-            containerScreenGetter("getXSize", "getImageWidth", "imageWidth"),
-            containerScreenGetter("getYSize", "getImageHeight", "imageHeight"),
+            containerScreenGetter(CONTAINER_SCREEN, "getGuiLeft", "getLeftPos", "leftPos"),
+            containerScreenGetter(CONTAINER_SCREEN, "getGuiTop", "getTopPos", "topPos"),
+            containerScreenGetter(CONTAINER_SCREEN, "getXSize", "getImageWidth", "imageWidth"),
+            containerScreenGetter(CONTAINER_SCREEN, "getYSize", "getImageHeight", "imageHeight"),
+            containerScreenGetter(INVENTORY_SCREEN, "getGuiLeft", "getLeftPos", "leftPos"),
+            containerScreenGetter(INVENTORY_SCREEN, "getGuiTop", "getTopPos", "topPos"),
+            containerScreenGetter(INVENTORY_SCREEN, "getXSize", "getImageWidth", "imageWidth"),
+            containerScreenGetter(INVENTORY_SCREEN, "getYSize", "getImageHeight", "imageHeight"),
+            containerScreenGetter(CREATIVE_SCREEN, "getGuiLeft", "getLeftPos", "leftPos"),
+            containerScreenGetter(CREATIVE_SCREEN, "getGuiTop", "getTopPos", "topPos"),
+            containerScreenGetter(CREATIVE_SCREEN, "getXSize", "getImageWidth", "imageWidth"),
+            containerScreenGetter(CREATIVE_SCREEN, "getYSize", "getImageHeight", "imageHeight"),
             new Member(
                     "net/minecraft/world/level/chunk/ChunkAccess",
                     "getWorldForge",
@@ -111,10 +127,14 @@ public final class ForgePatchMembers {
                             + " Forge's own ChunkEvent.getLevel() calls it, so JourneyMap's chunk load listener does"
                             + " (ADR-0051 138)."));
 
-    /** ADR-0051 76: a getter Forge's patch adds for a protected field of the container screen, and NeoForge's for it. */
-    private static Member containerScreenGetter(String name, String neoForgeName, String field) {
+    /**
+     * ADR-0051 76: a getter Forge's patch adds for a protected field of the container screen, and NeoForge's for it.
+     * {@code owner} is the screen class the call names: javac names the receiver's own class, so Better Advancements
+     * calls {@code InventoryScreen.getGuiLeft()} (ADR-0051 155). The hook has an overload for each owner.
+     */
+    private static Member containerScreenGetter(String owner, String name, String neoForgeName, String field) {
         return new Member(
-                "net/minecraft/client/gui/screens/inventory/AbstractContainerScreen",
+                owner,
                 name,
                 "()I",
                 neoForgeName,

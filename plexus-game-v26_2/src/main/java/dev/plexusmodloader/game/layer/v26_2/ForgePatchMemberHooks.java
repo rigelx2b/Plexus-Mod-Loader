@@ -4,6 +4,8 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -104,6 +106,46 @@ public final class ForgePatchMemberHooks {
     /** MinecraftForge's {@code AbstractContainerScreen.getYSize()}: the container's height on the screen. */
     public static int getYSize(AbstractContainerScreen<?> screen) {
         return ContainerScreen.read(ContainerScreen.HEIGHT, screen);
+    }
+
+    /** {@link #getGuiLeft(AbstractContainerScreen)}, for a call that names {@code InventoryScreen}. */
+    public static int getGuiLeft(InventoryScreen screen) {
+        return getGuiLeft((AbstractContainerScreen<?>) screen);
+    }
+
+    /** {@link #getGuiTop(AbstractContainerScreen)}, for a call that names {@code InventoryScreen}. */
+    public static int getGuiTop(InventoryScreen screen) {
+        return getGuiTop((AbstractContainerScreen<?>) screen);
+    }
+
+    /** {@link #getXSize(AbstractContainerScreen)}, for a call that names {@code InventoryScreen}. */
+    public static int getXSize(InventoryScreen screen) {
+        return getXSize((AbstractContainerScreen<?>) screen);
+    }
+
+    /** {@link #getYSize(AbstractContainerScreen)}, for a call that names {@code InventoryScreen}. */
+    public static int getYSize(InventoryScreen screen) {
+        return getYSize((AbstractContainerScreen<?>) screen);
+    }
+
+    /** {@link #getGuiLeft(AbstractContainerScreen)}, for a call that names {@code CreativeModeInventoryScreen}. */
+    public static int getGuiLeft(CreativeModeInventoryScreen screen) {
+        return getGuiLeft((AbstractContainerScreen<?>) screen);
+    }
+
+    /** {@link #getGuiTop(AbstractContainerScreen)}, for a call that names {@code CreativeModeInventoryScreen}. */
+    public static int getGuiTop(CreativeModeInventoryScreen screen) {
+        return getGuiTop((AbstractContainerScreen<?>) screen);
+    }
+
+    /** {@link #getXSize(AbstractContainerScreen)}, for a call that names {@code CreativeModeInventoryScreen}. */
+    public static int getXSize(CreativeModeInventoryScreen screen) {
+        return getXSize((AbstractContainerScreen<?>) screen);
+    }
+
+    /** {@link #getYSize(AbstractContainerScreen)}, for a call that names {@code CreativeModeInventoryScreen}. */
+    public static int getYSize(CreativeModeInventoryScreen screen) {
+        return getYSize((AbstractContainerScreen<?>) screen);
     }
 
     /** NeoForge's {@code ChunkAccess.getLevel()}, which the vanilla game this layer is compiled against does not have. */

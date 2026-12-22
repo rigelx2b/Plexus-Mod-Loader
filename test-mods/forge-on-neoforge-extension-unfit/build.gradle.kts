@@ -3,7 +3,7 @@ plugins {
     id("plexus.minecraft-compile")
 }
 
-description = "Forge on NeoForge F-N5 test mod: an item overriding a Forge-only extension method (getBurnTime(ItemStack, RecipeType)), which the link check leaves out."
+description = "Forge on NeoForge F-N5 test mod: an item overriding a Forge-only extension method (onEntitySwing(ItemStack, LivingEntity)), which the link check leaves out."
 
 
 dependencies {

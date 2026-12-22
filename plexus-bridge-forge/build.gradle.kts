@@ -82,8 +82,8 @@ val forgeAdapters = configurations.create("forgeAdapters") {
     isTransitive = false
 }
 dependencies {
-    forgeAdapters(project(path = ":plexus-forge-on-neoforge-v26_2", configuration = "forgeAdapterElements"))
-    "neoForgeHostCompileOnly"(project(path = ":plexus-forge-on-neoforge-v26_2", configuration = "forgeAdapterElements"))
+    forgeAdapters(project(path = ":plexus-forge-on-neoforge-v26_3", configuration = "forgeAdapterElements"))
+    "neoForgeHostCompileOnly"(project(path = ":plexus-forge-on-neoforge-v26_3", configuration = "forgeAdapterElements"))
     "neoForgeHostCompileOnly"(sourceSets.main.get().output)
     "neoForgeHostCompileOnly"(project(":plexus-bridge-api"))
     "neoForgeHostCompileOnly"(libs.neoforge.fml.loader) { isTransitive = false }

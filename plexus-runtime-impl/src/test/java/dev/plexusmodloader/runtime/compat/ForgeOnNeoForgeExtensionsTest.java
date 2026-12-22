@@ -36,7 +36,6 @@ class ForgeOnNeoForgeExtensionsTest {
     private static final String ITEM_EXTENSION = "net/neoforged/neoforge/common/extensions/IItemExtension";
     private static final String BOTH = "getEntityLifespan(I)I";
     private static final String FORGE_ONLY = "getBurnTime(I)I";
-    private static final MethodTypeDesc INT_TO_INT = MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int);
 
     @TempDir
     Path folder;
@@ -92,6 +91,33 @@ class ForgeOnNeoForgeExtensionsTest {
                 "ProbeItem.getBurnTime overrides IForgeItem.getBurnTime(I)I, which only MinecraftForge's patch adds to"
                         + " Item; NeoForge's game does not call it",
                 unfit.getFirst().toString());
+    }
+
+    /** ADR-0051 158: 26.3 has no {@code FuelValues}, the only class that calls Forge's fuel method. */
+    @Test
+    void aFuelOverrideCountsOnlyWhereTheGameHasForgesCaller() throws IOException {
+        String fuel =
+                "getBurnTime(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/crafting/RecipeType;)I";
+        String caller = "net/minecraft/world/level/block/entity/FuelValues";
+        List<ForgeOnNeoForgeExtensions.Extension> extensions =
+                List.of(new ForgeOnNeoForgeExtensions.Extension(FORGE_ITEM, Optional.of(ITEM), java.util.Set.of(fuel)));
+        Map<String, byte[]> game = new LinkedHashMap<>();
+        game.put(ITEM, type(ITEM, ConstantDescs.CD_Object, List.of(), false));
+        Path mod = jar(
+                "fuel.jar",
+                Map.of(
+                        "example/FuelItem",
+                        type("example/FuelItem", ClassDesc.ofInternalName(ITEM), List.of(), false, fuel)));
+
+        assertEquals(
+                List.of(),
+                ForgeOnNeoForgeExtensions.unfit(mod, extensions, name -> Optional.ofNullable(game.get(name))));
+
+        game.put(caller, type(caller, ConstantDescs.CD_Object, List.of(), false));
+        assertEquals(
+                1,
+                ForgeOnNeoForgeExtensions.unfit(mod, extensions, name -> Optional.ofNullable(game.get(name)))
+                        .size());
     }
 
     /** The game class itself declaring the method (vanilla or NeoForge's patch) makes the override one. */
@@ -185,10 +211,15 @@ class ForgeOnNeoForgeExtensionsTest {
 
     private static void defaults(ClassBuilder type, String... methods) {
         for (String method : methods) {
-            type.withMethodBody(method.substring(0, method.indexOf('(')), INT_TO_INT, ClassFile.ACC_PUBLIC, code -> {
-                code.iload(1);
-                code.ireturn();
-            });
+            int descriptor = method.indexOf('(');
+            type.withMethodBody(
+                    method.substring(0, descriptor),
+                    MethodTypeDesc.ofDescriptor(method.substring(descriptor)),
+                    ClassFile.ACC_PUBLIC,
+                    code -> {
+                        code.iconst_0();
+                        code.ireturn();
+                    });
         }
     }
 
