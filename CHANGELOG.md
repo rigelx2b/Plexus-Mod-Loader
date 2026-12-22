@@ -22,6 +22,7 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 - A Forge block model that calls `BlockStateModel.super` with Forge's model data runs the default method in the game too, instead of calling itself without end.
 - A Forge mod's method reference to a member only MinecraftForge's patch adds, such as `ChunkAccess::getWorldForge`, is rewritten like a call of it. A use that cannot be rewritten leaves the mod out before launch instead of failing in the game.
 - On Minecraft 26.1 to 26.3, a Plexus Mod that reads data files on reload now works beside NeoForge mods. Before, NeoForge stopped the world from loading with "A non-vanilla reload listener ... was added via mixin". Plexus Mod Loader now adds the mod's listener through NeoForge's own reload event. Asset files on the client take the same path, but that has not been tried in a game window yet.
+- On Minecraft 26.1 and 26.1.1, a Forge mod beside NeoForge can register a client reload listener after startup, as on MinecraftForge. NeoForge refused it there, and the client froze after joining a world with JourneyMap installed.
 
 ### Known Limitations
 
@@ -32,8 +33,9 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 ### Verification
 
 - Windows 11 and Java 25: root `check`, `build-logic` `check`, `installerDistributions`, and `serverInstallTest` on all nine versions. `compatibilityMatrix` ran on 26.1, 26.2, 26.3, 1.21.11, 1.21.1, 1.20.4 and 1.20.1, and `compatibilityCorpus` on 26.2. All passed. Details: `docs/verification/3.0.0/release.md`.
-- Forge mods beside NeoForge, headless pre-launch check of the corpus, counting the mod files a player installs (nested jars are not counted, and CrashAssistant and CustomSkinLoader are out of scope): 35 of 35 pass on 26.2, 31 of 33 on 26.3, 29 of 32 on 26.1.2, 17 of 30 on 26.1.1, and 17 of 30 on 26.1.
-- Forge registry recovery and migration were checked on disposable 26.2 worlds. Client windows and manual QA have not run yet.
+- Forge mods beside NeoForge, headless pre-launch check of the corpus, counting the mod files a player installs (nested jars are not counted, and CrashAssistant and CustomSkinLoader are out of scope): 35 of 35 pass on 26.2, 31 of 33 on 26.3, 29 of 32 on 26.1.2, 17 of 30 on 26.1.1, and 17 of 30 on 26.1. This check starts no mod.
+- The same corpus in a client window: 26.1.2 joined a world and quit normally with 32 Forge mod files, nested jars included. 26.1.1 froze after joining because of JourneyMap; the fix above has not run in a window yet, and neither have 26.1, 26.2 and 26.3.
+- Forge registry recovery and migration were checked on disposable 26.2 worlds. Other client windows and manual QA have not run yet.
 
 ## 2.6.1 — 2026-12-12
 
