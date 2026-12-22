@@ -2,6 +2,7 @@ package dev.plexusmodloader.compat.forge;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Forge on NeoForge, F-N3 ({@code docs/plans/FORGE_ON_NEOFORGE.md}, ADR-0051): the game events NeoForge posts that Forge
@@ -167,6 +168,17 @@ public final class ForgeEventPairs {
         }
     }
 
+    /**
+     * Passes a pair on only when the NeoForge event's public no-argument method {@code method}, which returns an enum,
+     * gives the constant {@code constant} (ADR-0051 163).
+     */
+    public record OnlyWhen(String method, String constant) {
+        public OnlyWhen {
+            Objects.requireNonNull(method, "method");
+            Objects.requireNonNull(constant, "constant");
+        }
+    }
+
     /** Where a pair is passed on. */
     public enum Where {
         /** In every game. */
@@ -190,16 +202,27 @@ public final class ForgeEventPairs {
 
     /**
      * NeoForge's event {@code neoForge} posted as Forge's {@code forge}, in the games {@code where} says, with what Forge's
-     * listeners set carried back in {@code writeBacks}.
+     * listeners set carried back in {@code writeBacks}; with {@code onlyWhen}, only the events it holds for.
      */
     public record Pair(
-            String neoForge, String forge, List<Argument> arguments, Where where, List<WriteBack> writeBacks) {
+            String neoForge,
+            String forge,
+            List<Argument> arguments,
+            Where where,
+            List<WriteBack> writeBacks,
+            Optional<OnlyWhen> onlyWhen) {
         public Pair {
             Objects.requireNonNull(neoForge, "neoForge");
             Objects.requireNonNull(forge, "forge");
             arguments = List.copyOf(arguments);
             Objects.requireNonNull(where, "where");
             writeBacks = List.copyOf(writeBacks);
+            Objects.requireNonNull(onlyWhen, "onlyWhen");
+        }
+
+        /** A pair passed on for every event of its class. */
+        public Pair(String neoForge, String forge, List<Argument> arguments, Where where, List<WriteBack> writeBacks) {
+            this(neoForge, forge, arguments, where, writeBacks, Optional.empty());
         }
 
         /** A pair that carries nothing back but a cancellation. */
@@ -637,16 +660,30 @@ public final class ForgeEventPairs {
      * 26.1.2.122} and {@code 26.3.0.98}, 2026-12-07). NeoForge also posts it when the configuration phase ends ({@code
      * ClientConfigurationPacketListenerImpl}), where Forge does not, so Forge's listeners get the tags of a join once more
      * than under Forge. NeoForge's {@code ServerDataLoad} is not passed on. NeoForge {@code 26.1.0.19-beta} and {@code
-     * 26.1.1.15-beta} have no {@code ClientPacketReceived}: there no shape holds, and the mods naming the event are left
-     * out.
+     * 26.1.1.15-beta} post one class with a cause instead (ADR-0051 163): the second shape passes on those whose cause
+     * is the client's packet, where the lookup provider is the client's {@code RegistryAccess}.
      */
     private static final Shaped TAGS_UPDATED = new Shaped(
             FORGE + "TagsUpdatedEvent",
-            List.of(new Pair(
-                    NEOFORGE + "TagsUpdatedEvent$ClientPacketReceived",
-                    FORGE + "TagsUpdatedEvent",
-                    List.of(new Getter("getRegistries"), new Constant(true), new Negated("shouldUpdateStaticData")),
-                    Where.CLIENT)));
+            List.of(
+                    new Pair(
+                            NEOFORGE + "TagsUpdatedEvent$ClientPacketReceived",
+                            FORGE + "TagsUpdatedEvent",
+                            List.of(
+                                    new Getter("getRegistries"),
+                                    new Constant(true),
+                                    new Negated("shouldUpdateStaticData")),
+                            Where.CLIENT),
+                    new Pair(
+                            NEOFORGE + "TagsUpdatedEvent",
+                            FORGE + "TagsUpdatedEvent",
+                            List.of(
+                                    new Narrowed("getLookupProvider", "net.minecraft.core.RegistryAccess"),
+                                    new Constant(true),
+                                    new Negated("shouldUpdateStaticData")),
+                            Where.CLIENT,
+                            List.of(),
+                            Optional.of(new OnlyWhen("getUpdateCause", "CLIENT_PACKET_RECEIVED")))));
 
     private static final List<Argument> SCREEN_RENDER = List.of(
             new Getter("getScreen"),

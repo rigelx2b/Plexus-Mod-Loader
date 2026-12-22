@@ -245,6 +245,7 @@ final class ForgeGameEvents {
             int arguments,
             ResultWriteBack result,
             List<Carried> carried,
+            java.util.function.Predicate<Object> when,
             boolean modBus) {
 
         static Forwarding of(ForgeEventPairs.Pair pair, ClassLoader game, MethodHandles.Lookup lookup) {
@@ -369,6 +370,7 @@ final class ForgeGameEvents {
                         types.size(),
                         result,
                         List.copyOf(carried),
+                        pair.onlyWhen().isPresent() ? when(pair.onlyWhen().get(), neoForge, lookup) : event -> true,
                         pair.where() == ForgeEventPairs.Where.CLIENT_MOD_BUS);
             } catch (GameMismatch e) {
                 throw e;
@@ -376,6 +378,24 @@ final class ForgeGameEvents {
                 throw new IllegalStateException(
                         "Cannot pass on " + pair.neoForge() + " -> " + pair.forge() + ": " + e, e);
             }
+        }
+
+        /** Whether an event's enum getter gives the constant of {@code when} (ADR-0051 163). */
+        private static java.util.function.Predicate<Object> when(
+                ForgeEventPairs.OnlyWhen when, Class<?> neoForge, MethodHandles.Lookup lookup)
+                throws ReflectiveOperationException {
+            Method method = neoForge.getMethod(when.method());
+            Object expected = method.getReturnType().getField(when.constant()).get(null);
+            MethodHandle getter = lookup.unreflect(method).asType(MethodType.methodType(Object.class, Object.class));
+            return event -> {
+                try {
+                    return (Object) getter.invokeExact(event) == expected;
+                } catch (RuntimeException | Error e) {
+                    throw e;
+                } catch (Throwable e) {
+                    throw new IllegalStateException(e);
+                }
+            };
         }
 
         /** Listens on {@code neoForgeBus} for events of this pair's class that are none of {@code narrower}. */
@@ -397,7 +417,7 @@ final class ForgeGameEvents {
         }
 
         void forward(Event event) {
-            if (!bus.hasListeners()) {
+            if (!bus.hasListeners() || !when.test(event)) {
                 return;
             }
             Object forgeEvent;

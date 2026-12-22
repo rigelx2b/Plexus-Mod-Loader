@@ -277,7 +277,8 @@ class ForgeEventPairCheckTest {
 
     /**
      * ADR-0051 62: Forge's tag update event is built from NeoForge's {@code ClientPacketReceived}, which NeoForge has
-     * from {@code 26.1.2.122} on; on {@code 26.1} and {@code 26.1.1} no shape holds, and why is named.
+     * from {@code 26.1.2.122} on; on {@code 26.1} and {@code 26.1.1} that shape does not hold, and why is named
+     * (ADR-0051 163 adds the shape those two have).
      */
     @ParameterizedTest
     @CsvSource({
@@ -291,6 +292,8 @@ class ForgeEventPairCheckTest {
             throws IOException {
         List<ForgeEventPairs.Shaped> tags = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().equals(TAGS_UPDATED))
+                .map(shaped -> new ForgeEventPairs.Shaped(
+                        shaped.forge(), List.of(shaped.shapes().getFirst())))
                 .toList();
         assertEquals(1, tags.size());
         java.util.Map<String, String> unshaped = ForgeEventPairCheck.unshaped(tags, jar(neoForge), jar(forge));
@@ -318,6 +321,43 @@ class ForgeEventPairCheckTest {
         List<String> missing = ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.3."), jar("forge-26.3-"));
         assertEquals(1, missing.size(), missing::toString);
         assertTrue(missing.getFirst().contains("no isIntegratedServer()Z"), missing::toString);
+    }
+
+    /**
+     * ADR-0051 163: the tags event has its own class for the client's packet from 26.1.2 on, and one class with a cause
+     * on 26.1 and 26.1.1. A cause NeoForge does not have is named.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-, 1",
+        "neoforge-26.1.1., forge-26.1.1-, 1",
+        "neoforge-26.1.2., forge-26.1.2-, 0",
+        "neoforge-26.2., forge-26.2-, 0",
+        "neoforge-26.3., forge-26.3-, 0"
+    })
+    void theTagsEventHasAShapeOnEveryRelease(String neoForge, String forge, int first) throws IOException {
+        List<ForgeEventPairs.Pair> shapes = ForgeEventPairs.RELEASE_EVENTS.stream()
+                .filter(shaped -> shaped.forge().equals(TAGS_UPDATED))
+                .findFirst()
+                .orElseThrow()
+                .shapes();
+        int holding = 0;
+        while (!ForgeEventPairCheck.missing(List.of(shapes.get(holding)), jar(neoForge), jar(forge))
+                .isEmpty()) {
+            holding++;
+        }
+        assertEquals(first, holding);
+        ForgeEventPairs.Pair caused = shapes.get(1);
+        ForgeEventPairs.Pair wrong = new ForgeEventPairs.Pair(
+                caused.neoForge(),
+                caused.forge(),
+                caused.arguments(),
+                caused.where(),
+                List.of(),
+                java.util.Optional.of(new ForgeEventPairs.OnlyWhen("getUpdateCause", "NO_SUCH_CAUSE")));
+        assertTrue(ForgeEventPairCheck.missing(List.of(wrong), jar(neoForge), jar(forge))
+                .toString()
+                .contains("no getUpdateCause() that can be NO_SUCH_CAUSE"));
     }
 
     /**

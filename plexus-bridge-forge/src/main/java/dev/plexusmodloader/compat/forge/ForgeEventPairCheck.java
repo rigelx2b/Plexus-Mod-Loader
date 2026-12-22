@@ -850,6 +850,19 @@ final class ForgeEventPairCheck {
         for (ForgeEventPairs.WriteBack writeBack : pair.writeBacks()) {
             reasons.addAll(writeBack(writeBack, neoForge, neoForgeName, forge, forgeName));
         }
+        if (pair.onlyWhen().isPresent()) {
+            ForgeEventPairs.OnlyWhen when = pair.onlyWhen().get();
+            String type = getter(neoForge, neoForgeName, when.method()).orElse("");
+            boolean held = type.startsWith("L")
+                    && neoForge.get(type.substring(1, type.length() - 1)).stream()
+                            .flatMap(model -> model.fields().stream())
+                            .anyMatch(field -> field.fieldName().equalsString(when.constant())
+                                    && field.fieldType().equalsString(type)
+                                    && field.flags().has(AccessFlag.ENUM));
+            if (!held) {
+                reasons.add("no " + when.method() + "() that can be " + when.constant());
+            }
+        }
         String constructor = descriptor.append(")V").toString();
         ClassModel forgeModel = forgeEvent.get();
         boolean hasConstructor = forgeModel.methods().stream()
