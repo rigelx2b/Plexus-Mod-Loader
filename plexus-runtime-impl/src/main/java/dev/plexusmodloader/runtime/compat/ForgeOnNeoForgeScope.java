@@ -124,6 +124,9 @@ public final class ForgeOnNeoForgeScope {
             // ADR-0051 103: the context of NeoForge's ops (ConditionsAdapter; see ONLY_MEMBERS). Forge's ICondition and
             // its IContext are renamed to NeoForge's (ForgeClassRenames).
             "net/minecraftforge/common/crafting/conditions/ConditionCodec",
+            // ADR-0051 164: a tag key both loaders give the same c: name (see ONLY_MEMBERS).
+            "net/minecraftforge/common/Tags",
+            "net/minecraftforge/common/Tags$EntityTypes",
             // ADR-0051 104: Forge's item handler, an interface of vanilla types only with no default method, which a
             // mod implements or calls on an object another mod gave it. Forge's own class runs; NeoForge has no such
             // interface, and the capability that hands one out stays left out.
@@ -784,6 +787,8 @@ public final class ForgeOnNeoForgeScope {
                             // ADR-0051 103: read through ConditionsAdapter as NeoForge's condition codec registry.
                             "CONDITION_SERIALIZERS")),
             Map.entry("net/minecraftforge/common/crafting/conditions/ConditionCodec", Set.of("getContext")),
+            Map.entry("net/minecraftforge/common/Tags", Set.of()),
+            Map.entry("net/minecraftforge/common/Tags$EntityTypes", Set.of("TELEPORTING_NOT_SUPPORTED")),
             // ADR-0051 88: Forge's fluid types, read through FluidTypesAdapter as NeoForge's; ForgeMod itself does not
             // initialize.
             Map.entry("net/minecraftforge/common/ForgeMod", Set.of("EMPTY_TYPE", "WATER_TYPE", "LAVA_TYPE")),

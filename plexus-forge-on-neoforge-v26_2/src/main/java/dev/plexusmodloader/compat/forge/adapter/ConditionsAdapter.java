@@ -5,9 +5,17 @@ import com.mojang.serialization.MapCodec;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
 import net.minecraftforge.registries.DeferredRegister;
+import net.neoforged.neoforge.common.conditions.ConditionContext;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
@@ -25,7 +33,8 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
  *       loaders (recipes among them) read with; Forge's reads it from a member MinecraftForge's patch adds to the ops,
  *       which NeoForge's game does not have;
  *   <li>{@code condition.test(context, ops)}: Forge's test of a Forge mod's condition ({@link ForgeCondition}), or
- *       NeoForge's test of NeoForge's, which takes no ops.
+ *       NeoForge's test of NeoForge's, which takes no ops;
+ *   <li>{@code context.getTag(tag)}: what the tag being loaded holds (ADR-0051 164).
  * </ul>
  *
  * <p>Conditions are found by NeoForge's names: data written for MinecraftForge that names Forge's own conditions ({@code
@@ -38,6 +47,9 @@ public final class ConditionsAdapter implements ForgeAdapter {
     private static final String REGISTRY_HOOKS = "dev.plexusmodloader.compat.forge.fml.ForgeRegistryHooks";
 
     private static final Object LOCK = new Object();
+
+    /** NeoForge's {@code IContext.getTag}, or null on 26.1 and 26.1.1. */
+    private static final Method CONTEXT_TAG = contextTag();
 
     private static volatile DeferredRegister.RegistryHolder<MapCodec<? extends ICondition>> conditionSerializers;
 
@@ -95,6 +107,48 @@ public final class ConditionsAdapter implements ForgeAdapter {
             return forge.test(context, ops);
         }
         return condition.test(context);
+    }
+
+    /**
+     * In place of Forge's {@code context.getTag(tag)}: the tag's entries, or none for a tag that is not loaded.
+     * NeoForge's context has the method from 26.1.2 on; before, its {@link ConditionContext} holds the tags being loaded
+     * in a private map, which this reads.
+     *
+     * @throws IllegalStateException if the context has neither, but says that the tag is loaded
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> Collection<Holder<T>> getTag(ICondition.IContext context, TagKey<T> tag) {
+        try {
+            if (CONTEXT_TAG != null) {
+                return (Collection<Holder<T>>) CONTEXT_TAG.invoke(context, tag);
+            }
+            if (!context.isTagLoaded(tag)) {
+                return List.of();
+            }
+            if (context instanceof ConditionContext) {
+                Field pending = ConditionContext.class.getDeclaredField("pendingTags");
+                pending.setAccessible(true);
+                HolderLookup.RegistryLookup<T> lookup =
+                        (HolderLookup.RegistryLookup<T>) ((Map<?, ?>) pending.get(context)).get(tag.registry());
+                return lookup.getOrThrow(tag).stream().toList();
+            }
+        } catch (InvocationTargetException e) {
+            if (e.getCause() instanceof RuntimeException unchecked) {
+                throw unchecked;
+            }
+            throw new IllegalStateException("Cannot read the tag " + tag.location(), e);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot read the tag " + tag.location(), e);
+        }
+        throw new IllegalStateException("Cannot read the tag " + tag.location() + " from " + context.getClass());
+    }
+
+    private static Method contextTag() {
+        try {
+            return ICondition.IContext.class.getMethod("getTag", TagKey.class);
+        } catch (NoSuchMethodException e) {
+            return null;
+        }
     }
 
     private static DeferredRegister.RegistryHolder<MapCodec<? extends ICondition>> registryHolder() {

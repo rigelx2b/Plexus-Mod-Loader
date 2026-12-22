@@ -601,6 +601,8 @@ class ForgeOnNeoForgeScopeTest {
         assertFalse(ForgeOnNeoForgeScope.allowed("net/minecraftforge/fluids/ForgeFlowingFluid"));
     }
 
+    private static final ClassDesc ENTITY_TAGS = ClassDesc.ofInternalName("net/minecraftforge/common/Tags$EntityTypes");
+    private static final ClassDesc TAG_KEY = ClassDesc.ofInternalName("net/minecraft/tags/TagKey");
     private static final ClassDesc FORGE_MOD = ClassDesc.ofInternalName("net/minecraftforge/common/ForgeMod");
 
     @Test
@@ -627,12 +629,18 @@ class ForgeOnNeoForgeScopeTest {
             code.pop();
             code.getstatic(FORGE_MOD, "MILK_TYPE", REGISTRY_OBJECT);
             code.pop();
+            // ADR-0051 164: one tag key of Forge's Tags is passed, the others are not.
+            code.getstatic(ENTITY_TAGS, "TELEPORTING_NOT_SUPPORTED", TAG_KEY);
+            code.pop();
+            code.getstatic(ENTITY_TAGS, "BOSSES", TAG_KEY);
+            code.pop();
         });
         assertEquals(
                 List.of(
                         // ADR-0051 88: ForgeRegistries.FLUID_TYPES and ForgeMod's fluid types are read through
                         // FluidTypesAdapter; MILK_TYPE is not.
                         "net/minecraftforge/common/ForgeMod.MILK_TYPE",
+                        "net/minecraftforge/common/Tags$EntityTypes.BOSSES",
                         "net/minecraftforge/registries/DeferredRegister.makeRegistry",
                         // ADR-0051 72: Keys.FLUID_TYPES is read as NeoForge's key, so it is not named.
                         "net/minecraftforge/registries/ForgeRegistries.BIOMES",

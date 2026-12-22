@@ -28,6 +28,19 @@ class ForgeMemberCallsTest {
         }
     }
 
+    /** ADR-0051 164. */
+    @Test
+    void aTagReadThroughAConditionContextGoesToTheAdapter() {
+        String context = ForgeClassRenames.CONDITION + "$IContext";
+        String arguments = "Lnet/minecraft/tags/TagKey;)Ljava/util/Collection;";
+        ForgeMemberCalls.Answer answer =
+                ForgeMemberCalls.answer(context, "getTag", "(" + arguments).orElseThrow();
+
+        assertEquals(ForgeMemberCalls.ADAPTERS + "ConditionsAdapter", answer.owner());
+        assertEquals("getTag", answer.name());
+        assertEquals("(L" + context + ";" + arguments, answer.descriptor());
+    }
+
     @Test
     void otherConfigRegistryCallsStay() {
         assertTrue(ForgeMemberCalls.answer(ForgeMemberCalls.CONFIG_REGISTRY, "register", "(Ljava/lang/String;)V")

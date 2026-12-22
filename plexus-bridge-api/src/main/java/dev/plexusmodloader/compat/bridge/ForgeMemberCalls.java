@@ -219,6 +219,15 @@ public final class ForgeMemberCalls {
                 ForgeClassRenames.CONDITION + ".test" + test,
                 new Answer(ADAPTERS + "ConditionsAdapter", "test", "(" + condition + test.substring(1)));
 
+        // ADR-0051 164: a tag read through the context, which NeoForge's has only from 26.1.2 on.
+        String contextTag = "(Lnet/minecraft/tags/TagKey;)Ljava/util/Collection;";
+        answers.put(
+                ForgeClassRenames.CONDITION + "$IContext.getTag" + contextTag,
+                new Answer(
+                        ADAPTERS + "ConditionsAdapter",
+                        "getTag",
+                        "(L" + ForgeClassRenames.CONDITION + "$IContext;" + contextTag.substring(1)));
+
         // ADR-0051 89: NeoForge has LiquidBlock's fluid as a public field.
         add(
                 answers,
