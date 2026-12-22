@@ -54,6 +54,55 @@ class ForgeAdapterCheckTest {
         }
     }
 
+    /**
+     * ADR-0051 160: where a Forge class has an adapter for each shape of the loaders' APIs, one and only one of them
+     * finds the loaders' classes and members on each pinned release; two would pass each event on twice. The jars here
+     * have no game classes, so what an adapter lacks of the game does not count.
+     */
+    @Test
+    void oneAdapterOfEachShapeFitsEachPinnedRelease() throws IOException {
+        List<Path> jars = Stream.of(System.getProperty("plexus.forgeEventJars").split(File.pathSeparator))
+                .map(Path::of)
+                .toList();
+        Path adapters = adapters();
+        for (String release : List.of("26.1", "26.1.1", "26.1.2", "26.2", "26.3")) {
+            List<Path> pinned = jars.stream()
+                    .filter(jar -> jar.getFileName().toString().startsWith("forge-" + release + "-")
+                            || jar.getFileName()
+                                    .toString()
+                                    .startsWith("neoforge-"
+                                            + (release.chars()
+                                                                    .filter(c -> c == '.')
+                                                                    .count()
+                                                            == 1
+                                                    ? release + ".0"
+                                                    : release)
+                                            + "."))
+                    .toList();
+            assertEquals(2, pinned.size(), release);
+            ForgeAdapterCheck.Result result = ForgeAdapterCheck.check(adapters, pinned, GameSide.CLIENT);
+            for (String forge : List.of(
+                    "net/minecraftforge/event/level/BlockEvent$BreakEvent",
+                    "net/minecraftforge/event/entity/player/PlayerInteractEvent$EntityInteractSpecific",
+                    "net/minecraftforge/client/extensions/common/IClientFluidTypeExtensions",
+                    "net/minecraftforge/client/event/RegisterPictureInPictureRendererEvent")) {
+                List<String> fitting = Stream.of(result.unfit().get(forge).split("; "))
+                        .filter(adapter -> Stream.of(adapter.substring(adapter.indexOf(" lacks ") + 7)
+                                        .split(", "))
+                                // Inherited from the event bus library, which is not among these jars.
+                                .filter(name -> !name.endsWith(".isCanceled()Z") && !name.endsWith(".setCanceled(Z)V"))
+                                .noneMatch(name -> name.startsWith("net/neoforged/neoforge/")
+                                        || name.startsWith("net/minecraftforge/client/")
+                                        || name.startsWith("net/minecraftforge/event/")))
+                        .toList();
+                assertEquals(
+                        1,
+                        fitting.size(),
+                        release + " " + forge + ": " + result.unfit().get(forge));
+            }
+        }
+    }
+
     @Test
     void everyPinnedForgeReleaseHasTheCallTheBreakEventRuleRewrites() throws IOException {
         List<Path> forge = Stream.of(System.getProperty("plexus.forgeEventJars").split(File.pathSeparator))

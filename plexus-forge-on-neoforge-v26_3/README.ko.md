@@ -7,7 +7,7 @@ Minecraft 26.3에서 26.2와 모양이 달라진 부분을 맡는 Forge on NeoFo
 ## 하는 일
 
 - Forge 모드 유체의 화면 덮개를 전달합니다(`FluidOverlayExtractionAdapter`). 26.3은 그리기 전에 상태를 먼저 뽑습니다.
-- 이 모듈과 `plexus-forge-on-neoforge-v26_2`의 클래스를 `forge-adapters.jar` 하나로 묶습니다.
+- 이 모듈과 `plexus-forge-on-neoforge-v26_1`, `plexus-forge-on-neoforge-v26_2`의 클래스를 `forge-adapters.jar` 하나로 묶습니다.
 
 ## 소유
 

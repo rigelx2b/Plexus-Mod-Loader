@@ -38,7 +38,8 @@ import java.util.List;
  *
  * <p>{@code Hud.extractPlayerHealth} (GlitchCore's {@code MixinHud}), from {@code javap} on the same two games
  * (ADR-0051 86): vanilla's and MinecraftForge's body draws hearts, armor, food and air; NeoForge made each a HUD layer
- * of its own, and the food part, {@code getVehicleMaxHearts} included, is {@code extractFoodLevel}.
+ * of its own, and the food part, {@code getVehicleMaxHearts} included, is {@code extractFoodLevel}. On 26.1 to 26.1.2 (GlitchCore's {@code MixinGui}) the same methods are in
+ * {@code Gui} ({@code javap}, NeoForge {@code 26.1.0.19-beta}, ADR-0051 160).
  *
  * <p>{@code GuiRenderer}'s picture-in-picture renderers (Physics Mod's {@code MixinGuiRenderer} and
  * supermartijn642corelib's {@code GuiRendererMixin}), from {@code javap} on the same two games (ADR-0051 97):
@@ -46,7 +47,9 @@ import java.util.List;
  * List<PictureInPictureRenderer<?>>}; NeoForge's has {@code pictureInPictureRendererPools} instead and its constructor
  * takes {@code List<PictureInPictureRendererRegistration<?>>}, which it hands to {@code
  * PictureInPictureRendererPool.createPools}. Both mixins read the field; Physics Mod's also adds two renderers to the
- * argument. The adapter {@code PictureInPictureAdapter} ({@code plexus-forge-on-neoforge-v26_2}) answers both.
+ * argument. The adapter {@code PictureInPictureAdapter} ({@code plexus-forge-on-neoforge-v26_2}) answers both, with {@code
+ * PictureInPictureRenderers} for the field; on 26.1 to 26.1.2, where {@code createPools} also takes the buffer source, it
+ * is {@code PictureInPictureBufferAdapter} ({@code plexus-forge-on-neoforge-v26_1}, ADR-0051 160).
  *
  * <p>{@code RecipeManager.prepare} (supermartijn642corelib's {@code RecipeManagerMixin}, an {@code @Inject} after {@code
  * scanDirectory} that reads the recipes it put in the map), from {@code javap} on the same two games (ADR-0051 98):
@@ -105,7 +108,10 @@ import java.util.List;
  * extractRenderState(DeltaTracker, boolean, boolean)} is the one caller ({@code drawScreen(graphics, xMouse, yMouse,
  * realtime delta)}). At that place NeoForge's calls {@code ClientHooks.extractScreen(screen, screenLayers, graphics,
  * xMouse, yMouse, game time delta)} once, and its {@code Gui} declares {@code screen()}. The handler does not read the
- * partial tick, the only value that differs. Not read on 26.1, where the rule applies only if the shape matches.
+ * partial tick, the only value that differs. On 26.1 to 26.1.2 JourneyMap's static
+ * handler is at {@code HEAD} of {@code ForgeHooksClient.drawScreen(screen, graphics, mouseX, mouseY, partialTick)}
+ * instead. NeoForge's {@code GameRenderer.extractGui} calls its own {@code ClientHooks.drawScreen} with the same
+ * arguments once ({@code javap}, NeoForge {@code 26.1.0.19-beta}, ADR-0051 161).
  *
  * <p>{@code ModelManager.loadModels} (Fusion's {@code ModelManagerMixin}, an {@code @Inject} at {@code HEAD} of {@code
  * "loadModels"} that takes the method's seven arguments and keeps the block and item atlases for its models), from
@@ -137,8 +143,7 @@ final class ForgeOnNeoForgeMixinRetargets {
     private static final String CONTAINER_SCREEN = "net/minecraft/client/gui/screens/inventory/AbstractContainerScreen";
     private static final String SOUND_ENGINE = "net/minecraft/client/sounds/SoundEngine";
     private static final String GUI_RENDERER = "net/minecraft/client/gui/render/GuiRenderer";
-    private static final String PICTURE_IN_PICTURE =
-            "Ldev/plexusmodloader/compat/forge/adapter/PictureInPictureAdapter;";
+    private static final String PICTURE_IN_PICTURE = "Ldev/plexusmodloader/compat/forge/adapter/PictureInPicture";
 
     private static final String PLAYER = "Lnet/minecraft/world/entity/player/Player;";
     private static final String DROP_RESOURCES =
@@ -176,6 +181,10 @@ final class ForgeOnNeoForgeMixinRetargets {
 
     /** Forge's {@code GameData}, whose {@code postRegisterEvents()} never runs next to NeoForge (ADR-0051 106). */
     static final String FORGE_GAME_DATA = "net/minecraftforge/registries/GameData";
+
+    /** The hook both loaders have on 26.1 to 26.1.2, in {@code ForgeHooksClient} and {@code ClientHooks}. */
+    private static final String DRAW_SCREEN = "drawScreen(Lnet/minecraft/client/gui/screens/Screen;"
+            + "Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V";
 
     /** The adapter that stands in for it, in its own package ({@link #STAND_IN_PACKAGE}). */
     static final String STAND_IN_GAME_DATA = "dev/plexusmodloader/compat/forge/adapter/standin/ForgeGameData";
@@ -217,6 +226,12 @@ final class ForgeOnNeoForgeMixinRetargets {
                         "extractFoodLevel(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
                         ForeignMixinRetarget.Kind.MOVED_BODY),
                 new ForeignMixinRetarget(
+                        "net/minecraft/client/gui/Gui",
+                        "extractPlayerHealth",
+                        "Lnet/minecraft/client/gui/Gui;getVehicleMaxHearts(Lnet/minecraft/world/entity/LivingEntity;)I",
+                        "extractFoodLevel(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+                        ForeignMixinRetarget.Kind.MOVED_BODY),
+                new ForeignMixinRetarget(
                         "net/minecraft/world/level/block/Block",
                         "dropResources",
                         DROP_RESOURCES + "Z)V",
@@ -240,14 +255,23 @@ final class ForgeOnNeoForgeMixinRetargets {
                         GUI_RENDERER,
                         "pictureInPictureRenderers",
                         "Ljava/util/Map;",
-                        PICTURE_IN_PICTURE + "renderers(Ljava/lang/Object;)Ljava/util/Map;",
+                        PICTURE_IN_PICTURE + "Renderers;renderers(Ljava/lang/Object;)Ljava/util/Map;",
                         ForeignMixinRetarget.Kind.MISSING_FIELD),
                 new ForeignMixinRetarget(
                         GUI_RENDERER,
                         "<init>",
                         "Lnet/neoforged/neoforge/client/gui/PictureInPictureRendererPool;createPools(Ljava/util/List;)"
                                 + "Ljava/util/Map;",
-                        PICTURE_IN_PICTURE + "withRenderers(Ljava/util/List;Ljava/util/List;)Ljava/util/List;",
+                        PICTURE_IN_PICTURE + "Adapter;withRenderers(Ljava/util/List;Ljava/util/List;)Ljava/util/List;",
+                        ForeignMixinRetarget.Kind.CONVERTED_LIST),
+                new ForeignMixinRetarget(
+                        GUI_RENDERER,
+                        "<init>",
+                        "Lnet/neoforged/neoforge/client/gui/PictureInPictureRendererPool;createPools("
+                                + "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Ljava/util/List;)"
+                                + "Ljava/util/Map;",
+                        PICTURE_IN_PICTURE
+                                + "BufferAdapter;withRenderers(Ljava/util/List;Ljava/util/List;)Ljava/util/List;",
                         ForeignMixinRetarget.Kind.CONVERTED_LIST),
                 new ForeignMixinRetarget(
                         "net/minecraft/world/item/crafting/RecipeManager",
@@ -308,6 +332,13 @@ final class ForgeOnNeoForgeMixinRetargets {
                                 + "#Lnet/neoforged/neoforge/client/ClientHooks;extractScreen("
                                 + "Lnet/minecraft/client/gui/screens/Screen;Ljava/util/Stack;" + GRAPHICS + "IIF)V"
                                 + "#2,3,4,5",
+                        ForeignMixinRetarget.Kind.CALL_SITE),
+                new ForeignMixinRetarget(
+                        "net/minecraftforge/client/ForgeHooksClient",
+                        "drawScreen",
+                        DRAW_SCREEN,
+                        "Lnet/minecraft/client/renderer/GameRenderer;extractGui(Lnet/minecraft/client/DeltaTracker;ZZ)V"
+                                + "#Lnet/neoforged/neoforge/client/ClientHooks;" + DRAW_SCREEN + "#0,1,2,3,4",
                         ForeignMixinRetarget.Kind.CALL_SITE),
                 new ForeignMixinRetarget(
                         FORGE_GAME_DATA,

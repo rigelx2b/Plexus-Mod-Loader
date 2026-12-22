@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * {@link ForeignMixinRetarget.Kind#CALL_SITE} (ADR-0051 133), on the shape of JourneyMap's {@code ClientHooksMixin}: an
@@ -67,9 +69,11 @@ class ForeignMixinCallSiteTest {
                 ForeignMixinRetarget.Kind.CALL_SITE));
     }
 
-    @Test
-    void theMixinMovesToTheHostClassAroundTheCall() throws ReflectiveOperationException {
-        byte[] rewritten = ForeignMixinRetargets.apply(mixin(true), rules("2,3,4,5"), game(1, true));
+    /** With an instance handler, and with a static one, as for a static library method (ADR-0051 161). */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theMixinMovesToTheHostClassAroundTheCall(boolean isStatic) throws ReflectiveOperationException {
+        byte[] rewritten = ForeignMixinRetargets.apply(mixin(true, isStatic), rules("2,3,4,5"), game(1, true));
         ClassModel model = ClassFile.of().parse(rewritten);
         Annotation mixin = model.findAttribute(Attributes.runtimeInvisibleAnnotations())
                 .orElseThrow()
@@ -156,14 +160,14 @@ class ForeignMixinCallSiteTest {
      */
     @Test
     void otherShapesStayAsWritten() {
-        byte[] mixin = mixin(true);
+        byte[] mixin = mixin(true, false);
         assertSame(mixin, ForeignMixinRetargets.apply(mixin, rules("2,3,4,5"), name -> Optional.empty()));
         assertSame(mixin, ForeignMixinRetargets.apply(mixin, rules("2,3,4,5"), game(2, true)));
         assertSame(mixin, ForeignMixinRetargets.apply(mixin, rules("2,3,4,0"), game(1, true)));
         assertSame(mixin, ForeignMixinRetargets.apply(mixin, rules("2,3,x,5"), game(1, true)));
         assertSame(mixin, ForeignMixinRetargets.apply(mixin, rules("2,3,4,5"), game(1, false)));
         // Without the shadow, the host's class need not have screen().
-        byte[] unshadowed = mixin(false);
+        byte[] unshadowed = mixin(false, false);
         assertNotSame(unshadowed, ForeignMixinRetargets.apply(unshadowed, rules("2,3,4,5"), game(1, false)));
     }
 
@@ -197,7 +201,7 @@ class ForeignMixinCallSiteTest {
      * CallbackInfo)} at {@code HEAD} of {@code drawScreen}, which puts its values (and whether it got a callback) in
      * {@code LAST}, and, when {@code shadow}, a {@code @Shadow} of {@code screen()}.
      */
-    private static byte[] mixin(boolean shadow) {
+    private static byte[] mixin(boolean shadow, boolean isStatic) {
         List<ClassDesc> parameters = new ArrayList<>(DRAW.parameterList());
         parameters.add(CALLBACK);
         MethodTypeDesc handler = MethodTypeDesc.of(ConstantDescs.CD_void, parameters);
@@ -242,7 +246,7 @@ class ForeignMixinCallSiteTest {
             type.withMethod(
                     "pre",
                     handler,
-                    ClassFile.ACC_PRIVATE,
+                    ClassFile.ACC_PRIVATE | (isStatic ? ClassFile.ACC_STATIC : 0),
                     builder -> builder.with(RuntimeVisibleAnnotationsAttribute.of(inject))
                             .withCode(code -> {
                                 MethodTypeDesc box = MethodTypeDesc.of(ConstantDescs.CD_Integer, ConstantDescs.CD_int);
@@ -250,21 +254,21 @@ class ForeignMixinCallSiteTest {
                                 code.anewarray(ConstantDescs.CD_Object);
                                 code.dup();
                                 code.iconst_0();
-                                code.aload(1);
+                                code.aload(code.parameterSlot(0));
                                 code.aastore();
                                 code.dup();
                                 code.iconst_1();
-                                code.iload(2);
+                                code.iload(code.parameterSlot(1));
                                 code.invokestatic(ConstantDescs.CD_Integer, "valueOf", box);
                                 code.aastore();
                                 code.dup();
                                 code.iconst_2();
-                                code.iload(3);
+                                code.iload(code.parameterSlot(2));
                                 code.invokestatic(ConstantDescs.CD_Integer, "valueOf", box);
                                 code.aastore();
                                 code.dup();
                                 code.iconst_3();
-                                code.fload(4);
+                                code.fload(code.parameterSlot(3));
                                 code.invokestatic(
                                         ConstantDescs.CD_Float,
                                         "valueOf",
@@ -272,7 +276,7 @@ class ForeignMixinCallSiteTest {
                                 code.aastore();
                                 code.dup();
                                 code.iconst_4();
-                                code.aload(5);
+                                code.aload(code.parameterSlot(4));
                                 code.instanceOf(CALLBACK);
                                 code.invokestatic(
                                         ConstantDescs.CD_Boolean,

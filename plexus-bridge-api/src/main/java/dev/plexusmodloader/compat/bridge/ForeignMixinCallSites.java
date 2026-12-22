@@ -38,8 +38,9 @@ import java.util.function.Function;
  * remap}), it extends {@code Object} and implements nothing, no field has a Mixin annotation, and each Mixin annotation on
  * its methods is {@code @Unique}, a {@code @Shadow} of a method the host's class declares with the same descriptor, or an
  * {@code @Inject} into the library method at {@code HEAD} (with only {@code method}, {@code at} and {@code remap}),
- * whose handler is not static, returns nothing, takes the method's arguments and a {@code CallbackInfo}, and has no
- * parameter annotations; there is at least one such {@code @Inject}. Then {@code @Mixin} names the host's class, each
+ * whose handler returns nothing, takes the method's arguments and a {@code CallbackInfo}, and has no
+ * parameter annotations; there is at least one such {@code @Inject}. The handler may be static, as
+ * Mixin wants it for a static library method (ADR-0051 161). Then {@code @Mixin} names the host's class, each
  * such handler stays as a plain method, and a new handler, a MixinExtras {@code @WrapOperation} of the host's call, gives
  * it the call's arguments by the map and a {@code CallbackInfo} that cannot be cancelled (as an {@code @Inject} at
  * {@code HEAD} without {@code cancellable}), then makes the call. Any other mixin of the class stays as written.
@@ -242,7 +243,6 @@ final class ForeignMixinCallSites {
         MethodTypeDesc type = handler.methodTypeSymbol();
         return selects
                 && head
-                && !handler.flags().has(AccessFlag.STATIC)
                 && type.returnType().equals(ConstantDescs.CD_void)
                 && type.parameterList().equals(expected)
                 && handler.findAttribute(Attributes.runtimeVisibleParameterAnnotations())
@@ -331,8 +331,11 @@ final class ForeignMixinCallSites {
         String name = method.methodName().stringValue();
         type.withMethod(name + SUFFIX, descriptor, ClassFile.ACC_PRIVATE, builder -> {
             builder.with(RuntimeVisibleAnnotationsAttribute.of(wrap));
+            boolean isStatic = method.flags().has(AccessFlag.STATIC);
             builder.withCode(code -> {
-                code.aload(0);
+                if (!isStatic) {
+                    code.aload(0);
+                }
                 for (int source : site.map()) {
                     code.loadLocal(TypeKind.from(called.parameterType(source)), code.parameterSlot(source));
                 }
@@ -344,7 +347,11 @@ final class ForeignMixinCallSites {
                         CALLBACK_INFO,
                         ConstantDescs.INIT_NAME,
                         MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_String, ConstantDescs.CD_boolean));
-                code.invokevirtual(mixin.thisClass().asSymbol(), name, method.methodTypeSymbol());
+                if (isStatic) {
+                    code.invokestatic(mixin.thisClass().asSymbol(), name, method.methodTypeSymbol());
+                } else {
+                    code.invokevirtual(mixin.thisClass().asSymbol(), name, method.methodTypeSymbol());
+                }
                 int operation = code.parameterSlot(called.parameterCount());
                 code.aload(operation);
                 code.loadConstant(called.parameterCount());

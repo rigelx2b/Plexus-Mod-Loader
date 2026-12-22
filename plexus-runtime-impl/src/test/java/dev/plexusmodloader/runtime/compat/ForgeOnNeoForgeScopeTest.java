@@ -1609,8 +1609,7 @@ class ForgeOnNeoForgeScopeTest {
     /**
      * ADR-0051 63, as GlitchCore: a call of Forge's {@code ForgeHooksClient.registerLayerDefinition} runs, on a client and
      * a server. Forge's other hooks stay named, and so does any use of the class other than a call of that member: a
-     * class constant, as in a Mixin's target (JourneyMap's {@code @Mixin(ForgeHooksClient.class)} into {@code
-     * drawScreen}, a hook only MinecraftForge's patched game calls), a Mixin's {@code targets} string, a cast and a
+     * class constant, a Mixin's target in a class that also calls the member (ADR-0051 161 allows the target alone), a Mixin's {@code targets} string, a cast and a
      * descriptor.
      */
     @Test
@@ -1682,6 +1681,17 @@ class ForgeOnNeoForgeScopeTest {
             ForgeOnNeoForgeScope.collect(bytes, found);
             assertEquals(Set.of("net/minecraftforge/client/ForgeHooksClient"), found, target::toString);
         }
+        // ADR-0051 161: only the @Mixin target, which a CALL_SITE rule moves on 26.1 to 26.1.2.
+        byte[] targetOnly = ClassFile.of()
+                .build(
+                        ClassDesc.of("example.ClientHooksMixin"),
+                        type -> type.with(RuntimeInvisibleAnnotationsAttribute.of(Annotation.of(
+                                mixin,
+                                AnnotationElement.of(
+                                        "value", AnnotationValue.ofArray(AnnotationValue.ofClass(hooks)))))));
+        Set<String> found = new TreeSet<>();
+        ForgeOnNeoForgeScope.collect(targetOnly, found);
+        assertEquals(Set.of(), found);
     }
 
     /**

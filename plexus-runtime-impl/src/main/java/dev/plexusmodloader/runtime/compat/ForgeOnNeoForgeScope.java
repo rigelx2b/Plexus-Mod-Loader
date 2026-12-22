@@ -1078,7 +1078,7 @@ public final class ForgeOnNeoForgeScope {
                     String owner = matcher.group();
                     if (memberOnly(owner, server)) {
                         // The bare name is a class entry's, checked below; any other text naming it is another use.
-                        if (!text.equals(owner)) {
+                        if (!text.equals(owner) && !callSiteMixinTargetOnly(model, owner)) {
                             found.add(owner);
                         }
                     } else if (!allowed(owner, server)
@@ -1109,7 +1109,9 @@ public final class ForgeOnNeoForgeScope {
             }
         }
         for (String owner : MEMBER_ONLY_CLASSES) {
-            if (memberOnly(owner, server) && (usesClassEntry(model, owner) || namedInAnnotation(model, owner))) {
+            if (memberOnly(owner, server)
+                    && (usesClassEntry(model, owner) || namedInAnnotation(model, owner))
+                    && !callSiteMixinTargetOnly(model, owner)) {
                 found.add(owner);
             }
         }
@@ -1249,8 +1251,10 @@ public final class ForgeOnNeoForgeScope {
      * The link check ({@code ForgeOnNeoForgeMixins}) reads the mixin as the rules leave it and reports a target that is not
      * in the game, so a mixin no rule moved is still a reason.
      */
-    static final Set<String> CALL_SITE_MIXIN_TARGETS =
-            Set.of("net/minecraftforge/client/gui/overlay/ForgeLayerInstance");
+    static final Set<String> CALL_SITE_MIXIN_TARGETS = Set.of(
+            "net/minecraftforge/client/gui/overlay/ForgeLayerInstance",
+            // ADR-0051 161: its drawScreen on 26.1 to 26.1.2; calls of its members stay with MEMBER_ONLY_CLASSES.
+            "net/minecraftforge/client/ForgeHooksClient");
 
     private static final String MIXIN_DESCRIPTOR = "Lorg/spongepowered/asm/mixin/Mixin;";
     private static final String PSEUDO_DESCRIPTOR = "Lorg/spongepowered/asm/mixin/Pseudo;";

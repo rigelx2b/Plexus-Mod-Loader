@@ -11,7 +11,14 @@ val adapters262 = configurations.create("adapters262") {
     isTransitive = false
 }
 
+// The 26.1 adapters, only for the jar.
+val adapters261 = configurations.create("adapters261") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 dependencies {
+    adapters261(project(path = ":plexus-forge-on-neoforge-v26_1", configuration = "forgeAdapterElements"))
     adapters262(project(path = ":plexus-forge-on-neoforge-v26_2", configuration = "forgeAdapterElements"))
     compileOnly(files(adapters262))
     compileOnly(variantOf(libs.neoforge263.universal) { classifier("universal") }) { isTransitive = false }
@@ -57,9 +64,10 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Xlint:-removal")
 }
 
-// Both modules' adapters in one jar, packed into plexus-bridge-forge, whose NeoForge host defines it among NeoForge's loader libraries.
+// The three modules' adapters in one jar, packed into plexus-bridge-forge, whose NeoForge host defines it among NeoForge's loader libraries.
 tasks.jar {
     from(adapters262.elements.map { jars -> jars.map { zipTree(it) } }) { exclude("META-INF/MANIFEST.MF", "META-INF/LICENSE*", "META-INF/THIRD_PARTY_NOTICES*") }
+    from(adapters261.elements.map { jars -> jars.map { zipTree(it) } }) { exclude("META-INF/**") }
     archiveFileName = "forge-adapters.jar"
     manifest { attributes("Automatic-Module-Name" to "dev.plexusmodloader.forge.adapters") }
 }

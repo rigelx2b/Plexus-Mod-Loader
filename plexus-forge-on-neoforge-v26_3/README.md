@@ -7,7 +7,7 @@ Forge on NeoForge adapters for the parts of Minecraft 26.3 whose shape differs f
 ## What it does
 
 - Passes on the overlay of a Forge mod's fluid (`FluidOverlayExtractionAdapter`), which 26.3 extracts before it draws.
-- Packs its classes and those of `plexus-forge-on-neoforge-v26_2` into one `forge-adapters.jar`.
+- Packs its classes and those of `plexus-forge-on-neoforge-v26_1` and `plexus-forge-on-neoforge-v26_2` into one `forge-adapters.jar`.
 
 ## Owns
 

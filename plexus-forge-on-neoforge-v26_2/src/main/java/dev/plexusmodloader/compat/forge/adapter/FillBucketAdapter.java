@@ -8,7 +8,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.common.util.Result;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
@@ -55,7 +57,7 @@ public final class FillBucketAdapter implements ForgeAdapter {
             return;
         }
         Player player = event.getEntity();
-        HitResult target = Item.getPlayerPOVHitResult(event.getLevel(), player, item.getFluidContext());
+        HitResult target = Item.getPlayerPOVHitResult(event.getLevel(), player, fluids(item));
         FillBucketEvent forge = new FillBucketEvent(player, bucket, event.getLevel(), target);
         if (FillBucketEvent.BUS.post(forge)) {
             event.setCancellationResult(InteractionResult.FAIL);
@@ -72,6 +74,11 @@ public final class FillBucketAdapter implements ForgeAdapter {
             event.setCancellationResult(InteractionResult.SUCCESS);
             event.setCanceled(true);
         }
+    }
+
+    /** What the bucket looks at, as {@code BucketItem.use} passes it on every release; 26.1 has no getter for it. */
+    private static ClipContext.Fluid fluids(BucketItem bucket) {
+        return bucket.content == Fluids.EMPTY ? ClipContext.Fluid.SOURCE_ONLY : ClipContext.Fluid.NONE;
     }
 
     /** Drops {@code stack} at the player, as {@code Player.drop} does, whose parameters differ between releases. */

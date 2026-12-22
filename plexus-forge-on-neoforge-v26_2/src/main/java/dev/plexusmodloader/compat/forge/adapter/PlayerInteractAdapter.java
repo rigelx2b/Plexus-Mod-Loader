@@ -1,14 +1,12 @@
 package dev.plexusmodloader.compat.forge.adapter;
 
-import net.minecraft.world.InteractionResult;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.bus.api.EventPriority;
 
 /**
- * Forge's {@code PlayerInteractEvent.LeftClickBlock} and {@code EntityInteractSpecific} and {@code
- * PlayerEvent.BreakSpeed} from NeoForge's. In Minecraft 26.2 and 26.3 a player interacts with an entity in one step, at a
- * point of it; Forge names that event {@code EntityInteractSpecific} and NeoForge {@code EntityInteract}.
+ * Forge's {@code PlayerInteractEvent.LeftClickBlock} and {@code PlayerEvent.BreakSpeed} from NeoForge's, on every 26.x
+ * release. {@code EntityInteractSpecific} is {@link EntityInteractAdapter}'s and {@code EntityInteractAtAdapter}'s.
  */
 public final class PlayerInteractAdapter implements ForgeAdapter {
 
@@ -20,12 +18,6 @@ public final class PlayerInteractAdapter implements ForgeAdapter {
                         false,
                         net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.class,
                         PlayerInteractAdapter::leftClickBlock);
-        host.game()
-                .addListener(
-                        EventPriority.NORMAL,
-                        false,
-                        net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract.class,
-                        PlayerInteractAdapter::entityInteract);
         host.game()
                 .addListener(
                         EventPriority.NORMAL,
@@ -51,20 +43,6 @@ public final class PlayerInteractAdapter implements ForgeAdapter {
         event.setUseBlock(Results.neoForge(forge.getUseBlock()));
         event.setUseItem(Results.neoForge(forge.getUseItem()));
         if (cancelled) {
-            event.setCanceled(true);
-        }
-    }
-
-    private static void entityInteract(
-            net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract event) {
-        if (!PlayerInteractEvent.EntityInteractSpecific.BUS.hasListeners()) {
-            return;
-        }
-        PlayerInteractEvent.EntityInteractSpecific forge = new PlayerInteractEvent.EntityInteractSpecific(
-                event.getEntity(), event.getHand(), event.getTarget(), event.getLocation());
-        if (PlayerInteractEvent.EntityInteractSpecific.BUS.post(forge)) {
-            InteractionResult result = forge.getCancellationResult();
-            event.setCancellationResult(result == null ? InteractionResult.PASS : result);
             event.setCanceled(true);
         }
     }
