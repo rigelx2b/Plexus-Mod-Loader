@@ -20,3 +20,6 @@ mandatory = true
 versionRange = "[26.1,27)"
 ordering = "NONE"
 side = "BOTH"
+
+[modproperties.forge_on_neoforge_mod_list]
+example = "value"

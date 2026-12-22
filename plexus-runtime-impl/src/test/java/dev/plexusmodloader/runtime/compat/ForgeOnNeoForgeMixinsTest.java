@@ -1017,6 +1017,43 @@ class ForgeOnNeoForgeMixinsTest {
         if (at >= 0) {
             point.add(AnnotationElement.ofInt("ordinal", at));
         }
+        return modifyVariableMixin(type, point);
+    }
+
+    /**
+     * ADR-0051 M4, as Shoulder Surfing's CameraMixin: a @ModifyVariable at TAIL moved back by instructions finds its
+     * local there; a move over a label is not read, as Mixin counts labels too.
+     */
+    @Test
+    void aModifyVariableShiftedFromTheReturnIsChecked() throws IOException {
+        Path fits = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", shiftedMixin(ConstantDescs.CD_boolean, -2)));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(fits, GameSide.DEDICATED_SERVER, twoCallsGame()));
+        Path overALabel = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", shiftedMixin(ConstantDescs.CD_boolean, -5)));
+        assertEquals(
+                List.of("example.mixins.json Locals: @ModifyVariable at TAIL shifted by -5 in"
+                        + " net.minecraft.server.Server#award is not checked"),
+                ForgeOnNeoForgeMixins.unfit(overALabel, GameSide.DEDICATED_SERVER, twoCallsGame()));
+    }
+
+    private static byte[] shiftedMixin(ClassDesc type, int by) {
+        return modifyVariableMixin(
+                type,
+                List.of(
+                        AnnotationElement.ofString("value", "TAIL"),
+                        AnnotationElement.of(
+                                "shift",
+                                AnnotationValue.ofEnum(
+                                        ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At$Shift;"),
+                                        "BY")),
+                        AnnotationElement.ofInt("by", by)));
+    }
+
+    /** {@code @ModifyVariable(method = "award", at = @At(point), ordinal = 0)} of {@code type}. */
+    private static byte[] modifyVariableMixin(ClassDesc type, List<AnnotationElement> point) {
         return mixin(
                 SERVER,
                 members -> members.withMethod(

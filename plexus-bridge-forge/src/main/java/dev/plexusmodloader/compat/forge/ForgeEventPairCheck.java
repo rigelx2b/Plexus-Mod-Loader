@@ -699,6 +699,15 @@ final class ForgeEventPairCheck {
             throws IOException {
         List<String> reasons = new ArrayList<>();
         Optional<String> value = getter(forge, forgeName, writeBack.forgeGetter());
+        if (writeBack instanceof ForgeEventPairs.OppositeWrittenBack opposite) {
+            if (!value.equals(Optional.of("F"))) {
+                reasons.add("no " + opposite.forgeGetter() + "()F on " + forgeName);
+            }
+            if (!inherits(neoForge, neoForgeName, opposite.neoForgeSetter(), "(F)V")) {
+                reasons.add("no " + opposite.neoForgeSetter() + "(F)V");
+            }
+            return reasons;
+        }
         if (value.isPresent()
                 && isPrimitive(value.get())
                 && writeBack instanceof ForgeEventPairs.ValueWrittenBack written) {
@@ -729,6 +738,8 @@ final class ForgeEventPairCheck {
                             + written.neoForgeSetter() + " takes L" + taken.get() + ";");
                 }
             }
+            case ForgeEventPairs.OppositeWrittenBack written ->
+                throw new IllegalStateException(written + " is checked above");
             case ForgeEventPairs.ResultWrittenBack written -> {
                 if (!value.get().equals(RESULT)) {
                     reasons.add(written.forgeGetter() + "() does not return " + RESULT);
@@ -808,6 +819,20 @@ final class ForgeEventPairCheck {
                         reasons.add("no " + negated.method() + "()Z");
                     }
                     descriptor.append("Z");
+                }
+                case ForgeEventPairs.AsFloat asFloat -> {
+                    String type =
+                            getter(neoForge, neoForgeName, asFloat.method()).orElse("");
+                    if (!type.equals("F") && !type.equals("D")) {
+                        reasons.add("no " + asFloat.method() + "() of a float or double");
+                    }
+                    descriptor.append("F");
+                }
+                case ForgeEventPairs.Opposite opposite -> {
+                    if (!getter(neoForge, neoForgeName, opposite.method()).equals(Optional.of("F"))) {
+                        reasons.add("no " + opposite.method() + "()F");
+                    }
+                    descriptor.append("F");
                 }
                 case ForgeEventPairs.HeldResult held -> {
                     descriptor.append(RESULT_HOLDER);

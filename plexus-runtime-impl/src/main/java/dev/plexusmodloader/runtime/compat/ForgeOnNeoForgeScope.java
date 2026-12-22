@@ -283,6 +283,12 @@ public final class ForgeOnNeoForgeScope {
             // GUI layers (ForgeGuiLayers), and Forge's name tag event (ForgeNameTags); only some members, see
             // ONLY_MEMBERS.
             "net/minecraftforge/client/event/AddGuiOverlayLayersEvent",
+            // ADR-0051 M2, M3: loading warnings, and the movement input and camera angle events (ForgeEventPairs).
+            "net/minecraftforge/fml/ModLoader",
+            "net/minecraftforge/fml/ModLoadingWarning",
+            "net/minecraftforge/client/event/MovementInputUpdateEvent",
+            "net/minecraftforge/client/event/ViewportEvent",
+            "net/minecraftforge/client/event/ViewportEvent$ComputeCameraAngles",
             "net/minecraftforge/client/gui/overlay/ForgeLayer",
             "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw",
             "net/minecraftforge/client/gui/overlay/ForgeLayeredDraw$LayerOffset",
@@ -539,6 +545,9 @@ public final class ForgeOnNeoForgeScope {
             "addAbove",
             "addBelow",
             "addWithCondition",
+            // ADR-0051 M1
+            "addConditionTo",
+            "getChild",
             "locateStack",
             "putAbove",
             "putBelow",
@@ -581,7 +590,9 @@ public final class ForgeOnNeoForgeScope {
             "getNamespace",
             // ADR-0051 38
             "getOwningFile",
-            "getDependencies");
+            "getDependencies",
+            // ADR-0051 M2
+            "getModProperties");
 
     /** What a Forge mod may use of Forge's own record of a Forge mod's file (ADR-0051 38). */
     private static final Set<String> MOD_FILE_MEMBERS = Set.of(
@@ -704,7 +715,8 @@ public final class ForgeOnNeoForgeScope {
             // ADR-0051 77: the stages whose queue the host runs (ForgeModContainer.post), and adding work to one.
             Map.entry(
                     "net/minecraftforge/fml/ModLoadingStage",
-                    Set.of("CONSTRUCT", "COMMON_SETUP", "SIDED_SETUP", "COMPLETE", "getDeferredWorkQueue")),
+                    Set.of("CONSTRUCT", "COMMON_SETUP", "SIDED_SETUP", "COMPLETE", "VALIDATE", "getDeferredWorkQueue")),
+            Map.entry("net/minecraftforge/fml/ModLoader", Set.of("addWarning")),
             Map.entry("net/minecraftforge/fml/DeferredWorkQueue", Set.of("enqueueWork")),
             // ADR-0051 78
             Map.entry("net/minecraftforge/network/NetworkDirection", Set.of("PLAY_TO_CLIENT", "PLAY_TO_SERVER")),

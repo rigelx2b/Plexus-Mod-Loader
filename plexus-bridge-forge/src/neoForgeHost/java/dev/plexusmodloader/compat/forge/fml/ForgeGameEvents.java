@@ -33,6 +33,7 @@ final class ForgeGameEvents {
     private static final MethodHandle TIME_LEFT;
     private static final MethodHandle SIDE;
     private static final MethodHandle NOT;
+    private static final MethodHandle OPPOSITE;
     private static final MethodHandle CONSUMER;
 
     static {
@@ -47,6 +48,8 @@ final class ForgeGameEvents {
                     "side",
                     MethodType.methodType(net.minecraftforge.fml.LogicalSide.class, Object.class));
             NOT = own.findStatic(ForgeGameEvents.class, "not", MethodType.methodType(boolean.class, boolean.class));
+            OPPOSITE =
+                    own.findStatic(ForgeGameEvents.class, "opposite", MethodType.methodType(float.class, float.class));
             CONSUMER = own.findStatic(
                     ForgeGameEvents.class,
                     "consumer",
@@ -289,6 +292,26 @@ final class ForgeGameEvents {
                                     lookup.unreflect(method).asType(MethodType.methodType(boolean.class, Object.class)),
                                     NOT));
                         }
+                        case ForgeEventPairs.AsFloat asFloat -> {
+                            Method method = ForgeEventGetters.getter(neoForge, asFloat.method());
+                            if (method.getReturnType() != float.class && method.getReturnType() != double.class) {
+                                throw new NoSuchMethodException(pair.neoForge() + "." + asFloat.method()
+                                        + "() returns neither a float nor a double");
+                            }
+                            types.add(float.class);
+                            values.add(MethodHandles.explicitCastArguments(
+                                    lookup.unreflect(method), MethodType.methodType(float.class, Object.class)));
+                        }
+                        case ForgeEventPairs.Opposite opposite -> {
+                            Method method = neoForge.getMethod(opposite.method());
+                            if (method.getReturnType() != float.class) {
+                                throw new NoSuchMethodException(pair.neoForge() + "." + opposite.method() + "()F");
+                            }
+                            types.add(float.class);
+                            values.add(MethodHandles.filterReturnValue(
+                                    lookup.unreflect(method).asType(MethodType.methodType(float.class, Object.class)),
+                                    OPPOSITE));
+                        }
                         case ForgeEventPairs.Side side -> {
                             types.add(net.minecraftforge.fml.LogicalSide.class);
                             values.add(SIDE);
@@ -461,6 +484,20 @@ final class ForgeGameEvents {
                 ForgeEventPairs.WriteBack writeBack, Class<?> neoForge, Class<?> forge, MethodHandles.Lookup lookup)
                 throws ReflectiveOperationException {
             Method getter = forge.getMethod(writeBack.forgeGetter());
+            if (writeBack instanceof ForgeEventPairs.OppositeWrittenBack opposite) {
+                Method setter = neoForge.getMethod(opposite.neoForgeSetter(), float.class);
+                return new Carried(
+                        opposite.forgeGetter(),
+                        lookup.unreflect(getter).asType(MethodType.methodType(Object.class, Object.class)),
+                        MethodHandles.filterArguments(
+                                        lookup.unreflect(setter)
+                                                .asType(MethodType.methodType(void.class, Object.class, float.class)),
+                                        1,
+                                        OPPOSITE)
+                                .asType(MethodType.methodType(void.class, Object.class, Object.class)),
+                        List.of(),
+                        false);
+            }
             if (getter.getReturnType().isPrimitive() && writeBack instanceof ForgeEventPairs.ValueWrittenBack value) {
                 // ADR-0051 66: a primitive value, boxed by the getter's handle and unboxed by the setter's.
                 if (value.nullCancels()) {
@@ -499,6 +536,8 @@ final class ForgeGameEvents {
                     }
                     yield List.of();
                 }
+                case ForgeEventPairs.OppositeWrittenBack opposite ->
+                    throw new IllegalStateException(opposite + " is made above");
                 case ForgeEventPairs.ResultWrittenBack ignored -> {
                     if (getter.getReturnType() != net.minecraftforge.common.util.Result.class || !taken.isEnum()) {
                         throw new NoSuchMethodException(forge.getName() + "." + writeBack.forgeGetter()
@@ -653,6 +692,11 @@ final class ForgeGameEvents {
 
     private static boolean not(boolean value) {
         return !value;
+    }
+
+    /** ADR-0051 M3: {@code value} with its sign turned, but never {@code -0.0}, which is not equal to {@code 0.0}. */
+    private static float opposite(float value) {
+        return 0.0F - value;
     }
 
     /** ADR-0051 65 ({@link ForgeEventPairs.ListenerConsumer}): hands each value to {@code call} on {@code event}. */

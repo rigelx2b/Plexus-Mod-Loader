@@ -1288,6 +1288,8 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_mod_list] ModList.isLoaded(forge_on_neoforge_mod_list_peer) = true, ModList.isLoaded(neoforge_gametest_harness) = false, ModList.size() = 2",
             "[forge_on_neoforge_mod_list] ModList.getModContainerById(forge_on_neoforge_mod_list): forge_on_neoforge_mod_list 1.0.0 \"Forge on NeoForge Mod List\"",
             // ADR-0051 38: Forge's own records of the mod files, from Forge's parser and scan.
+            // ADR-0051 M2
+            "[forge_on_neoforge_mod_list] NeoForge's loading issues with the warning: [first value], properties: {example=value}",
             "Forge on NeoForge: Forge's loading mod list has Forge's records of 2 Forge mod file(s)",
             "[forge_on_neoforge_mod_list] ModList.getModFileById: own file forge-on-neoforge-mod-list",
             "same as LoadingModList's: true, peer's mods [forge_on_neoforge_mod_list_peer], forge: net.minecraftforge.fml.loading.moddiscovery.ModFileInfo",

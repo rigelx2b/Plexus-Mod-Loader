@@ -211,6 +211,33 @@ public final class ForgeOnNeoForgeMixins {
                         .allMatch(e -> allowed.contains(e.name().stringValue()));
     }
 
+    /**
+     * ADR-0051 M4: whether {@code at} is a {@code TAIL} or {@code RETURN} with {@code shift = BY} and a {@code by} and
+     * nothing else, which {@link Points} reads when only instructions lie between the return and the point.
+     */
+    private static boolean shiftedReturn(Annotation at) {
+        String value = element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
+        return (value.equals("TAIL") || value.equals("RETURN"))
+                && shiftBy(at) != 0
+                && at.elements().stream()
+                        .allMatch(e ->
+                                Set.of("value", "shift", "by").contains(e.name().stringValue()));
+    }
+
+    /** The {@code by} of an {@code @At} with {@code shift = BY}; 0 without one. */
+    private static int shiftBy(Annotation at) {
+        boolean by = element(at, "shift")
+                .filter(value -> value instanceof AnnotationValue.OfEnum shift
+                        && shift.constantName().equalsString("BY"))
+                .isPresent();
+        return !by
+                ? 0
+                : element(at, "by")
+                        .filter(value -> value instanceof AnnotationValue.OfInt)
+                        .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                        .orElse(0);
+    }
+
     private static final String CALLBACK_INFO = "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo";
 
     /**
@@ -970,7 +997,8 @@ public final class ForgeOnNeoForgeMixins {
             Annotation at = points.getFirst();
             boolean load = argumentLoad(annotation, at);
             boolean store = storePoint(at);
-            if (!load && !store && !localsReadable(at)) {
+            boolean shifted = shiftedReturn(at);
+            if (!load && !store && !shifted && !localsReadable(at)) {
                 problems.add(where + ": " + injector + " at "
                         + element(at, "value")
                                 .map(ForgeOnNeoForgeMixins::string)
@@ -1021,6 +1049,16 @@ public final class ForgeOnNeoForgeMixins {
                         checkPoint(injector, at, target, methods);
                     }
                     for (MethodModel method : methods) {
+                        if (shifted
+                                && Points.of(method, at)
+                                        .filter(moved -> !moved.offsets().isEmpty())
+                                        .isEmpty()) {
+                            problems.add(where + ": " + injector + " at " + pointText(at) + " shifted by "
+                                    + shiftBy(at) + " in "
+                                    + dotted(target.thisClass().asInternalName()) + "#"
+                                    + method.methodName().stringValue() + " is not checked");
+                            continue;
+                        }
                         // ADR-0051 96: Mixin checks a @ModifyVariable handler's modifiers only loosely (Injector
                         // checkTargetForNode -> checkTargetModifiers(target, false)): a static handler may modify a
                         // local of an instance method; a handler that is not static may not serve a static method.
@@ -1960,7 +1998,43 @@ public final class ForgeOnNeoForgeMixins {
             if (point.equals("TAIL") && !offsets.isEmpty()) {
                 offsets = List.of(offsets.getLast());
             }
+            int by = shiftBy(at);
+            if (by != 0) {
+                offsets = shifted(code.get().elementList(), offsets, by);
+            }
             return Optional.of(new Points(List.copyOf(offsets), List.copyOf(table), labels, offset));
+        }
+
+        /**
+         * ADR-0051 M4: {@code offsets} moved by {@code by} nodes, as Mixin's {@code InjectionPoint.Shift} moves along
+         * ASM's instruction list. That list holds labels, line numbers and frames too, so the move is read only when
+         * every node passed and landed on is an instruction; empty when one is not, or the method ends first.
+         */
+        private static List<Integer> shifted(List<CodeElement> elements, List<Integer> offsets, int by) {
+            List<Integer> nodes = new ArrayList<>();
+            int offset = 0;
+            for (CodeElement element : elements) {
+                if (element instanceof Instruction instruction) {
+                    nodes.add(offset);
+                    offset += instruction.sizeInBytes();
+                } else if (element instanceof LabelTarget
+                        || element instanceof java.lang.classfile.instruction.LineNumber) {
+                    nodes.add(-1);
+                }
+            }
+            List<Integer> moved = new ArrayList<>();
+            for (int from : offsets) {
+                int at = nodes.indexOf(from);
+                int step = Integer.signum(by);
+                for (int left = Math.abs(by); left > 0; left--) {
+                    at += step;
+                    if (at < 0 || at >= nodes.size() || nodes.get(at) < 0) {
+                        return List.of();
+                    }
+                }
+                moved.add(nodes.get(at));
+            }
+            return List.copyOf(moved);
         }
 
         /**

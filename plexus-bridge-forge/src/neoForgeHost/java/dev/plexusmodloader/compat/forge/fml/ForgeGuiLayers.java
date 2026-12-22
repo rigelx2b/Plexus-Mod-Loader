@@ -9,10 +9,12 @@ import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import net.minecraftforge.eventbus.api.bus.EventBus;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventPriority;
@@ -33,6 +35,10 @@ import net.neoforged.bus.api.IEventBus;
  * layer registered just before, or the NeoForge layer of the last vanilla placeholder that has one ({@link #NEOFORGE}).
  * With neither, the layer goes below all of NeoForge's. Each is wrapped as NeoForge's {@code GuiLayer}, whose {@code
  * render} calls the Forge layer's {@code extract} with the same arguments.
+ *
+ * <p>A vanilla layer whose placeholder a mod gave a condition ({@code addConditionTo}, ADR-0051 M1) is NeoForge's layer
+ * wrapped with {@code wrapLayer}: Forge's own layer with the condition runs, and the placeholder in it draws NeoForge's
+ * layer. Where NeoForge has no layer of that part, the condition is not applied and a warning names the layer.
  *
  * <p>A mod layer that ends up inside one of Forge's conditional stacks (the sleep stacks, shown while the HUD is not
  * hidden) is registered without that condition, and a warning names it; a layer at the root has no condition on
@@ -93,7 +99,7 @@ final class ForgeGuiLayers {
     private final Field namedLayers;
     private final Field subLayerStacks;
     private final EventBus<?> bus;
-    private final Object placeholder;
+    private final MethodHandle wrapLayer;
     private final Consumer<String> log;
 
     private ForgeGuiLayers(ClassLoader game, Consumer<String> log) throws ReflectiveOperationException, IOException {
@@ -132,16 +138,9 @@ final class ForgeGuiLayers {
         namedLayers = field("namedLayers");
         subLayerStacks = field("subLayerStacks");
         bus = (EventBus<?>) forge.getField("BUS").get(null);
-        placeholder = Proxy.newProxyInstance(
-                forgeLayer.getClassLoader(),
-                new Class<?>[] {forgeLayer},
-                (proxy, method, args) -> switch (method.getName()) {
-                    case "extract" -> null;
-                    case "toString" -> "Plexus Mod Loader's placeholder for a vanilla layer";
-                    case "hashCode" -> System.identityHashCode(proxy);
-                    case "equals" -> proxy == args[0];
-                    default -> throw new UnsupportedOperationException(method.getName());
-                });
+        wrapLayer = lookup.findVirtual(
+                        neoForge, "wrapLayer", MethodType.methodType(void.class, identifier, UnaryOperator.class))
+                .asType(MethodType.methodType(void.class, Object.class, Object.class, UnaryOperator.class));
         this.log = log;
     }
 
@@ -198,17 +197,25 @@ final class ForgeGuiLayers {
     }
 
     private void pass(Event event) throws Throwable {
-        Object root = mirror(tree);
+        Map<Object, Placeholder> placeholders = new HashMap<>();
+        Object root = mirror(tree, placeholders);
         ForgeGameEvents.post(bus, (Object) forgeEvent.invokeExact(root));
         List<Drawn> drawn = new ArrayList<>();
         read(root, false, drawn);
         Object anchor = null;
         int registered = 0;
         for (Drawn item : drawn) {
-            if (item.layer() == placeholder) {
+            Placeholder placeholder = placeholders.get(item.name());
+            if (placeholder != null) {
                 String neoForgeField = NEOFORGE.get(fieldOf(item.name()));
-                if (neoForgeField != null) {
-                    anchor = vanilla.getField(neoForgeField).get(null);
+                Object target = neoForgeField == null
+                        ? null
+                        : vanilla.getField(neoForgeField).get(null);
+                if (item.layer() != placeholder.layer) {
+                    condition(event, item, placeholder, target);
+                }
+                if (target != null) {
+                    anchor = target;
                 }
                 continue;
             }
@@ -228,6 +235,48 @@ final class ForgeGuiLayers {
         log.accept("Forge on NeoForge: " + registered + " Forge GUI layer(s) added to NeoForge's GUI layers");
     }
 
+    /** Makes NeoForge's layer {@code target} run through Forge's changed layer {@code item} (ADR-0051 M1). */
+    private void condition(Event event, Drawn item, Placeholder placeholder, Object target) throws Throwable {
+        if (target == null) {
+            log.accept("Forge on NeoForge: a Forge mod's condition on Forge's GUI layer " + item.name()
+                    + " is not applied: NeoForge has no layer of that part (ADR-0051 M1)");
+            return;
+        }
+        Object changed = wrap(item.layer());
+        UnaryOperator<Object> wrapping = original -> {
+            placeholder.original = original;
+            return changed;
+        };
+        wrapLayer.invokeExact((Object) event, target, wrapping);
+        log.accept("Forge on NeoForge: NeoForge's GUI layer " + target
+                + " drawn under a Forge mod's condition (ADR-0051 M1)");
+    }
+
+    /** A vanilla layer in the mirror: it draws nothing, or NeoForge's layer once {@link #condition} gave it one. */
+    private static final class Placeholder {
+        final Object layer;
+        volatile Object original;
+
+        Placeholder(Class<?> forgeLayer, MethodHandle render) {
+            layer = Proxy.newProxyInstance(
+                    forgeLayer.getClassLoader(),
+                    new Class<?>[] {forgeLayer},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "extract" -> {
+                            Object drawn = original;
+                            if (drawn != null) {
+                                render.invoke(drawn, args[0], args[1]);
+                            }
+                            yield null;
+                        }
+                        case "toString" -> "Plexus Mod Loader's placeholder for a vanilla layer";
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "equals" -> proxy == args[0];
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+        }
+    }
+
     /** Forge's field name of a vanilla layer name, for {@link #NEOFORGE}; {@code ""} when none is that name. */
     private String fieldOf(Object name) throws IllegalAccessException {
         for (Field field : draw.getFields()) {
@@ -238,18 +287,21 @@ final class ForgeGuiLayers {
         return "";
     }
 
-    private Object mirror(ForgeGuiLayerTree.Stack stack) throws Throwable {
+    private Object mirror(ForgeGuiLayerTree.Stack stack, Map<Object, Placeholder> placeholders) throws Throwable {
+        MethodHandle render = MethodHandles.publicLookup().unreflect(renderMethod());
         Object made = (Object) newDraw.invokeExact(draw.getField(stack.field()).get(null));
         for (ForgeGuiLayerTree.Entry entry : stack.entries()) {
             switch (entry) {
                 case ForgeGuiLayerTree.Layer layer -> {
-                    Object unused = (Object) addLayer.invokeExact(
-                            made, draw.getField(layer.field()).get(null), placeholder);
+                    Object name = draw.getField(layer.field()).get(null);
+                    Placeholder placeholder = new Placeholder(forgeLayer, render);
+                    placeholders.put(name, placeholder);
+                    Object unused = (Object) addLayer.invokeExact(made, name, placeholder.layer);
                 }
                 case ForgeGuiLayerTree.Stack nested -> {
                     BooleanSupplier always = () -> true;
                     Object unused = (Object) addStack.invokeExact(
-                            made, draw.getField(nested.field()).get(null), mirror(nested), always);
+                            made, draw.getField(nested.field()).get(null), mirror(nested, placeholders), always);
                 }
             }
         }
@@ -288,7 +340,7 @@ final class ForgeGuiLayers {
         return false;
     }
 
-    private Object wrap(Object layer) throws ReflectiveOperationException {
+    private java.lang.reflect.Method renderMethod() throws NoSuchMethodException {
         java.lang.reflect.Method render = null;
         for (java.lang.reflect.Method method : neoForgeLayer.getMethods()) {
             if (method.getName().equals("render") && method.getParameterCount() == 2) {
@@ -298,6 +350,11 @@ final class ForgeGuiLayers {
         if (render == null) {
             throw new NoSuchMethodException(NEOFORGE_LAYER + ".render(GuiGraphicsExtractor, DeltaTracker)");
         }
+        return render;
+    }
+
+    private Object wrap(Object layer) throws ReflectiveOperationException {
+        java.lang.reflect.Method render = renderMethod();
         MethodHandle extract = MethodHandles.publicLookup()
                 .findVirtual(forgeLayer, "extract", MethodType.methodType(void.class, render.getParameterTypes()));
         return Proxy.newProxyInstance(

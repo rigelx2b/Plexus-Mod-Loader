@@ -1,10 +1,14 @@
 package com.example.forgeonneoforgemodlist;
 
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Optional;
 import net.minecraftforge.fml.ModContainer;
 import net.minecraftforge.fml.ModList;
+import net.minecraftforge.fml.ModLoader;
 import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.ModLoadingStage;
+import net.minecraftforge.fml.ModLoadingWarning;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -26,6 +30,25 @@ public final class ForgeOnNeoForgeModList {
     static final String MOD_ID = "forge_on_neoforge_mod_list";
     static final String PEER = "forge_on_neoforge_mod_list_peer";
     static final String NEOFORGE_MOD = "neoforge_gametest_harness";
+
+    private static final String WARNING = "forge_on_neoforge_mod_list.warning";
+
+    /** The values NeoForge's loading issues hold for {@link #WARNING}, from the third (Forge's {@code {2}}) on. */
+    private static List<?> neoForgeWarnings() {
+        try {
+            Class<?> loader = Class.forName("net.neoforged.fml.ModLoader");
+            for (Object issue : (List<?>) loader.getMethod("getLoadingIssues").invoke(null)) {
+                Class<?> type = issue.getClass();
+                if (WARNING.equals(type.getMethod("translationKey").invoke(issue))) {
+                    List<?> values = (List<?>) type.getMethod("translationArgs").invoke(issue);
+                    return values.subList(2, values.size());
+                }
+            }
+            return List.of();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     // Forge marks ModLoadingContext.get() for removal; Forge mods still call it.
     @SuppressWarnings("removal")
@@ -61,6 +84,10 @@ public final class ForgeOnNeoForgeModList {
                 + loading.getActiveNamespace() + ", container "
                 + loading.getContainer().getModId());
         FMLCommonSetupEvent.getBus(context.getModBusGroup()).addListener(event -> {
+            // ADR-0051 M2: a loading warning and the mod's own properties.
+            ModLoader.addWarning(new ModLoadingWarning(info, ModLoadingStage.VALIDATE, WARNING, "first value"));
+            System.out.println("[" + MOD_ID + "] NeoForge's loading issues with the warning: " + neoForgeWarnings()
+                    + ", properties: " + info.getModProperties());
             System.out.println("[" + MOD_ID + "] ModLoadingContext.get() in common setup: " + "active namespace "
                     + ModLoadingContext.get().getActiveNamespace());
             // ADR-0051 24: the mod infos of the Forge mods' containers, sorted for a stable line.

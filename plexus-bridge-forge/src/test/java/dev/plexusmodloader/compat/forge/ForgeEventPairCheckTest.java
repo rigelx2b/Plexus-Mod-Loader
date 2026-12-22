@@ -431,7 +431,8 @@ class ForgeEventPairCheckTest {
         List<ForgeEventPairs.Shaped> input = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().startsWith("net.minecraftforge.client.event."))
                 .toList();
-        assertEquals(34, input.size());
+        // ADR-0051 M3 added the movement input and the camera angles.
+        assertEquals(36, input.size());
         for (ForgeEventPairs.Shaped shaped : input) {
             assertEquals(1, shaped.shapes().size(), shaped.forge());
             assertTrue(shaped.shapes().getFirst().where().clientOnly(), shaped.forge());

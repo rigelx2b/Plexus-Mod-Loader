@@ -30,7 +30,9 @@ public final class ForgeEventPairs {
                     Negated,
                     ListenerConsumer,
                     PartialTick,
-                    Narrowed {}
+                    Narrowed,
+                    Opposite,
+                    AsFloat {}
 
     /** The value of the NeoForge event's public no-argument method {@code method}, of the same type. */
     public record Getter(String method) implements Argument {
@@ -87,7 +89,7 @@ public final class ForgeEventPairs {
      * it is no longer what Forge's event was built with: the game reads it from NeoForge's event, as Forge's patched
      * game reads it from Forge's.
      */
-    public sealed interface WriteBack permits ValueWrittenBack, ResultWrittenBack {
+    public sealed interface WriteBack permits ValueWrittenBack, ResultWrittenBack, OppositeWrittenBack {
         /** The public no-argument method of Forge's event that returns the value. */
         String forgeGetter();
 
@@ -136,6 +138,14 @@ public final class ForgeEventPairs {
         }
     }
 
+    /** The {@code float} of an {@link Opposite} argument, its sign turned back (ADR-0051 M3). */
+    public record OppositeWrittenBack(String forgeGetter, String neoForgeSetter) implements WriteBack {
+        public OppositeWrittenBack {
+            Objects.requireNonNull(forgeGetter, "forgeGetter");
+            Objects.requireNonNull(neoForgeSetter, "neoForgeSetter");
+        }
+    }
+
     /** The {@code boolean} {@code value}, the same for every event of the pair (ADR-0051 62). */
     public record Constant(boolean value) implements Argument {}
 
@@ -176,6 +186,26 @@ public final class ForgeEventPairs {
         public OnlyWhen {
             Objects.requireNonNull(method, "method");
             Objects.requireNonNull(constant, "constant");
+        }
+    }
+
+    /**
+     * The {@code float} the NeoForge event's public no-argument method {@code method} returns with its sign turned
+     * (ADR-0051 M3): an angle both events have, which the two games turn in opposite directions.
+     */
+    public record Opposite(String method) implements Argument {
+        public Opposite {
+            Objects.requireNonNull(method, "method");
+        }
+    }
+
+    /**
+     * The {@code float} or {@code double} the NeoForge event's public no-argument method {@code method} returns, as the
+     * {@code float} Forge's event takes (ADR-0051 M3): NeoForge has partial ticks as {@code double} before 26.3.
+     */
+    public record AsFloat(String method) implements Argument {
+        public AsFloat {
+            Objects.requireNonNull(method, "method");
         }
     }
 
@@ -1087,6 +1117,47 @@ public final class ForgeEventPairs {
                             new Getter("getEquipProgress"),
                             new Getter("getItemStack"))));
 
+    /**
+     * ADR-0051 M3: the player's movement input and the camera's angles ({@code javap}, Forge {@code 26.3-66.1.12},
+     * NeoForge {@code 26.3.0.119}).
+     *
+     * <ul>
+     *   <li>{@code MovementInputUpdateEvent}: both games post it from {@code LocalPlayer} through their {@code
+     *       onMovementInputUpdate} hook, with the player and its input, which listeners change in place.
+     *   <li>{@code ViewportEvent$ComputeCameraAngles}: not at the same point. Forge posts it in {@code
+     *       GameRenderer.extractCamera}, once the camera is placed, with the camera's own angles; NeoForge in {@code
+     *       Camera.alignWithEntity}, before the camera is placed, with the entity's, and not for a rider of a minecart
+     *       with the new movement. So a listener does not see the half turn of the front view, and a yaw or pitch it
+     *       sets also moves a detached camera. A positive roll turns the other way in NeoForge's {@code
+     *       Camera.setRotation}, so its sign is turned both ways.
+     * </ul>
+     */
+    private static final List<Shaped> MOVEMENT_AND_CAMERA = List.of(
+            new Shaped(
+                    FORGE_CLIENT + "MovementInputUpdateEvent",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + "MovementInputUpdateEvent",
+                            FORGE_CLIENT + "MovementInputUpdateEvent",
+                            List.of(new Getter("getEntity"), new Getter("getInput")),
+                            Where.CLIENT))),
+            new Shaped(
+                    FORGE_CLIENT + "ViewportEvent$ComputeCameraAngles",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + "ViewportEvent$ComputeCameraAngles",
+                            FORGE_CLIENT + "ViewportEvent$ComputeCameraAngles",
+                            List.of(
+                                    new Getter("getRenderer"),
+                                    new Getter("getCamera"),
+                                    new AsFloat("getPartialTick"),
+                                    new Getter("getYaw"),
+                                    new Getter("getPitch"),
+                                    new Opposite("getRoll")),
+                            Where.CLIENT,
+                            List.of(
+                                    new ValueWrittenBack("getYaw", "setYaw"),
+                                    new ValueWrittenBack("getPitch", "setPitch"),
+                                    new OppositeWrittenBack("getRoll", "setRoll"))))));
+
     static {
         List<Shaped> events = new java.util.ArrayList<>();
         events.add(TOOLTIP);
@@ -1099,6 +1170,7 @@ public final class ForgeEventPairs {
         events.add(PERMISSIONS_CHANGED);
         events.addAll(WORLD_AND_ENTITY);
         events.addAll(ENTITY_AND_SCREEN);
+        events.addAll(MOVEMENT_AND_CAMERA);
         RELEASE_EVENTS = List.copyOf(events);
     }
 

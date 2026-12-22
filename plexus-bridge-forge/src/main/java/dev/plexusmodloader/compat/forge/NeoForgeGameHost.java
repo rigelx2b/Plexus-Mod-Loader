@@ -712,6 +712,8 @@ final class NeoForgeGameHost implements GameHost {
                 reference = ForgeConfigPatch.patching(reference);
                 // Forge on NeoForge (ADR-0051 134): Forge's EffectiveSide.get() answering NeoForge's side.
                 reference = ForgeEffectiveSidePatch.patching(reference);
+                // Forge on NeoForge (ADR-0051 M2): Forge's ModLoader.addWarning adding to NeoForge's loading issues.
+                reference = ForgeLoadingWarningPatch.patching(reference);
                 // Forge on NeoForge (ADR-0051 24): Forge's ModList.getMods() from the Forge mods' containers.
                 reference = ForgeModInfosPatch.patching(reference);
             }
