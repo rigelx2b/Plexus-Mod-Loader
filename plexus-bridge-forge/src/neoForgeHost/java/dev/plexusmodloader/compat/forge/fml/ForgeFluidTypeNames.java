@@ -6,8 +6,6 @@ import dev.plexusmodloader.compat.bridge.ForgeFluidTypes;
 import dev.plexusmodloader.compat.bridge.ForgeMemberCalls;
 import dev.plexusmodloader.compat.forge.ForgeFluidRenames;
 import java.util.Set;
-import net.neoforged.neoforgespi.transformation.ClassProcessor;
-import net.neoforged.neoforgespi.transformation.ClassProcessorIds;
 import net.neoforged.neoforgespi.transformation.ClassProcessorProvider;
 import net.neoforged.neoforgespi.transformation.ProcessorName;
 import org.objectweb.asm.ClassVisitor;
@@ -20,9 +18,8 @@ import org.objectweb.asm.tree.ClassNode;
 /**
  * Forge on NeoForge (ADR-0051 decision 72): renames Forge's fluid classes to NeoForge's in the Forge mods' classes
  * that name them ({@code ForgeFluidRenames} in the Forge bridge), before NeoForge's Mixin, so that a Forge mod's fluid
- * type is one of NeoForge's and its fluids' {@code getFluidType()} overrides NeoForge's. Mixin reads the mixin classes
- * of the mods through the processors that run before it, so a mixin's added members are renamed too (to be confirmed
- * by a client run, as for ADR-0051 67).
+ * type is one of NeoForge's and its fluids' {@code getFluidType()} overrides NeoForge's. A mixin's added members are
+ * renamed too, as Mixin reads the mixin classes through this processor ({@link BeforeMixinProcessor}).
  *
  * <p>The node FML gives is of FML's ASM, so the renaming runs on that ASM here, with the bridge's map ({@link
  * ForgeFluidTypes}); the bridge's copy reads the same bytes for the link check before launch.
@@ -48,16 +45,11 @@ public final class ForgeFluidTypeNames implements ClassProcessorProvider {
     }
 
     /** The renaming, for the classes named in {@code classes} (internal names). */
-    private record Processor(Set<String> classes) implements ClassProcessor {
+    record Processor(Set<String> classes) implements BeforeMixinProcessor {
 
         @Override
         public ProcessorName name() {
             return NAME;
-        }
-
-        @Override
-        public Set<ProcessorName> runsBefore() {
-            return Set.of(ClassProcessorIds.MIXIN);
         }
 
         @Override

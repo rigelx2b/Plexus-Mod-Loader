@@ -10,8 +10,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import net.neoforged.neoforgespi.transformation.ClassProcessor;
-import net.neoforged.neoforgespi.transformation.ClassProcessorIds;
 import net.neoforged.neoforgespi.transformation.ClassProcessorProvider;
 import net.neoforged.neoforgespi.transformation.ProcessorName;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -72,16 +70,11 @@ public final class ForgeFrameTypeWidening implements ClassProcessorProvider {
     }
 
     /** The widening, for the classes named in {@code classes} (internal names). */
-    private record Processor(Set<String> classes) implements ClassProcessor {
+    record Processor(Set<String> classes) implements BeforeMixinProcessor {
 
         @Override
         public ProcessorName name() {
             return NAME;
-        }
-
-        @Override
-        public Set<ProcessorName> runsBefore() {
-            return Set.of(ClassProcessorIds.MIXIN);
         }
 
         @Override

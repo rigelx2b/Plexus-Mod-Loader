@@ -4,8 +4,6 @@ import cpw.mods.modlauncher.serviceapi.ILaunchPluginService;
 import java.util.Set;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.loading.RuntimeDistCleaner;
-import net.neoforged.neoforgespi.transformation.ClassProcessor;
-import net.neoforged.neoforgespi.transformation.ClassProcessorIds;
 import net.neoforged.neoforgespi.transformation.ClassProcessorProvider;
 import net.neoforged.neoforgespi.transformation.ProcessorName;
 
@@ -43,16 +41,11 @@ public final class ForgeDistCleaning implements ClassProcessorProvider {
     }
 
     /** Forge's cleaner on the classes named in {@code classes} (internal names). */
-    private record Processor(RuntimeDistCleaner cleaner, Set<String> classes) implements ClassProcessor {
+    record Processor(RuntimeDistCleaner cleaner, Set<String> classes) implements BeforeMixinProcessor {
 
         @Override
         public ProcessorName name() {
             return NAME;
-        }
-
-        @Override
-        public Set<ProcessorName> runsBefore() {
-            return Set.of(ClassProcessorIds.MIXIN);
         }
 
         @Override
