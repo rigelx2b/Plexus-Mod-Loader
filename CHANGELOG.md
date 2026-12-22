@@ -31,6 +31,8 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 - Biome features that Plexus Mods add or remove now reach the world on MinecraftForge.
 - Beside NeoForge on 26.2 and 26.3, an item whose equipment slot a Fabric mod chooses no longer stops the game, and picture-in-picture renderer factories get the client in their first call. On 26.3, Fabric API warns again before it opens a world whose modded entries are gone, so you may see that warning for the first time.
 - Forge on NeoForge no longer crashes when an entity is saved after every Forge mod was left out, when a mod asks an entity or block entity for a capability before one was attached, or when a Fabric mod adds a fluid on 26.1.
+- Shoulder Surfing Reloaded now runs beside NeoForge. Forge mods there can listen to the movement input and camera angle events, put a condition on a vanilla HUD layer, and add loading warnings, which NeoForge lists. NeoForge posts the camera event at an earlier point than Forge, so its angles differ in the front view (ADR-0051 M1 to M4).
+- A Forge mod beside NeoForge that registers a config through Forge Config API Port gets Forge's config events for it. Without them Shoulder Surfing Reloaded stopped the game on its first client tick (ADR-0051 M5).
 - A Forge mod with a damaged list of nested jars is left out on its own instead of stopping the game.
 - `PLEXUS-DEPENDENCY` messages explain what to do when a Plexus Mod lists `minecraft` or `java` among its dependencies.
 

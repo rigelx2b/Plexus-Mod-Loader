@@ -68,6 +68,7 @@ public final class ForgeOnNeoForgeConfig {
         // Forge loads CLIENT configs on a client only.
         context.registerConfig(ModConfig.Type.CLIENT, CLIENT_SPEC);
         ModConfigEvent.Loading.getBus(modBus).addListener(this::loading);
+        ForgeOnNeoForgePortedConfig.register(modBus);
         FMLCommonSetupEvent.getBus(modBus).addListener(this::commonSetup);
         ServerStartedEvent.BUS.addListener(this::serverStarted);
         if (FMLEnvironment.dist == Dist.CLIENT) {
@@ -77,7 +78,7 @@ public final class ForgeOnNeoForgeConfig {
 
     private void loading(ModConfigEvent.Loading event) {
         ModConfig config = event.getConfig();
-        if (config.getType() == ModConfig.Type.COMMON) {
+        if (config.getFileName().equals(MOD_ID + "-common.toml")) {
             commonLoaded = true;
             log("COMMON config loaded from " + config.getFileName() + ": count " + COUNT.get() + ", enabled "
                     + ENABLED.get());

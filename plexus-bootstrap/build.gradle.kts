@@ -1606,6 +1606,8 @@ if (minecraft.startsWith("26.")) {
             "Forge on NeoForge: Forge's config tracker loaded 1 COMMON config(s) of Forge mods (experimental, F-N6)",
             "[forge_on_neoforge_config] COMMON config loaded from forge_on_neoforge_config-common.toml: count 10, enabled false",
             "[forge_on_neoforge_config] common setup: COMMON config loaded before it true, count 10, corrected file holds count = 10 true",
+            // ADR-0051 M5: a NeoForge config registered as through Forge Config API Port, heard of by Forge's event.
+            "[forge_on_neoforge_config] NeoForge config loaded, by Forge's event: COMMON of forge_on_neoforge_config, size 7, in the event 7, file exists true",
             "[forge_on_neoforge_config] SERVER config loaded from forge_on_neoforge_config-server.toml: greeting hello",
             "Forge on NeoForge: Forge's config tracker loaded 1 SERVER config(s) of Forge mods from the world's serverconfig folder (experimental, F-N6)",
             "[forge_on_neoforge_config] server started: SERVER config in the world's serverconfig folder true, file exists true",

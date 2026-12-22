@@ -142,6 +142,8 @@ final class ForgeModContainer extends ModContainer {
                         net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent::getBus,
                         net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent::new,
                         ModLoadingStage.COMPLETE));
+        // ADR-0051 M5: NeoForge's events of the configs the mod registered through Forge Config API Port.
+        ForgePortedConfigs.listen(eventBus, forge);
     }
 
     /**
