@@ -24,6 +24,7 @@ import java.lang.classfile.FieldModel;
 import java.lang.classfile.Instruction;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.attribute.CodeAttribute;
+import java.lang.classfile.instruction.BranchInstruction;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LabelTarget;
@@ -181,12 +182,18 @@ public final class ForgeOnNeoForgeMixins {
     /**
      * Whether the captured locals check reads {@code at}: a point of {@link #LOCAL_POINTS} with nothing else, or an
      * {@code INVOKE} or (ADR-0051 56) a {@code FIELD} with a target and at most an {@code ordinal} and a {@code shift} of
-     * {@code BEFORE} or {@code AFTER}.
+     * {@code BEFORE} or {@code AFTER}, or (ADR-0051 162) a {@code JUMP} with at most an {@code opcode} and an {@code
+     * ordinal}.
      */
     private static boolean localsReadable(Annotation at) {
         String value = element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
         if (LOCAL_POINTS.contains(value)) {
             return at.elements().size() == 1;
+        }
+        if (value.equals("JUMP")) {
+            return at.elements().stream()
+                    .allMatch(e -> Set.of("value", "opcode", "ordinal")
+                            .contains(e.name().stringValue()));
         }
         // ADR-0051 110: INVOKE_ASSIGN as well.
         if (!(value.equals("INVOKE") || value.equals("INVOKE_ASSIGN") || value.equals("FIELD"))
@@ -845,6 +852,15 @@ public final class ForgeOnNeoForgeMixins {
                 return;
             }
             Optional<Points> found = Points.of(method, at);
+            if (found.isPresent()
+                    && found.get().offsets().isEmpty()
+                    && element(at, "value")
+                            .map(ForgeOnNeoForgeMixins::string)
+                            .orElse("")
+                            .equals("JUMP")) {
+                problems.add(where + ": @Inject captures locals at a JUMP that " + in + " does not have");
+                return;
+            }
             if (found.isEmpty() || found.get().offsets().isEmpty()) {
                 // The point itself is checked with the injector's other points; nothing to capture at.
                 return;
@@ -1826,8 +1842,9 @@ public final class ForgeOnNeoForgeMixins {
 
         /**
          * HEAD: the first instruction; TAIL: the last return; RETURN: every return; INVOKE or FIELD: each matching call
-         * or field access, or the given ordinal of them, or with {@code shift = AFTER} the instruction after it. Empty
-         * for a method without code.
+         * or field access, or the given ordinal of them, or with {@code shift = AFTER} the instruction after it;
+         * JUMP: each branch, of the given opcode if there is one, or the given ordinal of them. Empty for a method
+         * without code.
          */
         static Optional<Points> of(MethodModel method, Annotation at) {
             String point =
@@ -1835,6 +1852,10 @@ public final class ForgeOnNeoForgeMixins {
             String member =
                     element(at, "target").map(ForgeOnNeoForgeMixins::string).orElse("");
             int ordinal = element(at, "ordinal")
+                    .filter(value -> value instanceof AnnotationValue.OfInt)
+                    .map(value -> ((AnnotationValue.OfInt) value).intValue())
+                    .orElse(-1);
+            int opcode = element(at, "opcode")
                     .filter(value -> value instanceof AnnotationValue.OfInt)
                     .map(value -> ((AnnotationValue.OfInt) value).intValue())
                     .orElse(-1);
@@ -1894,6 +1915,10 @@ public final class ForgeOnNeoForgeMixins {
                                             field.owner().asInternalName(),
                                             field.name().stringValue(),
                                             ":" + field.type().stringValue())
+                                    && (ordinal < 0 || matched++ == ordinal);
+                        case "JUMP" ->
+                            instruction instanceof BranchInstruction branch
+                                    && (opcode < 0 || branch.opcode().bytecode() == opcode)
                                     && (ordinal < 0 || matched++ == ordinal);
                         default -> instruction instanceof ReturnInstruction;
                     };

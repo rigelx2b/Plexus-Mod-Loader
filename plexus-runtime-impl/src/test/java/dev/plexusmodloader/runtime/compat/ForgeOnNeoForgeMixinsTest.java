@@ -698,6 +698,26 @@ class ForgeOnNeoForgeMixinsTest {
                 ForgeOnNeoForgeMixins.unfit(after, GameSide.DEDICATED_SERVER, localsGame(true)));
     }
 
+    /** ADR-0051 162: a capture at a JUMP is compared at the branch Mixin finds by opcode and ordinal. */
+    @Test
+    void capturedLocalsAtAJumpAreComparedAtThatBranch() throws IOException {
+        int ifeq = 153;
+        int ifnull = 198;
+        assertEquals(List.of(), jumpCapture(ConstantDescs.CD_boolean, ifeq));
+        assertEquals(1, jumpCapture(ConstantDescs.CD_int, ifeq).size());
+        assertEquals(
+                List.of("example.mixins.json Locals: @Inject captures locals at a JUMP that"
+                        + " net.minecraft.server.Server#award does not have"),
+                jumpCapture(ConstantDescs.CD_boolean, ifnull));
+    }
+
+    private List<String> jumpCapture(ClassDesc local, int opcode) throws IOException {
+        Path mod = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", localsMixin(local, "JUMP:" + opcode, "CAPTURE_FAILSOFT")));
+        return ForgeOnNeoForgeMixins.unfit(mod, GameSide.DEDICATED_SERVER, localsGame(true));
+    }
+
     /**
      * A capture at INVOKE_STRING, PRINT, and a method without a local variable table are not read (ADR-0051 110: one at
      * INVOKE_ASSIGN is).
@@ -1542,6 +1562,10 @@ class ForgeOnNeoForgeMixinsTest {
                                     code.invokevirtual(
                                             ConstantDescs.CD_String, "length", MethodTypeDesc.of(ConstantDescs.CD_int));
                                     code.pop();
+                                    java.lang.classfile.Label next = code.newLabel();
+                                    code.iload(2);
+                                    code.ifeq(next);
+                                    code.labelBinding(next);
                                     code.iload(2);
                                     code.ireturn();
                                     code.labelBinding(end);
@@ -1563,6 +1587,10 @@ class ForgeOnNeoForgeMixinsTest {
             at.add(AnnotationElement.ofString("target", "Ljava/lang/String;length()I"));
         } else if (value.equals("FIELD")) {
             at.add(AnnotationElement.ofString("target", "Lnet/minecraft/server/Server;ticks:I"));
+        }
+        if (value.equals("JUMP")) {
+            at.add(AnnotationElement.ofInt("opcode", Integer.parseInt(point.split(":")[1])));
+            at.add(AnnotationElement.ofInt("ordinal", 0));
         }
         if (point.endsWith(":AFTER")) {
             at.add(AnnotationElement.of(
