@@ -1037,6 +1037,13 @@ class ForgeOnNeoForgeMixinsTest {
                 List.of("example.mixins.json Locals: @ModifyVariable at TAIL shifted by -5 in"
                         + " net.minecraft.server.Server#award is not checked"),
                 ForgeOnNeoForgeMixins.unfit(overALabel, GameSide.DEDICATED_SERVER, twoCallsGame()));
+        Path tooFar = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", shiftedMixin(ConstantDescs.CD_boolean, 6)));
+        assertEquals(
+                1,
+                ForgeOnNeoForgeMixins.unfit(tooFar, GameSide.DEDICATED_SERVER, twoCallsGame())
+                        .size());
     }
 
     private static byte[] shiftedMixin(ClassDesc type, int by) {

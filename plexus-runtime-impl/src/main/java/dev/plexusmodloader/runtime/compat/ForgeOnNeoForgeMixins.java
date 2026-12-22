@@ -219,10 +219,14 @@ public final class ForgeOnNeoForgeMixins {
         String value = element(at, "value").map(ForgeOnNeoForgeMixins::string).orElse("");
         return (value.equals("TAIL") || value.equals("RETURN"))
                 && shiftBy(at) != 0
+                && shiftBy(at) <= MAX_SHIFT_BY
                 && at.elements().stream()
                         .allMatch(e ->
                                 Set.of("value", "shift", "by").contains(e.name().stringValue()));
     }
+
+    /** Mixin's {@code InjectionPoint.MAX_ALLOWED_SHIFT_BY}: it refuses to move a point further forward. */
+    private static final int MAX_SHIFT_BY = 5;
 
     /** The {@code by} of an {@code @At} with {@code shift = BY}; 0 without one. */
     private static int shiftBy(Annotation at) {
