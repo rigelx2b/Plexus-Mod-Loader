@@ -77,7 +77,8 @@ public final class ForgePatchMemberHooks {
             }
         }
 
-        static int read(MethodHandle getter, AbstractContainerScreen<?> screen) {
+        // Object: this class also loads on a server, where the verifier would load the screens to check a subclass.
+        static int read(MethodHandle getter, Object screen) {
             try {
                 return (int) getter.invoke(screen);
             } catch (RuntimeException | Error e) {
@@ -110,42 +111,42 @@ public final class ForgePatchMemberHooks {
 
     /** {@link #getGuiLeft(AbstractContainerScreen)}, for a call that names {@code InventoryScreen}. */
     public static int getGuiLeft(InventoryScreen screen) {
-        return getGuiLeft((AbstractContainerScreen<?>) screen);
+        return ContainerScreen.read(ContainerScreen.LEFT, screen);
     }
 
     /** {@link #getGuiTop(AbstractContainerScreen)}, for a call that names {@code InventoryScreen}. */
     public static int getGuiTop(InventoryScreen screen) {
-        return getGuiTop((AbstractContainerScreen<?>) screen);
+        return ContainerScreen.read(ContainerScreen.TOP, screen);
     }
 
     /** {@link #getXSize(AbstractContainerScreen)}, for a call that names {@code InventoryScreen}. */
     public static int getXSize(InventoryScreen screen) {
-        return getXSize((AbstractContainerScreen<?>) screen);
+        return ContainerScreen.read(ContainerScreen.WIDTH, screen);
     }
 
     /** {@link #getYSize(AbstractContainerScreen)}, for a call that names {@code InventoryScreen}. */
     public static int getYSize(InventoryScreen screen) {
-        return getYSize((AbstractContainerScreen<?>) screen);
+        return ContainerScreen.read(ContainerScreen.HEIGHT, screen);
     }
 
     /** {@link #getGuiLeft(AbstractContainerScreen)}, for a call that names {@code CreativeModeInventoryScreen}. */
     public static int getGuiLeft(CreativeModeInventoryScreen screen) {
-        return getGuiLeft((AbstractContainerScreen<?>) screen);
+        return ContainerScreen.read(ContainerScreen.LEFT, screen);
     }
 
     /** {@link #getGuiTop(AbstractContainerScreen)}, for a call that names {@code CreativeModeInventoryScreen}. */
     public static int getGuiTop(CreativeModeInventoryScreen screen) {
-        return getGuiTop((AbstractContainerScreen<?>) screen);
+        return ContainerScreen.read(ContainerScreen.TOP, screen);
     }
 
     /** {@link #getXSize(AbstractContainerScreen)}, for a call that names {@code CreativeModeInventoryScreen}. */
     public static int getXSize(CreativeModeInventoryScreen screen) {
-        return getXSize((AbstractContainerScreen<?>) screen);
+        return ContainerScreen.read(ContainerScreen.WIDTH, screen);
     }
 
     /** {@link #getYSize(AbstractContainerScreen)}, for a call that names {@code CreativeModeInventoryScreen}. */
     public static int getYSize(CreativeModeInventoryScreen screen) {
-        return getYSize((AbstractContainerScreen<?>) screen);
+        return ContainerScreen.read(ContainerScreen.HEIGHT, screen);
     }
 
     /** NeoForge's {@code ChunkAccess.getLevel()}, which the vanilla game this layer is compiled against does not have. */

@@ -62,8 +62,22 @@ public final class NeoForgeConfigAdapter implements ForgeAdapter {
                         "Forge on NeoForge: no NeoForge container for mod " + modId + " to register its config"));
     }
 
-    /** NeoForge's config type of Forge's of the same name: Forge has {@code COMMON}, {@code CLIENT} and {@code SERVER}. */
+    /**
+     * NeoForge's config type for Forge's {@code COMMON}, {@code CLIENT} or {@code SERVER}. FML 12 (NeoForge 26.3) names
+     * the first {@code LOCAL} and the last {@code SYNCED}; the same classes of NeoForge use them as before (ADR-0051
+     * 159).
+     */
     private static net.neoforged.fml.config.ModConfig.Type neoForgeType(ModConfig.Type type) {
-        return net.neoforged.fml.config.ModConfig.Type.valueOf(type.name());
+        String renamed = switch (type) {
+            case COMMON -> "LOCAL";
+            case SERVER -> "SYNCED";
+            default -> type.name();
+        };
+        for (net.neoforged.fml.config.ModConfig.Type candidate : net.neoforged.fml.config.ModConfig.Type.values()) {
+            if (candidate.name().equals(type.name()) || candidate.name().equals(renamed)) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("Forge on NeoForge: NeoForge has no config type for Forge's " + type);
     }
 }
