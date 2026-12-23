@@ -1552,33 +1552,22 @@ if (minecraft.startsWith("26.")) {
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
     // Forge on NeoForge (ADR-0051 62): Forge's TagsUpdatedEvent is passed on from NeoForge's client packet event in a
-    // client game only, so a server calls no listener. Where NeoForge has no such event (26.1, 26.1.1), the pre-launch
-    // check leaves the mod naming Forge's event out with the reason instead of running it with a listener never called.
+    // client game only, so a server calls no listener. Where NeoForge has one event with a cause instead (26.1, 26.1.1),
+    // only the client packet's cause is passed on (ADR-0051 163).
     scenarios.gameTest(
         "forgeOnNeoForgeTagsUpdated",
         modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-tags-updated"),
     ) {
-        description = "Forge on NeoForge (ADR-0051 62): with -Dplexus.forgeOnNeoForge=on, a Forge mod with a TagsUpdatedEvent listener runs on the game test server where NeoForge has TagsUpdatedEvent.ClientPacketReceived (26.1.2, 26.2, 26.3) and is left out with the reason where it has not (26.1, 26.1.1)."
+        description = "Forge on NeoForge (ADR-0051 62): with -Dplexus.forgeOnNeoForge=on, a Forge mod with a TagsUpdatedEvent listener runs on the game test server of the selected Minecraft version, and the server's own tag update does not reach it."
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
-        if (minecraft == "26.1" || minecraft == "26.1.1") {
-            expectedOutput.addAll(
-                "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
-                "PLEXUS-COMPAT-229 forge-on-neoforge-tags-updated-",
-                "net/minecraftforge/event/TagsUpdatedEvent is not passed on with this NeoForge and Forge release (no net/neoforged/neoforge/event/TagsUpdatedEvent\$ClientPacketReceived)",
-                "All 1 required tests passed",
-                worldsSavedLine,
-            )
-            unexpectedOutput.add("[forge_on_neoforge_tags_updated] constructed")
-        } else {
-            expectedOutput.addAll(
-                "[forge_on_neoforge_tags_updated] constructed",
-                "[forge_on_neoforge_tags_updated] TagsUpdatedEvent listener calls on the server 0",
-                "All 1 required tests passed",
-                worldsSavedLine,
-            )
-            unexpectedOutput.add("PLEXUS-COMPAT-229")
-        }
+        expectedOutput.addAll(
+            "[forge_on_neoforge_tags_updated] constructed",
+            "[forge_on_neoforge_tags_updated] TagsUpdatedEvent listener calls on the server 0",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
     // Forge on NeoForge, F-N6: a Forge mod's COMMON and SERVER configs (Forge's ForgeConfigSpec), kept and loaded by
     // Forge's own config tracker: a value read in the constructor is its default (production), the COMMON file the mod
