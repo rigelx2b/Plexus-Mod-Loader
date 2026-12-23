@@ -70,7 +70,7 @@ When Forge or NeoForge patches a vanilla Minecraft class, traditional Fabric Mix
 | **Supported Minecraft** | `26.1`, `26.1.1`, `26.1.2`, `26.2`, `26.3` | **Stable** | Java 25 required across all platforms. |
 | **Fabric Mod Support** | Fabric Loader 0.19.5 API / Mixin 0.8.7 | **Full** | 138+ popular Fabric mods verified concurrently on 26.2. |
 | **Quilt Mod Support** | Quilt Loader 0.31.x / `quilt.mod.json` | **Full** | 114+ Quilt-only Modrinth mods verified. |
-| **Forge Mod Support** | MinecraftForge 62.0.9 ~ 66.1.12 | **Full** | Verified on client, dedicated server, and GameTest servers. |
+| **Forge Mod Support** | MinecraftForge 62.0.9 ~ 66.1.13 | **Full** | Verified on client, dedicated server, and GameTest servers. |
 | **NeoForge Mod Support** | NeoForge 26.1.0 ~ 26.3.0 | **Full** | Runs via unified FML layer; runs alongside Fabric/Quilt. |
 | **Fabric API on Forge** | Every Fabric API module of the 26.2 corpus | **Partial** | `corpusFabricForge` on 26.2 (2026-10-27): no Fabric API module is left out next to Forge; Architectury, Balm and Lithium still are (`PLEXUS-COMPAT-224`): Forge replaced the spawn checks, the crop moisture read and parts of `Level.setBlock` they hook. |
 | **Fabric API on NeoForge** | 10 modules left out on 26.2 | **Partial** | `corpusFabricNeoForge` on 26.2 (2026-10-27): block, content-registries, crash-report-info, data-generation, entity-events, events-interaction, item, registry-sync, resource-conditions and transfer are left out (`PLEXUS-COMPAT-224`). |

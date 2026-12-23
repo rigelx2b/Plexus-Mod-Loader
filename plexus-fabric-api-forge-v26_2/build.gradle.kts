@@ -31,7 +31,7 @@ val installForgeClient =
         description = "Installs MinecraftForge $forgeRelease's client with its own installer, for the patched game classes."
         forgeVersion = forgeRelease
         // The installer Plexus Mod Loader itself checks for 26.2 (plexus-bridge-forge, forge-releases.properties).
-        installerSha1 = "89919ac6914a29f39cce7b8ee3c9dbae50aa929b"
+        installerSha1 = "c2cc966ee031a135d66815a6dbcd57ac1620fcdf"
         javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
         clientDirectory.set(
             layout.dir(provider { gradle.gradleUserHomeDir.resolve("caches/plexus-forge/$forgeRelease/client") }),
@@ -56,7 +56,7 @@ tasks.withType<JavaCompile>().configureEach {
 
 // What Plexus Mod Loader's Fabric bridge carries (HostModules in plexus-runtime-impl): each jar under the host's key, and an
 // index entry <host key>.<mod id> for it. The host key is HostModules.hostKey of the host's name ("MinecraftForge
-// 26.2-65.1.9").
+// 26.2-65.1.10").
 val hostKey = "minecraftforge-$forgeRelease"
 
 /**
