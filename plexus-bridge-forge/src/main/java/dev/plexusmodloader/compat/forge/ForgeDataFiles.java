@@ -21,22 +21,30 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
 /**
- * A Forge mod's biome modifier files where NeoForge reads them (ADR-0051 169): Forge reads {@code
+ * A Forge mod's data files under the names NeoForge reads (ADR-0051 169). Biome modifiers: Forge reads {@code
  * data/<namespace>/forge/biome_modifier/}, NeoForge {@code data/<namespace>/neoforge/biome_modifier/}. The files are
  * copied unchanged to a folder that FML gets as a second content root of the mod's jar.
  *
- * <p>Only a file whose {@code type} is a mod's own is copied. Forge's own types ({@code forge:add_features} and the
+ * <p>The list of loot modifiers: NeoForge 26.1 and 26.1.1 apply the files their own list names ({@value #LIST}), as Forge
+ * does with its own; later releases have no list. {@link #readsLootList} tells them apart. A jar that has NeoForge's list
+ * itself keeps it.
+ *
+ * <p>Only a biome modifier whose {@code type} is a mod's own is copied. Forge's own types ({@code forge:add_features} and the
  * others) are not registered on NeoForge, where such a file would stop the world from loading; those are reported.
  *
  * <p>Thread: stateless; called while the game host starts.
  */
-final class ForgeBiomeModifierFiles {
+final class ForgeDataFiles {
 
+    static final String LIST = "data/neoforge/loot_modifiers/global_loot_modifiers.json";
+
+    private static final String LOOT_MANAGER = "net/neoforged/neoforge/common/loot/LootModifierManager.class";
+    private static final String LIST_PATH = "loot_modifiers/global_loot_modifiers.json";
     private static final String DATA = "data/";
     private static final String FORGE = "/forge/biome_modifier/";
     private static final String NEOFORGE = "/neoforge/biome_modifier/";
 
-    private ForgeBiomeModifierFiles() {}
+    private ForgeDataFiles() {}
 
     /**
      * What {@link #extract} found in one jar.
@@ -51,15 +59,38 @@ final class ForgeBiomeModifierFiles {
     }
 
     /**
-     * Copies {@code jar}'s biome modifier files below {@code cache}, in a folder named by their content, so that a
+     * Whether NeoForge's loot modifier manager reads a list: its class file has the list's path as a constant.
+     *
+     * @throws IOException when the jar cannot be read or has no such class
+     */
+    static boolean readsLootList(Path neoForgeUniversal) throws IOException {
+        try (JarFile jar = new JarFile(neoForgeUniversal.toFile())) {
+            JarEntry entry = jar.getJarEntry(LOOT_MANAGER);
+            if (entry == null) {
+                throw new IOException(neoForgeUniversal + " has no " + LOOT_MANAGER);
+            }
+            try (InputStream input = jar.getInputStream(entry)) {
+                return new String(input.readAllBytes(), StandardCharsets.ISO_8859_1).contains(LIST_PATH);
+            }
+        }
+    }
+
+    /**
+     * Copies {@code jar}'s biome modifier files, and its list of loot modifiers when {@code lootList}, below {@code cache}, in a folder named by their content, so that a
      * folder never changes once written and a changed mod gets another.
      *
      * @throws IOException when the jar cannot be read or the folder not written
      */
-    static Extracted extract(Path jar, Path cache) throws IOException {
+    static Extracted extract(Path jar, boolean lootList, Path cache) throws IOException {
         Map<String, byte[]> files = new TreeMap<>();
         List<String> forgeTypes = new ArrayList<>();
         try (JarFile file = new JarFile(jar.toFile())) {
+            JarEntry list = file.getJarEntry(ForgeLootModifierFiles.LIST);
+            if (lootList && list != null && file.getJarEntry(LIST) == null) {
+                try (InputStream input = file.getInputStream(list)) {
+                    files.put(LIST, input.readAllBytes());
+                }
+            }
             for (JarEntry entry : file.stream().toList()) {
                 String name = entry.getName();
                 Optional<String> moved = neoForgeName(name);
@@ -88,7 +119,7 @@ final class ForgeBiomeModifierFiles {
             }
             if (!Files.isRegularFile(target) || Files.size(target) != entry.getValue().length) {
                 Files.createDirectories(target.getParent());
-                Path partial = Files.createTempFile(cache, "biome", ".part");
+                Path partial = Files.createTempFile(cache, "data", ".part");
                 try {
                     Files.write(partial, entry.getValue());
                     Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING);

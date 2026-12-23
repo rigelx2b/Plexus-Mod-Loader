@@ -20,8 +20,9 @@ import java.util.jar.JarFile;
 
 /**
  * Which loot modifier files of the Forge mods NeoForge must not read (ADR-0051 169). Both loaders read {@code
- * data/<namespace>/loot_modifiers/}, but Forge applies only the files that a {@value #LIST} names, and NeoForge applies
- * each file and has no such list, so that it reports the list itself as a broken modifier.
+ * data/<namespace>/loot_modifiers/}, but Forge applies only the files that a {@value #LIST} names. NeoForge applies each
+ * file from 26.1.2 on, so that it reports the list itself as a broken modifier; before, it applies the files its own
+ * list names, which {@link ForgeDataFiles} makes from Forge's.
  *
  * <p>FML gets the jars without the list and without the files no Forge mod's list names. A data pack's own list is not
  * read.

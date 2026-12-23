@@ -956,6 +956,28 @@ if (minecraft.startsWith("26.")) {
         ))
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge, ADR-0051 169 and 170: block entity capabilities both ways, and biome and loot modifiers.
+    scenarios.gameTest(
+        "forgeOnNeoForgeCapabilities",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-capabilities"),
+    ) {
+        description = "Forge on NeoForge: a Forge mod fills vanilla's chest and a hopper empties a Forge mod's block entity through NeoForge's item capability; a Forge capability is saved with its block entity; Forge biome and loot modifiers apply, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_capabilities] chest: simulated left 0 with 0 stored, inserted left 0 with 5 stored",
+            "[forge_on_neoforge_capabilities] note: first new, loaded kept",
+            "[forge_on_neoforge_capabilities] note of a removed chest: absent",
+            "[forge_on_neoforge_capabilities] hopper: moved true, 1 apple(s) in it, 2 left above, energy false",
+            "[forge_on_neoforge_capabilities] the mod's own invalidateCaps ran: true",
+            // The modifier in unlisted.json, which would add an emerald, is in no list.
+            "[forge_on_neoforge_capabilities] loot of dirt: diamond, dirt",
+            "[forge_on_neoforge_capabilities] temperature of the plains: 1.75",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
+    }
     // Forge on NeoForge, F-N3: the Forge events NeoForge's are passed on as (ForgeEventPairs), through each event's own
     // bus: lifecycle events on the mod bus, server lifecycle, tick and command events, and a cancelled EntityJoinLevelEvent
     // that keeps the entity out of NeoForge's level while an untagged one joins.
@@ -5238,7 +5260,7 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeNewRegistries", "forgeOnNeoForgeExtensions",
-            "forgeOnNeoForgeEventSubscriber",
+            "forgeOnNeoForgeEventSubscriber", "forgeOnNeoForgeCapabilities",
             "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
             "forgeOnNeoForgeTagsUpdated", "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeNestedMod", "forgeOnNeoForgeItemExtensions",
             "forgeOnNeoForgeVersions", "forgeOnNeoForgeClientClasses", "forgeOnNeoForgePermission",

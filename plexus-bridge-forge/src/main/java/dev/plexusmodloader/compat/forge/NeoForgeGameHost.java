@@ -1148,7 +1148,7 @@ final class NeoForgeGameHost implements GameHost {
                 request.log()
                         .accept("Forge on NeoForge: FML gets " + jar.getFileName() + " without "
                                 + String.join(", ", entries) + ": Forge's list of loot modifiers, which NeoForge does"
-                                + " not have, or files no list names, which Forge does not apply (ADR-0051 169)");
+                                + " not read there, or files no list names, which Forge does not apply (ADR-0051 169)");
             });
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read the Forge mods' loot modifiers", e);
@@ -1156,16 +1156,27 @@ final class NeoForgeGameHost implements GameHost {
         return hidden;
     }
 
-    /** ADR-0051 169: for each Forge mod with biome modifier files, the folder that has them where NeoForge reads them. */
+    /** ADR-0051 169: for each Forge mod with such files, the folder that has its biome modifiers and its list of loot modifiers where NeoForge reads them. */
     private Map<Path, Path> addedContent() {
+        if (forgeModJars.isEmpty()) {
+            return Map.of();
+        }
+        boolean lootList;
+        try {
+            lootList = ForgeDataFiles.readsLootList(files.universal());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read " + files.universal(), e);
+        }
         Map<Path, Path> added = new LinkedHashMap<>();
         for (Path jar : forgeModJars) {
-            ForgeBiomeModifierFiles.Extracted extracted;
+            ForgeDataFiles.Extracted extracted;
             try {
-                extracted = ForgeBiomeModifierFiles.extract(
-                        jar, request.cacheDirectory().resolve("neoforge").resolve("forge-biome-modifiers"));
+                extracted = ForgeDataFiles.extract(
+                        jar,
+                        lootList,
+                        request.cacheDirectory().resolve("neoforge").resolve("forge-data"));
             } catch (IOException e) {
-                throw new UncheckedIOException("Failed to read the biome modifiers of " + jar, e);
+                throw new UncheckedIOException("Failed to read the data files of " + jar, e);
             }
             extracted
                     .folder()

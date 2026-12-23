@@ -65,7 +65,7 @@ public interface NeoForgeLaunch {
      * @param forgeLaunchFiles the files MinecraftForge's own launch adds to its mod list, {@code minecraft} and {@code
      *     forge}; empty without Forge mods (ADR-0051 75)
      * @param forgeAdapters the adapters of Forge's API to install, by class name (ADR-0051 81); empty without Forge mods
-     * @param addedContent by mod jar, a folder FML reads as part of the jar ({@code ForgeBiomeModifierFiles}, ADR-0051
+     * @param addedContent by mod jar, a folder FML reads as part of the jar ({@code ForgeDataFiles}, ADR-0051
      *     169)
      */
     record Request(

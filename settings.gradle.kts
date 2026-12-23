@@ -154,6 +154,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-constant-unfit",
     "test-mods:forge-on-neoforge-item-extensions",
     "test-mods:forge-on-neoforge-versions",
+    "test-mods:forge-on-neoforge-capabilities",
     "test-mods:forge-on-neoforge-client-classes",
     "test-mods:forge-on-neoforge-permission",
     "test-mods:forge-on-neoforge-only-in",
