@@ -28,12 +28,12 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 
 - Forge on NeoForge covers Minecraft 26.1 to 26.3 only. On 1.20.1 to 1.21.11 MinecraftForge still runs Forge mods, and NeoForge mods beside them are left out with `PLEXUS-COMPAT-221`.
 - Not every Forge mod runs beside NeoForge. The compatibility page lists what was measured.
-- The NeoForge reload listener fix covers 26.1 to 26.3. Whether NeoForge for 1.21.11 has the same check was not looked at.
+- The NeoForge reload listener fix covers 26.1 to 26.3. NeoForge `21.11.48` has the same check, so on 1.21.11 a Plexus Mod that reads data or asset files on reload is still expected to stop the game beside NeoForge mods. This comes from reading NeoForge's classes and was not tried in a game.
 
 ### Verification
 
-- Windows 11 and Java 25: root `check`, `build-logic` `check`, `installerDistributions`, and `serverInstallTest` on all nine versions. `compatibilityMatrix` ran on 26.1, 26.2, 26.3, 1.21.11, 1.21.1, 1.20.4 and 1.20.1, and `compatibilityCorpus` on 26.2. All passed. Details: `docs/verification/3.0.0/release.md`.
-- Forge mods beside NeoForge, headless pre-launch check of the corpus, counting the mod files a player installs (nested jars are not counted, and CrashAssistant and CustomSkinLoader are out of scope): 35 of 35 pass on 26.2, 32 of 34 on 26.3, 30 of 32 on 26.1.2, 18 of 30 on 26.1.1, and 17 of 30 on 26.1. Balm passes on 26.3, 26.1.2 and 26.1.1; it has no Forge build for 26.2, and MinecraftForge refuses its latest build for 26.1 too. This check starts no mod.
+- Windows 11 and Java 25: root `check`, `build-logic` `check`, `installerDistributions`, and `serverInstallTest` on all nine versions. `compatibilityMatrix` ran on all nine versions and `compatibilityCorpus` on 26.2. All passed; on 26.1 and 26.1.1 one scenario with an outdated expectation was corrected and rerun alone. Details: `docs/verification/3.0.0/release.md`.
+- Forge mods beside NeoForge, headless pre-launch check of the corpus, counting the mod files a player installs (nested jars are not counted, and CrashAssistant and CustomSkinLoader are out of scope): 35 of 35 pass on 26.2, 32 of 34 on 26.3, 30 of 32 on 26.1.2, 18 of 30 on 26.1.1, and 17 of 30 on 26.1. Balm passes on 26.3, 26.1.2 and 26.1.1; it has no Forge build for 26.2, and MinecraftForge refuses its latest build for 26.1 too. This check starts no mod. Fusion and SuperMartijn642's Core Lib have had Forge builds for 26.3 since 2026-12-05 and have not been tried there.
 - The same corpus in a client window joined a world and quit normally on 26.1 and 26.1.1 (19 Forge mod files each, nested jars included), 26.1.2 (32) and 26.2 (38). With the latest Forge releases and Balm, 26.3, 26.1.2 and 26.2 passed on 2026-12-24. MinecraftForge itself ran the corpus on all five versions, and on 26.1 and 26.1.1 it leaves out the same nine mod files that need a newer Forge.
 - Forge registry recovery and migration were checked on disposable 26.2 worlds. Other client windows and manual QA have not run yet.
 
