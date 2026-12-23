@@ -1276,6 +1276,16 @@
       "file": "UniLib-1.2.1+26.3-forge.jar",
       "url": "https://cdn.modrinth.com/data/nT86WUER/versions/Q03IXh6M/UniLib-1.2.1%2B26.3-forge.jar",
       "sha512": "11be52fe5415315154217d7d180824b30175e44e3cae2abb3b87b19bf1a7822226c75201ef41e94963734eff4356d3d82e310baa8037226437dee272bba7916f"
+    },
+    {
+      "loader": "forge",
+      "projectId": "MBAkmtvl",
+      "reason": "asked for by the owner (2026-12-23)",
+      "version": "26.3.0.4+forge-26.3",
+      "versionId": "WdwqPFr8",
+      "file": "balm-forge-26.3-26.3.0.4.jar",
+      "url": "https://cdn.modrinth.com/data/MBAkmtvl/versions/WdwqPFr8/balm-forge-26.3-26.3.0.4.jar",
+      "sha512": "7ba3232c4b287b159350950e9bbb479f3bd04e7b7c46ee30b6698edfdb58d1203cae52300c157d26a1cb19633a65502fc2560ad4a25079d4bcb717b6d3ff187f"
     }
   ]
 }

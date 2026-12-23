@@ -945,11 +945,11 @@
       "loader": "forge",
       "projectId": "MBAkmtvl",
       "reason": "top",
-      "version": "26.1.2.15+forge-26.1.2",
-      "versionId": "2D1wVI04",
-      "file": "balm-forge-26.1.2-26.1.2.15.jar",
-      "url": "https://cdn.modrinth.com/data/MBAkmtvl/versions/2D1wVI04/balm-forge-26.1.2-26.1.2.15.jar",
-      "sha512": "746ad285cc42cff49fb2f56eabe8f9d2be15b4debf78b3a4818b2fcd069a975948e774c8148c350954ec34cfc5d152528049df1f59533e85be5fbcb801597214"
+      "version": "26.1.2.16+forge-26.1.2",
+      "versionId": "nPRumtAG",
+      "file": "balm-forge-26.1.2-26.1.2.16.jar",
+      "url": "https://cdn.modrinth.com/data/MBAkmtvl/versions/nPRumtAG/balm-forge-26.1.2-26.1.2.16.jar",
+      "sha512": "ae11584e3b472884901b55435be95ecd7c21f10f902813c8d9e2c1596c02b80a4c30ae404d7bd472563d3ed767bc1c74feb593b68f56bf498ba407ea57f6238d"
     },
     {
       "loader": "forge",
