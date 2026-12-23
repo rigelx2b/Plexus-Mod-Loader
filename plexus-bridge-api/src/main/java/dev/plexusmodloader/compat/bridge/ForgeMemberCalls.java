@@ -78,6 +78,9 @@ public final class ForgeMemberCalls {
     /** The adapter answering Forge's block model methods (ADR-0051 112). */
     private static final String MODELS = "BlockModelsAdapter";
 
+    /** {@code BlockEntity}, which MinecraftForge's patch makes a capability provider (ADR-0051 170). */
+    public static final String BLOCK_ENTITY = "net/minecraft/world/level/block/entity/BlockEntity";
+
     private static final Map<String, Answer> ANSWERS = answers();
 
     private static final String REGISTRY_OBJECT = "Lnet/minecraftforge/registries/RegistryObject;";
@@ -88,32 +91,7 @@ public final class ForgeMemberCalls {
      * initialize next to NeoForge, and the holder of Forge's fluid type registry; and the holder and key of Forge's
      * condition codec registry (ADR-0051 103), as NeoForge's.
      */
-    private static final Map<String, Answer> FIELDS = Map.of(
-            "net/minecraftforge/common/ForgeMod.EMPTY_TYPE" + REGISTRY_OBJECT,
-            new Answer(ADAPTERS + "FluidTypesAdapter", "emptyType", "()" + REGISTRY_OBJECT),
-            "net/minecraftforge/common/ForgeMod.WATER_TYPE" + REGISTRY_OBJECT,
-            new Answer(ADAPTERS + "FluidTypesAdapter", "waterType", "()" + REGISTRY_OBJECT),
-            "net/minecraftforge/common/ForgeMod.LAVA_TYPE" + REGISTRY_OBJECT,
-            new Answer(ADAPTERS + "FluidTypesAdapter", "lavaType", "()" + REGISTRY_OBJECT),
-            "net/minecraftforge/registries/ForgeRegistries.FLUID_TYPES"
-                    + "Lnet/minecraftforge/registries/DeferredRegister$RegistryHolder;",
-            new Answer(
-                    ADAPTERS + "FluidTypesAdapter",
-                    "fluidTypes",
-                    "()Lnet/minecraftforge/registries/DeferredRegister$RegistryHolder;"),
-            // ADR-0051 103: Forge's own condition codec registry, read as NeoForge's.
-            "net/minecraftforge/registries/ForgeRegistries.CONDITION_SERIALIZERS"
-                    + "Lnet/minecraftforge/registries/DeferredRegister$RegistryHolder;",
-            new Answer(
-                    ADAPTERS + "ConditionsAdapter",
-                    "conditionSerializers",
-                    "()Lnet/minecraftforge/registries/DeferredRegister$RegistryHolder;"),
-            "net/minecraftforge/registries/ForgeRegistries$Keys.CONDITION_SERIALIZERS"
-                    + "Lnet/minecraft/resources/ResourceKey;",
-            new Answer(
-                    ADAPTERS + "ConditionsAdapter",
-                    "conditionSerializersKey",
-                    "()Lnet/minecraft/resources/ResourceKey;"));
+    private static final Map<String, Answer> FIELDS = fields();
 
     private static final String FLUID_EXTENSIONS =
             "net/minecraftforge/client/extensions/common/IClientFluidTypeExtensions";
@@ -135,6 +113,8 @@ public final class ForgeMemberCalls {
     public static final Set<String> STATIC_OWNERS = Set.of(
             "net/minecraftforge/common/ForgeMod",
             "net/minecraftforge/registries/ForgeRegistries",
+            "net/minecraftforge/event/ForgeEventFactory",
+            "net/minecraftforge/fluids/FluidUtil",
             FLUID_EXTENSIONS,
             ForgeClassRenames.CONDITION_CODEC);
 
@@ -161,6 +141,41 @@ public final class ForgeMemberCalls {
         return Optional.ofNullable(STATICS.get(owner + "." + name + descriptor));
     }
 
+    private static Map<String, Answer> fields() {
+        Map<String, Answer> fields = new HashMap<>();
+        String registries = "net/minecraftforge/registries/ForgeRegistries";
+        String holder = "Lnet/minecraftforge/registries/DeferredRegister$RegistryHolder;";
+        String key = "Lnet/minecraft/resources/ResourceKey;";
+        String mod = "net/minecraftforge/common/ForgeMod";
+        field(fields, mod, "EMPTY_TYPE", REGISTRY_OBJECT, "FluidTypesAdapter", "emptyType");
+        field(fields, mod, "WATER_TYPE", REGISTRY_OBJECT, "FluidTypesAdapter", "waterType");
+        field(fields, mod, "LAVA_TYPE", REGISTRY_OBJECT, "FluidTypesAdapter", "lavaType");
+        field(fields, registries, "FLUID_TYPES", holder, "FluidTypesAdapter", "fluidTypes");
+        // ADR-0051 103: Forge's own condition codec registry, read as NeoForge's.
+        field(fields, registries, "CONDITION_SERIALIZERS", holder, "ConditionsAdapter", "conditionSerializers");
+        field(
+                fields,
+                registries + "$Keys",
+                "CONDITION_SERIALIZERS",
+                key,
+                "ConditionsAdapter",
+                "conditionSerializersKey");
+        // ADR-0051 169: Forge's biome and loot modifier codec registries, read as NeoForge's.
+        String data = "DataModifiersAdapter";
+        String loot = "GLOBAL_LOOT_MODIFIER_SERIALIZERS";
+        field(fields, registries, loot, holder, data, "lootModifierSerializers");
+        field(fields, registries + "$Keys", loot, key, data, "lootModifierSerializersKey");
+        field(fields, registries + "$Keys", "BIOME_MODIFIER_SERIALIZERS", key, data, "biomeModifierSerializersKey");
+        // ADR-0051 169: Forge's optional milk fluid, NeoForge's.
+        field(fields, mod, "MILK", REGISTRY_OBJECT, "GameHooksAdapter", "milk");
+        return Map.copyOf(fields);
+    }
+
+    private static void field(
+            Map<String, Answer> fields, String owner, String name, String type, String adapter, String method) {
+        fields.put(owner + "." + name + type, new Answer(ADAPTERS + adapter, method, "()" + type));
+    }
+
     private static Map<String, Answer> statics() {
         Map<String, Answer> statics = new HashMap<>();
         String self = "L" + FLUID_EXTENSIONS + ";";
@@ -178,7 +193,33 @@ public final class ForgeMemberCalls {
         statics.put(
                 ForgeClassRenames.CONDITION_CODEC + ".getContext" + context,
                 new Answer(ADAPTERS + "ConditionsAdapter", "getContext", context));
+        // ADR-0051 169: Forge's hooks that a mod calls itself, as NeoForge's of the same effect.
+        String player = "(Lnet/minecraft/world/entity/player/Player;";
+        same(
+                statics,
+                "net/minecraftforge/event/ForgeEventFactory",
+                "firePlayerCraftingEvent",
+                player + "Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/Container;)V");
+        same(
+                statics,
+                "net/minecraftforge/event/ForgeEventFactory",
+                "blockGrowFeature",
+                "(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/util/RandomSource;"
+                        + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Holder;)"
+                        + "Lnet/minecraftforge/event/level/BlockFeatureGrowEvent;");
+        same(
+                statics,
+                "net/minecraftforge/fluids/FluidUtil",
+                "interactWithFluidHandler",
+                player + "Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/level/Level;"
+                        + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z");
+        same(statics, "net/minecraftforge/common/ForgeMod", "enableMilkFluid", "()V");
         return Map.copyOf(statics);
+    }
+
+    /** A static method answered by the one of the same name and descriptor in {@code GameHooksAdapter}. */
+    private static void same(Map<String, Answer> statics, String owner, String name, String descriptor) {
+        statics.put(owner + "." + name + descriptor, new Answer(ADAPTERS + "GameHooksAdapter", name, descriptor));
     }
 
     private static Map<String, Answer> answers() {
@@ -210,6 +251,13 @@ public final class ForgeMemberCalls {
                             ADAPTERS + "ServerPlayerMenusAdapter",
                             "openMenu",
                             "(Lnet/minecraft/server/level/ServerPlayer;" + arguments));
+            // ADR-0051 169: the same call through the player itself, which MinecraftForge's patch gives the method.
+            add(
+                    answers,
+                    List.of("net/minecraft/server/level/ServerPlayer"),
+                    "openMenu",
+                    "(" + arguments,
+                    "ServerPlayerMenusAdapter");
         }
 
         // ADR-0051 103: Forge's condition test with the ops; NeoForge's takes the context alone.
@@ -246,6 +294,21 @@ public final class ForgeMemberCalls {
                             name,
                             "(L" + MODEL_DATA_MANAGER + ";" + lookup.substring(1)));
         }
+        // ADR-0051 170: Forge's capabilities on block entities.
+        List<String> blocks = List.of(BLOCK_ENTITY);
+        String blockCapabilities = "BlockEntityCapabilitiesAdapter";
+        add(answers, blocks, "getCapability", "(" + CAPABILITY + ")" + OPTIONAL, blockCapabilities);
+        add(answers, blocks, "getCapability", "(" + CAPABILITY + DIRECTION + ")" + OPTIONAL, blockCapabilities);
+        add(answers, blocks, "invalidateCaps", "()V", blockCapabilities);
+        add(answers, blocks, "reviveCaps", "()V", blockCapabilities);
+        // ADR-0051 169: the biome builder's getters; NeoForge's have other names or return its own subclass.
+        List<String> builders = List.of(ForgeClassRenames.BIOME_BUILDER);
+        String world = "Lnet/minecraftforge/common/world/";
+        String generation = "()Lnet/minecraft/world/level/biome/BiomeGenerationSettings$PlainBuilder;";
+        add(answers, builders, "generationSettings", generation, "DataModifiersAdapter");
+        add(answers, builders, "getGenerationSettings", generation, "DataModifiersAdapter");
+        add(answers, builders, "climateSettings", "()" + world + "ClimateSettingsBuilder;", "DataModifiersAdapter");
+        add(answers, builders, "effects", "()" + world + "BiomeSpecialEffectsBuilder;", "DataModifiersAdapter");
         // ADR-0051 112: Forge's block model methods with model data, which only a Forge mod's models have on NeoForge.
         String data = "L" + ForgeClassRenames.MODEL_DATA + ";";
         String material = "Lnet/minecraft/client/resources/model/sprite/Material$Baked;";

@@ -65,6 +65,8 @@ public interface NeoForgeLaunch {
      * @param forgeLaunchFiles the files MinecraftForge's own launch adds to its mod list, {@code minecraft} and {@code
      *     forge}; empty without Forge mods (ADR-0051 75)
      * @param forgeAdapters the adapters of Forge's API to install, by class name (ADR-0051 81); empty without Forge mods
+     * @param addedContent by mod jar, a folder FML reads as part of the jar ({@code ForgeBiomeModifierFiles}, ADR-0051
+     *     169)
      */
     record Request(
             String dist,
@@ -86,8 +88,10 @@ public interface NeoForgeLaunch {
             List<Path> lateForgeModJars,
             Map<Path, Set<String>> hiddenPackages,
             List<ForgeLaunchFile> forgeLaunchFiles,
-            List<String> forgeAdapters) {
+            List<String> forgeAdapters,
+            Map<Path, Path> addedContent) {
         public Request {
+            addedContent = Map.copyOf(addedContent);
             hiddenPackages = Map.copyOf(hiddenPackages);
             forgeLaunchFiles = List.copyOf(forgeLaunchFiles);
             forgeAdapters = List.copyOf(forgeAdapters);

@@ -153,6 +153,16 @@ final class ForgeOnNeoForgeLibraries {
                     }
                 }
             }
+            // ADR-0051 169, 170: the methods of the patched game that call these adapters. On a server the client's
+            // classes are not there, and neither are the client's adapters.
+            for (ForgeAdapterCheck.Adapter adapter : ForgeAdapterCheck.index(adaptersJar)) {
+                if (adapted.fitting().contains(adapter.name())) {
+                    List<String> absent = ForgeBlockEntityCapabilityRules.missing(adapter.name(), gameJars.getFirst());
+                    if (!absent.isEmpty()) {
+                        adapted = adapted.without(adapter, String.join(", ", absent));
+                    }
+                }
+            }
             adapters = adapted.fitting();
             Map<String, String> withAdapters = new LinkedHashMap<>(unpassed);
             withAdapters.putAll(adapted.unfit());

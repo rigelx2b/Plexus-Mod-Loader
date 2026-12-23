@@ -991,7 +991,11 @@ public final class ForgeOnNeoForgeMixins {
             LocalSelector local = parsedLocal.get();
             boolean staticHandler = handler.flags().has(java.lang.reflect.AccessFlag.STATIC);
             for (String selector : strings(element(annotation, "method"))) {
-                Optional<Selector> parsed = Selector.parse(selector);
+                // ADR-0051 169: Mixin injects at the stores it finds in every method the selector names, and none in
+                // the
+                // others (the compiler's bridges); together they answer for the injector's require.
+                Optional<Selector> every = store ? Selector.everyNamed(selector) : Optional.empty();
+                Optional<Selector> parsed = every.isPresent() ? every : Selector.parse(selector);
                 if (parsed.isEmpty()) {
                     problems.add(where + ": " + injector + " method " + selector + " is not checked");
                     continue;
@@ -1001,6 +1005,17 @@ public final class ForgeOnNeoForgeMixins {
                     if (methods.isEmpty()) {
                         noMethod(injector + " method " + selector, target, annotation);
                         continue;
+                    }
+                    if (every.isPresent()) {
+                        List<MethodModel> storing = methods.stream()
+                                .filter(method -> storesKind(method, local.type()))
+                                .toList();
+                        if (storing.isEmpty()) {
+                            problems.add(where + ": " + local + " at STORE finds no store in "
+                                    + dotted(target.thisClass().asInternalName()) + "#" + selector);
+                            continue;
+                        }
+                        methods = storing;
                     }
                     if (!load && !store) {
                         checkPoint(injector, at, target, methods);
@@ -1037,6 +1052,16 @@ public final class ForgeOnNeoForgeMixins {
                     }
                 }
             }
+        }
+
+        /** Whether {@code method} has a store instruction of the opcode {@code STORE} takes for {@code type}. */
+        private static boolean storesKind(MethodModel method, String type) {
+            java.lang.classfile.TypeKind kind = java.lang.classfile.TypeKind.from(ClassDesc.ofDescriptor(type))
+                    .asLoadable();
+            return method.findAttribute(Attributes.code()).stream()
+                    .flatMap(code -> code.elementList().stream())
+                    .anyMatch(element -> element instanceof java.lang.classfile.instruction.StoreInstruction stored
+                            && stored.typeKind() == kind);
         }
 
         /** ADR-0051 131: whether {@code at} is a {@code STORE} with at most an {@code ordinal}. */
@@ -2355,10 +2380,23 @@ public final class ForgeOnNeoForgeMixins {
      * A {@code method} selector: an optional owner, a name, and an optional descriptor; or (ADR-0051 59, for {@code
      * @WrapOperation} and {@code @ModifyExpressionValue} only) a name pattern.
      */
-    private record Selector(String name, String descriptor, java.util.regex.Pattern pattern) {
+    private record Selector(String name, String descriptor, java.util.regex.Pattern pattern, boolean every) {
 
         Selector(String name, String descriptor) {
-            this(name, descriptor, null);
+            this(name, descriptor, null, false);
+        }
+
+        /**
+         * ADR-0051 169: a name followed by {@code *}, which {@code MemberInfo.parse} reads as {@code Quantifier.ANY}:
+         * every method of exactly that name. Empty for any other selector.
+         */
+        static Optional<Selector> everyNamed(String selector) {
+            if (!selector.endsWith("*") || selector.contains("(")) {
+                return Optional.empty();
+            }
+            return parse(selector.substring(0, selector.length() - 1))
+                    .filter(parsed -> !parsed.name().isEmpty())
+                    .map(parsed -> new Selector(parsed.name(), null, null, true));
         }
 
         /**
@@ -2375,7 +2413,10 @@ public final class ForgeOnNeoForgeMixins {
             }
             try {
                 return Optional.of(new Selector(
-                        selector, null, java.util.regex.Pattern.compile(selector.substring(1, selector.length() - 1))));
+                        selector,
+                        null,
+                        java.util.regex.Pattern.compile(selector.substring(1, selector.length() - 1)),
+                        false));
             } catch (java.util.regex.PatternSyntaxException e) {
                 return Optional.empty();
             }
@@ -2409,7 +2450,7 @@ public final class ForgeOnNeoForgeMixins {
                             : method.methodName().equalsString(name)
                                     && (descriptor == null
                                             || method.methodType().equalsString(descriptor)))
-                    .limit(pattern != null ? Long.MAX_VALUE : 1)
+                    .limit(pattern != null || every ? Long.MAX_VALUE : 1)
                     .toList();
         }
     }

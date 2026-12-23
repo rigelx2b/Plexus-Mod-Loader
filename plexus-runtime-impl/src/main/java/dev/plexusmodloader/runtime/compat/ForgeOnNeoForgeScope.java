@@ -324,6 +324,39 @@ public final class ForgeOnNeoForgeScope {
             // (ForgeClassRenames), and the reflection helper finds members by the names it is given.
             "net/minecraftforge/network/NetworkDirection",
             "net/minecraftforge/event/entity/player/PermissionsChangedEvent",
+            // ADR-0051 169, 170: more events, block entity capabilities and hooks (see ONLY_MEMBERS for the last).
+            "net/minecraftforge/client/event/ComputeFovModifierEvent",
+            "net/minecraftforge/client/event/ScreenEvent$BackgroundRendered",
+            "net/minecraftforge/client/event/ScreenEvent$MouseDragged$Post",
+            "net/minecraftforge/event/CommandEvent",
+            "net/minecraftforge/event/entity/EntityTravelToDimensionEvent",
+            "net/minecraftforge/event/entity/living/LivingHealEvent",
+            "net/minecraftforge/event/entity/living/MobEffectEvent",
+            "net/minecraftforge/event/entity/living/MobEffectEvent$Added",
+            "net/minecraftforge/event/entity/living/MobEffectEvent$Expired",
+            "net/minecraftforge/event/entity/player/PlayerContainerEvent",
+            "net/minecraftforge/event/entity/player/PlayerContainerEvent$Open",
+            "net/minecraftforge/event/furnace/FurnaceFuelBurnTimeEvent",
+            "net/minecraftforge/event/level/ChunkWatchEvent$UnWatch",
+            "net/minecraftforge/client/event/InputEvent$InteractionKeyMappingTriggered",
+            "net/minecraftforge/client/event/InputEvent$InteractionKeyMappingTriggered$Attack",
+            "net/minecraftforge/client/event/InputEvent$InteractionKeyMappingTriggered$UseItem",
+            "net/minecraftforge/client/event/InputEvent$InteractionKeyMappingTriggered$PickBlock",
+            "net/minecraftforge/client/event/ModelEvent$RegisterModelStateDefinitions",
+            "net/minecraftforge/common/capabilities/ForgeCapabilities",
+            "net/minecraftforge/energy/IEnergyStorage",
+            "net/minecraftforge/event/AttachCapabilitiesEvent$BlockEntities",
+            "net/minecraftforge/items/wrapper/InvWrapper",
+            "net/minecraftforge/event/ForgeEventFactory",
+            "net/minecraftforge/fluids/FluidUtil",
+            "net/minecraftforge/event/entity/EntityAttributeCreationEvent",
+            "net/minecraftforge/event/entity/SpawnPlacementRegisterEvent",
+            "net/minecraftforge/event/entity/SpawnPlacementRegisterEvent$Operation",
+            "net/minecraftforge/event/entity/living/LivingDamageEvent",
+            "net/minecraftforge/event/entity/living/LivingEvent$LivingTickEvent",
+            "net/minecraftforge/event/entity/living/MobEffectEvent$Applicable",
+            "net/minecraftforge/event/entity/living/MobEffectEvent$Remove",
+            "net/minecraftforge/event/level/BlockFeatureGrowEvent",
             // ADR-0051 80: events built from NeoForge's getters alone (ForgeEventPairs.WORLD_AND_ENTITY).
             "net/minecraftforge/client/event/RenderHandEvent",
             "net/minecraftforge/event/OnDatapackSyncEvent",
@@ -785,13 +818,22 @@ public final class ForgeOnNeoForgeScope {
                             // ADR-0051 88: read through FluidTypesAdapter (ForgeMemberCalls), not this class's field.
                             "FLUID_TYPES",
                             // ADR-0051 103: read through ConditionsAdapter as NeoForge's condition codec registry.
-                            "CONDITION_SERIALIZERS")),
+                            "CONDITION_SERIALIZERS",
+                            // ADR-0051 169: read through DataModifiersAdapter as NeoForge's registry.
+                            "GLOBAL_LOOT_MODIFIER_SERIALIZERS")),
+            // ADR-0051 169: answered by GameHooksAdapter.
+            Map.entry(
+                    "net/minecraftforge/event/ForgeEventFactory",
+                    Set.of("firePlayerCraftingEvent", "blockGrowFeature")),
+            Map.entry("net/minecraftforge/fluids/FluidUtil", Set.of("interactWithFluidHandler")),
             Map.entry("net/minecraftforge/common/crafting/conditions/ConditionCodec", Set.of("getContext")),
             Map.entry("net/minecraftforge/common/Tags", Set.of()),
             Map.entry("net/minecraftforge/common/Tags$EntityTypes", Set.of("TELEPORTING_NOT_SUPPORTED")),
             // ADR-0051 88: Forge's fluid types, read through FluidTypesAdapter as NeoForge's; ForgeMod itself does not
             // initialize.
-            Map.entry("net/minecraftforge/common/ForgeMod", Set.of("EMPTY_TYPE", "WATER_TYPE", "LAVA_TYPE")),
+            Map.entry(
+                    "net/minecraftforge/common/ForgeMod",
+                    Set.of("EMPTY_TYPE", "WATER_TYPE", "LAVA_TYPE", "MILK", "enableMilkFluid")),
             // ADR-0051 57: not NewRegistryEvent.create (Forge's registries) or the 26.3 builder (reloadable and world
             // registries the host does not hand to NeoForge).
             Map.entry("net/minecraftforge/registries/NewRegistryEvent", Set.of("BUS")),
@@ -938,8 +980,7 @@ public final class ForgeOnNeoForgeScope {
             // (F-N6).
             "net/minecraftforge/fml/common/Mod$EventBusSubscriber$Bus.bus",
             "net/minecraftforge/registries/ForgeRegistries$Keys.ENTITY_DATA_SERIALIZERS",
-            "net/minecraftforge/registries/ForgeRegistries$Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS",
-            "net/minecraftforge/registries/ForgeRegistries$Keys.BIOME_MODIFIER_SERIALIZERS",
+            // ADR-0051 169: the loot and biome modifier codecs are read as NeoForge's (DataModifiersAdapter).
             "net/minecraftforge/registries/ForgeRegistries$Keys.STRUCTURE_MODIFIER_SERIALIZERS",
             // ADR-0051 72: FLUID_TYPES is read as NeoForge's key (ForgeFluidTypes), so it is not here.
             "net/minecraftforge/registries/ForgeRegistries$Keys.HOLDER_SET_TYPES",

@@ -640,7 +640,8 @@ final class NeoForgeGameHost implements GameHost {
                                         lateForgeModJars,
                                         hiddenPackages(),
                                         forgeLaunchFiles(libraryLayer),
-                                        forgeModJars.isEmpty() ? List.of() : forgeMods.adapters()));
+                                        forgeModJars.isEmpty() ? List.of() : forgeMods.adapters(),
+                                        addedContent()));
             } catch (InvocationTargetException e) {
                 NeoForgeLoaderPatch.Result result = patch.get();
                 if (result != null && !result.complete()) {
@@ -1051,6 +1052,8 @@ final class NeoForgeGameHost implements GameHost {
             if (forgeMods.adapters().contains(ForgeEntityCapabilityRules.ADAPTER)) {
                 rules.addAll(ForgeEntityCapabilityRules.rules(request.gameVersion()));
             }
+            // ADR-0051 169, 170: Forge's block entity capabilities and the model state definitions of its event.
+            rules.addAll(ForgeBlockEntityCapabilityRules.rules(request.gameVersion(), forgeMods.adapters()));
             // ADR-0051 63: Forge's entity model layer definitions, into NeoForge's map of the same kind (client only).
             rules.add(ForgeLayerDefinitionRules.rule(request.gameVersion(), gameLayerPackage));
             // ADR-0051 66: Forge's client item extensions, answered from NeoForge's (client only).
@@ -1138,7 +1141,44 @@ final class NeoForgeGameHost implements GameHost {
                                 + " refuse; FML gets the jar without them (ADR-0051 44)");
             }
         }
+        try {
+            ForgeLootModifierFiles.unread(forgeModJars).forEach((jar, entries) -> {
+                hidden.computeIfAbsent(jar.toAbsolutePath().normalize(), key -> new TreeSet<>())
+                        .addAll(entries);
+                request.log()
+                        .accept("Forge on NeoForge: FML gets " + jar.getFileName() + " without "
+                                + String.join(", ", entries) + ": Forge's list of loot modifiers, which NeoForge does"
+                                + " not have, or files no list names, which Forge does not apply (ADR-0051 169)");
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read the Forge mods' loot modifiers", e);
+        }
         return hidden;
+    }
+
+    /** ADR-0051 169: for each Forge mod with biome modifier files, the folder that has them where NeoForge reads them. */
+    private Map<Path, Path> addedContent() {
+        Map<Path, Path> added = new LinkedHashMap<>();
+        for (Path jar : forgeModJars) {
+            ForgeBiomeModifierFiles.Extracted extracted;
+            try {
+                extracted = ForgeBiomeModifierFiles.extract(
+                        jar, request.cacheDirectory().resolve("neoforge").resolve("forge-biome-modifiers"));
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to read the biome modifiers of " + jar, e);
+            }
+            extracted
+                    .folder()
+                    .ifPresent(folder -> added.put(jar.toAbsolutePath().normalize(), folder));
+            if (!extracted.forgeTypes().isEmpty()) {
+                request.log()
+                        .accept("Forge on NeoForge: " + jar.getFileName()
+                                + " has biome modifier(s) of Forge's own types,"
+                                + " which NeoForge does not have; they do not apply: "
+                                + String.join(", ", extracted.forgeTypes()) + " (ADR-0051 169)");
+            }
+        }
+        return added;
     }
 
     @Override

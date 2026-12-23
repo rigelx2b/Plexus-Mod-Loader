@@ -100,31 +100,43 @@ public final class FluidTypesAdapter implements ForgeAdapter {
         };
     }
 
+    /** Forge's {@code RegistryObject} of what {@code holder}, a named one, holds; without a value until it is bound. */
+    static <T> RegistryObject<T> object(Holder<T> holder) {
+        ResourceKey<T> key = holder.unwrapKey().orElseThrow();
+        RegistryObject<T> object = registryObject(key);
+        fill(object, holder);
+        return object;
+    }
+
     /** An empty {@code RegistryObject} named as NeoForge's type, made through Forge's private constructor. */
     private static RegistryObject<FluidType> registryObject(String name) {
         Identifier id = holder(name)
                 .unwrapKey()
                 .map(ResourceKey::identifier)
                 .orElseGet(() -> Identifier.withDefaultNamespace(name));
+        return registryObject(ResourceKey.create(NeoForgeRegistries.Keys.FLUID_TYPES, id));
+    }
+
+    private static <T> RegistryObject<T> registryObject(ResourceKey<T> key) {
         try {
             Constructor<?> constructor = RegistryObject.class.getDeclaredConstructor();
             constructor.setAccessible(true);
             @SuppressWarnings("unchecked")
-            RegistryObject<FluidType> object = (RegistryObject<FluidType>) constructor.newInstance();
-            set(object, "name", id);
-            set(object, "key", ResourceKey.create(NeoForgeRegistries.Keys.FLUID_TYPES, id));
+            RegistryObject<T> object = (RegistryObject<T>) constructor.newInstance();
+            set(object, "name", key.identifier());
+            set(object, "key", key);
             return object;
         } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Forge's RegistryObject for NeoForge's fluid type " + id + ": " + e, e);
+            throw new IllegalStateException("Forge's RegistryObject for NeoForge's " + key + ": " + e, e);
         }
     }
 
     /** Fills {@code object} with {@code holder}'s value when NeoForge has registered it. */
-    private static void fill(RegistryObject<FluidType> object, Holder<FluidType> holder) {
+    private static <T> void fill(RegistryObject<T> object, Holder<T> holder) {
         if (!holder.isBound() || object.isPresent()) {
             return;
         }
-        Supplier<Holder<FluidType>> supplier = () -> holder;
+        Supplier<Holder<T>> supplier = () -> holder;
         try {
             Method update = RegistryObject.class.getDeclaredMethod("updateReference", Object.class, Supplier.class);
             update.setAccessible(true);

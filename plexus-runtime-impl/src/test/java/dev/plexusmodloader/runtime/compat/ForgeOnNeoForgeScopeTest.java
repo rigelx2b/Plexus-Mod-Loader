@@ -879,7 +879,7 @@ class ForgeOnNeoForgeScopeTest {
     void forgesLauncherInternalsAreNamedWithTheNeoForgeBuildHint() throws IOException {
         ClassDesc locator = ClassDesc.ofInternalName("net/minecraftforge/forgespi/locating/IModLocator");
         ClassDesc plugin = ClassDesc.ofInternalName("net/minecraftforge/fml/relauncher/IFMLLoadingPlugin$MCVersion");
-        ClassDesc capability = ClassDesc.ofInternalName("net/minecraftforge/common/capabilities/ForgeCapabilities");
+        ClassDesc capability = ClassDesc.ofInternalName("net/minecraftforge/common/capabilities/CapabilityProvider");
         Path jar = jar("launcher.jar", Map.of(), null, code -> {
             code.ldc(locator);
             code.pop();
@@ -890,7 +890,7 @@ class ForgeOnNeoForgeScopeTest {
         });
         assertEquals(
                 List.of(
-                        "net/minecraftforge/common/capabilities/ForgeCapabilities",
+                        "net/minecraftforge/common/capabilities/CapabilityProvider",
                         "net/minecraftforge/fml/relauncher/IFMLLoadingPlugin$MCVersion"
                                 + ForgeOnNeoForgeScope.LAUNCHER_INTERNALS_HINT,
                         "net/minecraftforge/forgespi/locating/IModLocator"

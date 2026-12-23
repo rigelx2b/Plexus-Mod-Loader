@@ -935,6 +935,33 @@ class ForgeOnNeoForgeMixinsTest {
     }
 
     /**
+     * ADR-0051 169: {@code award*} names every method called award, whichever comes first; the ones that store nothing
+     * of the type get no injection. With no store in any of them, or no such method, the mixin does not fit.
+     */
+    @Test
+    void aStarAfterTheMethodNameSelectsEveryMethodOfThatName() throws IOException {
+        Path store = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", storeMixin(ConstantDescs.CD_boolean, -1, "award*")));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(store, GameSide.DEDICATED_SERVER, overloadsGame(true)));
+        assertEquals(List.of(), ForgeOnNeoForgeMixins.unfit(store, GameSide.DEDICATED_SERVER, overloadsGame(false)));
+        Path text = modJar(
+                config("\"mixins\": [\"Locals\"]"),
+                Map.of("example/mixin/Locals", storeMixin(ConstantDescs.CD_String, -1, "award*")));
+        assertEquals(
+                List.of("example.mixins.json Locals: @ModifyVariable Ljava/lang/String; (ordinal 0) at STORE finds no"
+                        + " store in net.minecraft.server.Server#award*"),
+                ForgeOnNeoForgeMixins.unfit(text, GameSide.DEDICATED_SERVER, overloadsGame(true)));
+        Path prefix = modJar(
+                config("\"mixins\": [\"Locals\"], \"injectors\": {\"defaultRequire\": 1}"),
+                Map.of("example/mixin/Locals", storeMixin(ConstantDescs.CD_boolean, -1, "awa*")));
+        assertEquals(
+                List.of("example.mixins.json Locals: @ModifyVariable method awa* is not in"
+                        + " net.minecraft.server.Server"),
+                ForgeOnNeoForgeMixins.unfit(prefix, GameSide.DEDICATED_SERVER, overloadsGame(true)));
+    }
+
+    /**
      * {@code Server} with {@code award(String)} storing a boolean local and {@code award(int)} storing none, the one
      * storing first when {@code storeFirst}.
      */
@@ -981,6 +1008,10 @@ class ForgeOnNeoForgeMixinsTest {
 
     /** {@code @ModifyVariable(method = "award", at = @At(value = "STORE", ordinal = at), ordinal = 0)} of {@code type}. */
     private static byte[] storeMixin(ClassDesc type, int at) {
+        return storeMixin(type, at, "award");
+    }
+
+    private static byte[] storeMixin(ClassDesc type, int at, String method) {
         List<AnnotationElement> point = new java.util.ArrayList<>();
         point.add(AnnotationElement.ofString("value", "STORE"));
         if (at >= 0) {
@@ -996,7 +1027,7 @@ class ForgeOnNeoForgeMixinsTest {
                                         ClassDesc.ofDescriptor(
                                                 "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;"),
                                         AnnotationElement.of(
-                                                "method", AnnotationValue.ofArray(AnnotationValue.ofString("award"))),
+                                                "method", AnnotationValue.ofArray(AnnotationValue.ofString(method))),
                                         AnnotationElement.of(
                                                 "at",
                                                 AnnotationValue.ofAnnotation(

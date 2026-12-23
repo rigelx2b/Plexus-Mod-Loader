@@ -824,6 +824,83 @@ public final class ForgeEventPairs {
     }
 
     /**
+     * ADR-0051 169: the events Balm listens to whose Forge event is built from NeoForge's getters alone ({@code javap},
+     * Forge {@code 26.3-66.1.13}, {@code 26.2-65.1.10} and {@code 26.1.2-64.1.8}, NeoForge {@code 26.3.0.119}, {@code
+     * 26.2.0.95} and {@code 26.1.2.130}). NeoForge 26.3 has no furnace fuel event, so that pair does not fit there.
+     */
+    private static final List<Shaped> ENTITY_AND_SCREEN = List.of(
+            common(
+                    "CommandEvent",
+                    "CommandEvent",
+                    List.of(new Getter("getParseResults")),
+                    List.of(
+                            new ValueWrittenBack("getParseResults", "setParseResults"),
+                            new ValueWrittenBack("getException", "setException"))),
+            common(
+                    "entity.EntityTravelToDimensionEvent",
+                    "entity.EntityTravelToDimensionEvent",
+                    List.of(new Getter("getEntity"), new Getter("getDimension")),
+                    List.of()),
+            common(
+                    "entity.living.LivingHealEvent",
+                    "entity.living.LivingHealEvent",
+                    List.of(new Getter("getEntity"), new Getter("getAmount")),
+                    List.of(new ValueWrittenBack("getAmount", "setAmount"))),
+            common(
+                    "entity.living.MobEffectEvent$Added",
+                    "entity.living.MobEffectEvent$Added",
+                    List.of(
+                            new Getter("getEntity"),
+                            new Getter("getOldEffectInstance"),
+                            new Getter("getEffectInstance"),
+                            new Getter("getEffectSource")),
+                    List.of()),
+            common(
+                    "entity.living.MobEffectEvent$Expired",
+                    "entity.living.MobEffectEvent$Expired",
+                    List.of(new Getter("getEntity"), new Getter("getEffectInstance")),
+                    List.of()),
+            common(
+                    "entity.player.PlayerContainerEvent$Open",
+                    "entity.player.PlayerContainerEvent$Open",
+                    List.of(new Getter("getEntity"), new Getter("getContainer")),
+                    List.of()),
+            common(
+                    "level.ChunkWatchEvent$UnWatch",
+                    "level.ChunkWatchEvent$UnWatch",
+                    List.of(new Getter("getPlayer"), new Getter("getPos"), new Getter("getLevel")),
+                    List.of()),
+            common(
+                    "furnace.FurnaceFuelBurnTimeEvent",
+                    "furnace.FurnaceFuelBurnTimeEvent",
+                    List.of(new Getter("getItemStack"), new Getter("getBurnTime"), new Getter("getRecipeType")),
+                    List.of(new ValueWrittenBack("getBurnTime", "setBurnTime"))),
+            new Shaped(
+                    FORGE_CLIENT + "ComputeFovModifierEvent",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + "ComputeFovModifierEvent",
+                            FORGE_CLIENT + "ComputeFovModifierEvent",
+                            List.of(new Getter("getPlayer"), new Getter("getFovModifier"), new Getter("getFovScale")),
+                            Where.CLIENT,
+                            List.of(new ValueWrittenBack("getNewFovModifier", "setNewFovModifier"))))),
+            new Shaped(
+                    FORGE_CLIENT + SCREEN + "BackgroundRendered",
+                    List.of(new Pair(
+                            NEOFORGE_CLIENT + SCREEN + "Render$Background",
+                            FORGE_CLIENT + SCREEN + "BackgroundRendered",
+                            List.of(new Getter("getScreen"), new Getter("getGuiGraphics")),
+                            Where.CLIENT))),
+            client(
+                    SCREEN + "MouseDragged$Post",
+                    List.of(
+                            new Getter("getScreen"),
+                            new Getter("getMouseX"),
+                            new Getter("getMouseY"),
+                            new Getter("getMouseButton"),
+                            new Getter("getDragX"),
+                            new Getter("getDragY"))));
+
+    /**
      * ADR-0051 80: entity, player, block, chunk and held item events whose Forge event is built from NeoForge's getters
      * alone ({@code javap}, Forge {@code 26.2-65.1.9}, NeoForge {@code 26.2.0.95}). Every named subclass of Forge's
      * {@code EntityTeleportEvent} is here, so a listener of the base event misses none. Forge's chorus fruit event is
@@ -1021,6 +1098,7 @@ public final class ForgeEventPairs {
         events.addAll(ATLAS_MODEL_AND_BOSS_BAR);
         events.add(PERMISSIONS_CHANGED);
         events.addAll(WORLD_AND_ENTITY);
+        events.addAll(ENTITY_AND_SCREEN);
         RELEASE_EVENTS = List.copyOf(events);
     }
 

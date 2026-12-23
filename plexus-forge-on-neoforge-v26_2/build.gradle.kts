@@ -19,6 +19,9 @@ dependencies {
     compileOnly(libs.forge.mergetool.api) { isTransitive = false }
     compileOnly(libs.jspecify)
     compileOnly(libs.jetbrains.annotations)
+    // ForgeTransfersTest runs NeoForge's transactions and Forge's energy storage, which need no game.
+    testImplementation(variantOf(libs.neoforge.universal) { classifier("universal") }) { isTransitive = false }
+    testImplementation(variantOf(libs.forge.universal) { classifier("universal") }) { isTransitive = false }
 }
 
 // As plexus-fabric-api-neoforge-v26_2: the client jar NeoForge's own installer patched, ahead of the vanilla jar.

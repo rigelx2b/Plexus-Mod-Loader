@@ -79,6 +79,20 @@ public final class ForgeClassRenames {
     /** Forge's menu factory (ADR-0051 105), internal name. */
     public static final String CONTAINER_FACTORY = "net/minecraftforge/network/IContainerFactory";
 
+    private static final String FORGE_WORLD = "net/minecraftforge/common/world/";
+
+    /** Forge's biome modifier (ADR-0051 169), internal name. */
+    public static final String BIOME_MODIFIER = FORGE_WORLD + "BiomeModifier";
+
+    /** The builder a biome modifier changes (ADR-0051 169), internal name. */
+    public static final String BIOME_BUILDER = FORGE_WORLD + "ModifiableBiomeInfo$BiomeInfo$Builder";
+
+    /** Forge's global loot modifier (ADR-0051 169), internal name. */
+    public static final String LOOT_MODIFIER = "net/minecraftforge/common/loot/IGlobalLootModifier";
+
+    /** Forge's fluid handler (ADR-0051 170), internal name. */
+    public static final String FLUID_HANDLER = "net/minecraftforge/fluids/capability/IFluidHandler";
+
     /**
      * Forge interfaces a Forge mod's class implements, to the interface it implements in their place, internal names
      * (ADR-0051 103). The replacement extends the NeoForge class {@link #CLASSES} renames the Forge one to, or for {@code
@@ -86,6 +100,10 @@ public final class ForgeClassRenames {
      * list of interfaces only.
      */
     public static final Map<String, String> INTERFACES = Map.of(
+            BIOME_MODIFIER,
+            ForgeMemberCalls.ADAPTERS + "ForgeBiomeModifier",
+            LOOT_MODIFIER,
+            ForgeMemberCalls.ADAPTERS + "ForgeGlobalLootModifier",
             CONDITION,
             ForgeMemberCalls.ADAPTERS + "ForgeCondition",
             CONTAINER_FACTORY,
@@ -189,6 +207,25 @@ public final class ForgeClassRenames {
         for (String name : new String[] {"ModelData", "ModelData$Builder", "ModelProperty", "ModelDataManager"}) {
             classes.put(FORGE_MODEL_DATA + name, NEOFORGE_MODEL_DATA + name);
         }
+        // ADR-0051 169: Forge's biome modifier, its phases and builders, and its global loot modifier; a mod's class
+        // implements the adapter's interface (INTERFACES) or extends the adapter's loot modifier.
+        for (String name : new String[] {
+            "BiomeModifier",
+            "BiomeModifier$Phase",
+            "ModifiableBiomeInfo",
+            "ModifiableBiomeInfo$BiomeInfo",
+            "ModifiableBiomeInfo$BiomeInfo$Builder",
+            "ClimateSettingsBuilder",
+            "BiomeSpecialEffectsBuilder",
+            "MobSpawnSettingsBuilder"
+        }) {
+            classes.put(FORGE_WORLD + name, "net/neoforged/neoforge/common/world/" + name);
+        }
+        classes.put(LOOT_MODIFIER, "net/neoforged/neoforge/common/loot/IGlobalLootModifier");
+        classes.put("net/minecraftforge/common/loot/LootModifier", ForgeMemberCalls.ADAPTERS + "ForgeLootModifier");
+        // ADR-0051 170: Forge's fluid handler, whose own methods name Forge's fluid stack.
+        classes.put(FLUID_HANDLER, ForgeMemberCalls.ADAPTERS + "ForgeFluidHandler");
+        classes.put(FLUID_HANDLER + "$FluidAction", ForgeMemberCalls.ADAPTERS + "ForgeFluidHandler$FluidAction");
         // ADR-0051 112: Forge's block model extension, as the adapter's interface that answers NeoForge's game.
         classes.put(BLOCK_STATE_MODEL_EXTENSION, FORGE_BLOCK_STATE_MODEL);
         return Map.copyOf(classes);

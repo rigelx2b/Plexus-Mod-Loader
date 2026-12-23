@@ -48,6 +48,7 @@ public final class ForgeFluidRenames {
                             "getCapability",
                             "invalidateCaps",
                             "reviveCaps",
+                            "openMenu",
                             ForgeMemberCalls.CONFIG_REGISTRY,
                             "isInFluidType",
                             ForgeMemberCalls.LIQUID_BLOCK,

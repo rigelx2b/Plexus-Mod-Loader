@@ -4,6 +4,7 @@ import dev.plexusmodloader.compat.bridge.HostClassCopies;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,7 +24,10 @@ final class PlexusModsLocator implements IModFileCandidateLocator {
     private final List<Path> modJars;
     private final Map<Path, Set<String>> hiddenPackages;
 
-    PlexusModsLocator(List<Path> modJars, Map<Path, Set<String>> hiddenPackages) {
+    private final Map<Path, Path> addedContent;
+
+    PlexusModsLocator(List<Path> modJars, Map<Path, Set<String>> hiddenPackages, Map<Path, Path> addedContent) {
+        this.addedContent = Map.copyOf(addedContent);
         this.modJars = List.copyOf(modJars);
         this.hiddenPackages = Map.copyOf(hiddenPackages);
     }
@@ -34,7 +38,8 @@ final class PlexusModsLocator implements IModFileCandidateLocator {
      * before discovery and takes the mods nested in it from its JarJar), which FML would otherwise also see as a library
      * that hides the mod nested in it. A jar with {@code hiddenPackages} goes to FML without them (ADR-0051 35), so that its
      * module does not export packages the host's own modules export, and without the entries named there exactly (its
-     * service provider files that name no class it has, ADR-0051 44).
+     * service provider files that name no class it has, ADR-0051 44). A jar with {@code addedContent} goes with that
+     * folder as a second content root (ADR-0051 169).
      */
     @Override
     public void findCandidates(ILaunchContext context, IDiscoveryPipeline pipeline) {
@@ -43,17 +48,26 @@ final class PlexusModsLocator implements IModFileCandidateLocator {
             if (context.isLocated(path)) {
                 continue;
             }
-            Set<String> hidden = hiddenPackages.get(path);
-            if (hidden == null) {
+            Set<String> hidden = hiddenPackages.getOrDefault(path, Set.of());
+            Path added = addedContent.get(path);
+            if (hidden.isEmpty() && added == null) {
                 pipeline.addPath(path, ModFileDiscoveryAttributes.DEFAULT, IncompatibleFileReporting.ERROR);
                 continue;
             }
             JarContents contents;
             try {
-                contents = JarContents.ofFilteredPaths(List.of(new JarContents.FilteredPath(
-                        path,
-                        entry -> !HostClassCopies.inPackages(trimmed(entry), hidden)
-                                && !hidden.contains(trimmed(entry)))));
+                List<JarContents.FilteredPath> roots = new ArrayList<>();
+                roots.add(
+                        hidden.isEmpty()
+                                ? new JarContents.FilteredPath(path)
+                                : new JarContents.FilteredPath(
+                                        path,
+                                        entry -> !HostClassCopies.inPackages(trimmed(entry), hidden)
+                                                && !hidden.contains(trimmed(entry))));
+                if (added != null) {
+                    roots.add(new JarContents.FilteredPath(added));
+                }
+                contents = JarContents.ofFilteredPaths(roots);
             } catch (IOException e) {
                 throw new UncheckedIOException("Failed to open " + path, e);
             }

@@ -267,6 +267,9 @@ class ForgeEventPairCheckTest {
                 // ADR-0051 80: Forge 26.3 has no such event, so no mod built for it names one.
                 .filter(shaped ->
                         !(forge.startsWith("forge-26.3-") && shaped.forge().equals(ENDER_ENTITY)))
+                // ADR-0051 169: NeoForge 26.3 has no furnace fuel event; a mod that names Forge's is left out there.
+                .filter(shaped -> !(forge.startsWith("forge-26.3-")
+                        && shaped.forge().equals("net.minecraftforge.event.furnace.FurnaceFuelBurnTimeEvent")))
                 .toList();
         assertEquals(java.util.Map.of(), ForgeEventPairCheck.unshaped(everyRelease, jar(neoForge), jar(forge)));
     }
@@ -428,7 +431,7 @@ class ForgeEventPairCheckTest {
         List<ForgeEventPairs.Shaped> input = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().startsWith("net.minecraftforge.client.event."))
                 .toList();
-        assertEquals(31, input.size());
+        assertEquals(34, input.size());
         for (ForgeEventPairs.Shaped shaped : input) {
             assertEquals(1, shaped.shapes().size(), shaped.forge());
             assertTrue(shaped.shapes().getFirst().where().clientOnly(), shaped.forge());

@@ -2,7 +2,6 @@ package dev.plexusmodloader.compat.forge.adapter;
 
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.MapCodec;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -44,8 +43,6 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
  */
 public final class ConditionsAdapter implements ForgeAdapter {
 
-    private static final String REGISTRY_HOOKS = "dev.plexusmodloader.compat.forge.fml.ForgeRegistryHooks";
-
     private static final Object LOCK = new Object();
 
     /** NeoForge's {@code IContext.getTag}, or null on 26.1 and 26.1.1. */
@@ -77,7 +74,7 @@ public final class ConditionsAdapter implements ForgeAdapter {
         }
         synchronized (LOCK) {
             if (conditionSerializers == null) {
-                conditionSerializers = registryHolder();
+                conditionSerializers = ForgeRegistryHolders.of(NeoForgeRegistries.Keys.CONDITION_CODECS);
             }
             return conditionSerializers;
         }
@@ -148,33 +145,6 @@ public final class ConditionsAdapter implements ForgeAdapter {
             return ICondition.IContext.class.getMethod("getTag", TagKey.class);
         } catch (NoSuchMethodException e) {
             return null;
-        }
-    }
-
-    private static DeferredRegister.RegistryHolder<MapCodec<? extends ICondition>> registryHolder() {
-        ResourceKey<Registry<MapCodec<? extends ICondition>>> key = NeoForgeRegistries.Keys.CONDITION_CODECS;
-        try {
-            Constructor<?> constructor =
-                    DeferredRegister.RegistryHolder.class.getDeclaredConstructor(ResourceKey.class);
-            constructor.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            DeferredRegister.RegistryHolder<MapCodec<? extends ICondition>> holder =
-                    (DeferredRegister.RegistryHolder<MapCodec<? extends ICondition>>) constructor.newInstance(key);
-            // The view implements the IForgeRegistry of this class's loader, as the hook looks it up from its caller.
-            Object view = Class.forName(REGISTRY_HOOKS, true, ConditionsAdapter.class.getClassLoader())
-                    .getMethod("gameRegistry", Object.class)
-                    .invoke(null, key);
-            Field registry = DeferredRegister.RegistryHolder.class.getDeclaredField("registry");
-            registry.setAccessible(true);
-            registry.set(holder, view);
-            return holder;
-        } catch (InvocationTargetException e) {
-            throw new IllegalStateException(
-                    "Forge's ForgeRegistries.CONDITION_SERIALIZERS as NeoForge's " + key + ": " + e.getCause(),
-                    e.getCause());
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(
-                    "Forge's ForgeRegistries.CONDITION_SERIALIZERS as NeoForge's " + key + ": " + e, e);
         }
     }
 }

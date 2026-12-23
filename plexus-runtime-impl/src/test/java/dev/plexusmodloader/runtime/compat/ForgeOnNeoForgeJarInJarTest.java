@@ -175,9 +175,9 @@ class ForgeOnNeoForgeJarInJarTest {
     @Test
     void aNestedLibrarysForgeUseIsNamed() throws IOException {
         Path jar = outer(
-                "forge-use.jar", library(Map.of(), null, "net/minecraftforge/common/capabilities/ForgeCapabilities"));
+                "forge-use.jar", library(Map.of(), null, "net/minecraftforge/common/capabilities/CapabilityProvider"));
         assertEquals(
-                List.of("net/minecraftforge/common/capabilities/ForgeCapabilities"),
+                List.of("net/minecraftforge/common/capabilities/CapabilityProvider"),
                 ForgeOnNeoForgeScope.unsupported(jar));
     }
 
