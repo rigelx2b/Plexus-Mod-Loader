@@ -52,6 +52,7 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
  */
 public final class FluidExtensionsAdapter implements ForgeAdapter {
 
+    private static final System.Logger LOG = System.getLogger(FluidExtensionsAdapter.class.getName());
     private static final int WHITE = 0xFFFFFFFF;
 
     /** MinecraftForge's water: its {@code ForgeMod} textures and the biome-less water tint. */
@@ -103,12 +104,28 @@ public final class FluidExtensionsAdapter implements ForgeAdapter {
         }
     }
 
+    /**
+     * The fluid's NeoForge type; null, noted in the log, when it has none. NeoForge throws for a mod's fluid that does not
+     * name its type, such as a Fabric mod's: that fluid is no Forge mod's, so it has no Forge extensions either.
+     */
+    private static FluidType typeOf(Fluid fluid) {
+        try {
+            return fluid.getFluidType();
+        } catch (RuntimeException e) {
+            LOG.log(
+                    System.Logger.Level.INFO,
+                    "Forge on NeoForge: fluid " + BuiltInRegistries.FLUID.getKey(fluid)
+                            + " has no NeoForge fluid type, so it gets no Forge fluid model (" + e.getMessage() + ")");
+            return null;
+        }
+    }
+
     private static void registerModels(RegisterFluidModelsEvent event) {
         Map<FluidType, List<Fluid>> fluids = new java.util.LinkedHashMap<>();
         for (Fluid fluid : BuiltInRegistries.FLUID) {
-            if (forge(fluid.getFluidType()).isPresent()) {
-                fluids.computeIfAbsent(fluid.getFluidType(), type -> new ArrayList<>())
-                        .add(fluid);
+            FluidType type = typeOf(fluid);
+            if (type != null && forge(type).isPresent()) {
+                fluids.computeIfAbsent(type, ignored -> new ArrayList<>()).add(fluid);
             }
         }
         fluids.forEach((type, typeFluids) -> {

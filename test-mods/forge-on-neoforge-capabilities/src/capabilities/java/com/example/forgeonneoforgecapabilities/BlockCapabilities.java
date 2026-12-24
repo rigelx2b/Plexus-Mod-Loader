@@ -31,8 +31,13 @@ public final class BlockCapabilities {
     private BlockCapabilities() {}
 
     static void listen() {
-        AttachCapabilitiesEvent.BlockEntities.BUS.addListener(event -> event.addCapability(
-                Identifier.fromNamespaceAndPath("forge_on_neoforge_capabilities", "note"), new Provider()));
+        // Many mods ask before they attach, so that nothing is attached twice. The question must not start the event again.
+        AttachCapabilitiesEvent.BlockEntities.BUS.addListener(event -> {
+            if (!event.getObject().getCapability(NOTE).isPresent()) {
+                event.addCapability(
+                        Identifier.fromNamespaceAndPath("forge_on_neoforge_capabilities", "note"), new Provider());
+            }
+        });
     }
 
     static String read(BlockEntity block) {

@@ -1043,7 +1043,9 @@ final class NeoForgeGameHost implements GameHost {
         if (request.sharedMixin()) {
             rules.addAll(NeoForgeForeignPayloads.rules(request.gameVersion(), gameLayerPackage));
         }
-        if (!forgeLibraries.isEmpty()) {
+        // After the link check left every Forge mod out, Forge's jars are not in the game, and code that calls them
+        // would fail at the first entity.
+        if (!forgeLibraries.isEmpty() && !forgeModJars.isEmpty()) {
             // Forge on NeoForge, F-N6: Forge's network classes without MinecraftForge's patched game (ADR-0051 22).
             rules.addAll(ForgeNetworkRules.rules(request.gameVersion(), gameLayerPackage));
             // ADR-0051 81: Forge's block break event without a Forge patch member its constructor calls.
@@ -1085,7 +1087,7 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public List<Path> transformTargetJars() {
         List<Path> jars = new ArrayList<>(List.of(files.universal()));
-        if (!forgeLibraries.isEmpty()) {
+        if (!forgeLibraries.isEmpty() && !forgeModJars.isEmpty()) {
             jars.add(forgeLibraries.getLast());
         }
         for (Path jar : forgeLibraries.isEmpty() ? List.<Path>of() : forgeModJars) {

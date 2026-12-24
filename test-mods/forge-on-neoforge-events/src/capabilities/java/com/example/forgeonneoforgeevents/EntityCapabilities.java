@@ -29,8 +29,13 @@ public final class EntityCapabilities {
     private EntityCapabilities() {}
 
     static void listen() {
-        AttachCapabilitiesEvent.Entities.BUS.addListener(event -> event.addCapability(
-                Identifier.fromNamespaceAndPath("forge_on_neoforge_events", "note"), new Provider()));
+        // Many mods ask before they attach, so that nothing is attached twice. The question must not start the event again.
+        AttachCapabilitiesEvent.Entities.BUS.addListener(event -> {
+            if (!event.getObject().getCapability(NOTE).isPresent()) {
+                event.addCapability(
+                        Identifier.fromNamespaceAndPath("forge_on_neoforge_events", "note"), new Provider());
+            }
+        });
     }
 
     static String read(Entity entity) {

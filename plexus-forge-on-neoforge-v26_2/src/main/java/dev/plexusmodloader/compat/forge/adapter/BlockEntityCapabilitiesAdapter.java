@@ -47,18 +47,8 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
 
     private static final String KEY = "ForgeCaps";
 
-    private static final AttachmentType<Attached> ATTACHMENT = AttachmentType.builder(holder -> {
-                Attached attached = new Attached();
-                attached.capabilities =
-                        holder instanceof BlockEntity block && AttachCapabilitiesEvent.BlockEntities.BUS.hasListeners()
-                                ? ForgeEventFactory.gatherCapabilities(
-                                        AttachCapabilitiesEvent.BlockEntities.BUS.fire(
-                                                new AttachCapabilitiesEvent.BlockEntities(block)),
-                                        null)
-                                : null;
-                return attached;
-            })
-            .build();
+    private static final AttachmentType<Attached> ATTACHMENT =
+            AttachmentType.builder(holder -> new Attached()).build();
 
     /**
      * The methods a Forge mod's block entity class overrides, or null for each it does not. NeoForge's {@code BlockEntity}
@@ -96,6 +86,9 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
 
     /** A block entity's capabilities, and whether they are valid, as in Forge's {@code CapabilityProvider}. */
     private static final class Attached {
+        /** Whether the attach event was sent. */
+        private boolean gathered;
+
         private CapabilityDispatcher capabilities;
         private boolean valid = true;
         /**
@@ -146,7 +139,7 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
     @SuppressWarnings("unchecked")
     private static <T> LazyOptional<T> own(BlockEntity block, Capability<T> capability, Direction side) {
         Method override = OVERRIDES.get(block.getClass()).getCapability();
-        Set<Object> running = block.getData(ATTACHMENT).running;
+        Set<Object> running = data(block).running;
         Asked asked = new Asked(capability, side);
         if (override == null || !running.add(asked)) {
             return attached(block, capability, side);
@@ -188,7 +181,7 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
             return null;
         }
         // One view for each handler: it holds what the open transaction agreed with it.
-        Handed handed = block.getData(ATTACHMENT)
+        Handed handed = data(block)
                 .toNeoForge
                 .compute(
                         new Asked(capability, side),
@@ -198,9 +191,26 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
         return (N) handed.view();
     }
 
+    /**
+     * What is attached to {@code block}. The event that asks mods for their capabilities is sent at the first use, after
+     * the empty data is stored: a listener that asks {@code block} for a capability is told there is none yet, as on
+     * MinecraftForge. Sent while the data is made, the event would start again at every such question.
+     */
+    private static Attached data(BlockEntity block) {
+        Attached attached = block.getData(ATTACHMENT);
+        if (!attached.gathered) {
+            attached.gathered = true;
+            if (AttachCapabilitiesEvent.BlockEntities.BUS.hasListeners()) {
+                attached.capabilities = ForgeEventFactory.gatherCapabilities(
+                        AttachCapabilitiesEvent.BlockEntities.BUS.fire(new AttachCapabilitiesEvent.BlockEntities(block)), null);
+            }
+        }
+        return attached;
+    }
+
     /** What Forge mods attached to {@code block}. */
     private static <T> LazyOptional<T> attached(BlockEntity block, Capability<T> capability, Direction side) {
-        Attached attached = block.getData(ATTACHMENT);
+        Attached attached = data(block);
         return attached.valid && attached.capabilities != null
                 ? attached.capabilities.getCapability(capability, side)
                 : LazyOptional.empty();
@@ -211,7 +221,7 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
     }
 
     public static <T> LazyOptional<T> getCapability(BlockEntity block, Capability<T> capability, Direction side) {
-        Attached attached = block.getData(ATTACHMENT);
+        Attached attached = data(block);
         if (attached.running.contains(new Asked(capability, side))) {
             return attached(block, capability, side);
         }
@@ -239,7 +249,7 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
             BlockCapability<N, Direction> neoForge,
             Function<N, Object> view) {
         N handler = block.getLevel().getCapability(neoForge, block.getBlockPos(), block.getBlockState(), block, side);
-        Map<Asked, Handed> toForge = block.getData(ATTACHMENT).toForge;
+        Map<Asked, Handed> toForge = data(block).toForge;
         Asked asked = new Asked(capability, side);
         Handed before = toForge.get(asked);
         if (before != null) {
@@ -259,7 +269,7 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
     }
 
     public static void invalidateCaps(BlockEntity block) {
-        Attached attached = block.getData(ATTACHMENT);
+        Attached attached = data(block);
         if (ranOverride(block, attached, OVERRIDES.get(block.getClass()).invalidateCaps())) {
             return;
         }
@@ -273,7 +283,7 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
     }
 
     public static void reviveCaps(BlockEntity block) {
-        Attached attached = block.getData(ATTACHMENT);
+        Attached attached = data(block);
         if (!ranOverride(block, attached, OVERRIDES.get(block.getClass()).reviveCaps())) {
             attached.valid = true;
         }
@@ -304,7 +314,7 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
         if (!AttachCapabilitiesEvent.BlockEntities.BUS.hasListeners() || block.getLevel() == null) {
             return;
         }
-        CapabilityDispatcher capabilities = block.getData(ATTACHMENT).capabilities;
+        CapabilityDispatcher capabilities = data(block).capabilities;
         if (capabilities != null) {
             CompoundTag saved = capabilities.serializeNBT(block.getLevel().registryAccess());
             if (!saved.isEmpty()) {
@@ -319,7 +329,7 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
             return;
         }
         input.read(KEY, CompoundTag.CODEC).ifPresent(saved -> {
-            CapabilityDispatcher capabilities = block.getData(ATTACHMENT).capabilities;
+            CapabilityDispatcher capabilities = data(block).capabilities;
             if (capabilities != null) {
                 capabilities.deserializeNBT(input.lookup(), saved);
             }

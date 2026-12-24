@@ -1726,6 +1726,25 @@ if (minecraft.startsWith("26.")) {
             "NeoForge's FML runs",
         )
     }
+    // With an entity in the world: without Forge's jars, no rule may call Forge's classes when an entity is saved or
+    // removed.
+    scenarios.gameTest(
+        "forgeOnNeoForgeLinkCheckAloneEntities",
+        modJars(
+            ":test-mods:neoforge-gametest-harness",
+            ":test-mods:forge-on-neoforge-patch-member",
+            ":test-mods:forge-on-neoforge-needs-patch-member",
+            ":examples:native-showcase-mod",
+        ),
+    ) {
+        description = "Forge on NeoForge: when the link check leaves every Forge mod out, entities are still saved and removed without Forge's classes."
+        runsNeoForge()
+        gameArgumentOverrides.set(
+            listOf("--universe", "universe", "--tests", "native_showcase:entity_joined_world_fires"),
+        )
+        expectedOutput.addAll("PLEXUS-COMPAT-229 2 Forge mod file(s) are NOT loaded", "All 1 required tests passed")
+        unexpectedOutput.add("NoClassDefFoundError")
+    }
 }
 
 // NeoForge 21.1 and 20.4 on the dedicated server (ADR-0043): FML 4's own startup on Plexus Mod Loader's ModLauncher, the mod
@@ -5245,7 +5264,8 @@ tasks.register("compatibilityMatrix") {
     if (minecraft.startsWith("26.")) {
         dependsOn(
             "forgeOnNeoForgeWorldTest", "forgeOnNeoForgeServerBoot", "forgeOnNeoForgeEvents", "forgeOnNeoForgeContent",
-            "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeMixin",
+            "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeLinkCheckAloneEntities",
+            "forgeOnNeoForgeMixin",
             "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeNewRegistries", "forgeOnNeoForgeExtensions",

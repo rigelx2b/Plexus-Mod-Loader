@@ -35,20 +35,14 @@ public final class EntityCapabilitiesAdapter implements ForgeAdapter {
 
     private static final String KEY = "ForgeCaps";
 
-    private static final AttachmentType<Attached> ATTACHMENT = AttachmentType.builder(holder -> {
-                Attached attached = new Attached();
-                attached.capabilities = holder instanceof Entity entity
-                                && AttachCapabilitiesEvent.Entities.BUS.hasListeners()
-                        ? ForgeEventFactory.gatherCapabilities(
-                                AttachCapabilitiesEvent.Entities.BUS.fire(new AttachCapabilitiesEvent.Entities(entity)),
-                                null)
-                        : null;
-                return attached;
-            })
-            .build();
+    private static final AttachmentType<Attached> ATTACHMENT =
+            AttachmentType.builder(holder -> new Attached()).build();
 
     /** An entity's capabilities, and whether they are valid, as in Forge's {@code CapabilityProvider}. */
     private static final class Attached {
+        /** Whether the attach event was sent. */
+        private boolean gathered;
+
         private CapabilityDispatcher capabilities;
         private boolean valid = true;
     }
@@ -65,19 +59,36 @@ public final class EntityCapabilitiesAdapter implements ForgeAdapter {
                         event -> CapabilityManager.injectCapabilities());
     }
 
+    /**
+     * What is attached to {@code entity}. The event that asks mods for their capabilities is sent at the first use, after
+     * the empty data is stored: a listener that asks {@code entity} for a capability is told there is none yet, as on
+     * MinecraftForge. Sent while the data is made, the event would start again at every such question.
+     */
+    private static Attached data(Entity entity) {
+        Attached attached = entity.getData(ATTACHMENT);
+        if (!attached.gathered) {
+            attached.gathered = true;
+            if (AttachCapabilitiesEvent.Entities.BUS.hasListeners()) {
+                attached.capabilities = ForgeEventFactory.gatherCapabilities(
+                        AttachCapabilitiesEvent.Entities.BUS.fire(new AttachCapabilitiesEvent.Entities(entity)), null);
+            }
+        }
+        return attached;
+    }
+
     public static <T> LazyOptional<T> getCapability(Entity entity, Capability<T> capability) {
         return getCapability(entity, capability, null);
     }
 
     public static <T> LazyOptional<T> getCapability(Entity entity, Capability<T> capability, Direction side) {
-        Attached attached = entity.getData(ATTACHMENT);
+        Attached attached = data(entity);
         return attached.valid && attached.capabilities != null
                 ? attached.capabilities.getCapability(capability, side)
                 : LazyOptional.empty();
     }
 
     public static void invalidateCaps(Entity entity) {
-        Attached attached = entity.getData(ATTACHMENT);
+        Attached attached = data(entity);
         attached.valid = false;
         if (attached.capabilities != null) {
             attached.capabilities.invalidate();
@@ -85,7 +96,7 @@ public final class EntityCapabilitiesAdapter implements ForgeAdapter {
     }
 
     public static void reviveCaps(Entity entity) {
-        entity.getData(ATTACHMENT).valid = true;
+        data(entity).valid = true;
     }
 
     /** After {@code setRemoved} in {@code Entity.remove(RemovalReason)}. */
@@ -107,7 +118,7 @@ public final class EntityCapabilitiesAdapter implements ForgeAdapter {
         if (!AttachCapabilitiesEvent.Entities.BUS.hasListeners()) {
             return;
         }
-        CapabilityDispatcher capabilities = entity.getData(ATTACHMENT).capabilities;
+        CapabilityDispatcher capabilities = data(entity).capabilities;
         if (capabilities != null) {
             output.store(KEY, CompoundTag.CODEC, capabilities.serializeNBT(entity.registryAccess()));
         }
@@ -118,7 +129,7 @@ public final class EntityCapabilitiesAdapter implements ForgeAdapter {
         if (!AttachCapabilitiesEvent.Entities.BUS.hasListeners()) {
             return;
         }
-        CapabilityDispatcher capabilities = entity.getData(ATTACHMENT).capabilities;
+        CapabilityDispatcher capabilities = data(entity).capabilities;
         if (capabilities != null) {
             input.read(KEY, CompoundTag.CODEC)
                     .ifPresent(saved -> capabilities.deserializeNBT(entity.registryAccess(), saved));
