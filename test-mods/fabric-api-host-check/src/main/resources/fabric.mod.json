@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric_api_host_check",
+  "version": "1.0.0",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.example.compat.hostcheck.HostCheckMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-item-api-v1": "*",
+    "fabric-registry-sync-v0": "*"
+  }
+}

@@ -17,7 +17,7 @@
 // fabric-rendering-v1/src/client/java/net/fabricmc/fabric/impl/client/rendering/PictureInPictureRendererRegistryImpl.java
 // (Fabric API's file as Forgified Fabric API changed it for NeoForge).
 // Merged with Fabric API 0.165.0+26.3's version of the file (FabricMC/fabric, tag 0.165.0+26.3).
-// Plexus Mod Loader (ADR-0031): reformatted; no other change.
+// Plexus Mod Loader (ADR-0031): reformatted; the first call of each factory gets the client too, not null.
 package net.fabricmc.fabric.impl.client.rendering;
 
 import java.util.ArrayList;
@@ -47,7 +47,7 @@ public final class PictureInPictureRendererRegistryImpl {
         frozen = true;
 
         for (PictureInPictureRendererRegistry.Factory factory : FACTORIES) {
-            PictureInPictureRenderer<?> elementRenderer = factory.createRenderer(new ContextImpl(null));
+            PictureInPictureRenderer<?> elementRenderer = factory.createRenderer(new ContextImpl(Minecraft.getInstance()));
             event.register((Class) elementRenderer.getRenderStateClass(), () -> {
                 Context context = new ContextImpl(Minecraft.getInstance());
                 return factory.createRenderer(context);

@@ -16,6 +16,8 @@ For Fabric API modules that cannot run normally alongside NeoForge even with Ple
   - `ClientItemEventHooks` is a Fabric `ClientModInitializer` (client entry point) that registers listeners on `NeoForge.EVENT_BUS`.
   - `DataComponentMapBuilderMixin` explicitly declares `getOrDefault` because NeoForge's `IDataComponentMapBuilderExtensions` and `DataComponentGetter` both provide default methods.
   - `IItemExtensionMixin.isPrimaryItemFor` reflects explicit `EnchantmentEvents.ALLOW_ENCHANTING` responses first.
+  - The preferred equipment slot of an item (`FabricItem.Properties.equipmentSlot`) comes from Fabric API's own `LivingEntityMixin`. Forgified Fabric API answers it in `IItemExtension.getEquipmentSlot`, which has no entity to ask about.
+  - `PictureInPictureRendererRegistry` factories get the `Minecraft` client in their first call too, which only asks for the render state class.
 - The header of each file specifies the source file, commit, and Plexus Mod Loader's modifications.
 - The license is `Apache License 2.0`, and the jars contain `LICENSE_fabric-api` (both projects share identical text, with no `NOTICE` file).
 

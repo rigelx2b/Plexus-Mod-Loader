@@ -223,6 +223,7 @@ includeIfPresent(
     "test-mods:fabric-content-registries",
     "test-mods:fabric-biome-modification",
     "test-mods:fabric-custom-fluid",
+    "test-mods:fabric-api-host-check",
     "test-mods:fabric-data-generation",
     "test-mods:fabric-datagen-run",
     "test-mods:fabric-client-probe",

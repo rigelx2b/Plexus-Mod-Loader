@@ -17,10 +17,12 @@
 // fabric-registry-sync-v0/src/main/java/net/fabricmc/fabric/impl/registry/sync/RegistryAttributeImpl.java (Fabric API's
 // file as Forgified Fabric API has it).
 // Merged with Fabric API 0.165.0+26.3's version of the file (FabricMC/fabric, tag 0.165.0+26.3).
-// Plexus Mod Loader (ADR-0031): reformatted; no other change.
+// Plexus Mod Loader (ADR-0031): reformatted; keeps the attributes it is given, as Fabric API does, because the save data
+// check reads SAVE_DATA_VALIDATED.
 package net.fabricmc.fabric.impl.registry.sync;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.fabric.api.event.registry.RegistryAttribute;
 import net.fabricmc.fabric.api.event.registry.RegistryAttributeHolder;
@@ -37,6 +39,7 @@ public final class RegistryAttributeImpl implements RegistryAttributeHolder {
     }
 
     private final ResourceKey<?> key;
+    private final Set<RegistryAttribute> attributes = ConcurrentHashMap.newKeySet();
 
     private RegistryAttributeImpl(ResourceKey<?> key) {
         this.key = key;
@@ -47,6 +50,8 @@ public final class RegistryAttributeImpl implements RegistryAttributeHolder {
         if (attribute == RegistryAttribute.SYNCED) {
             Registry<?> registry = BuiltInRegistries.REGISTRY.getValue((ResourceKey) this.key);
             ((BaseMappedRegistryAccessor) registry).invokeSetSync(true);
+        } else {
+            this.attributes.add(attribute);
         }
         return this;
     }
@@ -56,6 +61,6 @@ public final class RegistryAttributeImpl implements RegistryAttributeHolder {
         if (attribute == RegistryAttribute.SYNCED) {
             return BuiltInRegistries.REGISTRY.getValue((ResourceKey) this.key).doesSync();
         }
-        return attribute == RegistryAttribute.MODDED;
+        return attribute == RegistryAttribute.MODDED || this.attributes.contains(attribute);
     }
 }

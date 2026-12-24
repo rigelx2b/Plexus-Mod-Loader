@@ -16,6 +16,8 @@ Plexus Mod Loader의 Mixin 브리지로도 NeoForge 옆에서 원래대로 실�
   - `ClientItemEventHooks`는 `NeoForge.EVENT_BUS`에 리스너를 등록하는 Fabric `ClientModInitializer`(클라이언트 진입점)입니다.
   - `DataComponentMapBuilderMixin`은 NeoForge의 `IDataComponentMapBuilderExtensions`와 `DataComponentGetter`가 모두 기본 메서드를 제공하므로 `getOrDefault`를 직접 선언합니다.
   - `IItemExtensionMixin.isPrimaryItemFor`는 명시적인 `EnchantmentEvents.ALLOW_ENCHANTING` 응답을 먼저 반영합니다.
+  - 아이템이 고르는 장비 칸(`FabricItem.Properties.equipmentSlot`)은 Fabric API 원본의 `LivingEntityMixin`이 처리합니다. Forgified Fabric API는 `IItemExtension.getEquipmentSlot`에서 답하는데, 그 메서드에는 물어볼 엔티티가 없습니다.
+  - `PictureInPictureRendererRegistry`에 등록한 팩토리는 렌더 상태 클래스만 알아보는 첫 호출에서도 `Minecraft` 클라이언트를 받습니다.
 - 각 파일의 헤더에 소스 파일과 커밋, Plexus Mod Loader의 변경 내용이 명시되어 있습니다.
 - 라이선스는 `Apache License 2.0`이며, jar는 `LICENSE_fabric-api`를 담습니다(두 프로젝트의 텍스트가 같으며 `NOTICE` 파일은 없음).
 

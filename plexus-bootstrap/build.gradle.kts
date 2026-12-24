@@ -3792,6 +3792,26 @@ val fabricApiEvents = if (minecraft == "26.2") {
     emptyList()
 }
 
+// Two parts of Plexus Mod Loader's builds of Fabric API's modules for NeoForge (ADR-0031): an item's own equipment slot,
+// which stopped the game with a ClassCastException, and on 26.3 the attribute the save data check reads.
+if (minecraft == "26.2" || minecraft == "26.3") {
+    scenarios.gameTest(
+        "fabricApiHostCheck",
+        files(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } }) +
+            modJars(":test-mods:fabric-api-host-check", gameTestHarness, ":test-mods:neoforge-gametest-harness"),
+    ) {
+        dependsOn(modCorpus)
+        runsNeoForge()
+        description = "Real Fabric API's equipment slot of an item and save data check next to NeoForge."
+        expectedOutput.addAll(
+            "[fabric_api_host_check] save data check covers items: " +
+                if (minecraft == "26.3") "true" else "not in this version",
+            "[fabric_api_host_check] hat slot: head",
+            "All 1 required tests passed",
+        )
+    }
+}
+
 // Real Fabric API data generation (-Dfabric-api.datagen): the dedicated server start runs fabric-datagen-run's
 // fabric-datagen entrypoint instead of the server. Its providers write an item tag, a chest loot table, an English
 // translation and a shapeless recipe with its advancement; the task reads the files back. Not next to NeoForge: its
@@ -5266,6 +5286,9 @@ tasks.register("compatibilityCorpus") {
             "mixinAuditQuiltClient", "mixinAuditQuiltServer", "forgeOnNeoForgeChunky", "forgeOnNeoForgeNoChatReports",
             "forgeOnNeoForgeDungeonsAndTaverns",
         )
+        if (minecraft == "26.2" || minecraft == "26.3") {
+            dependsOn("fabricApiHostCheck")
+        }
     }
 }
 
