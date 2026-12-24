@@ -36,6 +36,21 @@ class ModDependencyResolverTest {
                 result.loadOrder().stream().map(mod -> mod.id().value()).toList());
     }
 
+    /** Fabric mods list the game and Java among their dependencies; a Plexus Mod's author gets told where they go. */
+    @Test
+    void minecraftAndJavaAmongTheDependenciesAreExplained() {
+        List<ModMetadata> mods =
+                List.of(mod("addon", "1.0.0", ModEnvironment.BOTH, ordered("minecraft", ">=26.2.0", "java", ">=25.0.0")));
+
+        ModDependencyResolver.Result result = resolver.resolve(mods, "26.2", GameSide.CLIENT, PLEXUS_MOD_LOADER);
+
+        assertEquals(
+                List.of(DependencyProblemCode.MISSING_DEPENDENCY, DependencyProblemCode.MISSING_DEPENDENCY),
+                codes(result));
+        assertTrue(result.problems().get(0).message().contains("\"minecraft\" field of plexus.mod.json"));
+        assertTrue(result.problems().get(1).message().contains("always runs on Java 25"));
+    }
+
     @Test
     void reportsMissingDependencyAndVersionMismatchTogether() {
         List<ModMetadata> mods =
