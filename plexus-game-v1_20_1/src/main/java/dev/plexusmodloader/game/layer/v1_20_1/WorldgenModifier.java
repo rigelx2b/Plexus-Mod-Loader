@@ -7,7 +7,6 @@ import dev.plexusmodloader.game.layer.v1_20_1.entity.EntityInstaller;
 import dev.plexusmodloader.game.version.layer.NativeDeclarations;
 import dev.plexusmodloader.game.version.layer.NativeDeclarations.FeatureDeclaration;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -144,8 +143,8 @@ final class WorldgenModifier {
      * builds that index once, and the client's world creation and loading screens already did so
      * before the server starts; a feature missing from it crashes feature placement.
      *
-     * <p>MinecraftForge's patch gives the field a type of its own, which cannot hold the game's kind of index; its
-     * {@code refreshFeaturesPerStep()} rebuilds the index there.
+     * <p>The field is the game's own {@code Supplier} beside MinecraftForge too: Forge 47.4.28 does not patch this class.
+     * From 1.21.1 on it does, and those game layers call its {@code refreshFeaturesPerStep()} instead.
      */
     @SuppressWarnings("unchecked")
     private static void refreshFeatureIndexes(RegistryAccess registries) {
@@ -158,10 +157,6 @@ final class WorldgenModifier {
             settingsField.setAccessible(true);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("PLEXUS-WORLDGEN-003 cannot reach chunk generator feature indexes", e);
-        }
-        if (indexField.getType() != Supplier.class) {
-            refreshFeatureIndexesWithHost(registries);
-            return;
         }
         for (LevelStem stem : registries.registryOrThrow(Registries.LEVEL_STEM)) {
             ChunkGenerator generator = stem.generator();
@@ -178,19 +173,6 @@ final class WorldgenModifier {
                 throw new IllegalStateException(
                         "PLEXUS-WORLDGEN-003 cannot refresh a chunk generator's feature index", e);
             }
-        }
-    }
-
-    /** {@link #refreshFeatureIndexes} where a host loader's patch replaced the field: through the patch's own method. */
-    private static void refreshFeatureIndexesWithHost(RegistryAccess registries) {
-        try {
-            Method refresh = ChunkGenerator.class.getMethod("refreshFeaturesPerStep");
-            for (LevelStem stem : registries.registryOrThrow(Registries.LEVEL_STEM)) {
-                refresh.invoke(stem.generator());
-            }
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(
-                    "PLEXUS-WORLDGEN-003 cannot refresh the chunk generators' feature indexes on this host loader", e);
         }
     }
 
