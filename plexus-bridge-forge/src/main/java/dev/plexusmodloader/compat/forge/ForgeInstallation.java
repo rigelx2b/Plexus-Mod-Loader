@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.plexusmodloader.api.runtime.GameSide;
+import dev.plexusmodloader.compat.bridge.DownloadFailedException;
 import dev.plexusmodloader.compat.bridge.IdleTimeoutDownload;
 import java.io.IOException;
 import java.io.InputStream;
@@ -121,7 +122,7 @@ final class ForgeInstallation {
         Path directory = cacheRoot.resolve(release.forgeVersion());
         Files.createDirectories(directory);
         Path installer = directory.resolve("forge-" + release.forgeVersion() + "-installer.jar");
-        ensure(installer, release.installerSha1(), file -> downloader.download(release.installerUri(), file), log);
+        ensure(installer, release.installerSha1(), downloaded(downloader, release.installerUri()), log);
 
         List<Path> libraries = new ArrayList<>();
         String sideName = side == GameSide.CLIENT ? "client" : "server";
@@ -199,7 +200,7 @@ final class ForgeInstallation {
         Path directory = cacheRoot.resolve(release.forgeVersion());
         Files.createDirectories(directory);
         Path installer = directory.resolve("forge-" + release.forgeVersion() + "-installer.jar");
-        ensure(installer, release.installerSha1(), file -> downloader.download(release.installerUri(), file), log);
+        ensure(installer, release.installerSha1(), downloaded(downloader, release.installerUri()), log);
         try (JarFile jar = new JarFile(installer.toFile())) {
             return libraries(jar, json(jar, "version.json"), directory, downloader, log);
         }
@@ -234,7 +235,7 @@ final class ForgeInstallation {
                     sha1,
                     bundled != null
                             ? file -> copy(jar, bundled, file)
-                            : file -> downloader.download(URI.create(url), file),
+                            : downloaded(downloader, URI.create(url)),
                     log);
             libraries.add(target);
         }
@@ -508,6 +509,17 @@ final class ForgeInstallation {
         void into(Path file) throws IOException;
     }
 
+    /** Fetches {@code uri}; a failure is a {@link DownloadFailedException}, which stops the launch (ADR-0066). */
+    static Fetch downloaded(Downloader downloader, URI uri) {
+        return file -> {
+            try {
+                downloader.download(uri, file);
+            } catch (IOException e) {
+                throw new DownloadFailedException(uri + ": " + e, e);
+            }
+        };
+    }
+
     /**
      * Keeps {@code target} when it has {@code sha1}; otherwise fetches it to a partial file, checks the hash and only
      * then moves it to {@code target}, so a damaged download never stays there.
@@ -523,7 +535,7 @@ final class ForgeInstallation {
             fetch.into(partial);
             String actual = sha1(partial);
             if (!actual.equalsIgnoreCase(sha1)) {
-                throw new IOException(target.getFileName() + " has SHA-1 " + actual + ", expected " + sha1
+                throw new DownloadFailedException(target.getFileName() + " has SHA-1 " + actual + ", expected " + sha1
                         + "; the download is damaged or was changed");
             }
             Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

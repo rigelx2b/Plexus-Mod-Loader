@@ -4,6 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.plexusmodloader.runtime.diagnostics.PlexusLaunchException;
+import dev.plexusmodloader.runtime.lifecycle.RuntimePhase;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -40,8 +42,8 @@ import org.slf4j.LoggerFactory;
  * in one jar), as if the player had put it in the mods folder. Like Fabric API ({@link FabricApiProvision}), the jar
  * is downloaded from Modrinth once, checked against the pinned SHA-512 ({@code quilted-fabric-api-releases.properties})
  * and kept in {@code .plexus/quilted-fabric-api/}; Plexus Mod Loader ships none of its files. The player sees the
- * download on the early loading window and in the log ({@code PLEXUS-DISCOVERY-006}); a failed download leaves the
- * mods as they are and says so ({@code 007}).
+ * download on the early loading window and in the log ({@code PLEXUS-DISCOVERY-006}); a failed download stops
+ * the launch ({@code 009}, ADR-0066).
  *
  * <p>Runs before {@link FabricApiProvision}: Quilted Fabric API provides {@code fabric-api}, so Fabric API is then not
  * added as well. Not added: with {@code -Dplexus.qsl=off}, in a development launch unless {@code -Dplexus.qsl=on} (as
@@ -95,7 +97,9 @@ public final class QuiltedFabricApiProvision {
 
     /**
      * {@code files} with the pinned Quilted Fabric API added when a Quilt mod needs a QSL module none of them has;
-     * {@code files} itself otherwise, and when the jar cannot be had (reported, not thrown).
+     * {@code files} itself otherwise.
+     *
+     * @throws PlexusLaunchException ({@code PLEXUS-DISCOVERY-009}) when the jar cannot be downloaded
      */
     public List<DiscoveredModFile> provide(
             List<DiscoveredModFile> files,
@@ -141,17 +145,14 @@ public final class QuiltedFabricApiProvision {
                     gameVersion);
             return files;
         }
-        Optional<Path> jar = ensure(release.get());
-        if (jar.isEmpty()) {
-            return files;
-        }
+        Path jar = ensure(release.get());
         LOGGER.info(
                 "[Plexus Mod Loader] PLEXUS-DISCOVERY-006 Quilted Fabric API {} is added automatically from {} because installed Quilt mods need {}. Putting your own Quilted Fabric API in the mods folder makes Plexus use that one instead, and -Dplexus.qsl=off turns this off.",
                 release.get().version(),
-                jar.get(),
+                jar,
                 needed);
         List<DiscoveredModFile> withQsl = new ArrayList<>(files);
-        withQsl.add(new DiscoveredModFile(jar.get(), ModFileKind.QUILT, Optional.empty()));
+        withQsl.add(new DiscoveredModFile(jar, ModFileKind.QUILT, Optional.empty()));
         return List.copyOf(withQsl);
     }
 
@@ -263,12 +264,12 @@ public final class QuiltedFabricApiProvision {
         }
     }
 
-    /** The jar in the cache, downloaded first when it is missing or damaged; empty when it cannot be had. */
-    Optional<Path> ensure(Release release) {
+    /** The jar in the cache, downloaded first when it is missing or damaged; stops the launch when it cannot be had. */
+    Path ensure(Release release) {
         Path target = cacheDirectory.resolve(release.version()).resolve(release.fileName());
         try {
             if (Files.isRegularFile(target) && sha512(target).equalsIgnoreCase(release.sha512())) {
-                return Optional.of(target);
+                return target;
             }
             status.accept(String.format(Locale.ROOT, "Downloading Quilted Fabric API %s", release.version()));
             LOGGER.info(
@@ -285,13 +286,16 @@ public final class QuiltedFabricApiProvision {
                 throw new IOException("SHA-512 " + actual + " of " + release.uri() + ", expected " + release.sha512());
             }
             Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            return Optional.of(target);
+            return target;
         } catch (IOException e) {
-            LOGGER.warn(
-                    "[Plexus Mod Loader] PLEXUS-DISCOVERY-007 Failed to download Quilted Fabric API {} ({}), so Quilt mods that need the Quilt Standard Libraries are not loaded. Connect to the internet and start again, or download Quilted Fabric API for this Minecraft version from Modrinth and put it in the mods folder.",
-                    release.version(),
-                    e.getMessage());
-            return Optional.empty();
+            throw new PlexusLaunchException(
+                    RuntimePhase.DISCOVERY.name(),
+                    "PLEXUS-DISCOVERY-009 Quilted Fabric API " + release.version() + " could not be downloaded from "
+                            + release.uri() + " (" + e.getMessage() + "). The game was stopped because Quilt mods that need"
+                            + " it would be missing from your worlds. Connect to the internet and start the game again, or"
+                            + " download Quilted Fabric API for this Minecraft version from Modrinth and put it in the mods"
+                            + " folder. -Dplexus.qsl=off starts the game without it.",
+                    e);
         }
     }
 

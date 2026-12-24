@@ -3983,7 +3983,7 @@ if (!minecraft.startsWith("1.")) {
             "Fabric mod fabric-api ",
             worldsSavedLine,
         )
-        unexpectedOutput.addAll("PLEXUS-DISCOVERY-005", "requires fabric-api")
+        unexpectedOutput.addAll("PLEXUS-DISCOVERY-008", "requires fabric-api")
     }
 }
 

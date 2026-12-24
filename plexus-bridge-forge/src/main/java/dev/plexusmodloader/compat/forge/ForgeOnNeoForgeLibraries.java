@@ -1,6 +1,7 @@
 package dev.plexusmodloader.compat.forge;
 
 import dev.plexusmodloader.api.runtime.GameSide;
+import dev.plexusmodloader.compat.bridge.DownloadFailedException;
 import dev.plexusmodloader.compat.bridge.GameHost;
 import java.io.IOException;
 import java.net.URL;
@@ -108,7 +109,8 @@ final class ForgeOnNeoForgeLibraries {
             Path mavenArtifact,
             Path neoForgeUniversal,
             Path adaptersJar,
-            List<Path> gameJars) {
+            List<Path> gameJars)
+            throws DownloadFailedException {
         List<Path> jars = request.forgeModJars();
         if (jars.isEmpty()) {
             return new Mods(List.of(), List.of(), List.of(), "");
@@ -311,6 +313,9 @@ final class ForgeOnNeoForgeLibraries {
                                 + ForgeEffectiveSidePatch.METHOD + "() has " + sideReads + " read(s) of "
                                 + ForgeEffectiveSidePatch.SIDE + "." + ForgeEffectiveSidePatch.FIELD);
             }
+        } catch (DownloadFailedException e) {
+            // Not a reason to leave the Forge mods out: the launch stops and the player tries again (ADR-0066).
+            throw e;
         } catch (IOException e) {
             return declineAll(request, jars, e.toString());
         }
