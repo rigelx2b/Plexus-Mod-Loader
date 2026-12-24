@@ -835,6 +835,19 @@ scenarios.gameTest("forgeWorldTest", files()) {
     )
 }
 
+// A Plexus Mod that adds and removes biome features on MinecraftForge. Forge's patch gives ChunkGenerator.featuresPerStep a
+// type of its own, and the world stopped loading when the game layer wrote the game's kind of index into it.
+scenarios.gameTest("nativeShowcaseOnForge", modJars(":examples:native-showcase-mod")) {
+    classpath(forgeClassPath)
+    description = "Runs a Plexus Mod that changes biome features on MinecraftForge, on the game test server of the selected Minecraft version."
+    systemProperty("plexus.forge", "always")
+    gameArgumentOverrides.set(
+        listOf("--universe", "universe", "--tests", "native_showcase:entity_joined_world_fires"),
+    )
+    expectedOutput.addAll("Forge mod loading, version ", "All 1 required tests passed")
+    unexpectedOutput.add("PLEXUS-WORLDGEN-003")
+}
+
 
 // Exercise Forge 26.3's Prediction-based selected-slot toss and the cancellable event on a real game server.
 if (minecraft == "26.3") {
@@ -5263,6 +5276,7 @@ tasks.register("compatibilityMatrix") {
     if (minecraft == "1.21.11") {
         dependsOn("neoForgePlexusReloadListeners")
     }
+    dependsOn("nativeShowcaseOnForge")
     // Forge on NeoForge (ADR-0051, experimental): the scenarios above on every 26.x version, and on 26.2 the ones whose
     // test mods are built for 26.2 only. Before 2.3.0 they ran only by hand at release.
     if (minecraft.startsWith("26.")) {
