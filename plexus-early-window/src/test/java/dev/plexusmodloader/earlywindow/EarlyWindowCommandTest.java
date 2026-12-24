@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.awt.AWTError;
+import java.awt.GraphicsEnvironment;
 import java.awt.HeadlessException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -237,7 +239,11 @@ class EarlyWindowCommandTest {
     }
 
     @Test
-    void childFallbackHandlesHeadlessAndAwtErrorsGracefully(@TempDir Path tempDir) {
+    void childFallbackHandlesHeadlessAndAwtErrorsGracefully() {
+        // Without a display openWindowSafely never calls the opener, so there is no error to handle.
+        assumeFalse(
+                GraphicsEnvironment.isHeadless(),
+                "needs a display: java.awt.GraphicsEnvironment is headless, so no window is opened");
         AtomicReference<JFrame> window = new AtomicReference<>();
         List<String> errors = new ArrayList<>();
 
@@ -297,14 +303,19 @@ class EarlyWindowCommandTest {
                             throw new IllegalArgumentException("Unexpected");
                         },
                         errors::add));
+    }
 
-        // 6. Child honors snapshot even when window is null
+    @Test
+    void childWithoutAWindowHonorsSnapshotAndClose(@TempDir Path tempDir) {
+        AtomicReference<JFrame> window = new AtomicReference<>();
+
+        // 1. Child honors snapshot even when window is null
         LoadingScreenPainter painter = new LoadingScreenPainter(null, EarlyWindowArt.cube(), false);
         Path snapshotFile = tempDir.resolve("fallback-snapshot.png");
         EarlyWindowMain.snapshot(SETTINGS, painter, LoadingScreenState.initial(), snapshotFile.toString());
         assertTrue(Files.isRegularFile(snapshotFile), "Snapshot must be written even without an open window");
 
-        // 7. Child honors closeWindow even when window is null
+        // 2. Child honors closeWindow even when window is null
         EarlyWindowMain.closeWindow(window);
         assertNull(window.get());
     }

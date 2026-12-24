@@ -4662,7 +4662,9 @@ scenarios.gameTest(
     }) + modJars(":test-mods:fabric-client-bootstrap-probe"),
 ) {
     dependsOn(modCorpus, "prepareMinecraftClient")
-    description = "Starts a NeoForge client with the corpus's Fabric and NeoForge mods up to right before the game window, after mod initialization."
+    description = "Starts a NeoForge client with the corpus's Fabric and NeoForge mods up to right before the game window, after mod initialization (needs a display)."
+    // No window opens, but Minecraft.<init> initialises GLFW (SDL on 26.3) before the point where the probe stops it.
+    needsDisplay()
     runsNeoForge()
     systemProperty("plexus.neoforge.headless", "true")
     systemProperty("fabric_client_bootstrap_probe.stop", "true")
@@ -5323,6 +5325,12 @@ tasks.register("compatibilityCorpus") {
         )
         if (minecraft == "26.2" || minecraft == "26.3") {
             dependsOn("fabricApiHostCheck")
+        }
+        // Said again at the end, where a run of the whole corpus is read: a skipped scenario is not a passed one.
+        dev.plexusmodloader.devtools.gradle.minecraft.GameDisplay.missing().ifPresent { reason ->
+            doLast {
+                logger.warn("compatibilityCorpus: corpusFabricNeoForgeClientBootstrap was SKIPPED, not verified: $reason")
+            }
         }
     }
 }

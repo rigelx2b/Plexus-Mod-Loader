@@ -66,6 +66,17 @@ public abstract class VerifiedGameRunTask extends RunMinecraftTask {
         getExpectedFiles().convention(List.of());
     }
 
+    /**
+     * Skips this task on a machine without a display ({@link GameDisplay}), with a warning that says why: Gradle reports it
+     * as {@code SKIPPED}, not as run. With a display nothing changes.
+     */
+    public void needsDisplay() {
+        GameDisplay.missing().ifPresent(reason -> onlyIf("a display is available", task -> {
+            getLogger().warn("{} SKIPPED, not verified: {}", getName(), reason);
+            return false;
+        }));
+    }
+
     @Override
     public void exec() {
         Path runDirectory = getRunDirectory().get().getAsFile().toPath();
