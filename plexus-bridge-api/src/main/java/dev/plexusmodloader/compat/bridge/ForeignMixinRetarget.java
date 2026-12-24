@@ -105,13 +105,15 @@ public record ForeignMixinRetarget(String targetClass, String method, String rep
         CONVERTED_LIST,
         /**
          * In {@code method}, the host's patch calls {@code replacement} where the other loader's calls {@code
-         * replaced}: a method of the same class that returns the same type and takes {@code replaced}'s arguments
+         * replaced}: a method or constructor of the same class that returns the same type and takes {@code replaced}'s arguments
          * followed by more, and that does the same work with them (NeoForge's {@code RecipeManager.prepare}, which calls
          * {@code SimpleJsonResourceReloadListener.scanDirectoryWithModifier} with a {@code Consumer} of the read JSON
          * where MinecraftForge's calls {@code scanDirectory}; both fill the same map). An {@code @Inject} at {@code
          * INVOKE} {@code replaced} with {@code shift = AFTER} moves to {@code INVOKE} {@code replacement}, still {@code
-         * shift = AFTER}: its handler sees neither call's arguments. Another injector, or one at or before the call,
-         * does not move (ADR-0051 98).
+         * shift = AFTER}: its handler sees neither call's arguments. A {@code @ModifyArg} of one of {@code replaced}'s arguments, named by
+         * its {@code index}, moves too: the argument has the same place in the longer call (Fusion's {@code PackMixin} and
+         * the {@code Pack$Metadata} constructor, ADR-0051 171). Another injector, or an {@code @Inject} at or before the
+         * call, does not move (ADR-0051 98).
          */
         LONGER_CALL,
         /**

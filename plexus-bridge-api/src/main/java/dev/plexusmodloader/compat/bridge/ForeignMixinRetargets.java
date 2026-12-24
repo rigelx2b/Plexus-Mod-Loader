@@ -17,6 +17,7 @@ import java.lang.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.ReturnInstruction;
 import java.lang.constant.ClassDesc;
+import java.lang.constant.MethodTypeDesc;
 import java.lang.reflect.AccessFlag;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -56,6 +57,10 @@ import java.util.function.Function;
  * selector names, other than a bridge method, calls {@code replacement} exactly once and never calls {@code replaced},
  * and {@code replacement} has {@code replaced}'s owner and return type and takes {@code replaced}'s arguments followed by at least one more. That
  * {@code replacement} does {@code replaced}'s work is the rule's claim, checked with {@code javap} when it was written.
+ * A {@code @ModifyArg} moves for the same shape when its {@code @At} has no {@code shift}, its {@code index} names one of
+ * {@code replaced}'s arguments, and its handler takes and returns that argument's type and has no other parameter than
+ * MixinExtras sugar: the argument has the same place in both calls. Without an {@code index} Mixin looks for the only
+ * argument of that type, and a handler of all arguments would lack the added ones, so neither moves.
  *
  * <p>{@link ForeignMixinRetarget.Kind#MOVED_BODY}: an {@code @Inject}, {@code @ModifyArg}, {@code @ModifyArgs}, {@code
  * @Redirect}, or MixinExtras {@code @WrapOperation}, {@code @ModifyExpressionValue}, {@code @ModifyReceiver} or {@code
@@ -95,12 +100,15 @@ public final class ForeignMixinRetargets {
 
     private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
     private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
+    private static final String MODIFY_ARG = "Lorg/spongepowered/asm/mixin/injection/ModifyArg;";
     private static final String ACCESSOR = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
     private static final Set<String> AT_ELEMENTS = Set.of("value", "target", "shift", "remap");
+    /** The {@code @At} elements a {@code @ModifyArg} that a {@link ForeignMixinRetarget.Kind#LONGER_CALL} rule moves has. */
+    private static final Set<String> ARGUMENT_AT_ELEMENTS = Set.of("value", "target", "remap");
     /** The injectors a {@link ForeignMixinRetarget.Kind#MOVED_BODY} rule moves. */
     private static final Set<String> MOVED_BODY_INJECTORS = Set.of(
             INJECT,
-            "Lorg/spongepowered/asm/mixin/injection/ModifyArg;",
+            MODIFY_ARG,
             "Lorg/spongepowered/asm/mixin/injection/ModifyArgs;",
             "Lorg/spongepowered/asm/mixin/injection/Redirect;",
             "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
@@ -170,12 +178,12 @@ public final class ForeignMixinRetargets {
             for (Attribute<?> attribute : method.attributes()) {
                 if (attribute instanceof RuntimeVisibleAnnotationsAttribute visible) {
                     List<Annotation> read = visible.annotations();
-                    List<Annotation> annotations = rewrite(read, candidates, patchedClass);
+                    List<Annotation> annotations = rewrite(method, read, candidates, patchedClass);
                     changed |= annotations != read;
                     attributes.add(RuntimeVisibleAnnotationsAttribute.of(annotations));
                 } else if (attribute instanceof RuntimeInvisibleAnnotationsAttribute invisible) {
                     List<Annotation> read = invisible.annotations();
-                    List<Annotation> annotations = rewrite(read, candidates, patchedClass);
+                    List<Annotation> annotations = rewrite(method, read, candidates, patchedClass);
                     changed |= annotations != read;
                     attributes.add(RuntimeInvisibleAnnotationsAttribute.of(annotations));
                 }
@@ -209,8 +217,9 @@ public final class ForeignMixinRetargets {
         });
     }
 
-    /** {@code annotations} with each {@code @Inject} a rule moves rewritten; the same list when none moves. */
+    /** {@code annotations} of {@code handler} with each injector a rule moves rewritten; the same list when none moves. */
     private static List<Annotation> rewrite(
+            MethodModel handler,
             List<Annotation> annotations,
             List<ForeignMixinRetarget> rules,
             Function<String, Optional<ClassModel>> patchedClass) {
@@ -221,8 +230,14 @@ public final class ForeignMixinRetargets {
             String type = annotation.className().stringValue();
             for (ForeignMixinRetarget rule : rules) {
                 Optional<Annotation> retargeted = switch (rule.kind()) {
-                    case AFTER_CALL, LONGER_CALL ->
+                    case AFTER_CALL ->
                         type.equals(INJECT) ? retarget(annotation, rule, patchedClass) : Optional.empty();
+                    case LONGER_CALL ->
+                        switch (type) {
+                            case INJECT -> retarget(annotation, rule, patchedClass);
+                            case MODIFY_ARG -> longerCallArgument(handler, annotation, rule, patchedClass);
+                            default -> Optional.empty();
+                        };
                     case MOVED_BODY ->
                         MOVED_BODY_INJECTORS.contains(type)
                                 ? movedBody(annotation, rule, patchedClass)
@@ -295,6 +310,66 @@ public final class ForeignMixinRetargets {
             return Optional.empty();
         }
         return Optional.of(withAtTarget(inject, at, atValue.get(), rule.replacement()));
+    }
+
+    /**
+     * The {@code @ModifyArg} of {@code handler} with its {@code @At} target moved by a {@link
+     * ForeignMixinRetarget.Kind#LONGER_CALL} {@code rule}, or empty when the rule does not move it.
+     */
+    private static Optional<Annotation> longerCallArgument(
+            MethodModel handler,
+            Annotation modifyArg,
+            ForeignMixinRetarget rule,
+            Function<String, Optional<ClassModel>> patchedClass) {
+        if (element(modifyArg, "slice").isPresent()
+                || element(modifyArg, "target").isPresent()) {
+            return Optional.empty();
+        }
+        Optional<Call> named = soleSelector(modifyArg)
+                .filter(call -> call.name().equals(rule.method())
+                        && (call.owner() == null || call.owner().equals(rule.targetClass())));
+        Optional<AnnotationValue> atValue = element(modifyArg, "at");
+        List<AnnotationValue> points =
+                atValue.map(ForeignMixinRetargets::values).orElse(List.of());
+        if (named.isEmpty()
+                || points.size() != 1
+                || !(points.getFirst() instanceof AnnotationValue.OfAnnotation nested)) {
+            return Optional.empty();
+        }
+        Annotation at = nested.annotation();
+        boolean fits = at.elements().stream()
+                        .allMatch(e -> ARGUMENT_AT_ELEMENTS.contains(e.name().stringValue()))
+                && element(at, "value").filter(v -> isString(v, "INVOKE")).isPresent()
+                && element(at, "target")
+                        .filter(v -> isString(v, rule.replaced()))
+                        .isPresent();
+        if (!fits
+                || !takesSharedArgument(handler, modifyArg, rule)
+                || !longerCallShape(rule, named.get().descriptor(), patchedClass)) {
+            return Optional.empty();
+        }
+        return Optional.of(withAtTarget(modifyArg, at, atValue.get(), rule.replacement()));
+    }
+
+    /**
+     * Whether the {@code index} of {@code modifyArg} names an argument of the rule's {@code replaced}, and {@code handler}
+     * takes that argument alone (and MixinExtras sugar) and returns its type.
+     */
+    private static boolean takesSharedArgument(MethodModel handler, Annotation modifyArg, ForeignMixinRetarget rule) {
+        Optional<Call> replaced = Call.parse(rule.replaced());
+        if (replaced.isEmpty() || !(element(modifyArg, "index").orElse(null) instanceof AnnotationValue.OfInt index)) {
+            return false;
+        }
+        List<ClassDesc> arguments =
+                MethodTypeDesc.ofDescriptor(replaced.get().descriptor()).parameterList();
+        MethodTypeDesc type = handler.methodTypeSymbol();
+        int place = index.intValue();
+        return place >= 0
+                && place < arguments.size()
+                && type.parameterCount() > 0
+                && type.parameterType(0).equals(arguments.get(place))
+                && type.returnType().equals(arguments.get(place))
+                && ForeignMixinLongerBodies.sugarOnly(handler, 1);
     }
 
     /**

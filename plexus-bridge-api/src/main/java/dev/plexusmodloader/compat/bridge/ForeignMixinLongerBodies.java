@@ -405,7 +405,7 @@ final class ForeignMixinLongerBodies {
     }
 
     /** Whether each parameter from {@code from} on carries a MixinExtras sugar annotation. */
-    private static boolean sugarOnly(MethodModel method, int from) {
+    static boolean sugarOnly(MethodModel method, int from) {
         int count = method.methodTypeSymbol().parameterCount();
         if (from == count) {
             return true;

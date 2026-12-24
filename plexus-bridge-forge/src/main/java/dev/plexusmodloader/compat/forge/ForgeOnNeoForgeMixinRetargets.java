@@ -58,6 +58,12 @@ import java.util.List;
  * Consumer} of the read JSON. Like {@code scanDirectory}, it reads each file, parses it with the codec and puts it in the
  * map, and it calls the consumer between reading and parsing. Both return {@code void}.
  *
+ * <p>{@code Pack.readPackMetadata} (Fusion's {@code PackMixin}, a {@code @ModifyArg} of the overlay list, argument 3 of the
+ * {@code Pack$Metadata} constructor), from {@code javap} on MinecraftForge {@code 26.3-66.1.13} and NeoForge {@code
+ * 26.3.0.119} (ADR-0051 171): both games have the constructor of four arguments and the one that also takes {@code
+ * isHidden}. MinecraftForge's method calls the shorter one, which calls the longer one with {@code false}; NeoForge's
+ * calls the longer one with {@code PackMetadataResources.isHidden()}. The rule leaves that value as NeoForge passes it.
+ *
  * <p>{@code ModelManager.discoverModelDependencies} (supermartijn642corelib's {@code ModelManagerMixin}, an {@code
  * @Inject} before {@code ModelDiscovery.missingModel()} with the method's arguments and a {@code @Local ModelDiscovery}),
  * from {@code javap} on the same two games (ADR-0051 99): MinecraftForge's three-argument form holds the body.
@@ -161,6 +167,11 @@ final class ForgeOnNeoForgeMixinRetargets {
     private static final String SCAN_ARGUMENTS =
             "Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/resources/FileToIdConverter;"
                     + "Lcom/mojang/serialization/DynamicOps;Lcom/mojang/serialization/Codec;Ljava/util/Map;";
+    /** The {@code Pack$Metadata} constructor up to the arguments both games pass. */
+    private static final String PACK_METADATA = "Lnet/minecraft/server/packs/repository/Pack$Metadata;<init>("
+            + "Lnet/minecraft/network/chat/Component;"
+            + "Lnet/minecraft/server/packs/repository/PackCompatibility;"
+            + "Lnet/minecraft/world/flag/FeatureFlagSet;Ljava/util/List;";
 
     private static final String DISCOVER = "discoverModelDependencies(Ljava/util/Map;"
             + "Lnet/minecraft/client/resources/model/BlockStateModelLoader$LoadedModels;"
@@ -279,6 +290,12 @@ final class ForgeOnNeoForgeMixinRetargets {
                         "L" + JSON_LISTENER + ";scanDirectory(" + SCAN_ARGUMENTS + ")V",
                         "L" + JSON_LISTENER + ";scanDirectoryWithModifier(" + SCAN_ARGUMENTS
                                 + "Ljava/util/function/Consumer;)V",
+                        ForeignMixinRetarget.Kind.LONGER_CALL),
+                new ForeignMixinRetarget(
+                        "net/minecraft/server/packs/repository/Pack",
+                        "readPackMetadata",
+                        PACK_METADATA + ")V",
+                        PACK_METADATA + "Z)V",
                         ForeignMixinRetarget.Kind.LONGER_CALL),
                 new ForeignMixinRetarget(
                         "net/minecraft/client/resources/model/ModelManager",
