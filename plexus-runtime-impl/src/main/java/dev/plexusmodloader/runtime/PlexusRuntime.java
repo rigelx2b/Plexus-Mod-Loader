@@ -1571,8 +1571,8 @@ public final class PlexusRuntime {
     }
 
     /**
-     * Stops the launch when {@code mods} is not empty: {@code host} refuses the payloads of these Plexus Mods, so players
-     * could not join a world (ADR-0026 45).
+     * Stops the launch when {@code mods} is not empty: {@code host} does not carry the payloads of these Plexus Mods, so
+     * players might not be able to join a world (ADR-0026 45).
      */
     static void refusePayloads(String host, String gameVersion, Set<String> mods) {
         if (mods.isEmpty()) {
@@ -1580,9 +1580,9 @@ public final class PlexusRuntime {
         }
         throw new PlexusLaunchException(
                 RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
-                "PLEXUS-COMPAT-234 These Plexus Mods send data between server and client, which does not work next to "
+                "PLEXUS-COMPAT-234 These Plexus Mods send data between server and client, which is not supported next to "
                         + host + " on Minecraft " + gameVersion + ": " + String.join(", ", mods)
-                        + ". Players could not join a world, so the game was stopped. Remove these mods or the NeoForge"
+                        + ". Players might not be able to join a world, so the game was stopped. Remove these mods or the NeoForge"
                         + " mods, or use Minecraft 26.1 or later.",
                 null);
     }
