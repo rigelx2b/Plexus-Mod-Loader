@@ -14,6 +14,8 @@ Defines adapter contracts that contain knowledge specific to each Minecraft vers
 
 `NotLoadedModsNotice` creates the title and paragraphs for the notice dialog displayed over the title screen when it first appears after loading if any mods were not loaded (`INTERNAL`). These include a paragraph listing `224` mods by ID, a paragraph listing mods excluded from the mods folder for other reasons, and a paragraph stating that the reasons can be found in `logs/latest.log`. Texts are retrieved using translation keys `plexus.notice.not_loaded.title`, `.host_incompatible`, `.left_out`, and `.details` (`en_us`, `ko_kr`), falling back to English if keys are missing. The notice dialog remains until the player presses OK (or Esc) and appears once per run.
 
+`WorldBackupCheck` decides whether a world is backed up before it loads (a mod of any loader is missing, or a Plexus mod is at another version), records the mods and the backups in `<world>/plexus/`, and deletes only backups it recorded. The game layers pass in the world's paths and the game's own backup function.
+
 ## What it does not do
 Does not contain version-specific class or method names.
 
