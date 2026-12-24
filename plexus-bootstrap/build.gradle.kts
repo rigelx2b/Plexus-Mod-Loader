@@ -4537,20 +4537,44 @@ if (minecraft.startsWith("26.")) {
         )
     }
 
+    // The corpus's Forge mods that are rightly left out beside NeoForge, by jar and with the reason. The scenario below
+    // fails when another one is left out, and when one of these runs, so that the list stays true.
+    val forgeModsLeftOutBesideNeoForge = buildMap {
+        put("CrashAssistant-*.jar", "hooks into MinecraftForge's launcher internals, out of scope in 3.0.0")
+        put("CustomSkinLoader_Universal-*.jar", "uses MinecraftForge's launcher internals, out of scope in 3.0.0")
+        if (minecraft.startsWith("26.1")) {
+            // Known limitations of 3.0.0 (CHANGELOG.md); both run on MinecraftForge.
+            put("BHMenu-Forge-*.jar", "uses MinecraftForge's GUI widgets and GameShuttingDownEvent")
+            put("ModernUI-Forge-*.jar", "uses Forge classes and Forge-patched members that NeoForge's game does not have")
+        }
+        if (minecraft == "26.1" || minecraft == "26.1.1") {
+            // Forge 62 and 63 are these versions' releases; MinecraftForge leaves the same files out there.
+            listOf(
+                "AdvancementPlaques-*.jar", "Highlighter-*.jar", "Iceberg-*.jar", "InventoryProfilesNext-forge-*.jar",
+                "Prism-*.jar", "carryon-forge-*.jar", "durabilitytooltip-*.jar", "libIPN-forge-*.jar",
+                "supermartijn642configlib-*.jar",
+            ).forEach { put(it, "requires Forge 64 or later, the release for 26.1.2") }
+        }
+        if (minecraft == "26.1") {
+            val missingConfig = "its manifest names kuma_api.api.mixins.json, which no installed jar has; Forge 62.0.9 refuses it too"
+            put("balm-forge-*.jar", missingConfig)
+            put("kuma-api-forge-*.jar", "nested in Balm: $missingConfig")
+        }
+    }
+    val corpusForgeModsForClientCheck = files(corpusRoot.map {
+        it.dir("forge").asFileTree.matching {
+            include("*.jar"); exclude(brokenUnderForge)
+            (findProperty("forgeOnNeoForgeClientLeaveOut") as String?)
+                ?.split(",")?.filter { it.isNotBlank() }?.forEach { exclude(it.trim()) }
+        }
+    })
     // ADR-0051 54, headless: the Forge jars of corpusForgeOnNeoForgeClient in a client launch run up to FML's start
     // without a window, as forgeOnNeoForgeLateConstructionCheck. The diagnosis line of every Forge jar and the jars
     // held back for the late path are logged as in the window task, so the client's pre-launch table can be compared
     // with an earlier window run before a window opens. Neither construction nor the late path runs here.
     scenarios.gameTest(
         "corpusForgeOnNeoForgeClientCheck",
-        modJars(clientSession("neoforge")) +
-            files(corpusRoot.map {
-                it.dir("forge").asFileTree.matching {
-                    include("*.jar"); exclude(brokenUnderForge)
-                    (findProperty("forgeOnNeoForgeClientLeaveOut") as String?)
-                        ?.split(",")?.filter { it.isNotBlank() }?.forEach { exclude(it.trim()) }
-                }
-            }),
+        modJars(clientSession("neoforge")) + corpusForgeModsForClientCheck,
     ) {
         dependsOn(modCorpus, "prepareMinecraftClient")
         description = "Checks the corpus's Forge mods before launch in a NeoForge client with -Dplexus.forgeOnNeoForge=on and the diagnosis on, without a window (ADR-0051 54)."
@@ -4562,6 +4586,8 @@ if (minecraft.startsWith("26.")) {
             .flatMap { it.launchSpecFile })
         launchTarget.set("client")
         gameArgumentOverrides.set(listOf<String>())
+        forgeModsThatRun.from(corpusForgeModsForClientCheck)
+        forgeModsLeftOut.set(forgeModsLeftOutBesideNeoForge)
         // Decision 53's reason would mean the host found no place for the late path and left the mods out instead.
         unexpectedOutput.addAll(
             "ADR-0051 53",
