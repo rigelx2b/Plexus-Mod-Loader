@@ -77,6 +77,15 @@ class NeoForgeForeignPayloadsTest {
     }
 
     @Test
+    void neoForgesCodecLookupAsksTheGameLayerFirst() {
+        TransformRuleDefinition rule =
+                NeoForgeForeignPayloads.plexusCodecs("26.2", "dev/plexusmodloader/game/layer/v26_2");
+
+        assertEquals("plexus:neoforge_plexus_codecs", rule.ruleId());
+        assertTrue(rule.action().describe().contains("plexusCodec"), rule.action().describe());
+    }
+
+    @Test
     void theRulesStartNeoForgesFourChecksAndEndItsBundleFilterWithTheGameLayersHooks() {
         List<TransformRuleDefinition> rules =
                 NeoForgeForeignPayloads.rules("26.2", "dev/plexusmodloader/game/layer/v26_2");

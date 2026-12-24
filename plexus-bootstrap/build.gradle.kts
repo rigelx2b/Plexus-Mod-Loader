@@ -909,23 +909,28 @@ scenarios.gameTest("neoForgeWorldTest", if (neoForgeOnModLauncher) modJars(":tes
     }
 }
 
-// A Plexus Mod with data reload listeners beside NeoForge on 1.21.11 and 26.x (ADR-0026 44): NeoForge builds its server reload event from
-// the game's listeners and stops on any it does not know as vanilla, so the host adds the Plexus listener through the
-// event. native-showcase reads data files of two directories; the world loading is where it stopped before.
+// A Plexus Mod with data reload listeners beside NeoForge on 1.21.11 and 26.x (ADR-0026 44): NeoForge builds its server
+// reload event from the game's listeners and stops on any it does not know as vanilla, so the host adds the Plexus
+// listener through the event. native-reload-listener reads data files and has no channels, which NeoForge 21.11 refuses
+// (PLEXUS-COMPAT-234); native-showcase, on 26.x, has channels and reads files of two directories.
 if (minecraft == "1.21.11" || minecraft.startsWith("26.")) {
+    val showcase = minecraft.startsWith("26.")
     scenarios.gameTest(
         "neoForgePlexusReloadListeners",
-        modJars(":test-mods:neoforge-gametest-harness", ":examples:native-showcase-mod"),
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:native-reload-listener") +
+            (if (showcase) modJars(":examples:native-showcase-mod") else files()),
     ) {
-        description = "Runs NeoForge with a Plexus Mod that reads data files on reload through Plexus Mod Loader on the game test server: the mod's listener goes through NeoForge's reload event."
+        description = "Runs NeoForge with Plexus Mods that read data files on reload through Plexus Mod Loader on the game test server: their listener goes through NeoForge's reload event."
         runsNeoForge()
         expectedOutput.addAll(
             "[Plexus Mod Loader] NeoForge's server reload got the reload listener of Plexus mods as plexus:mod_data_files",
-            "[native_showcase] Loaded 2 showcase message(s)",
-            "[native_showcase] Loaded 1 banner file(s)",
+            "[native_reload_listener] Loaded 1 note file(s)",
             "All 1 required tests passed",
             worldsSavedLine,
         )
+        if (showcase) {
+            expectedOutput.addAll("[native_showcase] Loaded 2 showcase message(s)", "[native_showcase] Loaded 1 banner file(s)")
+        }
         unexpectedOutput.add("was added via mixin before the AddReloadListenerEvent")
     }
 }
@@ -5641,5 +5646,21 @@ if (minecraft == "26.2") {
         referenceServer.set(neoForgeReferenceInstall.flatMap { it.serverDirectory })
         referenceNeoForgeVersion = neoForgeReferenceVersion
         referenceModJars.from(neoForgeBenchmarkMods)
+    }
+}
+
+// A Plexus Mod with a channel, synchronised data and a configuration exchange joins a world next to NeoForge (ADR-0026 45;
+// opens a window, run it alone after the headless checks). NeoForge gets the Plexus codecs from its own codec lookup.
+if (minecraft.startsWith("26.")) {
+    clientWorldReload("nativeShowcaseOnNeoForgeClient") {
+        description = "Opens a world in a NeoForge client with a Plexus Mod that uses channels, synchronised data and a configuration exchange (opens a window)."
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(modJars(":examples:native-showcase-mod", ":test-mods:neoforge-gametest-harness"))
+        worldName.set("plexus_channels_neoforge")
+        runDirectory.set(layout.buildDirectory.dir("plexus/native-showcase-neoforge-client-$minecraft"))
+        timeoutSeconds.set(240)
+        systemProperties.add("native_showcase.leaveAfterDemo=true")
+        expectedOutput.addAll("joined the game", "[native_showcase] Client left the world")
+        unexpectedOutput.addAll("may not be sent to the client", "PLEXUS-COMPAT-234")
     }
 }

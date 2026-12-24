@@ -2,6 +2,7 @@ package dev.plexusmodloader.runtime;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.plexusmodloader.api.content.EntityDataKey;
 import dev.plexusmodloader.api.event.lifecycle.LifecycleEvents;
 import dev.plexusmodloader.api.event.lifecycle.ModsInitializedListener;
 import dev.plexusmodloader.compat.bridge.BridgeAssessment;
@@ -20,6 +21,7 @@ import dev.plexusmodloader.game.version.layer.GameLayerContext;
 import dev.plexusmodloader.game.version.layer.LoadedModCounts;
 import dev.plexusmodloader.game.version.layer.ModListEntry;
 import dev.plexusmodloader.game.version.layer.ModResourcePack;
+import dev.plexusmodloader.game.version.layer.NativeDeclarations;
 import dev.plexusmodloader.internal.transform.AccessWidening;
 import dev.plexusmodloader.internal.transform.AccessWideningProblem;
 import dev.plexusmodloader.internal.transform.TransformFailurePolicy;
@@ -1129,6 +1131,9 @@ public final class PlexusRuntime {
             modInitialization.run();
         }
         LOGGER.info("[Plexus Mod Loader] Native declarations: {}", registrations.summary());
+        if (host.isPresent() && !host.get().carriesPlexusPayloads()) {
+            refusePayloads(host.get().name(), gameVersion, payloadMods(registrations));
+        }
         if (adapter.gameLayerClass().isPresent()) {
             List<ModResourcePack> packs = resolution.loadOrder().stream()
                     .map(mod -> new ModResourcePack(
@@ -1551,6 +1556,34 @@ public final class PlexusRuntime {
                         + " mod file(s). Connect to the internet and start the game again. Files that were already"
                         + " downloaded are kept, and once all of them are there the game also starts offline.",
                 cause);
+    }
+
+    /** The Plexus Mods that send data over the connection: channels, configuration exchanges and synchronised data. */
+    static Set<String> payloadMods(NativeDeclarations declarations) {
+        Set<String> mods = new TreeSet<>();
+        declarations.channels().forEach(channel -> mods.add(channel.ownerModId()));
+        declarations.configurationExchanges().forEach(exchange -> mods.add(exchange.ownerModId()));
+        declarations.entityData().stream()
+                .filter(EntityDataKey::syncToOwner)
+                .forEach(key -> mods.add(key.id().namespace()));
+        return mods;
+    }
+
+    /**
+     * Stops the launch when {@code mods} is not empty: {@code host} refuses the payloads of these Plexus Mods, so players
+     * could not join a world (ADR-0026 45).
+     */
+    static void refusePayloads(String host, String gameVersion, Set<String> mods) {
+        if (mods.isEmpty()) {
+            return;
+        }
+        throw new PlexusLaunchException(
+                RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                "PLEXUS-COMPAT-234 These Plexus Mods send data between server and client, which does not work next to "
+                        + host + " on Minecraft " + gameVersion + ": " + String.join(", ", mods)
+                        + ". Players could not join a world, so the game was stopped. Remove these mods or the NeoForge"
+                        + " mods, or use Minecraft 26.1 or later.",
+                null);
     }
 
     /** The host loader the launch runs, decided as {@link #launch} decides it, for {@link FabricApiProvision}. */

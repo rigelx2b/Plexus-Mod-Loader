@@ -467,6 +467,15 @@ public interface GameHost {
     default void transformRulesAccepted(Set<String> ruleIds) {}
 
     /**
+     * Whether Plexus Mods' payload channels, synchronised data and configuration exchanges reach the other side when this
+     * host runs the game. Asked once, after {@link #transformRulesAccepted}. False stops the launch when a Plexus Mod
+     * declares any of them ({@code PLEXUS-COMPAT-234}), because no player could join a world.
+     */
+    default boolean carriesPlexusPayloads() {
+        return true;
+    }
+
+    /**
      * Hands the host the lines Plexus Mod Loader adds to the game's branding text at the bottom left of the title screen
      * (how many mods each loader loaded, in the game's language, top to bottom), for hooks of {@link
      * #transformRules()} that draw that text where the host draws its own. Called once, after {@link #prepare} and

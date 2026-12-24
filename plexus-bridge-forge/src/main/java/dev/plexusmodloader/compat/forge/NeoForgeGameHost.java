@@ -96,6 +96,12 @@ final class NeoForgeGameHost implements GameHost {
     private final List<String> leftOutMods;
     private final List<Path> declined;
     private ForeignModIndex otherMods = ForeignModIndex.EMPTY;
+    /** The versions whose game layer gives NeoForge the codecs of Plexus Mods' payloads (ADR-0026 45). */
+    private static final Set<String> PLEXUS_PAYLOAD_VERSIONS = Set.of("26.1", "26.1.1", "26.1.2", "26.2", "26.3");
+    /** Whether Plexus Mods run in this game. */
+    private boolean plexusMods;
+    /** Whether the plan accepted {@link NeoForgeForeignPayloads#PLEXUS_CODECS}. */
+    private boolean carriesPlexusPayloads;
     /** Whether this launch could make Sodium the FRAPI renderer ({@link NeoForgeSodiumFrapi}), from {@link #otherMods}. */
     private NeoForgeSodiumFrapi.Check sodiumFrapi = NeoForgeSodiumFrapi.Check.NONE;
     /** Whether it does, once the plan accepted the rule ({@link #transformRulesAccepted}). */
@@ -656,8 +662,8 @@ final class NeoForgeGameHost implements GameHost {
                 throw e;
             }
         }
-        if (request.sharedMixin()) {
-            // Other loaders' custom payloads next to NeoForge's (ADR-0026 40).
+        if (request.sharedMixin() || carriesPlexusPayloads) {
+            // Other loaders' custom payloads next to NeoForge's (ADR-0026 40, 45).
             NeoForgeForeignPayloads.install(
                     launch.gameLayer().modules().iterator().next().getClassLoader());
         }
@@ -1040,8 +1046,12 @@ final class NeoForgeGameHost implements GameHost {
         if (gameLayerPackage.isEmpty()) {
             return List.copyOf(rules);
         }
-        if (request.sharedMixin()) {
+        boolean plexusPayloads = plexusMods && PLEXUS_PAYLOAD_VERSIONS.contains(request.gameVersion());
+        if (request.sharedMixin() || plexusPayloads) {
             rules.addAll(NeoForgeForeignPayloads.rules(request.gameVersion(), gameLayerPackage));
+        }
+        if (plexusPayloads) {
+            rules.add(NeoForgeForeignPayloads.plexusCodecs(request.gameVersion(), gameLayerPackage));
         }
         // After the link check left every Forge mod out, Forge's jars are not in the game, and code that calls them
         // would fail at the first entity.
@@ -1204,6 +1214,7 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public void otherMods(List<BridgeLaunchContext.LoadedMod> mods) {
         otherMods = ForeignModIndex.of(mods, modIds());
+        plexusMods = mods.stream().anyMatch(mod -> mod.loader().equals("Plexus Mod Loader"));
         sodiumFrapi = NeoForgeSodiumFrapi.check(
                 request.gameVersion(),
                 request.side(),
@@ -1221,6 +1232,7 @@ final class NeoForgeGameHost implements GameHost {
      */
     @Override
     public void transformRulesAccepted(Set<String> ruleIds) {
+        carriesPlexusPayloads = ruleIds.contains(NeoForgeForeignPayloads.PLEXUS_CODECS);
         sodiumFrapiOn = sodiumFrapi.decide(ruleIds, request.log());
         if (sodiumFrapiOn) {
             otherMods = otherMods.withRequiredModAlias(NeoForgeSodiumFrapi.FRAPI_REQUIRED, NeoForgeSodiumFrapi.FRAPI);
@@ -1228,6 +1240,12 @@ final class NeoForgeGameHost implements GameHost {
         } else {
             NeoForgeSodiumFrapi.reset();
         }
+    }
+
+    /** On 26.1 to 26.3, when NeoForge's codec lookup is the code Plexus Mod Loader checked (ADR-0026 45). */
+    @Override
+    public boolean carriesPlexusPayloads() {
+        return carriesPlexusPayloads;
     }
 
     @Override

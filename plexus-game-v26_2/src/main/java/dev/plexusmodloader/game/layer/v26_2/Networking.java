@@ -43,6 +43,14 @@ public final class Networking {
         });
     }
 
+    /** The codec of a declared channel or configuration exchange; null when {@code id} is neither. */
+    static StreamCodec<FriendlyByteBuf, PlexusPayload> codecFor(ResourceId id) {
+        return LayerState.channels().containsKey(id)
+                        || LayerState.configurationExchanges().containsKey(id)
+                ? codec(type(id))
+                : null;
+    }
+
     /**
      * Head hook of {@code CustomPacketPayload.codec(FallbackProvider, List)}: builds the same codec
      * with Plexus Mod Loader's channels added to the list, by calling the method again with a flag that makes this

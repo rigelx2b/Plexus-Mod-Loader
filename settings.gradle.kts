@@ -109,6 +109,7 @@ includeIfPresent(
     "test-mods:transform-conflict",
     // Cross-loader dependency and robustness scenarios (compatibilityMatrix).
     "test-mods:native-library",
+    "test-mods:native-reload-listener",
     "test-mods:native-attribution-probe",
     "test-mods:plexus-client-session",
     "test-mods:native-addon",
