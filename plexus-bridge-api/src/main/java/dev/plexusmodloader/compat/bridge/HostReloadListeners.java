@@ -9,10 +9,11 @@ import java.util.function.Consumer;
 
 /**
  * Where a host that sorts the game's reload listeners itself takes the game layer's reload listener for Plexus mods.
- * NeoForge 26.1 to 26.3 builds its {@code AddServerReloadListenersEvent} and {@code AddClientReloadListenersEvent} from
- * the listeners the game already has and stops the game on any listener it does not know as vanilla ("added via mixin
- * before the AddReloadListenerEvent"). The game layer appends its listener to those lists on every other host; under
- * such a host it hands the listener over here ({@link #handOver}) and the host adds it through its own event
+ * NeoForge for 1.21.11 and 26.1 to 26.3 builds its {@code AddServerReloadListenersEvent} and {@code
+ * AddClientReloadListenersEvent} from the listeners the game already has and stops the game on any listener it does not
+ * know as vanilla ("added via mixin before the AddReloadListenerEvent"). The game layer appends its listener to those
+ * lists on every other host; under such a host it hands the listener over here ({@link #handOver}) and the host adds it
+ * through its own event
  * ({@link #takeOver}). The host and the game layer meet only here, as this module sees neither one's classes.
  *
  * <p>Thread: {@link #takeOver} before the game starts; {@link #handOver} on the thread that builds the listener list

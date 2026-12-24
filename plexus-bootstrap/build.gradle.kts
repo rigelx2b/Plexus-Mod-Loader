@@ -119,8 +119,8 @@ val gameTestMain =
     }
 
 // The server rules of each adapter differ with what the version has. 1.21.11 has no
-// plexus:builtin_registries_refreeze or plexus:custom_payload_encoding; 1.20.1 needs no payload decoding rules and runs
-// configuration exchanges in the login phase.
+// plexus:builtin_registries_refreeze; 1.20.1 needs no payload decoding rules and runs configuration exchanges in the
+// login phase.
 val transformationPlanLines =
     when (minecraftModules) {
         // 2026-11-07: counted again after the 2.1.0 Native API hooks (all accepted, none rejected).
@@ -128,7 +128,8 @@ val transformationPlanLines =
         "1.20.4" -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
         // 1.21.1: plexus:custom_payload_encoding (ADR-0026 40) since 2.1.10.
         "1.21.1" -> listOf("[Plexus Mod Loader] Transformation plan: 71 rule(s) accepted, 0 rejected (2 from mods)")
-        "1.21.11", "26.3" -> listOf("[Plexus Mod Loader] Transformation plan: 69 rule(s) accepted, 0 rejected (2 from mods)")
+        "26.3" -> listOf("[Plexus Mod Loader] Transformation plan: 69 rule(s) accepted, 0 rejected (2 from mods)")
+        // 1.21.11: plexus:custom_payload_encoding since 3.0.0.
         else -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
     }
 
@@ -895,10 +896,10 @@ scenarios.gameTest("neoForgeWorldTest", if (neoForgeOnModLauncher) modJars(":tes
     }
 }
 
-// A Plexus Mod with data reload listeners beside NeoForge 26.x (ADR-0026 44): NeoForge builds its server reload event from
+// A Plexus Mod with data reload listeners beside NeoForge on 1.21.11 and 26.x (ADR-0026 44): NeoForge builds its server reload event from
 // the game's listeners and stops on any it does not know as vanilla, so the host adds the Plexus listener through the
 // event. native-showcase reads data files of two directories; the world loading is where it stopped before.
-if (minecraft.startsWith("26.")) {
+if (minecraft == "1.21.11" || minecraft.startsWith("26.")) {
     scenarios.gameTest(
         "neoForgePlexusReloadListeners",
         modJars(":test-mods:neoforge-gametest-harness", ":examples:native-showcase-mod"),
@@ -5259,6 +5260,9 @@ tasks.register("compatibilityMatrix") {
     group = "verification"
     description = "Runs every mixed-loader and regression scenario on the game test server."
     dependsOn(matrix)
+    if (minecraft == "1.21.11") {
+        dependsOn("neoForgePlexusReloadListeners")
+    }
     // Forge on NeoForge (ADR-0051, experimental): the scenarios above on every 26.x version, and on 26.2 the ones whose
     // test mods are built for 26.2 only. Before 2.3.0 they ran only by hand at release.
     if (minecraft.startsWith("26.")) {
