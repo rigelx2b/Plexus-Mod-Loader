@@ -85,6 +85,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -1784,10 +1785,22 @@ public final class PlexusRuntime {
      * Extracts {@code entryName} from {@code containerJar} into {@code destinationDir} if not already extracted,
      * so it can be verified as a link source jar (ADR-0026 37).
      */
-    private static Path extractNestedHostJar(Path destinationDir, Path containerJar, String entryName) {
+    static Path extractNestedHostJar(Path destinationDir, Path containerJar, String entryName) {
         try {
             String cleanEntry = entryName.startsWith("/") ? entryName.substring(1) : entryName;
-            Path target = destinationDir.resolve(cleanEntry);
+            // One folder for each container: two mods may nest different jars of one name.
+            Path folder = destinationDir
+                    .resolve(containerJar.getFileName().toString())
+                    .toAbsolutePath()
+                    .normalize();
+            Path target = folder.resolve(cleanEntry).normalize();
+            if (!target.startsWith(folder) || target.equals(folder)) {
+                LOGGER.warn(
+                        "[Plexus Mod Loader] Entry {} of host jar {} is not a path inside it; it is not read",
+                        entryName,
+                        containerJar);
+                return null;
+            }
             Path parent = target.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
@@ -1805,7 +1818,7 @@ public final class PlexusRuntime {
                 }
                 return target;
             }
-        } catch (IOException e) {
+        } catch (IOException | InvalidPathException e) {
             LOGGER.warn(
                     "[Plexus Mod Loader] Could not extract nested host jar {} from {}: {}",
                     entryName,

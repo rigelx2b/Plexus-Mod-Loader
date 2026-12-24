@@ -9,6 +9,7 @@ import dev.plexusmodloader.compat.bridge.ForgeNestedMixinExtras;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarInputStream;
 import java.util.jar.Manifest;
+import java.util.regex.Pattern;
 
 /**
  * Forge on NeoForge (ADR-0051 30): the jars a Forge mod nests with Forge's jar-in-jar ({@code
@@ -42,6 +44,9 @@ public final class ForgeOnNeoForgeJarInJar {
 
     /** The jar-in-jar file, as Forge and NeoForge name it. */
     public static final String METADATA = "META-INF/jarjar/metadata.json";
+
+    /** A version {@link #older} can compare. */
+    private static final Pattern VERSION = Pattern.compile("\\d+(\\.\\d+)*([-+].*)?");
 
     private static final List<String> LOADER_SERVICES =
             List.of("net.minecraftforge.", "net.neoforged.", "cpw.mods.", "org.spongepowered.");
@@ -94,7 +99,12 @@ public final class ForgeOnNeoForgeJarInJar {
                         version.get("artifactVersion").getAsString(),
                         object.get("path").getAsString()));
             }
-        } catch (JsonParseException | IllegalStateException | ClassCastException | NullPointerException e) {
+        } catch (JsonParseException
+                | IllegalStateException
+                | ClassCastException
+                | NullPointerException
+                | UnsupportedOperationException e) {
+            // UnsupportedOperationException: a JSON null where Forge writes text.
             throw new IOException(METADATA + " is not the format Forge writes: " + e, e);
         }
         return List.copyOf(nested);
@@ -224,6 +234,9 @@ public final class ForgeOnNeoForgeJarInJar {
             return Optional.empty();
         }
         String needed = nested(jar).getFirst().version();
+        if (!VERSION.matcher(needed).matches()) {
+            return Optional.of("MixinExtras " + needed + " (not a version number)");
+        }
         for (Path hostJar : hostJars) {
             try (JarFile file = new JarFile(hostJar.toFile())) {
                 for (Nested library : nested(file)) {
@@ -238,15 +251,16 @@ public final class ForgeOnNeoForgeJarInJar {
         return Optional.of("MixinExtras " + needed + " (the host has none)");
     }
 
-    /** Whether the version {@code version} ({@code a.b.c}) is lower than {@code other}; text after a {@code -} is not read. */
+    /** Whether the version {@code version} ({@code a.b.c}) is lower than {@code other}; text after a {@code -} or {@code +} is not read. */
     static boolean older(String version, String other) {
-        String[] left = version.split("-", 2)[0].split("\\.");
-        String[] right = other.split("-", 2)[0].split("\\.");
+        String[] left = version.split("[-+]", 2)[0].split("\\.");
+        String[] right = other.split("[-+]", 2)[0].split("\\.");
         for (int i = 0; i < Math.max(left.length, right.length); i++) {
-            int a = i < left.length ? Integer.parseInt(left[i]) : 0;
-            int b = i < right.length ? Integer.parseInt(right[i]) : 0;
-            if (a != b) {
-                return a < b;
+            // BigInteger: a jar may write a number of any length.
+            BigInteger a = i < left.length ? new BigInteger(left[i]) : BigInteger.ZERO;
+            BigInteger b = i < right.length ? new BigInteger(right[i]) : BigInteger.ZERO;
+            if (!a.equals(b)) {
+                return a.compareTo(b) < 0;
             }
         }
         return false;

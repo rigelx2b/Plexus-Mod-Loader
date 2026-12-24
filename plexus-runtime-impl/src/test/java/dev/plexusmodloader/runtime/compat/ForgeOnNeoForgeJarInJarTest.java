@@ -169,6 +169,30 @@ class ForgeOnNeoForgeJarInJarTest {
         assertTrue(ForgeOnNeoForgeJarInJar.older("0.5.5", "0.5.10"));
         assertFalse(ForgeOnNeoForgeJarInJar.older("0.5.5", "0.5.4"));
         assertFalse(ForgeOnNeoForgeJarInJar.older("0.5.0-beta.1", "0.5"));
+        assertFalse(ForgeOnNeoForgeJarInJar.older("0.5.0+build.7", "0.5"));
+        assertTrue(ForgeOnNeoForgeJarInJar.older("0.5.0", "0.99999999999999999999"));
+    }
+
+    /** Metadata with a JSON null for a text leaves only its own jar out; it used to stop the game. */
+    @Test
+    void metadataWithANullIsNamed() throws IOException {
+        Path jar = directory.resolve("null.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            entry(
+                    out,
+                    ForgeOnNeoForgeJarInJar.METADATA,
+                    metadata("1.0", "[1.0,)")
+                            .replace("\"" + NESTED + "\"", "null")
+                            .getBytes(StandardCharsets.UTF_8));
+        }
+        List<String> unsupported = ForgeOnNeoForgeScope.unsupported(jar);
+        assertEquals(1, unsupported.size());
+        assertTrue(unsupported.getFirst().contains("is not the format Forge writes"), unsupported.getFirst());
+        assertEquals(
+                java.util.Set.of(jar),
+                ForgeOnNeoForgeNestedMods.expand(List.of(jar), List.of(), directory.resolve("nested"))
+                        .leftOut()
+                        .keySet());
     }
 
     /** The nested library's classes are checked against the Forge API scope like the mod's own. */
