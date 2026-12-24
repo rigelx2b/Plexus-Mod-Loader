@@ -32,7 +32,7 @@ val worldsSavedLine =
 // Plexus Mod Loader's packs for other loaders' mods, when the host's Fabric API build makes none (ForeignModPacks).
 val foreignModPacksLine = "[Plexus Mod Loader] Adding resource and data packs for"
 
-// Whether Plexus Mod Loader has a NeoForge release for this version (the list the runtime reads; 1.21.11 has none).
+// Whether Plexus Mod Loader has a NeoForge release for this version (the list the runtime reads; 1.20.1 has none).
 val hasNeoForgeRelease = Properties().apply {
     rootProject.file("plexus-bridge-forge/src/main/resources/dev/plexusmodloader/compat/forge/neoforge-releases.properties")
         .inputStream().use(::load)
@@ -1808,7 +1808,7 @@ val matrix = listOfNotNull(
         runsNeoForge()
         systemProperty("plexus.test.attributionProbe", "com.example.neoforgeearly.NeoForgeEarlyService")
         if (!hasNeoForgeRelease) {
-            // No NeoForge release for this version (such as 1.21.11): the mods are reported and left out, the game runs.
+            // No NeoForge release for this version (1.20.1): the mods are reported and left out, the game runs.
             expectedOutput.addAll(
                 "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: Plexus Mod Loader has no NeoForge release for Minecraft $minecraft)",
                 "NeoForge mod neoforge_early_service 1.0.0 (neoforge-early-service-$testModVersion.jar): BLOCKED - NOT loaded",
@@ -5662,5 +5662,82 @@ if (minecraft.startsWith("26.")) {
         systemProperties.add("native_showcase.leaveAfterDemo=true")
         expectedOutput.addAll("joined the game", "[native_showcase] Client left the world")
         unexpectedOutput.addAll("may not be sent to the client", "PLEXUS-COMPAT-234")
+    }
+}
+
+// The windows of the 3.0.0 review (2026-12-24). Each opens a window: run them one at a time after the headless checks.
+fun joinWindow(
+    name: String,
+    vararg mods: String,
+    configure: dev.plexusmodloader.devtools.gradle.minecraft.ClientWorldReloadTask.() -> Unit,
+) = clientWorldReload(name) {
+    devModJars.from(modJars(*mods))
+    worldName.set("plexus_review")
+    runDirectory.set(layout.buildDirectory.dir("plexus/$name-$minecraft"))
+    timeoutSeconds.set(240)
+    configure()
+}
+if (minecraft.startsWith("26.")) {
+    // A Fabric mod's fluid has no NeoForge fluid type; Forge's fluid models are registered around it.
+    joinWindow(
+        "fabricFluidWithForgeOnNeoForge",
+        clientSession("neoforge"), ":test-mods:forge-on-neoforge-hello", ":test-mods:fabric-fluid-only",
+    ) {
+        description = "Opens a world in a NeoForge client with a Forge mod and a Fabric mod that adds a fluid (opens a window)."
+        javaAgents.from(plexusAgentJar)
+        // The default of a player's launch; a development launch adds no Fabric API.
+        systemProperties.add("plexus.fabricApi=on")
+        expectedOutput.addAll("[fabric_fluid_only] registered a fluid", "joined the game")
+        expectedOutput.addAll(clientSessionLines("neoforge"))
+    }
+    // ADR-0066: a world with a Forge mod's block, and a Forge repository that does not answer (a proxy on a closed port,
+    // for a computer that needs no proxy). The game stops before the world loads, so the block stays in the save.
+    joinWindow(
+        "savedWorldForgeMavenDown",
+        ":test-mods:plexus-client-session", ":test-mods:neoforge-hello", ":test-mods:forge-on-neoforge-content",
+    ) {
+        description = "Starts a client whose world has a Forge mod's block while Forge cannot be downloaded: the game stops before the world loads (opens a window)."
+        dependsOn("forgeOnNeoForgeContent")
+        sourceWorld.set(layout.buildDirectory.dir("plexus/scenarios/forgeOnNeoForgeContent/universe/gametestworld"))
+        javaAgents.from(plexusAgentJar)
+        classpath.from(forgeClassPath)
+        systemProperties.addAll(
+            "https.proxyHost=127.0.0.1",
+            "https.proxyPort=9",
+            "http.nonProxyHosts=localhost|127.*|*.neoforged.net|*.mojang.com|*.minecraft.net|*.minecraftservices.com",
+        )
+        expectedOutput.add("PLEXUS-COMPAT-233")
+        unexpectedOutput.add("joined the game")
+    }
+}
+// Real Fabric API next to each host, up to playing in a world: on 1.21.x its payloads and the host's share the connection.
+if (minecraft == "1.21.1" || minecraft == "1.21.11") {
+    for ((name, host) in listOf("fabricApiJoinNeoForge" to "neoforge", "fabricApiJoinForge" to "fabric")) {
+        joinWindow(name, clientSession(host), ":test-mods:fabric-entrypoint-only") {
+            description = "Joins a world with real Fabric API next to ${if (host == "neoforge") "NeoForge" else "MinecraftForge"} (opens a window)."
+            dependsOn(modCorpus)
+            devModJars.from(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } })
+            if (host == "neoforge") {
+                javaAgents.from(plexusAgentJar)
+                devModJars.from(
+                    modJars(if (neoForgeOnModLauncher) ":test-mods:neoforge-fml4-hello" else ":test-mods:neoforge-gametest-harness"),
+                )
+            } else {
+                classpath.from(forgeClassPath)
+                systemProperties.add("plexus.forge=always")
+            }
+            expectedOutput.add("joined the game")
+            expectedOutput.addAll(clientSessionLines(host))
+        }
+    }
+}
+if (minecraft == "26.2" || minecraft == "26.3") {
+    joinWindow("fabricApiHostCheckClient", clientSession("neoforge"), ":test-mods:fabric-api-host-check") {
+        description = "Joins a world on NeoForge with real Fabric API and a Fabric mod that uses the parts fixed in 3.0.0 (opens a window)."
+        dependsOn(modCorpus)
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } })
+        expectedOutput.add("joined the game")
+        expectedOutput.addAll(clientSessionLines("neoforge"))
     }
 }

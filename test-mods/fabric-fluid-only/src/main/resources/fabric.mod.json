@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric_fluid_only",
+  "version": "1.0.0",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.example.compat.fluidonly.FluidOnlyMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "*"
+  }
+}
