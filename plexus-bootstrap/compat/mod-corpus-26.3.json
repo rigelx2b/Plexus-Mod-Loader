@@ -733,11 +733,11 @@
       "loader": "neoforge",
       "projectId": "QAGBst4M",
       "reason": "top",
-      "version": "26.3.16",
-      "versionId": "b5xCcNsb",
-      "file": "puzzleslib-v26.3.16-mc26.3.x+neoforge.jar",
-      "url": "https://cdn.modrinth.com/data/QAGBst4M/versions/b5xCcNsb/puzzleslib-v26.3.16-mc26.3.x%2Bneoforge.jar",
-      "sha512": "a4f57b984de5ef26545b445f49bb24a99caee7b7e1afbb5bc7461681eedc985a58038355ced4df6226925c2cd9dfa13d7a8f54de41f331f3c7a38ef9a9d539a8"
+      "version": "26.3.19",
+      "versionId": "CgGKiu2a",
+      "file": "puzzleslib-v26.3.19-mc26.3.x+neoforge.jar",
+      "url": "https://cdn.modrinth.com/data/QAGBst4M/versions/CgGKiu2a/puzzleslib-v26.3.19-mc26.3.x%2Bneoforge.jar",
+      "sha512": "0848c8836fa7c04c5bc8c1f06855cb9255154dd05a0467e5d59ea617d0b4bda7a97d63cc890a2e0820fe5fd66367860d5a6c03d6218e8b576500b65f831383cb"
     },
     {
       "loader": "neoforge",
@@ -793,11 +793,11 @@
       "loader": "neoforge",
       "projectId": "qyVF9oeo",
       "reason": "top",
-      "version": "neoforge-1.5.2+26.3",
-      "versionId": "fsyAOst7",
-      "file": "sound-physics-remastered-neoforge-1.5.2+26.3.jar",
-      "url": "https://cdn.modrinth.com/data/qyVF9oeo/versions/fsyAOst7/sound-physics-remastered-neoforge-1.5.2%2B26.3.jar",
-      "sha512": "4d2a7e73982c74e53d5e680d36fda118ace42807e739385d8dde78749ddeb8b46d6d43395cb574df79c5afb60f2b99b11a6f5977de9317c45e6d5f3b1a1a9581"
+      "version": "neoforge-1.5.5+26.3",
+      "versionId": "onKUJOuc",
+      "file": "sound-physics-remastered-neoforge-1.5.5+26.3.jar",
+      "url": "https://cdn.modrinth.com/data/qyVF9oeo/versions/onKUJOuc/sound-physics-remastered-neoforge-1.5.5%2B26.3.jar",
+      "sha512": "2a97c45bb0b862187684d132010c2fd8e987af32a97473c318f11a017ad6305ab9aca31224743b9cd671538988d9931dc352093678c6d3de535c01828d099b96"
     },
     {
       "loader": "neoforge",
@@ -1291,6 +1291,26 @@
       "file": "balm-forge-26.3-26.3.0.4.jar",
       "url": "https://cdn.modrinth.com/data/MBAkmtvl/versions/WdwqPFr8/balm-forge-26.3-26.3.0.4.jar",
       "sha512": "7ba3232c4b287b159350950e9bbb479f3bd04e7b7c46ee30b6698edfdb58d1203cae52300c157d26a1cb19633a65502fc2560ad4a25079d4bcb717b6d3ff187f"
+    },
+    {
+      "loader": "forge",
+      "projectId": "p19vrgc2",
+      "reason": "asked for by the owner (2026-12-24)",
+      "version": "1.3.18-forge-mc26.3",
+      "versionId": "SJDZd8AJ",
+      "file": "fusion-1.3.18-forge-mc26.3.jar",
+      "url": "https://cdn.modrinth.com/data/p19vrgc2/versions/SJDZd8AJ/fusion-1.3.18-forge-mc26.3.jar",
+      "sha512": "a03d6165ebe8b2a2e3c1cd58f9a68d88d0b2b2f556fd980af95a3b9a64224460f57b6973e7e48aacbbf98a4457943597c1910732501d95b000afec02683b2e6f"
+    },
+    {
+      "loader": "forge",
+      "projectId": "rOUBggPv",
+      "reason": "asked for by the owner (2026-12-24)",
+      "version": "1.1.29-forge-mc26.3",
+      "versionId": "I6xGcuwc",
+      "file": "supermartijn642corelib-1.1.29-forge-mc26.3.jar",
+      "url": "https://cdn.modrinth.com/data/rOUBggPv/versions/I6xGcuwc/supermartijn642corelib-1.1.29-forge-mc26.3.jar",
+      "sha512": "44692283f85f9a4cf397a041432d1ab309980ac482e8df552abb2a166a80a05e1071a34876e488ed952a71a96ac3a8d59a9db00869cac37137786d12120ead0f"
     }
   ]
 }
