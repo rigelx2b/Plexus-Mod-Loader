@@ -1017,7 +1017,7 @@ class ForgeOnNeoForgeMixinsTest {
         if (at >= 0) {
             point.add(AnnotationElement.ofInt("ordinal", at));
         }
-        return modifyVariableMixin(type, point);
+        return modifyVariableMixin(type, point, method);
     }
 
     /**
@@ -1056,11 +1056,12 @@ class ForgeOnNeoForgeMixinsTest {
                                 AnnotationValue.ofEnum(
                                         ClassDesc.ofDescriptor("Lorg/spongepowered/asm/mixin/injection/At$Shift;"),
                                         "BY")),
-                        AnnotationElement.ofInt("by", by)));
+                        AnnotationElement.ofInt("by", by)),
+                "award");
     }
 
-    /** {@code @ModifyVariable(method = "award", at = @At(point), ordinal = 0)} of {@code type}. */
-    private static byte[] modifyVariableMixin(ClassDesc type, List<AnnotationElement> point) {
+    /** {@code @ModifyVariable(method = method, at = @At(point), ordinal = 0)} of {@code type}. */
+    private static byte[] modifyVariableMixin(ClassDesc type, List<AnnotationElement> point, String method) {
         return mixin(
                 SERVER,
                 members -> members.withMethod(
