@@ -291,7 +291,8 @@ public final class QuiltedFabricApiProvision {
             throw new PlexusLaunchException(
                     RuntimePhase.DISCOVERY.name(),
                     "PLEXUS-DISCOVERY-009 Quilted Fabric API " + release.version() + " could not be downloaded from "
-                            + release.uri() + " (" + e.getMessage() + "). The game was stopped because Quilt mods that need"
+                            + release.uri() + " (" + e.getMessage()
+                            + "). The game was stopped because Quilt mods that need"
                             + " it would be missing from your worlds. Connect to the internet and start the game again, or"
                             + " download Quilted Fabric API for this Minecraft version from Modrinth and put it in the mods"
                             + " folder. -Dplexus.qsl=off starts the game without it.",

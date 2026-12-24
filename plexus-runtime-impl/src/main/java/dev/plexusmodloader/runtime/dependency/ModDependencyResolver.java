@@ -141,11 +141,13 @@ public final class ModDependencyResolver {
                             DependencyProblemCode.MISSING_DEPENDENCY,
                             id,
                             switch (dependencyId) {
-                                case "minecraft" -> "lists 'minecraft' " + range + " in \"depends\", which is for mods; the"
-                                        + " mod's author has to list the versions in the \"minecraft\" field of"
-                                        + " plexus.mod.json";
-                                case "java" -> "lists 'java' " + range + " in \"depends\", which is for mods; Plexus Mod"
-                                        + " Loader always runs on Java 25, so the mod's author has to remove the entry";
+                                case "minecraft" ->
+                                    "lists 'minecraft' " + range + " in \"depends\", which is for mods; the"
+                                            + " mod's author has to list the versions in the \"minecraft\" field of"
+                                            + " plexus.mod.json";
+                                case "java" ->
+                                    "lists 'java' " + range + " in \"depends\", which is for mods; Plexus Mod"
+                                            + " Loader always runs on Java 25, so the mod's author has to remove the entry";
                                 default -> "requires mod '" + dependencyId + "' " + range + ", which is not installed";
                             }));
                     continue;

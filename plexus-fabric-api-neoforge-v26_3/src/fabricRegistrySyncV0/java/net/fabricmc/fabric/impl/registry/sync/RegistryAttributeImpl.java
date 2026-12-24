@@ -17,7 +17,8 @@
 // fabric-registry-sync-v0/src/main/java/net/fabricmc/fabric/impl/registry/sync/RegistryAttributeImpl.java (Fabric API's
 // file as Forgified Fabric API has it).
 // Merged with Fabric API 0.165.0+26.3's version of the file (FabricMC/fabric, tag 0.165.0+26.3).
-// Plexus Mod Loader (ADR-0031): reformatted; keeps the attributes it is given, as Fabric API does, because the save data
+// Plexus Mod Loader (ADR-0031): reformatted; keeps the attributes it is given, as Fabric API does, because the save
+// data
 // check reads SAVE_DATA_VALIDATED.
 package net.fabricmc.fabric.impl.registry.sync;
 

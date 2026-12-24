@@ -198,7 +198,8 @@ public final class FabricApiProvision {
             throw new PlexusLaunchException(
                     RuntimePhase.DISCOVERY.name(),
                     "PLEXUS-DISCOVERY-008 Fabric API " + release.version() + " could not be downloaded from "
-                            + release.uri() + " (" + e.getMessage() + "). The game was stopped because Fabric mods that need"
+                            + release.uri() + " (" + e.getMessage()
+                            + "). The game was stopped because Fabric mods that need"
                             + " it would be missing from your worlds. Connect to the internet and start the game again, or"
                             + " download Fabric API for this Minecraft version from Modrinth and put it in the mods"
                             + " folder. If none of your mods needs it, -Dplexus.fabricApi=off starts the game without it.",

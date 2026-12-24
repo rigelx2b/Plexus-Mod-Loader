@@ -46,7 +46,8 @@ public final class PictureInPictureRendererRegistryImpl {
         frozen = true;
 
         for (PictureInPictureRendererRegistry.Factory factory : FACTORIES) {
-            PictureInPictureRenderer<?> elementRenderer = factory.createRenderer(new ContextImpl(Minecraft.getInstance()));
+            PictureInPictureRenderer<?> elementRenderer =
+                    factory.createRenderer(new ContextImpl(Minecraft.getInstance()));
             event.register((Class) elementRenderer.getRenderStateClass(), () -> {
                 Context context = new ContextImpl(Minecraft.getInstance());
                 return factory.createRenderer(context);

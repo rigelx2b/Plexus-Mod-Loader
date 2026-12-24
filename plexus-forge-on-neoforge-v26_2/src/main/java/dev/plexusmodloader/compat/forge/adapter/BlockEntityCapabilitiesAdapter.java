@@ -202,7 +202,9 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
             attached.gathered = true;
             if (AttachCapabilitiesEvent.BlockEntities.BUS.hasListeners()) {
                 attached.capabilities = ForgeEventFactory.gatherCapabilities(
-                        AttachCapabilitiesEvent.BlockEntities.BUS.fire(new AttachCapabilitiesEvent.BlockEntities(block)), null);
+                        AttachCapabilitiesEvent.BlockEntities.BUS.fire(
+                                new AttachCapabilitiesEvent.BlockEntities(block)),
+                        null);
             }
         }
         return attached;

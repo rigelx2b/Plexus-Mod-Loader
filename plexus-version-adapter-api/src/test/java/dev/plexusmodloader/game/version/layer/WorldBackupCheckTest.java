@@ -39,8 +39,7 @@ class WorldBackupCheckTest {
     @Test
     void removedAndChangedPlexusModsAreChangesAndNewOnesAreNot() {
         Map<String, String> before = Map.of("a", "1.0", "b", "2.0");
-        assertEquals(
-                List.of(), WorldBackupCheck.plexusModChanges(before, Map.of("a", "1.0", "b", "2.0", "c", "1.0")));
+        assertEquals(List.of(), WorldBackupCheck.plexusModChanges(before, Map.of("a", "1.0", "b", "2.0", "c", "1.0")));
         List<String> changes = WorldBackupCheck.plexusModChanges(before, Map.of("a", "1.1"));
         assertTrue(changes.contains("a 1.0->1.1"), changes.toString());
         assertTrue(changes.contains("b 2.0->removed"), changes.toString());
@@ -144,7 +143,8 @@ class WorldBackupCheckTest {
         Files.createDirectories(copy.resolve("plexus"));
         for (String record : List.of("mods.properties", "other-mods.properties", "backups.properties")) {
             Files.copy(
-                    world.resolve("plexus").resolve(record), copy.resolve("plexus").resolve(record));
+                    world.resolve("plexus").resolve(record),
+                    copy.resolve("plexus").resolve(record));
         }
         load(copy, Map.of("my_mod", "3"));
         assertEquals(Set.of("2026-01-01_10-00-00_world.zip", "2026-01-02_10-00-00_copy.zip"), backupNames());
@@ -197,9 +197,11 @@ class WorldBackupCheckTest {
     void aBackupThatFailsIsTriedAgainAtTheNextLoad() throws IOException {
         Path world = world("world");
         load(world, Map.of("my_mod", "1"));
-        assertThrows(IOException.class, () -> check(world).beforeLoading(Map.of(), List.of(), () -> {
-            throw new IOException("disk full");
-        }));
+        assertThrows(
+                IOException.class,
+                () -> check(world).beforeLoading(Map.of(), List.of(), () -> {
+                    throw new IOException("disk full");
+                }));
         load(world, Map.of());
         assertEquals(1, backupNames().size());
         assertFalse(infos.isEmpty());
@@ -219,18 +221,17 @@ class WorldBackupCheckTest {
     }
 
     private WorldBackupCheck check(Path world) {
-        return new WorldBackupCheck(
-                world, world.getFileName().toString(), backups, policy, new WorldBackupCheck.Log() {
-                    @Override
-                    public void info(String line) {
-                        infos.add(line);
-                    }
+        return new WorldBackupCheck(world, world.getFileName().toString(), backups, policy, new WorldBackupCheck.Log() {
+            @Override
+            public void info(String line) {
+                infos.add(line);
+            }
 
-                    @Override
-                    public void warn(String line) {
-                        warnings.add(line);
-                    }
-                });
+            @Override
+            public void warn(String line) {
+                warnings.add(line);
+            }
+        });
     }
 
     /** Loads the world once; a backup gets the game's kind of name, one day after the last. */

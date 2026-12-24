@@ -42,8 +42,7 @@ class HostFileDownloadTest {
         Path target = folder.resolve("forge.jar");
         ForgeInstallation.Fetch damaged =
                 ForgeInstallation.downloaded((uri, file) -> Files.writeString(file, "damaged"), ADDRESS);
-        assertThrows(
-                DownloadFailedException.class, () -> ForgeInstallation.ensure(target, "00", damaged, line -> {}));
+        assertThrows(DownloadFailedException.class, () -> ForgeInstallation.ensure(target, "00", damaged, line -> {}));
         assertFalse(Files.exists(target));
     }
 

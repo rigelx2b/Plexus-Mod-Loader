@@ -233,9 +233,7 @@ final class ForgeInstallation {
             ensure(
                     target,
                     sha1,
-                    bundled != null
-                            ? file -> copy(jar, bundled, file)
-                            : downloaded(downloader, URI.create(url)),
+                    bundled != null ? file -> copy(jar, bundled, file) : downloaded(downloader, URI.create(url)),
                     log);
             libraries.add(target);
         }

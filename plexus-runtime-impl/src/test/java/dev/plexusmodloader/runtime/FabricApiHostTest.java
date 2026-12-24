@@ -29,9 +29,7 @@ class FabricApiHostTest {
 
     @Test
     void elsewhereForgeHosts() {
-        assertEquals(
-                FabricApiProvision.Host.FORGE,
-                PlexusRuntime.fabricApiHost(List.of(FORGE, NEOFORGE), "1.21.11"));
+        assertEquals(FabricApiProvision.Host.FORGE, PlexusRuntime.fabricApiHost(List.of(FORGE, NEOFORGE), "1.21.11"));
     }
 
     @Test

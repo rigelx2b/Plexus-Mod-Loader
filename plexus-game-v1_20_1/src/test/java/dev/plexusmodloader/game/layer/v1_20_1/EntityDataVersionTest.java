@@ -92,8 +92,8 @@ class EntityDataVersionTest {
                 loader,
                 new Class<?>[] {NativeDeclarations.class},
                 (proxy, method, args) -> method.getName().equals("entityData") ? keys : List.of());
-        EventPublisher events = (EventPublisher) Proxy.newProxyInstance(
-                loader, new Class<?>[] {EventPublisher.class}, (proxy, method, args) -> null);
+        EventPublisher events = (EventPublisher)
+                Proxy.newProxyInstance(loader, new Class<?>[] {EventPublisher.class}, (proxy, method, args) -> null);
         context()
                 .set(
                         null,
@@ -132,6 +132,8 @@ class EntityDataVersionTest {
     }
 
     private static int coins(CompoundTag entity) {
-        return entity.getCompound("plexus_entity_data").getCompound("my_mod:purse").getInt("coins");
+        return entity.getCompound("plexus_entity_data")
+                .getCompound("my_mod:purse")
+                .getInt("coins");
     }
 }

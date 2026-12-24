@@ -96,8 +96,8 @@ class EntityDataVersionTest {
                 loader,
                 new Class<?>[] {NativeDeclarations.class},
                 (proxy, method, args) -> method.getName().equals("entityData") ? keys : List.of());
-        EventPublisher events = (EventPublisher) Proxy.newProxyInstance(
-                loader, new Class<?>[] {EventPublisher.class}, (proxy, method, args) -> null);
+        EventPublisher events = (EventPublisher)
+                Proxy.newProxyInstance(loader, new Class<?>[] {EventPublisher.class}, (proxy, method, args) -> null);
         context()
                 .set(
                         null,

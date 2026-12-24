@@ -39,8 +39,8 @@ class ModDependencyResolverTest {
     /** Fabric mods list the game and Java among their dependencies; a Plexus Mod's author gets told where they go. */
     @Test
     void minecraftAndJavaAmongTheDependenciesAreExplained() {
-        List<ModMetadata> mods =
-                List.of(mod("addon", "1.0.0", ModEnvironment.BOTH, ordered("minecraft", ">=26.2.0", "java", ">=25.0.0")));
+        List<ModMetadata> mods = List.of(
+                mod("addon", "1.0.0", ModEnvironment.BOTH, ordered("minecraft", ">=26.2.0", "java", ">=25.0.0")));
 
         ModDependencyResolver.Result result = resolver.resolve(mods, "26.2", GameSide.CLIENT, PLEXUS_MOD_LOADER);
 

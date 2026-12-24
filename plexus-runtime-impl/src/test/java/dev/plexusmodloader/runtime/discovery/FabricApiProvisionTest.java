@@ -156,9 +156,12 @@ class FabricApiProvisionTest {
                 line -> {});
         for (ModFileKind kind : List.of(ModFileKind.NEOFORGE, ModFileKind.FORGE)) {
             List<DiscoveredModFile> files = List.of(new DiscoveredModFile(
-                    folder.resolve("both.jar"), kind, Optional.empty(), Optional.empty(), Set.of(kind, ModFileKind.FABRIC)));
-            assertSame(
-                    files, provision.provide(files, "26.3", FabricApiProvision.Host.NEOFORGE_WITH_FORGE, false));
+                    folder.resolve("both.jar"),
+                    kind,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Set.of(kind, ModFileKind.FABRIC)));
+            assertSame(files, provision.provide(files, "26.3", FabricApiProvision.Host.NEOFORGE_WITH_FORGE, false));
         }
     }
 

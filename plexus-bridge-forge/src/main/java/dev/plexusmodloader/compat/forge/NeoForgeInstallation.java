@@ -115,7 +115,10 @@ final class NeoForgeInstallation {
         Files.createDirectories(libraryDirectory);
         Path installer = directory.resolve("neoforge-" + release.neoForgeVersion() + "-installer.jar");
         ForgeInstallation.ensure(
-                installer, release.installerSha1(), ForgeInstallation.downloaded(downloader, release.installerUri()), log);
+                installer,
+                release.installerSha1(),
+                ForgeInstallation.downloaded(downloader, release.installerUri()),
+                log);
 
         String sideName = side == GameSide.CLIENT ? "client" : "server";
         String patchedName = "minecraft-" + sideName + "-patched";

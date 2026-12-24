@@ -105,11 +105,7 @@ final class ForgeOnNeoForgeLibraries {
      * declined rather than stopping NeoForge, so that the NeoForge mods still run.
      */
     static Mods mods(
-            GameHost.Request request,
-            Path mavenArtifact,
-            Path neoForgeUniversal,
-            Path adaptersJar,
-            List<Path> gameJars)
+            GameHost.Request request, Path mavenArtifact, Path neoForgeUniversal, Path adaptersJar, List<Path> gameJars)
             throws DownloadFailedException {
         List<Path> jars = request.forgeModJars();
         if (jars.isEmpty()) {

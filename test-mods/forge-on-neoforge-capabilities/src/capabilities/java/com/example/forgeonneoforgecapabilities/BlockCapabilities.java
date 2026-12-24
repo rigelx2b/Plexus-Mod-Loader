@@ -31,7 +31,8 @@ public final class BlockCapabilities {
     private BlockCapabilities() {}
 
     static void listen() {
-        // Many mods ask before they attach, so that nothing is attached twice. The question must not start the event again.
+        // Many mods ask before they attach, so that nothing is attached twice. The question must not start the event
+        // again.
         AttachCapabilitiesEvent.BlockEntities.BUS.addListener(event -> {
             if (!event.getObject().getCapability(NOTE).isPresent()) {
                 event.addCapability(

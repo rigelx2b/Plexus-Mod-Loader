@@ -112,8 +112,8 @@ public final class WorldBackupCheck {
             if (Boolean.parseBoolean(policy.getProperty(ON_MOD_CHANGE, "true").trim())) {
                 long size = backUp(backup);
                 backedUp = true;
-                log.info("Backed up the world before loading it with changed mods " + changes + " (" + size
-                        + " bytes)");
+                log.info(
+                        "Backed up the world before loading it with changed mods " + changes + " (" + size + " bytes)");
             } else {
                 log.warn("The world's mods changed " + changes + "; backups are off in " + policyFile);
             }
