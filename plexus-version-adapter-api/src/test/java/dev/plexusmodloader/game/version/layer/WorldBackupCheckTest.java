@@ -39,14 +39,11 @@ class WorldBackupCheckTest {
     @Test
     void removedAndChangedPlexusModsAreChangesAndNewOnesAreNot() {
         Map<String, String> before = Map.of("a", "1.0", "b", "2.0");
-        assertEquals(List.of(), WorldBackupCheck.plexusModChanges(before, Map.of("a", "1.0", "b", "2.0", "c", "1.0")));
-        List<String> changes = WorldBackupCheck.plexusModChanges(before, Map.of("a", "1.1"));
-        assertTrue(changes.contains("a 1.0->1.1"), changes.toString());
-        assertTrue(changes.contains("b 2.0->removed"), changes.toString());
-        assertEquals(
-                List.of(),
-                WorldBackupCheck.plexusModChanges(Map.of(), Map.of("a", "1.0")),
-                "a new world changes nothing");
+        Map<String, String> more = Map.of("a", "1.0", "b", "2.0", "c", "1.0");
+        assertEquals(List.of(), WorldBackupCheck.missingPlexusMods(before, more));
+        assertEquals(List.of(), WorldBackupCheck.updatedPlexusMods(before, more));
+        assertEquals(List.of("b 2.0->removed"), WorldBackupCheck.missingPlexusMods(before, Map.of("a", "1.1")));
+        assertEquals(List.of("a 1.0->1.1"), WorldBackupCheck.updatedPlexusMods(before, Map.of("a", "1.1")));
     }
 
     @Test
@@ -148,17 +145,78 @@ class WorldBackupCheckTest {
     }
 
     @Test
-    void aBackupThatFailsIsTriedAgainAtTheNextLoad() throws IOException {
+    void aWorldWithMissingModsIsNotOpenedWithoutItsBackup() throws IOException {
+        Path world = world("world");
+        load(world, Map.of("my_mod", "1"), mod("create", "Forge", State.LOADED));
+        for (WorldBackupCheck.WorldBackup broken : List.<WorldBackupCheck.WorldBackup>of(
+                () -> {
+                    throw new IOException("disk full");
+                },
+                () -> {
+                    throw new IllegalArgumentException("disk full");
+                })) {
+            for (int start = 0; start < 2; start++) {
+                String message = assertThrows(
+                                IllegalStateException.class,
+                                () -> check(world).beforeLoading(Map.of("my_mod", "1"), List.of(), broken))
+                        .getMessage();
+                assertTrue(message.startsWith("PLEXUS-BACKUP-002 The world world was not opened"), message);
+                assertTrue(message.contains("create Forge 1.0->not loaded"), message);
+                assertTrue(message.contains("disk full"), message);
+            }
+        }
+        assertThrows(IllegalStateException.class, () -> failing(world, Map.of(), mod("create", "Forge", State.LOADED)));
+
+        failing(world, Map.of("my_mod", "1"), mod("create", "Forge", State.LOADED));
+        load(world, Map.of("my_mod", "1"));
+        assertEquals(1, backupNames().size(), "once there is room for a backup, the world opens");
+    }
+
+    @Test
+    void aPlayedWorldWithoutARecordIsNotOpenedWithoutItsBackup() throws IOException {
+        Path world = world("world");
+        Files.createDirectories(world.resolve("region"));
+        assertThrows(
+                IllegalStateException.class, () -> failing(world, Map.of(), mod("create", "Forge", State.NOT_LOADED)));
+        failing(world, Map.of());
+    }
+
+    @Test
+    void aNewWorldAndOneWithBackupsOffOpenWithoutABackup() throws IOException {
+        failing(world("new"), Map.of("my_mod", "1"), mod("create", "Forge", State.NOT_LOADED));
+
+        policy("backup-on-mod-change=false");
+        Path world = world("world");
+        load(world, Map.of(), mod("create", "Forge", State.LOADED));
+        failing(world, Map.of());
+        assertEquals(Set.of(), backupNames());
+    }
+
+    @Test
+    void aRecordThatCannotBeReadCountsAsMissingMods() throws IOException {
         Path world = world("world");
         load(world, Map.of("my_mod", "1"));
-        assertThrows(
-                IOException.class,
-                () -> check(world).beforeLoading(Map.of(), List.of(), () -> {
-                    throw new IOException("disk full");
-                }));
-        load(world, Map.of());
+        Path record = world.resolve("plexus").resolve("mods.properties");
+        Files.delete(record);
+        Files.createDirectory(record);
+        assertThrows(IllegalStateException.class, () -> failing(world, Map.of("my_mod", "1")));
+    }
+
+    @Test
+    void aFailedBackupForAnotherVersionIsTriedAgainAtTheNextLoad() throws IOException {
+        Path world = world("world");
+        load(world, Map.of("my_mod", "1"));
+        assertThrows(IOException.class, () -> failing(world, Map.of("my_mod", "2")));
+        load(world, Map.of("my_mod", "2"));
         assertEquals(1, backupNames().size());
         assertFalse(infos.isEmpty());
+    }
+
+    /** Loads the world once with a backup that fails. */
+    private void failing(Path world, Map<String, String> plexusMods, ModListEntry... mods) throws IOException {
+        check(world).beforeLoading(plexusMods, List.of(mods), () -> {
+            throw new IOException("disk full");
+        });
     }
 
     private Path world(String name) throws IOException {
@@ -175,7 +233,7 @@ class WorldBackupCheckTest {
     }
 
     private WorldBackupCheck check(Path world) {
-        return new WorldBackupCheck(world, policy, new WorldBackupCheck.Log() {
+        return new WorldBackupCheck(world.resolve("."), policy, new WorldBackupCheck.Log() {
             @Override
             public void info(String line) {
                 infos.add(line);

@@ -16,11 +16,15 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /**
  * Backs a world up before it loads without mods it was last loaded with, whatever their loader, or with Plexus mods at
  * other versions, when the policy file allows it (the default). The game layer hands over the world's folder and the
  * game's own backup function; everything else is the same for every Minecraft version.
+ *
+ * <p>A world that mods are missing from is not opened without its backup: the game would write it back without their
+ * blocks, items and entities. A new world has nothing to lose, and a player who turned backups off has decided.
  *
  * <p>No backup is ever deleted: a backup the player made has the same kind of name in the same directory, and a record of
  * which are whose could only be kept where it may be copied, edited or out of date.
@@ -69,7 +73,8 @@ public final class WorldBackupCheck {
      * @param log told what was backed up
      */
     public WorldBackupCheck(Path world, Path policyFile, Log log) {
-        this.world = Objects.requireNonNull(world, "world");
+        // The game gives its folder as "<world>/.", which has no name.
+        this.world = world.toAbsolutePath().normalize();
         this.policyFile = Objects.requireNonNull(policyFile, "policyFile");
         this.log = Objects.requireNonNull(log, "log");
         Path records = world.resolve("plexus");
@@ -83,22 +88,33 @@ public final class WorldBackupCheck {
      * @param plexusMods the loaded Plexus mods' versions by mod ID
      * @param mods every mod of the launch, loaded or not ({@link LoadedModCounts#mods})
      * @param backup the game's backup of this world
-     * @throws IOException if the backup or a record could not be written; the mods are not recorded when the backup
-     *     failed, so the next load tries again
+     * @throws IOException if a record could not be written, or the backup of a world whose Plexus mods only changed
+     *     version; then the mods are not recorded, so the next load tries again
+     * @throws IllegalStateException if the world must not be opened ({@code PLEXUS-BACKUP-002}): mods are missing, or it
+     *     cannot be told whether they are, and there is no backup
      */
     public void beforeLoading(Map<String, String> plexusMods, List<ModListEntry> mods, WorldBackup backup)
             throws IOException {
-        List<String> changes = new ArrayList<>(plexusModChanges(read(plexusModRecord), plexusMods));
-        if (Files.exists(otherModRecord)) {
-            changes.addAll(missingMods(read(otherModRecord), mods));
-        } else if (wasPlayedBefore()) {
-            changes.addAll(notLoadedMods(mods));
+        List<String> missing;
+        List<String> updated;
+        try {
+            Map<String, String> previous = read(plexusModRecord);
+            missing = new ArrayList<>(missingPlexusMods(previous, plexusMods));
+            updated = updatedPlexusMods(previous, plexusMods);
+            if (Files.exists(otherModRecord)) {
+                missing.addAll(missingMods(read(otherModRecord), mods));
+            } else if (wasPlayedBefore()) {
+                missing.addAll(notLoadedMods(mods));
+            }
+        } catch (IOException e) {
+            // A record that is there and cannot be read: the world was played before.
+            missing = List.of("unknown: " + e);
+            updated = List.of();
         }
+        List<String> changes = Stream.concat(missing.stream(), updated.stream()).toList();
         if (!changes.isEmpty()) {
-            if (Boolean.parseBoolean(policy().getProperty(ON_MOD_CHANGE, "true").trim())) {
-                long size = backup.make();
-                log.info("Backed up the world before loading it with changed mods " + changes + " (" + size
-                        + " bytes); delete backups you no longer need yourself");
+            if (backupsAreOn()) {
+                backUp(backup, missing, changes);
             } else {
                 log.warn("The world's mods changed " + changes + "; backups are off in " + policyFile);
             }
@@ -110,21 +126,63 @@ public final class WorldBackupCheck {
                 "Other loaders' mods this world was last loaded with (written by Plexus Mod Loader)");
     }
 
-    /**
-     * Plexus mods that were removed or changed version since the world was last loaded, as {@code id old->new}. New
-     * mods are not a change: they cannot break existing data.
-     */
-    static List<String> plexusModChanges(Map<String, String> previous, Map<String, String> current) {
-        List<String> changes = new ArrayList<>();
+    private void backUp(WorldBackup backup, List<String> missing, List<String> changes) throws IOException {
+        long size;
+        try {
+            size = backup.make();
+        } catch (IOException | RuntimeException e) {
+            if (missing.isEmpty()) {
+                throw e;
+            }
+            throw new IllegalStateException(
+                    "PLEXUS-BACKUP-002 The world " + world.getFileName()
+                            + " was not opened: mods it was last loaded with"
+                            + " are missing " + missing + " and it could not be backed up first (" + e + "). Opening it"
+                            + " would remove their blocks, items and entities. Put the mods back, or free disk space and"
+                            + " check that the backups folder can be written, then open it again. To open it without a"
+                            + " backup, copy the world folder yourself and set " + ON_MOD_CHANGE + "=false in "
+                            + policyFile + ".",
+                    e);
+        }
+        log.info("Backed up the world before loading it with changed mods " + changes + " (" + size
+                + " bytes); delete backups you no longer need yourself");
+    }
+
+    /** Whether the player wants backups; on when the settings cannot be read, which must not cost a backup. */
+    private boolean backupsAreOn() {
+        try {
+            return Boolean.parseBoolean(
+                    policy().getProperty(ON_MOD_CHANGE, "true").trim());
+        } catch (IOException e) {
+            log.warn(policyFile + " cannot be read or written (" + e + "); backups are on");
+            return true;
+        }
+    }
+
+    /** Plexus mods the world was last loaded with that are not loaded now, as {@code id old->removed}. */
+    static List<String> missingPlexusMods(Map<String, String> previous, Map<String, String> current) {
+        List<String> missing = new ArrayList<>();
         previous.forEach((modId, version) -> {
-            String now = current.get(modId);
-            if (now == null) {
-                changes.add(modId + " " + version + "->removed");
-            } else if (!now.equals(version)) {
-                changes.add(modId + " " + version + "->" + now);
+            if (!current.containsKey(modId)) {
+                missing.add(modId + " " + version + "->removed");
             }
         });
-        return changes;
+        return missing;
+    }
+
+    /**
+     * Plexus mods at another version than the world was last loaded with, as {@code id old->new}. New mods are not a
+     * change: they cannot break existing data.
+     */
+    static List<String> updatedPlexusMods(Map<String, String> previous, Map<String, String> current) {
+        List<String> updated = new ArrayList<>();
+        previous.forEach((modId, version) -> {
+            String now = current.get(modId);
+            if (now != null && !now.equals(version)) {
+                updated.add(modId + " " + version + "->" + now);
+            }
+        });
+        return updated;
     }
 
     /**

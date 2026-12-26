@@ -37,6 +37,7 @@ final class WorldBackups {
 
     private WorldBackups() {}
 
+    /** Stops the server with {@code PLEXUS-BACKUP-002} when the world must not be opened ({@link WorldBackupCheck}). */
     static void beforeLoading(MinecraftServer server) {
         LayerState.context().ifPresent(context -> {
             Map<String, String> plexusMods = new TreeMap<>();
@@ -44,19 +45,21 @@ final class WorldBackups {
                 plexusMods.put(pack.modId(), pack.version());
             }
             try {
-                LevelStorageSource.LevelStorageAccess storage = storage(server);
                 new WorldBackupCheck(server.getWorldPath(LevelResource.ROOT), POLICY, LOG)
-                        .beforeLoading(plexusMods, context.modCounts().mods(), storage::makeWorldBackup);
-            } catch (IOException | ReflectiveOperationException e) {
+                        .beforeLoading(plexusMods, context.modCounts().mods(), () -> backUp(server));
+            } catch (IOException e) {
                 LOGGER.error("[Plexus Mod Loader] PLEXUS-BACKUP-001 world backup check failed; loading continues", e);
             }
         });
     }
 
-    private static LevelStorageSource.LevelStorageAccess storage(MinecraftServer server)
-            throws ReflectiveOperationException {
-        Field field = MinecraftServer.class.getDeclaredField("storageSource");
-        field.setAccessible(true);
-        return (LevelStorageSource.LevelStorageAccess) field.get(server);
+    private static long backUp(MinecraftServer server) throws IOException {
+        try {
+            Field field = MinecraftServer.class.getDeclaredField("storageSource");
+            field.setAccessible(true);
+            return ((LevelStorageSource.LevelStorageAccess) field.get(server)).makeWorldBackup();
+        } catch (ReflectiveOperationException e) {
+            throw new IOException("the game's world backup cannot be reached", e);
+        }
     }
 }
