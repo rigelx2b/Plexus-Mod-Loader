@@ -6,6 +6,13 @@
 
 Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game on Minecraft 26.1 to 26.3 and moves to the MPL-2.0 license.
 
+### Before You Update
+
+- Back up your worlds before you update to 3.0.0: copy the whole world folder.
+- Plexus Mod Loader backs a world up before it opens it without a mod it had last time. If that backup fails, the world is not opened (`PLEXUS-BACKUP-002`): put the mod back or free disk space, then open it again. If you turned backups off, the world opens without one.
+- Back up a world before you move it from Minecraft 1.21.11 or older to 26.x. Plexus Mods' world storage is saved in another place on 26.x and is not moved, so a mod starts with empty storage there. The old files stay in the world folder. A move is planned for 3.0.1.
+- If the game stops with `PLEXUS-COMPAT-321`, copy the whole world folder before you start the game again. Plexus Mod Loader could not read or keep the world's list of Forge names, and another start can replace `level.dat_old`, which may hold the only copy.
+
 ### What's New
 
 - Forge mods now run beside NeoForge mods by default on Minecraft 26.1, 26.1.1, 26.1.2, 26.2 and 26.3: NeoForge hosts the game and Plexus Mod Loader runs the Forge mods in it (Forge on NeoForge, ADR-0051). Start the game with `-Dplexus.forgeOnNeoForge=off` to get the 2.x behaviour back.
@@ -43,8 +50,6 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 - Forge on NeoForge covers Minecraft 26.1 to 26.3 only. On 1.20.1 to 1.21.11 MinecraftForge still runs Forge mods, and NeoForge mods beside them are left out with `PLEXUS-COMPAT-221`.
 - Not every Forge mod runs beside NeoForge. The compatibility page lists what was measured. BHMenu 2.5.3 and ModernUI 3.13.0.5 are left out on 26.1, 26.1.1 and 26.1.2 with `PLEXUS-COMPAT-229`; both run on MinecraftForge, so they need a pack without NeoForge mods.
 - On Minecraft 1.20.1 to 1.21.11, the game does not stop when MinecraftForge's installer tools cannot download Mojang's mappings, or when Fabric's intermediary mappings cannot be downloaded. It starts without the Forge or Fabric mods, and a world opened that way can lose their blocks and items. If mods are missing after a download error, close the game and start it again before you open a world. 3.0.1 will stop the game instead.
-- Back up your worlds before you update to 3.0.0.
-- Back up a world before you move it from Minecraft 1.21.11 or older to 26.x. Plexus Mods' world storage is saved in another place on 26.x and is not moved, so a mod starts with empty storage there. The old files stay in the world folder. A move is planned for 3.0.1.
 - Some Native API features do nothing beside Forge or NeoForge, without an error: `LootEvents.MODIFY` (it also misses mob loot without them), fuels on NeoForge 1.20.4 to 26.2, compost on NeoForge 1.21.1 to 26.2, changes to natural spawns on NeoForge 26.3, and HUD layers on Forge 1.20.1 and 1.20.4 and NeoForge 1.20.4.
 - Synchronised world storage is not declared before the game starts, so `PLEXUS-COMPAT-234` cannot name a mod that uses only that.
 - Puzzles Lib 26.3.16 stops the game on NeoForge `26.3.0.119`, with or without Plexus Mod Loader. Sound Physics Remastered 1.5.2 for NeoForge stops the client there; its author fixed a crash with newer NeoForge versions in 1.5.4. Use Puzzles Lib 26.3.19 and Sound Physics Remastered 1.5.5 (a beta) or later. They have not been tried with Plexus Mod Loader yet.
