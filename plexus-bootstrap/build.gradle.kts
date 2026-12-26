@@ -2309,36 +2309,66 @@ val brokenUnderForge = listOf(
     "rhino-2101.2.7-build.81.jar",
     "rhino-2101.2.7-build.85.jar",
 )
+// The corpus's Forge mods that are rightly left out beside NeoForge, by jar and with the reason. The runs of the
+// corpus with Forge on NeoForge (server, client check and client window) fail when another one is left out, and when one
+// of these runs, so that the list stays true.
+val forgeModsLeftOutBesideNeoForge = buildMap {
+    put("CrashAssistant-*.jar", "hooks into MinecraftForge's launcher internals, out of scope in 3.0.0")
+    put("CustomSkinLoader_Universal-*.jar", "uses MinecraftForge's launcher internals, out of scope in 3.0.0")
+    if (minecraft.startsWith("26.1")) {
+        // Known limitations of 3.0.0 (CHANGELOG.md); both run on MinecraftForge.
+        put("BHMenu-Forge-*.jar", "uses MinecraftForge's GUI widgets and GameShuttingDownEvent")
+        put("ModernUI-Forge-*.jar", "uses Forge classes and Forge-patched members that NeoForge's game does not have")
+    }
+    if (minecraft == "26.1" || minecraft == "26.1.1") {
+        // Forge 62 and 63 are these versions' releases; MinecraftForge leaves the same files out there.
+        listOf(
+            "AdvancementPlaques-*.jar", "Highlighter-*.jar", "Iceberg-*.jar", "InventoryProfilesNext-forge-*.jar",
+            "Prism-*.jar", "carryon-forge-*.jar", "durabilitytooltip-*.jar", "libIPN-forge-*.jar",
+            "supermartijn642configlib-*.jar",
+        ).forEach { put(it, "requires Forge 64 or later, the release for 26.1.2") }
+    }
+    if (minecraft == "26.1") {
+        val missingConfig = "its manifest names kuma_api.api.mixins.json, which no installed jar has; Forge 62.0.9 refuses it too"
+        put("balm-forge-*.jar", missingConfig)
+        put("kuma-api-forge-*.jar", "nested in Balm: $missingConfig")
+    }
+}
 if (minecraft.startsWith("26.")) {
-    // Forge on NeoForge, F-N8 (measurement, not in compatibilityCorpus yet): every Forge mod of the corpus on NeoForge's
+    // Forge on NeoForge, F-N8: every Forge mod of the corpus on NeoForge's
     // game test server with the flag on. The runtime's and the host's checks leave out what does not fit, each with
     // PLEXUS-COMPAT-229 and its reasons; the rest run. Left out as in the Forge runs: notOnGameTestServer and
     // brokenUnderForge. The log is the per-jar table of why a Forge mod does not run yet.
+    val corpusForgeModsForServer = files(corpusRoot.map {
+        it.dir("forge").asFileTree.matching {
+            include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge)
+            // CWB (Cubes Without Borders) is a multi-loader jar; NeoForge runs its NeoForge entry, whose constructor
+            // loads its config and reaches the client class com.mojang.blaze3d.platform.Window (NoClassDefFoundError on
+            // the game test server: 5.0.0 on 26.3 and the 26.1.1 build, 2026-11-23), which stops mod construction. Not
+            // a Forge mod; left out on every version.
+            exclude("cwb-*.jar")
+        }
+    })
+    // Client-only mods, which a server leaves out, by what their mods.toml says.
+    val clientOnlyForgeMods = listOf(
+        "BetterAdvancements-Forge-*.jar", "EuphoriaPatcher-*-forge.jar", "MouseTweaks-forge-*.jar",
+        "ShoulderSurfing-Forge-*.jar", "bhmenu-forge-*.jar",
+    ).associateWith { "a client-only mod" }
     scenarios.gameTest(
         "corpusForgeOnNeoForge",
-        modJars(":test-mods:neoforge-gametest-harness") +
-            files(corpusRoot.map {
-                it.dir("forge").asFileTree.matching {
-                    include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge)
-                    // CWB (Cubes Without Borders) is a multi-loader jar; NeoForge runs its NeoForge entry, whose
-                    // constructor loads its config and reaches the client class com.mojang.blaze3d.platform.Window
-                    // (NoClassDefFoundError on the game test server: 5.0.0 on 26.3 and the 26.1.1 build, 2026-11-23),
-                    // which stops mod construction. Not a Forge mod; left out on every version.
-                    exclude("cwb-*.jar")
-                }
-            }),
+        modJars(":test-mods:neoforge-gametest-harness") + corpusForgeModsForServer,
     ) {
-        description = "Forge on NeoForge (F-N8 measurement): with -Dplexus.forgeOnNeoForge=on, every Forge mod of the corpus on NeoForge's game test server; those that do not fit are left out with PLEXUS-COMPAT-229 and their reasons (network)."
+        description = "Forge on NeoForge (F-N8): with -Dplexus.forgeOnNeoForge=on, every Forge mod of the corpus on NeoForge's game test server; those that do not fit are left out with PLEXUS-COMPAT-229 and their reasons (network)."
         dependsOn(modCorpus)
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
-        // ADR-0051 27: -PforgeOnNeoForgeDiagnose logs every reason of every Forge mod, one line each; the same mods run.
-        if (providers.gradleProperty("forgeOnNeoForgeDiagnose").isPresent) {
-            systemProperty("plexus.forgeOnNeoForge.diagnose", "all")
-            expectedOutput.add("Forge on NeoForge diagnosis: ")
-        }
+        // ADR-0051 27: every reason of every Forge mod, one line each; the same mods run.
+        systemProperty("plexus.forgeOnNeoForge.diagnose", "all")
+        forgeModsThatRun.from(corpusForgeModsForServer)
+        forgeModsLeftOut.set(forgeModsLeftOutBesideNeoForge + clientOnlyForgeMods)
         expectedOutput.addAll(
             "Forge on NeoForge: NeoForge's FML runs ",
+            "Forge on NeoForge diagnosis: ",
             "All 1 required tests passed",
             worldsSavedLine,
         )
@@ -4326,6 +4356,7 @@ scenarios.gameTest(
     // Plexus Mod Loader's rule for the title screen's mod counts targets NeoForge's BrandingControl, in NeoForge's
     // universal jar; it must be planned there, not left off.
     unexpectedOutput.add("optional rule plexus:client_title_mod_counts_neoforge; that rule is off")
+    unexpectedOutput.add("Mixin audit failure:")
     expectedOutput.set(listOf(
         "NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
         "Not loading early display in headless mode.",
@@ -4359,12 +4390,14 @@ if (minecraft.startsWith("26.")) {
             "ADR-0051 53",
             "rule=plexus:forge_on_neoforge_late_construction",
             "rule=plexus:mod_initialization_client",
+            "Mixin audit failure:",
         )
         expectedOutput.set(listOf(
             "[Plexus Mod Loader] Forge on NeoForge: forge-on-neoforge-late-construction",
             "is constructed in Minecraft's constructor, where MinecraftForge constructs its mods: its construction reads the client's Minecraft (ForgeOnNeoForgeLateConstruction.<init> calls Minecraft.getInstance()) (ADR-0051 54)",
             "Not loading early display in headless mode.",
             "Mixin audit: ",
+            " Mixin configuration(s) loaded through FML's class loader, 0 failed",
         ))
     }
 
@@ -4542,30 +4575,6 @@ if (minecraft.startsWith("26.")) {
         )
     }
 
-    // The corpus's Forge mods that are rightly left out beside NeoForge, by jar and with the reason. The scenario below
-    // fails when another one is left out, and when one of these runs, so that the list stays true.
-    val forgeModsLeftOutBesideNeoForge = buildMap {
-        put("CrashAssistant-*.jar", "hooks into MinecraftForge's launcher internals, out of scope in 3.0.0")
-        put("CustomSkinLoader_Universal-*.jar", "uses MinecraftForge's launcher internals, out of scope in 3.0.0")
-        if (minecraft.startsWith("26.1")) {
-            // Known limitations of 3.0.0 (CHANGELOG.md); both run on MinecraftForge.
-            put("BHMenu-Forge-*.jar", "uses MinecraftForge's GUI widgets and GameShuttingDownEvent")
-            put("ModernUI-Forge-*.jar", "uses Forge classes and Forge-patched members that NeoForge's game does not have")
-        }
-        if (minecraft == "26.1" || minecraft == "26.1.1") {
-            // Forge 62 and 63 are these versions' releases; MinecraftForge leaves the same files out there.
-            listOf(
-                "AdvancementPlaques-*.jar", "Highlighter-*.jar", "Iceberg-*.jar", "InventoryProfilesNext-forge-*.jar",
-                "Prism-*.jar", "carryon-forge-*.jar", "durabilitytooltip-*.jar", "libIPN-forge-*.jar",
-                "supermartijn642configlib-*.jar",
-            ).forEach { put(it, "requires Forge 64 or later, the release for 26.1.2") }
-        }
-        if (minecraft == "26.1") {
-            val missingConfig = "its manifest names kuma_api.api.mixins.json, which no installed jar has; Forge 62.0.9 refuses it too"
-            put("balm-forge-*.jar", missingConfig)
-            put("kuma-api-forge-*.jar", "nested in Balm: $missingConfig")
-        }
-    }
     val corpusForgeModsForClientCheck = files(corpusRoot.map {
         it.dir("forge").asFileTree.matching {
             include("*.jar"); exclude(brokenUnderForge)
@@ -4598,6 +4607,7 @@ if (minecraft.startsWith("26.")) {
             "ADR-0051 53",
             "rule=plexus:forge_on_neoforge_late_construction",
             "rule=plexus:mod_initialization_client",
+            "Mixin audit failure:",
         )
         expectedOutput.set(listOf(
             "Forge on NeoForge: NeoForge's FML runs ",
@@ -4606,6 +4616,7 @@ if (minecraft.startsWith("26.")) {
             "is constructed in Minecraft's constructor, where MinecraftForge constructs its mods",
             "Not loading early display in headless mode.",
             "Mixin audit: ",
+            " Mixin configuration(s) loaded through FML's class loader, 0 failed",
         ))
     }
 }
@@ -4631,6 +4642,7 @@ scenarios.gameTest(
         .flatMap { it.launchSpecFile })
     launchTarget.set("client")
     gameArgumentOverrides.set(listOf<String>())
+    unexpectedOutput.add("Mixin audit failure:")
     expectedOutput.set(listOf(
         "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
         "Not loading early display in headless mode.",
@@ -4732,11 +4744,11 @@ clientWorldReload("corpusNeoForgeClient") {
 // when left out, is not run by the Fabric bridge either, so the task keeps it. The client baseline of F-N9 (2026-11-26)
 // runs the task on every 26.x version next to corpusForgeClient.
 clientWorldReload("corpusForgeOnNeoForgeClient") {
-    description = "Forge on NeoForge (F-N8 measurement): opens the saved world in a NeoForge client with every Forge mod of the corpus, with -Dplexus.forgeOnNeoForge=on and the diagnosis of ADR-0051 27 (opens a window)."
+    description = "Forge on NeoForge (F-N8): opens the saved world in a NeoForge client with every Forge mod of the corpus, with -Dplexus.forgeOnNeoForge=on and the diagnosis of ADR-0051 27 (opens a window)."
     dependsOn(modCorpus)
     javaAgents.from(plexusAgentJar)
     devModJars.from(modJars(clientSession("neoforge")))
-    devModJars.from(corpusRoot.map {
+    val corpusForgeModsForWindow = files(corpusRoot.map {
         it.dir("forge").asFileTree.matching {
             include("*.jar"); exclude(brokenUnderForge)
             // CWB is a multi-loader jar NeoForge runs as a NeoForge mod. corpusForgeOnNeoForge leaves it out only
@@ -4747,8 +4759,11 @@ clientWorldReload("corpusForgeOnNeoForgeClient") {
                 ?.split(",")?.filter { it.isNotBlank() }?.forEach { exclude(it.trim()) }
         }
     })
+    devModJars.from(corpusForgeModsForWindow)
     systemProperties.add("plexus.forgeOnNeoForge=on")
     systemProperties.add("plexus.forgeOnNeoForge.diagnose=all")
+    forgeModsThatRun.from(corpusForgeModsForWindow)
+    forgeModsLeftOut.set(forgeModsLeftOutBesideNeoForge)
     worldName.set("plexus_forge_on_neoforge_corpus")
     runDirectory.set(layout.buildDirectory.dir("plexus/corpus-forge-on-neoforge-client-$minecraft"))
     timeoutSeconds.set(400)
@@ -5326,7 +5341,7 @@ tasks.register("compatibilityCorpus") {
             corpusScenarios, quiltCorpusScenarios, fabricApiEvents, "corpusAssessment", "corpusNeoForgeClientMixins",
             "corpusFabricNeoForgeClientMixins", "corpusFabricNeoForgeClientBootstrap",
             "mixinAuditQuiltClient", "mixinAuditQuiltServer", "forgeOnNeoForgeChunky", "forgeOnNeoForgeNoChatReports",
-            "forgeOnNeoForgeDungeonsAndTaverns",
+            "forgeOnNeoForgeDungeonsAndTaverns", "corpusForgeOnNeoForge", "corpusForgeOnNeoForgeClientCheck",
         )
         if (minecraft == "26.2" || minecraft == "26.3") {
             dependsOn("fabricApiHostCheck")
