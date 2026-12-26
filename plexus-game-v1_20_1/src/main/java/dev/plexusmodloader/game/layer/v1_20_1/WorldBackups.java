@@ -45,12 +45,7 @@ final class WorldBackups {
             }
             try {
                 LevelStorageSource.LevelStorageAccess storage = storage(server);
-                new WorldBackupCheck(
-                                server.getWorldPath(LevelResource.ROOT),
-                                storage.getLevelId(),
-                                source(storage).getBackupPath(),
-                                POLICY,
-                                LOG)
+                new WorldBackupCheck(server.getWorldPath(LevelResource.ROOT), POLICY, LOG)
                         .beforeLoading(plexusMods, context.modCounts().mods(), storage::makeWorldBackup);
             } catch (IOException | ReflectiveOperationException e) {
                 LOGGER.error("[Plexus Mod Loader] PLEXUS-BACKUP-001 world backup check failed; loading continues", e);
@@ -63,17 +58,5 @@ final class WorldBackups {
         Field field = MinecraftServer.class.getDeclaredField("storageSource");
         field.setAccessible(true);
         return (LevelStorageSource.LevelStorageAccess) field.get(server);
-    }
-
-    /** The source that opened {@code storage}: 1.20.1 has no {@code parent()}, only the inner class's outer field. */
-    private static LevelStorageSource source(LevelStorageSource.LevelStorageAccess storage)
-            throws ReflectiveOperationException {
-        for (Field field : LevelStorageSource.LevelStorageAccess.class.getDeclaredFields()) {
-            if (field.getType() == LevelStorageSource.class) {
-                field.setAccessible(true);
-                return (LevelStorageSource) field.get(storage);
-            }
-        }
-        throw new NoSuchFieldException("LevelStorageAccess has no field of type LevelStorageSource");
     }
 }

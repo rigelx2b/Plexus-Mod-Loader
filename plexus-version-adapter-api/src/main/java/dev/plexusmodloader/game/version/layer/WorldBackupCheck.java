@@ -16,22 +16,22 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.stream.Stream;
 
 /**
  * Backs a world up before it loads without mods it was last loaded with, whatever their loader, or with Plexus mods at
- * other versions, when the policy file allows it (the default). The game layer hands over the world's paths and the
+ * other versions, when the policy file allows it (the default). The game layer hands over the world's folder and the
  * game's own backup function; everything else is the same for every Minecraft version.
  *
- * <p>Three files in {@code <world>/plexus/} remember the last load:
+ * <p>No backup is ever deleted: a backup the player made has the same kind of name in the same directory, and a record of
+ * which are whose could only be kept where it may be copied, edited or out of date.
+ *
+ * <p>Two files in {@code <world>/plexus/} remember the last load:
  *
  * <ul>
  *   <li>{@code mods.properties}: the Plexus mods and their versions
  *   <li>{@code other-mods.properties}: the installed mods of the other loaders that ran, as {@code <loader> <version>}.
  *       Plexus Mod Loader before 3.0.0 did not write it. A world without it that was played before is backed up when an
  *       installed mod is not loaded now, because that mod may have run the last time.
- *   <li>{@code backups.properties}: the backups made here, with the world folder's name. Only those are ever deleted: a
- *       backup the player made has the same kind of name in the same directory.
  * </ul>
  *
  * <p>Thread: the server thread, before the world's levels are created.
@@ -40,8 +40,6 @@ import java.util.stream.Stream;
 public final class WorldBackupCheck {
 
     private static final String ON_MOD_CHANGE = "backup-on-mod-change";
-    private static final String KEEP = "max-backups-per-world";
-    private static final int DEFAULT_KEEP = 10;
 
     /** The game's own backup of the world: a zip in the backup directory. */
     @FunctionalInterface
@@ -60,36 +58,27 @@ public final class WorldBackupCheck {
     }
 
     private final Path world;
-    private final String levelId;
-    private final Path backupDirectory;
     private final Path policyFile;
     private final Log log;
     private final Path plexusModRecord;
     private final Path otherModRecord;
-    private final Path backupRecord;
 
     /**
      * @param world the world's folder
-     * @param levelId the world folder's name, as the game uses it in the names of backups
-     * @param backupDirectory where the game writes backups of worlds
      * @param policyFile the player's settings; written with the defaults when it does not exist
-     * @param log told what was backed up and deleted
+     * @param log told what was backed up
      */
-    public WorldBackupCheck(Path world, String levelId, Path backupDirectory, Path policyFile, Log log) {
+    public WorldBackupCheck(Path world, Path policyFile, Log log) {
         this.world = Objects.requireNonNull(world, "world");
-        this.levelId = Objects.requireNonNull(levelId, "levelId");
-        this.backupDirectory = Objects.requireNonNull(backupDirectory, "backupDirectory");
         this.policyFile = Objects.requireNonNull(policyFile, "policyFile");
         this.log = Objects.requireNonNull(log, "log");
         Path records = world.resolve("plexus");
         this.plexusModRecord = records.resolve("mods.properties");
         this.otherModRecord = records.resolve("other-mods.properties");
-        this.backupRecord = records.resolve("backups.properties");
     }
 
     /**
-     * Backs the world up when its mods changed, records the mods it loads with now, and deletes the oldest backups made
-     * here beyond the player's limit.
+     * Backs the world up when its mods changed, and records the mods it loads with now.
      *
      * @param plexusMods the loaded Plexus mods' versions by mod ID
      * @param mods every mod of the launch, loaded or not ({@link LoadedModCounts#mods})
@@ -105,15 +94,11 @@ public final class WorldBackupCheck {
         } else if (wasPlayedBefore()) {
             changes.addAll(notLoadedMods(mods));
         }
-        boolean backedUp = false;
-        Properties policy = new Properties();
         if (!changes.isEmpty()) {
-            policy = policy();
-            if (Boolean.parseBoolean(policy.getProperty(ON_MOD_CHANGE, "true").trim())) {
-                long size = backUp(backup);
-                backedUp = true;
-                log.info(
-                        "Backed up the world before loading it with changed mods " + changes + " (" + size + " bytes)");
+            if (Boolean.parseBoolean(policy().getProperty(ON_MOD_CHANGE, "true").trim())) {
+                long size = backup.make();
+                log.info("Backed up the world before loading it with changed mods " + changes + " (" + size
+                        + " bytes); delete backups you no longer need yourself");
             } else {
                 log.warn("The world's mods changed " + changes + "; backups are off in " + policyFile);
             }
@@ -123,9 +108,6 @@ public final class WorldBackupCheck {
                 otherModRecord,
                 otherLoadedMods(mods),
                 "Other loaders' mods this world was last loaded with (written by Plexus Mod Loader)");
-        if (backedUp) {
-            prune(backupsToKeep(policy));
-        }
     }
 
     /**
@@ -196,72 +178,6 @@ public final class WorldBackupCheck {
                 || Files.isDirectory(world.resolve(Path.of("dimensions", "minecraft", "overworld", "region")));
     }
 
-    /** Makes the backup and records its file name. */
-    private long backUp(WorldBackup backup) throws IOException {
-        Set<String> before = backupNames();
-        long size = backup.make();
-        Set<String> made = backupNames();
-        made.removeAll(before);
-        // Anything but one new file means someone else wrote there too; then no file is known to be this backup, and an
-        // unrecorded backup is kept.
-        if (made.size() == 1) {
-            Map<String, String> recorded = read(backupRecord);
-            recorded.put(made.iterator().next(), levelId);
-            writeBackupRecord(recorded);
-        }
-        return size;
-    }
-
-    /**
-     * Deletes the oldest backups made here of the world folder {@code levelId} beyond {@code keep} (0 keeps all). A
-     * folder copied from another world has that world's record, so the recorded folder name has to match too.
-     */
-    private void prune(int keep) throws IOException {
-        if (keep <= 0) {
-            return;
-        }
-        Map<String, String> recorded = read(backupRecord);
-        // Only names that are in the directory now: a name from the record is never used as a path of its own.
-        recorded.keySet().retainAll(backupNames());
-        // File names start with the backup time, so name order is age order.
-        List<String> own = recorded.entrySet().stream()
-                .filter(entry -> entry.getValue().equals(levelId))
-                .map(Map.Entry::getKey)
-                .sorted()
-                .toList();
-        for (String old : own.subList(0, Math.max(0, own.size() - keep))) {
-            Files.deleteIfExists(backupDirectory.resolve(old));
-            recorded.remove(old);
-            log.info("Deleted old world backup " + old);
-        }
-        writeBackupRecord(recorded);
-    }
-
-    private Set<String> backupNames() throws IOException {
-        Set<String> names = new TreeSet<>();
-        if (Files.isDirectory(backupDirectory)) {
-            try (Stream<Path> files = Files.list(backupDirectory)) {
-                files.map(file -> file.getFileName().toString())
-                        .filter(name -> name.endsWith(".zip"))
-                        .forEach(names::add);
-            }
-        }
-        return names;
-    }
-
-    private int backupsToKeep(Properties policy) {
-        String value = policy.getProperty(KEEP, "").trim();
-        if (value.isEmpty()) {
-            return DEFAULT_KEEP;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
-            log.warn(KEEP + " in " + policyFile + " is not a whole number: " + value + "; using " + DEFAULT_KEEP);
-            return DEFAULT_KEEP;
-        }
-    }
-
     private Properties policy() throws IOException {
         if (Files.exists(policyFile)) {
             return load(policyFile);
@@ -272,11 +188,9 @@ public final class WorldBackupCheck {
         Files.writeString(policyFile, """
                 # Plexus Mod Loader world backups. When a world is about to load without mods it had last time, or with
                 # Plexus mods at other versions, Plexus Mod Loader first saves a zip of it to the backups directory.
+                # It never deletes a backup; delete those you no longer need yourself.
                 %s=true
-                # How many of these backups of each world to keep; older ones are deleted (0 keeps all). Backups you
-                # make yourself are never deleted.
-                %s=%d
-                """.formatted(ON_MOD_CHANGE, KEEP, DEFAULT_KEEP));
+                """.formatted(ON_MOD_CHANGE));
         return new Properties();
     }
 
@@ -299,13 +213,6 @@ public final class WorldBackupCheck {
             return new Properties();
         }
         return properties;
-    }
-
-    private void writeBackupRecord(Map<String, String> recorded) throws IOException {
-        write(
-                backupRecord,
-                recorded,
-                "Backups Plexus Mod Loader made of this world; only these are deleted when there are too many");
     }
 
     private static void write(Path record, Map<String, String> entries, String comment) throws IOException {

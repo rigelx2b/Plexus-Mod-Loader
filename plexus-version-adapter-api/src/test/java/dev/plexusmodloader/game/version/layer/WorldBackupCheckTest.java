@@ -112,65 +112,19 @@ class WorldBackupCheckTest {
     }
 
     @Test
-    void onlyBackupsMadeHereOfThisWorldAreDeleted() throws IOException {
-        policy("max-backups-per-world=2");
-        Set<String> kept = Set.of(
-                "2025-01-01_10-00-00_world.zip", // the player's own, from the Edit World screen
-                "2025-01-01_10-00-00_old_world.zip",
-                "2025-01-01_10-00-00_world (1).zip");
-        for (String name : kept) {
-            Files.writeString(backups.resolve(name), "zip");
-        }
+    void noBackupIsEverDeleted() throws IOException {
+        // The setting of 2.x, and what a world's folder could say about backups that are the player's.
+        policy("max-backups-per-world=1");
+        Files.writeString(backups.resolve("2025-01-01_10-00-00_world.zip"), "the player's own");
         Path world = world("world");
-        for (int version = 0; version <= 4; version++) {
+        load(world, Map.of("my_mod", "0"));
+        Files.writeString(world.resolve("plexus").resolve("backups.properties"), """
+                2025-01-01_10-00-00_world.zip=world
+                """);
+        for (int version = 1; version <= 4; version++) {
             load(world, Map.of("my_mod", String.valueOf(version)));
         }
-        assertEquals(
-                Stream.concat(
-                                kept.stream(),
-                                Stream.of("2026-01-03_10-00-00_world.zip", "2026-01-04_10-00-00_world.zip"))
-                        .collect(Collectors.toSet()),
-                backupNames());
-    }
-
-    @Test
-    void aCopiedWorldFolderDoesNotDeleteTheBackupsOfTheWorldItWasCopiedFrom() throws IOException {
-        policy("max-backups-per-world=1");
-        Path world = world("world");
-        load(world, Map.of("my_mod", "1"));
-        load(world, Map.of("my_mod", "2"));
-        Path copy = world("copy");
-        Files.createDirectories(copy.resolve("plexus"));
-        for (String record : List.of("mods.properties", "other-mods.properties", "backups.properties")) {
-            Files.copy(
-                    world.resolve("plexus").resolve(record),
-                    copy.resolve("plexus").resolve(record));
-        }
-        load(copy, Map.of("my_mod", "3"));
-        assertEquals(Set.of("2026-01-01_10-00-00_world.zip", "2026-01-02_10-00-00_copy.zip"), backupNames());
-    }
-
-    @Test
-    void aRecordedNameOutsideTheBackupDirectoryIsNeverDeleted() throws IOException {
-        policy("max-backups-per-world=1");
-        Path outside = Files.writeString(game.resolve("precious.zip"), "zip");
-        Path world = world("world");
-        load(world, Map.of("my_mod", "1"));
-        Files.writeString(world.resolve("plexus").resolve("backups.properties"), "../precious.zip=world\n");
-        load(world, Map.of("my_mod", "2"));
-        assertTrue(Files.exists(outside));
-    }
-
-    @Test
-    void aSettingThatIsNotANumberKeepsTheDefaultAndTheWorldLoads() throws IOException {
-        policy("max-backups-per-world=ten");
-        Path world = world("world");
-        load(world, Map.of("my_mod", "1"));
-        load(world, Map.of("my_mod", "2"));
-        assertEquals(1, backupNames().size());
-        assertTrue(warnings.getFirst().contains("max-backups-per-world"), warnings.toString());
-        load(world, Map.of("my_mod", "2"));
-        assertEquals(1, backupNames().size(), "the mods were recorded, so the next load makes no other backup");
+        assertEquals(5, backupNames().size(), backupNames().toString());
     }
 
     @Test
@@ -221,7 +175,7 @@ class WorldBackupCheckTest {
     }
 
     private WorldBackupCheck check(Path world) {
-        return new WorldBackupCheck(world, world.getFileName().toString(), backups, policy, new WorldBackupCheck.Log() {
+        return new WorldBackupCheck(world, policy, new WorldBackupCheck.Log() {
             @Override
             public void info(String line) {
                 infos.add(line);

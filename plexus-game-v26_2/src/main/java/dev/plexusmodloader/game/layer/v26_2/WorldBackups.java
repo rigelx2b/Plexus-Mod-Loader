@@ -45,12 +45,7 @@ final class WorldBackups {
             }
             try {
                 LevelStorageSource.LevelStorageAccess storage = storage(server);
-                new WorldBackupCheck(
-                                server.getWorldPath(LevelResource.ROOT),
-                                storage.getLevelId(),
-                                storage.parent().getBackupPath(),
-                                POLICY,
-                                LOG)
+                new WorldBackupCheck(server.getWorldPath(LevelResource.ROOT), POLICY, LOG)
                         .beforeLoading(plexusMods, context.modCounts().mods(), storage::makeWorldBackup);
             } catch (IOException | ReflectiveOperationException e) {
                 LOGGER.error("[Plexus Mod Loader] PLEXUS-BACKUP-001 world backup check failed; loading continues", e);
