@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -131,7 +132,7 @@ class WorldBackupCheckTest {
         load(world, Map.of("my_mod", "1"));
         load(world, Map.of("my_mod", "2"));
         assertEquals(1, backupNames().size());
-        assertTrue(warnings.getFirst().contains("cannot be read"), warnings.toString());
+        assertTrue(warnings.getFirst().contains("cannot be read or written"), warnings.toString());
     }
 
     @Test
@@ -210,6 +211,44 @@ class WorldBackupCheckTest {
         load(world, Map.of("my_mod", "2"));
         assertEquals(1, backupNames().size());
         assertFalse(infos.isEmpty());
+    }
+
+    @Test
+    void aDamagedRecordCountsAsMissingMods() throws IOException {
+        for (String name : List.of("mods.properties", "other-mods.properties")) {
+            for (String content : List.of("", "#cut o", "my_mod=\\u12\n", "\0\0\0\0\n")) {
+                Path world = world("world" + day);
+                load(world, Map.of("my_mod", "1"), mod("create", "Forge", State.LOADED));
+                Files.writeString(world.resolve("plexus").resolve(name), content);
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> failing(world, Map.of("my_mod", "1"), mod("create", "Forge", State.LOADED)),
+                        name + " with '" + content + "'");
+                int before = backupNames().size();
+                load(world, Map.of("my_mod", "1"), mod("create", "Forge", State.LOADED));
+                assertEquals(before + 1, backupNames().size());
+                load(world, Map.of("my_mod", "1"), mod("create", "Forge", State.LOADED));
+                assertEquals(before + 1, backupNames().size(), "the record is whole again");
+            }
+        }
+    }
+
+    @Test
+    void aRecordThatMayBeThereCountsAsMissingMods() throws IOException {
+        // Files.exists says no to a link that leads to itself, as it does without permission to look.
+        for (String name : List.of("mods.properties", "other-mods.properties")) {
+            Path world = world(name);
+            load(world, Map.of("my_mod", "1"));
+            Path record = world.resolve("plexus").resolve(name);
+            Files.delete(record);
+            try {
+                Files.createSymbolicLink(record, record.getFileName());
+            } catch (IOException | UnsupportedOperationException e) {
+                Assumptions.abort("no symbolic links here: " + e);
+            }
+            assertFalse(Files.exists(record));
+            assertThrows(IllegalStateException.class, () -> failing(world, Map.of("my_mod", "1")), name);
+        }
     }
 
     /** Loads the world once with a backup that fails. */

@@ -2,6 +2,7 @@ package dev.plexusmodloader.game.version.layer;
 
 import dev.plexusmodloader.api.stability.ApiStability;
 import dev.plexusmodloader.api.stability.StabilityLevel;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -37,6 +38,9 @@ import java.util.stream.Stream;
  *       Plexus Mod Loader before 3.0.0 did not write it. A world without it that was played before is backed up when an
  *       installed mod is not loaded now, because that mod may have run the last time.
  * </ul>
+ *
+ * <p>A record that is damaged or cannot be read does not say that there were no mods: the world counts as one that mods
+ * are missing from.
  *
  * <p>Thread: the server thread, before the world's levels are created.
  */
@@ -95,21 +99,23 @@ public final class WorldBackupCheck {
      */
     public void beforeLoading(Map<String, String> plexusMods, List<ModListEntry> mods, WorldBackup backup)
             throws IOException {
-        List<String> missing;
-        List<String> updated;
+        List<String> missing = new ArrayList<>();
+        List<String> updated = List.of();
         try {
             Map<String, String> previous = read(plexusModRecord);
-            missing = new ArrayList<>(missingPlexusMods(previous, plexusMods));
+            missing.addAll(missingPlexusMods(previous, plexusMods));
             updated = updatedPlexusMods(previous, plexusMods);
-            if (Files.exists(otherModRecord)) {
+        } catch (IOException e) {
+            missing.add("unknown Plexus mods: " + e);
+        }
+        try {
+            if (mayExist(otherModRecord)) {
                 missing.addAll(missingMods(read(otherModRecord), mods));
             } else if (wasPlayedBefore()) {
                 missing.addAll(notLoadedMods(mods));
             }
         } catch (IOException e) {
-            // A record that is there and cannot be read: the world was played before.
-            missing = List.of("unknown: " + e);
-            updated = List.of();
+            missing.add("unknown mods of other loaders: " + e);
         }
         List<String> changes = Stream.concat(missing.stream(), updated.stream()).toList();
         if (!changes.isEmpty()) {
@@ -137,7 +143,7 @@ public final class WorldBackupCheck {
             throw new IllegalStateException(
                     "PLEXUS-BACKUP-002 The world " + world.getFileName()
                             + " was not opened: mods it was last loaded with"
-                            + " are missing " + missing + " and it could not be backed up first (" + e + "). Opening it"
+                            + " are missing or unknown " + missing + " and it could not be backed up first (" + e + "). Opening it"
                             + " would remove their blocks, items and entities. Put the mods back, or free disk space and"
                             + " check that the backups folder can be written, then open it again. To open it without a"
                             + " backup, copy the world folder yourself and set " + ON_MOD_CHANGE + "=false in "
@@ -231,14 +237,19 @@ public final class WorldBackupCheck {
 
     /** Whether the world has chunks or was loaded by Plexus Mod Loader before; false while it is being created. */
     private boolean wasPlayedBefore() {
-        return Files.exists(plexusModRecord)
-                || Files.isDirectory(world.resolve("region"))
-                || Files.isDirectory(world.resolve(Path.of("dimensions", "minecraft", "overworld", "region")));
+        return mayExist(plexusModRecord)
+                || mayExist(world.resolve("region"))
+                || mayExist(world.resolve(Path.of("dimensions", "minecraft", "overworld", "region")));
+    }
+
+    /** Whether the file is there or that cannot be told, for example without permission to look into its folder. */
+    private static boolean mayExist(Path file) {
+        return !Files.notExists(file);
     }
 
     private Properties policy() throws IOException {
-        if (Files.exists(policyFile)) {
-            return load(policyFile);
+        if (mayExist(policyFile)) {
+            return load(Files.newInputStream(policyFile), policyFile);
         }
         if (policyFile.getParent() != null) {
             Files.createDirectories(policyFile.getParent());
@@ -252,23 +263,38 @@ public final class WorldBackupCheck {
         return new Properties();
     }
 
-    private Map<String, String> read(Path record) throws IOException {
+    /**
+     * The mods in {@code record}; none when there is no record.
+     *
+     * @throws IOException if it cannot be told which mods it had: it cannot be read, or it is damaged. Every record ends
+     *     with a line break, so an empty or cut off file is not one that says "no mods"
+     */
+    private static Map<String, String> read(Path record) throws IOException {
         Map<String, String> entries = new TreeMap<>();
-        if (Files.exists(record)) {
-            load(record).forEach((key, value) -> entries.put(key.toString(), value.toString()));
+        if (!mayExist(record)) {
+            return entries;
         }
+        byte[] content = Files.readAllBytes(record);
+        if (content.length == 0 || content[content.length - 1] != '\n') {
+            throw new IOException(record + " is damaged: it is empty or cut off");
+        }
+        for (byte letter : content) {
+            if (letter == 0) {
+                throw new IOException(record + " is damaged: it has zero bytes");
+            }
+        }
+        load(new ByteArrayInputStream(content), record)
+                .forEach((key, value) -> entries.put(key.toString(), value.toString()));
         return entries;
     }
 
-    /** The file's properties; none, with a warning, when it is damaged, so that a world still opens. */
-    private Properties load(Path file) throws IOException {
+    private static Properties load(InputStream input, Path file) throws IOException {
         Properties properties = new Properties();
-        try (InputStream input = Files.newInputStream(file)) {
+        try (input) {
             properties.load(input);
         } catch (IllegalArgumentException e) {
             // Properties.load: a malformed Unicode escape.
-            log.warn(file + " cannot be read (" + e.getMessage() + "); using the defaults");
-            return new Properties();
+            throw new IOException(file + " is damaged: " + e.getMessage(), e);
         }
         return properties;
     }
