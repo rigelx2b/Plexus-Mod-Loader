@@ -989,13 +989,18 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_capabilities] note of a removed chest: absent",
             "[forge_on_neoforge_capabilities] hopper: moved true, 1 apple(s) in it, 2 left above, energy false",
             "[forge_on_neoforge_capabilities] the mod's own invalidateCaps ran: true",
+            // As much arrives as was agreed to, also when slots or sides share one store (ADR-0051 172).
+            "[forge_on_neoforge_capabilities] two slots of one room: agreed to 8, hold 8",
+            "[forge_on_neoforge_capabilities] two slots that show one stack of 10: gave 10, 0 left",
+            "[forge_on_neoforge_capabilities] two sides of one room: agreed to 8, hold 8",
+            "[forge_on_neoforge_capabilities] 30 transactions between two blocks with 99 items: 99 to 99 in all, 76 in the second",
             // The modifier in unlisted.json, which would add an emerald, is in no list.
             "[forge_on_neoforge_capabilities] loot of dirt: diamond, dirt",
             "[forge_on_neoforge_capabilities] temperature of the plains: 1.75",
             "All 1 required tests passed",
             worldsSavedLine,
         )
-        unexpectedOutput.add("PLEXUS-COMPAT-229")
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", " agreed to give ", " agreed to take ")
     }
     // Forge on NeoForge, F-N3: the Forge events NeoForge's are passed on as (ForgeEventPairs), through each event's own
     // bus: lifecycle events on the mod bus, server lifecycle, tick and command events, and a cancelled EntityJoinLevelEvent

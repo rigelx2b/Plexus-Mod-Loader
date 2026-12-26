@@ -2,18 +2,21 @@ package dev.plexusmodloader.compat.forge.adapter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import net.minecraftforge.energy.EnergyStorage;
 import net.minecraftforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
+import net.neoforged.neoforge.transfer.energy.SimpleEnergyHandler;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0051 170: a Forge handler in NeoForge's transactions. Energy, since items and fluids need the game's registries. */
+/** ADR-0051 170: a Forge handler in NeoForge's transactions. Energy, since items and fluids need the game's
+ * registries; the scenario forgeOnNeoForgeCapabilities moves items. */
 class ForgeTransfersTest {
 
     private final EnergyStorage storage = new EnergyStorage(100, 100, 100, 10);
-    private final EnergyHandler handler = ForgeTransfers.energy(storage);
+    private final EnergyHandler handler = ForgeTransfers.energy(storage, null);
 
     @Test
     void aRolledBackTransactionLeavesTheForgeStorageAlone() {
@@ -71,6 +74,133 @@ class ForgeTransfersTest {
         assertEquals(50, storage.getEnergyStored());
         assertEquals(50, forge.extractEnergy(80, false));
         assertEquals(0, storage.getEnergyStored());
+    }
+
+    @Test
+    void twoViewsOfOneStorageShareWhatIsAgreed() {
+        EnergyHandler otherSide = ForgeTransfers.energy(storage, null);
+        try (Transaction transaction = Transaction.openRoot()) {
+            assertEquals(60, handler.insert(60, transaction));
+            assertEquals(70, otherSide.getAmountAsLong());
+            assertEquals(30, otherSide.insert(60, transaction));
+            assertEquals(0, otherSide.extract(1, transaction));
+            transaction.commit();
+        }
+        assertEquals(100, storage.getEnergyStored());
+    }
+
+    @Test
+    void twoStoragesOfOneBlockAreNotBothAsked() {
+        // As a block's own wrapper for each side, around one store.
+        Object block = new Object();
+        EnergyHandler top = ForgeTransfers.energy(new Side(storage), block);
+        EnergyHandler bottom = ForgeTransfers.energy(new Side(storage), block);
+        try (Transaction transaction = Transaction.openRoot()) {
+            assertEquals(90, top.insert(100, transaction));
+            assertEquals(0, bottom.insert(100, transaction));
+            transaction.commit();
+        }
+        assertEquals(100, storage.getEnergyStored());
+        try (Transaction transaction = Transaction.openRoot()) {
+            assertEquals(100, bottom.extract(100, transaction));
+            assertEquals(0, top.extract(100, transaction));
+            transaction.commit();
+        }
+        assertEquals(0, storage.getEnergyStored());
+    }
+
+    @Test
+    void aStorageGivesAgainOnceTheTransactionThatAskedItIsRolledBack() {
+        try (Transaction outer = Transaction.openRoot()) {
+            try (Transaction inner = Transaction.open(outer)) {
+                assertEquals(10, handler.extract(10, inner));
+            }
+            assertEquals(5, handler.insert(5, outer));
+        }
+        try (Transaction transaction = Transaction.openRoot()) {
+            assertEquals(10, handler.extract(10, transaction));
+        }
+        assertEquals(10, storage.getEnergyStored());
+    }
+
+    @Test
+    void energyBetweenTwoStoragesIsNeitherLostNorMade() {
+        EnergyStorage to = new EnergyStorage(7, 7, 7, 0);
+        try (Transaction transaction = Transaction.openRoot()) {
+            int moved = ForgeTransfers.energy(to, null).insert(handler.extract(5, transaction), transaction);
+            assertEquals(5, moved);
+            transaction.commit();
+        }
+        assertEquals(5, storage.getEnergyStored());
+        assertEquals(5, to.getEnergyStored());
+    }
+
+    @Test
+    void aStorageThatThrowsDoesNotStopTheOthersAgreedCalls() {
+        IEnergyStorage broken = new EnergyStorage(100) {
+            @Override
+            public int receiveEnergy(int amount, boolean simulate) {
+                if (!simulate) {
+                    throw new IllegalStateException("broken");
+                }
+                return amount;
+            }
+        };
+        RuntimeException thrown;
+        try (Transaction transaction = Transaction.openRoot()) {
+            assertEquals(5, ForgeTransfers.energy(broken, null).insert(5, transaction));
+            assertEquals(20, handler.insert(20, transaction));
+            thrown = assertThrows(RuntimeException.class, transaction::commit);
+        }
+        assertEquals("broken", thrown.getCause().getMessage());
+        assertEquals(30, storage.getEnergyStored());
+    }
+
+    @Test
+    void aForgeCallInAnOpenTransactionOnlySimulates() {
+        SimpleEnergyHandler neoForge = new SimpleEnergyHandler(100, 100, 100, 50);
+        IEnergyStorage forge = ForgeTransfers.energy(neoForge);
+        try (Transaction transaction = Transaction.openRoot()) {
+            assertEquals(20, neoForge.insert(20, transaction));
+            assertEquals(30, forge.receiveEnergy(40, true));
+            assertEquals(0, forge.receiveEnergy(40, false), "a roll back would take back what the caller gave away");
+            assertEquals(0, forge.extractEnergy(40, false), "a roll back would put back what the caller keeps");
+        }
+        assertEquals(50, neoForge.getAmountAsLong());
+        assertEquals(40, forge.receiveEnergy(40, false));
+        assertEquals(90, neoForge.getAmountAsLong());
+    }
+
+    private record Side(IEnergyStorage of) implements IEnergyStorage {
+        @Override
+        public int receiveEnergy(int amount, boolean simulate) {
+            return of.receiveEnergy(amount, simulate);
+        }
+
+        @Override
+        public int extractEnergy(int amount, boolean simulate) {
+            return of.extractEnergy(amount, simulate);
+        }
+
+        @Override
+        public int getEnergyStored() {
+            return of.getEnergyStored();
+        }
+
+        @Override
+        public int getMaxEnergyStored() {
+            return of.getMaxEnergyStored();
+        }
+
+        @Override
+        public boolean canExtract() {
+            return of.canExtract();
+        }
+
+        @Override
+        public boolean canReceive() {
+            return of.canReceive();
+        }
     }
 
     private record Delegating(EnergyHandler to) implements EnergyHandler {

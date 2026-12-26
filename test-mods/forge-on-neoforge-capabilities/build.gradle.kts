@@ -11,6 +11,8 @@ dependencies {
     compileOnly(libs.forge.fmlcore) { isTransitive = false }
     compileOnly(libs.forge.javafmllanguage) { isTransitive = false }
     compileOnly(libs.forge.eventbus) { isTransitive = false }
+    // Totals asks as a NeoForge mod does, in NeoForge's transactions.
+    compileOnly(variantOf(libs.neoforge.universal) { classifier("universal") }) { isTransitive = false }
 }
 
 // These classes call and override BlockEntity.getCapability, which only Forge's patched game has: they are compiled against

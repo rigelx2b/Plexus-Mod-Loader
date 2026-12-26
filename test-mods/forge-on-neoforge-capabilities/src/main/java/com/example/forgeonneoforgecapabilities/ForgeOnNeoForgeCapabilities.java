@@ -60,6 +60,7 @@ public final class ForgeOnNeoForgeCapabilities {
     private static void check(ServerLevel level) {
         chest(level);
         hopper(level);
+        Totals.check(level, LOGGER);
         List<ItemStack> drops = Block.getDrops(Blocks.DIRT.defaultBlockState(), level, CHEST, null);
         LOGGER.info(
                 "[{}] loot of dirt: {}",

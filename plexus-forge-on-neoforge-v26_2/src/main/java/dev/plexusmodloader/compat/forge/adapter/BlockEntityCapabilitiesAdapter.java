@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -170,7 +171,7 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
 
     @SuppressWarnings("unchecked")
     private static <F, N> N toNeoForge(
-            BlockEntity block, Capability<F> capability, Direction side, Function<F, N> view) {
+            BlockEntity block, Capability<F> capability, Direction side, BiFunction<F, Object, N> view) {
         if (OVERRIDES.get(block.getClass()).getCapability() == null
                 && !AttachCapabilitiesEvent.BlockEntities.BUS.hasListeners()) {
             return null;
@@ -180,14 +181,14 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
         if (handler == null) {
             return null;
         }
-        // One view for each handler: it holds what the open transaction agreed with it.
+        // The block goes with its handlers: those of its sides may share one store (ForgeTransfers).
         Handed handed = data(block)
                 .toNeoForge
                 .compute(
                         new Asked(capability, side),
                         (asked, before) -> before != null && before.from() == handler
                                 ? before
-                                : new Handed(handler, view.apply(handler)));
+                                : new Handed(handler, view.apply(handler, block)));
         return (N) handed.view();
     }
 

@@ -2,6 +2,7 @@ package dev.plexusmodloader.compat.forge.adapter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.energy.IEnergyStorage;
@@ -20,12 +21,16 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
  *
  * <p>Forge's handlers simulate or execute one call; NeoForge's take part in a transaction that may be rolled back. A
  * Forge handler seen through NeoForge's interface therefore only simulates inside a transaction and keeps what was agreed
- * ({@link Pending}); the calls are made when the outermost transaction commits. What one slot or tank agreed to is asked
- * again as a whole with each further call, so two calls cannot be promised the same room. A slot that was filled in a
- * transaction gives nothing back in the same one, and the other way round: the handler cannot simulate that.
+ * ({@link Agreements}); the calls are made when the outermost transaction commits.
  *
- * <p>A NeoForge handler seen through Forge's interface runs each call in its own transaction, nested in the open one if
- * there is one, and commits it unless the call is simulated.
+ * <p>A simulated answer holds only for a handler nothing else was agreed with, since Forge's interfaces do not say whether
+ * slots, sides or directions share one room. So a transaction agrees one call with each Forge handler, and with each block
+ * for each kind (items, fluids, energy) whatever handlers it answers with; asking for more of that same call asks the
+ * handler again for the whole amount. Every other call moves nothing until the next transaction.
+ *
+ * <p>A NeoForge handler seen through Forge's interface runs each call in its own transaction and commits it unless the call
+ * is simulated. While another transaction is open a call that is not simulated moves nothing: its caller would keep what
+ * a later roll back takes away.
  *
  * <p>Thread: the handler's own, the server thread for a block's.
  */
@@ -35,45 +40,90 @@ final class ForgeTransfers {
 
     private ForgeTransfers() {}
 
-    /** The one call a transaction agreed with a slot: how much of what goes in (positive) or comes out (negative). */
-    private record Agreed<R>(int slot, R resource, int amount) {}
+    /**
+     * The one call a transaction agreed with a Forge handler: how much of what goes in (positive) or comes out (negative).
+     */
+    private record Agreed(View<?> view, int slot, Object resource, int amount) {}
 
-    /** What the open transaction agreed with a Forge handler, made on it when the outermost transaction commits. */
-    private abstract static class Pending<R> extends SnapshotJournal<List<Agreed<R>>> {
+    /**
+     * What a thread's open transaction agreed with all Forge handlers, made on them when the outermost transaction commits.
+     * One journal for all, so that two views of a handler see the same agreements whoever made them, and none outlives the
+     * transaction.
+     */
+    private static final class Agreements extends SnapshotJournal<List<Agreed>> {
 
-        private List<Agreed<R>> agreed = List.of();
+        private static final ThreadLocal<Agreements> OF_THREAD = ThreadLocal.withInitial(Agreements::new);
+
+        private List<Agreed> agreed = List.of();
 
         @Override
-        protected List<Agreed<R>> createSnapshot() {
+        protected List<Agreed> createSnapshot() {
             return agreed;
         }
 
         @Override
-        protected void revertToSnapshot(List<Agreed<R>> snapshot) {
+        protected void revertToSnapshot(List<Agreed> snapshot) {
             agreed = snapshot;
         }
 
         @Override
-        protected void onRootCommit(List<Agreed<R>> original) {
-            List<Agreed<R>> calls = agreed;
+        protected void onRootCommit(List<Agreed> original) {
+            List<Agreed> calls = agreed;
             agreed = List.of();
-            // What comes out first: a handler with one room for all slots has the room again for what goes in.
-            calls.stream().filter(call -> call.amount() < 0).forEach(this::make);
-            calls.stream().filter(call -> call.amount() > 0).forEach(this::make);
+            // What comes out first: two handlers of one store have the room again for what goes in.
+            List<RuntimeException> failures = new ArrayList<>();
+            calls.stream().filter(call -> call.amount() < 0).forEach(call -> make(call, failures));
+            calls.stream().filter(call -> call.amount() > 0).forEach(call -> make(call, failures));
+            if (!failures.isEmpty()) {
+                RuntimeException first = failures.removeFirst();
+                failures.forEach(first::addSuppressed);
+                throw first;
+            }
+        }
+
+        /** Makes one call; when it throws, the other handlers' calls are still made, as they were agreed to as well. */
+        private static void make(Agreed call, List<RuntimeException> failures) {
+            try {
+                call.view().make(call);
+            } catch (RuntimeException e) {
+                failures.add(e);
+            }
+        }
+
+        private void replace(Agreed before, Agreed now, TransactionContext transaction) {
+            updateSnapshots(transaction);
+            List<Agreed> next = new ArrayList<>(agreed);
+            next.remove(before);
+            next.add(now);
+            agreed = List.copyOf(next);
+        }
+    }
+
+    /** A Forge handler seen through NeoForge's interface; {@code R} is what its calls move. */
+    private abstract static class View<R> {
+
+        /** The Forge handler. */
+        private final Object from;
+        /** The block that answered with it, or null: a block's handlers for its sides may share one store. */
+        private final Object owner;
+
+        View(Object from, Object owner) {
+            this.from = Objects.requireNonNull(from, "from");
+            this.owner = owner;
         }
 
         /**
-         * The transaction is closed, so a handler that now moves less than it agreed to (slots that share one room) cannot
-         * take the rest back; that is logged, not hidden.
+         * The transaction is closed, so a handler that now moves less than it agreed to cannot take the rest back; that is
+         * logged, not hidden.
          */
-        private void make(Agreed<R> call) {
+        private void make(Agreed call) {
             int agreedAmount = Math.abs(call.amount());
-            int moved = execute(call);
+            int moved = execute(call.slot(), resource(call), call.amount());
             if (moved != agreedAmount) {
                 LOG.log(
                         System.Logger.Level.WARNING,
                         "Forge on NeoForge: {0} agreed to {1} {2} of {3} in slot {4} and moved {5} (ADR-0051 170)",
-                        this,
+                        from,
                         call.amount() > 0 ? "take" : "give",
                         agreedAmount,
                         call.resource(),
@@ -82,18 +132,30 @@ final class ForgeTransfers {
             }
         }
 
-        /** Makes {@code call} on the Forge handler; how much it moved. */
-        abstract int execute(Agreed<R> call);
+        /** Moves {@code amount} in (positive) or out (negative) of the Forge handler; how much it moved. */
+        abstract int execute(int slot, R resource, int amount);
 
-        /** The amount agreed with {@code slot}, or 0. */
-        int amount(int slot) {
-            Agreed<R> call = at(slot);
+        @SuppressWarnings("unchecked")
+        final R resource(Agreed call) {
+            return (R) call.resource(); // only agree() of a view of the same handler and kind makes it
+        }
+
+        /** The amount agreed with {@code slot} of this handler, or 0. */
+        final int amount(int slot) {
+            Agreed call = at(slot);
             return call == null ? 0 : call.amount();
         }
 
-        Agreed<R> at(int slot) {
-            for (Agreed<R> call : agreed) {
-                if (call.slot() == slot) {
+        final Agreed at(int slot) {
+            Agreed call = inTheWay();
+            return call != null && call.view().from == from && call.slot() == slot ? call : null;
+        }
+
+        /** The call the open transaction agreed with this handler or its block, or null. */
+        private Agreed inTheWay() {
+            for (Agreed call : Agreements.OF_THREAD.get().agreed) {
+                View<?> other = call.view();
+                if (other.getClass() == getClass() && (other.from == from || owner != null && other.owner == owner)) {
                     return call;
                 }
             }
@@ -104,12 +166,14 @@ final class ForgeTransfers {
          * Agrees up to {@code amount} more of {@code resource} with {@code slot}, in the direction of {@code sign};
          * {@code simulate} answers how much of a whole amount the handler takes or gives.
          */
-        int agree(
+        final int agree(
                 int slot, R resource, int amount, int sign, TransactionContext transaction, IntUnaryOperator simulate) {
-            Agreed<R> before = at(slot);
+            Agreed before = inTheWay();
             if (amount <= 0
                     || before != null
-                            && (Integer.signum(before.amount()) != sign
+                            && (before.view().from != from
+                                    || before.slot() != slot
+                                    || Integer.signum(before.amount()) != sign
                                     || !before.resource().equals(resource))) {
                 return 0;
             }
@@ -119,28 +183,26 @@ final class ForgeTransfers {
             if (more <= 0) {
                 return 0;
             }
-            updateSnapshots(transaction);
-            List<Agreed<R>> next = new ArrayList<>(agreed);
-            next.remove(before);
-            next.add(new Agreed<>(slot, resource, sign * (already + more)));
-            agreed = List.copyOf(next);
+            Agreements.OF_THREAD
+                    .get()
+                    .replace(before, new Agreed(this, slot, resource, sign * (already + more)), transaction);
             return more;
         }
     }
 
-    /** {@code handler} for NeoForge. */
-    static ResourceHandler<ItemResource> items(IItemHandler handler) {
-        return handler instanceof ItemsForForge view ? view.handler : new ItemsForNeoForge(handler);
+    /** {@code handler} for NeoForge; {@code owner} is the block that answered with it, or null. */
+    static ResourceHandler<ItemResource> items(IItemHandler handler, Object owner) {
+        return handler instanceof ItemsForForge view ? view.handler : new ItemsForNeoForge(handler, owner);
     }
 
-    /** {@code handler} for NeoForge. */
-    static ResourceHandler<FluidResource> fluids(ForgeFluidHandler handler) {
-        return handler instanceof FluidsForForge view ? view.handler : new FluidsForNeoForge(handler);
+    /** {@code handler} for NeoForge; {@code owner} is the block that answered with it, or null. */
+    static ResourceHandler<FluidResource> fluids(ForgeFluidHandler handler, Object owner) {
+        return handler instanceof FluidsForForge view ? view.handler : new FluidsForNeoForge(handler, owner);
     }
 
-    /** {@code storage} for NeoForge. */
-    static EnergyHandler energy(IEnergyStorage storage) {
-        return storage instanceof EnergyForForge view ? view.handler : new EnergyForNeoForge(storage);
+    /** {@code storage} for NeoForge; {@code owner} is the block that answered with it, or null. */
+    static EnergyHandler energy(IEnergyStorage storage, Object owner) {
+        return storage instanceof EnergyForForge view ? view.handler : new EnergyForNeoForge(storage, owner);
     }
 
     /** {@code handler} for Forge. */
@@ -158,21 +220,22 @@ final class ForgeTransfers {
         return handler instanceof EnergyForNeoForge view ? view.storage : new EnergyForForge(handler);
     }
 
-    private static final class ItemsForNeoForge extends Pending<ItemResource> implements ResourceHandler<ItemResource> {
+    private static final class ItemsForNeoForge extends View<ItemResource> implements ResourceHandler<ItemResource> {
 
         private final IItemHandler handler;
 
-        ItemsForNeoForge(IItemHandler handler) {
+        ItemsForNeoForge(IItemHandler handler, Object owner) {
+            super(handler, owner);
             this.handler = handler;
         }
 
         @Override
-        int execute(Agreed<ItemResource> call) {
-            return call.amount() > 0
-                    ? call.amount()
-                            - handler.insertItem(call.slot(), call.resource().toStack(call.amount()), false)
+        int execute(int slot, ItemResource resource, int amount) {
+            return amount > 0
+                    ? amount
+                            - handler.insertItem(slot, resource.toStack(amount), false)
                                     .getCount()
-                    : handler.extractItem(call.slot(), -call.amount(), false).getCount();
+                    : handler.extractItem(slot, -amount, false).getCount();
         }
 
         @Override
@@ -183,9 +246,9 @@ final class ForgeTransfers {
         @Override
         public ItemResource getResource(int slot) {
             ItemStack stack = handler.getStackInSlot(slot);
-            Agreed<ItemResource> call = at(slot);
+            Agreed call = at(slot);
             if (stack.isEmpty()) {
-                return call == null ? ItemResource.EMPTY : call.resource();
+                return call == null ? ItemResource.EMPTY : resource(call);
             }
             return getAmountAsLong(slot) == 0 ? ItemResource.EMPTY : ItemResource.of(stack);
         }
@@ -234,19 +297,19 @@ final class ForgeTransfers {
     }
 
     /** Forge's fluid handler chooses the tank itself, so everything agreed counts as one slot. */
-    private static final class FluidsForNeoForge extends Pending<FluidResource>
-            implements ResourceHandler<FluidResource> {
+    private static final class FluidsForNeoForge extends View<FluidResource> implements ResourceHandler<FluidResource> {
 
         private final ForgeFluidHandler handler;
 
-        FluidsForNeoForge(ForgeFluidHandler handler) {
+        FluidsForNeoForge(ForgeFluidHandler handler, Object owner) {
+            super(handler, owner);
             this.handler = handler;
         }
 
         @Override
-        int execute(Agreed<FluidResource> call) {
-            FluidStack stack = call.resource().toStack(Math.abs(call.amount()));
-            return call.amount() > 0
+        int execute(int slot, FluidResource resource, int amount) {
+            FluidStack stack = resource.toStack(Math.abs(amount));
+            return amount > 0
                     ? handler.fill(stack, ForgeFluidHandler.FluidAction.EXECUTE)
                     : handler.drain(stack, ForgeFluidHandler.FluidAction.EXECUTE)
                             .getAmount();
@@ -311,19 +374,18 @@ final class ForgeTransfers {
         }
     }
 
-    private static final class EnergyForNeoForge extends Pending<Boolean> implements EnergyHandler {
+    private static final class EnergyForNeoForge extends View<Boolean> implements EnergyHandler {
 
         private final IEnergyStorage storage;
 
-        EnergyForNeoForge(IEnergyStorage storage) {
+        EnergyForNeoForge(IEnergyStorage storage, Object owner) {
+            super(storage, owner);
             this.storage = storage;
         }
 
         @Override
-        int execute(Agreed<Boolean> call) {
-            return call.amount() > 0
-                    ? storage.receiveEnergy(call.amount(), false)
-                    : storage.extractEnergy(-call.amount(), false);
+        int execute(int slot, Boolean resource, int amount) {
+            return amount > 0 ? storage.receiveEnergy(amount, false) : storage.extractEnergy(-amount, false);
         }
 
         @Override
@@ -357,7 +419,11 @@ final class ForgeTransfers {
     }
 
     private static int run(boolean simulate, Call call) {
-        try (Transaction transaction = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
+        TransactionContext outer = Transaction.getCurrentOpenedTransaction();
+        if (outer != null && !simulate) {
+            return 0;
+        }
+        try (Transaction transaction = Transaction.open(outer)) {
             int moved = call.run(transaction);
             if (!simulate) {
                 transaction.commit();
