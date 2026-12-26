@@ -73,7 +73,12 @@ public final class Totals {
             agreed = takes.insert(0, stone(), gives.extract(0, stone(), 5, transaction), transaction);
             transaction.commit();
         }
-        log(log, "a slot that gives dirt for stone: agreed to {}, {} left, {} moved", agreed, fickle.count(), taker.count());
+        log(
+                log,
+                "a slot that gives dirt for stone: agreed to {}, {} left, {} moved",
+                agreed,
+                fickle.count(),
+                taker.count());
 
         manyMoves(level, log);
         level.setBlock(FROM, Blocks.AIR.defaultBlockState(), QUIET);

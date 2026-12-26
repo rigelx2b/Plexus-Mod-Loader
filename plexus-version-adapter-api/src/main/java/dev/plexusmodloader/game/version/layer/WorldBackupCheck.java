@@ -187,13 +187,15 @@ public final class WorldBackupCheck {
         } catch (IOException | RuntimeException e) {
             if (missing.isEmpty()) {
                 throw new IOException(
-                        "the world could not be backed up before loading it with changed mods " + changes + ". " + UNFINISHED_ZIP,
+                        "the world could not be backed up before loading it with changed mods " + changes + ". "
+                                + UNFINISHED_ZIP,
                         e);
             }
             throw new IllegalStateException(
                     "PLEXUS-BACKUP-002 The world " + world.getFileName()
                             + " was not opened: mods it was last loaded with"
-                            + " are missing or unknown " + missing + " and it could not be backed up first (" + e + "). Opening it"
+                            + " are missing or unknown " + missing + " and it could not be backed up first (" + e
+                            + "). Opening it"
                             + " would remove their blocks, items and entities. Put the mods back, or free disk space and"
                             + " check that the backups folder can be written, then open it again. To open it without a"
                             + " backup, copy the world folder yourself and set " + ON_MOD_CHANGE + "=false in "

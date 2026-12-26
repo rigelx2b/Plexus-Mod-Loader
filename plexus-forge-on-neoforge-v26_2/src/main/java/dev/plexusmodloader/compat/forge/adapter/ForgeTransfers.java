@@ -102,9 +102,7 @@ final class ForgeTransfers {
                         int less = Math.clamp(missing.getOrDefault(Moved.by(call), 0), 0, call.amount());
                         missing.merge(Moved.by(call), -less, Integer::sum);
                         if (less < call.amount()) {
-                            make(
-                                    new Agreed(call.view(), call.slot(), call.resource(), call.amount() - less),
-                                    failures);
+                            make(new Agreed(call.view(), call.slot(), call.resource(), call.amount() - less), failures);
                         }
                     }
                     unmade.remove();

@@ -319,7 +319,8 @@ class WorldBackupCheckTest {
         Path world = world("world");
         load(world, Map.of("my_mod", "1"));
         IOException thrown = assertThrows(
-                IOException.class, () -> check(world).beforeLoading(Map.of("my_mod", "2"), List.of(), () -> {
+                IOException.class,
+                () -> check(world).beforeLoading(Map.of("my_mod", "2"), List.of(), () -> {
                     throw new IllegalArgumentException("no such folder");
                 }));
         assertEquals("no such folder", thrown.getCause().getMessage());
