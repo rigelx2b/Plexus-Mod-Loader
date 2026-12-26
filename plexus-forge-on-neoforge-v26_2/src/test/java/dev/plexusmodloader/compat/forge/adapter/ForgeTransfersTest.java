@@ -171,6 +171,89 @@ class ForgeTransfersTest {
         assertEquals(90, neoForge.getAmountAsLong());
     }
 
+    @Test
+    void aTransactionOpenedWhileTheCallsAreMadeIsNotPromisedWhatTheyAreAboutToMove() {
+        EnergyStorage to = new EnergyStorage(100);
+        EnergyHandler target = ForgeTransfers.energy(to, null);
+        int[] again = {-1, -1};
+        // As a machine that passes energy on as soon as its own store changes.
+        IEnergyStorage from = new Changing(new EnergyStorage(100, 100, 100, 80), () -> {
+            try (Transaction transaction = Transaction.openRoot()) {
+                again[0] = (int) target.getAmountAsLong();
+                again[1] = target.insert(80, transaction);
+                transaction.commit();
+            }
+        });
+        try (Transaction transaction = Transaction.openRoot()) {
+            assertEquals(80, target.insert(ForgeTransfers.energy(from, null).extract(80, transaction), transaction));
+            transaction.commit();
+        }
+        assertEquals(80, again[0], "what is about to go in is shown");
+        assertEquals(0, again[1], "and its room is not promised again");
+        assertEquals(80, to.getEnergyStored());
+        try (Transaction transaction = Transaction.openRoot()) {
+            assertEquals(20, target.insert(80, transaction));
+        }
+    }
+
+    @Test
+    void whatATransactionOpenedWhileTheCallsAreMadeAgreesIsMadeAfterThem() {
+        EnergyStorage other = new EnergyStorage(100);
+        IEnergyStorage first = new Changing(new EnergyStorage(100), () -> {
+            try (Transaction transaction = Transaction.openRoot()) {
+                assertEquals(7, ForgeTransfers.energy(other, null).insert(7, transaction));
+                transaction.commit();
+            }
+        });
+        try (Transaction transaction = Transaction.openRoot()) {
+            assertEquals(5, ForgeTransfers.energy(first, null).insert(5, transaction));
+            transaction.commit();
+        }
+        assertEquals(5, first.getEnergyStored());
+        assertEquals(7, other.getEnergyStored());
+    }
+
+    /** Runs {@code change} each time energy went in or out. */
+    private record Changing(IEnergyStorage of, Runnable change) implements IEnergyStorage {
+        @Override
+        public int receiveEnergy(int amount, boolean simulate) {
+            int moved = of.receiveEnergy(amount, simulate);
+            if (!simulate) {
+                change.run();
+            }
+            return moved;
+        }
+
+        @Override
+        public int extractEnergy(int amount, boolean simulate) {
+            int moved = of.extractEnergy(amount, simulate);
+            if (!simulate) {
+                change.run();
+            }
+            return moved;
+        }
+
+        @Override
+        public int getEnergyStored() {
+            return of.getEnergyStored();
+        }
+
+        @Override
+        public int getMaxEnergyStored() {
+            return of.getMaxEnergyStored();
+        }
+
+        @Override
+        public boolean canExtract() {
+            return of.canExtract();
+        }
+
+        @Override
+        public boolean canReceive() {
+            return of.canReceive();
+        }
+    }
+
     private record Side(IEnergyStorage of) implements IEnergyStorage {
         @Override
         public int receiveEnergy(int amount, boolean simulate) {

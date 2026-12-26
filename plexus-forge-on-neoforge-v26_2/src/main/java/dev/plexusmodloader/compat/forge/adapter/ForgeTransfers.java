@@ -1,6 +1,9 @@
 package dev.plexusmodloader.compat.forge.adapter;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.IntUnaryOperator;
@@ -55,6 +58,11 @@ final class ForgeTransfers {
         private static final ThreadLocal<Agreements> OF_THREAD = ThreadLocal.withInitial(Agreements::new);
 
         private List<Agreed> agreed = List.of();
+        /**
+         * Calls of a committed transaction that are still to be made, the one being made first. A mod may open a
+         * transaction while they are made; it must not be promised what one of them is about to move.
+         */
+        private final Deque<Agreed> unmade = new ArrayDeque<>();
 
         @Override
         protected List<Agreed> createSnapshot() {
@@ -66,14 +74,22 @@ final class ForgeTransfers {
             agreed = snapshot;
         }
 
+        /** Not called again before it returns: NeoForge queues a transaction that is committed meanwhile. */
         @Override
         protected void onRootCommit(List<Agreed> original) {
-            List<Agreed> calls = agreed;
-            agreed = List.of();
             // What comes out first: two handlers of one store have the room again for what goes in.
+            agreed.stream().filter(call -> call.amount() < 0).forEach(unmade::add);
+            agreed.stream().filter(call -> call.amount() > 0).forEach(unmade::add);
+            agreed = List.of();
             List<RuntimeException> failures = new ArrayList<>();
-            calls.stream().filter(call -> call.amount() < 0).forEach(call -> make(call, failures));
-            calls.stream().filter(call -> call.amount() > 0).forEach(call -> make(call, failures));
+            try {
+                while (!unmade.isEmpty()) {
+                    make(unmade.element(), failures);
+                    unmade.remove();
+                }
+            } finally {
+                unmade.clear();
+            }
             if (!failures.isEmpty()) {
                 RuntimeException first = failures.removeFirst();
                 failures.forEach(first::addSuppressed);
@@ -147,13 +163,20 @@ final class ForgeTransfers {
         }
 
         final Agreed at(int slot) {
-            Agreed call = inTheWay();
+            Agreements all = Agreements.OF_THREAD.get();
+            Agreed call = inTheWay(all.agreed);
+            if (call == null) {
+                call = inTheWay(all.unmade);
+                if (call == all.unmade.peek()) {
+                    return null; // being made: the handler itself knows how far it is
+                }
+            }
             return call != null && call.view().from == from && call.slot() == slot ? call : null;
         }
 
-        /** The call the open transaction agreed with this handler or its block, or null. */
-        private Agreed inTheWay() {
-            for (Agreed call : Agreements.OF_THREAD.get().agreed) {
+        /** The one of {@code calls} that is with this handler or its block, or null. */
+        private Agreed inTheWay(Collection<Agreed> calls) {
+            for (Agreed call : calls) {
                 View<?> other = call.view();
                 if (other.getClass() == getClass() && (other.from == from || owner != null && other.owner == owner)) {
                     return call;
@@ -168,8 +191,10 @@ final class ForgeTransfers {
          */
         final int agree(
                 int slot, R resource, int amount, int sign, TransactionContext transaction, IntUnaryOperator simulate) {
-            Agreed before = inTheWay();
+            Agreements all = Agreements.OF_THREAD.get();
+            Agreed before = inTheWay(all.agreed);
             if (amount <= 0
+                    || inTheWay(all.unmade) != null
                     || before != null
                             && (before.view().from != from
                                     || before.slot() != slot
@@ -183,9 +208,7 @@ final class ForgeTransfers {
             if (more <= 0) {
                 return 0;
             }
-            Agreements.OF_THREAD
-                    .get()
-                    .replace(before, new Agreed(this, slot, resource, sign * (already + more)), transaction);
+            all.replace(before, new Agreed(this, slot, resource, sign * (already + more)), transaction);
             return more;
         }
     }
