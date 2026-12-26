@@ -144,6 +144,9 @@ final class ForgeTransfers {
     /** A Forge handler seen through NeoForge's interface; {@code R} is what its calls move. */
     private abstract static class View<R> {
 
+        /** Answer of {@link #execute}: another resource came out, went back in, and is logged. */
+        static final int PUT_BACK = -1;
+
         /** The Forge handler. */
         private final Object from;
         /** The block that answered with it, or null: a block's handlers for its sides may share one store. */
@@ -161,6 +164,9 @@ final class ForgeTransfers {
         private int make(Agreed call) {
             int agreedAmount = Math.abs(call.amount());
             int moved = execute(call.slot(), resource(call), call.amount());
+            if (moved == PUT_BACK) {
+                return 0;
+            }
             if (moved != agreedAmount) {
                 LOG.log(
                         System.Logger.Level.WARNING,
@@ -175,7 +181,23 @@ final class ForgeTransfers {
             return moved;
         }
 
-        /** Moves {@code amount} in (positive) or out (negative) of the Forge handler; how much it moved. */
+        /** Logs that the handler gave something else than agreed, and answers {@link #PUT_BACK}. */
+        final int gaveAnother(R resource, Object given, int amount, int lost) {
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "Forge on NeoForge: {0} gave {1} of {2} instead of {3}; put back all but {4} (ADR-0051 173)",
+                    from,
+                    amount,
+                    given,
+                    resource,
+                    lost);
+            return PUT_BACK;
+        }
+
+        /**
+         * Moves {@code amount} in (positive) or out (negative) of the Forge handler; how much it moved, or {@link
+         * #PUT_BACK}.
+         */
         abstract int execute(int slot, R resource, int amount);
 
         @SuppressWarnings("unchecked")
@@ -282,11 +304,22 @@ final class ForgeTransfers {
 
         @Override
         int execute(int slot, ItemResource resource, int amount) {
-            return amount > 0
-                    ? amount
-                            - handler.insertItem(slot, resource.toStack(amount), false)
-                                    .getCount()
-                    : handler.extractItem(slot, -amount, false).getCount();
+            if (amount > 0) {
+                return amount
+                        - handler.insertItem(slot, resource.toStack(amount), false)
+                                .getCount();
+            }
+            ItemStack out = handler.extractItem(slot, -amount, false);
+            if (out.isEmpty() || resource.matches(out)) {
+                return out.getCount();
+            }
+            ItemResource given = ItemResource.of(out);
+            int count = out.getCount();
+            ItemStack left = handler.insertItem(slot, out, false);
+            for (int other = 0; other < handler.getSlots() && !left.isEmpty(); other++) {
+                left = handler.insertItem(other, left, false);
+            }
+            return gaveAnother(resource, given, count, left.getCount());
         }
 
         @Override
@@ -360,10 +393,17 @@ final class ForgeTransfers {
         @Override
         int execute(int slot, FluidResource resource, int amount) {
             FluidStack stack = resource.toStack(Math.abs(amount));
-            return amount > 0
-                    ? handler.fill(stack, ForgeFluidHandler.FluidAction.EXECUTE)
-                    : handler.drain(stack, ForgeFluidHandler.FluidAction.EXECUTE)
-                            .getAmount();
+            if (amount > 0) {
+                return handler.fill(stack, ForgeFluidHandler.FluidAction.EXECUTE);
+            }
+            FluidStack out = handler.drain(stack, ForgeFluidHandler.FluidAction.EXECUTE);
+            if (out.isEmpty() || resource.matches(out)) {
+                return out.getAmount();
+            }
+            FluidResource given = FluidResource.of(out);
+            int drained = out.getAmount();
+            return gaveAnother(
+                    resource, given, drained, drained - handler.fill(out, ForgeFluidHandler.FluidAction.EXECUTE));
         }
 
         @Override
@@ -414,14 +454,10 @@ final class ForgeTransfers {
 
         @Override
         public int extract(FluidResource resource, int amount, TransactionContext transaction) {
-            return agree(
-                    0,
-                    resource,
-                    amount,
-                    -1,
-                    transaction,
-                    whole -> handler.drain(resource.toStack(whole), ForgeFluidHandler.FluidAction.SIMULATE)
-                            .getAmount());
+            return agree(0, resource, amount, -1, transaction, whole -> {
+                FluidStack out = handler.drain(resource.toStack(whole), ForgeFluidHandler.FluidAction.SIMULATE);
+                return resource.matches(out) ? out.getAmount() : 0;
+            });
         }
     }
 

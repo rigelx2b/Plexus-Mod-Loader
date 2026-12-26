@@ -5,7 +5,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.items.IItemHandler;
 
 /** A Forge item handler whose slots share one room: {@code room} items in all of them together. */
-final class SharedRoom implements IItemHandler {
+class SharedRoom implements IItemHandler {
 
     private static final int SLOT = 64;
 

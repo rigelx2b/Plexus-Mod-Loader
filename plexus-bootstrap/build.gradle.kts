@@ -993,6 +993,7 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_capabilities] two slots of one room: agreed to 8, hold 8",
             "[forge_on_neoforge_capabilities] two slots that show one stack of 10: gave 10, 0 left",
             "[forge_on_neoforge_capabilities] two sides of one room: agreed to 8, hold 8",
+            "[forge_on_neoforge_capabilities] a slot that gives dirt for stone: agreed to 5, 10 left, 0 moved",
             "[forge_on_neoforge_capabilities] 30 transactions between two blocks with 99 items: 99 to 99 in all, 76 in the second",
             // The modifier in unlisted.json, which would add an emerald, is in no list.
             "[forge_on_neoforge_capabilities] loot of dirt: diamond, dirt",

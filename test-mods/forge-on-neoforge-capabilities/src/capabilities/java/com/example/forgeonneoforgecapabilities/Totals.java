@@ -60,6 +60,21 @@ public final class Totals {
         }
         log(log, "two sides of one room: agreed to {}, hold {}", agreed, store.count());
 
+        SharedRoom fickle = new SharedRoom(64, new ItemStack(Items.STONE, 5), new ItemStack(Items.DIRT, 5)) {
+            @Override
+            public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                return super.extractItem(simulate ? slot : 1, amount, simulate);
+            }
+        };
+        SharedRoom taker = new SharedRoom(64, ItemStack.EMPTY);
+        ResourceHandler<ItemResource> gives = place(level, FROM, side -> fickle).side(Direction.UP);
+        ResourceHandler<ItemResource> takes = place(level, TO, side -> taker).side(Direction.UP);
+        try (Transaction transaction = Transaction.openRoot()) {
+            agreed = takes.insert(0, stone(), gives.extract(0, stone(), 5, transaction), transaction);
+            transaction.commit();
+        }
+        log(log, "a slot that gives dirt for stone: agreed to {}, {} left, {} moved", agreed, fickle.count(), taker.count());
+
         manyMoves(level, log);
         level.setBlock(FROM, Blocks.AIR.defaultBlockState(), QUIET);
         level.setBlock(TO, Blocks.AIR.defaultBlockState(), QUIET);
