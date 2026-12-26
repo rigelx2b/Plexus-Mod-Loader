@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 import java.util.function.ObjIntConsumer;
 import java.util.function.Supplier;
 
@@ -49,6 +50,7 @@ public final class ForgeTitleBranding {
             MethodType.methodType(void.class, boolean.class, boolean.class, ObjIntConsumer.class);
 
     private static volatile Supplier<List<String>> lines = List::of;
+    private static volatile IntFunction<List<String>> rows = rowsBelow -> List.of();
     private static volatile Consumer<String> log = message -> {};
     private static final AtomicBoolean REPORTED = new AtomicBoolean();
     private static volatile MethodHandle forgeForEachLine;
@@ -81,8 +83,11 @@ public final class ForgeTitleBranding {
      * Sets the lines to show (top to bottom) and where to report the first time they are drawn.
      *
      * @param brandingLines called each time the title screen draws its branding
+     * @param brandingRows the same lines as the rows to draw above a number of Forge's
      */
-    static void install(Supplier<List<String>> brandingLines, Consumer<String> reporter) {
+    static void install(
+            Supplier<List<String>> brandingLines, IntFunction<List<String>> brandingRows, Consumer<String> reporter) {
+        rows = Objects.requireNonNull(brandingRows, "brandingRows");
         lines = Objects.requireNonNull(brandingLines, "brandingLines");
         log = Objects.requireNonNull(reporter, "reporter");
     }
@@ -111,7 +116,7 @@ public final class ForgeTitleBranding {
         } catch (Throwable e) {
             throw new IllegalStateException("Forge's BrandingControl.forEachLine failed", e);
         }
-        drawAbove(lines.get(), next[0], line);
+        drawAbove(rows.apply(next[0]), next[0], line);
     }
 
     /** Strips Forge's mod counts (e.g. "(5 mods loaded)", ", 50 mods", or "5 mods loaded, 5 mods active") from branding lines. */
@@ -134,8 +139,9 @@ public final class ForgeTitleBranding {
             line.accept(plexusLines.get(plexusLines.size() - 1 - i), firstIndex + i);
         }
         if (!plexusLines.isEmpty() && REPORTED.compareAndSet(false, true)) {
-            log.accept("Title screen: " + plexusLines.size() + " line(s) of mod counts drawn above MinecraftForge's"
-                    + " branding: " + String.join(" | ", plexusLines));
+            List<String> reported = lines.get();
+            log.accept("Title screen: " + reported.size() + " line(s) of mod counts drawn above MinecraftForge's"
+                    + " branding: " + String.join(" | ", reported));
         }
     }
 

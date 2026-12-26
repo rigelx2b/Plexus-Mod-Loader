@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /**
@@ -44,6 +45,7 @@ public final class NeoForgeTitleBranding {
     static final String GET_BRANDINGS = "(ZZ)Ljava/util/List;";
 
     private static volatile Supplier<List<String>> lines = List::of;
+    private static volatile IntFunction<List<String>> rows = rowsBelow -> List.of();
     private static volatile Consumer<String> log = message -> {};
     private static volatile String hostBranding = "";
     private static final AtomicBoolean REPORTED = new AtomicBoolean();
@@ -68,7 +70,7 @@ public final class NeoForgeTitleBranding {
      * @param brandingLines called each time NeoForge's branding is asked for
      */
     static void install(Supplier<List<String>> brandingLines, Consumer<String> reporter) {
-        install(brandingLines, reporter, "");
+        install(brandingLines, rowsBelow -> brandingLines.get(), reporter, "");
     }
 
     /**
@@ -76,9 +78,15 @@ public final class NeoForgeTitleBranding {
      * 26.3.0.98}): NeoForge builds that line with {@code FMLTranslations.parseMessage("fml.menu.branding", name,
      * ModList.size())}, in the game's language, so its mod count is recognised by the name it carries, in any language.
      *
+     * @param brandingRows the same lines as the rows to draw above a number of NeoForge's
      * @param branding the name, or empty to recognise only English mod counts ({@link #stripModCounts})
      */
-    static void install(Supplier<List<String>> brandingLines, Consumer<String> reporter, String branding) {
+    static void install(
+            Supplier<List<String>> brandingLines,
+            IntFunction<List<String>> brandingRows,
+            Consumer<String> reporter,
+            String branding) {
+        rows = Objects.requireNonNull(brandingRows, "brandingRows");
         lines = Objects.requireNonNull(brandingLines, "brandingLines");
         log = Objects.requireNonNull(reporter, "reporter");
         hostBranding = Objects.requireNonNull(branding, "branding");
@@ -93,7 +101,6 @@ public final class NeoForgeTitleBranding {
      * @return a new list, or {@code brandings} itself when there are no lines to add
      */
     public static List<String> withModCounts(boolean includeMinecraft, boolean reverse, List<String> brandings) {
-        List<String> plexusLines = lines.get();
         List<String> cleanedBrandings = new ArrayList<>(brandings.size());
         String name = hostBranding;
         for (String b : brandings) {
@@ -103,6 +110,7 @@ public final class NeoForgeTitleBranding {
                 cleanedBrandings.add(stripped);
             }
         }
+        List<String> plexusLines = rows.apply(cleanedBrandings.size());
         if (plexusLines.isEmpty()) {
             return List.copyOf(cleanedBrandings);
         }
@@ -115,8 +123,9 @@ public final class NeoForgeTitleBranding {
             all.addAll(cleanedBrandings);
         }
         if (REPORTED.compareAndSet(false, true)) {
-            log.accept("Title screen: " + plexusLines.size()
-                    + " line(s) of mod counts drawn above NeoForge's branding: " + String.join(" | ", plexusLines));
+            List<String> reported = lines.get();
+            log.accept("Title screen: " + reported.size() + " line(s) of mod counts drawn above NeoForge's branding: "
+                    + String.join(" | ", reported));
         }
         return List.copyOf(all);
     }

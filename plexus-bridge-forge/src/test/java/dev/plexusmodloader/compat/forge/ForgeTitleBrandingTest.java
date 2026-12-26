@@ -47,7 +47,10 @@ class ForgeTitleBrandingTest {
     /** Forge's lines keep their indexes; Plexus Mod Loader's follow, bottom one first, so they sit above Forge's. */
     @Test
     void plexusLinesAreDrawnAboveForgesLines() {
-        ForgeTitleBranding.install(() -> List.of("Plexus mods: 2", "Fabric mods: 14", "Forge mods: 3"), message -> {});
+        ForgeTitleBranding.install(
+                () -> List.of("Plexus mods: 2", "Fabric mods: 14", "Forge mods: 3"),
+                rowsBelow -> List.of("Plexus mods: 2", "Fabric mods: 14", "Forge mods: 3"),
+                message -> {});
         List<Drawn> drawn = new ArrayList<>();
 
         ForgeTitleBranding.forEachLine(true, true, (text, index) -> drawn.add(new Drawn(text, index)));
@@ -64,7 +67,7 @@ class ForgeTitleBrandingTest {
 
     @Test
     void withoutLinesOnlyForgesAreDrawn() {
-        ForgeTitleBranding.install(List::of, message -> {});
+        ForgeTitleBranding.install(List::of, rowsBelow -> List.of(), message -> {});
         List<Drawn> drawn = new ArrayList<>();
 
         ForgeTitleBranding.forEachLine(true, true, (text, index) -> drawn.add(new Drawn(text, index)));

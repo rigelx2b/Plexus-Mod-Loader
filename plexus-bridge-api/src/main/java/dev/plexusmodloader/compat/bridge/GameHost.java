@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /**
@@ -489,8 +490,10 @@ public interface GameHost {
      * (how many mods each loader loaded, in the game's language, top to bottom), for hooks of {@link
      * #transformRules()} that draw that text where the host draws its own. Called once, after {@link #prepare} and
      * before {@link #launch()}; {@code lines} is called on the render thread. The default ignores them.
+     * @param rows the same lines as the rows to draw, broken where a button is in the way; its argument is how many rows
+     *     of its own the host draws under them
      */
-    default void addBrandingLines(Supplier<List<String>> lines) {}
+    default void addBrandingLines(Supplier<List<String>> lines, IntFunction<List<String>> rows) {}
 
     /** The loader's transformation stage for game and mod classes, installed after {@link #prepare}. */
     Optional<BridgeClassTransformer> classTransformer();

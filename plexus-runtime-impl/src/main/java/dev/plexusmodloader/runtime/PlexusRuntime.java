@@ -1167,7 +1167,7 @@ public final class PlexusRuntime {
                             foreignPacks));
             startedLayer.set(layer);
             // A host that draws the title screen's branding itself shows the game layer's lines there too.
-            host.ifPresent(found -> found.addBrandingLines(layer::brandingLines));
+            host.ifPresent(found -> found.addBrandingLines(layer::brandingLines, layer::brandingRows));
         } else {
             registrations.close();
         }

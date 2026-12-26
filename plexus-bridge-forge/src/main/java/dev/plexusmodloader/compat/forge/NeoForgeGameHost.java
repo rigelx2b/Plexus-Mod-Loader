@@ -41,6 +41,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.jar.JarFile;
@@ -1212,9 +1213,9 @@ final class NeoForgeGameHost implements GameHost {
     }
 
     @Override
-    public void addBrandingLines(Supplier<List<String>> lines) {
+    public void addBrandingLines(Supplier<List<String>> lines, IntFunction<List<String>> rows) {
         NeoForgeTitleBranding.install(
-                lines, request.log(), "NeoForge " + files.release().neoForgeVersion());
+                lines, rows, request.log(), "NeoForge " + files.release().neoForgeVersion());
     }
 
     /** FML's mod list answers for {@code mods} too, through {@link ForgeModListPatch} (ADR-0025). */
