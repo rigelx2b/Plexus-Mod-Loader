@@ -204,6 +204,39 @@ class LaunchedModListTest {
                         .entries().stream().map(ModListEntry::loader).toList());
     }
 
+    /**
+     * Forge on NeoForge: a Forge mod left out has the Forge bridge's codes for a game without Forge first ({@code 201});
+     * the reason to show is why it does not run beside NeoForge, also for a jar the Fabric bridge read.
+     */
+    @Test
+    void aForgeModLeftOutBesideNeoForgeShowsThatReason() {
+        ForeignModResolver.ForeignMod crashAssistant = mod(
+                "crash_assistant",
+                "Crash Assistant",
+                MODS.resolve("CrashAssistant.jar"),
+                null,
+                "PLEXUS-COMPAT-201",
+                "PLEXUS-COMPAT-229");
+
+        ModListEntry entry = new LaunchedModList(
+                        List.of(),
+                        List.of(),
+                        Set.of(),
+                        List.of(crashAssistant),
+                        List.of(),
+                        List.of(),
+                        Set.of(crashAssistant.jar()),
+                        List.of(),
+                        List.of(),
+                        "NeoForge",
+                        Set.of("crash_assistant"))
+                .entries()
+                .getFirst();
+
+        assertEquals("PLEXUS-COMPAT-229", entry.code());
+        assertEquals("Forge", entry.loader());
+    }
+
     private static BridgeLaunchContext.LoadedMod hosted(String loader, String id) {
         return new BridgeLaunchContext.LoadedMod(
                 loader, id, "1.0", id, List.of(), MODS.resolve(loader + id + ".jar"), null, null, true);

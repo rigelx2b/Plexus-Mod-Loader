@@ -33,8 +33,10 @@ public final class NotLoadedReasons {
 
     private static final Kind HOST_PATCH =
             new Kind("host_patch", "Plexus Mod Loader cannot run it on the game as %s patches it yet");
-    private static final Kind FORGE_ON_NEOFORGE =
-            new Kind("forge_on_neoforge", "Uses Forge features that Forge on NeoForge does not run yet");
+    private static final Kind FORGE_ON_NEOFORGE = new Kind(
+            "forge_on_neoforge",
+            "Forge on NeoForge cannot run it: it uses Forge features that d"
+                    + "o not run there yet, or a mod it needs is not loaded");
     private static final Kind MISSING_CODE = new Kind("missing_code", "Uses code from a mod that is not installed");
     private static final Kind MISSING_MOD = new Kind("missing_mod", "Needs a mod that is not loaded");
     private static final Kind CONTAINER = new Kind("container", "Bundled in a mod that is not loaded");

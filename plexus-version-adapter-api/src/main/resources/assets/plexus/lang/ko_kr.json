@@ -27,7 +27,7 @@
   "plexus.mod_list.button": "Plexus 모드",
   "plexus.mod_list.empty": "이 게임에는 모드가 없습니다.",
   "plexus.mod_list.reason.host_patch": "%s가 바꾼 게임에서는 Plexus Mod Loader가 아직 실행하지 못함",
-  "plexus.mod_list.reason.forge_on_neoforge": "Forge on NeoForge가 아직 실행하지 못하는 Forge 기능을 씀",
+  "plexus.mod_list.reason.forge_on_neoforge": "Forge on NeoForge가 실행할 수 없음: 아직 실행하지 못하는 Forge 기능을 쓰거나, 필요한 모드를 불러오지 못함",
   "plexus.mod_list.reason.missing_code": "설치되지 않은 모드의 코드를 씀",
   "plexus.mod_list.reason.missing_mod": "필요한 모드가 로드되지 않음",
   "plexus.mod_list.reason.container": "이 모드가 든 모드가 로드되지 않음",
