@@ -251,6 +251,25 @@ class WorldBackupCheckTest {
         }
     }
 
+    @Test
+    void onlyFalseTurnsBackupsOff() throws IOException {
+        int backedUp = 0;
+        for (String value : List.of("no", "0", "flase", "", "TRUE", " true ")) {
+            policy("backup-on-mod-change=" + value);
+            Path world = world("world" + backedUp);
+            load(world, Map.of("my_mod", "1"));
+            warnings.clear();
+            load(world, Map.of());
+            assertEquals(++backedUp, backupNames().size(), value);
+            assertEquals(!value.trim().equalsIgnoreCase("true"), !warnings.isEmpty(), value + warnings);
+        }
+        policy("backup-on-mod-change= False ");
+        Path world = world("off");
+        load(world, Map.of("my_mod", "1"));
+        load(world, Map.of());
+        assertEquals(backedUp, backupNames().size());
+    }
+
     /** Loads the world once with a backup that fails. */
     private void failing(Path world, Map<String, String> plexusMods, ModListEntry... mods) throws IOException {
         check(world).beforeLoading(plexusMods, List.of(mods), () -> {

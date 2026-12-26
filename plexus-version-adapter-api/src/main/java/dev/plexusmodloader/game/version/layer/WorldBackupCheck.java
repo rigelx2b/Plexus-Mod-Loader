@@ -154,11 +154,18 @@ public final class WorldBackupCheck {
                 + " bytes); delete backups you no longer need yourself");
     }
 
-    /** Whether the player wants backups; on when the settings cannot be read, which must not cost a backup. */
+    /** Whether the player wants backups: on unless the settings say {@code false}; a mistake must not cost a backup. */
     private boolean backupsAreOn() {
         try {
-            return Boolean.parseBoolean(
-                    policy().getProperty(ON_MOD_CHANGE, "true").trim());
+            String value = policy().getProperty(ON_MOD_CHANGE, "true").trim();
+            if (value.equalsIgnoreCase("false")) {
+                return false;
+            }
+            if (!value.equalsIgnoreCase("true")) {
+                log.warn(ON_MOD_CHANGE + "=" + value + " in " + policyFile
+                        + " is neither true nor false; backups are on");
+            }
+            return true;
         } catch (IOException e) {
             log.warn(policyFile + " cannot be read or written (" + e + "); backups are on");
             return true;
