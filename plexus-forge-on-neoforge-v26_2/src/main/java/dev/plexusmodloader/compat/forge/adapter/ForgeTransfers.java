@@ -232,7 +232,8 @@ final class ForgeTransfers {
             int already = before == null ? 0 : Math.abs(before.amount());
             int whole = (int) Math.min(Integer.MAX_VALUE, (long) already + amount);
             int more = Math.min(amount, simulate.applyAsInt(whole) - already);
-            if (more <= 0) {
+            // A mod that opened a transaction while it simulated may have been promised the same with this handler.
+            if (more <= 0 || inTheWay(all.agreed) != before) {
                 return 0;
             }
             all.replace(before, new Agreed(this, slot, resource, sign * (already + more)), transaction);

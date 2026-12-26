@@ -296,7 +296,45 @@ class ForgeTransfersTest {
         assertEquals(10, to.getEnergyStored(), "only what the other storage gave");
     }
 
-    private record Side(IEnergyStorage of) implements IEnergyStorage {
+    @Test
+    void aTransactionOpenedWhileAStorageSimulatesIsNotPromisedTheSameRoom() {
+        EnergyStorage real = new EnergyStorage(100);
+        EnergyHandler[] view = new EnergyHandler[1];
+        int[] inner = {0};
+        IEnergyStorage asking = new Side(real) {
+            private boolean asked;
+
+            @Override
+            public int receiveEnergy(int amount, boolean simulate) {
+                int answer = super.receiveEnergy(amount, simulate);
+                if (simulate && !asked) {
+                    asked = true;
+                    try (Transaction transaction = Transaction.open(Transaction.getCurrentOpenedTransaction())) {
+                        inner[0] = view[0].insert(100, transaction);
+                        transaction.commit();
+                    }
+                }
+                return answer;
+            }
+        };
+        view[0] = ForgeTransfers.energy(asking, null);
+        int outer;
+        try (Transaction transaction = Transaction.openRoot()) {
+            outer = view[0].insert(100, transaction);
+            transaction.commit();
+        }
+        assertEquals(100, real.getEnergyStored());
+        assertEquals(100, inner[0] + outer);
+    }
+
+    private static class Side implements IEnergyStorage {
+
+        private final IEnergyStorage of;
+
+        Side(IEnergyStorage of) {
+            this.of = of;
+        }
+
         @Override
         public int receiveEnergy(int amount, boolean simulate) {
             return of.receiveEnergy(amount, simulate);
