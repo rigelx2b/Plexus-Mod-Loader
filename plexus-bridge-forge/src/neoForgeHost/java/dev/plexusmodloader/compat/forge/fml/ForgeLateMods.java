@@ -191,8 +191,11 @@ final class ForgeLateMods {
                 Object registryKey = key.invoke(null, id);
                 for (ForgeModContainer mod : mods) {
                     current[0] = mod;
-                    registration.postLate(registryKey, target, mod.forgeModBus());
+                    registration.postLate(registryKey, target, mod.forge());
                 }
+                current[0] = null;
+                // ADR-0051 106: Forge applies its object holders after the registry's event.
+                registration.standInLate(registryKey, target, classes);
             }
         } catch (java.lang.reflect.InvocationTargetException e) {
             throw e.getCause() instanceof RuntimeException runtime ? runtime : new IllegalStateException(e.getCause());

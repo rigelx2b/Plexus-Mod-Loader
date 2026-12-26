@@ -1,6 +1,7 @@
 package dev.plexusmodloader.devtools.gradle.minecraft;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
@@ -12,8 +13,13 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 import org.gradle.api.GradleException;
+import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.provider.ListProperty;
+import org.gradle.api.provider.MapProperty;
 import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.InputFiles;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.work.DisableCachingByDefault;
 
 /**
@@ -40,9 +46,35 @@ public abstract class VerifiedGameRunTask extends RunMinecraftTask {
     @Input
     public abstract ListProperty<String> getExpectedFiles();
 
+    /**
+     * The Forge jars of a run with {@code -Dplexus.forgeOnNeoForge.diagnose=all} that must each run beside NeoForge, but for
+     * {@link #getForgeModsLeftOut()}; empty (the default) checks none.
+     */
+    @InputFiles
+    @PathSensitive(PathSensitivity.NAME_ONLY)
+    public abstract ConfigurableFileCollection getForgeModsThatRun();
+
+    /**
+     * Which of {@link #getForgeModsThatRun()}, and of the Forge mods nested in them, are rightly left out: a glob of the
+     * jar's file name, and why. The task fails when another one is left out, and when one of these runs.
+     */
+    @Input
+    public abstract MapProperty<String, String> getForgeModsLeftOut();
+
     public VerifiedGameRunTask() {
         getUnexpectedOutput().convention(List.of());
         getExpectedFiles().convention(List.of());
+    }
+
+    /**
+     * Skips this task on a machine without a display ({@link GameDisplay}), with a warning that says why: Gradle reports it
+     * as {@code SKIPPED}, not as run. With a display nothing changes.
+     */
+    public void needsDisplay() {
+        GameDisplay.missing().ifPresent(reason -> onlyIf("a display is available", task -> {
+            getLogger().warn("{} SKIPPED, not verified: {}", getName(), reason);
+            return false;
+        }));
     }
 
     @Override
@@ -64,6 +96,12 @@ public abstract class VerifiedGameRunTask extends RunMinecraftTask {
             if (!Files.exists(runDirectory.resolve(expected))) {
                 problems.add("missing file: " + expected);
             }
+        }
+        if (!getForgeModsThatRun().isEmpty()) {
+            List<String> given =
+                    getForgeModsThatRun().getFiles().stream().map(File::getName).toList();
+            problems.addAll(ForgeOnNeoForgeLeftOut.problems(
+                    output, given, getForgeModsLeftOut().get()));
         }
         if (!problems.isEmpty()) {
             throw new GradleException(getName() + " failed: " + problems + ". Full output: " + outputLog);

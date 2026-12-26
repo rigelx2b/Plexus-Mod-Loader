@@ -2,10 +2,10 @@
 
 # plexus-fabric-api-neoforge-v26_2 — Fabric API Host Module for NeoForge 26.2
 
-For Fabric API modules that cannot run normally alongside NeoForge even with Plexus Mod Loader's Mixin bridge, builds an in-house Fabric API implementation ("host module", `ADR-0031`) operating on top of `NeoForge 26.2.0.93` hooks.
+For Fabric API modules that cannot run normally alongside NeoForge even with Plexus Mod Loader's Mixin bridge, builds an in-house Fabric API implementation ("host module", `ADR-0031`) operating on top of `NeoForge 26.2.0.95` hooks.
 
 ## What This Module Does
-- Builds Plexus Mod Loader's in-house Fabric API modules ("host modules", `ADR-0031`) on top of `NeoForge 26.2.0.93` hooks.
+- Builds Plexus Mod Loader's in-house Fabric API modules ("host modules", `ADR-0031`) on top of `NeoForge 26.2.0.95` hooks.
 - Replaces modules that cannot run normally alongside NeoForge even with Plexus Mod Loader's Mixin bridge.
 - Currently includes fifteen modules sharing the same public API as the corresponding modules in Fabric API `0.161.0+26.2`: `fabric-block-api-v1` (`3.1.0+plexus.neoforge.26.2`), `fabric-biome-api-v1` (`18.0.6+plexus.neoforge.26.2`, `always` replacing even if the original is loaded), `fabric-item-api-v1` (`14.5.0+plexus.neoforge.26.2`), `fabric-registry-sync-v0` (`7.1.1+plexus.neoforge.26.2`), `fabric-object-builder-api-v1` (`24.1.1+plexus.neoforge.26.2`), `fabric-content-registries-v0` (`11.3.2+plexus.neoforge.26.2`), `fabric-data-generation-api-v1` (`25.6.0+plexus.neoforge.26.2`), `fabric-menu-api-v1` (`2.0.17+plexus.neoforge.26.2`), client module `fabric-screen-api-v1` (`5.2.1+plexus.neoforge.26.2`), `fabric-sound-api-v1` (`2.0.5+plexus.neoforge.26.2`), `fabric-rendering-fluids-v1` (`6.0.4+plexus.neoforge.26.2`), `fabric-rendering-v1` (`25.3.3+plexus.neoforge.26.2`), `fabric-renderer-api-v1` (`14.1.4+plexus.neoforge.26.2`), `fabric-renderer-indigo` (`9.1.4+plexus.neoforge.26.2`, `always`), `fabric-model-loading-api-v1` (`8.0.17+plexus.neoforge.26.2`).
 - Sources are the identically named modules from Sinytra Forgified Fabric API (https://github.com/Sinytra/ForgifiedFabricAPI, branch `26.2.x`, commit `40f8ce0`). These apply NeoForge-specific changes to Fabric API (`FabricMC`, https://github.com/FabricMC/fabric) modules.
@@ -16,6 +16,8 @@ For Fabric API modules that cannot run normally alongside NeoForge even with Ple
   - `ClientItemEventHooks` is a Fabric `ClientModInitializer` (client entry point) that registers listeners on `NeoForge.EVENT_BUS`.
   - `DataComponentMapBuilderMixin` explicitly declares `getOrDefault` because NeoForge's `IDataComponentMapBuilderExtensions` and `DataComponentGetter` both provide default methods.
   - `IItemExtensionMixin.isPrimaryItemFor` reflects explicit `EnchantmentEvents.ALLOW_ENCHANTING` responses first.
+  - The preferred equipment slot of an item (`FabricItem.Properties.equipmentSlot`) comes from Fabric API's own `LivingEntityMixin`. Forgified Fabric API answers it in `IItemExtension.getEquipmentSlot`, which has no entity to ask about.
+  - `PictureInPictureRendererRegistry` factories get the `Minecraft` client in their first call too, which only asks for the render state class.
 - The header of each file specifies the source file, commit, and Plexus Mod Loader's modifications.
 - The license is `Apache License 2.0`, and the jars contain `LICENSE_fabric-api` (both projects share identical text, with no `NOTICE` file).
 
@@ -44,7 +46,7 @@ For Fabric API modules that cannot run normally alongside NeoForge even with Ple
 - The `custom` field `plexusmodloader:host-module` in `fabric.mod.json` (`host` `neoforge`, `minecraft` `26.2`, `replaces` respective module versions).
 - Implementation source code tailored to NeoForge hooks: `fabric-block-api-v1` and `fabric-item-api-v1` implementation code (`net.fabricmc.fabric.api.block.v1.*`, `net.fabricmc.fabric.api.item.v1.*`, `net.fabricmc.fabric.api.client.item.v1.*`, `net.fabricmc.fabric.impl.*`, `net.fabricmc.fabric.mixin.*`).
 - Gradle build tasks: `installNeoForgeClient`, `<sourceSet>CompileGame`, `<sourceSet>Jar`, `hostModuleIndex`, `hostModuleResources`.
-- Build artifact jars (fifteen jars under `META-INF/plexusmodloader/host-modules/neoforge-26.2.0.93/`) and the index file `META-INF/plexusmodloader/host-modules.properties` (keys `neoforge-26.2.0.93.<mod ID>`, and `neoforge-26.2.0.93.<mod ID>.always=true` for modules that replace even if the original is loaded).
+- Build artifact jars (fifteen jars under `META-INF/plexusmodloader/host-modules/neoforge-26.2.0.95/`) and the index file `META-INF/plexusmodloader/host-modules.properties` (keys `neoforge-26.2.0.95.<mod ID>`, and `neoforge-26.2.0.95.<mod ID>.always=true` for modules that replace even if the original is loaded).
 - Consumable configuration `hostModuleElements` delivering artifacts to `plexus-bridge-fabric`.
 
 ## What It Does Not Do
@@ -56,7 +58,7 @@ For Fabric API modules that cannot run normally alongside NeoForge even with Ple
 
 ## Dependencies
 - Minecraft `26.2` (`plexus.minecraft-compile`, fixed via `plexusCompileMinecraft=26.2` in the module's `gradle.properties`).
-- NeoForge's patched client jar: based on `libraries/net/neoforged/minecraft-client-patched/26.2.0.93/minecraft-client-patched-26.2.0.93.jar`, generated by the `installNeoForgeClient` task (`NeoForgeClientInstallTask`) running `NeoForge 26.2.0.93`'s installer (verified SHA-1 `97205829a020fc9389f504a77f590b54157c8dde`) with `--installClient` into `~/.gradle/caches/plexus-neoforge/26.2.0.93/client` (network required on first run).
+- NeoForge's patched client jar: based on `libraries/net/neoforged/minecraft-client-patched/26.2.0.95/minecraft-client-patched-26.2.0.95.jar`, generated by the `installNeoForgeClient` task (`NeoForgeClientInstallTask`) running `NeoForge 26.2.0.95`'s installer (verified SHA-1 `70f09ae3a331bea6f247a20f08219eda00c15e4b`) with `--installClient` into `~/.gradle/caches/plexus-neoforge/26.2.0.95/client` (network required on first run).
 - The `ClassTweakedJarTask` (`<sourceSet>CompileGame`) task applies the module's class tweakers (`accessible`, `extendable`, `mutable`, `inject-interface`) to this jar at compile time only.
 - Other `compileOnly` inputs: NeoForge universal jar, Fabric Loader, Mixin, MixinExtras, `fabric-api-base` `2.0.4+ece063239e`, `fabric-resource-loader-v1` `2.0.13+9edec1269e`, `fabric-lifecycle-events-v1` `4.1.4+29b6eb019e`, `fabric-tag-api-v1` `2.1.4+515ac5339e`, `fabric-convention-tags-v2` `4.7.1+1f023a9e9e`, `fabric-recipe-api-v1` `9.0.22+11e1c9a39e`, `fabric-resource-conditions-api-v1` `6.1.0+10e9a28b9e`, `jspecify`, JetBrains annotations, NeoForge's event bus, FML loader, and mergetool API.
 
@@ -84,18 +86,18 @@ For Fabric API modules that cannot run normally alongside NeoForge even with Ple
 - Verifies replacement logic via unit test `HostModulesTest` in `plexus-runtime-impl`.
 
 ## Representative Flow
-1. The `hostModuleResources` task places jars into `META-INF/plexusmodloader/host-modules/neoforge-26.2.0.93/` and writes the index `META-INF/plexusmodloader/host-modules.properties`. The consumable configuration `hostModuleElements` delivers this to `plexus-bridge-fabric` to include it only in that jar.
-2. At runtime (`plexus-runtime-impl`), when `NeoForge 26.2.0.93` is the host, `HostPatchCheck` first marks original modules that do not match the patches as `PLEXUS-COMPAT-224`.
+1. The `hostModuleResources` task places jars into `META-INF/plexusmodloader/host-modules/neoforge-26.2.0.95/` and writes the index `META-INF/plexusmodloader/host-modules.properties`. The consumable configuration `hostModuleElements` delivers this to `plexus-bridge-fabric` to include it only in that jar.
+2. At runtime (`plexus-runtime-impl`), when `NeoForge 26.2.0.95` is the host, `HostPatchCheck` first marks original modules that do not match the patches as `PLEXUS-COMPAT-224`.
 3. For each module omitted via `224` or marked as `always`, `HostModules.replaceLeftOut` extracts the host module indexed for that host release, evaluates it like a regular mod file, places it in the original module's position, and logs the replacement.
 4. `HostPatchCheck` is re-run against the replaced results to verify that the host modules also conform to the patches.
 5. During the link verification step (`ModLinkVerifier`), the host's patched game and loader jars are read before the vanilla jar to verify links.
 
 ## Known Limitations
-- Built exclusively for `NeoForge 26.2.0.93`.
+- Built exclusively for `NeoForge 26.2.0.95`.
 - Must be rebuilt and re-verified when a new NeoForge release comes out.
 - Window task `neoForgeFabricClientProbe` (test mod `fabric-client-probe`) verifies tooltip lines, screen events, extended menu screens and opening data, water fluid handlers, and streaming sound `getAudioStream` on the client, matching output lines from Fabric standalone (`fabricClientProbe`). Rendering results (HUD elements, picture-in-picture, FRAPI meshes, Indigo lighting, model plugins) have not been visually inspected, and there are no test mods verifying them. The client-side ordering of object-builder (Fabric initialization after NeoForge registration) has also not been verified via window tasks.
 - `sodium-frapi.mixins.json` from Sodium for NeoForge is not applied because FML cannot see Fabric mods, failing with "required mod 'fabric_renderer_api_v1' is missing", and Indigo also fails to see Sodium's `contains_renderer` property and registers itself. Whether FRAPI block models from Fabric mods render as in Fabric alongside Sodium has not been verified.
-- FFAPI was built against NeoForge 26.2.0.88. On 26.2.0.93, verification only covers compilation, host checks, and class loading.
+- FFAPI was built against NeoForge 26.2.0.88. On 26.2.0.95, verification only covers compilation, host checks, and class loading.
 - Fabric mods requiring module versions newer than the version of each module are handled by standard version checks.
 - content-registries delegates Fabric fluid behaviors (`FluidBehavior`)—swimming, drowning, fluid jumping, fluid movement, and boating—to NeoForge `FluidType` instead of replacing them via Fabric mixins, as FFAPI does. It assigns a NeoForge `FluidType` (`FabricFluidType`: delegating `canSwim`, `canDrownIn`, `supportsBoating`, and `move` to `FluidBehavior`; `NeoForgeFluidTypes`; `FluidMixin` at the head of `Fluid.getFluidType`) to each Fabric fluid tag possessing a `FluidBehavior`, and maps water and lava tags to NeoForge's own types. Previously, when fluids from Fabric mods flowed, NeoForge stopped the server with "Mod fluids must override getFluidType.". Drowning, swimming, sinking, and boating are verified by `neoForgeFabricApiGameTest` (26.2, 26.3) and window task `neoForgeFluidClient`.
 - data-generation only runs the tag provider in game tests. Recipe, loot, model, and language providers, as well as data generation execution (`-Dfabric-api.datagen`), have not been verified alongside NeoForge. Because NeoForge's server `Main` checks the EULA before the creation of `DedicatedServerSettings` where Fabric API initiates data generation, Plexus Mod Loader's verification (not agreeing to the EULA) does not reach that point. Actual data generation in Fabric standalone is verified by `fabricDatagenRun`. Tag files generated alongside NeoForge write removal lists to both NeoForge's `remove` and `fabric:remove` (Fabric standalone writes only `fabric:remove`).

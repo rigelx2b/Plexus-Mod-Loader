@@ -32,7 +32,7 @@ val worldsSavedLine =
 // Plexus Mod Loader's packs for other loaders' mods, when the host's Fabric API build makes none (ForeignModPacks).
 val foreignModPacksLine = "[Plexus Mod Loader] Adding resource and data packs for"
 
-// Whether Plexus Mod Loader has a NeoForge release for this version (the list the runtime reads; 1.21.11 has none).
+// Whether Plexus Mod Loader has a NeoForge release for this version (the list the runtime reads; 1.20.1 has none).
 val hasNeoForgeRelease = Properties().apply {
     rootProject.file("plexus-bridge-forge/src/main/resources/dev/plexusmodloader/compat/forge/neoforge-releases.properties")
         .inputStream().use(::load)
@@ -119,8 +119,8 @@ val gameTestMain =
     }
 
 // The server rules of each adapter differ with what the version has. 1.21.11 has no
-// plexus:builtin_registries_refreeze or plexus:custom_payload_encoding; 1.20.1 needs no payload decoding rules and runs
-// configuration exchanges in the login phase.
+// plexus:builtin_registries_refreeze; 1.20.1 needs no payload decoding rules and runs configuration exchanges in the
+// login phase.
 val transformationPlanLines =
     when (minecraftModules) {
         // 2026-11-07: counted again after the 2.1.0 Native API hooks (all accepted, none rejected).
@@ -128,7 +128,8 @@ val transformationPlanLines =
         "1.20.4" -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
         // 1.21.1: plexus:custom_payload_encoding (ADR-0026 40) since 2.1.10.
         "1.21.1" -> listOf("[Plexus Mod Loader] Transformation plan: 71 rule(s) accepted, 0 rejected (2 from mods)")
-        "1.21.11", "26.3" -> listOf("[Plexus Mod Loader] Transformation plan: 69 rule(s) accepted, 0 rejected (2 from mods)")
+        "26.3" -> listOf("[Plexus Mod Loader] Transformation plan: 69 rule(s) accepted, 0 rejected (2 from mods)")
+        // 1.21.11: plexus:custom_payload_encoding since 3.0.0.
         else -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
     }
 
@@ -529,9 +530,9 @@ if (minecraft == "26.2") {
         // -PplexusTransformDisable=<rule IDs or *> for diagnosing a rule that conflicts with Forge's patches.
         providers.gradleProperty("plexusTransformDisable").orNull?.let { systemProperty("plexus.transform.disable", it) }
         expectedOutput.addAll(
-            "[Plexus Mod Loader] MinecraftForge 26.2-65.1.5 loads 3 Forge mod(s) itself on Plexus Mod Loader's game class loader",
+            "[Plexus Mod Loader] MinecraftForge 26.2-65.1.10 loads 3 Forge mod(s) itself on Plexus Mod Loader's game class loader",
             "[Plexus Mod Loader] Launching target 'plexusmodloader_server_gametest'",
-            "Forge mod loading, version 65.1.5",
+            "Forge mod loading, version 65.1.10",
             "[forge_hello] Constructed by FML in module ",
             "[forge_hello] Common setup: item forge_hello:hello_item is registered",
             // The mod's META-INF/accesstransformer.cfg widens a private field and a private method of the game.
@@ -542,7 +543,7 @@ if (minecraft == "26.2") {
             // FML loads the three Forge test mods; the Plexus mod is Plexus Mod Loader's (title screen counts).
             "[Plexus Mod Loader] Loaded mods per loader: 2 Plexus, 0 Fabric, 0 Quilt, 3 Forge",
             // Forge sets the server brand itself: Plexus Mod Loader's optional rule is off, reported without a warning.
-            "[Plexus Mod Loader] MinecraftForge 26.2-65.1.5 patched the target of Plexus Mod Loader's optional rule plexus:server_brand; that rule is off",
+            "[Plexus Mod Loader] MinecraftForge 26.2-65.1.10 patched the target of Plexus Mod Loader's optional rule plexus:server_brand; that rule is off",
             // FML's ModList answers for the Plexus mod too (ADR-0025); there is no Fabric mod here.
             "[forge_hello] ModList.isLoaded(\"fabric_lib\") = false",
             "[forge_hello] ModList.getModFileById(\"fabric_lib\") = null",
@@ -562,10 +563,10 @@ if (minecraft == "26.2") {
         gameArgumentOverrides.set(listOf<String>())
         runsNeoForge()
         expectedOutput.set(listOf(
-            "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 1 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
+            "[Plexus Mod Loader] NeoForge 26.2.0.95 loads 1 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
             "FML's FMLLoader: [create: buildTransformingLoader -> PlexusFml.buildTransformingLoader, runDiscovery: new ModsFolderLocator() -> PlexusFml.modsLocator()] (ADR-0026)",
             "module(s) defined by Plexus Mod Loader's game class loader",
-            "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.93 starts the game",
+            "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.95 starts the game",
             "You need to agree to the EULA in order to run the server",
         ))
     }
@@ -581,13 +582,13 @@ if (minecraft == "26.2") {
         runsNeoForge()
         systemProperty("plexus.test.attributionProbe", "com.example.neoforgehello.NeoForgeHello")
         expectedOutput.addAll(
-            "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 3 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
+            "[Plexus Mod Loader] NeoForge 26.2.0.95 loads 3 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
             // A mod FML 11 would refuse is left out before FML starts, so the others still run.
-            "[Plexus Mod Loader] PLEXUS-COMPAT-217 NeoForge mod neoforge_unmet (neoforge-unmet-$testModVersion.jar) is NOT loaded: it requires neoforge [27,), but 26.2.0.93 is installed; it requires not_installed_lib [1,), which is not installed",
-            "[Plexus Mod Loader] NeoForge 26.2.0.93: 2 of 3 NeoForge mod file(s) meet their requirements; 1 left out (PLEXUS-COMPAT-217)",
+            "[Plexus Mod Loader] PLEXUS-COMPAT-217 NeoForge mod neoforge_unmet (neoforge-unmet-$testModVersion.jar) is NOT loaded: it requires neoforge [27,), but 26.2.0.95 is installed; it requires not_installed_lib [1,), which is not installed",
+            "[Plexus Mod Loader] NeoForge 26.2.0.95: 2 of 3 NeoForge mod file(s) meet their requirements; 1 left out (PLEXUS-COMPAT-217)",
             // The loading screens and the title screen tell the player, who may never read the log.
             "[Plexus Mod Loader] 1 mod(s) in the mods folder are NOT loaded: neoforge_unmet. Each one's reason is listed above",
-            "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.93 starts the game",
+            "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.95 starts the game",
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
             "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
             "[neoforge_hello] ModList.isLoaded(\"neoforge\") = true",
@@ -629,7 +630,7 @@ if (minecraft == "26.2") {
         expectedOutput.addAll(
             "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
             "PLEXUS-COMPAT-229 [blocking] Forge on NeoForge: NeoForge hosts the game, and this MinecraftForge mod is not loaded due to: ",
-            "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.93 starts the game",
+            "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.95 starts the game",
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
             nativeHello,
             "All 1 required tests passed",
@@ -653,14 +654,13 @@ if (minecraft == "26.2") {
             native,
         ),
     ) {
-        description = "Forge on NeoForge (F-N2): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs a Forge mod that uses only @Mod, its mod bus and FMLCommonSetupEvent with Forge's own FMLModContainer, and forge-hello, which also reads Forge's ModList; a mod whose mixin does not fit is left out (PLEXUS-COMPAT-229)."
+        description = "Forge on NeoForge (F-N2): by default on this Minecraft version, NeoForge's FML constructs a Forge mod that uses only @Mod, its mod bus and FMLCommonSetupEvent with Forge's own FMLModContainer, and forge-hello, which also reads Forge's ModList; a mod whose mixin does not fit is left out (PLEXUS-COMPAT-229)."
         runsNeoForge()
-        systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
             "[Plexus Mod Loader] Forge on NeoForge: ",
             "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
             "@ModifyConstant constant 17.0 is not in",
-            "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.93 starts the game",
+            "[Plexus Mod Loader] Phase GAME_LAUNCH: NeoForge 26.2.0.95 starts the game",
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
             "[forge_on_neoforge_hello] constructed in module ",
             "[forge_on_neoforge_hello] FMLCommonSetupEvent received",
@@ -680,27 +680,28 @@ if (minecraft == "26.2") {
         modJars(":test-mods:neoforge-hello", ":test-mods:forge-hello", native),
     ) {
         classpath(forgeClassPath)
-        description = "Forge on NeoForge (F-N1): with -Dplexus.forgeOnNeoForge=on and NeoForge turned off, MinecraftForge hosts the game as without the setting."
+        description = "Forge on NeoForge (F-N1): with NeoForge turned off, MinecraftForge hosts the game as with -Dplexus.forgeOnNeoForge=off."
         systemProperty("plexus.forgeOnNeoForge", "on")
         systemProperty("plexus.neoforge", "off")
         expectedOutput.addAll(
-            "[Plexus Mod Loader] NeoForge cannot host this game with -Dplexus.forgeOnNeoForge=on, so MinecraftForge runs the game as it does without the setting.",
+            "[Plexus Mod Loader] NeoForge cannot host this game, so MinecraftForge runs it as it does with -Dplexus.forgeOnNeoForge=off.",
             "[Plexus Mod Loader] PLEXUS-COMPAT-221 1 NeoForge mod file(s) are NOT loaded",
             "[forge_hello] Constructed by FML in module ",
             nativeHello,
         )
         unexpectedOutput.addAll("PLEXUS-COMPAT-229", "[neoforge_hello] Constructed by FML")
     }
-    // The same mods without the setting: Forge hosts the game as before, and the NeoForge mod is left out (221).
+    // The same mods with the setting off: Forge hosts the game, and the NeoForge mod is left out (221).
     scenarios.gameTest(
         "forgeBesideNeoForge",
         modJars(":test-mods:neoforge-hello", ":test-mods:forge-hello", native),
     ) {
         classpath(forgeClassPath)
-        description = "Without -Dplexus.forgeOnNeoForge, MinecraftForge hosts a game with a Forge mod and a NeoForge mod as before; the NeoForge mod is left out (PLEXUS-COMPAT-221)."
+        description = "With -Dplexus.forgeOnNeoForge=off, MinecraftForge hosts a game with a Forge mod and a NeoForge mod; the NeoForge mod is left out (PLEXUS-COMPAT-221)."
+        systemProperty("plexus.forgeOnNeoForge", "off")
         expectedOutput.addAll(
             "[Plexus Mod Loader] PLEXUS-COMPAT-221 1 NeoForge mod file(s) are NOT loaded",
-            "Forge mod loading, version 65.1.5",
+            "Forge mod loading, version 65.1.10",
             "[forge_hello] Constructed by FML in module ",
             nativeHello,
         )
@@ -722,7 +723,7 @@ if (minecraft == "26.2") {
         runsNeoForge()
         expectedOutput.addAll(
             "NeoForge mod file(s) and 7 Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
-            "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 5 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
+            "[Plexus Mod Loader] NeoForge 26.2.0.95 loads 5 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
             "FML's Mixin: [createClassProcessorSet: MixinFacade.getClassProcessor() -> PlexusFml.mixinClassProcessor, loadPlugins: its plugin files through PlexusFml.withoutForeignFabricLoader] (ADR-0026 30)",
             "is left out of the game layer: NeoForge's mods use the MixinExtras of the Mixin that Fabric mods share (ADR-0026 30)",
             "Mixin configuration(s) of NeoForge's mods and libraries for the Mixin Fabric or Quilt mods share; FML's own Mixin does not start (ADR-0026 30)",
@@ -779,7 +780,7 @@ if (minecraft == "26.2") {
             "Forge mod(s) and 4 Fabric mod(s) run together; one Mixin serves both",
             "[Plexus Mod Loader] Loaded mods per loader: 2 Plexus, 4 Fabric, 0 Quilt, 3 Forge",
             "[Plexus Mod Loader] Mixin: 1 configuration(s) from 1 MinecraftForge mod(s) share Fabric's Mixin",
-            "Forge mod loading, version 65.1.5",
+            "Forge mod loading, version 65.1.10",
             "[forge_hello] Common setup: item forge_hello:hello_item is registered",
             "[forge_at] Mth.SIN has 65536 entries, debug flag MC_DEBUG_ACCESS_TRANSFORMER, SIN final: false",
             // Both loaders' Mixin configurations change the same method of MinecraftServer (Forge-patched).
@@ -812,9 +813,9 @@ if (minecraft == "26.2") {
         gameArgumentOverrides.set(listOf<String>())
         systemProperty("plexus.forge", "always")
         expectedOutput.set(listOf(
-            "[Plexus Mod Loader] MinecraftForge 26.2-65.1.5 loads 0 Forge mod(s) itself on Plexus Mod Loader's game class loader",
+            "[Plexus Mod Loader] MinecraftForge 26.2-65.1.10 loads 0 Forge mod(s) itself on Plexus Mod Loader's game class loader",
             "[Plexus Mod Loader] FML's game layer:",
-            "[Plexus Mod Loader] Phase GAME_LAUNCH: MinecraftForge 26.2-65.1.5 starts the game",
+            "[Plexus Mod Loader] Phase GAME_LAUNCH: MinecraftForge 26.2-65.1.10 starts the game",
             "You need to agree to the EULA in order to run the server",
         ))
     }
@@ -834,6 +835,19 @@ scenarios.gameTest("forgeWorldTest", files()) {
     )
 }
 
+// A Plexus Mod that adds and removes biome features on MinecraftForge. Forge's patch gives ChunkGenerator.featuresPerStep a
+// type of its own, and the world stopped loading when the game layer wrote the game's kind of index into it.
+scenarios.gameTest("nativeShowcaseOnForge", modJars(":examples:native-showcase-mod")) {
+    classpath(forgeClassPath)
+    description = "Runs a Plexus Mod that changes biome features on MinecraftForge, on the game test server of the selected Minecraft version."
+    systemProperty("plexus.forge", "always")
+    gameArgumentOverrides.set(
+        listOf("--universe", "universe", "--tests", "native_showcase:entity_joined_world_fires"),
+    )
+    expectedOutput.addAll("Forge mod loading, version ", "All 1 required tests passed")
+    unexpectedOutput.add("PLEXUS-WORLDGEN-003")
+}
+
 
 // Exercise Forge 26.3's Prediction-based selected-slot toss and the cancellable event on a real game server.
 if (minecraft == "26.3") {
@@ -843,7 +857,7 @@ if (minecraft == "26.3") {
         systemProperty("plexus.test.forgeDrop", "true")
         systemProperty("plexus.forge", "always")
         expectedOutput.addAll(
-            "Forge mod loading, version 66.1.0",
+            "Forge mod loading, version 66.1.13",
             "[forge_drop_probe] normal toss spawned one item; cancelled toss spawned none",
             "All 1 required tests passed",
             worldsSavedLine,
@@ -895,6 +909,32 @@ scenarios.gameTest("neoForgeWorldTest", if (neoForgeOnModLauncher) modJars(":tes
     }
 }
 
+// A Plexus Mod with data reload listeners beside NeoForge on 1.21.11 and 26.x (ADR-0026 44): NeoForge builds its server
+// reload event from the game's listeners and stops on any it does not know as vanilla, so the host adds the Plexus
+// listener through the event. native-reload-listener reads data files and has no channels, which NeoForge 21.11 refuses
+// (PLEXUS-COMPAT-234); native-showcase, on 26.x, has channels and reads files of two directories.
+if (minecraft == "1.21.11" || minecraft.startsWith("26.")) {
+    val showcase = minecraft.startsWith("26.")
+    scenarios.gameTest(
+        "neoForgePlexusReloadListeners",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:native-reload-listener") +
+            (if (showcase) modJars(":examples:native-showcase-mod") else files()),
+    ) {
+        description = "Runs NeoForge with Plexus Mods that read data files on reload through Plexus Mod Loader on the game test server: their listener goes through NeoForge's reload event."
+        runsNeoForge()
+        expectedOutput.addAll(
+            "[Plexus Mod Loader] NeoForge's server reload got the reload listener of Plexus mods as plexus:mod_data_files",
+            "[native_reload_listener] Loaded 1 note file(s)",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        if (showcase) {
+            expectedOutput.addAll("[native_showcase] Loaded 2 showcase message(s)", "[native_showcase] Loaded 1 banner file(s)")
+        }
+        unexpectedOutput.add("was added via mixin before the AddReloadListenerEvent")
+    }
+}
+
 // Forge on NeoForge, F-N2 on each 26.x version (ADR-0051): with -Dplexus.forgeOnNeoForge=on, NeoForge's FML constructs the Forge
 // mod forge-on-neoforge-hello (Forge's API only, no game classes) with Forge's own FMLModContainer, next to the NeoForge game
 // test harness, and passes FMLCommonSetupEvent on.
@@ -935,6 +975,34 @@ if (minecraft.startsWith("26.")) {
         ))
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
+    // Forge on NeoForge, ADR-0051 169 and 170: block entity capabilities both ways, and biome and loot modifiers.
+    scenarios.gameTest(
+        "forgeOnNeoForgeCapabilities",
+        modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-capabilities"),
+    ) {
+        description = "Forge on NeoForge: a Forge mod fills vanilla's chest and a hopper empties a Forge mod's block entity through NeoForge's item capability; a Forge capability is saved with its block entity; Forge biome and loot modifiers apply, on the game test server of the selected Minecraft version."
+        runsNeoForge()
+        systemProperty("plexus.forgeOnNeoForge", "on")
+        expectedOutput.addAll(
+            "[forge_on_neoforge_capabilities] chest: simulated left 0 with 0 stored, inserted left 0 with 5 stored",
+            "[forge_on_neoforge_capabilities] note: first new, loaded kept",
+            "[forge_on_neoforge_capabilities] note of a removed chest: absent",
+            "[forge_on_neoforge_capabilities] hopper: moved true, 1 apple(s) in it, 2 left above, energy false",
+            "[forge_on_neoforge_capabilities] the mod's own invalidateCaps ran: true",
+            // As much arrives as was agreed to, also when slots or sides share one store (ADR-0051 172).
+            "[forge_on_neoforge_capabilities] two slots of one room: agreed to 8, hold 8",
+            "[forge_on_neoforge_capabilities] two slots that show one stack of 10: gave 10, 0 left",
+            "[forge_on_neoforge_capabilities] two sides of one room: agreed to 8, hold 8",
+            "[forge_on_neoforge_capabilities] a slot that gives dirt for stone: agreed to 5, 10 left, 0 moved",
+            "[forge_on_neoforge_capabilities] 30 transactions between two blocks with 99 items: 99 to 99 in all, 76 in the second",
+            // The modifier in unlisted.json, which would add an emerald, is in no list.
+            "[forge_on_neoforge_capabilities] loot of dirt: diamond, dirt",
+            "[forge_on_neoforge_capabilities] temperature of the plains: 1.75",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.addAll("PLEXUS-COMPAT-229", " agreed to give ", " agreed to take ")
+    }
     // Forge on NeoForge, F-N3: the Forge events NeoForge's are passed on as (ForgeEventPairs), through each event's own
     // bus: lifecycle events on the mod bus, server lifecycle, tick and command events, and a cancelled EntityJoinLevelEvent
     // that keeps the entity out of NeoForge's level while an untagged one joins.
@@ -951,6 +1019,7 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_events] FMLConstructModEvent received",
             "[forge_on_neoforge_events] FMLDedicatedServerSetupEvent received",
             "[forge_on_neoforge_events] FMLLoadCompleteEvent received",
+            "[forge_on_neoforge_events] InterModComms greeting from the enqueue stage received",
             "[forge_on_neoforge_events] work queued in common setup ran 1 time(s) received",
             "[forge_on_neoforge_events] RegisterCommandsEvent received",
             "Forge on NeoForge: NeoForge's server reload listener event passed on to Forge mods (experimental, F-N3)",
@@ -961,6 +1030,9 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_events] ServerStartedEvent received",
             "[forge_on_neoforge_events] command /forge_on_neoforge_events registered: true",
             "[forge_on_neoforge_events] EntityJoinLevelEvent: tagged entity joined false, untagged entity joined true",
+            // ADR-0051 84: a Forge capability of an entity, saved, loaded and invalidated with it.
+            "[forge_on_neoforge_events] entity capability: first new, loaded kept, registered true",
+            "[forge_on_neoforge_events] capability of a removed entity: absent",
             "[forge_on_neoforge_events] ServerTickEvent.Pre received",
             "[forge_on_neoforge_events] ServerTickEvent.Post received",
             "[forge_on_neoforge_events] LevelTickEvent.Pre on SERVER received",
@@ -1071,7 +1143,7 @@ if (minecraft.startsWith("26.")) {
     }
     // Forge on NeoForge, F-N5: overrides of the methods Forge's extension interfaces add to game classes. One mod's item
     // overrides IForgeItem.getEntityLifespan, which NeoForge's IItemExtension has too: it runs, and NeoForge's game calls
-    // the override when it makes an item entity. The other's overrides IForgeItem.getBurnTime(ItemStack, RecipeType),
+    // the override when it makes an item entity. The other's overrides IForgeItem.onEntitySwing(ItemStack, LivingEntity),
     // which NeoForge's game does not have: the link check leaves it out before it runs, naming the override.
     scenarios.gameTest(
         "forgeOnNeoForgeExtensions",
@@ -1089,7 +1161,7 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_extension_override] getEntityLifespan called by the game: true",
             "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
             "1 override(s) of Forge extension methods that",
-            "ForgeOnNeoForgeExtensionUnfit\$FuelItem.getBurnTime overrides IForgeItem.getBurnTime(",
+            "ForgeOnNeoForgeExtensionUnfit\$SwingItem.onEntitySwing overrides IForgeItem.onEntitySwing(",
             "All 1 required tests passed",
             worldsSavedLine,
         )
@@ -1222,11 +1294,15 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_mod_list] ModList.isLoaded(forge_on_neoforge_mod_list_peer) = true, ModList.isLoaded(neoforge_gametest_harness) = false, ModList.size() = 2",
             "[forge_on_neoforge_mod_list] ModList.getModContainerById(forge_on_neoforge_mod_list): forge_on_neoforge_mod_list 1.0.0 \"Forge on NeoForge Mod List\"",
             // ADR-0051 38: Forge's own records of the mod files, from Forge's parser and scan.
+            // ADR-0051 M2
+            "[forge_on_neoforge_mod_list] NeoForge's loading issues with the warning: [first value], properties: {example=value}",
             "Forge on NeoForge: Forge's loading mod list has Forge's records of 2 Forge mod file(s)",
             "[forge_on_neoforge_mod_list] ModList.getModFileById: own file forge-on-neoforge-mod-list",
-            "same as LoadingModList's: true, peer's mods [forge_on_neoforge_mod_list_peer], forge: null",
+            "same as LoadingModList's: true, peer's mods [forge_on_neoforge_mod_list_peer], forge: net.minecraftforge.fml.loading.moddiscovery.ModFileInfo",
             "[forge_on_neoforge_mod_list] own file has mods.toml: true, container's dependencies: [forge!, minecraft!]",
-            "[forge_on_neoforge_mod_list] ModList.getAllScanData() in common setup: 2 file(s), this mod's @Mod found: true",
+            "[forge_on_neoforge_mod_list] ModList.getAllScanData() in common setup: 4 file(s), this mod's @Mod found: true",
+            // ADR-0051 75: the files Forge's own launch lists.
+            "[forge_on_neoforge_mod_list] ModList.getModFileById(minecraft) = $minecraft, ModList.getModFileById(forge) has a version: true",
             "[forge_on_neoforge_mod_list] ModLoadingContext.get() in the constructor: active namespace forge_on_neoforge_mod_list, container forge_on_neoforge_mod_list",
             "[forge_on_neoforge_mod_list] ModLoadingContext.get() in common setup: active namespace forge_on_neoforge_mod_list",
             "[forge_on_neoforge_mod_list] ModList.getMods() in common setup: [forge_on_neoforge_mod_list, forge_on_neoforge_mod_list_peer]",
@@ -1503,33 +1579,22 @@ if (minecraft.startsWith("26.")) {
         unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
     // Forge on NeoForge (ADR-0051 62): Forge's TagsUpdatedEvent is passed on from NeoForge's client packet event in a
-    // client game only, so a server calls no listener. Where NeoForge has no such event (26.1, 26.1.1), the pre-launch
-    // check leaves the mod naming Forge's event out with the reason instead of running it with a listener never called.
+    // client game only, so a server calls no listener. Where NeoForge has one event with a cause instead (26.1, 26.1.1),
+    // only the client packet's cause is passed on (ADR-0051 163).
     scenarios.gameTest(
         "forgeOnNeoForgeTagsUpdated",
         modJars(":test-mods:neoforge-gametest-harness", ":test-mods:forge-on-neoforge-tags-updated"),
     ) {
-        description = "Forge on NeoForge (ADR-0051 62): with -Dplexus.forgeOnNeoForge=on, a Forge mod with a TagsUpdatedEvent listener runs on the game test server where NeoForge has TagsUpdatedEvent.ClientPacketReceived (26.1.2, 26.2, 26.3) and is left out with the reason where it has not (26.1, 26.1.1)."
+        description = "Forge on NeoForge (ADR-0051 62): with -Dplexus.forgeOnNeoForge=on, a Forge mod with a TagsUpdatedEvent listener runs on the game test server of the selected Minecraft version, and the server's own tag update does not reach it."
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
-        if (minecraft == "26.1" || minecraft == "26.1.1") {
-            expectedOutput.addAll(
-                "[Plexus Mod Loader] PLEXUS-COMPAT-229 1 Forge mod file(s) are NOT loaded: NeoForge hosts the game",
-                "PLEXUS-COMPAT-229 forge-on-neoforge-tags-updated-",
-                "net/minecraftforge/event/TagsUpdatedEvent is not passed on with this NeoForge and Forge release (no net/neoforged/neoforge/event/TagsUpdatedEvent\$ClientPacketReceived)",
-                "All 1 required tests passed",
-                worldsSavedLine,
-            )
-            unexpectedOutput.add("[forge_on_neoforge_tags_updated] constructed")
-        } else {
-            expectedOutput.addAll(
-                "[forge_on_neoforge_tags_updated] constructed",
-                "[forge_on_neoforge_tags_updated] TagsUpdatedEvent listener calls on the server 0",
-                "All 1 required tests passed",
-                worldsSavedLine,
-            )
-            unexpectedOutput.add("PLEXUS-COMPAT-229")
-        }
+        expectedOutput.addAll(
+            "[forge_on_neoforge_tags_updated] constructed",
+            "[forge_on_neoforge_tags_updated] TagsUpdatedEvent listener calls on the server 0",
+            "All 1 required tests passed",
+            worldsSavedLine,
+        )
+        unexpectedOutput.add("PLEXUS-COMPAT-229")
     }
     // Forge on NeoForge, F-N6: a Forge mod's COMMON and SERVER configs (Forge's ForgeConfigSpec), kept and loaded by
     // Forge's own config tracker: a value read in the constructor is its default (production), the COMMON file the mod
@@ -1547,6 +1612,8 @@ if (minecraft.startsWith("26.")) {
             "Forge on NeoForge: Forge's config tracker loaded 1 COMMON config(s) of Forge mods (experimental, F-N6)",
             "[forge_on_neoforge_config] COMMON config loaded from forge_on_neoforge_config-common.toml: count 10, enabled false",
             "[forge_on_neoforge_config] common setup: COMMON config loaded before it true, count 10, corrected file holds count = 10 true",
+            // ADR-0051 M5: a NeoForge config registered as through Forge Config API Port, heard of by Forge's event.
+            "[forge_on_neoforge_config] NeoForge config loaded, by Forge's event: COMMON of forge_on_neoforge_config, size 7, in the event 7, file exists true",
             "[forge_on_neoforge_config] SERVER config loaded from forge_on_neoforge_config-server.toml: greeting hello",
             "Forge on NeoForge: Forge's config tracker loaded 1 SERVER config(s) of Forge mods from the world's serverconfig folder (experimental, F-N6)",
             "[forge_on_neoforge_config] server started: SERVER config in the world's serverconfig folder true, file exists true",
@@ -1569,7 +1636,7 @@ if (minecraft.startsWith("26.")) {
         systemProperty("plexus.forgeOnNeoForge", "on")
         expectedOutput.addAll(
             "[forge_on_neoforge_network] channel built: forge_on_neoforge_network:main",
-            "Forge on NeoForge: 2 Forge channel(s) carried as NeoForge payloads ",
+            "Forge on NeoForge: 3 Forge channel(s) carried as NeoForge payloads ",
             "[forge_on_neoforge_network] sent to ALL with no players",
             "[forge_on_neoforge_network] mock player got 2 packet(s) on the channel",
             // ADR-0051 32: an event channel's send, and the remote check answered from NeoForge's negotiation.
@@ -1688,6 +1755,25 @@ if (minecraft.startsWith("26.")) {
             "NeoForge's FML runs",
         )
     }
+    // With an entity in the world: without Forge's jars, no rule may call Forge's classes when an entity is saved or
+    // removed.
+    scenarios.gameTest(
+        "forgeOnNeoForgeLinkCheckAloneEntities",
+        modJars(
+            ":test-mods:neoforge-gametest-harness",
+            ":test-mods:forge-on-neoforge-patch-member",
+            ":test-mods:forge-on-neoforge-needs-patch-member",
+            ":examples:native-showcase-mod",
+        ),
+    ) {
+        description = "Forge on NeoForge: when the link check leaves every Forge mod out, entities are still saved and removed without Forge's classes."
+        runsNeoForge()
+        gameArgumentOverrides.set(
+            listOf("--universe", "universe", "--tests", "native_showcase:entity_joined_world_fires"),
+        )
+        expectedOutput.addAll("PLEXUS-COMPAT-229 2 Forge mod file(s) are NOT loaded", "All 1 required tests passed")
+        unexpectedOutput.add("NoClassDefFoundError")
+    }
 }
 
 // NeoForge 21.1 and 20.4 on the dedicated server (ADR-0043): FML 4's own startup on Plexus Mod Loader's ModLauncher, the mod
@@ -1732,7 +1818,7 @@ val matrix = listOfNotNull(
         runsNeoForge()
         systemProperty("plexus.test.attributionProbe", "com.example.neoforgeearly.NeoForgeEarlyService")
         if (!hasNeoForgeRelease) {
-            // No NeoForge release for this version (such as 1.21.11): the mods are reported and left out, the game runs.
+            // No NeoForge release for this version (1.20.1): the mods are reported and left out, the game runs.
             expectedOutput.addAll(
                 "PLEXUS-COMPAT-216 NeoForge cannot run here (java.io.IOException: Plexus Mod Loader has no NeoForge release for Minecraft $minecraft)",
                 "NeoForge mod neoforge_early_service 1.0.0 (neoforge-early-service-$testModVersion.jar): BLOCKED - NOT loaded",
@@ -2224,36 +2310,66 @@ val brokenUnderForge = listOf(
     "rhino-2101.2.7-build.81.jar",
     "rhino-2101.2.7-build.85.jar",
 )
+// The corpus's Forge mods that are rightly left out beside NeoForge, by jar and with the reason. The runs of the
+// corpus with Forge on NeoForge (server, client check and client window) fail when another one is left out, and when one
+// of these runs, so that the list stays true.
+val forgeModsLeftOutBesideNeoForge = buildMap {
+    put("CrashAssistant-*.jar", "hooks into MinecraftForge's launcher internals, out of scope in 3.0.0")
+    put("CustomSkinLoader_Universal-*.jar", "uses MinecraftForge's launcher internals, out of scope in 3.0.0")
+    if (minecraft.startsWith("26.1")) {
+        // Known limitations of 3.0.0 (CHANGELOG.md); both run on MinecraftForge.
+        put("BHMenu-Forge-*.jar", "uses MinecraftForge's GUI widgets and GameShuttingDownEvent")
+        put("ModernUI-Forge-*.jar", "uses Forge classes and Forge-patched members that NeoForge's game does not have")
+    }
+    if (minecraft == "26.1" || minecraft == "26.1.1") {
+        // Forge 62 and 63 are these versions' releases; MinecraftForge leaves the same files out there.
+        listOf(
+            "AdvancementPlaques-*.jar", "Highlighter-*.jar", "Iceberg-*.jar", "InventoryProfilesNext-forge-*.jar",
+            "Prism-*.jar", "carryon-forge-*.jar", "durabilitytooltip-*.jar", "libIPN-forge-*.jar",
+            "supermartijn642configlib-*.jar",
+        ).forEach { put(it, "requires Forge 64 or later, the release for 26.1.2") }
+    }
+    if (minecraft == "26.1") {
+        val missingConfig = "its manifest names kuma_api.api.mixins.json, which no installed jar has; Forge 62.0.9 refuses it too"
+        put("balm-forge-*.jar", missingConfig)
+        put("kuma-api-forge-*.jar", "nested in Balm: $missingConfig")
+    }
+}
 if (minecraft.startsWith("26.")) {
-    // Forge on NeoForge, F-N8 (measurement, not in compatibilityCorpus yet): every Forge mod of the corpus on NeoForge's
+    // Forge on NeoForge, F-N8: every Forge mod of the corpus on NeoForge's
     // game test server with the flag on. The runtime's and the host's checks leave out what does not fit, each with
     // PLEXUS-COMPAT-229 and its reasons; the rest run. Left out as in the Forge runs: notOnGameTestServer and
     // brokenUnderForge. The log is the per-jar table of why a Forge mod does not run yet.
+    val corpusForgeModsForServer = files(corpusRoot.map {
+        it.dir("forge").asFileTree.matching {
+            include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge)
+            // CWB (Cubes Without Borders) is a multi-loader jar; NeoForge runs its NeoForge entry, whose constructor
+            // loads its config and reaches the client class com.mojang.blaze3d.platform.Window (NoClassDefFoundError on
+            // the game test server: 5.0.0 on 26.3 and the 26.1.1 build, 2026-11-23), which stops mod construction. Not
+            // a Forge mod; left out on every version.
+            exclude("cwb-*.jar")
+        }
+    })
+    // Client-only mods, which a server leaves out, by what their mods.toml says.
+    val clientOnlyForgeMods = listOf(
+        "BetterAdvancements-Forge-*.jar", "EuphoriaPatcher-*-forge.jar", "MouseTweaks-forge-*.jar",
+        "ShoulderSurfing-Forge-*.jar", "bhmenu-forge-*.jar",
+    ).associateWith { "a client-only mod" }
     scenarios.gameTest(
         "corpusForgeOnNeoForge",
-        modJars(":test-mods:neoforge-gametest-harness") +
-            files(corpusRoot.map {
-                it.dir("forge").asFileTree.matching {
-                    include("*.jar"); exclude(notOnGameTestServer); exclude(brokenUnderForge)
-                    // CWB (Cubes Without Borders) is a multi-loader jar; NeoForge runs its NeoForge entry, whose
-                    // constructor loads its config and reaches the client class com.mojang.blaze3d.platform.Window
-                    // (NoClassDefFoundError on the game test server: 5.0.0 on 26.3 and the 26.1.1 build, 2026-11-23),
-                    // which stops mod construction. Not a Forge mod; left out on every version.
-                    exclude("cwb-*.jar")
-                }
-            }),
+        modJars(":test-mods:neoforge-gametest-harness") + corpusForgeModsForServer,
     ) {
-        description = "Forge on NeoForge (F-N8 measurement): with -Dplexus.forgeOnNeoForge=on, every Forge mod of the corpus on NeoForge's game test server; those that do not fit are left out with PLEXUS-COMPAT-229 and their reasons (network)."
+        description = "Forge on NeoForge (F-N8): with -Dplexus.forgeOnNeoForge=on, every Forge mod of the corpus on NeoForge's game test server; those that do not fit are left out with PLEXUS-COMPAT-229 and their reasons (network)."
         dependsOn(modCorpus)
         runsNeoForge()
         systemProperty("plexus.forgeOnNeoForge", "on")
-        // ADR-0051 27: -PforgeOnNeoForgeDiagnose logs every reason of every Forge mod, one line each; the same mods run.
-        if (providers.gradleProperty("forgeOnNeoForgeDiagnose").isPresent) {
-            systemProperty("plexus.forgeOnNeoForge.diagnose", "all")
-            expectedOutput.add("Forge on NeoForge diagnosis: ")
-        }
+        // ADR-0051 27: every reason of every Forge mod, one line each; the same mods run.
+        systemProperty("plexus.forgeOnNeoForge.diagnose", "all")
+        forgeModsThatRun.from(corpusForgeModsForServer)
+        forgeModsLeftOut.set(forgeModsLeftOutBesideNeoForge + clientOnlyForgeMods)
         expectedOutput.addAll(
             "Forge on NeoForge: NeoForge's FML runs ",
+            "Forge on NeoForge diagnosis: ",
             "All 1 required tests passed",
             worldsSavedLine,
         )
@@ -2454,7 +2570,7 @@ val corpusScenarios = listOf(
             "[neoforge_environment_probe] Fabric Loader API visible: false, Quilt Loader API visible: false",
             "for lambdynlights finds lambdynlights.toml: true",
             corpusCounts(
-                "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 38 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
+                "[Plexus Mod Loader] NeoForge 26.2.0.95 loads 38 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                 "[Plexus Mod Loader] NeoForge ",
                 "[Plexus Mod Loader] NeoForge 26.1.0.19-beta loads 35 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
             ),
@@ -2487,7 +2603,7 @@ val corpusScenarios = listOf(
             listOf(
                 // 2026-11-07: 37 -> 36 since this run leaves out neoForgeClientClassesOnServer too (Zoomify, ADR-0043 merge).
                 corpusCounts(
-                    "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 36 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
+                    "[Plexus Mod Loader] NeoForge 26.2.0.95 loads 36 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                     "[Plexus Mod Loader] NeoForge ",
                     "[Plexus Mod Loader] NeoForge 26.1.0.19-beta loads 33 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                 ),
@@ -2507,7 +2623,7 @@ val corpusScenarios = listOf(
         // The requirements check (PLEXUS-COMPAT-209), FML constructing the mods, and the world created, ticked and saved.
         expectedOutput.addAll(
             corpusCounts(
-                "MinecraftForge 26.2-65.1.5: 32 of 38 Forge mod file(s) meet their requirements; 6 left out",
+                "MinecraftForge 26.2-65.1.10: 32 of 38 Forge mod file(s) meet their requirements; 6 left out",
                 "MinecraftForge $minecraft-",
                 "MinecraftForge 26.1-62.0.9: 18 of 36 Forge mod file(s) meet their requirements; 18 left out",
             ),
@@ -2577,7 +2693,7 @@ val corpusScenarios = listOf(
             // Forge's patch rules out are not the 26.x ones, so these are checked on the 26.x versions only.
             expectedOutput.addAll(
                 corpusCounts(
-                    "PLEXUS-COMPAT-224 1 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.5 patches it: architectury.",
+                    "PLEXUS-COMPAT-224 1 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.2-65.1.10 patches it: architectury.",
                     "mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge ",
                     // On 26.1 three Fabric API modules are left out with architectury; on 26.2 only architectury is.
                     "PLEXUS-COMPAT-224 4 mod(s) are NOT loaded, because Plexus Mod Loader cannot run them as written on the game as MinecraftForge 26.1-62.0.9 patches it: architectury, fabric-content-registries-v0, fabric-data-generation-api-v1, fabric-entity-events-v1.",
@@ -2772,7 +2888,9 @@ val corpusScenarios = listOf(
     },
     scenarios.gameTest("corpusAll", gameTestCorpus("fabric", "neoforge", "forge") + modJars(native, fabric, gameTestHarness)) {
         dependsOn(modCorpus)
-        // With Forge mods, NeoForge does not run (ADR-0026 34): its mods are named with the reason, then diagnosed.
+        // With Forge on NeoForge off, NeoForge does not run beside Forge mods (ADR-0026 34): its mods are named with the
+        // reason, then diagnosed.
+        systemProperty("plexus.forgeOnNeoForge", "off")
         expectedOutput.add("NeoForge mod file(s) are NOT loaded: MinecraftForge mods are in the same game")
         expectedOutput.addAll(nativeHello, fabricHello, corpusCounts("[Plexus Mod Loader] Foreign mods: 98 loaded, 160 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 92 loaded, 157 not loaded"), corpusCounts("[Plexus Mod Loader] Initialising 98 foreign mod(s)", "[Plexus Mod Loader] Initialising ", "[Plexus Mod Loader] Initialising 92 foreign mod(s)"), worldsSavedLine)
     },
@@ -3296,16 +3414,16 @@ val quiltCorpusScenarios = listOf(
             corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 121 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 103 loaded, 125 not loaded"),
             // FusionFix (Quilt) needs Fusion; Forge's build of Fusion, mostly the same classes, stands in for the Fabric
             // build it leaves out (ADR-0026 37).
-            corpusCounts("mods that need fusion use MinecraftForge 26.2-65.1.5's build fusion 1.3.16", "share Fabric's Mixin"),
+            corpusCounts("mods that need fusion use MinecraftForge 26.2-65.1.10's build fusion 1.3.16", "share Fabric's Mixin"),
             corpusCounts("FusionFix has now started!", "share Fabric's Mixin"),
             corpusCounts(
-                "MinecraftForge 26.2-65.1.5: 41 of 47 Forge mod file(s) meet their requirements; 6 left out",
+                "MinecraftForge 26.2-65.1.10: 41 of 47 Forge mod file(s) meet their requirements; 6 left out",
                 "MinecraftForge $minecraft-",
                 "MinecraftForge 26.1-62.0.9: 24 of 40 Forge mod file(s) meet their requirements; 16 left out",
             ),
             corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 51 Fabric, 71 Quilt, 42 Forge", "[Plexus Mod Loader] Loaded mods per loader: ", "[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 40 Fabric, 63 Quilt, 25 Forge"),
             corpusCounts("b-side-1.0.jar is built for several loaders (QUILT and Forge); MinecraftForge runs it", "share Fabric's Mixin"),
-            corpusCounts("PLEXUS-COMPAT-139 Quilt mod voicechat (voicechat-quilt-2.6.25+26.2.jar) is NOT loaded: MinecraftForge 26.2-65.1.5 loads its own build of voicechat", "share Fabric's Mixin"),
+            corpusCounts("PLEXUS-COMPAT-139 Quilt mod voicechat (voicechat-quilt-2.6.25+26.2.jar) is NOT loaded: MinecraftForge 26.2-65.1.10 loads its own build of voicechat", "share Fabric's Mixin"),
             "share Fabric's Mixin",
             "Forge mod loading, version ",
             "All 1 required tests passed",
@@ -3520,7 +3638,7 @@ val fabricApiEvents = if (minecraft == "26.2") {
             expectedOutput.add("fills Lnet/minecraft/resources/RegistryDataLoader;WORLDGEN_REGISTRIES")
             expectedOutput.addAll(
                 "Fabric mod fabric_api_events 1.0.0 (fabric-api-events-",
-                "Forge mod loading, version 65.1.5",
+                "Forge mod loading, version 65.1.10",
                 "useCustomEnchantingChecks into net/minecraft/world/item/enchantment/EnchantmentHelper",
                 // Forge moved the air supply and fluid jump code into FluidType hooks, and made the generator's
                 // features per step a ClearableLazy: these modules run as Plexus Mod Loader's builds (ADR-0031).
@@ -3608,7 +3726,7 @@ val fabricApiEvents = if (minecraft == "26.2") {
             expectedOutput.addAll(
                 "Fabric mod fabric_api_events 1.0.0 (fabric-api-events-",
                 "Forgified Fabric API",
-                "[Plexus Mod Loader] Adding resource and data packs for 1 Fabric and Quilt mods not made by NeoForge 26.2.0.93's fabric-resource-loader-v0",
+                "[Plexus Mod Loader] Adding resource and data packs for 1 Fabric and Quilt mods not made by NeoForge 26.2.0.95's fabric-resource-loader-v0",
             )
             unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure", "PLEXUS-COMPAT-114")
         },
@@ -3679,7 +3797,7 @@ val fabricApiEvents = if (minecraft == "26.2") {
             expectedOutput.addAll(lines)
             expectedOutput.addAll(fabricBiomeAndFluidLines)
             expectedOutput.addAll(
-                "Forge mod loading, version 66.1.0",
+                "Forge mod loading, version 66.1.13",
                 "runs its build on the host's hooks instead (ADR-0031): fabric-content-registries-v0-15.0.6+plexus.forge.26.3.jar",
                 "loads next to the host but does not work there as it does under Fabric Loader; Plexus Mod Loader runs"
                     + " its build on the host's hooks instead (ADR-0031): fabric-biome-api-v1-20.1.1+plexus.forge.26.3.jar",
@@ -3717,6 +3835,26 @@ val fabricApiEvents = if (minecraft == "26.2") {
     )
 } else {
     emptyList()
+}
+
+// Two parts of Plexus Mod Loader's builds of Fabric API's modules for NeoForge (ADR-0031): an item's own equipment slot,
+// which stopped the game with a ClassCastException, and on 26.3 the attribute the save data check reads.
+if (minecraft == "26.2" || minecraft == "26.3") {
+    scenarios.gameTest(
+        "fabricApiHostCheck",
+        files(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } }) +
+            modJars(":test-mods:fabric-api-host-check", gameTestHarness, ":test-mods:neoforge-gametest-harness"),
+    ) {
+        dependsOn(modCorpus)
+        runsNeoForge()
+        description = "Real Fabric API's equipment slot of an item and save data check next to NeoForge."
+        expectedOutput.addAll(
+            "[fabric_api_host_check] save data check covers items: " +
+                if (minecraft == "26.3") "true" else "not in this version",
+            "[fabric_api_host_check] hat slot: head",
+            "All 1 required tests passed",
+        )
+    }
 }
 
 // Real Fabric API data generation (-Dfabric-api.datagen): the dedicated server start runs fabric-datagen-run's
@@ -3839,8 +3977,8 @@ clientWorldReload("forgeClient") {
     runDirectory.set(layout.buildDirectory.dir("plexus/forge-client-$minecraft"))
     timeoutSeconds.set(300)
     expectedOutput.addAll(
-        "[Plexus Mod Loader] MinecraftForge 26.2-65.1.5 loads 3 Forge mod(s) itself on Plexus Mod Loader's game class loader",
-        "Forge mod loading, version 65.1.5",
+        "[Plexus Mod Loader] MinecraftForge 26.2-65.1.10 loads 3 Forge mod(s) itself on Plexus Mod Loader's game class loader",
+        "Forge mod loading, version 65.1.10",
         // Plexus Mod Loader's early loading window in place of Forge's (ForgeEarlyWindowOff), closed when the game's shows.
         "[Plexus Mod Loader] Early loading window opened",
         "Early loading window: disabled net.minecraftforge.earlydisplay providing net.minecraftforge.fml.loading.ImmediateWindowProvider",
@@ -3855,7 +3993,7 @@ clientWorldReload("forgeClient") {
         // fabric-client-session returns to the title screen before it stops the client. Forge's patch draws its
         // branding instead of the vanilla version text; Plexus Mod Loader's lines go above Forge's (ForgeTitleBranding).
         "[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 1 Fabric, 0 Quilt, 3 Forge",
-        "[Plexus Mod Loader] MinecraftForge 26.2-65.1.5 patched the target of Plexus Mod Loader's optional rule plexus:client_title_mod_counts; that rule is off",
+        "[Plexus Mod Loader] MinecraftForge 26.2-65.1.10 patched the target of Plexus Mod Loader's optional rule plexus:client_title_mod_counts; that rule is off",
         "[Plexus Mod Loader] Title screen: 2 line(s) of mod counts drawn above MinecraftForge's branding: Fabric mods: 1 | Forge mods: 3",
     )
 }
@@ -3879,7 +4017,7 @@ if (minecraft == "26.2" || minecraft == "26.3") {
         expectedOutput.addAll(
             "LevelExtractorMixin",
             "the injection runs with the patched parameters",
-            if (minecraft == "26.2") "Forge mod loading, version 65.1.5" else "Forge mod loading, version 66.1.0",
+            if (minecraft == "26.2") "Forge mod loading, version 65.1.10" else "Forge mod loading, version 66.1.13",
             "joined the game",
             "[fabric_client_session] 200 client ticks in the world; save and quit",
             "[fabric_client_session] left the saved world; stopping the client",
@@ -3911,7 +4049,7 @@ if (minecraft == "26.2") {
             runDirectory.set(layout.buildDirectory.dir("plexus/$name-$minecraft"))
             timeoutSeconds.set(400)
             expectedOutput.addAll(
-                "Forge mod loading, version 65.1.5",
+                "Forge mod loading, version 65.1.10",
                 "[fabric_client_session] physics probe: stone and a zombie at",
                 "[fabric_client_session] physics probe: block broken and zombie killed",
                 "[fabric_client_session] screenshot physics-after-30.png",
@@ -3943,7 +4081,7 @@ if (!minecraft.startsWith("1.")) {
             "Fabric mod fabric-api ",
             worldsSavedLine,
         )
-        unexpectedOutput.addAll("PLEXUS-DISCOVERY-005", "requires fabric-api")
+        unexpectedOutput.addAll("PLEXUS-DISCOVERY-008", "requires fabric-api")
     }
 }
 
@@ -4010,7 +4148,7 @@ if (minecraft == "26.3") {
         runDirectory.set(layout.buildDirectory.dir("plexus/site-screenshots-client-$minecraft"))
         timeoutSeconds.set(500)
         expectedOutput.addAll(
-            "Forge mod loading, version 66.1.0",
+            "Forge mod loading, version 66.1.13",
             "PLEXUS-COMPAT-221",
             "PLEXUS-COMPAT-224",
             "joined the game",
@@ -4039,7 +4177,7 @@ if (minecraft == "26.2") {
             "[Plexus Mod Loader] Early loading window opened",
             "Not loading early display in headless mode",
             "[Plexus Mod Loader] Early loading window closed",
-            "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 2 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
+            "[Plexus Mod Loader] NeoForge 26.2.0.95 loads 2 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
             "[Plexus Mod Loader] Loaded mods per loader: 2 Plexus, 0 Fabric, 0 Quilt, 0 Forge, 2 NeoForge",
             "[neoforge_hello] Constructed by FML in module neoforge_hello (neoforge_hello)",
             "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
@@ -4167,7 +4305,7 @@ if (minecraft == "26.2") {
             "[forge_on_neoforge_config] NeoForge's mod list gets the config screen: Forge on NeoForge Config settings",
             "[forge_on_neoforge_config] server started: SERVER config in the world's serverconfig folder true, file exists true",
             // F-N6 networking: the client's ping and the server's three answers over NeoForge's payloads (in memory).
-            "Forge on NeoForge: 2 Forge channel(s) carried as NeoForge payloads ",
+            "Forge on NeoForge: 3 Forge channel(s) carried as NeoForge payloads ",
             // The SimpleChannel and, since ADR-0051 32, the test mod's event channel.
             "Forge on NeoForge: client handlers for 2 Forge channel(s) (ADR-0051 22)",
             "[forge_on_neoforge_network] client logged in; sending ping 1 to the server",
@@ -4219,6 +4357,7 @@ scenarios.gameTest(
     // Plexus Mod Loader's rule for the title screen's mod counts targets NeoForge's BrandingControl, in NeoForge's
     // universal jar; it must be planned there, not left off.
     unexpectedOutput.add("optional rule plexus:client_title_mod_counts_neoforge; that rule is off")
+    unexpectedOutput.add("Mixin audit failure:")
     expectedOutput.set(listOf(
         "NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
         "Not loading early display in headless mode.",
@@ -4252,12 +4391,14 @@ if (minecraft.startsWith("26.")) {
             "ADR-0051 53",
             "rule=plexus:forge_on_neoforge_late_construction",
             "rule=plexus:mod_initialization_client",
+            "Mixin audit failure:",
         )
         expectedOutput.set(listOf(
             "[Plexus Mod Loader] Forge on NeoForge: forge-on-neoforge-late-construction",
             "is constructed in Minecraft's constructor, where MinecraftForge constructs its mods: its construction reads the client's Minecraft (ForgeOnNeoForgeLateConstruction.<init> calls Minecraft.getInstance()) (ADR-0051 54)",
             "Not loading early display in headless mode.",
             "Mixin audit: ",
+            " Mixin configuration(s) loaded through FML's class loader, 0 failed",
         ))
     }
 
@@ -4355,20 +4496,100 @@ if (minecraft.startsWith("26.")) {
             "[forge_on_neoforge_late_sync] server ids:", "[forge_on_neoforge_late_sync] client ids in the world:")
     }
 
+    // ADR-0051 71 and 74: the game itself posts the events and sends the messages. neoforge-window-driver opens the
+    // inventory, crafts, hovers an item, chats and opens the advancements screen; forge-on-neoforge-screens logs Forge's
+    // events, draws from them and marks the chat messages; forge-on-neoforge-network sends a payload channel message to
+    // the server and back. With -PwindowForgeMods=<folder> the Forge mods of that folder join in.
+    val windowForgeMods = providers.gradleProperty("windowForgeMods").map { fileTree(it) { include("*.jar") } }
+    val windowScriptMods = modJars(
+        ":test-mods:neoforge-client-session",
+        ":test-mods:neoforge-window-driver",
+        ":test-mods:forge-on-neoforge-screens",
+        ":test-mods:forge-on-neoforge-network",
+    )
+    val windowScriptLines = listOf(
+        "[forge_on_neoforge_screens] ScreenEvent.Render.Pre for InventoryScreen",
+        "[forge_on_neoforge_screens] ScreenEvent.Render.Post for InventoryScreen",
+        "[forge_on_neoforge_screens] ContainerScreenEvent.Render.Background for InventoryScreen",
+        "[forge_on_neoforge_screens] ContainerScreenEvent.Render.Foreground for InventoryScreen",
+        "minecraft:oak_planks on the client side",
+        "[forge_on_neoforge_screens] ClientChatEvent: hello from the window driver",
+        "hello from the window driver +forge-sent",
+        "[forge_on_neoforge_screens] SystemMessageReceivedEvent: system message from the window driver",
+        "[forge_on_neoforge_screens] work queued in load complete ran on the render thread",
+        "[forge_on_neoforge_screens] reload listener registered in load complete",
+        "[neoforge_window_driver] script played",
+        "[neoforge_client_session] left the saved world; stopping the client",
+    )
+    clientWorldReload("forgeOnNeoForgeScreensClient") {
+        description = "Plays a script in a NeoForge client window (inventory, crafting, tooltip, chat, advancements) with a Forge mod that listens to Forge's screen, chat and crafting events, with screenshots (ADR-0051 74; opens a window)."
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(windowScriptMods)
+        windowForgeMods.orNull?.let { devModJars.from(it) }
+        systemProperties.addAll("plexus.forgeOnNeoForge=on", "neoforge_client_session.ticks=400")
+        worldName.set("plexus_forge_on_neoforge_screens")
+        runDirectory.set(layout.buildDirectory.dir("plexus/forge-on-neoforge-screens-client-$minecraft"))
+        timeoutSeconds.set(400)
+        gameOptions.add("pauseOnLostFocus:false")
+        expectedOutput.addAll(windowScriptLines)
+        expectedOutput.addAll(
+            "minecraft:oak_planks on the server side",
+            "client got a parcel of 3 minecraft:diamond after 2 hop(s)",
+        )
+    }
+    // The same script over a TCP connection: one client opens the saved world to LAN and a second one joins it, so every
+    // payload is written and read by its codec, which a single player world's memory connection skips. No dedicated server
+    // runs, so no eula.txt is needed. Opens two windows.
+    tasks.register<dev.plexusmodloader.devtools.gradle.minecraft.ClientJoinServerTask>("forgeOnNeoForgeLanJoin") {
+        group = "verification"
+        description = "Opens a saved world to LAN in one NeoForge client and joins it with a second, with Forge mods that send payloads and listen to chat, screen and crafting events on both (ADR-0051 71 and 74; opens two windows)."
+        val reload = tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.ClientWorldReloadTask>("clientWorldReloadTest")
+        dependsOn("worldCreateSaveTest", "prepareMinecraftClient")
+        classpath.from(Callable { reload.get().classpath })
+        javaLauncher.set(reload.flatMap { it.javaLauncher })
+        transformCacheDirectory.set(reload.flatMap { it.transformCacheDirectory })
+        clientLaunchSpecFile.set(reload.flatMap { it.launchSpecFile })
+        serverLaunchSpecFile.set(reload.flatMap { it.launchSpecFile })
+        hostWorld.set(reload.flatMap { it.sourceWorld })
+        hostReadyLine.set("[neoforge_window_driver] the world is open to LAN: true")
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(windowScriptMods)
+        windowForgeMods.orNull?.let { devModJars.from(it) }
+        port.set(25598)
+        systemProperties.add("plexus.forgeOnNeoForge=on")
+        // The host stays in its world until the task ends it.
+        serverSystemProperties.addAll("neoforge_window_driver.lanPort=25598", "neoforge_client_session.ticks=100000")
+        clientSystemProperties.add("neoforge_client_session.ticks=400")
+        serverRunDirectory.set(layout.buildDirectory.dir("plexus/forge-on-neoforge-lan-host-$minecraft"))
+        clientRunDirectory.set(layout.buildDirectory.dir("plexus/forge-on-neoforge-lan-join-$minecraft"))
+        timeoutSeconds.set(600)
+        expectedServerOutput.addAll(
+            "PlexusJoiner joined the game",
+            "server got a parcel of 3 minecraft:diamond after 1 hop(s), over a memory connection: false",
+            "the server got the chat message 'hello from the window driver +forge-sent' from PlexusJoiner",
+            "minecraft:oak_planks on the server side",
+        )
+        expectedClientOutput.addAll(windowScriptLines)
+        expectedClientOutput.addAll(
+            "client got pong 2, client side: true",
+            "client got a parcel of 3 minecraft:diamond after 2 hop(s), over a memory connection: false",
+        )
+    }
+
+    val corpusForgeModsForClientCheck = files(corpusRoot.map {
+        it.dir("forge").asFileTree.matching {
+            include("*.jar"); exclude(brokenUnderForge)
+            (findProperty("forgeOnNeoForgeClientLeaveOut") as String?)
+                ?.split(",")?.filter { it.isNotBlank() }?.forEach { exclude(it.trim()) }
+        }
+    })
     // ADR-0051 54, headless: the Forge jars of corpusForgeOnNeoForgeClient in a client launch run up to FML's start
     // without a window, as forgeOnNeoForgeLateConstructionCheck. The diagnosis line of every Forge jar and the jars
     // held back for the late path are logged as in the window task, so the client's pre-launch table can be compared
     // with an earlier window run before a window opens. Neither construction nor the late path runs here.
     scenarios.gameTest(
         "corpusForgeOnNeoForgeClientCheck",
-        modJars(clientSession("neoforge")) +
-            files(corpusRoot.map {
-                it.dir("forge").asFileTree.matching {
-                    include("*.jar"); exclude(brokenUnderForge)
-                    (findProperty("forgeOnNeoForgeClientLeaveOut") as String?)
-                        ?.split(",")?.filter { it.isNotBlank() }?.forEach { exclude(it.trim()) }
-                }
-            }),
+        modJars(clientSession("neoforge")) + corpusForgeModsForClientCheck,
     ) {
         dependsOn(modCorpus, "prepareMinecraftClient")
         description = "Checks the corpus's Forge mods before launch in a NeoForge client with -Dplexus.forgeOnNeoForge=on and the diagnosis on, without a window (ADR-0051 54)."
@@ -4380,11 +4601,14 @@ if (minecraft.startsWith("26.")) {
             .flatMap { it.launchSpecFile })
         launchTarget.set("client")
         gameArgumentOverrides.set(listOf<String>())
+        forgeModsThatRun.from(corpusForgeModsForClientCheck)
+        forgeModsLeftOut.set(forgeModsLeftOutBesideNeoForge)
         // Decision 53's reason would mean the host found no place for the late path and left the mods out instead.
         unexpectedOutput.addAll(
             "ADR-0051 53",
             "rule=plexus:forge_on_neoforge_late_construction",
             "rule=plexus:mod_initialization_client",
+            "Mixin audit failure:",
         )
         expectedOutput.set(listOf(
             "Forge on NeoForge: NeoForge's FML runs ",
@@ -4393,6 +4617,7 @@ if (minecraft.startsWith("26.")) {
             "is constructed in Minecraft's constructor, where MinecraftForge constructs its mods",
             "Not loading early display in headless mode.",
             "Mixin audit: ",
+            " Mixin configuration(s) loaded through FML's class loader, 0 failed",
         ))
     }
 }
@@ -4418,6 +4643,7 @@ scenarios.gameTest(
         .flatMap { it.launchSpecFile })
     launchTarget.set("client")
     gameArgumentOverrides.set(listOf<String>())
+    unexpectedOutput.add("Mixin audit failure:")
     expectedOutput.set(listOf(
         "Fabric or Quilt mod(s) run together; one Mixin serves both (ADR-0026 30)",
         "Not loading early display in headless mode.",
@@ -4454,7 +4680,9 @@ scenarios.gameTest(
     }) + modJars(":test-mods:fabric-client-bootstrap-probe"),
 ) {
     dependsOn(modCorpus, "prepareMinecraftClient")
-    description = "Starts a NeoForge client with the corpus's Fabric and NeoForge mods up to right before the game window, after mod initialization."
+    description = "Starts a NeoForge client with the corpus's Fabric and NeoForge mods up to right before the game window, after mod initialization (needs a display)."
+    // No window opens, but Minecraft.<init> initialises GLFW (SDL on 26.3) before the point where the probe stops it.
+    needsDisplay()
     runsNeoForge()
     systemProperty("plexus.neoforge.headless", "true")
     systemProperty("fabric_client_bootstrap_probe.stop", "true")
@@ -4517,11 +4745,11 @@ clientWorldReload("corpusNeoForgeClient") {
 // when left out, is not run by the Fabric bridge either, so the task keeps it. The client baseline of F-N9 (2026-11-26)
 // runs the task on every 26.x version next to corpusForgeClient.
 clientWorldReload("corpusForgeOnNeoForgeClient") {
-    description = "Forge on NeoForge (F-N8 measurement): opens the saved world in a NeoForge client with every Forge mod of the corpus, with -Dplexus.forgeOnNeoForge=on and the diagnosis of ADR-0051 27 (opens a window)."
+    description = "Forge on NeoForge (F-N8): opens the saved world in a NeoForge client with every Forge mod of the corpus, with -Dplexus.forgeOnNeoForge=on and the diagnosis of ADR-0051 27 (opens a window)."
     dependsOn(modCorpus)
     javaAgents.from(plexusAgentJar)
     devModJars.from(modJars(clientSession("neoforge")))
-    devModJars.from(corpusRoot.map {
+    val corpusForgeModsForWindow = files(corpusRoot.map {
         it.dir("forge").asFileTree.matching {
             include("*.jar"); exclude(brokenUnderForge)
             // CWB is a multi-loader jar NeoForge runs as a NeoForge mod. corpusForgeOnNeoForge leaves it out only
@@ -4532,8 +4760,11 @@ clientWorldReload("corpusForgeOnNeoForgeClient") {
                 ?.split(",")?.filter { it.isNotBlank() }?.forEach { exclude(it.trim()) }
         }
     })
+    devModJars.from(corpusForgeModsForWindow)
     systemProperties.add("plexus.forgeOnNeoForge=on")
     systemProperties.add("plexus.forgeOnNeoForge.diagnose=all")
+    forgeModsThatRun.from(corpusForgeModsForWindow)
+    forgeModsLeftOut.set(forgeModsLeftOutBesideNeoForge)
     worldName.set("plexus_forge_on_neoforge_corpus")
     runDirectory.set(layout.buildDirectory.dir("plexus/corpus-forge-on-neoforge-client-$minecraft"))
     timeoutSeconds.set(400)
@@ -4889,8 +5120,8 @@ launcherProfile("launcherProfileForgeTest", "plexus/launcher-profile-forge-$mine
         modJars.from(modJars(":test-mods:forge-hello", ":test-mods:forge-at", ":test-mods:forge-mixin"))
         timeoutSeconds.set(600)
         expectedOutput.addAll(
-            "[Plexus Mod Loader] MinecraftForge 26.2-65.1.5 loads 3 Forge mod(s) itself on Plexus Mod Loader's game class loader",
-            "Forge mod loading, version 65.1.5",
+            "[Plexus Mod Loader] MinecraftForge 26.2-65.1.10 loads 3 Forge mod(s) itself on Plexus Mod Loader's game class loader",
+            "Forge mod loading, version 65.1.10",
             "[forge_hello] Common setup: item forge_hello:hello_item is registered",
             "[forge_at] Mth.SIN has 65536 entries",
             "joined the game",
@@ -4926,7 +5157,7 @@ launcherProfile("launcherProfileNeoForgeTest", "plexus/launcher-profile-neoforge
         modJars.from(modJars(":test-mods:neoforge-hello"))
         timeoutSeconds.set(300)
         expectedOutput.addAll(
-            "[Plexus Mod Loader] NeoForge 26.2.0.93 loads 2 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
+            "[Plexus Mod Loader] NeoForge 26.2.0.95 loads 2 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
             "[neoforge_hello] Common setup: item neoforge_hello:hello_item is registered",
         )
     } else {
@@ -5111,8 +5342,17 @@ tasks.register("compatibilityCorpus") {
             corpusScenarios, quiltCorpusScenarios, fabricApiEvents, "corpusAssessment", "corpusNeoForgeClientMixins",
             "corpusFabricNeoForgeClientMixins", "corpusFabricNeoForgeClientBootstrap",
             "mixinAuditQuiltClient", "mixinAuditQuiltServer", "forgeOnNeoForgeChunky", "forgeOnNeoForgeNoChatReports",
-            "forgeOnNeoForgeDungeonsAndTaverns",
+            "forgeOnNeoForgeDungeonsAndTaverns", "corpusForgeOnNeoForge", "corpusForgeOnNeoForgeClientCheck",
         )
+        if (minecraft == "26.2" || minecraft == "26.3") {
+            dependsOn("fabricApiHostCheck")
+        }
+        // Said again at the end, where a run of the whole corpus is read: a skipped scenario is not a passed one.
+        dev.plexusmodloader.devtools.gradle.minecraft.GameDisplay.missing().ifPresent { reason ->
+            doLast {
+                logger.warn("compatibilityCorpus: corpusFabricNeoForgeClientBootstrap was SKIPPED, not verified: $reason")
+            }
+        }
     }
 }
 
@@ -5120,16 +5360,21 @@ tasks.register("compatibilityMatrix") {
     group = "verification"
     description = "Runs every mixed-loader and regression scenario on the game test server."
     dependsOn(matrix)
+    if (minecraft == "1.21.11") {
+        dependsOn("neoForgePlexusReloadListeners")
+    }
+    dependsOn("nativeShowcaseOnForge")
     // Forge on NeoForge (ADR-0051, experimental): the scenarios above on every 26.x version, and on 26.2 the ones whose
     // test mods are built for 26.2 only. Before 2.3.0 they ran only by hand at release.
     if (minecraft.startsWith("26.")) {
         dependsOn(
             "forgeOnNeoForgeWorldTest", "forgeOnNeoForgeServerBoot", "forgeOnNeoForgeEvents", "forgeOnNeoForgeContent",
-            "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeMixin",
+            "forgeOnNeoForgeLinkCheck", "forgeOnNeoForgeLinkCheckAlone", "forgeOnNeoForgeLinkCheckAloneEntities",
+            "forgeOnNeoForgeMixin",
             "forgeOnNeoForgeSharedMixin", "forgeOnNeoForgeEnvironment", "forgeOnNeoForgeExtensionPoint",
             "forgeOnNeoForgeAccessTransformer", "forgeOnNeoForgeAccessTransformerUnfit", "forgeOnNeoForgeModList",
             "forgeOnNeoForgeRegistries", "forgeOnNeoForgeNewRegistries", "forgeOnNeoForgeExtensions",
-            "forgeOnNeoForgeEventSubscriber",
+            "forgeOnNeoForgeEventSubscriber", "forgeOnNeoForgeCapabilities",
             "forgeOnNeoForgeConfig", "forgeOnNeoForgeNetwork", "forgeOnNeoForgeDataOnly", "forgeOnNeoForgeTooltip",
             "forgeOnNeoForgeTagsUpdated", "forgeOnNeoForgeModifyConstant", "forgeOnNeoForgeJarJar", "forgeOnNeoForgeNestedMod", "forgeOnNeoForgeItemExtensions",
             "forgeOnNeoForgeVersions", "forgeOnNeoForgeClientClasses", "forgeOnNeoForgePermission",
@@ -5138,6 +5383,8 @@ tasks.register("compatibilityMatrix") {
             "forgeOnNeoForgeLateConstructionCheck",
             // The both-sides late mod on a server, where it is constructed at FML's stage (ADR-0051 54).
             "forgeOnNeoForgeLateSyncServer",
+            // A Plexus Mod's data reload listener through NeoForge's reload event (ADR-0026 44).
+            "neoForgePlexusReloadListeners",
         )
     }
     if (minecraft == "26.2") {
@@ -5328,7 +5575,7 @@ if (minecraft == "26.2") {
             description = "Installs a real NeoForge $neoForgeReference dedicated server with NeoForge's own installer (network), for the Connector benchmark."
             neoForgeVersion = neoForgeReference
             // The installer Plexus Mod Loader itself checks for 26.2 (plexus-bridge-forge, neoforge-releases.properties).
-            installerSha1 = "97205829a020fc9389f504a77f590b54157c8dde"
+            installerSha1 = "70f09ae3a331bea6f247a20f08219eda00c15e4b"
             javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
             serverDirectory.set(layout.buildDirectory.dir("plexus/neoforge-reference/$neoForgeReference/server"))
         }
@@ -5458,5 +5705,98 @@ if (minecraft == "26.2") {
         referenceServer.set(neoForgeReferenceInstall.flatMap { it.serverDirectory })
         referenceNeoForgeVersion = neoForgeReferenceVersion
         referenceModJars.from(neoForgeBenchmarkMods)
+    }
+}
+
+// A Plexus Mod with a channel, synchronised data and a configuration exchange joins a world next to NeoForge (ADR-0026 45;
+// opens a window, run it alone after the headless checks). NeoForge gets the Plexus codecs from its own codec lookup.
+if (minecraft.startsWith("26.")) {
+    clientWorldReload("nativeShowcaseOnNeoForgeClient") {
+        description = "Opens a world in a NeoForge client with a Plexus Mod that uses channels, synchronised data and a configuration exchange (opens a window)."
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(modJars(":examples:native-showcase-mod", ":test-mods:neoforge-gametest-harness"))
+        worldName.set("plexus_channels_neoforge")
+        runDirectory.set(layout.buildDirectory.dir("plexus/native-showcase-neoforge-client-$minecraft"))
+        timeoutSeconds.set(240)
+        systemProperties.add("native_showcase.leaveAfterDemo=true")
+        expectedOutput.addAll("joined the game", "[native_showcase] Client left the world")
+        unexpectedOutput.addAll("may not be sent to the client", "PLEXUS-COMPAT-234")
+    }
+}
+
+// The windows of the 3.0.0 review (2026-12-24). Each opens a window: run them one at a time after the headless checks.
+fun joinWindow(
+    name: String,
+    vararg mods: String,
+    configure: dev.plexusmodloader.devtools.gradle.minecraft.ClientWorldReloadTask.() -> Unit,
+) = clientWorldReload(name) {
+    devModJars.from(modJars(*mods))
+    worldName.set("plexus_review")
+    runDirectory.set(layout.buildDirectory.dir("plexus/$name-$minecraft"))
+    timeoutSeconds.set(240)
+    configure()
+}
+if (minecraft.startsWith("26.")) {
+    // A Fabric mod's fluid has no NeoForge fluid type; Forge's fluid models are registered around it.
+    joinWindow(
+        "fabricFluidWithForgeOnNeoForge",
+        clientSession("neoforge"), ":test-mods:forge-on-neoforge-hello", ":test-mods:fabric-fluid-only",
+    ) {
+        description = "Opens a world in a NeoForge client with a Forge mod and a Fabric mod that adds a fluid (opens a window)."
+        javaAgents.from(plexusAgentJar)
+        // The default of a player's launch; a development launch adds no Fabric API.
+        systemProperties.add("plexus.fabricApi=on")
+        expectedOutput.addAll("[fabric_fluid_only] registered a fluid", "joined the game")
+        expectedOutput.addAll(clientSessionLines("neoforge"))
+    }
+    // ADR-0066: a world with a Forge mod's block, and a Forge repository that does not answer (a proxy on a closed port,
+    // for a computer that needs no proxy). The game stops before the world loads, so the block stays in the save.
+    joinWindow(
+        "savedWorldForgeMavenDown",
+        ":test-mods:plexus-client-session", ":test-mods:neoforge-hello", ":test-mods:forge-on-neoforge-content",
+    ) {
+        description = "Starts a client whose world has a Forge mod's block while Forge cannot be downloaded: the game stops before the world loads (opens a window)."
+        dependsOn("forgeOnNeoForgeContent")
+        sourceWorld.set(layout.buildDirectory.dir("plexus/scenarios/forgeOnNeoForgeContent/universe/gametestworld"))
+        javaAgents.from(plexusAgentJar)
+        classpath.from(forgeClassPath)
+        systemProperties.addAll(
+            "https.proxyHost=127.0.0.1",
+            "https.proxyPort=9",
+            "http.nonProxyHosts=localhost|127.*|*.neoforged.net|*.mojang.com|*.minecraft.net|*.minecraftservices.com",
+        )
+        expectedOutput.add("PLEXUS-COMPAT-233")
+        unexpectedOutput.add("joined the game")
+    }
+}
+// Real Fabric API next to each host, up to playing in a world: on 1.21.x its payloads and the host's share the connection.
+if (minecraft == "1.21.1" || minecraft == "1.21.11") {
+    for ((name, host) in listOf("fabricApiJoinNeoForge" to "neoforge", "fabricApiJoinForge" to "fabric")) {
+        joinWindow(name, clientSession(host), ":test-mods:fabric-entrypoint-only") {
+            description = "Joins a world with real Fabric API next to ${if (host == "neoforge") "NeoForge" else "MinecraftForge"} (opens a window)."
+            dependsOn(modCorpus)
+            devModJars.from(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } })
+            if (host == "neoforge") {
+                javaAgents.from(plexusAgentJar)
+                devModJars.from(
+                    modJars(if (neoForgeOnModLauncher) ":test-mods:neoforge-fml4-hello" else ":test-mods:neoforge-gametest-harness"),
+                )
+            } else {
+                classpath.from(forgeClassPath)
+                systemProperties.add("plexus.forge=always")
+            }
+            expectedOutput.add("joined the game")
+            expectedOutput.addAll(clientSessionLines(host))
+        }
+    }
+}
+if (minecraft == "26.2" || minecraft == "26.3") {
+    joinWindow("fabricApiHostCheckClient", clientSession("neoforge"), ":test-mods:fabric-api-host-check") {
+        description = "Joins a world on NeoForge with real Fabric API and a Fabric mod that uses the parts fixed in 3.0.0 (opens a window)."
+        dependsOn(modCorpus)
+        javaAgents.from(plexusAgentJar)
+        devModJars.from(corpusRoot.map { it.dir("fabric").asFileTree.matching { include("fabric-api-*.jar") } })
+        expectedOutput.add("joined the game")
+        expectedOutput.addAll(clientSessionLines("neoforge"))
     }
 }

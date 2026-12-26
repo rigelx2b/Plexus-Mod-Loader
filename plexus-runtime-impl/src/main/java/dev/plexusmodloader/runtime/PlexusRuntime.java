@@ -2,12 +2,14 @@ package dev.plexusmodloader.runtime;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.plexusmodloader.api.content.EntityDataKey;
 import dev.plexusmodloader.api.event.lifecycle.LifecycleEvents;
 import dev.plexusmodloader.api.event.lifecycle.ModsInitializedListener;
 import dev.plexusmodloader.compat.bridge.BridgeAssessment;
 import dev.plexusmodloader.compat.bridge.BridgeLaunchContext;
 import dev.plexusmodloader.compat.bridge.BridgedEntrypoint;
 import dev.plexusmodloader.compat.bridge.CompatibilityFinding;
+import dev.plexusmodloader.compat.bridge.DownloadFailedException;
 import dev.plexusmodloader.compat.bridge.GameHost;
 import dev.plexusmodloader.compat.bridge.HostedLaunch;
 import dev.plexusmodloader.compat.bridge.InjectionPointReplacement;
@@ -19,6 +21,7 @@ import dev.plexusmodloader.game.version.layer.GameLayerContext;
 import dev.plexusmodloader.game.version.layer.LoadedModCounts;
 import dev.plexusmodloader.game.version.layer.ModListEntry;
 import dev.plexusmodloader.game.version.layer.ModResourcePack;
+import dev.plexusmodloader.game.version.layer.NativeDeclarations;
 import dev.plexusmodloader.internal.transform.AccessWidening;
 import dev.plexusmodloader.internal.transform.AccessWideningProblem;
 import dev.plexusmodloader.internal.transform.TransformFailurePolicy;
@@ -82,6 +85,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -178,7 +182,7 @@ public final class PlexusRuntime {
                 .provide(
                         scanned,
                         gameVersion,
-                        fabricApiHost(scanned),
+                        fabricApiHost(scanned, gameVersion),
                         !configuration.devModJars().isEmpty());
         // Fabric API for Fabric mods when the mods folder has none (ADR-0046); the host decides only whether it can
         // run.
@@ -189,7 +193,7 @@ public final class PlexusRuntime {
                 .provide(
                         withQsl,
                         gameVersion,
-                        fabricApiHost(scanned),
+                        fabricApiHost(scanned, gameVersion),
                         !configuration.devModJars().isEmpty());
         LOGGER.info(
                 "[Plexus Mod Loader] Phase {}: {} mod file(s) in {} and {} dev mod jar(s)",
@@ -211,9 +215,10 @@ public final class PlexusRuntime {
         // mods, NeoForge through FML 11 (ADR-0026).
         List<Path> forgeJars = forgeJars(files);
         boolean forgeAlways = System.getProperty("plexus.forge", "auto").equals("always");
-        // Forge on NeoForge (experimental, off by default): with Forge and NeoForge mods together, NeoForge hosts the
-        // game and the Forge mods are diagnosed and left out (PLEXUS-COMPAT-229), instead of Forge hosting it (221).
-        boolean neoForgeHostsForge = !forgeAlways && forgeOnNeoForge(files, forgeJars);
+        // Forge on NeoForge (on by default on the Minecraft versions it is checked on): with Forge and NeoForge mods
+        // together, NeoForge hosts the game and runs the Forge mods; those it cannot run are left out
+        // (PLEXUS-COMPAT-229). Elsewhere Forge hosts the game and the NeoForge mods are left out (221).
+        boolean neoForgeHostsForge = !forgeAlways && forgeOnNeoForge(files, forgeJars, gameVersion);
         boolean forge = (!forgeJars.isEmpty() && !neoForgeHostsForge) || forgeAlways;
         List<Path> neoForgeJars = forge ? List.of() : neoForgeJars(files);
         // F-N2: the Forge mods that use only the Forge API NeoForge's host runs are handed to it; the others stay left
@@ -261,9 +266,10 @@ public final class PlexusRuntime {
                         startup.shows());
         if (neoForgeHostsForge && chosenHost.isEmpty()) {
             // NeoForge cannot host this game (no release for this version, -Dplexus.neoforge=off, or its files could
-            // not be prepared): MinecraftForge runs it as without the setting, so not both loaders' mods are lost.
+            // not be prepared): MinecraftForge runs it, so not both loaders' mods are lost. Files that could not be
+            // downloaded stopped the launch before this (ADR-0066).
             LOGGER.warn(
-                    "[Plexus Mod Loader] NeoForge cannot host this game with -Dplexus.forgeOnNeoForge=on, so MinecraftForge runs the game as it does without the setting.");
+                    "[Plexus Mod Loader] NeoForge cannot host this game, so MinecraftForge runs it as it does with -Dplexus.forgeOnNeoForge=off.");
             neoForgeHostsForge = false;
             forge = true;
             neoForgeJars = List.of();
@@ -681,11 +687,12 @@ public final class PlexusRuntime {
         }
         List<String> plexusModIds =
                 resolution.loadOrder().stream().map(mod -> mod.id().value()).toList();
-        List<BridgeLaunchContext.LoadedMod> hostMods = host.map(GameHost::mods).orElse(List.of());
+        List<BridgeLaunchContext.LoadedMod> hostMods = hostMods(host);
         LoadedModCounts modCounts = LoadedModCounter.count(
                         plexusModIds,
                         modIdsByLoader(bridgedMods),
-                        host.map(GameHost::modIds).orElse(Set.of()).stream()
+                        hostMods.stream()
+                                .map(BridgeLaunchContext.LoadedMod::modId)
                                 .filter(id -> !hostNeoForgeModIds.contains(id))
                                 .toList(),
                         hostNeoForgeModIds)
@@ -706,7 +713,7 @@ public final class PlexusRuntime {
                         .toList());
         Set<String> loadedModIds = new HashSet<>(plexusModIds);
         bridgedMods.forEach(mod -> loadedModIds.add(mod.assessment().modId()));
-        host.ifPresent(found -> loadedModIds.addAll(found.modIds()));
+        hostMods.forEach(mod -> loadedModIds.add(mod.modId()));
         List<String> leftOutMods = leftOutMods(
                 blockedFiles,
                 foreignResolution.mods(),
@@ -1126,6 +1133,9 @@ public final class PlexusRuntime {
             modInitialization.run();
         }
         LOGGER.info("[Plexus Mod Loader] Native declarations: {}", registrations.summary());
+        if (host.isPresent() && !host.get().carriesPlexusPayloads()) {
+            refusePayloads(host.get().name(), gameVersion, payloadMods(registrations));
+        }
         if (adapter.gameLayerClass().isPresent()) {
             List<ModResourcePack> packs = resolution.loadOrder().stream()
                     .map(mod -> new ModResourcePack(
@@ -1157,7 +1167,7 @@ public final class PlexusRuntime {
                             foreignPacks));
             startedLayer.set(layer);
             // A host that draws the title screen's branding itself shows the game layer's lines there too.
-            host.ifPresent(found -> found.addBrandingLines(layer::brandingLines));
+            host.ifPresent(found -> found.addBrandingLines(layer::brandingLines, layer::brandingRows));
         } else {
             registrations.close();
         }
@@ -1353,7 +1363,7 @@ public final class PlexusRuntime {
      * The host for a loader whose own code loads its mods, when such mods were found ({@code -Dplexus.forge=always}
      * also asks without them, {@code off} never): MinecraftForge through FML (ADR-0021). With Fabric mods
      * in the same launch, one Mixin (Fabric's) serves both (G8); when Forge's files cannot be prepared the Forge mods are
-     * left out ({@code PLEXUS-COMPAT-206}).
+     * left out ({@code PLEXUS-COMPAT-206}). When they cannot be downloaded, the launch stops ({@code PLEXUS-COMPAT-233}).
      */
     private static Optional<GameHost> gameHost(
             LaunchConfiguration configuration,
@@ -1399,6 +1409,8 @@ public final class PlexusRuntime {
                         found.name(),
                         forgeJars.size()));
                 return host;
+            } catch (DownloadFailedException e) {
+                throw hostFilesNotDownloaded("MinecraftForge", forgeJars.size(), e);
             } catch (java.io.IOException | RuntimeException e) {
                 LOGGER.warn(
                         "[Plexus Mod Loader] PLEXUS-COMPAT-206 MinecraftForge's files could not be prepared ({}); the {} Forge"
@@ -1416,7 +1428,8 @@ public final class PlexusRuntime {
      * with {@code -Dplexus.neoforge=off} NeoForge mods are only diagnosed and left out ({@code PLEXUS-COMPAT-200..205}). When
      * NeoForge cannot run (no NeoForge release for this Minecraft version, files that cannot be prepared, no Java agent,
      * or, with Fabric or Quilt mods in the same launch, an FML whose Mixin start is not the checked code), the NeoForge
-     * mods are left out too ({@code PLEXUS-COMPAT-216}). With Fabric or Quilt mods, one Mixin (Fabric's) serves them all
+     * mods are left out too ({@code PLEXUS-COMPAT-216}). When its files cannot be downloaded, the launch stops ({@code
+     * PLEXUS-COMPAT-233}, ADR-0066). With Fabric or Quilt mods, one Mixin (Fabric's) serves them all
      * (ADR-0026 30).
      */
     private static Optional<GameHost> neoForgeHost(
@@ -1468,6 +1481,8 @@ public final class PlexusRuntime {
                             fabricMods);
                 }
                 return host;
+            } catch (DownloadFailedException e) {
+                throw hostFilesNotDownloaded("NeoForge", neoForgeJars.size() + forgeModJars.size(), e);
             } catch (java.io.IOException | RuntimeException e) {
                 LOGGER.warn(
                         "[Plexus Mod Loader] PLEXUS-COMPAT-216 NeoForge cannot run here ({}); the {} NeoForge mod file(s)"
@@ -1478,6 +1493,18 @@ public final class PlexusRuntime {
             }
         }
         return Optional.empty();
+    }
+
+    /** The mods the host runs, its own and with Forge on NeoForge the Forge mods, for the counts and the mod list. */
+    static List<BridgeLaunchContext.LoadedMod> hostMods(Optional<GameHost> host) {
+        if (host.isEmpty()) {
+            return List.of();
+        }
+        List<BridgeLaunchContext.LoadedMod> mods = new ArrayList<>(host.get().mods());
+        Set<String> ids = new HashSet<>();
+        mods.forEach(mod -> ids.add(mod.modId()));
+        host.get().forgeMods().stream().filter(mod -> ids.add(mod.modId())).forEach(mods::add);
+        return List.copyOf(mods);
     }
 
     /** The IDs of {@code mods} by the loader name of the bridge that loads them. */
@@ -1530,10 +1557,59 @@ public final class PlexusRuntime {
         return List.copyOf(leftOut);
     }
 
+    /**
+     * The launch stops because a host loader's files could not be downloaded (ADR-0066). Going on would open the
+     * player's worlds without those mods, and the game removes the blocks and items of missing mods when it saves.
+     */
+    private static PlexusLaunchException hostFilesNotDownloaded(
+            String host, int modFiles, DownloadFailedException cause) {
+        return new PlexusLaunchException(
+                RuntimePhase.DISCOVERY.name(),
+                "PLEXUS-COMPAT-233 The files " + host + " needs could not be downloaded (" + cause.getMessage()
+                        + "). The game was stopped because it would open your worlds without " + modFiles
+                        + " mod file(s). Connect to the internet and start the game again. Files that were already"
+                        + " downloaded are kept, and once all of them are there the game also starts offline.",
+                cause);
+    }
+
+    /** The Plexus Mods that send data over the connection: channels, configuration exchanges and synchronised data. */
+    static Set<String> payloadMods(NativeDeclarations declarations) {
+        Set<String> mods = new TreeSet<>();
+        declarations.channels().forEach(channel -> mods.add(channel.ownerModId()));
+        declarations.configurationExchanges().forEach(exchange -> mods.add(exchange.ownerModId()));
+        declarations.entityData().stream()
+                .filter(EntityDataKey::syncToOwner)
+                .forEach(key -> mods.add(key.id().namespace()));
+        return mods;
+    }
+
+    /**
+     * Stops the launch when {@code mods} is not empty: {@code host} does not carry the payloads of these Plexus Mods, so
+     * players might not be able to join a world (ADR-0026 45).
+     */
+    static void refusePayloads(String host, String gameVersion, Set<String> mods) {
+        if (mods.isEmpty()) {
+            return;
+        }
+        throw new PlexusLaunchException(
+                RuntimePhase.LIFECYCLE_INITIALIZATION.name(),
+                "PLEXUS-COMPAT-234 These Plexus Mods send data between server and client, which is not supported next to "
+                        + host + " on Minecraft " + gameVersion + ": " + String.join(", ", mods)
+                        + ". Players might not be able to join a world, so the game was stopped. Remove these mods or the NeoForge"
+                        + " mods, or use Minecraft 26.1 or later.",
+                null);
+    }
+
     /** The host loader the launch runs, decided as {@link #launch} decides it, for {@link FabricApiProvision}. */
-    private static FabricApiProvision.Host fabricApiHost(List<DiscoveredModFile> files) {
-        if (!forgeJars(files).isEmpty()
-                || System.getProperty("plexus.forge", "auto").equals("always")) {
+    static FabricApiProvision.Host fabricApiHost(List<DiscoveredModFile> files, String gameVersion) {
+        List<Path> forgeJars = forgeJars(files);
+        if (System.getProperty("plexus.forge", "auto").equals("always")) {
+            return FabricApiProvision.Host.FORGE;
+        }
+        if (forgeOnNeoForge(files, forgeJars, gameVersion)) {
+            return FabricApiProvision.Host.NEOFORGE_WITH_FORGE;
+        }
+        if (!forgeJars.isEmpty()) {
             return FabricApiProvision.Host.FORGE;
         }
         return neoForgeJars(files).isEmpty() ? FabricApiProvision.Host.NONE : FabricApiProvision.Host.NEOFORGE;
@@ -1722,10 +1798,22 @@ public final class PlexusRuntime {
      * Extracts {@code entryName} from {@code containerJar} into {@code destinationDir} if not already extracted,
      * so it can be verified as a link source jar (ADR-0026 37).
      */
-    private static Path extractNestedHostJar(Path destinationDir, Path containerJar, String entryName) {
+    static Path extractNestedHostJar(Path destinationDir, Path containerJar, String entryName) {
         try {
             String cleanEntry = entryName.startsWith("/") ? entryName.substring(1) : entryName;
-            Path target = destinationDir.resolve(cleanEntry);
+            // One folder for each container: two mods may nest different jars of one name.
+            Path folder = destinationDir
+                    .resolve(containerJar.getFileName().toString())
+                    .toAbsolutePath()
+                    .normalize();
+            Path target = folder.resolve(cleanEntry).normalize();
+            if (!target.startsWith(folder) || target.equals(folder)) {
+                LOGGER.warn(
+                        "[Plexus Mod Loader] Entry {} of host jar {} is not a path inside it; it is not read",
+                        entryName,
+                        containerJar);
+                return null;
+            }
             Path parent = target.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
@@ -1743,7 +1831,7 @@ public final class PlexusRuntime {
                 }
                 return target;
             }
-        } catch (IOException e) {
+        } catch (IOException | InvalidPathException e) {
             LOGGER.warn(
                     "[Plexus Mod Loader] Could not extract nested host jar {} from {}: {}",
                     entryName,
@@ -1763,14 +1851,14 @@ public final class PlexusRuntime {
     }
 
     /**
-     * Whether Forge on NeoForge is asked for ({@code -Dplexus.forgeOnNeoForge=on}, experimental, off by default) and
-     * applies: there are Forge mods ({@code forgeJars}) and NeoForge mods together. NeoForge then hosts the game and the
-     * Forge mods are left out with {@code PLEXUS-COMPAT-229} ({@code docs/plans/FORGE_ON_NEOFORGE.md}, F-N1).
+     * Whether NeoForge hosts this game for its Forge mods ({@code forgeJars}) too: there are NeoForge mods beside them,
+     * and {@code -Dplexus.forgeOnNeoForge} is {@code on}, or is not set and {@code gameVersion} is one Forge on NeoForge
+     * is checked on (ADR-0051 79). With {@code off}, MinecraftForge hosts the game and the NeoForge mods are left out.
      */
-    static boolean forgeOnNeoForge(List<DiscoveredModFile> files, List<Path> forgeJars) {
-        return System.getProperty("plexus.forgeOnNeoForge", "off").equals("on")
-                && !forgeJars.isEmpty()
-                && files.stream().anyMatch(file -> file.kind() == ModFileKind.NEOFORGE);
+    static boolean forgeOnNeoForge(List<DiscoveredModFile> files, List<Path> forgeJars, String gameVersion) {
+        String setting = System.getProperty("plexus.forgeOnNeoForge", "auto");
+        boolean wanted = setting.equals("on") || (!setting.equals("off") && ForgeOnNeoForgeScope.runsOn(gameVersion));
+        return wanted && !forgeJars.isEmpty() && files.stream().anyMatch(file -> file.kind() == ModFileKind.NEOFORGE);
     }
 
     /**
@@ -1905,7 +1993,7 @@ public final class PlexusRuntime {
         }
         LOGGER.warn(
                 "[Plexus Mod Loader] PLEXUS-COMPAT-229 {} Forge mod file(s) are NOT loaded: NeoForge hosts the game and "
-                        + "these MinecraftForge mods use Forge API or Forge-patched Minecraft members that do not run on NeoForge yet. Remove -Dplexus.forgeOnNeoForge=on to let MinecraftForge run them, but then the NeoForge mods are left out: {}",
+                        + "these MinecraftForge mods use Forge API or Forge-patched Minecraft members that do not run on NeoForge. Use these mods' NeoForge builds, or set -Dplexus.forgeOnNeoForge=off to let MinecraftForge run them, but then the NeoForge mods are left out: {}",
                 split.leftOut().size(),
                 split.leftOut().stream()
                         .map(left -> left.jar().getFileName().toString())

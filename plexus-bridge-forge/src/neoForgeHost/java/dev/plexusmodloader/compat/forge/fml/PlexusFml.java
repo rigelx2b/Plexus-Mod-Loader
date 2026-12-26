@@ -57,10 +57,19 @@ public final class PlexusFml implements NeoForgeLaunch {
     private final FMLLoader loader;
     private final Set<String> gamePackages;
 
+    /**
+     * The package of the Forge on NeoForge stand-ins (ADR-0051 106), adapter classes into which Forge mods' mixins on
+     * Forge code that never runs here are moved; FML's processors (its Mixin) apply to them as to the game layer.
+     */
+    static final String STAND_IN_PACKAGE = "dev.plexusmodloader.compat.forge.adapter.standin";
+
     private PlexusFml(FMLLoader loader, ModuleLayer gameLayer) {
         this.loader = loader;
         Set<String> packages = new HashSet<>();
         gameLayer.modules().forEach(module -> packages.addAll(module.getPackages()));
+        if (!request.forgeModJars().isEmpty()) {
+            packages.add(STAND_IN_PACKAGE);
+        }
         this.gamePackages = Set.copyOf(packages);
     }
 
@@ -96,7 +105,11 @@ public final class PlexusFml implements NeoForgeLaunch {
         if (!request.forgeModJars().isEmpty()) {
             // Forge on NeoForge: Forge's side and game directory, before any Forge mod's mixin can read them.
             ForgeEnvironment.set(
-                    request.dist(), request.gameDirectory(), request.forgeModJars(), request.hiddenPackages());
+                    request.dist(),
+                    request.gameDirectory(),
+                    request.forgeModJars(),
+                    request.hiddenPackages(),
+                    request.forgeLaunchFiles());
         }
         FMLLoader loader = FMLLoader.create(null, arguments);
         ModuleLayer layer = gameLayer;
@@ -240,7 +253,7 @@ public final class PlexusFml implements NeoForgeLaunch {
         if (current == null) {
             throw new IllegalStateException("Plexus Mod Loader's FML host was not started");
         }
-        return new PlexusModsLocator(current.modJars(), current.hiddenPackages());
+        return new PlexusModsLocator(current.modJars(), current.hiddenPackages(), current.addedContent());
     }
 
     /** Writes {@code line} to the launch's log; nothing before the launch started. */
@@ -319,6 +332,18 @@ public final class PlexusFml implements NeoForgeLaunch {
         Path path = jar.toAbsolutePath().normalize();
         return current.lateForgeModJars().stream()
                 .anyMatch(late -> late.toAbsolutePath().normalize().equals(path));
+    }
+
+    /** The adapters of Forge's API to install (ADR-0051 81); empty before the launch started. */
+    static List<String> forgeAdapters() {
+        Request current = request;
+        return current == null ? List.of() : current.forgeAdapters();
+    }
+
+    /** The MinecraftForge mods handed to FML (ADR-0051 72); empty before the launch started. */
+    static List<Path> forgeModJars() {
+        Request current = request;
+        return current == null ? List.of() : current.forgeModJars();
     }
 
     /**
@@ -415,6 +440,8 @@ public final class PlexusFml implements NeoForgeLaunch {
             auditMixins(mainClass);
             return;
         }
+        // NeoForge stops on reload listeners it does not know as vanilla: Plexus mods' listeners go through its events.
+        PlexusReloadListeners.install(loader.getCurrentClassLoader(), PlexusFml::log);
         Class<?> main = Class.forName(mainClass, true, loader.getCurrentClassLoader());
         MethodHandle handle = MethodHandles.publicLookup()
                 .findStatic(main, "main", MethodType.methodType(void.class, String[].class));
@@ -432,24 +459,14 @@ public final class PlexusFml implements NeoForgeLaunch {
         Request current = request;
         List<String> loadFailures = new ArrayList<>();
         load(mainClass, classes, loadFailures);
-        Class<?> environmentClass = Class.forName("org.spongepowered.asm.mixin.MixinEnvironment", true, classes);
-        Object environment = environmentClass.getMethod("getCurrentEnvironment").invoke(null);
-        Object transformer = environmentClass.getMethod("getActiveTransformer").invoke(environment);
-        Object processor = field(transformer, "processor");
-        Set<String> targets = new TreeSet<>();
-        int configurations = 0;
-        List<?> configs = (List<?>) field(processor, "configs");
-        for (Object config : configs) {
-            configurations++;
-            Method unhandled = config.getClass().getDeclaredMethod("getUnhandledTargets");
-            unhandled.setAccessible(true);
-            for (Object target : (Set<?>) unhandled.invoke(config)) {
-                targets.add(target.toString().replace('/', '.'));
-            }
-        }
+        List<?> configs = mixinConfigs(classes);
+        Set<String> targets = unhandledTargets(configs);
+        int configurations = configs.size();
         for (String target : targets) {
             load(target, classes, loadFailures);
         }
+        // ADR-0051 106: a stand-in Mixin did not transform when loaded, or a mixin that should have moved to one.
+        standInProblems(unhandledTargets(configs)).forEach(loadFailures::add);
         // Code that casts to a type a left-out or failed mixin should have given its target (ADR-0026 39).
         List<String> notes = new ArrayList<>();
         List<String> typeFailures =
@@ -489,6 +506,50 @@ public final class PlexusFml implements NeoForgeLaunch {
             }
             failures.add(causes.toString());
         }
+    }
+
+    /** The Mixin configurations NeoForge's Mixin selected: its active transformer's processor's {@code configs}. */
+    static List<?> mixinConfigs(ClassLoader classes) throws ReflectiveOperationException {
+        Class<?> environmentClass = Class.forName("org.spongepowered.asm.mixin.MixinEnvironment", true, classes);
+        Object environment = environmentClass.getMethod("getCurrentEnvironment").invoke(null);
+        Object transformer = environmentClass.getMethod("getActiveTransformer").invoke(environment);
+        return (List<?>) field(field(transformer, "processor"), "configs");
+    }
+
+    /** The classes {@code configs} target that Mixin has not transformed yet, with dots. */
+    static Set<String> unhandledTargets(List<?> configs) throws ReflectiveOperationException {
+        Set<String> targets = new TreeSet<>();
+        for (Object config : configs) {
+            Method unhandled = config.getClass().getDeclaredMethod("getUnhandledTargets");
+            unhandled.setAccessible(true);
+            for (Object target : (Set<?>) unhandled.invoke(config)) {
+                targets.add(target.toString().replace('/', '.'));
+            }
+        }
+        return targets;
+    }
+
+    /**
+     * {@code PLEXUS-COMPAT-320} problems among {@code unhandled}, the targets Mixin has not transformed (ADR-0051 106): a
+     * stand-in ({@link #STAND_IN_PACKAGE}) that was loaded without Mixin applying the mixins moved to it, or Forge's own
+     * {@code GameData} or {@code ForgeRegistry} (ADR-0051 140), which a mixin still targets that should have moved to its
+     * stand-in. Either way the mixin's
+     * handlers never run, and Mixin itself reports nothing.
+     *
+     * <p>Call it after loading the stand-ins; a stand-in not loaded yet is a problem too.
+     */
+    static List<String> standInProblems(Set<String> unhandled) {
+        List<String> problems = new ArrayList<>();
+        for (String target : unhandled) {
+            if (target.startsWith(STAND_IN_PACKAGE + ".")) {
+                problems.add("PLEXUS-COMPAT-320 NeoForge's Mixin did not apply the Forge mixins moved to " + target
+                        + " when it loaded");
+            } else if (target.equals(ForgeStandIns.FORGE_GAME_DATA) || target.equals(ForgeStandIns.FORGE_REGISTRY)) {
+                problems.add("PLEXUS-COMPAT-320 a Forge mixin still targets " + target
+                        + ", which never runs next to NeoForge; it was not moved to its stand-in");
+            }
+        }
+        return problems;
     }
 
     private static Object field(Object owner, String name) throws ReflectiveOperationException {

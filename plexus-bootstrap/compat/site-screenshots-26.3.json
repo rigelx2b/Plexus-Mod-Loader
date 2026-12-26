@@ -1,0 +1,17 @@
+{
+  "gameVersion": "26.3",
+  "created": "2026-11-07",
+  "source": "Modrinth: mods the website's screenshot run (siteScreenshotsClient) adds to the corpus jars: a mod with a Forge build and no Fabric or Quilt build",
+  "mods": [
+    {
+      "loader": "forge",
+      "projectId": "3j0bB3uL",
+      "reason": "forge-only",
+      "version": "26.3-2.0",
+      "versionId": "PLealLPU",
+      "file": "forgeshot-forge-26.3-2.0.jar",
+      "url": "https://cdn.modrinth.com/data/3j0bB3uL/versions/PLealLPU/forgeshot-forge-26.3-2.0.jar",
+      "sha512": "4540f1794ed8bfc9aa03e8e40ad17688eea544da7c49808b203675630e6d6c291af93ac42a7561482a19795febfdae4b04366155df6a6b66bfd37ec524779592"
+    }
+  ]
+}

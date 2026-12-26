@@ -52,17 +52,11 @@ __pycache__/
 
 # Not part of the public repository (ADR-0028)
 /site/
-/.claude/
-/CLAUDE.md
-/AGENTS.md
-/docs/
-/examples/
-/test-mods/
-/rust/
 /MinecraftFiles/
-/tools/
-/plexus-bootstrap/compat/
-/.run/
+/rust/
+/release-kit-*
+/.claude/*
+!/.claude/skills/
 # Only the exported workflows and release scripts are tracked; the rest of .github/ stays private.
 /.github/*
 !/.github/scripts/

@@ -26,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -455,8 +456,8 @@ final class ForgeGameHost implements GameHost {
     }
 
     @Override
-    public void addBrandingLines(Supplier<List<String>> lines) {
-        ForgeTitleBranding.install(lines, request.log());
+    public void addBrandingLines(Supplier<List<String>> lines, IntFunction<List<String>> rows) {
+        ForgeTitleBranding.install(lines, rows, request.log());
     }
 
     @Override

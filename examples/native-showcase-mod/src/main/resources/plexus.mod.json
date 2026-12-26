@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "native_showcase",
+  "version": "0.1.0",
+  "name": "Native Showcase",
+  "environment": "both",
+  "minecraft": [
+    "1.20.1",
+    "1.20.4",
+    "1.21.1",
+    "1.21.11",
+    "26.*"
+  ],
+  "entrypoints": {
+    "common": [
+      "com.example.plexus.showcase.NativeShowcaseMod"
+    ],
+    "client": [
+      "com.example.plexus.showcase.NativeShowcaseClient"
+    ]
+  },
+  "depends": {
+    "plexus": ">=3.0.0 <4.0.0"
+  },
+  "conflicts": []
+}

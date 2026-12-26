@@ -42,4 +42,13 @@ public final class ForgeConfigHooks {
         }
         return FMLConfig.defaultConfigPath();
     }
+
+    /**
+     * In place of Forge's {@code FMLLoader.getNameFunction(String)} in {@code ObfuscationReflectionHelper.remapName}
+     * (ADR-0051 78): no mapping, so the helper uses the name it is given. MinecraftForge 26.x runs on the game's own
+     * names too and finds no mapping either.
+     */
+    public static java.util.Optional<?> nameFunction(String naming) {
+        return java.util.Optional.empty();
+    }
 }

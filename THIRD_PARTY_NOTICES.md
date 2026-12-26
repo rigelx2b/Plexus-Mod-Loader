@@ -1,11 +1,8 @@
 # Third-party notices
 
-Poly Mod Loader is licensed under the MIT License starting with version 2.1.0 (see `LICENSE`). Releases after 1.1.0 up to 2.0.0 were distributed under the Mozilla Public License 2.0, which those copies keep. Its source code is at
-https://github.com/xyrz47-spec/Plexus-Mod-Loader. The components below are not Poly Mod Loader's own work. They keep
-their own licenses, which Poly Mod Loader's license does not change.
+Plexus Mod Loader is licensed under the Mozilla Public License 2.0 starting with 3.0.0 (see `LICENSE`). Find the matching covered source using the tag for the version shown by the loader or installer at https://github.com/rigelx2b/Plexus-Mod-Loader/tags. The third-party components below retain their own licenses and notices.
 
-Releases up to 1.1.0 were distributed under the PolyLoader Non-Commercial License 1.0; those copies keep that
-license, in addition to any more permissive terms granted later.
+Previously distributed copies keep their original license: the 2.x series starting with 2.1.0 uses the MIT License; releases after 1.1.0 up to 2.0.0 used MPL-2.0; and releases up to 1.1.0 used the PolyLoader Non-Commercial License 1.0, in addition to any more permissive terms granted later.
 
 ## Distributed with PolyLoader
 

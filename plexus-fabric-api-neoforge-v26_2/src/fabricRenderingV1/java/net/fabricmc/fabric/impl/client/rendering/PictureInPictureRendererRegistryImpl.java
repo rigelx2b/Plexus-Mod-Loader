@@ -16,7 +16,7 @@
 // Source: Sinytra Forgified Fabric API, branch 26.2.x, commit 40f8ce0,
 // fabric-rendering-v1/src/client/java/net/fabricmc/fabric/impl/client/rendering/PictureInPictureRendererRegistryImpl.java
 // (Fabric API's file as Forgified Fabric API changed it for NeoForge).
-// Plexus Mod Loader (ADR-0031): reformatted; no other change.
+// Plexus Mod Loader (ADR-0031): reformatted; the first call of each factory gets the client too, not null.
 package net.fabricmc.fabric.impl.client.rendering;
 
 import java.util.ArrayList;
@@ -46,7 +46,8 @@ public final class PictureInPictureRendererRegistryImpl {
         frozen = true;
 
         for (PictureInPictureRendererRegistry.Factory factory : FACTORIES) {
-            PictureInPictureRenderer<?> elementRenderer = factory.createRenderer(new ContextImpl(null));
+            PictureInPictureRenderer<?> elementRenderer =
+                    factory.createRenderer(new ContextImpl(Minecraft.getInstance()));
             event.register((Class) elementRenderer.getRenderStateClass(), () -> {
                 Context context = new ContextImpl(Minecraft.getInstance());
                 return factory.createRenderer(context);

@@ -26,7 +26,6 @@ final class ForgeForeignPayloads {
     static final String FORGE_PAYLOAD = "net.minecraftforge.network.ForgePayload";
     private static final String FORGE_HOOKS = "net.minecraftforge.common.ForgeHooks";
     private static final String NETWORK_REGISTRY = "net.minecraftforge.network.NetworkRegistry";
-    private static final String IDENTIFIER = "net.minecraft.resources.Identifier";
 
     private ForgeForeignPayloads() {}
 
@@ -84,10 +83,15 @@ final class ForgeForeignPayloads {
     private record Methods(Method id, Method findTarget, Method payloadCodec) {
 
         Methods(ClassLoader game) {
+            this(game, method(game, FORGE_PAYLOAD, "id"));
+        }
+
+        /** The id's class is {@code Identifier} from 1.21.11 on and {@code ResourceLocation} before: {@code id} says. */
+        private Methods(ClassLoader game, Method id) {
             this(
-                    method(game, FORGE_PAYLOAD, "id"),
-                    method(game, NETWORK_REGISTRY, "findTarget", IDENTIFIER),
-                    method(game, FORGE_HOOKS, "getCustomPayloadCodec", IDENTIFIER, "int"));
+                    id,
+                    method(game, NETWORK_REGISTRY, "findTarget", id.getReturnType()),
+                    method(game, FORGE_HOOKS, "getCustomPayloadCodec", id.getReturnType(), int.class));
         }
 
         Object invoke(Method method, Object receiver, Object... arguments) {
@@ -101,14 +105,9 @@ final class ForgeForeignPayloads {
             }
         }
 
-        private static Method method(ClassLoader game, String owner, String name, String... parameters) {
+        private static Method method(ClassLoader game, String owner, String name, Class<?>... parameters) {
             try {
-                Class<?> type = Class.forName(owner, false, game);
-                Class<?>[] types = new Class<?>[parameters.length];
-                for (int i = 0; i < parameters.length; i++) {
-                    types[i] = parameters[i].equals("int") ? int.class : Class.forName(parameters[i], false, game);
-                }
-                return type.getMethod(name, types);
+                return Class.forName(owner, false, game).getMethod(name, parameters);
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(
                         "Forge's " + owner + "." + name + " is not there to write Forge's custom payloads (" + e + ")",

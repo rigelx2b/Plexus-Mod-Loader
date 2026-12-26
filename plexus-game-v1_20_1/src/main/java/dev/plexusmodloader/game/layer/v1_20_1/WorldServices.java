@@ -67,8 +67,8 @@ final class WorldServices {
         }
         ModSavedData saved = level.getDataStorage()
                 .computeIfAbsent(
-                        tag -> new ModSavedData(load(tag, id, OPTIONS.get(id)), id),
-                        () -> new ModSavedData(DataTree.create(), id),
+                        tag -> new ModSavedData(load(tag, id, OPTIONS.get(id)), id, savedVersion(tag)),
+                        () -> new ModSavedData(DataTree.create(), id, 0),
                         dataFileName(id));
         if (saved.migrated) {
             saved.migrated = false;
@@ -102,7 +102,7 @@ final class WorldServices {
     /** Reads saved storage, running the migration when it was saved with an older version. */
     static DataTree load(CompoundTag tag, ResourceId id, StorageOptions options) {
         CompoundTag copy = tag.copy();
-        int version = copy.getInt(VERSION_KEY);
+        int version = savedVersion(copy);
         copy.remove(VERSION_KEY);
         DataTree tree = Nbt.fromTag(copy);
         StorageOptions current = options == null ? StorageOptions.DEFAULT : options;
@@ -123,11 +123,19 @@ final class WorldServices {
         return tree;
     }
 
-    /** Writes storage with its version. */
-    static CompoundTag save(DataTree tree, StorageOptions options) {
+    /** The version {@code tag} was saved with; 0 without one. */
+    static int savedVersion(CompoundTag tag) {
+        return tag.getInt(VERSION_KEY);
+    }
+
+    /**
+     * Writes storage with its version: the mod's, or {@code loadedVersion} when that is newer. Data of a newer mod
+     * version was not migrated back, so that version must not migrate it again once it returns.
+     */
+    static CompoundTag save(DataTree tree, StorageOptions options, int loadedVersion) {
         CompoundTag tag = Nbt.toTag(tree);
         tag.remove(VERSION_KEY);
-        tag.putInt(VERSION_KEY, options == null ? 0 : options.version());
+        tag.putInt(VERSION_KEY, Math.max(loadedVersion, options == null ? 0 : options.version()));
         return tag;
     }
 
@@ -203,19 +211,22 @@ final class WorldServices {
     static final class ModSavedData extends SavedData {
 
         final DataTree tree;
+        /** The version the data had on disk; 0 for new data. */
+        final int loadedVersion;
         /** Set when loading ran a migration, so the upgraded data is saved. */
         boolean migrated;
 
         private final ResourceId id;
 
-        ModSavedData(DataTree tree, ResourceId id) {
+        ModSavedData(DataTree tree, ResourceId id, int loadedVersion) {
             this.tree = tree;
             this.id = id;
+            this.loadedVersion = loadedVersion;
         }
 
         @Override
         public CompoundTag save(CompoundTag tag) {
-            CompoundTag saved = WorldServices.save(tree, OPTIONS.get(id));
+            CompoundTag saved = WorldServices.save(tree, OPTIONS.get(id), loadedVersion);
             for (String key : saved.getAllKeys()) {
                 tag.put(key, saved.get(key));
             }

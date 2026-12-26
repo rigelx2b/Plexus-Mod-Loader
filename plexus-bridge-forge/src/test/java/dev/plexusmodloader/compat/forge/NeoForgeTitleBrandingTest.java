@@ -72,7 +72,11 @@ class NeoForgeTitleBrandingTest {
      */
     @Test
     void aTranslatedBrandingLineKeepsNeoForgesNameOnly() {
-        NeoForgeTitleBranding.install(() -> List.of("Fabric 모드: 15개"), message -> {}, "NeoForge 26.3.0.98");
+        NeoForgeTitleBranding.install(
+                () -> List.of("Fabric 모드: 15개"),
+                rowsBelow -> List.of("Fabric 모드: 15개"),
+                message -> {},
+                "NeoForge 26.3.0.98");
 
         List<String> lines = NeoForgeTitleBranding.withModCounts(
                 true, true, List.of("NeoForge 26.3.0.98 (모드 54개 로드됨)", "Minecraft 26.3"));
@@ -141,6 +145,21 @@ class NeoForgeTitleBrandingTest {
                     List.of(NeoForgeTitleBranding.BRANDING_CONTROL + ".getBrandings"),
                     calls(method(node, "forEachLine", FOR_EACH_LINE), "getBrandings"));
         }
+    }
+
+    /** In a small window the game layer breaks lines at the buttons beside them, for the row they start on. */
+    @Test
+    void theRowsForThePlaceAboveNeoForgesLinesAreDrawn() {
+        NeoForgeTitleBranding.install(
+                () -> List.of("NeoForge mods: 42"),
+                rowsBelow -> List.of("NeoForge mods:", "42 above " + rowsBelow),
+                message -> {},
+                "");
+
+        List<String> lines = NeoForgeTitleBranding.withModCounts(true, true, NEOFORGE_TOP_TO_BOTTOM.reversed());
+
+        int own = lines.size() - 2;
+        assertEquals(List.of("42 above " + own, "NeoForge mods:"), lines.subList(own, own + 2));
     }
 
     /**

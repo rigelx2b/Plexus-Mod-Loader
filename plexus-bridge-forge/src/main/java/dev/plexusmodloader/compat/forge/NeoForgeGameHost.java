@@ -3,6 +3,8 @@ package dev.plexusmodloader.compat.forge;
 import dev.plexusmodloader.api.runtime.GameSide;
 import dev.plexusmodloader.compat.bridge.BridgeClassTransformer;
 import dev.plexusmodloader.compat.bridge.BridgeLaunchContext;
+import dev.plexusmodloader.compat.bridge.ForeignMixinRetarget;
+import dev.plexusmodloader.compat.bridge.ForgeNestedMixinExtras;
 import dev.plexusmodloader.compat.bridge.GameClassBytes;
 import dev.plexusmodloader.compat.bridge.GameHost;
 import dev.plexusmodloader.compat.bridge.GameModuleLayers;
@@ -39,6 +41,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.jar.JarFile;
@@ -60,6 +63,13 @@ import java.util.jar.JarFile;
 final class NeoForgeGameHost implements GameHost {
 
     private static final String HOST_JAR = "/META-INF/plexusmodloader/neoforge-host.jar";
+
+    /** The adapters of Forge's API (ADR-0051 81), packed by the build from {@code plexus-forge-on-neoforge-v26_2}. */
+    private static final String ADAPTERS_JAR = "/META-INF/plexusmodloader/forge-adapters.jar";
+
+    /** The module name in the manifest of {@link #ADAPTERS_JAR}. */
+    private static final String ADAPTERS_MODULE = "dev.plexusmodloader.forge.adapters";
+
     private static final String HOST_CLASS = "dev.plexusmodloader.compat.forge.fml.PlexusFml";
     private static final String MIXIN_BOOTSTRAP = "org/spongepowered/asm/launch/MixinBootstrap.class";
 
@@ -87,6 +97,12 @@ final class NeoForgeGameHost implements GameHost {
     private final List<String> leftOutMods;
     private final List<Path> declined;
     private ForeignModIndex otherMods = ForeignModIndex.EMPTY;
+    /** The versions whose game layer gives NeoForge the codecs of Plexus Mods' payloads (ADR-0026 45). */
+    private static final Set<String> PLEXUS_PAYLOAD_VERSIONS = Set.of("26.1", "26.1.1", "26.1.2", "26.2", "26.3");
+    /** Whether Plexus Mods run in this game. */
+    private boolean plexusMods;
+    /** Whether the plan accepted {@link NeoForgeForeignPayloads#PLEXUS_CODECS}. */
+    private boolean carriesPlexusPayloads;
     /** Whether this launch could make Sodium the FRAPI renderer ({@link NeoForgeSodiumFrapi}), from {@link #otherMods}. */
     private NeoForgeSodiumFrapi.Check sodiumFrapi = NeoForgeSodiumFrapi.Check.NONE;
     /** Whether it does, once the plan accepted the rule ({@link #transformRulesAccepted}). */
@@ -183,9 +199,13 @@ final class NeoForgeGameHost implements GameHost {
                         : List.of());
         // Forge on NeoForge (ADR-0051, F-N2): Forge's own API jars join NeoForge's loader libraries, and FML gets the
         // Forge mods the runtime handed over that meet their mods.toml requirements; the others are declined (229).
-        ForgeOnNeoForgeLibraries.Mods forgeMods =
-                ForgeOnNeoForgeLibraries.mods(request, library(files, "maven-artifact-"), files.universal());
+        Path adapters = extractJar(files.directory(), ADAPTERS_JAR, "plexusmodloader-forge-adapters.jar");
+        ForgeOnNeoForgeLibraries.Mods forgeMods = ForgeOnNeoForgeLibraries.mods(
+                request, library(files, "maven-artifact-"), files.universal(), adapters, adapterGameJars(files));
         modules.addAll(forgeMods.libraries());
+        if (!forgeMods.kept().isEmpty()) {
+            modules.add(adapters);
+        }
         runnable.addAll(forgeMods.kept());
         declined.addAll(forgeMods.declined());
         return new NeoForgeGameHost(
@@ -193,7 +213,7 @@ final class NeoForgeGameHost implements GameHost {
                 files,
                 modules,
                 onClassPath,
-                extractHostJar(files.directory()),
+                extractJar(files.directory(), HOST_JAR, "plexusmodloader-neoforge-host.jar"),
                 runnable,
                 forgeMods.kept(),
                 forgeMods.libraries(),
@@ -201,6 +221,14 @@ final class NeoForgeGameHost implements GameHost {
                 NeoForgeModRequirements.hostMods(requirements.kept()),
                 declined,
                 leftOut);
+    }
+
+    /** The jars besides NeoForge's universal one that the adapters link against: the patched game and the libraries. */
+    private static List<Path> adapterGameJars(NeoForgeInstallation.Prepared files) {
+        List<Path> jars = new ArrayList<>();
+        jars.add(files.patchedGame());
+        jars.addAll(files.libraries());
+        return jars;
     }
 
     /**
@@ -542,6 +570,29 @@ final class NeoForgeGameHost implements GameHost {
         }
     }
 
+    /** {@code minecraft} and {@code forge}, as MinecraftForge's launch lists them (ADR-0051 75); none without Forge mods. */
+    private List<NeoForgeLaunch.ForgeLaunchFile> forgeLaunchFiles(ModuleLayer libraryLayer) {
+        if (forgeModJars.isEmpty()) {
+            return List.of();
+        }
+        Path forge = libraryLayer
+                .configuration()
+                .findModule(FORGE_UNIVERSAL_MODULE)
+                .flatMap(module -> module.reference().location())
+                .map(Path::of)
+                .orElseThrow(() -> new IllegalStateException("Forge's universal jar is not in the library layer"));
+        return List.of(
+                new NeoForgeLaunch.ForgeLaunchFile(
+                        "minecraft",
+                        request.gameVersion(),
+                        "Minecraft",
+                        "Mojang Studios, All Rights Reserved",
+                        files.patchedGame()),
+                // Forge's release is named <Minecraft version>-<Forge version>; its mod's version is the second part.
+                new NeoForgeLaunch.ForgeLaunchFile(
+                        "forge", forgeVersion.substring(forgeVersion.indexOf('-') + 1), "Forge", "LGPL v2.1", forge));
+    }
+
     @Override
     public void prepare(GameModuleLayers layers, GameClassBytes classes) throws Exception {
         AtomicReference<NeoForgeLoaderPatch.Result> patch = new AtomicReference<>();
@@ -584,7 +635,9 @@ final class NeoForgeGameHost implements GameHost {
                                         modJars,
                                         libraryLayer,
                                         layers,
-                                        classes,
+                                        // ADR-0051 67: Forge mods' mixin classes as NeoForge's Mixin should read them.
+                                        ForgeOnNeoForgeMixinClassBytes.of(
+                                                classes, forgeModJars, foreignMixinRetargets()),
                                         gameClassLoader,
                                         gameModules -> gameLayerDefined(libraries, gameModules),
                                         otherMods,
@@ -592,7 +645,10 @@ final class NeoForgeGameHost implements GameHost {
                                         request.log(),
                                         forgeModJars,
                                         lateForgeModJars,
-                                        hiddenPackages()));
+                                        hiddenPackages(),
+                                        forgeLaunchFiles(libraryLayer),
+                                        forgeModJars.isEmpty() ? List.of() : forgeMods.adapters(),
+                                        addedContent()));
             } catch (InvocationTargetException e) {
                 NeoForgeLoaderPatch.Result result = patch.get();
                 if (result != null && !result.complete()) {
@@ -607,8 +663,8 @@ final class NeoForgeGameHost implements GameHost {
                 throw e;
             }
         }
-        if (request.sharedMixin()) {
-            // Other loaders' custom payloads next to NeoForge's (ADR-0026 40).
+        if (request.sharedMixin() || carriesPlexusPayloads) {
+            // Other loaders' custom payloads next to NeoForge's (ADR-0026 40, 45).
             NeoForgeForeignPayloads.install(
                     launch.gameLayer().modules().iterator().next().getClassLoader());
         }
@@ -647,12 +703,18 @@ final class NeoForgeGameHost implements GameHost {
                 reference = ForgeRegistryObjectPatch.patching(reference);
                 // Forge on NeoForge, F-N4: Forge's ForgeRegistries with views of the game's registries.
                 reference = ForgeRegistriesPatch.patching(reference);
+                // Forge on NeoForge (ADR-0051 77): Forge's registry event with those views as its Forge registries.
+                reference = ForgeRegisterEventPatch.patching(reference);
                 // Forge on NeoForge (ADR-0051 57): Forge's data pack registry event adding to NeoForge's.
                 reference = ForgeDataPackRegistryPatch.patching(reference);
                 // Forge on NeoForge, F-N6: Forge's Mod.EventBusSubscriber.Bus without Forge's Bindings.
                 reference = ForgeEventBusPatch.patching(reference);
                 // Forge on NeoForge, F-N6: Forge's config classes without Forge's Bindings and FMLConfig.
                 reference = ForgeConfigPatch.patching(reference);
+                // Forge on NeoForge (ADR-0051 134): Forge's EffectiveSide.get() answering NeoForge's side.
+                reference = ForgeEffectiveSidePatch.patching(reference);
+                // Forge on NeoForge (ADR-0051 M2): Forge's ModLoader.addWarning adding to NeoForge's loading issues.
+                reference = ForgeLoadingWarningPatch.patching(reference);
                 // Forge on NeoForge (ADR-0051 24): Forge's ModList.getMods() from the Forge mods' containers.
                 reference = ForgeModInfosPatch.patching(reference);
             }
@@ -692,11 +754,15 @@ final class NeoForgeGameHost implements GameHost {
         Configuration configuration =
                 ModuleLayer.boot().configuration().resolveAndBind(finder, ModuleFinder.of(), rewritten.keySet());
         // Forge on NeoForge, F-N6: Forge's universal jar goes through the transformers for ForgeNetworkRules; the rest
-        // of
-        // the loader libraries are defined as they are.
+        // of the loader libraries are defined as they are. The adapters go through them too, for the stand-ins that
+        // Forge mods' moved mixins target (ADR-0051 106); of FML's processors only those reach them (PlexusFml), and
+        // Plexus Mod Loader's own rules name no adapter class.
         ModuleLayer.Controller controller = forgeModJars.isEmpty()
                 ? layers.define(configuration, List.of(ModuleLayer.boot()), false)
-                : layers.define(configuration, List.of(ModuleLayer.boot()), FORGE_UNIVERSAL_MODULE::equals);
+                : layers.define(
+                        configuration,
+                        List.of(ModuleLayer.boot()),
+                        module -> module.equals(FORGE_UNIVERSAL_MODULE) || module.equals(ADAPTERS_MODULE));
         Module classPath = NeoForgeGameHost.class.getClassLoader().getUnnamedModule();
         for (Module module : controller.layer().modules()) {
             controller.addReads(module, classPath);
@@ -837,7 +903,8 @@ final class NeoForgeGameHost implements GameHost {
      * (Forge on NeoForge, ADR-0051) lets Forge's API modules among the libraries ({@code net.minecraftforge.*}) read
      * every module of the game layer. On MinecraftForge, Forge's {@code universal} jar is in the game layer with
      * Minecraft; here it is in the library layer below it, which does not read the game layer, so Forge's own code that
-     * calls Minecraft (its {@code DeferredRegister} and {@code RegistryObject}, F-N4) could not link otherwise.
+     * calls Minecraft (its {@code DeferredRegister} and {@code RegistryObject}, F-N4) could not link otherwise. The same
+     * holds for the adapters ({@link #ADAPTERS_MODULE}, ADR-0051 81), which also name NeoForge's API.
      */
     private void gameLayerDefined(ModuleLayer.Controller libraries, Set<Module> gameModules) {
         openJdk(gameModules);
@@ -845,7 +912,8 @@ final class NeoForgeGameHost implements GameHost {
             return;
         }
         for (Module forge : libraries.layer().modules()) {
-            if (forge.getName().startsWith("net.minecraftforge.")) {
+            if (forge.getName().startsWith("net.minecraftforge.")
+                    || forge.getName().equals(ADAPTERS_MODULE)) {
                 gameModules.forEach(game -> libraries.addReads(forge, game));
             }
         }
@@ -881,6 +949,18 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public List<InjectionPointReplacement> injectionPointReplacements() {
         return NeoForgeInjectionPoints.all();
+    }
+
+    /** Calls NeoForge's patch moved that Forge mods' mixins inject after ({@link ForgeOnNeoForgeMixinRetargets}). */
+    @Override
+    public List<ForeignMixinRetarget> foreignMixinRetargets() {
+        return ForgeOnNeoForgeMixinRetargets.all();
+    }
+
+    /** Forge's fluid classes renamed to NeoForge's, as the host's class processor does (ADR-0051 72). */
+    @Override
+    public java.util.function.UnaryOperator<byte[]> forgeModClassBytes() {
+        return ForgeFluidRenames::apply;
     }
 
     /**
@@ -921,6 +1001,11 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public List<BridgeLaunchContext.LoadedMod> mods() {
         return sodiumFrapiOn ? NeoForgeSodiumFrapi.withRendererValue(hostMods) : hostMods;
+    }
+
+    @Override
+    public List<BridgeLaunchContext.LoadedMod> forgeMods() {
+        return ForgeGameHost.hostMods(forgeModJars);
     }
 
     /**
@@ -969,17 +1054,36 @@ final class NeoForgeGameHost implements GameHost {
         if (gameLayerPackage.isEmpty()) {
             return List.copyOf(rules);
         }
-        if (request.sharedMixin()) {
+        boolean plexusPayloads = plexusMods && PLEXUS_PAYLOAD_VERSIONS.contains(request.gameVersion());
+        if (request.sharedMixin() || plexusPayloads) {
             rules.addAll(NeoForgeForeignPayloads.rules(request.gameVersion(), gameLayerPackage));
         }
-        if (!forgeLibraries.isEmpty()) {
+        if (plexusPayloads) {
+            rules.add(NeoForgeForeignPayloads.plexusCodecs(request.gameVersion(), gameLayerPackage));
+        }
+        // After the link check left every Forge mod out, Forge's jars are not in the game, and code that calls them
+        // would fail at the first entity.
+        if (!forgeLibraries.isEmpty() && !forgeModJars.isEmpty()) {
             // Forge on NeoForge, F-N6: Forge's network classes without MinecraftForge's patched game (ADR-0051 22).
             rules.addAll(ForgeNetworkRules.rules(request.gameVersion(), gameLayerPackage));
+            // ADR-0051 81: Forge's block break event without a Forge patch member its constructor calls.
+            rules.add(ForgeBlockBreakRule.rule(request.gameVersion()));
+            // ADR-0051 84: Forge's entity capabilities, saved, loaded and invalidated with the entity.
+            if (forgeMods.adapters().contains(ForgeEntityCapabilityRules.ADAPTER)) {
+                rules.addAll(ForgeEntityCapabilityRules.rules(request.gameVersion()));
+            }
+            // ADR-0051 169, 170: Forge's block entity capabilities and the model state definitions of its event.
+            rules.addAll(ForgeBlockEntityCapabilityRules.rules(request.gameVersion(), forgeMods.adapters()));
             // ADR-0051 63: Forge's entity model layer definitions, into NeoForge's map of the same kind (client only).
             rules.add(ForgeLayerDefinitionRules.rule(request.gameVersion(), gameLayerPackage));
-            // ADR-0051 50: calls of Forge patch members in the Forge mods, to NeoForge's members of the same effect.
+            // ADR-0051 66: Forge's client item extensions, answered from NeoForge's (client only).
+            rules.add(ForgeItemExtensionRules.rule(request.gameVersion(), gameLayerPackage));
+            // ADR-0051 50: calls of Forge patch members in the Forge mods, to NeoForge's members of the same effect;
+            // ADR-0051 138: and in Forge's universal jar, whose ChunkEvent.getLevel() calls one.
+            List<Path> callers = new ArrayList<>(forgeModJars);
+            callers.add(forgeLibraries.getLast());
             rules.addAll(ForgePatchMemberRules.rules(
-                    request.gameVersion(), gameLayerPackage, ForgePatchMemberRules.callSites(forgeModJars)));
+                    request.gameVersion(), gameLayerPackage, ForgePatchMemberRules.callSites(callers)));
             // ADR-0051 54: the Forge mods held back are constructed where MinecraftForge constructs its mods.
             if (!lateForgeModJars.isEmpty()) {
                 rules.add(ForgeLateConstruction.rule(
@@ -1001,7 +1105,7 @@ final class NeoForgeGameHost implements GameHost {
     @Override
     public List<Path> transformTargetJars() {
         List<Path> jars = new ArrayList<>(List.of(files.universal()));
-        if (!forgeLibraries.isEmpty()) {
+        if (!forgeLibraries.isEmpty() && !forgeModJars.isEmpty()) {
             jars.add(forgeLibraries.getLast());
         }
         for (Path jar : forgeLibraries.isEmpty() ? List.<Path>of() : forgeModJars) {
@@ -1037,6 +1141,13 @@ final class NeoForgeGameHost implements GameHost {
             }
             Set<String> services;
             try {
+                if (ForgeNestedMixinExtras.onlyNested(jar)) {
+                    hidden.computeIfAbsent(jar.toAbsolutePath().normalize(), key -> new TreeSet<>())
+                            .add(ForgeNestedMixinExtras.METADATA);
+                    request.log()
+                            .accept("Forge on NeoForge: " + jar.getFileName() + " nests Forge's build of MixinExtras;"
+                                    + " NeoForge's serves the mod (ADR-0051 85)");
+                }
                 services = ForgeServiceFiles.unprovided(jar);
             } catch (IOException e) {
                 throw new UncheckedIOException("Failed to read " + jar, e);
@@ -1050,19 +1161,68 @@ final class NeoForgeGameHost implements GameHost {
                                 + " refuse; FML gets the jar without them (ADR-0051 44)");
             }
         }
+        try {
+            ForgeLootModifierFiles.unread(forgeModJars).forEach((jar, entries) -> {
+                hidden.computeIfAbsent(jar.toAbsolutePath().normalize(), key -> new TreeSet<>())
+                        .addAll(entries);
+                request.log()
+                        .accept("Forge on NeoForge: FML gets " + jar.getFileName() + " without "
+                                + String.join(", ", entries) + ": Forge's list of loot modifiers, which NeoForge does"
+                                + " not read there, or files no list names, which Forge does not apply (ADR-0051 169)");
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read the Forge mods' loot modifiers", e);
+        }
         return hidden;
     }
 
+    /** ADR-0051 169: for each Forge mod with such files, the folder that has its biome modifiers and its list of loot modifiers where NeoForge reads them. */
+    private Map<Path, Path> addedContent() {
+        if (forgeModJars.isEmpty()) {
+            return Map.of();
+        }
+        boolean lootList;
+        try {
+            lootList = ForgeDataFiles.readsLootList(files.universal());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read " + files.universal(), e);
+        }
+        Map<Path, Path> added = new LinkedHashMap<>();
+        for (Path jar : forgeModJars) {
+            ForgeDataFiles.Extracted extracted;
+            try {
+                extracted = ForgeDataFiles.extract(
+                        jar,
+                        lootList,
+                        request.cacheDirectory().resolve("neoforge").resolve("forge-data"));
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to read the data files of " + jar, e);
+            }
+            extracted
+                    .folder()
+                    .ifPresent(folder -> added.put(jar.toAbsolutePath().normalize(), folder));
+            if (!extracted.forgeTypes().isEmpty()) {
+                request.log()
+                        .accept("Forge on NeoForge: " + jar.getFileName()
+                                + " has biome modifier(s) of Forge's own types,"
+                                + " which NeoForge does not have; they do not apply: "
+                                + String.join(", ", extracted.forgeTypes()) + " (ADR-0051 169)");
+            }
+        }
+        return added;
+    }
+
     @Override
-    public void addBrandingLines(Supplier<List<String>> lines) {
+    public void addBrandingLines(Supplier<List<String>> lines, IntFunction<List<String>> rows) {
         NeoForgeTitleBranding.install(
-                lines, request.log(), "NeoForge " + files.release().neoForgeVersion());
+                lines, rows, request.log(), "NeoForge " + files.release().neoForgeVersion());
     }
 
     /** FML's mod list answers for {@code mods} too, through {@link ForgeModListPatch} (ADR-0025). */
     @Override
     public void otherMods(List<BridgeLaunchContext.LoadedMod> mods) {
         otherMods = ForeignModIndex.of(mods, modIds());
+        plexusMods = mods.stream().anyMatch(mod -> mod.loader().equals("Plexus Mod Loader"));
         sodiumFrapi = NeoForgeSodiumFrapi.check(
                 request.gameVersion(),
                 request.side(),
@@ -1080,6 +1240,7 @@ final class NeoForgeGameHost implements GameHost {
      */
     @Override
     public void transformRulesAccepted(Set<String> ruleIds) {
+        carriesPlexusPayloads = ruleIds.contains(NeoForgeForeignPayloads.PLEXUS_CODECS);
         sodiumFrapiOn = sodiumFrapi.decide(ruleIds, request.log());
         if (sodiumFrapiOn) {
             otherMods = otherMods.withRequiredModAlias(NeoForgeSodiumFrapi.FRAPI_REQUIRED, NeoForgeSodiumFrapi.FRAPI);
@@ -1087,6 +1248,12 @@ final class NeoForgeGameHost implements GameHost {
         } else {
             NeoForgeSodiumFrapi.reset();
         }
+    }
+
+    /** On 26.1 to 26.3, when NeoForge's codec lookup is the code Plexus Mod Loader checked (ADR-0026 45). */
+    @Override
+    public boolean carriesPlexusPayloads() {
+        return carriesPlexusPayloads;
     }
 
     @Override
@@ -1132,19 +1299,19 @@ final class NeoForgeGameHost implements GameHost {
     }
 
     /** Copies Plexus Mod Loader's {@code neoforge-host.jar} next to NeoForge's files, replacing an older copy. */
-    private static Path extractHostJar(Path directory) throws IOException {
+    private static Path extractJar(Path directory, String resource, String name) throws IOException {
         byte[] bytes;
-        try (InputStream in = NeoForgeGameHost.class.getResourceAsStream(HOST_JAR)) {
+        try (InputStream in = NeoForgeGameHost.class.getResourceAsStream(resource)) {
             if (in == null) {
-                throw new IOException("Plexus Mod Loader's NeoForge bridge has no " + HOST_JAR);
+                throw new IOException("Plexus Mod Loader's NeoForge bridge has no " + resource);
             }
             bytes = in.readAllBytes();
         }
-        Path target = directory.resolve("plexusmodloader-neoforge-host.jar");
+        Path target = directory.resolve(name);
         if (Files.isRegularFile(target) && Arrays.equals(Files.readAllBytes(target), bytes)) {
             return target;
         }
-        Path partial = directory.resolve("plexusmodloader-neoforge-host.jar.partial");
+        Path partial = directory.resolve(name + ".partial");
         Files.write(partial, bytes);
         Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         return target;

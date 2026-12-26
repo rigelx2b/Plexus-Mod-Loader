@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "plexus_mixin_audit",
+  "version": "1.0.0",
+  "environment": "*",
+  "entrypoints": {
+    "preLaunch": ["com.example.compat.mixinaudit.MixinAudit"]
+  }
+}

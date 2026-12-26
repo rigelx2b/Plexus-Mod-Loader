@@ -29,6 +29,9 @@ import java.util.Set;
  */
 final class LaunchedModList {
 
+    /** The code of a Forge mod left out while NeoForge hosts the game and runs others. */
+    private static final String FORGE_ON_NEOFORGE = "PLEXUS-COMPAT-229";
+
     private final List<ModListEntry> plexusMods;
     private final List<BridgeLaunchContext.LoadedMod> hostMods;
     private final Set<String> hostNeoForgeModIds;
@@ -165,11 +168,13 @@ final class LaunchedModList {
 
     private static ModListEntry foreignEntry(
             ForeignModResolver.ForeignMod mod, State state, String code, Map<Path, String> idsByJar) {
+        // Left out as a Forge mod, also when the jar is for Fabric too (ADR-0051 46).
+        boolean forge = state != State.LOADED && code.equals(FORGE_ON_NEOFORGE);
         return new ModListEntry(
                 mod.assessment().modId(),
                 mod.assessment().name(),
                 mod.assessment().version().equals("?") ? "" : mod.assessment().version(),
-                mod.assessment().loader(),
+                forge ? "Forge" : mod.assessment().loader(),
                 state,
                 state == State.LOADED ? "" : code,
                 container(mod.containerJar(), idsByJar));
@@ -177,6 +182,10 @@ final class LaunchedModList {
 
     private static String firstBlockingCode(ForeignModResolver.ForeignMod mod) {
         List<String> codes = mod.assessment().blockingCodes();
+        // The Forge bridge blocks every Forge mod as without a host; beside NeoForge the later 229 is the real reason.
+        if (codes.contains(FORGE_ON_NEOFORGE)) {
+            return FORGE_ON_NEOFORGE;
+        }
         return codes.isEmpty() ? "" : codes.getFirst();
     }
 

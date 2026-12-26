@@ -2950,6 +2950,57 @@ final class HostPatchAdjustments {
                                 rule.replacement())));
     }
 
+    /**
+     * The patched name and descriptor of vanilla's lambda {@code name} that a {@link
+     * InjectionPointReplacement.Placement#RENUMBERED_LAMBDA} rule of {@code host} names, when the patched class has it
+     * with the descriptor and the instructions of the one vanilla method {@code before} (and {@code descriptor}, when not
+     * null, is that descriptor); otherwise empty.
+     */
+    private static Optional<String> renumberedLambda(
+            String targetName,
+            String name,
+            String descriptor,
+            List<MethodModel> before,
+            ClassModel patched,
+            HostedLaunch host) {
+        if (before.size() != 1) {
+            return Optional.empty();
+        }
+        MethodModel vanilla = before.getFirst();
+        String type = vanilla.methodType().stringValue();
+        if (descriptor != null && !descriptor.equals(type)) {
+            return Optional.empty();
+        }
+        return host.injectionPointReplacements().stream()
+                .filter(rule -> rule.placement() == InjectionPointReplacement.Placement.RENUMBERED_LAMBDA
+                        && rule.targetClass().equals(targetName)
+                        && rule.method().equals(name)
+                        && rule.replaced().equals(type))
+                .map(rule -> methods(patched, rule.replacement(), type))
+                .filter(found -> found.size() == 1 && sameInstructions(vanilla, found.getFirst()))
+                .map(found -> found.getFirst().methodName().stringValue() + type)
+                .findFirst();
+    }
+
+    /** Whether both methods have the same instructions, compared symbolically (a branch never matches). */
+    private static boolean sameInstructions(MethodModel first, MethodModel second) {
+        return instructionText(first).equals(instructionText(second));
+    }
+
+    private static List<String> instructionText(MethodModel method) {
+        List<String> text = new ArrayList<>();
+        method.findAttribute(Attributes.code())
+                .ifPresent(code -> code.elementList().forEach(element -> {
+                    if (element instanceof Instruction instruction) {
+                        text.add(
+                                instruction instanceof java.lang.classfile.instruction.BranchInstruction
+                                        ? "branch@" + System.identityHashCode(instruction)
+                                        : instruction.toString());
+                    }
+                }));
+        return text;
+    }
+
     private static Optional<Injection> injection(
             ClassModel mixin,
             MethodModel handler,
@@ -2988,6 +3039,24 @@ final class HostPatchAdjustments {
             }
             String where = "@" + simple + " " + handler.methodName().stringValue() + " into " + targetName + "." + name;
             if (after.isEmpty()) {
+                Optional<String> renumbered = renumberedLambda(targetName, name, descriptor, before, patched, host);
+                if (renumbered.isPresent()) {
+                    String renamed = renumbered.get();
+                    String movedSelector = selector.substring(
+                                    0,
+                                    selector.length() - name.length() - (descriptor == null ? 0 : descriptor.length()))
+                            + renamed.substring(0, renamed.indexOf('('))
+                            + (descriptor == null ? "" : descriptor);
+                    return Optional.of(Injection.methodRetarget(
+                            where + ": " + host.hostName() + "'s patch numbers that lambda "
+                                    + renamed.substring(0, renamed.indexOf('('))
+                                    + ", with the same code; the injection applies there",
+                            new MethodRetarget(
+                                    handler.methodName().stringValue(),
+                                    handler.methodType().stringValue(),
+                                    selector,
+                                    movedSelector)));
+                }
                 return Optional.of(new Injection(
                         where + ": that method is not in the game as " + host.hostName()
                                 + " patches it; this injection does not run",

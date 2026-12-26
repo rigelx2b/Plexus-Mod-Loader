@@ -21,6 +21,7 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.ListProperty;
+import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
@@ -81,6 +82,15 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
     @Input
     @Optional
     public abstract ListProperty<String> getUnexpectedOutput();
+
+    /** As {@link VerifiedGameRunTask#getForgeModsThatRun()}; empty (the default) checks none. */
+    @InputFiles
+    @PathSensitive(PathSensitivity.NAME_ONLY)
+    public abstract ConfigurableFileCollection getForgeModsThatRun();
+
+    /** As {@link VerifiedGameRunTask#getForgeModsLeftOut()}. */
+    @Input
+    public abstract MapProperty<String, String> getForgeModsLeftOut();
 
     @Input
     public abstract Property<Integer> getTimeoutSeconds();
@@ -209,6 +219,16 @@ public abstract class ClientWorldReloadTask extends DefaultTask {
             throw new GradleException("Client world reload check failed; unexpected log lines: "
                     + seenUnexpected.stream().sorted().collect(Collectors.joining(", "))
                     + ". Full output: " + outputLog + crashReports(runDirectory));
+        }
+        if (!getForgeModsThatRun().isEmpty()) {
+            List<String> problems = ForgeOnNeoForgeLeftOut.problems(
+                    Files.readString(outputLog, StandardCharsets.UTF_8),
+                    getForgeModsThatRun().getFiles().stream().map(File::getName).toList(),
+                    getForgeModsLeftOut().get());
+            if (!problems.isEmpty()) {
+                throw new GradleException(
+                        "Client world reload check failed: " + problems + ". Full output: " + outputLog);
+            }
         }
         getLogger()
                 .lifecycle(

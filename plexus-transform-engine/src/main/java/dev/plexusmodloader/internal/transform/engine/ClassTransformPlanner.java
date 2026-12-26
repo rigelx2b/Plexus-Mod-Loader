@@ -23,7 +23,7 @@ import org.objectweb.asm.tree.MethodNode;
 /**
  * Turns declared rules into a {@link TransformPlan} before any game class is loaded (design doc
  * §11 step 6, §12.4). For each rule it checks, in order: unique rule ID, matching game version,
- * conflicts with other rules on the same method, target class presence, exact method
+ * conflicts on the same method (resolving declared host renames first), target class presence, exact method
  * name + descriptor, and the action's bytecode precondition. A rule that fails any check is
  * rejected with a {@link TransformProblem}; it is never partially applied.
  *
@@ -79,7 +79,12 @@ public final class ClassTransformPlanner {
             }
             acceptedWidenings.computeIfAbsent(owner, name -> new ArrayList<>()).add(widening);
         }
-        return new TransformPlan(rulePlan.rulesByClass(), rulePlan.rejected(), acceptedWidenings, rejectedWidenings);
+        return new TransformPlan(
+                rulePlan.rulesByClass(),
+                rulePlan.rejected(),
+                acceptedWidenings,
+                rejectedWidenings,
+                rulePlan.plannedTargets());
     }
 
     private TransformPlan planRules(
@@ -108,20 +113,35 @@ public final class ClassTransformPlanner {
             candidates.add(rule);
         }
 
+        Map<String, Optional<ClassNode>> parsedClasses = new LinkedHashMap<>();
         Map<MethodTarget, List<TransformRuleDefinition>> byMethod = new LinkedHashMap<>();
-        candidates.forEach(rule -> byMethod.computeIfAbsent(rule.target(), target -> new ArrayList<>())
-                .add(rule));
+        for (TransformRuleDefinition rule : candidates) {
+            MethodTarget target = rule.target();
+            if (rule.action() instanceof RedirectCall redirect
+                    && redirect.renamedCallerDescriptor().isPresent()) {
+                // Group by the method the executor would actually change. Keep the rule's original target for
+                // the late pass, and the declared key for missing targets so their diagnostics stay unchanged.
+                String owner = target.ownerInternalName();
+                target = parsedClasses
+                        .computeIfAbsent(owner, name -> classes.read(name).map(ClassTransformPlanner::parse))
+                        .flatMap(node -> findMethod(node, rule))
+                        .map(method -> new MethodTarget(owner, method.name, method.desc))
+                        .orElse(target);
+            }
+            byMethod.computeIfAbsent(target, key -> new ArrayList<>()).add(rule);
+        }
 
         Map<String, List<TransformRuleDefinition>> accepted = new LinkedHashMap<>();
-        Map<String, Optional<ClassNode>> parsedClasses = new LinkedHashMap<>();
+        Map<String, MethodTarget> plannedTargets = new LinkedHashMap<>();
         for (Map.Entry<MethodTarget, List<TransformRuleDefinition>> entry : byMethod.entrySet()) {
             List<TransformRuleDefinition> sameMethod = entry.getValue();
             if (sameMethod.size() > 1) {
                 // Rules on one method are combined only with a declared order and actions that can
                 // be combined; otherwise all are rejected instead of picking a winner (§4.4, §5.7).
-                Optional<String> conflict = combinationProblem(sameMethod);
+                Optional<List<TransformRuleDefinition>> order = declaredOrder(sameMethod, Map.of());
+                Optional<String> conflict = combinationProblem(sameMethod, order.isPresent());
                 if (conflict.isEmpty()) {
-                    sameMethod = declaredOrder(sameMethod).orElseThrow();
+                    sameMethod = order.orElseThrow();
                 } else {
                     List<String> ids = sameMethod.stream()
                             .map(TransformRuleDefinition::ruleId)
@@ -146,7 +166,7 @@ public final class ClassTransformPlanner {
                             "class " + owner + " is not in the game"));
                     continue;
                 }
-                Optional<MethodNode> method = findMethod(classNode.get(), rule.target());
+                Optional<MethodNode> method = findMethod(classNode.get(), rule);
                 if (method.isEmpty()) {
                     rejected.add(new TransformProblem(
                             TransformProblemCode.TARGET_METHOD_NOT_FOUND,
@@ -164,13 +184,14 @@ public final class ClassTransformPlanner {
                     continue;
                 }
                 accepted.computeIfAbsent(owner, name -> new ArrayList<>()).add(rule);
+                plannedTargets.put(rule.ruleId(), entry.getKey());
             }
         }
-        return new TransformPlan(accepted, rejected);
+        return new TransformPlan(accepted, rejected, Map.of(), List.of(), plannedTargets);
     }
 
     /** Why rules on one method cannot be combined, or empty when they can. */
-    private static Optional<String> combinationProblem(List<TransformRuleDefinition> sameMethod) {
+    static Optional<String> combinationProblem(List<TransformRuleDefinition> sameMethod, boolean hasUniqueOrder) {
         for (TransformRuleDefinition rule : sameMethod) {
             if (MethodActionApplier.isExclusive(rule.action())) {
                 return Optional.of(rule.ruleId() + " replaces the body's constant, which cannot be combined with"
@@ -194,7 +215,7 @@ public final class ClassTransformPlanner {
                         + " that " + rule.ruleId() + " observes; remove one of them");
             }
         }
-        if (declaredOrder(sameMethod).isEmpty()) {
+        if (!hasUniqueOrder) {
             return Optional.of("declare an order with \"after\" that puts every rule before or after each"
                     + " other (a cycle or two rules with no order between them is not enough), or remove one");
         }
@@ -202,10 +223,11 @@ public final class ClassTransformPlanner {
     }
 
     /**
-     * The rules in the single order their {@code after} lists allow, or empty when there is no order
-     * or more than one: at every step exactly one rule must have all its earlier rules placed.
+     * The single order allowed by {@code after} and any surviving predecessors from the plan.
+     * At every step exactly one rule must have all its earlier rules placed.
      */
-    static Optional<List<TransformRuleDefinition>> declaredOrder(List<TransformRuleDefinition> sameMethod) {
+    static Optional<List<TransformRuleDefinition>> declaredOrder(
+            List<TransformRuleDefinition> sameMethod, Map<String, String> predecessors) {
         Set<String> ids = new HashSet<>();
         sameMethod.forEach(rule -> ids.add(rule.ruleId()));
         List<TransformRuleDefinition> remaining = new ArrayList<>(sameMethod);
@@ -213,6 +235,8 @@ public final class ClassTransformPlanner {
         List<TransformRuleDefinition> ordered = new ArrayList<>();
         while (!remaining.isEmpty()) {
             List<TransformRuleDefinition> ready = remaining.stream()
+                    .filter(rule -> !predecessors.containsKey(rule.ruleId())
+                            || placed.contains(predecessors.get(rule.ruleId())))
                     .filter(rule -> rule.after().stream().filter(ids::contains).allMatch(placed::contains))
                     .toList();
             if (ready.size() != 1) {
@@ -232,9 +256,20 @@ public final class ClassTransformPlanner {
         return node;
     }
 
-    static Optional<MethodNode> findMethod(ClassNode classNode, MethodTarget target) {
+    /** A host may rename types between the plan and the late pass. Only a declared exact descriptor can match. */
+    static Optional<MethodNode> findMethod(ClassNode classNode, TransformRuleDefinition rule) {
+        MethodTarget target = rule.target();
+        Optional<MethodNode> original = findMethod(classNode, target.name(), target.descriptor());
+        if (original.isEmpty() && rule.action() instanceof RedirectCall redirect) {
+            return redirect.renamedCallerDescriptor()
+                    .flatMap(descriptor -> findMethod(classNode, target.name(), descriptor));
+        }
+        return original;
+    }
+
+    private static Optional<MethodNode> findMethod(ClassNode classNode, String name, String descriptor) {
         return classNode.methods.stream()
-                .filter(method -> method.name.equals(target.name()) && method.desc.equals(target.descriptor()))
+                .filter(method -> method.name.equals(name) && method.desc.equals(descriptor))
                 .findFirst();
     }
 

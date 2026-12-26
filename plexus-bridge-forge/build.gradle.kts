@@ -75,7 +75,15 @@ val forgeHostJar = tasks.register<Jar>("forgeHostJar") {
 // libraries, defined by the game class loader, so they are compiled separately against FML's loader and packed as
 // META-INF/plexusmodloader/neoforge-host.jar, never loaded from this jar's own class path.
 val neoForgeHost = sourceSets.create("neoForgeHost")
+// The adapters of Forge's API that NeoForge's host defines beside it (ADR-0051 81), packed as
+// META-INF/plexusmodloader/forge-adapters.jar.
+val forgeAdapters = configurations.create("forgeAdapters") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
 dependencies {
+    forgeAdapters(project(path = ":plexus-forge-on-neoforge-v26_3", configuration = "forgeAdapterElements"))
+    "neoForgeHostCompileOnly"(project(path = ":plexus-forge-on-neoforge-v26_3", configuration = "forgeAdapterElements"))
     "neoForgeHostCompileOnly"(sourceSets.main.get().output)
     "neoForgeHostCompileOnly"(project(":plexus-bridge-api"))
     "neoForgeHostCompileOnly"(libs.neoforge.fml.loader) { isTransitive = false }
@@ -94,6 +102,8 @@ dependencies {
     // ADR-0051 37: Forge's RuntimeDistCleaner is a ModLauncher launch plugin (its Phase and ComputeFlags).
     "neoForgeHostCompileOnly"(libs.forge.modlauncher) { isTransitive = false }
     "neoForgeHostCompileOnly"(libs.asm.tree)
+    // ADR-0051 72: ForgeFluidTypeNames renames on FML's own asm-commons, which NeoForge's libraries have.
+    "neoForgeHostCompileOnly"(libs.asm.commons)
     "neoForgeHostCompileOnly"(libs.forge.mergetool.api) { isTransitive = false }
     "neoForgeHostCompileOnly"(libs.forge.eventbus) { isTransitive = false }
     "neoForgeHostCompileOnly"(libs.forge.securemodules) { isTransitive = false }
@@ -121,6 +131,14 @@ tasks.test {
     inputs.files(fml12).withPathSensitivity(PathSensitivity.NAME_ONLY).withPropertyName("neoForgeFml12")
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf("-Dplexus.fml12Loader=" + fml12.singleFile.absolutePath)
+    })
+}
+// ForgeAdapterCheckTest reads the packed adapters (plexus.forgeAdapters).
+tasks.test {
+    val adapters = forgeAdapters.incoming.files
+    inputs.files(adapters).withPathSensitivity(PathSensitivity.NAME_ONLY).withPropertyName("forgeAdapters")
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dplexus.forgeAdapters=" + adapters.singleFile.absolutePath)
     })
 }
 // ForgeEventPairCheckTest checks the Forge on NeoForge event pairs (F-N3) against the NeoForge and Forge universal jars
@@ -286,6 +304,7 @@ val neoForgeHostJar = tasks.register<Jar>("neoForgeHostJar") {
 tasks.jar {
     from(forgeHostJar) { into("META-INF/plexusmodloader") }
     from(neoForgeHostJar) { into("META-INF/plexusmodloader") }
+    from(forgeAdapters) { into("META-INF/plexusmodloader") }
     from(neoForgeFml4HostJar) { into("META-INF/plexusmodloader") }
     from(neoForgeFml2HostJar) { into("META-INF/plexusmodloader") }
 }

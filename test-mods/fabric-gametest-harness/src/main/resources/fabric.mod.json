@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "plexus_gametest_harness",
+  "version": "1.0.0",
+  "environment": "*",
+  "mixins": [
+    "plexus_gametest_harness.mixins.json"
+  ]
+}

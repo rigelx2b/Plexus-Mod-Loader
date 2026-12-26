@@ -1,0 +1,36 @@
+{
+  "pack": {
+    "description": "Native Showcase",
+    "pack_format": 84,
+    "min_format": 84,
+    "max_format": 121
+  },
+  "overlays": {
+    "entries": [
+      {
+        "directory": "plexus_26_3",
+        "formats": [121, 121],
+        "min_format": 121,
+        "max_format": 121
+      },
+      {
+        "directory": "plexus_26_3_assets",
+        "formats": [97, 97],
+        "min_format": 97,
+        "max_format": 97
+      },
+      {
+        "directory": "plexus_1_20_4",
+        "formats": [15, 26]
+      },
+      {
+        "directory": "plexus_1_20_4_assets",
+        "formats": [15, 22]
+      },
+      {
+        "directory": "plexus_1_21_1_assets",
+        "formats": [34, 34]
+      }
+    ]
+  }
+}

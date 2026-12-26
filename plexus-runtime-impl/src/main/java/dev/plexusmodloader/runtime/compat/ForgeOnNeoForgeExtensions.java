@@ -75,6 +75,30 @@ public final class ForgeOnNeoForgeExtensions {
             "net/minecraftforge/client/extensions/IForgeGpuTexture", "com/mojang/renderpearl/api/textures/GpuTexture");
 
     /**
+     * Forge extension interfaces whose methods an adapter's interface has on NeoForge, by name, to the game interface a
+     * mod class implements itself to be given that adapter's interface (ADR-0051 112): the host swaps {@code
+     * BlockStateModel} for the adapter's block model interface in such a class's own list of interfaces ({@code
+     * ForgeClassRenames.INTERFACES}), whose defaults call the Forge methods from NeoForge's game. An override in that
+     * class or a subclass in the same jar is called.
+     */
+    static final Map<String, String> ANSWERED = Map.of(
+            dev.plexusmodloader.compat.bridge.ForgeClassRenames.BLOCK_STATE_MODEL_EXTENSION,
+            dev.plexusmodloader.compat.bridge.ForgeClassRenames.BLOCK_STATE_MODEL);
+
+    /**
+     * Forge extension methods (interface, name plus descriptor) that Forge's own game calls from one vanilla class only
+     * (ADR-0051 158), to that class. On a game without the class Forge declares the method and calls it nowhere, so an
+     * override does nothing on MinecraftForge either, and a mod with one loses nothing on NeoForge. {@code
+     * IForgeItem.getBurnTime}: {@code FuelValues} calls it on Forge {@code 26.2-65.1.9} ({@code ItemStack.getBurnTime}); 26.3 has
+     * no {@code FuelValues}, and its furnace reads the {@code cooking_fuel} component (Forge {@code 26.3-66.1.12}'s
+     * patched client and universal jars have no other caller).
+     */
+    static final Map<String, String> ONLY_CALLER = Map.of(
+            "net/minecraftforge/common/extensions/IForgeItem.getBurnTime(Lnet/minecraft/world/item/ItemStack;"
+                    + "Lnet/minecraft/world/item/crafting/RecipeType;)I",
+            "net/minecraft/world/level/block/entity/FuelValues");
+
+    /**
      * One Forge extension interface.
      *
      * @param name the interface, as an internal name
@@ -209,13 +233,39 @@ public final class ForgeOnNeoForgeExtensions {
                 }
                 for (Extension extension : candidates) {
                     String target = extension.target().orElseThrow();
-                    if (supertypes.contains(target) && !hierarchy.gameDeclares(supertypes, key)) {
+                    if (supertypes.contains(target)
+                            && !hierarchy.gameDeclares(supertypes, key)
+                            && !implementsItself(own, className, ANSWERED.get(extension.name()))
+                            && !hierarchy.withoutCaller(extension.name() + "." + key)) {
                         found.putIfAbsent(className + " " + key, new Unfit(className, key, extension.name(), target));
                     }
                 }
             }
         }
         return List.copyOf(found.values());
+    }
+
+    /**
+     * Whether {@code className} or one of its superclasses in the mod's own classes lists {@code face} among its own
+     * interfaces; {@code false} when {@code face} is {@code null}.
+     */
+    private static boolean implementsItself(Map<String, ClassModel> own, String className, String face) {
+        if (face == null) {
+            return false;
+        }
+        Set<String> seen = new java.util.HashSet<>();
+        for (ClassModel model = own.get(className); model != null && seen.add(className); model = own.get(className)) {
+            if (model.interfaces().stream()
+                    .anyMatch(entry -> entry.asInternalName().equals(face))) {
+                return true;
+            }
+            Optional<String> superclass = model.superclass().map(ClassEntry::asInternalName);
+            if (superclass.isEmpty()) {
+                return false;
+            }
+            className = superclass.get();
+        }
+        return false;
     }
 
     private static Map<String, ClassModel> read(Path modJar) {
@@ -290,6 +340,12 @@ public final class ForgeOnNeoForgeExtensions {
                 }
             }
             return seen;
+        }
+
+        /** Whether this game lacks the only class that calls {@code method} on MinecraftForge ({@link #ONLY_CALLER}). */
+        boolean withoutCaller(String method) {
+            String caller = ONLY_CALLER.get(method);
+            return caller != null && model(caller).isEmpty();
         }
 
         /**

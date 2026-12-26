@@ -132,7 +132,7 @@ final class QslEntrypoints {
                 false,
                 "QSL entrypoints " + run,
                 "run as Fabric entrypoints (main, client, server) because their class implements the Fabric"
-                        + "; QSL, which would run them, is not installed or has no release for this Minecraft version"
+                        + " initializer; QSL, which would run them, is not installed or has no release for this Minecraft version"
                         + (quiltBaseMet ? ". The dependency on 'quilt_base' counts as met for this mod" : "")));
     }
 

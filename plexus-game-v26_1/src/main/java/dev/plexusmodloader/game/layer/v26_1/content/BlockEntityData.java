@@ -24,6 +24,8 @@ final class BlockEntityData {
     private final BlockEntity owner;
     private final BlockEntityDefinition definition;
     private DataTree data = DataTree.create();
+    /** The version the data was loaded with: a newer one is saved again, so that mod version does not migrate twice. */
+    private int loadedVersion;
 
     BlockEntityData(BlockEntity owner, BlockEntityDefinition definition) {
         this.owner = owner;
@@ -36,14 +38,16 @@ final class BlockEntityData {
 
     void save(ValueOutput output) {
         output.store(KEY, CompoundTag.CODEC, Nbt.toTag(data));
-        if (definition.dataVersion() > 0) {
-            output.putInt(VERSION_KEY, definition.dataVersion());
+        int version = Math.max(definition.dataVersion(), loadedVersion);
+        if (version > 0) {
+            output.putInt(VERSION_KEY, version);
         }
     }
 
     void load(ValueInput input) {
         data = input.read(KEY, CompoundTag.CODEC).map(Nbt::fromTag).orElseGet(DataTree::create);
         int version = input.getIntOr(VERSION_KEY, 0);
+        loadedVersion = version;
         if (version < definition.dataVersion() && definition.migration().isPresent()) {
             definition.migration().get().migrate(data, version);
             owner.setChanged();

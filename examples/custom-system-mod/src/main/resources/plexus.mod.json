@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "custom_system_mod",
+  "version": "0.1.0",
+  "name": "Custom System Mod",
+  "environment": "both",
+  "minecraft": [
+    "1.20.1",
+    "1.20.4",
+    "1.21.1",
+    "1.21.11",
+    "26.*"
+  ],
+  "depends": {
+    "plexus": ">=3.0.0 <4.0.0"
+  },
+  "capabilities": ["system.provider.replace", "system.provider.extend"],
+  "replacesSystems": [
+    { "system": "plexus:game_brand", "provider": "com.example.plexus.brand.ExampleBrandProvider" }
+  ],
+  "extendsSystems": [
+    { "system": "plexus:game_brand", "point": "brand", "extension": "com.example.plexus.brand.ExampleBrandExtension" }
+  ]
+}

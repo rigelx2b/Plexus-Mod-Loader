@@ -1,25 +1,9 @@
-# Trademark policy
+# Plexus trademark policy
 
-Poly Mod Loader's source code is licensed under the MIT License (`LICENSE`). The license covers the
-code, not the project's names and logo. This page says how you may use them.
+The names **Plexus**, **Plexus Mod Loader**, and **Plexus 모드 로더**, and the Plexus logo, identify the official project. The [software license](LICENSE) does not grant trademark rights.
 
-The marks are the names **Poly**, **Poly Mod Loader** and **Poly 모드 로더**, the yellow wireframe cube logo
-(`logo.svg`) and the domain polymc.net. They belong to _xyrz.
-
-## You may, without asking
-
-- Say that a mod is made for Poly Mod Loader ("a Poly Mod", "for Poly Mod Loader").
-- Say that your modpack, server, launcher or tool works with or includes the official Poly Mod Loader.
-- Write about, review, stream and make videos about Poly Mod Loader, including monetized ones.
-- Redistribute official, unmodified releases under their own name, with their license and notices.
-- Say truthfully that your project is based on Poly Mod Loader.
-
-## Ask first, or do not
-
-- Do not name a modified version, fork or other software "Poly", "Poly Mod Loader" or a name that can be confused
-  with them, and do not use the logo for it. Give it your own name and logo.
-- Do not suggest that the Poly Mod Loader project made, endorses or supports your project when it does not.
-- Do not use the marks in a domain name, app store listing or account name that people could take for the official
-  project.
+- Use a distinct name and logo for a fork or modified distribution. Do not present it as an official Plexus release or imply endorsement. Do not use confusingly similar branding in domains, accounts or app listings.
+- You may redistribute an unmodified official release under its original name, with its original license and notices. You may also identify the official project in reviews, compatibility statements, and other factual references.
+- Credit a fork in text, for example: “Based on [Plexus Mod Loader](https://github.com/rigelx2b/Plexus-Mod-Loader), an independent fork not affiliated with the official project.” Keep relevant copyright and license notices. Do not use the official logo as your fork’s branding.
 
 Questions go through the issue tracker of the official repository.

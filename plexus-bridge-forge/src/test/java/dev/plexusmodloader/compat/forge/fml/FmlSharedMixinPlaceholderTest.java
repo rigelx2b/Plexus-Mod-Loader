@@ -65,7 +65,7 @@ class FmlSharedMixinPlaceholderTest {
         assertTrue(frames(sorted) < sorted.indexOf(mixin), () -> "sorted: " + names(sorted));
     }
 
-    private static List<ClassProcessor> sort(List<ClassProcessor> processors) {
+    static List<ClassProcessor> sort(List<ClassProcessor> processors) {
         Map<ProcessorName, ClassProcessor> byName = new HashMap<>();
         MutableGraph<ClassProcessor> graph = GraphBuilder.directed().build();
         ClassProcessor frames = new ClassProcessor() {
@@ -128,7 +128,7 @@ class FmlSharedMixinPlaceholderTest {
         throw new AssertionError("no " + ClassProcessorIds.COMPUTING_FRAMES);
     }
 
-    private static List<ProcessorName> names(List<ClassProcessor> sorted) {
+    static List<ProcessorName> names(List<ClassProcessor> sorted) {
         return sorted.stream().map(ClassProcessor::name).toList();
     }
 }

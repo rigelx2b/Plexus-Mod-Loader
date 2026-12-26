@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "neoforge_input_driver"
+version = "1.0.0"
+displayName = "NeoForge Input Driver"
+description = "Plexus Mod Loader test mod: posts NeoForge's screen and input events in a client for a Forge test mod."
+
+[[dependencies.neoforge_input_driver]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.1,)"
+ordering = "NONE"
+side = "CLIENT"

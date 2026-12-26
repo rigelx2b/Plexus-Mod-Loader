@@ -47,6 +47,9 @@ final class NeoForgeForeignPayloads {
     private static final String SERVERBOUND = "Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;";
     private static final String CLIENTBOUND = "Lnet/minecraft/network/protocol/common/ClientboundCustomPayloadPacket;";
 
+    /** The rule of {@link #plexusCodecs}. */
+    static final String PLEXUS_CODECS = "plexus:neoforge_plexus_codecs";
+
     private NeoForgeForeignPayloads() {}
 
     /** The rules for {@code gameVersion}, with hooks in {@code gameLayerPackage}'s {@code HostPayloadHooks}. */
@@ -103,6 +106,30 @@ final class NeoForgeForeignPayloads {
                                 "(Lio/netty/channel/ChannelHandlerContext;Ljava/lang/Iterable;)Ljava/util/List;"),
                         new InvokeHookBeforeReturn(hooks, "keepOtherLoadersBundledPayloads"),
                         TransformFailurePolicy.DISABLE_RULE));
+    }
+
+    /**
+     * Gives NeoForge the codecs of Plexus Mods' payloads. NeoForge's patch builds the game's payload codec with {@code
+     * codec(fallback, types, protocol, flow)}, which {@code plexus:payload_codecs} does not reach, and looks up ids it does
+     * not find there with {@code NetworkRegistry.getCodec(Identifier, ConnectionProtocol, PacketFlow)}. The hook answers
+     * for Plexus channels first. The method's shape is the one Forgified Fabric API's {@code NetworkRegistryMixin} (branch
+     * 26.2.x) injects into. When the rule does not fit, the host does not carry Plexus payloads ({@link
+     * NeoForgeGameHost#carriesPlexusPayloads}).
+     */
+    static TransformRuleDefinition plexusCodecs(String gameVersion, String gameLayerPackage) {
+        return new TransformRuleDefinition(
+                PLEXUS_CODECS,
+                "plexus",
+                gameVersion,
+                Set.of(GameSide.CLIENT, GameSide.DEDICATED_SERVER),
+                new MethodTarget(
+                        NETWORK_REGISTRY,
+                        "getCodec",
+                        "(Lnet/minecraft/resources/Identifier;Lnet/minecraft/network/ConnectionProtocol;"
+                                + "Lnet/minecraft/network/protocol/PacketFlow;)Lnet/minecraft/network/codec/StreamCodec;"),
+                new InvokeHookAtHead(
+                        gameLayerPackage + "/HostPayloadHooks", "plexusCodec", HeadHookResult.RETURN_IF_NON_NULL),
+                TransformFailurePolicy.DISABLE_RULE);
     }
 
     private static TransformRuleDefinition rule(

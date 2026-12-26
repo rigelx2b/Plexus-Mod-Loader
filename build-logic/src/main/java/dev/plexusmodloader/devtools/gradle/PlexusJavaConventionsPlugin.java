@@ -85,9 +85,13 @@ public abstract class PlexusJavaConventionsPlugin implements Plugin<Project> {
             publication.setArtifactId(project.getName());
         });
         registerSdkPublication(project, publishing);
+        publishing.getPublications().withType(MavenPublication.class).configureEach(publication ->
+                publication.getPom().licenses(licenses -> licenses.license(license -> {
+                    license.getName().set("MPL-2.0");
+                    license.getUrl().set("https://www.mozilla.org/MPL/2.0/");
+                })));
 
-        // Every jar carries Plexus Mod Loader's license and the third-party notices: the MIT License asks every copy
-        // to carry its notice.
+        // Every jar carries the project license and third-party notices.
         project.getTasks().named("jar", Jar.class).configure(jar -> jar.from(
                 project.files(
                         new File(project.getRootDir(), "LICENSE"),

@@ -1,0 +1,1537 @@
+{
+  "gameVersion": "1.20.4",
+  "created": "2026-11-06",
+  "source": "Modrinth: every mod with a build for 1.20.4 made for Quilt and not for Fabric (its newest such build), in download order, plus the dependencies those builds require",
+  "mods": [
+    {
+      "loader": "quilt",
+      "projectId": "9eGKb6K1",
+      "reason": "quilt-only",
+      "version": "quilt-1.20.4-2.5.22",
+      "versionId": "ogWLH802",
+      "file": "voicechat-quilt-1.20.4-2.5.22.jar",
+      "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/ogWLH802/voicechat-quilt-1.20.4-2.5.22.jar",
+      "sha512": "8e741151f8326f39bb990e3bce299ef26be65fbe8324529ea075121889815e26509f9e8822be9b254f89cc3d0f687ab862f5021747b9c62afc1fed2310516fa8"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "LQ3K71Q1",
+      "reason": "quilt-only",
+      "version": "3.11.4",
+      "versionId": "YI3SovTP",
+      "file": "dynamic-fps-3.11.4+minecraft-1.20.2-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/LQ3K71Q1/versions/YI3SovTP/dynamic-fps-3.11.4%2Bminecraft-1.20.2-quilt.jar",
+      "sha512": "f7e52b297c4f7eb9b570db14db01f9253cf272651b0c228b89aa6e33aeea5235718239026bd80fb31af0df0b9940133caec92bef344eec36aa20e3a787d1df44"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "8oi3bsk5",
+      "reason": "quilt-only",
+      "version": "2.4.10",
+      "versionId": "4KrRTVvQ",
+      "file": "Terralith_1.20.4_v2.4.10.jar",
+      "url": "https://cdn.modrinth.com/data/8oi3bsk5/versions/4KrRTVvQ/Terralith_1.20.4_v2.4.10.jar",
+      "sha512": "5654afb9d7416cb4bd0ec917e6754a6eba80a66683e78e293480965d21946ecf93629cfaa14f02840886e316a72ead5e38ab4e72b934e145abd5350401265201"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "REfW2AEX",
+      "reason": "quilt-only",
+      "version": "1.20-0.8.6-quilt",
+      "versionId": "iiUJSWK2",
+      "file": "InvMove-1.20-0.8.6-Quilt.jar",
+      "url": "https://cdn.modrinth.com/data/REfW2AEX/versions/iiUJSWK2/InvMove-1.20-0.8.6-Quilt.jar",
+      "sha512": "d6d89d27b2313c32661f6dbf0a817565edae3f0cd9c5735395f4463cd6f1b298efb21e7de7ec71dbda5648767dc8a15838a22a145287b519fdcba986a38f4b57"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "IYY9Siz8",
+      "reason": "quilt-only",
+      "version": "1.0.9+1.20.4",
+      "versionId": "rewr84oy",
+      "file": "jamlib-quilt-1.0.9+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/IYY9Siz8/versions/rewr84oy/jamlib-quilt-1.0.9%2B1.20.4.jar",
+      "sha512": "6fca040c2ae40b49bab26b13af950e8e8b3fcc097b9e4f0346f871f4783164c688ceb98d9ebf0114d4d758561d04ffbd4a74113cedb44d22e6ccfdf945c0984a"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "DFqQfIBR",
+      "reason": "quilt-only",
+      "version": "2.6.1+1.20.4-quilt",
+      "versionId": "RMy8rB4V",
+      "file": "CraftPresence-2.6.1+1.20.4-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/DFqQfIBR/versions/RMy8rB4V/CraftPresence-2.6.1%2B1.20.4-quilt.jar",
+      "sha512": "e64ffc90018e45588a98f6ab82a5df843b401f5a4d78086598bbe9734927a98ed02ac5111f96bbba1ff72a08463d68c8ca953b4d6018016ebe8ef950c3797a84"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "Cnejf5xM",
+      "reason": "quilt-only",
+      "version": "4.2.0+1.20.4",
+      "versionId": "ZsWzaplz",
+      "file": "rightclickharvest-quilt-4.2.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/Cnejf5xM/versions/ZsWzaplz/rightclickharvest-quilt-4.2.0%2B1.20.4.jar",
+      "sha512": "1c383d5d7419c872b6be6a3f1f5ca066925ffd9519e51edf5876ef2d83702b840b5e0744d3f579688282092a8cf6e802708618548351f6a1873f3bc3e060e2f3"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "nT86WUER",
+      "reason": "quilt-only",
+      "version": "1.1.0+1.20.4-quilt",
+      "versionId": "9v9UJRgV",
+      "file": "UniLib-1.1.0+1.20.4-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/nT86WUER/versions/9v9UJRgV/UniLib-1.1.0%2B1.20.4-quilt.jar",
+      "sha512": "f555839f6c95d6d7c586ec860bfb857549b3a0bd900177eaacf77e586d2a51f1b970abf55b9a1dfd4e4ebd9fcf84ad3f0c7f93107540930613b11bc0fcee3e3e"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "bQh7xzFq",
+      "reason": "quilt-only",
+      "version": "0.4",
+      "versionId": "3nhuKGgU",
+      "file": "nerb-1.20.4-0.4-QUILT.jar",
+      "url": "https://cdn.modrinth.com/data/bQh7xzFq/versions/3nhuKGgU/nerb-1.20.4-0.4-QUILT.jar",
+      "sha512": "e23e3b2d841afcabb5f8cfff9e362b97ff41decb690520f674aeb25edbffff9b809193859fc0967e84a86383a5dae3eef5d2dfba45515de2bae87433fff3d3de"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "9Pk89J3g",
+      "reason": "quilt-only",
+      "version": "1.6.2",
+      "versionId": "wlsf2oPk",
+      "file": "justenoughbreeding-quilt-1.20.4-1.6.2.jar",
+      "url": "https://cdn.modrinth.com/data/9Pk89J3g/versions/wlsf2oPk/justenoughbreeding-quilt-1.20.4-1.6.2.jar",
+      "sha512": "863b82fddec4c1aa0291c92b58e3c76dd6ff639407655e8efbb03fb5cedb91239fdc331cbf2ce9c606a6895d995fa6a172947109865de72d446e14757db929e2"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "RTWpcTBp",
+      "reason": "quilt-only",
+      "version": "1.7.6",
+      "versionId": "vTRNQYfv",
+      "file": "mcwifipnp-1.7.6-1.20.2-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/RTWpcTBp/versions/vTRNQYfv/mcwifipnp-1.7.6-1.20.2-quilt.jar",
+      "sha512": "8b8e797e03dc6df7d3e45b5241efb69e4d6eaa84a99e44f55b1f92612f99225c47e12aaeb82ea0e97aefa057eb8b08b96fc541ff4be56f5db5e606bdbbeddc40"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "6IpcGP7T",
+      "reason": "quilt-only",
+      "version": "1.20-0.3.2-quilt",
+      "versionId": "NRfiDB86",
+      "file": "InvMoveCompats-1.20-0.3.2-Quilt.jar",
+      "url": "https://cdn.modrinth.com/data/6IpcGP7T/versions/NRfiDB86/InvMoveCompats-1.20-0.3.2-Quilt.jar",
+      "sha512": "d118b3f2e4b2be95db759e86c8fbb96be2c930aeda7012d1f45ef2595020aeaa38c3f8487373e598686dbd63a556159cf9110085ec8c15710eb943a2a317446f"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "cudtvDnd",
+      "reason": "quilt-only",
+      "version": "9.0.2-alpha.1",
+      "versionId": "R2e5IkXJ",
+      "file": "IAS-Quilt-1.20.4-9.0.2-alpha.1.jar",
+      "url": "https://cdn.modrinth.com/data/cudtvDnd/versions/R2e5IkXJ/IAS-Quilt-1.20.4-9.0.2-alpha.1.jar",
+      "sha512": "a96dcfb60981390099232259d5b3ef0a6c3c0a727da10c6a59facaebe5e8355409b4d4430f5c3cd66d521793ed263994b1eeec67a0dd8911c24a3f933531a5e7"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "Dw7M6XKW",
+      "reason": "quilt-only",
+      "version": "3.1.0+Quilt",
+      "versionId": "XTLhQMel",
+      "file": "Icarus-Quilt-3.1.0.jar",
+      "url": "https://cdn.modrinth.com/data/Dw7M6XKW/versions/XTLhQMel/Icarus-Quilt-3.1.0.jar",
+      "sha512": "9a6c9289355ede644254b2b0d92c569e7128c02910b8fe040b2104e60577396f6fe0f89f835577d41ca7c0f00d2f7dfcffa60bf775301b2d89813e955119a151"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "aXf2OSFU",
+      "reason": "quilt-only",
+      "version": "7.2.0+Quilt",
+      "versionId": "IwYTho21",
+      "file": "OkZoomer-Quilt-7.2.0.jar",
+      "url": "https://cdn.modrinth.com/data/aXf2OSFU/versions/IwYTho21/OkZoomer-Quilt-7.2.0.jar",
+      "sha512": "4c6ed6587e915f8108a281960e83416cb7c3226bef265d02353354decc9a0231af1b9dc48d27133c7fa19faaeb0442f0604c180c2c46965cdec964ce54e1ccab"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "6AQIaxuO",
+      "reason": "quilt-only",
+      "version": "quilt-10.11.1",
+      "versionId": "tj0rJP1r",
+      "file": "wthit-1.20.4-quilt-10.11.1.jar",
+      "url": "https://cdn.modrinth.com/data/6AQIaxuO/versions/tj0rJP1r/wthit-1.20.4-quilt-10.11.1.jar",
+      "sha512": "0ee3182e57aa5b3d849297c10882c1ff1df1a82870d0fa048f2093b50874491add8bcff33833601a019701be91c38a6d48f3bae3c47839d0bb73e71d2d30b5b5"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "h1E7sQNL",
+      "reason": "quilt-only",
+      "version": "1.20.4v0.6.27a-quilt",
+      "versionId": "OolQaaO0",
+      "file": "CustomPlayerModels-Quilt-1.20.4-0.6.27a.jar",
+      "url": "https://cdn.modrinth.com/data/h1E7sQNL/versions/OolQaaO0/CustomPlayerModels-Quilt-1.20.4-0.6.27a.jar",
+      "sha512": "2bc414a5dbd5a276f5db75478782068f3202788c2c18a1b050f650b3ed2d193b4f3d438c7b456b34ea687e4f47d241b1da6bf84a99da5ae7600dc94409d7a6e4"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "qvIfYCYJ",
+      "reason": "quilt-only",
+      "version": "9.0.0-alpha.8+0.97.0-1.20.4",
+      "versionId": "AljqyvST",
+      "file": "quilted-fabric-api-9.0.0-alpha.8+0.97.0-1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/qvIfYCYJ/versions/AljqyvST/quilted-fabric-api-9.0.0-alpha.8%2B0.97.0-1.20.4.jar",
+      "sha512": "ae742daae860126d26a0397059345f8361880cf6330d0e38e078bc6bbd79da3bbaea10ff7b663db5d174075bcf9fc67a3a12d496fa86ac8849aecf0a3fea7da0"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "tvuSEM6E",
+      "reason": "quilt-only",
+      "version": "1.0.5",
+      "versionId": "LQIDNlpi",
+      "file": "constantmusic-quilt-1.20.4-1.0.5.jar",
+      "url": "https://cdn.modrinth.com/data/tvuSEM6E/versions/LQIDNlpi/constantmusic-quilt-1.20.4-1.0.5.jar",
+      "sha512": "375f9e6cb63dbf246e449227c1016b9d56fa7bc2b4f345c0941a88c0e1371d4f9bce91d0f6d6a6b9584f31696dbf7388ef0345a42b648bfa7b12554c2c4e9434"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "cSIsh4gX",
+      "reason": "quilt-only",
+      "version": "1.0.9",
+      "versionId": "H8UpaU6S",
+      "file": "Display Case-quilt-1.20.2-1.0.9.jar",
+      "url": "https://cdn.modrinth.com/data/cSIsh4gX/versions/H8UpaU6S/Display%20Case-quilt-1.20.2-1.0.9.jar",
+      "sha512": "c73297ddb3e03fc2c7e00a8a8db5739b96b70aa7c2c4b136f02f431b3d7ecab1b3ec4b1b8892367c7b866973359a818a4bec04614a8d099747ca3c15b63295a1"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "lwVhp9o5",
+      "reason": "quilt-only",
+      "version": "4.0.0+kt.1.9.23+flk.1.10.19",
+      "versionId": "daGMirHp",
+      "file": "quilt-kotlin-libraries-4.0.0+kt.1.9.23+flk.1.10.19.jar",
+      "url": "https://cdn.modrinth.com/data/lwVhp9o5/versions/daGMirHp/quilt-kotlin-libraries-4.0.0%2Bkt.1.9.23%2Bflk.1.10.19.jar",
+      "sha512": "194343a974273c5d8bf7a6e56c3b516deca59f3d5ab6914669a0f23928ded94a4aa58cb1fc61af945df49a24c08809fddef1195578143634d7dd7cab6bc5b31f"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "RSFrpoou",
+      "reason": "quilt-only",
+      "version": "2.0.4-release.10",
+      "versionId": "1EBQHSHP",
+      "file": "threatengl-quilt-2.0.4-release.10.jar",
+      "url": "https://cdn.modrinth.com/data/RSFrpoou/versions/1EBQHSHP/threatengl-quilt-2.0.4-release.10.jar",
+      "sha512": "d5575866c829d137936dd3b71cd8745118669adc6ba19fa8a03fa3dc291583949d0a69b2b85fc76b92433d2e80db8a91c27f589882f8e29dc448426d2379fca1"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "nf68xfAw",
+      "reason": "quilt-only",
+      "version": "0.204.0+Quilt",
+      "versionId": "vuaiG6hK",
+      "file": "Sparkweave-Quilt-0.204.0.jar",
+      "url": "https://cdn.modrinth.com/data/nf68xfAw/versions/vuaiG6hK/Sparkweave-Quilt-0.204.0.jar",
+      "sha512": "b6db595b826dfdb2d422cabfb268121848721b51789b18279f3501d0fa9184b9f2675f9fc4022e9e00bc9eed26013513de2ca7d286404343423457479f42632b"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "kiByZ6gx",
+      "reason": "quilt-only",
+      "version": "2.1.0",
+      "versionId": "tdY6gL6i",
+      "file": "remote_player_waypoints_for_xaero-quilt-2.1.0_1.20.2-1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/kiByZ6gx/versions/tdY6gL6i/remote_player_waypoints_for_xaero-quilt-2.1.0_1.20.2-1.20.4.jar",
+      "sha512": "f5343a1469e74b8413537cc577ee317c99b713aecd629017d7e05a27cb7f09ae9478bdd2eccee0b34796e77acb82175bd1b93a353089ce64b6720359448200af"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "9ewe2JHJ",
+      "reason": "quilt-only",
+      "version": "2.0.1+1.20.4",
+      "versionId": "7Ml5BOnw",
+      "file": "utility-belt-quilt-2.0.1+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/9ewe2JHJ/versions/7Ml5BOnw/utility-belt-quilt-2.0.1%2B1.20.4.jar",
+      "sha512": "cf790974fb1dc9a95efc0db825e9b38b05b251aeb1291a72b13445ab00680f33aa9773d815024227e15af0e25e3077fd5a54c9659f50fb9bedfc17884b45de64"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "GON0Fdk5",
+      "reason": "quilt-only",
+      "version": "2.0.0",
+      "versionId": "rTAlG8sC",
+      "file": "skin_overrides-2.0.0.jar",
+      "url": "https://cdn.modrinth.com/data/GON0Fdk5/versions/rTAlG8sC/skin_overrides-2.0.0.jar",
+      "sha512": "6090252bc22ecd6ee4e925a36a1c7f0c3f8968d6479dd3d79ff64fe24da5d0dab5ff13c56b4df8fecdf282fa7709028f94874affc272cd0713b3d6b79a2aa968"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "5L9FxTN2",
+      "reason": "quilt-only",
+      "version": "mc1.20.4--1.10",
+      "versionId": "V0tz2DeL",
+      "file": "cookyourfood-mc1.20.4--1.10.jar",
+      "url": "https://cdn.modrinth.com/data/5L9FxTN2/versions/V0tz2DeL/cookyourfood-mc1.20.4--1.10.jar",
+      "sha512": "d2643c3c7421a0f22787a58b1c47f5fb4c9561bdc1e09c1714f2cf2356f6671bb1a03d8e5a8d94a1c6d32d23f021167ed195965d228f80559b3601b530c57933"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "4sQDl6he",
+      "reason": "quilt-only",
+      "version": "1.20.4-1.9.0",
+      "versionId": "wNigCL1F",
+      "file": "colorize-1.20.4-quilt-1.9.0.jar",
+      "url": "https://cdn.modrinth.com/data/4sQDl6he/versions/wNigCL1F/colorize-1.20.4-quilt-1.9.0.jar",
+      "sha512": "48c3a6c66c79303be820d714e47b6b5760475b7642a292057917222d6ca76ffa7ff2833ca2cdbe11ba917dd872e645cbbfb88f350bdbbd4a293152122eeb0f41"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "1vPuYC4Y",
+      "reason": "quilt-only",
+      "version": "1.2",
+      "versionId": "it8QQhjm",
+      "file": "Auto Aim 1.2v.jar",
+      "url": "https://cdn.modrinth.com/data/1vPuYC4Y/versions/it8QQhjm/Auto%20Aim%201.2v.jar",
+      "sha512": "6ba1694319a3c4658802580b802e0242cfa8b50a4b3cab47ac8a915201c19bb93157b87c68ce9fb11744b19bf41145028973bdebf14a83485578ca558eb2955e"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "VbKuf25K",
+      "reason": "quilt-only",
+      "version": "1.0.0",
+      "versionId": "alMv3Gv4",
+      "file": "QUILT_1.20.4_simpleluckyblock_1.0.0.jar",
+      "url": "https://cdn.modrinth.com/data/VbKuf25K/versions/alMv3Gv4/QUILT_1.20.4_simpleluckyblock_1.0.0.jar",
+      "sha512": "691e0f0a82e267721b870b2e5f910001e4023907c2401966db6bd442150d4be78d4d9bc5d57abaf8d733b2e67574ec4a771ca38fc1666d660e1e29645f35dacc"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "pjFLyHeT",
+      "reason": "quilt-only",
+      "version": "1.1.1",
+      "versionId": "fVL0E1H7",
+      "file": "openlink-quilt-1.20.4-1.1.1.jar",
+      "url": "https://cdn.modrinth.com/data/pjFLyHeT/versions/fVL0E1H7/openlink-quilt-1.20.4-1.1.1.jar",
+      "sha512": "5d78e94c9ad97e44a08f31d30bb48b837809185b09d5fb4cfd8608f1bd723cb86dc258c5873a3629117f8f2df701ddcb183d01a1d16a358adde6a9a347da9402"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "deYSo63V",
+      "reason": "quilt-only",
+      "version": "1.0.0+1.20.3-1.20.6",
+      "versionId": "VqeSTLPn",
+      "file": "lan-properties_quilt-1.0.0+1.20.3-1.20.6.jar",
+      "url": "https://cdn.modrinth.com/data/deYSo63V/versions/VqeSTLPn/lan-properties_quilt-1.0.0%2B1.20.3-1.20.6.jar",
+      "sha512": "1678ec1470f51753b378b8dbd72ee5b3411a38ccaaf5c2b284f74a2edcdc643730444d4bf28ea322c00d224b678ef63355861d28a57263340215c2214c0baa90"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "2khkV8xP",
+      "reason": "quilt-only",
+      "version": "1.0.1",
+      "versionId": "PMeKAkkx",
+      "file": "set-home-1.0.1.jar",
+      "url": "https://cdn.modrinth.com/data/2khkV8xP/versions/PMeKAkkx/set-home-1.0.1.jar",
+      "sha512": "727371ed8a2c6a435d77c7b91e571b89c92372957bc261e0e0dd9313ee5985c04d872938b4f4ba4b4d03db84f10015c4a64ddbc91ca68aff654d5d3e13637a78"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "6gLXkYZq",
+      "reason": "quilt-only",
+      "version": "1.2.0",
+      "versionId": "cLUupLck",
+      "file": "better_log4j_config-1.2.0-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/6gLXkYZq/versions/cLUupLck/better_log4j_config-1.2.0-quilt.jar",
+      "sha512": "65fb93211e2fc149197fb83f6671775baa573491f7d26333caac2f839fe0cd36029e7fa6bed07c3de74ae8d9c910049da53c4f04a952f49abcca701393eb6ec1"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "FK8ma0OQ",
+      "reason": "quilt-only",
+      "version": "1.2-OVERHAUL+1.20.4-quilt",
+      "versionId": "pZpe45Fq",
+      "file": "omni-1.2-OVERHAUL+1.20.4-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/FK8ma0OQ/versions/pZpe45Fq/omni-1.2-OVERHAUL%2B1.20.4-quilt.jar",
+      "sha512": "2c35a7cff3e150d85bfeaf90d02786e4b47fa056e56a864c5d90249d60b77afb9c0b7aa9e7cd479efdd456764eda819c3ec0ee54fb7335b632ee54fd2574acf7"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "WEP61IQU",
+      "reason": "quilt-only",
+      "version": "3.0.0",
+      "versionId": "yxwV6MQr",
+      "file": "AutoAim-3.0.0-Quilt+mc1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/WEP61IQU/versions/yxwV6MQr/AutoAim-3.0.0-Quilt%2Bmc1.20.4.jar",
+      "sha512": "361a65364f4d87823a2b59a3adf2d02789da12d1dde25c3b6dd193bf4348bac9d7359ae92c2f5363393dc8103662733d7872e8dfb143beb3ccfcbb254b814ceb"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "Bfe3nUUz",
+      "reason": "quilt-only",
+      "version": "1.0.3",
+      "versionId": "dGcmPG5q",
+      "file": "abandoned Quilt 1.20._.jar",
+      "url": "https://cdn.modrinth.com/data/Bfe3nUUz/versions/dGcmPG5q/abandoned%20Quilt%201.20.%2A.jar",
+      "sha512": "933ea4424ebdb5cbc9e884da68e9a598018439693caf07cd61f22aad08156efa24442523bfea0a75ffdeb4c869eb3f4dbc5fdbbc953cbab903776c41720a925e"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "dRzOvPpQ",
+      "reason": "quilt-only",
+      "version": "1.3",
+      "versionId": "5B5StBSg",
+      "file": "Dream's Compass 1.3v.jar",
+      "url": "https://cdn.modrinth.com/data/dRzOvPpQ/versions/5B5StBSg/Dream%27s%20Compass%201.3v.jar",
+      "sha512": "37119b9d91fc587128e304d1a3b967b2e57ac4bfabdc90d341431de27c903b58d32e7fba841c3209eda1c8cb0e667cd92cff15552b3666afc7f97da07ba7b3f6"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "M57SG5rk",
+      "reason": "quilt-only",
+      "version": "1.0.9+1.20-Quilt",
+      "versionId": "8tRtBDuK",
+      "file": "death-sound-1.0.9-1.20x.jar",
+      "url": "https://cdn.modrinth.com/data/M57SG5rk/versions/8tRtBDuK/death-sound-1.0.9-1.20x.jar",
+      "sha512": "ba61d07bb3f0f9a027162574239b18b89e5dc32719439b5462847ba71e1be26fa10812370056fde5bf43429a5d9c8574d53227c915919b6b39454e0b313f73bd"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "UuqHBjf9",
+      "reason": "quilt-only",
+      "version": "0.8.1+1.20.1",
+      "versionId": "L0Z9ESDh",
+      "file": "libzoomer-0.8.1+1.20.1.jar",
+      "url": "https://cdn.modrinth.com/data/UuqHBjf9/versions/L0Z9ESDh/libzoomer-0.8.1%2B1.20.1.jar",
+      "sha512": "39b97d6a124d0449118e314a396bc96288a3689a91a52950ef6a1ea9e55a30a93346482c84cc090b09eef3d7740af6791142aa3c13e35764c8d6b34fa949801a"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "raz4aMjT",
+      "reason": "quilt-only",
+      "version": "v1.0-mod",
+      "versionId": "rNOho2i2",
+      "file": "craftable_chainmail_armor-quilt-1.16-1.21.4.jar",
+      "url": "https://cdn.modrinth.com/data/raz4aMjT/versions/rNOho2i2/craftable_chainmail_armor-quilt-1.16-1.21.4.jar",
+      "sha512": "863a5c8b5228bebd99cd94f550a7a4e92a8a0c1896b8092803361f2526414ab949a2621600f06664b98e800b93ac78a5b9ae0801dcbcb8120078457f6831f2f5"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "m7fbbMbo",
+      "reason": "quilt-only",
+      "version": "1.1.6+1.20.2",
+      "versionId": "ngsqai7I",
+      "file": "wooltostring-v1.1.6-quilt-1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/m7fbbMbo/versions/ngsqai7I/wooltostring-v1.1.6-quilt-1.20.4.jar",
+      "sha512": "b97dab4caeca25a391e56a17e2f0bd51857afee5afe065ce0ac0f4c70a378ab4a2352ee00c09a0b525fea7bcfd155b216496669e2e2422e3c24fe052502876f6"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "YyhsabMU",
+      "reason": "quilt-only",
+      "version": "3.6.0+1.20.4",
+      "versionId": "pPyaQ1GW",
+      "file": "architecture_extensions-3.6.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/YyhsabMU/versions/pPyaQ1GW/architecture_extensions-3.6.0%2B1.20.4.jar",
+      "sha512": "02e5b9ca13b40bb954e08df4e7655742ae2e50c06640644f4c691e1159496ee18c1c1e90a6740885477d272d3dd35b5ea64b68736bc5465d55874b26b7a0c38a"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "EgugIDm8",
+      "reason": "quilt-only",
+      "version": "1.3.1",
+      "versionId": "IDcbZQAk",
+      "file": "mixson-1.3.1.jar",
+      "url": "https://cdn.modrinth.com/data/EgugIDm8/versions/IDcbZQAk/mixson-1.3.1.jar",
+      "sha512": "c41407cf7c74ca6de01a72eac75057ce7d4e792315c99d9234fcb3a26ea8d78d0ae8e1569588053dc048a8e141179f43fda733e528319659927bd854ef3d9986"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "ie1S9PJr",
+      "reason": "quilt-only",
+      "version": "3.1",
+      "versionId": "bTZUlFKC",
+      "file": "Wall_Climbing-3.1.jar",
+      "url": "https://cdn.modrinth.com/data/ie1S9PJr/versions/bTZUlFKC/Wall_Climbing-3.1.jar",
+      "sha512": "95c59fc7bdd492b605004fbcfacefc64f278128c4943bd4aaa8fd8e6ede717c0aa194d108039920af0e98d8c088c362881f9aed54879a71e8ccda7cff8cda971"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "9GdBr4p2",
+      "reason": "quilt-only",
+      "version": "1.7.1",
+      "versionId": "yr8iWK2q",
+      "file": "SuperHarvest.jar",
+      "url": "https://cdn.modrinth.com/data/9GdBr4p2/versions/yr8iWK2q/SuperHarvest.jar",
+      "sha512": "de72f024975db13a94c6f05578f7bbd4de56e76947c097c4a5181152ab3b17812c2636a8066c4fc47bdf1e260eb73cdfdf53ae0027e7de856c4cea1b7ab075b4"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "xoBTgZsD",
+      "reason": "quilt-only",
+      "version": "0.1+1.20.4",
+      "versionId": "ilsnIjst",
+      "file": "charcoalblock-0.1+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/xoBTgZsD/versions/ilsnIjst/charcoalblock-0.1%2B1.20.4.jar",
+      "sha512": "f47193f1ce4b529e72eab4b7c30eb36ea1719bcbab181e40b5161e071100b209014dcb3792c1baf4b0024b96ce600838eae625e6489d0adfa4cfcbd0ed3fb3ca"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "Z2GRuIrz",
+      "reason": "quilt-only",
+      "version": "1.20.1-0.1.0",
+      "versionId": "Swm7GjDS",
+      "file": "mifb-1.20.1-0.1.0-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/Z2GRuIrz/versions/Swm7GjDS/mifb-1.20.1-0.1.0-quilt.jar",
+      "sha512": "82ffd2b2223df9ba7b4098fee2ae23930a0bb199860490a3a9f9fb36458b2d4bd266472920b292ee21b41ade3cd2407e467a887c2266b1a96a2f03c0e0489914"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "u1hviK3z",
+      "reason": "quilt-only",
+      "version": "1.2",
+      "versionId": "6F2z0bQc",
+      "file": "Timer For Speedruns 1.2v.jar",
+      "url": "https://cdn.modrinth.com/data/u1hviK3z/versions/6F2z0bQc/Timer%20For%20Speedruns%201.2v.jar",
+      "sha512": "510bf2caa4aea75a4f95e6bc3f38799a0903b02dd6290b4f7252f5c08246460d7869a4efd59f1b1a7535dbcd7790c1cade850fddfda20057e7de7a5734bc24ba"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "36kLTHWB",
+      "reason": "quilt-only",
+      "version": "2.0.3+1.20",
+      "versionId": "zrOEgaiW",
+      "file": "fix-alt-gr-2.0.3+1.20.jar",
+      "url": "https://cdn.modrinth.com/data/36kLTHWB/versions/zrOEgaiW/fix-alt-gr-2.0.3%2B1.20.jar",
+      "sha512": "a4b1ba142ed4c05e6d0c5daf8fbabd2fae07bbae047287af7323d5a3291804d0acee541e1fd4483ad51fba07574c9f04420b777e8d0075a9f0d4796f2f510381"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "1SruaFxM",
+      "reason": "quilt-only",
+      "version": "2.1.0+1.20.4",
+      "versionId": "HJQzMP0C",
+      "file": "quickerconnectbutton-quilt-2.1.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/1SruaFxM/versions/HJQzMP0C/quickerconnectbutton-quilt-2.1.0%2B1.20.4.jar",
+      "sha512": "9b041c11eb2b2608a38e92e4237ca9b7584d0f2158686fbaf2e3813355e98fd7adb517e2bd62f76d9b40932b5f7aade67d0531215a5f1d8f1846acd6b6364a14"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "bpgdc65F",
+      "reason": "quilt-only",
+      "version": "1.1.1-13",
+      "versionId": "u0x7pSs6",
+      "file": "EnchantIcon-Quilt-1.20.1-1.1.1-13.jar",
+      "url": "https://cdn.modrinth.com/data/bpgdc65F/versions/u0x7pSs6/EnchantIcon-Quilt-1.20.1-1.1.1-13.jar",
+      "sha512": "4bd10bb50cc1d81e5faafbbabeb842a478509415bd8cdd1c943e7c668d4980d467a99709bc3bb964dde54fea3af3b8702a33770fa3fb45b3eb2ba2ae7094b0d7"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "jzklurbL",
+      "reason": "quilt-only",
+      "version": "1.1",
+      "versionId": "hPOasnbq",
+      "file": "items-timer-1.1.jar",
+      "url": "https://cdn.modrinth.com/data/jzklurbL/versions/hPOasnbq/items-timer-1.1.jar",
+      "sha512": "0353b2a0b6f18820f6526b0b1f6eab6ac7717f06fc771b6f76e09ecc900a17bb8d0452b0298daae2f292623146548ada2c3b275ad41567eaf80d7495f2872e5c"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "kHR1aAVN",
+      "reason": "quilt-only",
+      "version": "1.1.0+1.20.1",
+      "versionId": "6hS06uzw",
+      "file": "boring_default_game_rules-1.1.0+1.20.1.jar",
+      "url": "https://cdn.modrinth.com/data/kHR1aAVN/versions/6hS06uzw/boring_default_game_rules-1.1.0%2B1.20.1.jar",
+      "sha512": "c8b9bab7a47b36b7b58825369b6e127200393821a80d0ef728f1f224da0c9dda073dca4076f6a07a79153c22e3bece1fe6bb524cd0a0ddc94d6081079f56a06d"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "65jTHvHz",
+      "reason": "quilt-only",
+      "version": "6.2.0",
+      "versionId": "Yz10L311",
+      "file": "AFKPeace1.20.4-6.2.0.jar",
+      "url": "https://cdn.modrinth.com/data/65jTHvHz/versions/Yz10L311/AFKPeace1.20.4-6.2.0.jar",
+      "sha512": "54b52b37abe7a368e6f7bfb120dd5b2cc8ba1058498234ec5790540fdd5a8c86d52cd08e26445efc466cceb935c8a6b9f437f52b17f171746db8e474c20e93b8"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "41SvwH0E",
+      "reason": "quilt-only",
+      "version": "3.1.0+1.20.4",
+      "versionId": "FJJCE6dC",
+      "file": "reaping-quilt-3.1.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/41SvwH0E/versions/FJJCE6dC/reaping-quilt-3.1.0%2B1.20.4.jar",
+      "sha512": "565886b3fe0ff075dd0e0c1c061dad0009ff451187709d619761007e7cfd27a9ebe38bc366818a0234b0a8162d1397c989e8b8bd966b32e45b66f66eab8d5c6c"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "pr39mIZP",
+      "reason": "quilt-only",
+      "version": "1.1",
+      "versionId": "vRnzHBSM",
+      "file": "0,5-hp-1.1.jar",
+      "url": "https://cdn.modrinth.com/data/pr39mIZP/versions/vRnzHBSM/0%2C5-hp-1.1.jar",
+      "sha512": "8bdd65eba8f2d4f2c798f1bd59d2e7eadeee4a4441b068ad6dbd425a1a57ed02edae2e082dde10b119a4eddb8a6bab0f6b7140bdca87d1319664a82bcfadcccd"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "qGQhWhF0",
+      "reason": "quilt-only",
+      "version": "1.1",
+      "versionId": "3XCcFam8",
+      "file": "1 Hit 1.1.jar",
+      "url": "https://cdn.modrinth.com/data/qGQhWhF0/versions/3XCcFam8/1%20Hit%201.1.jar",
+      "sha512": "1b0cc112f6331a572ea9087484895cf722c9709411e6a83dcba2e842e50049df89f56d654310fd9e8e5134ecffb3c5d3f418e07164371d1fa16537512613272a"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "dBOB3VZD",
+      "reason": "quilt-only",
+      "version": "1.2.1",
+      "versionId": "zMDjsGOv",
+      "file": "planetarium-1.2.1.jar",
+      "url": "https://cdn.modrinth.com/data/dBOB3VZD/versions/zMDjsGOv/planetarium-1.2.1.jar",
+      "sha512": "94114ea5a15a9a738fe2f5f837225901593a731f12ae4dd1ba4e1bc7c89476204d4341e7955758de358158b763d6ddff2e95a9cf787e26d9a58a50cf76255817"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "s2OAgsTb",
+      "reason": "quilt-only",
+      "version": "5.0.1+Quilt",
+      "versionId": "iVdaiRdX",
+      "file": "Cammies-Wearable-Backpacks-Quilt-5.0.1.jar",
+      "url": "https://cdn.modrinth.com/data/s2OAgsTb/versions/iVdaiRdX/Cammies-Wearable-Backpacks-Quilt-5.0.1.jar",
+      "sha512": "81f8bcbab824839142d2338349907b238547812b4da4f562525884880968d3fc0cca3e6206b5b236cd823edf1392a88e4e9aa1e819fd6423e3125482d0ea12b7"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "L5HSiSqi",
+      "reason": "quilt-only",
+      "version": "1.0.0+1.20.4",
+      "versionId": "GvJM4BIo",
+      "file": "you_may_rest_now-quilt-1.0.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/L5HSiSqi/versions/GvJM4BIo/you_may_rest_now-quilt-1.0.0%2B1.20.4.jar",
+      "sha512": "505410fc4cef23e6aaddc2c0a258e55935c76d8d6bb489cb93fa52e8fc9929c8dc2414c44e49874d54d2439f1341c96b9c5329ceeef29a7eb928080b4777e1b7"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "lbjF9bUu",
+      "reason": "quilt-only",
+      "version": "1.20.4-0.1+1.20.4",
+      "versionId": "qoygIRaM",
+      "file": "ReinforcedObsidian-1.20.4-0.1+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/lbjF9bUu/versions/qoygIRaM/ReinforcedObsidian-1.20.4-0.1%2B1.20.4.jar",
+      "sha512": "c1ebd033276b78466f546260b5b90bc58beaba8953dece8cbf42b12c92a68ef9765c8670a3fc9219865a90535429845c81e4b33afe76f669b2efeb5c460425e2"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "ocbOUiHH",
+      "reason": "quilt-only",
+      "version": "3.0.4",
+      "versionId": "mTDRF7Hk",
+      "file": "Custom-Capes-3.0.4+quilt-1.20-1.20.6-obf.jar",
+      "url": "https://cdn.modrinth.com/data/ocbOUiHH/versions/mTDRF7Hk/Custom-Capes-3.0.4%2Bquilt-1.20-1.20.6-obf.jar",
+      "sha512": "157fa7e68e19ff350b42f640a68b35be0220405fe98bcf04124404e44c92ac168954f9ab20e07031c0db0b9009f769e3500ae2a5c834e064b46698e69adcedbe"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "Brn4WjBD",
+      "reason": "quilt-only",
+      "version": "0.1.0+1.20.1-quilt",
+      "versionId": "nG6gtrzg",
+      "file": "stop_minimizing_on_focus_loss-0.1.0+1.20.1-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/Brn4WjBD/versions/nG6gtrzg/stop_minimizing_on_focus_loss-0.1.0%2B1.20.1-quilt.jar",
+      "sha512": "59f31ad3e999898b2c6b722c8ff4f110d504c3c967c05dee141a1037c967bd1723463842ece30eb086a656cfb2ea768d5f0a571fa087951783e7bc48807a9a11"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "5c0WluYg",
+      "reason": "quilt-only",
+      "version": "1.1",
+      "versionId": "sWMIG4sa",
+      "file": "Death Note 1.1v.jar",
+      "url": "https://cdn.modrinth.com/data/5c0WluYg/versions/sWMIG4sa/Death%20Note%201.1v.jar",
+      "sha512": "8cde2141956531fd2fca3bc3cb890463470c2d6667a9c214102870f82b84dd77d612d07cef325569a81f3580b31e95a82a76fb331c710029896681e3fc5b12c2"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "RO4toxtg",
+      "reason": "quilt-only",
+      "version": "1.0.0+1.20.4",
+      "versionId": "u3Xw3aht",
+      "file": "hidemodded-quilt-1.0.0.jar",
+      "url": "https://cdn.modrinth.com/data/RO4toxtg/versions/u3Xw3aht/hidemodded-quilt-1.0.0.jar",
+      "sha512": "f4ffa3489b3ad038ca042732e872b836de90b4776ba3c0f8002b65ee396861006a82981c8e051b235f6108d2cc1faabcdae3e63ca0c35168e7401f8c4109e726"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "eHxpKs8V",
+      "reason": "quilt-only",
+      "version": "1.4.1",
+      "versionId": "S8waBJ0H",
+      "file": "banksystem-quilt-1.4.1.jar",
+      "url": "https://cdn.modrinth.com/data/eHxpKs8V/versions/S8waBJ0H/banksystem-quilt-1.4.1.jar",
+      "sha512": "8ad4803504f4f03d11ef44b9b162e91153d15fe9ded807f9dd8856f35fd98d555550bf2e832970f829619b30a080d90565c4ea4616b1cde6f14c8369541137aa"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "6EFknZnS",
+      "reason": "quilt-only",
+      "version": "1.1.3-1.20.4-quilt",
+      "versionId": "KZCdR3GV",
+      "file": "pride_land-1.1.3-1.20.4-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/6EFknZnS/versions/KZCdR3GV/pride_land-1.1.3-1.20.4-quilt.jar",
+      "sha512": "a8302b08202d0bf07bc48ae18a6ba35c5393527a5cc83b6cdbb34f047e2c329bc058c3734b3f90778815613953380ca3fb64aacc7adb256ce0c75c06388e3eb7"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "gYAPAHCg",
+      "reason": "quilt-only",
+      "version": "0.2.1",
+      "versionId": "ecHzQDK8",
+      "file": "tritium_configuration-fabric-1.20.1-0.2.1.jar",
+      "url": "https://cdn.modrinth.com/data/gYAPAHCg/versions/ecHzQDK8/tritium_configuration-fabric-1.20.1-0.2.1.jar",
+      "sha512": "bc0215d6ef5f6613c0a7e6888eba48337c93d6b4ff54774b93ed2222fc3796a5b8aefede2f6bdb4fa5bba511373ea645e62d20c910927ea49f08c3c62b88ae4a"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "DgraaGMu",
+      "reason": "quilt-only",
+      "version": "1.1",
+      "versionId": "WWEWUYAY",
+      "file": "infinite-items-1.1.jar",
+      "url": "https://cdn.modrinth.com/data/DgraaGMu/versions/WWEWUYAY/infinite-items-1.1.jar",
+      "sha512": "e7e93efbe93ac57b434854d2cab3efee5c44cdac11f572baaefb610c4585b266fd9ab02ad660b9869586f48f42558b927ee7e0d86cd376af17f66646ae708f9b"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "9QyjzbTh",
+      "reason": "quilt-only",
+      "version": "4.0.0",
+      "versionId": "wpZ5l5Lm",
+      "file": "Soulbound-Quilt-4.0.0.jar",
+      "url": "https://cdn.modrinth.com/data/9QyjzbTh/versions/wpZ5l5Lm/Soulbound-Quilt-4.0.0.jar",
+      "sha512": "1e2b6a4ecc25dc5d0714deeec7845068872f6d98d11bdfb432ad63fd12a4bc3d70ee60a59c27ace4fbadc1f74aedb2a487f82e0843fc679b070260494cd0f842"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "EB79Qy8k",
+      "reason": "quilt-only",
+      "version": "3.0.0+Quilt",
+      "versionId": "skNU9aO3",
+      "file": "AnvilFix-Quilt-3.0.0.jar",
+      "url": "https://cdn.modrinth.com/data/EB79Qy8k/versions/skNU9aO3/AnvilFix-Quilt-3.0.0.jar",
+      "sha512": "2df3c103f4afd875c565c276783ac79b77e53c72d3a7491fe8ffd303be913dfed7cbf9a355b629723a9c9b02760f5bf43d69acec8d50776a09fa22b78c64e4f3"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "HkLGQxsU",
+      "reason": "quilt-only",
+      "version": "6.0.0",
+      "versionId": "KNbM7xN3",
+      "file": "DonutAntiESP-Quilt-1.20.3-1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/HkLGQxsU/versions/KNbM7xN3/DonutAntiESP-Quilt-1.20.3-1.20.4.jar",
+      "sha512": "6ec9abd57a54a5615185fa5d5424732c26ca3ae9d963e21f1f94f1cbb6d223fb2c0dd3a0428b2b7a579e302883632e6ba145ca9bc8360f95a3149e3e104a92d0"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "5cN5qhbm",
+      "reason": "quilt-only",
+      "version": "2.3.8.4+1.20-quilt",
+      "versionId": "j7ffcF37",
+      "file": "minelights-2.3.8.4+1.20-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/5cN5qhbm/versions/j7ffcF37/minelights-2.3.8.4%2B1.20-quilt.jar",
+      "sha512": "333cee552266df91c1a92c1a97097be8ee371be21b8646fd000876994322108f907447fa66d37906fce35476aa974dbae545dbfea10fefccb81b62793fd70195"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "Au7CJrhF",
+      "reason": "quilt-only",
+      "version": "1.3.1",
+      "versionId": "CDjHaSnC",
+      "file": "stockmarket-quilt-1.3.1.jar",
+      "url": "https://cdn.modrinth.com/data/Au7CJrhF/versions/CDjHaSnC/stockmarket-quilt-1.3.1.jar",
+      "sha512": "7330942287d4478e8db9aeecb3b811f7baa92ca0a0f14fdc5aba2249112683ad585f579d77e6a048f597f41e03004d1c0dca5bf61b0511915eb1bf273d0e769e"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "YUCKBQjM",
+      "reason": "quilt-only",
+      "version": "2.0.0",
+      "versionId": "Jojc8oBk",
+      "file": "logcleaner-2.0.0-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/YUCKBQjM/versions/Jojc8oBk/logcleaner-2.0.0-quilt.jar",
+      "sha512": "eea2ee553a994c35f275f579aa4f20f5617e946bfe5ed98c00b6082e3f717474987fa65d055d36fe581f6a0420341077d0ddfd0da2f1b7a9e301dbe28228326e"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "1I5ZHwSd",
+      "reason": "quilt-only",
+      "version": "1.0.0-quilt",
+      "versionId": "i6DmQ5rp",
+      "file": "openlink_frpc_api-quilt-1.0.0.jar",
+      "url": "https://cdn.modrinth.com/data/1I5ZHwSd/versions/i6DmQ5rp/openlink_frpc_api-quilt-1.0.0.jar",
+      "sha512": "0dc9799389c8b5fd9c12f8bac0f41efd72aa35eac177d8fbeb45baab2bd7fd7202221fcd367b7e85dc58d133d1789d3c887c0b15940fe713be5a43be77a7db91"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "6CmgXSJ3",
+      "reason": "quilt-only",
+      "version": "1.0.0",
+      "versionId": "pq6wJE98",
+      "file": "horse-armor-1.0.0-quilt-1.20.x.jar",
+      "url": "https://cdn.modrinth.com/data/6CmgXSJ3/versions/pq6wJE98/horse-armor-1.0.0-quilt-1.20.x.jar",
+      "sha512": "2c871506d4c58c132bd90d93aa65cf298d755801eb06d48c9f1e2bd325bf58a1ad4ef1b0841ffef6fb5ff966915e88cdf5219bff49b59e9a54e05614b0b8e50b"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "vkF3wHJJ",
+      "reason": "quilt-only",
+      "version": "1.1.0+1.20.4-quilt",
+      "versionId": "B9w7IBfn",
+      "file": "mobhealthbar-quilt-1.20.4-1.1.0.jar",
+      "url": "https://cdn.modrinth.com/data/vkF3wHJJ/versions/B9w7IBfn/mobhealthbar-quilt-1.20.4-1.1.0.jar",
+      "sha512": "efde22bd56182f20bb4d7e80887248afaae2e917001873c739c22399e2ec0f0a3ca18ee81342c609353ec6f1643b6e8a090eba2b601e658ac3e07f81b0519bf3"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "BVPx5Biw",
+      "reason": "quilt-only",
+      "version": "1.1-OV",
+      "versionId": "ysr5n4tF",
+      "file": "mcreality_ov-1.1-QUILT-1.20.1.jar",
+      "url": "https://cdn.modrinth.com/data/BVPx5Biw/versions/ysr5n4tF/mcreality_ov-1.1-QUILT-1.20.1.jar",
+      "sha512": "b52785f967c13a0ba00849eb8bbff08a1fc6ba24175653a60b62110bec9396ca883fee117eeb5544b77c14b06775ab3030c95eae3419d395e0ed5235745c2935"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "6Eegcm6s",
+      "reason": "quilt-only",
+      "version": "2.0.0+1.20.4",
+      "versionId": "5m3jwTkX",
+      "file": "wake_up_time-quilt-2.0.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/6Eegcm6s/versions/5m3jwTkX/wake_up_time-quilt-2.0.0%2B1.20.4.jar",
+      "sha512": "623af2e909473bc54d5c25826149aeb35eba5a3e9f7f89032a27f7f6c1436181c70bff39bedf8b7940155fff926796a74bcc48f255f2309f569cd16b94a36eef"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "9oytfad8",
+      "reason": "quilt-only",
+      "version": "1.0.0",
+      "versionId": "bOILbebZ",
+      "file": "Rescale Aspect Ratio-Quilt-1.20.x.jar",
+      "url": "https://cdn.modrinth.com/data/9oytfad8/versions/bOILbebZ/Rescale%20Aspect%20Ratio-Quilt-1.20.x.jar",
+      "sha512": "b1b8bdf3664494ef6dcf78eb1c2bda64c78489aa57c5ec5fa3d596ccc3a46c3429cdccf27109ad20b2131dd169f0921fcc87ae4682c92ee6c5960bcf89a0040f"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "noKcRQOR",
+      "reason": "quilt-only",
+      "version": "2.2.13+1.20.4-quilt",
+      "versionId": "7uggDH5s",
+      "file": "mc-sync-quilt-1.20.4-2.2.13.jar",
+      "url": "https://cdn.modrinth.com/data/noKcRQOR/versions/7uggDH5s/mc-sync-quilt-1.20.4-2.2.13.jar",
+      "sha512": "135b1d11be88d23062e819d41c83cc33b13c5bba9de1e979234a006100196b2496aaefaed54f8183964f4515771947029f976f11a8c3fea86805825ae881de10"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "RoFWvfbW",
+      "reason": "quilt-only",
+      "version": "3.6.0",
+      "versionId": "sudMd91v",
+      "file": "FlickView-3.6.0-Quilt+mc1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/RoFWvfbW/versions/sudMd91v/FlickView-3.6.0-Quilt%2Bmc1.20.4.jar",
+      "sha512": "b2cae727c21220abc9de8469ace9ddf667d575c1b6299d3dd5aef6feb102d363f84e78e278704c047afd3f1b4973aa9ee75771894610bac904b22c8fc6d90c0f"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "j48VGlkI",
+      "reason": "quilt-only",
+      "version": "2.1.1a-resodded.1.0+1.20.4",
+      "versionId": "ZmV8elBO",
+      "file": "PvZCubed-2.1.1-resodded.1.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/j48VGlkI/versions/ZmV8elBO/PvZCubed-2.1.1-resodded.1.0%2B1.20.4.jar",
+      "sha512": "76b044959da0c8466af663d6a86f881db4f5354a5c6cd8488c23ceb311c4dca78d28df18a79725cb28b0f99047be8cbc4d314ef436e2f1db589b1e8b07c522cf"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "48klxyzy",
+      "reason": "quilt-only",
+      "version": "1.0.2+mod",
+      "versionId": "u5FPozkB",
+      "file": "cgb-1.0.2.jar",
+      "url": "https://cdn.modrinth.com/data/48klxyzy/versions/u5FPozkB/cgb-1.0.2.jar",
+      "sha512": "b85a2e0447ecf385efdaf37abdef0720225506711649657e794f127cf71ec4eced9f36c320d3a1ffc673206e4cc0ff1848de665a6a98f8493d48a2317b969586"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "2eBnbq9r",
+      "reason": "quilt-only",
+      "version": "1.0.1+quilt-1.17-1.20",
+      "versionId": "EzLRIsZ1",
+      "file": "yeths-tpa-quilt-1.17-1.20.6.jar",
+      "url": "https://cdn.modrinth.com/data/2eBnbq9r/versions/EzLRIsZ1/yeths-tpa-quilt-1.17-1.20.6.jar",
+      "sha512": "9da934c324bf3df4a94c509d39d53d3d9c1e368960a85dfc5e1a80134a5f327a2a1b65ee763b49756b10f04e00fcdcac30fefede6f25d1ae75d2223833d2c397"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "uI7MMzjy",
+      "reason": "quilt-only",
+      "version": "1.0",
+      "versionId": "NKLsrhM9",
+      "file": "Rubik's Cube 1.0v.jar",
+      "url": "https://cdn.modrinth.com/data/uI7MMzjy/versions/NKLsrhM9/Rubik%27s%20Cube%201.0v.jar",
+      "sha512": "d8a3fdd98a66f032d10774e600333ac4bd27b44be1011255553b4c516d2a4c28756043a25f7260fc630d4f34f25f370891aa4dbcc923ec9c3340797322b2b3ee"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "e3aWnmhu",
+      "reason": "quilt-only",
+      "version": "Quilt-0.1.0.0-1.20.4",
+      "versionId": "dSS6h9Xq",
+      "file": "YouNeedBait-Quilt-0.1.0.0-1.20.4 .jar",
+      "url": "https://cdn.modrinth.com/data/e3aWnmhu/versions/dSS6h9Xq/YouNeedBait-Quilt-0.1.0.0-1.20.4%20.jar",
+      "sha512": "35f9be409824a00e499160ce3403d225ae1df66de2724563dde241c06d4c5152a2a10eabc090e260f53bd3a4326964cbb3c1be40fb9661a53a2fd8eefdc50c10"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "5mHjkCAr",
+      "reason": "quilt-only",
+      "version": "1.0.0",
+      "versionId": "3Q6M3F2D",
+      "file": "mcfetch-quilt-1.0.0-1.20-1.21.jar",
+      "url": "https://cdn.modrinth.com/data/5mHjkCAr/versions/3Q6M3F2D/mcfetch-quilt-1.0.0-1.20-1.21.jar",
+      "sha512": "40234ea9b71613457a3968fc3b792a2a6acdc3b1e8d7e102cdd64d89baa90edd438d4645c272a204e06764d6f5d795aed9ca39adcd0a0284770da90fa503cbfb"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "YNDj0qRJ",
+      "reason": "quilt-only",
+      "version": "1.1.1",
+      "versionId": "g4DRiUTX",
+      "file": "command_extractor-1.1.1-quilt_1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/YNDj0qRJ/versions/g4DRiUTX/command_extractor-1.1.1-quilt_1.20.4.jar",
+      "sha512": "f1984f60441b4b160220483e889de36a50211cdfaf0a680451c0ae221966cb679487b14c0e1d6771360b97cd0414c2bb8da8ad85431ae40f5736e7ff9f1972d2"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "QDBTkwSn",
+      "reason": "quilt-only",
+      "version": "1.0.0+1.20.4",
+      "versionId": "NKXTd5n0",
+      "file": "moltenobsidiantools-1.0.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/QDBTkwSn/versions/NKXTd5n0/moltenobsidiantools-1.0.0%2B1.20.4.jar",
+      "sha512": "12a15e8c047913588abd830e7fc3fac997cef8a1d6b80943e51a1f7050736dd53a6cb0bb5459e34494e145cad129cf97b4252e40e4447c340d95e3437be4722e"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "NtdHRxOb",
+      "reason": "quilt-only",
+      "version": "0.3.1-mc1.20.4",
+      "versionId": "UcKNJ4Cg",
+      "file": "infrastructury-tiny-quilt-0.3.1-mc1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/NtdHRxOb/versions/UcKNJ4Cg/infrastructury-tiny-quilt-0.3.1-mc1.20.4.jar",
+      "sha512": "71408e1e69d069a7dbeb9488deb216abf1b5c035753002f3bf997f7c0568e4c26175f1190ab76d5346a812e3556a6e125ae9c74a357822b87e8257d887e52e12"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "QktnymFN",
+      "reason": "quilt-only",
+      "version": "1.0.12",
+      "versionId": "9RYqJpi0",
+      "file": "lightning-podoboo-1.0.12+minecraft-1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/QktnymFN/versions/9RYqJpi0/lightning-podoboo-1.0.12%2Bminecraft-1.20.4.jar",
+      "sha512": "709da051f9773ad7e087972cf25b60117746b35212370d39b03d07a966531939f17db5b7308f1cee3caf091ed50ccd73672b3d67d1a9026e2c4d6268fba390e4"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "wDLJnjgm",
+      "reason": "quilt-only",
+      "version": "v1.0.0",
+      "versionId": "iJT4FVFE",
+      "file": "simple_end_disable-1.0.0+1.19.2.jar",
+      "url": "https://cdn.modrinth.com/data/wDLJnjgm/versions/iJT4FVFE/simple_end_disable-1.0.0%2B1.19.2.jar",
+      "sha512": "16fd9285f5a22a5f8be52d5fc00abcc2b544eb94abed1b2f54248189944f72e59c4622bdd4081a88f2f6830f2c4eb8db56df97fabd5b541957a2839434972495"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "YjIFuH6y",
+      "reason": "quilt-only",
+      "version": "2.1",
+      "versionId": "hphA0qa8",
+      "file": "censor_chat-1.2+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/YjIFuH6y/versions/hphA0qa8/censor_chat-1.2%2B1.20.4.jar",
+      "sha512": "640504a78c435858f44ec89ca15e32e030585008685e7a875e657b36ecffe230a07ee913c03df18c4d54d015e556ad57e13ee43b59f3077fcf532390f65436c2"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "MalxXFS7",
+      "reason": "quilt-only",
+      "version": "1.0.3",
+      "versionId": "XlGU5G2q",
+      "file": "repair-commands-1.0.3-quilt-1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/MalxXFS7/versions/XlGU5G2q/repair-commands-1.0.3-quilt-1.20.4.jar",
+      "sha512": "d09b3d37e4d1a55be9ef3e2f7cd376b4be03d271ec7dd0463bd9e9dac590c581766baf679b8e9009117390fad81b31a4f3fd057f725847892aee465cfead576b"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "jJTZXicI",
+      "reason": "quilt-only",
+      "version": "1.0.3",
+      "versionId": "gdUMWsK3",
+      "file": "Formula Addition - Salt Block v.1.0.3-1.20.3 4-Quilt.jar",
+      "url": "https://cdn.modrinth.com/data/jJTZXicI/versions/gdUMWsK3/Formula%20Addition%20-%20Salt%20Block%20v.1.0.3-1.20.3%204-Quilt.jar",
+      "sha512": "a00a7e8905ff9b8fa67a413c804d236bfa1f9c8c1fa77a6dc78d71c0842c243e165df8c1def5588a4b6e03bcdfdd6dae8a1c024494393753c527a746df597792"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "AVOKl7hB",
+      "reason": "quilt-only",
+      "version": "0.7.0",
+      "versionId": "3pNRQJ81",
+      "file": "kit-tunes-beaver-0.7.0.jar",
+      "url": "https://cdn.modrinth.com/data/AVOKl7hB/versions/3pNRQJ81/kit-tunes-beaver-0.7.0.jar",
+      "sha512": "7d934b700d289720b5f8628d43ffe0d99dcfce018e138c35e825b323b632b283e994bd1b726937b30cd0faec1d3db90872734974721b25ae9a6f6360c3c7aa4a"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "I0xC2oFl",
+      "reason": "quilt-only",
+      "version": "1.0.2+1.20.2-quilt",
+      "versionId": "oFW75YqG",
+      "file": "regedit-1.0.2+1.20.2-quilt+1.20.2.jar",
+      "url": "https://cdn.modrinth.com/data/I0xC2oFl/versions/oFW75YqG/regedit-1.0.2%2B1.20.2-quilt%2B1.20.2.jar",
+      "sha512": "29953dfd9293ffa86e34680108c6378a6dc62e7fd3c84fffa267e40314aa53bbc3a7c00b4564ef53e73551dec9cb0310cfe4b9ab341fe99f9ab69a5cdc05e33c"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "UjoVZLFQ",
+      "reason": "quilt-only",
+      "version": "1.0.0+1.20.4",
+      "versionId": "nmwii6Sf",
+      "file": "insomnia-1.0.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/UjoVZLFQ/versions/nmwii6Sf/insomnia-1.0.0%2B1.20.4.jar",
+      "sha512": "a44582bb0d59c4e47c09e7264958f5204ac256cbe8b04d31739f6bdc215a0da01c6f5c4354556b92ffb50433bdc05d1d038ea93fac265fe19b8ef9e005ae48d9"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "WBlftULv",
+      "reason": "quilt-only",
+      "version": "1.2",
+      "versionId": "XkaAQvGf",
+      "file": "Copyer 1.2v.jar",
+      "url": "https://cdn.modrinth.com/data/WBlftULv/versions/XkaAQvGf/Copyer%201.2v.jar",
+      "sha512": "d6cafda247de7e3b46acf10c369d7da21bd2efa7a1192896444516853aa5eed3f397627dcc24a3a04e6330fbbef25fd7e2a05cc9dfda42f9b4317581e065bcd1"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "pvvTCx5g",
+      "reason": "quilt-only",
+      "version": "1.0+quilt",
+      "versionId": "ww8HBD34",
+      "file": "warden-bossbar-updated-1.0.jar",
+      "url": "https://cdn.modrinth.com/data/pvvTCx5g/versions/ww8HBD34/warden-bossbar-updated-1.0.jar",
+      "sha512": "a5fb353f6261b157b5faf533dcb63ff8c4682dffd80c98db81e96e63f9eaefad575036efe0ddbd1812ee262f79cf1d18bb8deef27b578d08e0e2bad65e42a69b"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "uiwJyfpz",
+      "reason": "quilt-only",
+      "version": "0.2.0",
+      "versionId": "9XzDc18J",
+      "file": "edible_blocks-0.2.0.jar",
+      "url": "https://cdn.modrinth.com/data/uiwJyfpz/versions/9XzDc18J/edible_blocks-0.2.0.jar",
+      "sha512": "79ec9d680cd39cf88a95ae6f3fccf4c6c0020b7bcb1c059453e7d33f371cc64b80410516def82dad66c6adf8a064b99b302c339b3887c2fdb92174258d9703e3"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "HjrBSPqN",
+      "reason": "quilt-only",
+      "version": "1.0.0+1.20.4-quilt",
+      "versionId": "JpqezXOu",
+      "file": "nightvision-quilt+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/HjrBSPqN/versions/JpqezXOu/nightvision-quilt%2B1.20.4.jar",
+      "sha512": "4f7d39da81cb31579217e92c1b272ad105a974af579decc865f6a4e8a8c60406078ac3d24d0e284d8111c81651cd17cb7eaffa633d0ed9738eb2b3258a769310"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "5MacdoGd",
+      "reason": "quilt-only",
+      "version": "1.0.0+quilt-1.20.4",
+      "versionId": "Czv4XHLs",
+      "file": "deadlyminecarts-quilt-1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/5MacdoGd/versions/Czv4XHLs/deadlyminecarts-quilt-1.20.4.jar",
+      "sha512": "5aeec86cfea1de8e639ee7ff4b61a39b01ae96beb28924d85b324c70168ac0acc1a90ad92767ea46a2cd2dbdde0659e3fa6d4cad3d75da7e9d7fc50a4ad8ad22"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "uxOkzaAO",
+      "reason": "quilt-only",
+      "version": "1.2.1",
+      "versionId": "tjQ21WNz",
+      "file": "quilt-1.2.1.jar",
+      "url": "https://cdn.modrinth.com/data/uxOkzaAO/versions/tjQ21WNz/quilt-1.2.1.jar",
+      "sha512": "5f4c5434af227440d9cb5380f8d0faf4f45d878e63c24050b5518c665d21e6fe39aa3a61a009f6e0ee3732e4a0d0f9b31158282784502c4c2e787393796fbe7c"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "qS8U15sj",
+      "reason": "quilt-only",
+      "version": "0.12.0",
+      "versionId": "PJVQmT2k",
+      "file": "locki-0.12.0-standalone.jar",
+      "url": "https://cdn.modrinth.com/data/qS8U15sj/versions/PJVQmT2k/locki-0.12.0-standalone.jar",
+      "sha512": "f31e16208b2a447e45fad142dd510029995b052c89fd7684a9bb418ddfe80cc17a52e9b58029cb6f10f99a5b39ad8470df20b1a73f19d82fc64f57b8f95d6b48"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "UNSjhMSv",
+      "reason": "quilt-only",
+      "version": "v0.2a_1.20.4_Quilt",
+      "versionId": "BpLsXuyl",
+      "file": "RealFootball-5.3.0-mc1.20.4-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/UNSjhMSv/versions/BpLsXuyl/RealFootball-5.3.0-mc1.20.4-quilt.jar",
+      "sha512": "51b4c16f484b0ef6b26ad8b95b26fd97c7ec027d957888917cde818b2a928ca50915514444a174c94e921f463bbc2c7ec0840587bc9e27a748e451f287b65464"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "xGq0cVUq",
+      "reason": "quilt-only",
+      "version": "1.0",
+      "versionId": "v7IZmq95",
+      "file": "anticrashy-quilt-1.20.1-1.0.jar",
+      "url": "https://cdn.modrinth.com/data/xGq0cVUq/versions/v7IZmq95/anticrashy-quilt-1.20.1-1.0.jar",
+      "sha512": "949320833cd02e99c8314308f15acfb14921b6c98daddc062c8d997d9a5a27bfbbd987b1fe4e71cb270f9300fe91a47e9a196a1b1f4451e21af0a2b4a40aecf7"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "oZKs0RPb",
+      "reason": "quilt-only",
+      "version": "2.0.0+1.20.1",
+      "versionId": "gfIjuzsK",
+      "file": "quilt_crasher-2.0.0+1.20.1.jar",
+      "url": "https://cdn.modrinth.com/data/oZKs0RPb/versions/gfIjuzsK/quilt_crasher-2.0.0%2B1.20.1.jar",
+      "sha512": "431bbf0b7ddd4e5ed2b7facc0db18d366a271c834c072c2dc5385df28a4a1203365e5fda50b6782789a292d5ae2d7f5fbdb129984e68fcc2793b5c192d00d629"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "dyCqCua0",
+      "reason": "quilt-only",
+      "version": "1.2.0-alpha.1+c2.1.20.4.quilt",
+      "versionId": "Pb2YnHje",
+      "file": "BanHammer-1.2.0-alpha.1-compat2-1.20.4-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/dyCqCua0/versions/Pb2YnHje/BanHammer-1.2.0-alpha.1-compat2-1.20.4-quilt.jar",
+      "sha512": "343bdad3c80032e50c31993a9aebbda278296c20fe236fc1dce5e49d9a30ce7672a2a44869868f182394ad25e6a874df00407df0c54ab4858d0bbc07704359ab"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "5WCXfsFO",
+      "reason": "quilt-only",
+      "version": "1.0-beta+1.20.4",
+      "versionId": "B24i61Nv",
+      "file": "DyedBooks-1.0-beta+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/5WCXfsFO/versions/B24i61Nv/DyedBooks-1.0-beta%2B1.20.4.jar",
+      "sha512": "352069e1f96d511808de7533d590667e0908ce3f36ef28f8c162a75d11fc4d1e15b68f32fd7ed5249838a9f8602dec045418608f2e788433961cd108d898ed21"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "nnWIfgRj",
+      "reason": "quilt-only",
+      "version": "1.1.0+1.19.2",
+      "versionId": "2Wy4uA1a",
+      "file": "restful_hellscape-1.1.0+1.19.2.jar",
+      "url": "https://cdn.modrinth.com/data/nnWIfgRj/versions/2Wy4uA1a/restful_hellscape-1.1.0%2B1.19.2.jar",
+      "sha512": "5e404435858bd9a23e178eed08bf9b54d9c84de9946331eb1d58efd826f6b7abb0f6d3705f330ce9ed9af7c45986b7a4233d711e78a9536ed533f2112e77fb6a"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "p0gXkHKh",
+      "reason": "quilt-only",
+      "version": "1.0.4+1.21",
+      "versionId": "kwMMXLlh",
+      "file": "randomdrops-1.0.4+1.21.jar",
+      "url": "https://cdn.modrinth.com/data/p0gXkHKh/versions/kwMMXLlh/randomdrops-1.0.4%2B1.21.jar",
+      "sha512": "e1450a94a1cda11f52ec9c679956424bec4838fb8d0ad313d48dd08d789913ba720f1d25a8e9391efb3deb4bc074184d19047de71d46011102336532c66dd1c8"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "syvABPwY",
+      "reason": "quilt-only",
+      "version": "1.0.2",
+      "versionId": "e2KEoddQ",
+      "file": "enderrelay-1.0.2+1.20.1.jar",
+      "url": "https://cdn.modrinth.com/data/syvABPwY/versions/e2KEoddQ/enderrelay-1.0.2%2B1.20.1.jar",
+      "sha512": "0ab84d37fdacbe713d1515d0633fdf5c815821334dfae8c1b3c49b85ec5323bc06a1dc911eb3ab74eb7f4cbfe0555d1f8ccef5185562dc2c07beaa822f67c9f8"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "7IjYgFvg",
+      "reason": "quilt-only",
+      "version": "1.0.0-ALPHA",
+      "versionId": "N7KYO9tt",
+      "file": "eliminate-players-1.0.0-ALPHA.jar",
+      "url": "https://cdn.modrinth.com/data/7IjYgFvg/versions/N7KYO9tt/eliminate-players-1.0.0-ALPHA.jar",
+      "sha512": "c3c8c5565d9aab0d832872be0273d8dcb956066c416a2b9782e354a3dcd653c79e53a21d74cc9de4e15c220f4e8fd42dafd90357038f38e5193312ffdacb9e81"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "5lGtNdim",
+      "reason": "quilt-only",
+      "version": "1.0.1+1.20.4",
+      "versionId": "WmQjloj5",
+      "file": "boring_spawn_chunks-1.0.1+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/5lGtNdim/versions/WmQjloj5/boring_spawn_chunks-1.0.1%2B1.20.4.jar",
+      "sha512": "5fe615570317ff2b4931eae8ec662d5a19e2188925f3e051b37942a446cf31e3fdd4e46ce05ed40772cd3b6468a5f021134ef43e298914eefa7ef9a9b52e6478"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "Wfh4KfoK",
+      "reason": "quilt-only",
+      "version": "1.2+1.20.4",
+      "versionId": "vy83rMii",
+      "file": "keybind_profiles-1.2+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/Wfh4KfoK/versions/vy83rMii/keybind_profiles-1.2%2B1.20.4.jar",
+      "sha512": "5175dd251ec3bec4cd9f6e17c3e8643859a52ed89c0b701c187e9df931889fc0ebe85dada0256637b8260bdf9ceb0cca16a687107997648eaae0621f0550c9cf"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "4uKpg7bA",
+      "reason": "quilt-only",
+      "version": "1.0.0",
+      "versionId": "JMM5coNH",
+      "file": "zeios_sleep_quilt-1.20.1-1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/4uKpg7bA/versions/JMM5coNH/zeios_sleep_quilt-1.20.1-1.20.4.jar",
+      "sha512": "91f846259baff037933ee82bbb6630356068adde74611819fe7139426b2dfeb4989ed9e59780efea231e07ed2e95aa5a4cefd6432719605d35af0c6fcfed69ac"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "gVz5widh",
+      "reason": "quilt-only",
+      "version": "1.0.0",
+      "versionId": "THqglUfT",
+      "file": "zeios_extra_more_crafting-1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/gVz5widh/versions/THqglUfT/zeios_extra_more_crafting-1.20.4.jar",
+      "sha512": "c632b45cff314c352283f9b8abbb9134a81456340b5cb636ec975925d55564a56c2fb00b36cfa087d90f3ec0017fa785d1e97aea5a97301677ad4fc3cd29daf2"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "4Zpid2TB",
+      "reason": "quilt-only",
+      "version": "1.0.5",
+      "versionId": "H3Kd3umf",
+      "file": "openlink_chmlfrp_extension-quilt-1.0.5.jar",
+      "url": "https://cdn.modrinth.com/data/4Zpid2TB/versions/H3Kd3umf/openlink_chmlfrp_extension-quilt-1.0.5.jar",
+      "sha512": "46b9412c0f4663c9927e24462a1e10d778662bf354246e1bf1754cf8faad0b9980c45c0bba1ac8b8d364f8a1502e30eff26434331d05d48b439451686d8d0c61"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "lFOInVbX",
+      "reason": "quilt-only",
+      "version": "1.1.0+1.20.4",
+      "versionId": "GzTaNceh",
+      "file": "redisruption-1.1.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/lFOInVbX/versions/GzTaNceh/redisruption-1.1.0%2B1.20.4.jar",
+      "sha512": "4f5d32f9f4cb614099df9b6edbc4e847ea5ab4221e6e144af2a5ce4574bed719692994715e81427c0f1ae60811039a4d328c2eb71d73b6280c3f4dd52a3856ad"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "55YBu4u3",
+      "reason": "quilt-only",
+      "version": "1.2.0",
+      "versionId": "ptVGU5j4",
+      "file": "modutilities-quilt-1.2.0.jar",
+      "url": "https://cdn.modrinth.com/data/55YBu4u3/versions/ptVGU5j4/modutilities-quilt-1.2.0.jar",
+      "sha512": "e9cdb8a4760174dec25f3b033707ca4ec0aa645f7b56f85190308d508ac8b91ce9cafd1277b749e97004e4d79aaeb9c2a8dabd4f984e3d36133e44bce22216e4"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "jGdZq06e",
+      "reason": "quilt-only",
+      "version": "1.0-SNAPSHOT",
+      "versionId": "yr5t0HTZ",
+      "file": "hidden-tools-1.jar",
+      "url": "https://cdn.modrinth.com/data/jGdZq06e/versions/yr5t0HTZ/hidden-tools-1.jar",
+      "sha512": "271e8d979cb8d1e52f5ed41699ff703df97c7a46d373bf810e9573e22dc74e847caaf0170d01e8a118f8c6b08eb22ce184b783df793c589ac6ae8894b13bb6ce"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "vugUodJ0",
+      "reason": "quilt-only",
+      "version": "1.0.0",
+      "versionId": "QMvS6uOn",
+      "file": "Little-Star-1.0.0-quilt.jar",
+      "url": "https://cdn.modrinth.com/data/vugUodJ0/versions/QMvS6uOn/Little-Star-1.0.0-quilt.jar",
+      "sha512": "68d8dbde894b66a77c6699412e4e0f1318d5962de17bcf5c0ff2f8f9d9331e54d7c1b7ccdf3f21f03dcf5974c20619fa0f5b984f4fe70de0a6cf7ae99b96b5f7"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "6i1EOozg",
+      "reason": "quilt-only",
+      "version": "1.0.1+1.20.1",
+      "versionId": "bT00vEzq",
+      "file": "killbind-1.0.1+1.20.1.jar",
+      "url": "https://cdn.modrinth.com/data/6i1EOozg/versions/bT00vEzq/killbind-1.0.1%2B1.20.1.jar",
+      "sha512": "8763b26b37b23cd0d861bb652ed34add2895bc8ea9966134546fb9ba52e6a2cb459a11cf4196b74e48cf26ab6bd30c916c8aeee04cb7641d612a2f4b3ce69124"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "8KqA6amN",
+      "reason": "quilt-only",
+      "version": "0.1.0+1.20.1",
+      "versionId": "wf9E2aCr",
+      "file": "ghost_state-0.1.0+1.20.1.jar",
+      "url": "https://cdn.modrinth.com/data/8KqA6amN/versions/wf9E2aCr/ghost_state-0.1.0%2B1.20.1.jar",
+      "sha512": "09470ffe17d0a4a0d6127c13a6097d0743a2bde7c515ef0c173ff43280c399aadbd52ff8fe48c2fc3f13c966b8693eca8377d4d28f31dcf73a450385e699efa7"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "C9UObpo7",
+      "reason": "quilt-only",
+      "version": "1.0.0+1.19.2",
+      "versionId": "szNcSOs1",
+      "file": "tools_of_perseus-1.0.0+1.19.2.jar",
+      "url": "https://cdn.modrinth.com/data/C9UObpo7/versions/szNcSOs1/tools_of_perseus-1.0.0%2B1.19.2.jar",
+      "sha512": "d852614412933768fcb30079ca3c94254e29361114b4631bf48b3ecbdaaebda27f542f426e65c48de55fee738e2d703b38a645d3007f58b1b6aeb9e14c61fa3f"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "GmVdW4pI",
+      "reason": "quilt-only",
+      "version": "1.0.3+1.20.1",
+      "versionId": "CDkuPFOS",
+      "file": "build_box-1.0.3+1.20.1.jar",
+      "url": "https://cdn.modrinth.com/data/GmVdW4pI/versions/CDkuPFOS/build_box-1.0.3%2B1.20.1.jar",
+      "sha512": "e15aaf86d336350f0be347b126ca19a74e8ef87fa8ffc6f5b8475c98c434c8287b36b62cd2f4ee7f3619d177ea81460edd263ed31faa4883ddc2515b681c88e8"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "duSjSI9P",
+      "reason": "quilt-only",
+      "version": "1.0.0",
+      "versionId": "FTtLw0yO",
+      "file": "elytra_auto_jump-1.0.0+1.21.jar",
+      "url": "https://cdn.modrinth.com/data/duSjSI9P/versions/FTtLw0yO/elytra_auto_jump-1.0.0%2B1.21.jar",
+      "sha512": "0546e852ab4e5a5a8ce45623c1a2a3722ee0d296f648adb5882c8d034e2a29ad9838a44b9006ca2f43e466a4bfd0fa0c33268b2dafea553625ffd0b41e591757"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "kjwKTAPH",
+      "reason": "quilt-only",
+      "version": "1.0.0",
+      "versionId": "CrV8dGPq",
+      "file": "safeauth-1.20.4-1.20.6_quilt.jar",
+      "url": "https://cdn.modrinth.com/data/kjwKTAPH/versions/CrV8dGPq/safeauth-1.20.4-1.20.6_quilt.jar",
+      "sha512": "721110880d4cbd74ffcf64f58fe138d077fe7eeda5240be43050294115933010f692c54b1db31fdcf45c0faa3caece02662ae7e2bc1e5e097fe98bd8fa062030"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "jGcDNm1Z",
+      "reason": "quilt-only",
+      "version": "1.0.0+1.20.4",
+      "versionId": "54ga4Qip",
+      "file": "autism-pride-1.0.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/jGcDNm1Z/versions/54ga4Qip/autism-pride-1.0.0%2B1.20.4.jar",
+      "sha512": "816a09fb2b7933b9854e03f7459f9a90985e193a080c2508829bf573455422fa9a4a1f506635e2be50cc3739f99106ab1dff230fc235d272c2a66b15ece93eef"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "D3MOiAtD",
+      "reason": "quilt-only",
+      "version": "1.0.7+1.20.4",
+      "versionId": "X4EIuV1a",
+      "file": "sbd-1.0.7+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/D3MOiAtD/versions/X4EIuV1a/sbd-1.0.7%2B1.20.4.jar",
+      "sha512": "a44938e64c3546531f282e106aaf254abe53a35701fa186cf51e614f4ee25f67e29f764ce444c23dafd1b199aff3c88c41fbc05cb98318fafdc1307aed41b266"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "S3W4NcSO",
+      "reason": "quilt-only",
+      "version": "1.0.1",
+      "versionId": "x5pdLLdX",
+      "file": "lagzoom-1.0.1+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/S3W4NcSO/versions/x5pdLLdX/lagzoom-1.0.1%2B1.20.4.jar",
+      "sha512": "ca6e17c2317b918201d924a57a5ec25c24c6b6d0359932ed106cd15750ff4dd4589a494ad6ebb16ce0a561a0fb1df9995c1fe87b7f2a82785e4ab90146886c3f"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "GotVOGgY",
+      "reason": "quilt-only",
+      "version": "1.0.0+1.20.1",
+      "versionId": "jXZYN8iS",
+      "file": "emis_random_additions-1.0.1+1.20.1.jar",
+      "url": "https://cdn.modrinth.com/data/GotVOGgY/versions/jXZYN8iS/emis_random_additions-1.0.1%2B1.20.1.jar",
+      "sha512": "a19f990ccc3f1f1e9f2deb2ca950e7cd531382efa8ed20c91e1442a8a237de9f7b8e9c07961048b8b2fcecddcec290f24ad8e7c9894454fed590817d5f921d27"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "U7aTxbAP",
+      "reason": "quilt-only",
+      "version": "1.0.0+1.20.4",
+      "versionId": "aZgoBB5b",
+      "file": "foxes_eat_eggs-1.0.0+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/U7aTxbAP/versions/aZgoBB5b/foxes_eat_eggs-1.0.0%2B1.20.4.jar",
+      "sha512": "d1af334eafa55e49b3f2d8e06f18e0acb6ef614d1913f0b1c5b7a23c0744204f3c853a5f22950577ddec94c6ba73cacfe0d3fa6fd062932d3b99f16d87767343"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "50poBURy",
+      "reason": "quilt-only",
+      "version": "1.0.0",
+      "versionId": "oWYUn9UE",
+      "file": "learnplay-quilt-1.0.0.jar",
+      "url": "https://cdn.modrinth.com/data/50poBURy/versions/oWYUn9UE/learnplay-quilt-1.0.0.jar",
+      "sha512": "75ee038e6f9399d604213d4b4efff6c3ed9b2c3f7f0a9fefddb1b5f3470c31d6bb0badfaa88dbf571770d3259d9d096eb6b2d23c5bd5217cb06a208c9ca539e6"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "a2h1echn",
+      "reason": "quilt-only",
+      "version": "1.0-release+mod",
+      "versionId": "2vw3zEw1",
+      "file": "more-beets-1.0-release.jar",
+      "url": "https://cdn.modrinth.com/data/a2h1echn/versions/2vw3zEw1/more-beets-1.0-release.jar",
+      "sha512": "232ce41fa8e00f2bdf68a8704000bc2c712f50f4f534007464063ba5dc13480fbcf0962e94927d70c16820ebf03acc8b34cc476eb14585a609737b3ffe5e5cc5"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "9s6osm5g",
+      "reason": "required by REfW2AEX",
+      "version": "13.0.138+fabric",
+      "versionId": "2deYQULk",
+      "file": "cloth-config-13.0.138-fabric.jar",
+      "url": "https://cdn.modrinth.com/data/9s6osm5g/versions/2deYQULk/cloth-config-13.0.138-fabric.jar",
+      "sha512": "3863fb95cc57526c6876cb60600f2e4282a5fa8d997d981e984da48f34be654cd0c5fc09e7d77079a393b2d7e3e48baabb756ad84ea58881b22ea771f43baa4a"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "lhGA9TYQ",
+      "reason": "required by IYY9Siz8",
+      "version": "11.0.11+fabric",
+      "versionId": "7a4IcC0B",
+      "file": "architectury-11.0.11-fabric.jar",
+      "url": "https://cdn.modrinth.com/data/lhGA9TYQ/versions/7a4IcC0B/architectury-11.0.11-fabric.jar",
+      "sha512": "44606a685bc5e7c7d8c054cc95a57b1f427f43396ee8fb253066718ac4a0be9e594b8eaf7d4889e71b5e82a395d09cbf463308ec8af2114deb281b4ca989f1b2"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "M1953qlQ",
+      "reason": "required by Dw7M6XKW",
+      "version": "2.4.8",
+      "versionId": "1yfzKLu6",
+      "file": "resourcefulconfig-fabric-1.20.4-2.4.8.jar",
+      "url": "https://cdn.modrinth.com/data/M1953qlQ/versions/1yfzKLu6/resourcefulconfig-fabric-1.20.4-2.4.8.jar",
+      "sha512": "6f619da3d59a3957cc55f2c20699cf1cf7c96040e428dc4c0917d4f975fac873eba478c79f7841a3a5bc3ffea2a4a18b258bdda418c07d3ec2f42f6b64803533"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "5aaWibi9",
+      "reason": "required by Dw7M6XKW",
+      "version": "3.8.0",
+      "versionId": "tJ23Vcff",
+      "file": "trinkets-3.8.0.jar",
+      "url": "https://cdn.modrinth.com/data/5aaWibi9/versions/tJ23Vcff/trinkets-3.8.0.jar",
+      "sha512": "5f0a7df44f69d73ba7dfee600db9d9c76a4d4cc2a9265784cd52fc6fa1c874f9c9d53297ab6ce16d9d778817c7e9e65b13bbb628b207e8807c1dc7895009a99d"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "HIuqnQpi",
+      "reason": "required by Dw7M6XKW",
+      "version": "1.0.11-beta.1-1.20.4",
+      "versionId": "Sh1ZVcZF",
+      "file": "common-networking-fabric-1.0.11-beta.1-1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/HIuqnQpi/versions/Sh1ZVcZF/common-networking-fabric-1.0.11-beta.1-1.20.4.jar",
+      "sha512": "2226173a88c5519acd263548e71a4642167c2c33d6f6816a5f72d23ee86c006600397827df6b5610f5691f1d886ad276276b97ae2a0aa7365af7a81c482eef1c"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "ftdbN0KK",
+      "reason": "required by 6AQIaxuO",
+      "version": "fabric-0.6.2",
+      "versionId": "cJeV31is",
+      "file": "badpackets-fabric-0.6.2.jar",
+      "url": "https://cdn.modrinth.com/data/ftdbN0KK/versions/cJeV31is/badpackets-fabric-0.6.2.jar",
+      "sha512": "03f61f91adb50efc0e608eadf0460bb2f694f5d825b4d9dd1dbb266e1b4f7ce0590c5e64dbc2b0de3b9570cf787a8c00f4ef8a5a4d3fa3080d261d9190899583"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "P7dR8mSH",
+      "reason": "required by WEP61IQU",
+      "version": "0.97.3+1.20.4",
+      "versionId": "BPX6fK06",
+      "file": "fabric-api-0.97.3+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/BPX6fK06/fabric-api-0.97.3%2B1.20.4.jar",
+      "sha512": "ea1e47672a1e0fef7fa3fd7f7b396b5a8fb2c46e6ce33dbc4cc2b8d320bc7b775a0de42a478302419c8063c47fbc18bb2ad7551772f54af8059132ac2cb4f108"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "rvZnCrhx",
+      "reason": "required by ie1S9PJr",
+      "version": "4.9",
+      "versionId": "iUzc31wM",
+      "file": "FokusAPI-v4.9_MOD.jar",
+      "url": "https://cdn.modrinth.com/data/rvZnCrhx/versions/iUzc31wM/FokusAPI-v4.9_MOD.jar",
+      "sha512": "e5b9f0ffece42966be1a35b3e9556515144936a9db5bfc3b54ec21bc14aa9fdfd2edcc7dfe20e185f63cb8bd2f30a7c46c86cc326bb94a213fdcbaa3fc533f39"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "t5W7Jfwy",
+      "reason": "required by 41SvwH0E",
+      "version": "3.8.3+1.14.4-1.21",
+      "versionId": "6fzxx6SC",
+      "file": "Pehkui-3.8.3+1.14.4-1.21.jar",
+      "url": "https://cdn.modrinth.com/data/t5W7Jfwy/versions/6fzxx6SC/Pehkui-3.8.3%2B1.14.4-1.21.jar",
+      "sha512": "5eb721d7e0e6889857a81f340451c9a98f8dcddca67dd919f9e69691cadf44b5f001e3c71db69f6b98d5d8709db739ad7b91dc71bd35880a0e6241b723822f1f"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "mOgUt4GM",
+      "reason": "required by gYAPAHCg",
+      "version": "9.2.0",
+      "versionId": "FawTQg29",
+      "file": "modmenu-9.2.0.jar",
+      "url": "https://cdn.modrinth.com/data/mOgUt4GM/versions/FawTQg29/modmenu-9.2.0.jar",
+      "sha512": "30e8075a4228ee11eb8b0e85d950a69c8d2df57e05b0da5268e6b0129eea5e69ac30e6eb1b4c93348bb8acfdc53c22b2866288d76f7446b51b79355f4eada87a"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "ccKDOlHs",
+      "reason": "required by j48VGlkI",
+      "version": "0.12.6+1.20.3",
+      "versionId": "Her7Z3CG",
+      "file": "owo-lib-0.12.6+1.20.3.jar",
+      "url": "https://cdn.modrinth.com/data/ccKDOlHs/versions/Her7Z3CG/owo-lib-0.12.6%2B1.20.3.jar",
+      "sha512": "e47b9367ff84435c7043c21c58720c1e7049766dedaa305c6380a8cc6bab4f8ae49d781ecea533e00ebad9ba278372bc4cb8dd8d6eea7fd79244628aeba74e13"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "8BmcQJ2H",
+      "reason": "required by j48VGlkI",
+      "version": "4.4.4",
+      "versionId": "9xn1SoTo",
+      "file": "geckolib-fabric-1.20.4-4.4.4.jar",
+      "url": "https://cdn.modrinth.com/data/8BmcQJ2H/versions/9xn1SoTo/geckolib-fabric-1.20.4-4.4.4.jar",
+      "sha512": "6b4a56e58019fd59e2b63cfd703525d837e21f82657a5c81e27f2900db5ef624f1938a33032ec4157e3e87083847f62c0f37e0dd21aec676953b577db0ac2568"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "nU0bVIaL",
+      "reason": "required by j48VGlkI",
+      "version": "1.20.4-85-fabric",
+      "versionId": "RRjoMz5N",
+      "file": "Patchouli-1.20.4-85-FABRIC.jar",
+      "url": "https://cdn.modrinth.com/data/nU0bVIaL/versions/RRjoMz5N/Patchouli-1.20.4-85-FABRIC.jar",
+      "sha512": "756d96bdc7a2b41983a4e66cf3dc6b405208af66ab129304229f151e13494b43ae8df398fd67fccb401b98eecfb5a2ad48d3eec7379670aa1d3c95f73c21fed9"
+    },
+    {
+      "loader": "quilt",
+      "projectId": "eXts2L7r",
+      "reason": "required by mOgUt4GM",
+      "version": "2.4.0-pre.3+1.20.4",
+      "versionId": "VYMQNs7A",
+      "file": "placeholder-api-2.4.0-pre.3+1.20.4.jar",
+      "url": "https://cdn.modrinth.com/data/eXts2L7r/versions/VYMQNs7A/placeholder-api-2.4.0-pre.3%2B1.20.4.jar",
+      "sha512": "d2044d957b8f07f08ef4bf154c720803a5cac3e9eac504fc127321ea6ca08ed9f06a6bb3e433814b292c8bb6152b513fd6275a81aa168e9185b7c9f167d6d3a5"
+    }
+  ]
+}

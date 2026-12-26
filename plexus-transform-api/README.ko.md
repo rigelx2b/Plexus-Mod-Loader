@@ -26,7 +26,7 @@
   - `InvokeHookAtHead`: 컨텍스트/인자를 포함한 시작 훅 호출
   - `InvokeHookBeforeReturn`: `RETURN` 직전 반환 훅 호출
   - `InvokeHookAtCall`: 특정 호출의 바로 앞이나 뒤에서 훅을 부르고, 원래 호출은 그대로 둠
-  - `RedirectCall`: 특정 메서드 호출 지점(Call site)을 대체 메서드로 리다이렉트
+  - `RedirectCall`: 특정 메서드 호출 지점(Call site)을 대체 메서드로 리다이렉트. `methodReferences`를 켜면 대상의 `invokedynamic`(람다)에 있는 그 메서드의 핸들도 바꿈
   - `ReplaceReturnedStringConstant`: 문자열 상수 반환값 치환
   - `ReplaceConstantReturnWithStaticCall`: 상수만 반환하는 메서드를 정적 훅 호출 결과를 반환하도록 바꿈
 - **`AccessWidening`**: `public` 확장 및 `final` 제거를 선언하는 접근 제어자 확장 모델.

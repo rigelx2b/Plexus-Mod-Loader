@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "neoforge_window_driver"
+version = "1.0.0"
+displayName = "NeoForge Window Driver"
+description = "Plexus Mod Loader test mod: plays a fixed script in a client window (screens, crafting, chat, screenshots)."
+
+[[dependencies.neoforge_window_driver]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.1,)"
+ordering = "NONE"
+side = "CLIENT"

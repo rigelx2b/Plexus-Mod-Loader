@@ -1,6 +1,7 @@
 package dev.plexusmodloader.compat.forge;
 
 import dev.plexusmodloader.api.runtime.GameSide;
+import dev.plexusmodloader.compat.bridge.DownloadFailedException;
 import dev.plexusmodloader.compat.bridge.GameHost;
 import java.io.IOException;
 import java.net.URL;
@@ -65,16 +66,18 @@ final class ForgeOnNeoForgeLibraries {
             String forgeVersion,
             boolean strictPackMetadata,
             boolean packMetadataFallback,
-            Map<String, String> unpassedEvents) {
+            Map<String, String> unpassedEvents,
+            List<String> adapters) {
         Mods {
             libraries = List.copyOf(libraries);
             kept = List.copyOf(kept);
             declined = List.copyOf(declined);
             unpassedEvents = Map.copyOf(unpassedEvents);
+            adapters = List.copyOf(adapters);
         }
 
         Mods(List<Path> libraries, List<Path> kept, List<Path> declined, String forgeVersion) {
-            this(libraries, kept, declined, forgeVersion, false, false, Map.of());
+            this(libraries, kept, declined, forgeVersion, false, false, Map.of(), List.of());
         }
     }
 
@@ -101,7 +104,9 @@ final class ForgeOnNeoForgeLibraries {
      * Forge's {@code ModList} cannot be set up ({@link ForgeModListCheck}), is
      * declined rather than stopping NeoForge, so that the NeoForge mods still run.
      */
-    static Mods mods(GameHost.Request request, Path mavenArtifact, Path neoForgeUniversal) {
+    static Mods mods(
+            GameHost.Request request, Path mavenArtifact, Path neoForgeUniversal, Path adaptersJar, List<Path> gameJars)
+            throws DownloadFailedException {
         List<Path> jars = request.forgeModJars();
         if (jars.isEmpty()) {
             return new Mods(List.of(), List.of(), List.of(), "");
@@ -109,6 +114,7 @@ final class ForgeOnNeoForgeLibraries {
         List<Path> libraries;
         String forgeVersion;
         Map<String, String> unpassed;
+        List<String> adapters;
         try {
             ForgeInstallation.Release release = ForgeInstallation.release(request.gameVersion())
                     .orElseThrow(() -> new IOException(
@@ -130,6 +136,35 @@ final class ForgeOnNeoForgeLibraries {
             }
             unpassed = ForgeEventPairCheck.unshaped(
                     ForgeEventPairs.RELEASE_EVENTS, neoForgeUniversal, libraries.getLast());
+            // ADR-0051 81: the adapters compiled against NeoForge 26.2 that link here; the mods naming what another
+            // one would make work go.
+            List<Path> linked = new ArrayList<>(gameJars);
+            linked.add(neoForgeUniversal);
+            linked.addAll(libraries);
+            ForgeAdapterCheck.Result adapted = ForgeAdapterCheck.check(adaptersJar, linked, request.side());
+            // ADR-0051 84: the places in the patched Entity that call the capability adapter.
+            List<String> unplaced = ForgeEntityCapabilityRules.missing(gameJars.getFirst());
+            if (!unplaced.isEmpty()) {
+                for (ForgeAdapterCheck.Adapter adapter : ForgeAdapterCheck.index(adaptersJar)) {
+                    if (adapter.name().equals(ForgeEntityCapabilityRules.ADAPTER)) {
+                        adapted = adapted.without(adapter, String.join(", ", unplaced));
+                    }
+                }
+            }
+            // ADR-0051 169, 170: the methods of the patched game that call these adapters. On a server the client's
+            // classes are not there, and neither are the client's adapters.
+            for (ForgeAdapterCheck.Adapter adapter : ForgeAdapterCheck.index(adaptersJar)) {
+                if (adapted.fitting().contains(adapter.name())) {
+                    List<String> absent = ForgeBlockEntityCapabilityRules.missing(adapter.name(), gameJars.getFirst());
+                    if (!absent.isEmpty()) {
+                        adapted = adapted.without(adapter, String.join(", ", absent));
+                    }
+                }
+            }
+            adapters = adapted.fitting();
+            Map<String, String> withAdapters = new LinkedHashMap<>(unpassed);
+            withAdapters.putAll(adapted.unfit());
+            unpassed = Map.copyOf(withAdapters);
             // ADR-0051 43: Forge's permission API answered by NeoForge's; without its hooks the mods naming it go.
             List<String> unpermitted = ForgePermissionCheck.missing(libraries.getLast(), neoForgeUniversal);
             if (!unpermitted.isEmpty()) {
@@ -180,6 +215,25 @@ final class ForgeOnNeoForgeLibraries {
                         ForgeLayerDefinitionRules.HOOKS_CLASS,
                         "entity model layer definition hooks missing: " + String.join("; ", unmodelled));
                 unpassed = Map.copyOf(withModels);
+            }
+            // ADR-0051 66: without what passing on the tooltip component factories needs, the mods naming the event
+            // go; without what answering Forge's client item extensions needs, the mods naming them go.
+            List<String> unfactored =
+                    ForgeEventPairCheck.missingTooltipComponentFactories(neoForgeUniversal, libraries.getLast());
+            List<String> unextended = ForgeItemExtensionRules.missing(neoForgeUniversal, libraries.getLast());
+            if (!unfactored.isEmpty() || !unextended.isEmpty()) {
+                Map<String, String> withTooltips = new LinkedHashMap<>(unpassed);
+                if (!unfactored.isEmpty()) {
+                    withTooltips.put(
+                            ForgeEventPairCheck.FORGE_TOOLTIP_FACTORIES,
+                            "tooltip component factory hooks missing: " + String.join("; ", unfactored));
+                }
+                if (!unextended.isEmpty()) {
+                    withTooltips.put(
+                            ForgeItemExtensionRules.FORGE_EXTENSIONS,
+                            "client item extension hooks missing: " + String.join("; ", unextended));
+                }
+                unpassed = Map.copyOf(withTooltips);
             }
             List<String> unreloaded =
                     ForgeEventPairCheck.missingReloadListeners(neoForgeUniversal, libraries.getLast());
@@ -244,6 +298,20 @@ final class ForgeOnNeoForgeLibraries {
             if (!noModList.isEmpty()) {
                 return declineAll(request, jars, "Forge's ModList cannot be set up: " + String.join("; ", noModList));
             }
+            // ADR-0051 134: the one read of LogicalSide.CLIENT that the host's patch of EffectiveSide.get() replaces.
+            int sideReads = ForgeEffectiveSidePatch.reads(
+                    only(libraries, name -> name.startsWith("fmlcore-"), "fmlcore-*.jar"));
+            if (sideReads != 1) {
+                return declineAll(
+                        request,
+                        jars,
+                        "Forge's effective side hook missing: " + ForgeEffectiveSidePatch.OWNER + "."
+                                + ForgeEffectiveSidePatch.METHOD + "() has " + sideReads + " read(s) of "
+                                + ForgeEffectiveSidePatch.SIDE + "." + ForgeEffectiveSidePatch.FIELD);
+            }
+        } catch (DownloadFailedException e) {
+            // Not a reason to leave the Forge mods out: the launch stops and the player tries again (ADR-0066).
+            throw e;
         } catch (IOException e) {
             return declineAll(request, jars, e.toString());
         }
@@ -281,7 +349,8 @@ final class ForgeOnNeoForgeLibraries {
                 forgeVersion,
                 strictPackMetadata,
                 !checked.kept().isEmpty() && packMetadataFallback,
-                unpassed);
+                unpassed,
+                adapters);
     }
 
     /**

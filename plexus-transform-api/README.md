@@ -26,7 +26,7 @@
   - `InvokeHookAtHead`: Invokes an entry hook with context/arguments
   - `InvokeHookBeforeReturn`: Invokes a return hook immediately before `RETURN`
   - `InvokeHookAtCall`: Invokes a hook immediately before or after a specific call, leaving the original call intact
-  - `RedirectCall`: Redirects a specific method call site to an alternative method
+  - `RedirectCall`: Redirects a specific method call site to an alternative method; with `methodReferences`, also the method handles of that method in the target's `invokedynamic` instructions (lambdas)
   - `ReplaceReturnedStringConstant`: Replaces a returned string constant value
   - `ReplaceConstantReturnWithStaticCall`: Changes a method that only returns a constant to return the result of a static hook call
 - **`AccessWidening`**: Access modifier widening model declaring `public` expansion and `final` removal.

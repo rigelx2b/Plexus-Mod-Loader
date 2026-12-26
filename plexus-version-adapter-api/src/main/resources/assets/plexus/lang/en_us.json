@@ -27,7 +27,7 @@
   "plexus.mod_list.button": "Plexus Mods",
   "plexus.mod_list.empty": "No mods in this game.",
   "plexus.mod_list.reason.host_patch": "Plexus Mod Loader cannot run it on the game as %s patches it yet",
-  "plexus.mod_list.reason.forge_on_neoforge": "Uses Forge features that Forge on NeoForge does not run yet",
+  "plexus.mod_list.reason.forge_on_neoforge": "Forge on NeoForge cannot run it: it uses Forge features that do not run there yet, or a mod it needs is not loaded",
   "plexus.mod_list.reason.missing_code": "Uses code from a mod that is not installed",
   "plexus.mod_list.reason.missing_mod": "Needs a mod that is not loaded",
   "plexus.mod_list.reason.container": "Bundled in a mod that is not loaded",

@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.example.forgeonneoforgelibrarymixin.mixins",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "CommandDispatcherMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

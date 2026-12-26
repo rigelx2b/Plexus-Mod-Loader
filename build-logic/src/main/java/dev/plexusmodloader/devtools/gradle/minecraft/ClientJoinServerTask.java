@@ -33,6 +33,7 @@ import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.InputDirectory;
 import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
@@ -55,11 +56,17 @@ import org.gradle.work.DisableCachingByDefault;
  * file is the only one kept when the task clears the server folder. The server listens on the loopback address only and
  * does not check accounts ({@code online-mode=false}), as the development client has none. Its allowlist holds the
  * development player only.
+ *
+ * <p>With {@link #getHostWorld()} the server is a second client instead, which opens that world and whose mod opens it to
+ * LAN on {@link #getPort()} without accounts (neoforge-window-driver). No dedicated server runs, so no {@code eula.txt} is
+ * needed; two game windows open, and the joining client plays as {@value #JOINING_PLAYER_NAME}.
  */
 @DisableCachingByDefault(because = "Runs the game")
 public abstract class ClientJoinServerTask extends DefaultTask {
 
+    private static final String HOST_WORLD_NAME = "plexus_lan_host";
     private static final String SERVER_READY = "For help, type";
+    static final String JOINING_PLAYER_NAME = "PlexusJoiner";
 
     /** Plexus Mod Loader's runtime for both processes; each side's libraries and game jar come from its launch spec. */
     @Classpath
@@ -88,6 +95,27 @@ public abstract class ClientJoinServerTask extends DefaultTask {
 
     @Internal
     public abstract DirectoryProperty getTransformCacheDirectory();
+
+    /** A saved world for a client to host over LAN in place of the dedicated server; unset for a dedicated server. */
+    @InputDirectory
+    @Optional
+    @PathSensitive(PathSensitivity.RELATIVE)
+    public abstract DirectoryProperty getHostWorld();
+
+    /** The line that shows the LAN world is open; needed with {@link #getHostWorld()}. */
+    @Input
+    @Optional
+    public abstract Property<String> getHostReadyLine();
+
+    /** Java system properties for the server (or the LAN host) only, as {@code key=value}. */
+    @Input
+    @Optional
+    public abstract ListProperty<String> getServerSystemProperties();
+
+    /** Java system properties for the joining client only, as {@code key=value}. */
+    @Input
+    @Optional
+    public abstract ListProperty<String> getClientSystemProperties();
 
     /** Java agents for both processes ({@code -javaagent:<jar>}), such as Plexus Mod Loader's own, which NeoForge needs. */
     @InputFiles
@@ -138,14 +166,16 @@ public abstract class ClientJoinServerTask extends DefaultTask {
     public void run() throws IOException, InterruptedException {
         Path serverDirectory = getServerRunDirectory().get().getAsFile().toPath();
         Path clientDirectory = getClientRunDirectory().get().getAsFile().toPath();
-        prepareServerDirectory(serverDirectory);
-        VerifiedGameRunTask.deleteRecursively(clientDirectory);
-        Files.createDirectories(clientDirectory.resolve("mods"));
-        StringBuilder options = new StringBuilder(
-                // A fresh game directory shows the first-launch accessibility screen, which blocks Quick Play.
-                "onboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\njoinedFirstServer:true\n");
-        getGameOptions().getOrElse(List.of()).forEach(option -> options.append(option).append('\n'));
-        Files.writeString(clientDirectory.resolve("options.txt"), options.toString(), StandardCharsets.UTF_8);
+        boolean lanHost = getHostWorld().isPresent();
+        if (lanHost) {
+            prepareClientDirectory(serverDirectory);
+            Path world = serverDirectory.resolve("saves").resolve(HOST_WORLD_NAME);
+            ClientWorldReloadTask.copyDirectory(getHostWorld().get().getAsFile().toPath(), world);
+            StableVanillaDimensions.apply(world);
+        } else {
+            prepareServerDirectory(serverDirectory);
+        }
+        prepareClientDirectory(clientDirectory);
 
         List<String> unexpected = getUnexpectedOutput().getOrElse(List.of());
         GameProcess server = null;
@@ -154,18 +184,33 @@ public abstract class ClientJoinServerTask extends DefaultTask {
         try {
             server = GameProcess.start(
                     "server",
-                    command(serverSpec(), "dedicated_server", serverDirectory, List.of()),
+                    lanHost
+                            ? command(
+                                    clientSpec(),
+                                    "client",
+                                    serverDirectory,
+                                    List.of("--quickPlaySingleplayer", HOST_WORLD_NAME),
+                                    getServerSystemProperties().getOrElse(List.of()))
+                            : command(
+                                    serverSpec(),
+                                    "dedicated_server",
+                                    serverDirectory,
+                                    List.of(),
+                                    getServerSystemProperties().getOrElse(List.of())),
                     serverDirectory,
-                    List.of(SERVER_READY),
+                    List.of(lanHost ? getHostReadyLine().get() : SERVER_READY),
                     unexpected);
             if (!server.waitFor(deadline)) {
                 throw failure("the server did not get ready", server, null);
             }
             server.expect(getExpectedServerOutput().get());
             String address = "127.0.0.1:" + getPort().get();
+            List<String> clientCommand = command(
+                    clientSpec(), "client", clientDirectory, List.of("--quickPlayMultiplayer", address),
+                    getClientSystemProperties().getOrElse(List.of()));
             client = GameProcess.start(
                     "client",
-                    command(clientSpec(), "client", clientDirectory, List.of("--quickPlayMultiplayer", address)),
+                    lanHost ? asPlayer(clientCommand, JOINING_PLAYER_NAME) : clientCommand,
                     clientDirectory,
                     getExpectedClientOutput().get(),
                     unexpected);
@@ -182,8 +227,10 @@ public abstract class ClientJoinServerTask extends DefaultTask {
                 throw failure("timed out", server, client);
             }
             client.waitForExit(60);
-            server.command("stop");
-            server.waitForExit(60);
+            if (!lanHost) {
+                server.command("stop");
+                server.waitForExit(60);
+            }
         } finally {
             if (client != null) {
                 client.end();
@@ -294,8 +341,44 @@ public abstract class ClientJoinServerTask extends DefaultTask {
         Files.writeString(serverDirectory.resolve("whitelist.json"), allowlist + "\n", StandardCharsets.UTF_8);
     }
 
+    /** Clears {@code directory} and writes the options a client needs to reach its world without a click. */
+    private void prepareClientDirectory(Path directory) throws IOException {
+        VerifiedGameRunTask.deleteRecursively(directory);
+        Files.createDirectories(directory.resolve("mods"));
+        StringBuilder options = new StringBuilder(
+                // A fresh game directory shows the first-launch accessibility screen, which blocks Quick Play. With two
+                // windows one is never in front, and a LAN host that loses focus opens its pause menu.
+                "onboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\njoinedFirstServer:true\n"
+                        + "pauseOnLostFocus:false\n");
+        getGameOptions().getOrElse(List.of()).forEach(option -> options.append(option).append('\n'));
+        Files.writeString(directory.resolve("options.txt"), options.toString(), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * {@code command} with the development player's name and offline UUID replaced by {@code name}'s: a server turns away
+     * a second player of the same name.
+     */
+    static List<String> asPlayer(List<String> command, String name) {
+        String developmentId = offlineId(MinecraftDistributionInstaller.DEV_PLAYER_NAME);
+        return command.stream()
+                .map(argument -> argument.equals(MinecraftDistributionInstaller.DEV_PLAYER_NAME)
+                        ? name
+                        : argument.equals(developmentId) ? offlineId(name) : argument)
+                .toList();
+    }
+
+    private static String offlineId(String name) {
+        return UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8))
+                .toString()
+                .replace("-", "");
+    }
+
     private List<String> command(
-            MinecraftLaunchSpec spec, String launchTarget, Path runDirectory, List<String> extraArguments) {
+            MinecraftLaunchSpec spec,
+            String launchTarget,
+            Path runDirectory,
+            List<String> extraArguments,
+            List<String> extraProperties) {
         List<String> command = new ArrayList<>();
         command.add(getJavaLauncher().get().getExecutablePath().getAsFile().getAbsolutePath());
         command.addAll(GameLaunchArguments.jvmArguments(
@@ -307,6 +390,7 @@ public abstract class ClientJoinServerTask extends DefaultTask {
                 getTransformCacheDirectory().get().getAsFile()));
         command.addAll(BenchmarkLaunch.javaAgents(getJavaAgents().getFiles()));
         getSystemProperties().getOrElse(List.of()).forEach(property -> command.add("-D" + property));
+        extraProperties.forEach(property -> command.add("-D" + property));
         command.add("-cp");
         List<String> classpath = new ArrayList<>();
         getClasspath().getFiles().forEach(file -> classpath.add(file.getAbsolutePath()));
