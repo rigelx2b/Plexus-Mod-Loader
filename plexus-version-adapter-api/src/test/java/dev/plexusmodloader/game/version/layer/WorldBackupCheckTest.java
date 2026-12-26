@@ -270,6 +270,49 @@ class WorldBackupCheckTest {
         assertEquals(backedUp, backupNames().size());
     }
 
+    @Test
+    void aModThatIsNewWhenTheBackupForAnotherVersionFailsIsRecorded() throws IOException {
+        Path world = world("world");
+        load(world, Map.of("my_mod", "1"));
+        assertThrows(
+                IOException.class,
+                () -> failing(world, Map.of("my_mod", "2", "new_mod", "1"), mod("create", "Forge", State.LOADED)));
+
+        String message = assertThrows(IllegalStateException.class, () -> failing(world, Map.of("my_mod", "2")))
+                .getMessage();
+        assertTrue(message.contains("new_mod 1->removed"), message);
+        assertTrue(message.contains("create Forge 1.0->not loaded"), message);
+        load(world, Map.of("my_mod", "2", "new_mod", "1"), mod("create", "Forge", State.LOADED));
+        assertTrue(infos.getLast().contains("my_mod 1->2"), infos.toString());
+    }
+
+    @Test
+    void aModThatIsNewWhenARecordCannotBeWrittenIsNotForgotten() throws IOException {
+        for (String name : List.of("mods.properties", "other-mods.properties")) {
+            Path world = world(name);
+            load(world, Map.of("my_mod", "1"));
+            // Nothing can replace a folder that has something in it.
+            Path record = world.resolve("plexus").resolve(name);
+            byte[] old = Files.readAllBytes(record);
+            WorldBackupCheck.WorldBackup lockTheRecord = () -> {
+                Files.delete(record);
+                Files.createDirectories(record.resolve("in the way"));
+                return 3;
+            };
+            assertThrows(
+                    IOException.class,
+                    () -> check(world)
+                            .beforeLoading(
+                                    Map.of("my_mod", "2", "new_mod", "1"),
+                                    List.of(mod("create", "Forge", State.LOADED)),
+                                    lockTheRecord));
+            Files.delete(record.resolve("in the way"));
+            Files.delete(record);
+            Files.write(record, old);
+            assertThrows(IllegalStateException.class, () -> failing(world, Map.of("my_mod", "2")), name);
+        }
+    }
+
     /** Loads the world once with a backup that fails. */
     private void failing(Path world, Map<String, String> plexusMods, ModListEntry... mods) throws IOException {
         check(world).beforeLoading(plexusMods, List.of(mods), () -> {

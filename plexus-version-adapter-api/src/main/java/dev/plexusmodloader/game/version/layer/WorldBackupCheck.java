@@ -93,7 +93,7 @@ public final class WorldBackupCheck {
      * @param mods every mod of the launch, loaded or not ({@link LoadedModCounts#mods})
      * @param backup the game's backup of this world
      * @throws IOException if a record could not be written, or the backup of a world whose Plexus mods only changed
-     *     version; then the mods are not recorded, so the next load tries again
+     *     version; then the old versions stay in the record, so the next load tries again, and new mods are added to it
      * @throws IllegalStateException if the world must not be opened ({@code PLEXUS-BACKUP-002}): mods are missing, or it
      *     cannot be told whether they are, and there is no backup
      */
@@ -101,15 +101,17 @@ public final class WorldBackupCheck {
             throws IOException {
         List<String> missing = new ArrayList<>();
         List<String> updated = List.of();
+        Map<String, String> updatedFrom = Map.of();
         try {
             Map<String, String> previous = read(plexusModRecord);
+            updatedFrom = previous;
             missing.addAll(missingPlexusMods(previous, plexusMods));
             updated = updatedPlexusMods(previous, plexusMods);
         } catch (IOException e) {
             missing.add("unknown Plexus mods: " + e);
         }
         try {
-            if (mayExist(otherModRecord)) {
+            if (mayExist(otherModRecord) || mayExist(unfinished(otherModRecord))) {
                 missing.addAll(missingMods(read(otherModRecord), mods));
             } else if (wasPlayedBefore()) {
                 missing.addAll(notLoadedMods(mods));
@@ -120,16 +122,59 @@ public final class WorldBackupCheck {
         List<String> changes = Stream.concat(missing.stream(), updated.stream()).toList();
         if (!changes.isEmpty()) {
             if (backupsAreOn()) {
-                backUp(backup, missing, changes);
+                try {
+                    backUp(backup, missing, changes);
+                } catch (IOException e) {
+                    // The world loads, so mods that are new in it must be known the next time.
+                    record(withVersionsOf(updatedFrom, plexusMods), mods, e);
+                    throw e;
+                }
             } else {
                 log.warn("The world's mods changed " + changes + "; backups are off in " + policyFile);
             }
         }
-        write(plexusModRecord, plexusMods, "Mods this world was last loaded with (written by Plexus Mod Loader)");
-        write(
-                otherModRecord,
-                otherLoadedMods(mods),
-                "Other loaders' mods this world was last loaded with (written by Plexus Mod Loader)");
+        record(plexusMods, mods, null);
+    }
+
+    /**
+     * Writes both records, the second also when the first fails.
+     *
+     * @param earlier what already went wrong, which failures are added to, or null to throw them
+     */
+    private void record(Map<String, String> plexusMods, List<ModListEntry> mods, IOException earlier)
+            throws IOException {
+        IOException failure = earlier;
+        try {
+            write(plexusModRecord, plexusMods, "Mods this world was last loaded with (written by Plexus Mod Loader)");
+        } catch (IOException e) {
+            failure = with(failure, e);
+        }
+        try {
+            write(
+                    otherModRecord,
+                    otherLoadedMods(mods),
+                    "Other loaders' mods this world was last loaded with (written by Plexus Mod Loader)");
+        } catch (IOException e) {
+            failure = with(failure, e);
+        }
+        if (earlier == null && failure != null) {
+            throw failure;
+        }
+    }
+
+    private static IOException with(IOException first, IOException next) {
+        if (first == null) {
+            return next;
+        }
+        first.addSuppressed(next);
+        return first;
+    }
+
+    /** {@code plexusMods}, with the versions in {@code previous} of those that are in both. */
+    private static Map<String, String> withVersionsOf(Map<String, String> previous, Map<String, String> plexusMods) {
+        Map<String, String> entries = new TreeMap<>(plexusMods);
+        entries.replaceAll((modId, version) -> previous.getOrDefault(modId, version));
+        return entries;
     }
 
     private void backUp(WorldBackup backup, List<String> missing, List<String> changes) throws IOException {
@@ -278,6 +323,9 @@ public final class WorldBackupCheck {
      */
     private static Map<String, String> read(Path record) throws IOException {
         Map<String, String> entries = new TreeMap<>();
+        if (mayExist(unfinished(record))) {
+            throw new IOException(record + " is out of date: " + unfinished(record) + " was not finished");
+        }
         if (!mayExist(record)) {
             return entries;
         }
@@ -306,12 +354,17 @@ public final class WorldBackupCheck {
         return properties;
     }
 
+    /** What {@link #write} writes first. It is left when that fails, and says that the record is out of date. */
+    private static Path unfinished(Path record) {
+        return record.resolveSibling(record.getFileName() + ".tmp");
+    }
+
     private static void write(Path record, Map<String, String> entries, String comment) throws IOException {
         Files.createDirectories(record.getParent());
         Properties properties = new Properties();
         properties.putAll(entries);
         // A crash while writing must not leave a record without mods, which would read as "nothing changed".
-        Path temporary = record.resolveSibling(record.getFileName() + ".tmp");
+        Path temporary = unfinished(record);
         try (OutputStream output = Files.newOutputStream(temporary)) {
             properties.store(output, comment);
         }
