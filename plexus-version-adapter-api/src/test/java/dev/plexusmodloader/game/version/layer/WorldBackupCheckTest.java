@@ -313,6 +313,17 @@ class WorldBackupCheckTest {
         }
     }
 
+    @Test
+    void aBackupForAnotherVersionThatFailsWithAnyExceptionDoesNotStopTheWorld() throws IOException {
+        Path world = world("world");
+        load(world, Map.of("my_mod", "1"));
+        IOException thrown = assertThrows(
+                IOException.class, () -> check(world).beforeLoading(Map.of("my_mod", "2"), List.of(), () -> {
+                    throw new IllegalArgumentException("no such folder");
+                }));
+        assertEquals("no such folder", thrown.getCause().getMessage());
+    }
+
     /** Loads the world once with a backup that fails. */
     private void failing(Path world, Map<String, String> plexusMods, ModListEntry... mods) throws IOException {
         check(world).beforeLoading(plexusMods, List.of(mods), () -> {

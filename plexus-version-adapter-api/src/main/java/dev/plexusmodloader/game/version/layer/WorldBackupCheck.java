@@ -183,7 +183,8 @@ public final class WorldBackupCheck {
             size = backup.make();
         } catch (IOException | RuntimeException e) {
             if (missing.isEmpty()) {
-                throw e;
+                throw new IOException(
+                        "the world could not be backed up before loading it with changed mods " + changes, e);
             }
             throw new IllegalStateException(
                     "PLEXUS-BACKUP-002 The world " + world.getFileName()
