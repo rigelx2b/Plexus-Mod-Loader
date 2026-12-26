@@ -4,7 +4,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.world.item.ItemStack;
@@ -48,6 +50,13 @@ final class ForgeTransfers {
      */
     private record Agreed(View<?> view, int slot, Object resource, int amount) {}
 
+    /** What a call moves: the kind (items, fluids or energy) and the resource. */
+    private record Moved(Class<?> kind, Object resource) {
+        static Moved by(Agreed call) {
+            return new Moved(call.view().getClass(), call.resource());
+        }
+    }
+
     /**
      * What a thread's open transaction agreed with all Forge handlers, made on them when the outermost transaction commits.
      * One journal for all, so that two views of a handler see the same agreements whoever made them, and none outlives the
@@ -82,9 +91,22 @@ final class ForgeTransfers {
             agreed.stream().filter(call -> call.amount() > 0).forEach(unmade::add);
             agreed = List.of();
             List<RuntimeException> failures = new ArrayList<>();
+            // What did not come out although it was agreed. As much less goes in, or it would be doubled.
+            Map<Moved, Integer> missing = new HashMap<>();
             try {
                 while (!unmade.isEmpty()) {
-                    make(unmade.element(), failures);
+                    Agreed call = unmade.element();
+                    if (call.amount() < 0) {
+                        missing.merge(Moved.by(call), -call.amount() - make(call, failures), Integer::sum);
+                    } else {
+                        int less = Math.clamp(missing.getOrDefault(Moved.by(call), 0), 0, call.amount());
+                        missing.merge(Moved.by(call), -less, Integer::sum);
+                        if (less < call.amount()) {
+                            make(
+                                    new Agreed(call.view(), call.slot(), call.resource(), call.amount() - less),
+                                    failures);
+                        }
+                    }
                     unmade.remove();
                 }
             } finally {
@@ -97,12 +119,16 @@ final class ForgeTransfers {
             }
         }
 
-        /** Makes one call; when it throws, the other handlers' calls are still made, as they were agreed to as well. */
-        private static void make(Agreed call, List<RuntimeException> failures) {
+        /**
+         * Makes one call and answers how much it moved. When it throws, the other handlers' calls are still made, as they
+         * were agreed to as well; it counts as having moved nothing, since nothing says how far it got.
+         */
+        private static int make(Agreed call, List<RuntimeException> failures) {
             try {
-                call.view().make(call);
+                return call.view().make(call);
             } catch (RuntimeException e) {
                 failures.add(e);
+                return 0;
             }
         }
 
@@ -130,9 +156,9 @@ final class ForgeTransfers {
 
         /**
          * The transaction is closed, so a handler that now moves less than it agreed to cannot take the rest back; that is
-         * logged, not hidden.
+         * logged, not hidden. Answers how much it moved.
          */
-        private void make(Agreed call) {
+        private int make(Agreed call) {
             int agreedAmount = Math.abs(call.amount());
             int moved = execute(call.slot(), resource(call), call.amount());
             if (moved != agreedAmount) {
@@ -146,6 +172,7 @@ final class ForgeTransfers {
                         call.slot(),
                         moved);
             }
+            return moved;
         }
 
         /** Moves {@code amount} in (positive) or out (negative) of the Forge handler; how much it moved. */

@@ -254,6 +254,48 @@ class ForgeTransfersTest {
         }
     }
 
+    @Test
+    void whatDoesNotComeOutDoesNotGoInEither() {
+        IEnergyStorage promisesTooMuch = new EnergyStorage(100, 100, 100, 50) {
+            @Override
+            public int extractEnergy(int amount, boolean simulate) {
+                return super.extractEnergy(simulate ? amount : Math.min(amount, 20), simulate);
+            }
+        };
+        EnergyStorage to = new EnergyStorage(100);
+        try (Transaction transaction = Transaction.openRoot()) {
+            // Put in before it is taken out: the order in the transaction does not matter.
+            assertEquals(50, ForgeTransfers.energy(to, null).insert(50, transaction));
+            assertEquals(50, ForgeTransfers.energy(promisesTooMuch, null).extract(50, transaction));
+            transaction.commit();
+        }
+        assertEquals(30, promisesTooMuch.getEnergyStored());
+        assertEquals(20, to.getEnergyStored());
+    }
+
+    @Test
+    void aStorageThatThrowsInsteadOfGivingDoublesNothing() {
+        IEnergyStorage broken = new EnergyStorage(100, 100, 100, 50) {
+            @Override
+            public int extractEnergy(int amount, boolean simulate) {
+                if (!simulate) {
+                    throw new IllegalStateException("broken");
+                }
+                return super.extractEnergy(amount, true);
+            }
+        };
+        EnergyStorage to = new EnergyStorage(100);
+        try (Transaction transaction = Transaction.openRoot()) {
+            assertEquals(50, ForgeTransfers.energy(broken, null).extract(50, transaction));
+            assertEquals(10, handler.extract(10, transaction));
+            assertEquals(60, ForgeTransfers.energy(to, null).insert(60, transaction));
+            assertThrows(RuntimeException.class, transaction::commit);
+        }
+        assertEquals(50, broken.getEnergyStored());
+        assertEquals(0, storage.getEnergyStored());
+        assertEquals(10, to.getEnergyStored(), "only what the other storage gave");
+    }
+
     private record Side(IEnergyStorage of) implements IEnergyStorage {
         @Override
         public int receiveEnergy(int amount, boolean simulate) {
