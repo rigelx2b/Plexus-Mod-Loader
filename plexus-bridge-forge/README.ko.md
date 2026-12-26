@@ -77,14 +77,16 @@ Forge와 NeoForge는 고유한 클래스로더 구조(ModLauncher 및 FML 모듈
 .\gradlew.bat :plexus-bootstrap:corpusFabricForge
 ```
 
-`plexus-bootstrap`의 작업들은 `test-mods/`(와 모드 묶음 목록 `plexus-bootstrap/compat/`)가 필요해서, 이 공개 저장소에서는 실행되지 않습니다.
+`plexus-bootstrap`의 작업들은 `test-mods/`(와 모드 묶음 목록 `plexus-bootstrap/compat/`)가 필요합니다.
 
 ---
 
 ## 4. 제약 및 주의사항
 
-- **Forge와 NeoForge 동시 구동 불가 (`PLEXUS-COMPAT-221`):**
-  MinecraftForge와 NeoForge는 바닐라 바이트코드 패치 및 핵심 클래스 상속 구조가 서로 상충하므로, 두 로더의 모드가 동시에 투입된 경우 Forge가 우선 구동되고 NeoForge 모드는 명확한 사유와 함께 안전하게 제외됩니다.
+- **Forge 모드와 NeoForge 모드를 한 게임에 넣을 때 (`PLEXUS-COMPAT-229`, `PLEXUS-COMPAT-221`):**
+  MinecraftForge와 NeoForge는 같은 바닐라 클래스를 서로 다르게 패치하므로 둘 중 하나만 게임을 실행할 수 있습니다. 두 로더의 모드를 함께 넣으면 어느 쪽이 게임을 실행하느냐에 따라 빠지는 모드가 달라집니다.
+  - **NeoForge가 실행할 때(Forge on NeoForge, 실험 기능).** 3.0.0부터 Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3의 기본값입니다. 시작 전 검사를 통과한 Forge 모드는 NeoForge의 FML이 실행하고, 통과하지 못한 Forge 모드는 모드별 이유와 함께 `PLEXUS-COMPAT-229`로 빠집니다.
+  - **MinecraftForge가 실행할 때.** 26.1 이전 버전의 기본값입니다. 26.1~26.3에서는 `-Dplexus.forgeOnNeoForge=off`나 `-Dplexus.forge=always`를 쓰거나 NeoForge를 시작할 수 없을 때 이렇게 됩니다. NeoForge 전용 모드는 `PLEXUS-COMPAT-221`로 빠집니다.
 - **NeoForge 20.4 및 21.1 환경의 Fabric 및 Quilt 모드:**
   Fabric 및 Quilt 모드는 NeoForge 20.4(1.20.4) 및 21.1(1.21.1)과 함께 실행되지 않습니다. FML 부트 계층에 있는 NeoForge 자체 Mixin과 ModList에 대한 추가 적응 작업이 선행되어야 합니다.
 - **1.20.1, 1.20.4, 1.21.1의 미검증 게임 창:**

@@ -10,7 +10,7 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 
 - Back up your worlds before you update to 3.0.0: copy the whole world folder.
 - Plexus Mod Loader backs a world up before it opens it without a mod it had last time. If that backup fails, the world is not opened (`PLEXUS-BACKUP-002`): put the mod back or free disk space, then open it again. If you turned backups off, the world opens without one.
-- Put back every mod a world needs before you open it for the first time with 3.0.0. Versions 2.x recorded only Plexus Mods, so 3.0.0 cannot know about a Forge, NeoForge, Fabric or Quilt mod that you already removed from the `mods` folder, and it makes no backup for it.
+- The first time you open a world with 3.0.0, keep every mod it uses in the `mods` folder, and put back any you already removed. Remove a mod only after that world has been opened once with 3.0.0. Versions 2.x recorded only Plexus Mods, so 3.0.0 cannot know about a Forge, NeoForge, Fabric or Quilt mod that was gone before that first start, and it makes no backup for it.
 - Back up a world before you move it from Minecraft 1.21.11 or older to 26.x. Plexus Mods' world storage is saved in another place on 26.x and is not moved, so a mod starts with empty storage there. The old files stay in the world folder. A move is planned for 3.0.1.
 - If the game stops with `PLEXUS-COMPAT-321`, copy the whole world folder before you start the game again. Plexus Mod Loader could not read or keep the world's list of Forge names, and another start can replace `level.dat_old`, which may hold the only copy.
 - On Minecraft 1.20.1 to 1.21.11, the game does not stop when MinecraftForge's installer tools cannot download Mojang's mappings, or when Fabric's intermediary mappings cannot be downloaded. It starts without the Forge or Fabric mods, and a world opened that way can lose their blocks and items. If mods are missing after a download error, close the game and start it again before you open a world. 3.0.1 will stop the game instead.
@@ -61,11 +61,13 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 
 ### Verification
 
-- The code with the fixes of 2026-12-24 and 2026-12-26 was run on 2026-12-26 on Linux with Java 25: root `check`, `build-logic` `check`, `compatibilityMatrix` on all nine versions, `compatibilityCorpus` on 26.3 and 26.2, `installerDistributions`, and `serverInstallTest` on all nine versions. All passed except one scenario of 26.1.2, `forgeOnNeoForgePermissionHandler`, which failed once and then passed three times alone; the cause is not known. The last fixes, to world backups and to transfers between Forge and NeoForge blocks, came after these runs. With them, root `check`, `compatibilityMatrix` on 26.1 to 26.3 and `compatibilityCorpus` on 26.3 ran again and passed. In a client and on a game test server on seven versions, a world with a missing mod stayed closed when its backup could not be written, because a file was in the place of the `backups` folder. A full disk was not tried. Not every fix has a test of its own, and the results below are older unless dated.
-- Windows 11 and Java 25: root `check`, `build-logic` `check`, `installerDistributions`, and `serverInstallTest` on all nine versions. `compatibilityMatrix` ran on all nine versions and `compatibilityCorpus` on 26.2. All passed; on 26.1 and 26.1.1 one scenario with an outdated expectation was corrected and rerun alone. Details: `docs/verification/3.0.0/release.md`.
+- The code with the fixes of 2026-12-24 and 2026-12-26 was run on 2026-12-26 on Linux with Java 25: root `check`, `build-logic` `check`, `compatibilityMatrix` on all nine versions, `compatibilityCorpus` on 26.3 and 26.2, `installerDistributions`, and `serverInstallTest` on all nine versions. All passed except one scenario of 26.1.2, `forgeOnNeoForgePermissionHandler`, which failed once and then passed three times alone; the cause is not known. The fixes to world backups and to transfers between Forge and NeoForge blocks came after these runs. With them, root `check`, `compatibilityMatrix` on 26.1 to 26.3 and `compatibilityCorpus` on 26.3 ran again and passed. In a client and on a game test server on seven versions, a world with a missing mod stayed closed when its backup could not be written, because a file was in the place of the `backups` folder. A full disk was not tried. Not every fix has a test of its own, and the results below are older unless dated.
+- The last fixes, to what the notice, the mod list and the title screen show, came after those runs. With them, on Linux with Java 25, root `check` and `compatibilityMatrix` on 26.3 passed, and on a virtual display `corpusForgeOnNeoForgeClient` and `clientWorldReloadTest` on 26.3, `clientWorldReloadTest` on 1.21.1 and 1.20.1, and `forgeClient` on 26.2. The corpora and the other matrices were not repeated.
+- World backups with Forge mods beside NeoForge were checked by hand on 2026-12-26, with the last code change, in the game window on 26.3, 26.2 and 26.1.2 (Linux, Java 25, a virtual display). With Biomes O' Plenty or all Forge-only mods taken out, the world was backed up once before it loaded, and the backup, opened with the mod back, still had its block, items and boat. A world from an earlier 3.0.0 test build, which had no record of its Forge mods, opened with the same mods without a backup or a loss, and taking a mod out after that made a backup. When the mod was already gone at that first start, there was no backup and its content was lost, so follow "Before You Update". On 26.3 only, a world from 2.6.1 was backed up once at its first start, because two of its mods are installed but not loaded, and a world whose `backups` folder could not be written stayed closed. This was not run on 26.1 or 26.1.1, on a dedicated server or on Windows.
+- Windows 11 and Java 25: root `check`, `build-logic` `check`, `installerDistributions`, and `serverInstallTest` on all nine versions. `compatibilityMatrix` ran on all nine versions and `compatibilityCorpus` on 26.2. All passed; on 26.1 and 26.1.1 one scenario with an outdated expectation was corrected and rerun alone.
 - Forge mods beside NeoForge (2026-12-26), counting the mod files a player installs; nested jars are not counted, and CrashAssistant and CustomSkinLoader are out of scope. 37 of 37 run on 26.3, 35 of 35 on 26.2, 30 of 32 on 26.1.2, 19 of 30 on 26.1.1 and 18 of 30 on 26.1. The pre-launch check and a client window that joined a world gave the same result for every file. On a test server, which leaves out client-only mods, 29, 28, 25, 15 and 14 of them ran. The windows ran on Linux without a graphics card, so they say nothing about how a mod looks or plays.
 - MinecraftForge itself ran the corpus on all five versions before Balm, Fusion for 26.3 and SuperMartijn642's Core Lib for 26.3 joined it. On 26.1 and 26.1.1 it leaves out nine mod files that need a newer Forge, which are among those left out above.
-- Forge registry recovery and migration were checked on disposable 26.2 worlds. Other client windows and manual QA have not run yet.
+- Forge registry recovery and migration were checked on disposable 26.2 worlds. On Windows 11 with a graphics card, `corpusForgeOnNeoForgeClient`, `corpusNeoForgeClient` and `launcherProfileNeoForgeTest` ran once each on 26.3 on 2026-12-26 and passed; the display fixes above came later. The manual checks have not been done.
 
 ## 2.6.1 — 2026-12-12
 
@@ -85,7 +87,7 @@ Plexus Mod Loader 2.6.1 lets Prism Launcher download Fabric and NeoForge mods in
 
 ### Verification
 
-- Windows 11 and Java 25: `:plexus-installer:test` and root `check`. An `install-prism` ZIP for Minecraft 26.3 was opened and its five files read. Details: `docs/verification/2.6.1/release.md`.
+- Windows 11 and Java 25: `:plexus-installer:test` and root `check`. An `install-prism` ZIP for Minecraft 26.3 was opened and its five files read.
 - The real-mod corpus, client windows and manual QA did not run (a patch release, decided 2026-12-05).
 
 ## 2.6.0 — 2026-12-11
@@ -109,7 +111,7 @@ Plexus Mod Loader 2.6.0 can be played from Prism Launcher: the installer writes 
 
 - Windows 11 and Java 25 on `f2ddad82`: root `check --rerun-tasks`, `build-logic` `check`, the installer build, the headless suite and `serverInstallTest` on all nine supported versions.
 - `install-prism` made a three-file ZIP with no game jar for each of 26.1 to 26.3 and refused 1.20.1, 1.20.4, 1.21.1 and 1.21.11. The release workflow checks every library's SHA-1 against the public Maven repositories before it publishes.
-- By the owner's decision, the real-mod corpus, real-jar tests, client windows and the rest of the manual QA did not run for this release. Details: `docs/verification/2.6.0/release.md`.
+- The real-mod corpus, real-jar tests, client windows and the rest of the manual QA did not run for this release.
 
 ## 2.5.0 — 2026-12-11
 
@@ -211,11 +213,11 @@ Plexus Mod Loader 2.4.3 lets Plexus mods extend a system instead of replacing it
 
 ### Release Workflow
 
-- Announce each new release in the project's Discord channel with a bot (`.github/scripts/announce-discord.py`, set up in `docs/RELEASE_AND_DEPLOY.md`).
+- Announce each new release in the project's Discord channel with a bot (`.github/scripts/announce-discord.py`).
 
 ### Verification
 
-- Release verification (`2026-12-05` to `2026-12-06`, Java 25, Windows 11, source `8abdb536`, record `docs/verification/2.4.3/release.md`): `check --rerun-tasks` (588 s), `build-logic` `check`, the headless suite and `serverInstallTest` on all 9 versions, `compatibilityCorpus` on all 9 versions, `neoForgeFabricGameTest` on 26.2 (highest block state ID 32365 of 32366 states), `corpusFabricNeoForge` on 1.21.1 and 1.20.4, and `realJarTests` passed. Corpus counts match 2.4.2 apart from the QSL change on 1.20.1 and tasks added since. A stalled download failed one 26.1 corpus task once and it passed on rerun; `ForgeInjectionPointsTest` was fixed to run against a real Forge client jar (`cf8514db`, `8ae56ba5`, test only). No client window task ran.
+- Release verification (`2026-12-05` to `2026-12-06`, Java 25, Windows 11, source `8abdb536`): `check --rerun-tasks` (588 s), `build-logic` `check`, the headless suite and `serverInstallTest` on all 9 versions, `compatibilityCorpus` on all 9 versions, `neoForgeFabricGameTest` on 26.2 (highest block state ID 32365 of 32366 states), `corpusFabricNeoForge` on 1.21.1 and 1.20.4, and `realJarTests` passed. Corpus counts match 2.4.2 apart from the QSL change on 1.20.1 and tasks added since. A stalled download failed one 26.1 corpus task once and it passed on rerun; `ForgeInjectionPointsTest` was fixed to run against a real Forge client jar (`cf8514db`, `8ae56ba5`, test only). No client window task ran.
 
 ## 2.4.2 — 2026-11-29
 
@@ -236,7 +238,7 @@ Plexus Mod Loader 2.4.2 adds one mod list for every loader's mods, opened from t
 
 ### Verification
 
-- Release verification (`2026-11-28` to `2026-11-29`, Java 25, Windows 11, source `fc048aac`, record `docs/verification/2.4.2/release.md`): `check --rerun-tasks` (333 s), `build-logic` `check` (34 s), the headless suite, `serverInstallTest`, and `compatibilityCorpus` on all 9 versions, and 36 client window tasks (the 34 of earlier releases plus `neoForgeModCountClient` on 26.2 and 26.3) passed on the first run. Corpus load / not-loaded counts match 2.3.2, 2.4.0 and 2.4.1 for every task. The notice, the mod list and both Plexus Mods buttons were checked in real 1.21.1 NeoForge windows with Fabric mods, at 1600x900, in 9:16 windows of 506x900 and 360x640, and in Korean.
+- Release verification (`2026-11-28` to `2026-11-29`, Java 25, Windows 11, source `fc048aac`): `check --rerun-tasks` (333 s), `build-logic` `check` (34 s), the headless suite, `serverInstallTest`, and `compatibilityCorpus` on all 9 versions, and 36 client window tasks (the 34 of earlier releases plus `neoForgeModCountClient` on 26.2 and 26.3) passed on the first run. Corpus load / not-loaded counts match 2.3.2, 2.4.0 and 2.4.1 for every task. The notice, the mod list and both Plexus Mods buttons were checked in real 1.21.1 NeoForge windows with Fabric mods, at 1600x900, in 9:16 windows of 506x900 and 360x640, and in Korean.
 
 ## 2.4.1 — 2026-11-24
 
@@ -263,7 +265,7 @@ Plexus Mod Loader 2.4.1 lets the experimental Forge on NeoForge opt-in (`-Dplexu
   - At `819310c8` (run `s5`): `corpusForgeOnNeoForge` passed on `26.1` (exit 0, 74 s), `26.1.1` (exit 0, 64 s), and `26.2` (exit 0, 75 s).
   - Final re-run at `819310c8`: on `26.1` and `26.1.1`, the 19 Forge on NeoForge scenarios of `compatibilityMatrix` plus `corpusForgeOnNeoForge`, `forgeOnNeoForgeDungeonsAndTaverns`, `forgeOnNeoForgeChunky`, and `forgeOnNeoForgeNoChatReports` passed (23 each, 882 s and 884 s), with 4 corpus Forge mods running on each; root `check` passed (33 s).
   - Server-side `corpusForgeOnNeoForge` Forge mods running (baseline `7a4f26f5` -> after): `26.1` `3/30` -> `4/30` (`+ dungeons-and-taverns 5.2.0`), `26.1.1` `3/30` -> `4/30` (`+ dungeons-and-taverns 5.2.0`), `26.1.2` `4/30` -> `5/30` (`+ dungeons-and-taverns 5.2.0`), `26.2` `5/33` -> `8/33` (`+ dungeons-and-taverns 5.3.2`, `UniLib 1.2.1`, `CraftPresence 2.7.1`), `26.3` `4/31` -> `7/31` (`+ dungeons-and-taverns 6.0.2`, `UniLib 1.2.1`, `CraftPresence 2.7.1`). `UniLib` and `CraftPresence` construct and disable themselves on the server (`"Disabling UniLib, as it is client side only."`, `"Disabling CraftPresence, as it is client side only."`), as under MinecraftForge; their client side was not run.
-- Release verification (`2026-11-23` to `2026-11-24`, Java 25, Windows 11, source `e56ff418`, record `docs/verification/2.4.1/release.md`): `check --rerun-tasks` (539 s), `build-logic` `check` (57 s), the headless suite, `serverInstallTest`, and `compatibilityCorpus` on all 9 versions, and all 34 client window tasks passed. Corpus load / not-loaded counts match `2.4.0` for every task, and the new `forgeOnNeoForgeDungeonsAndTaverns` passed on every `26.x` version. `gameTests` on `26.1.1` timed out once on `native_showcase:swimming_mob_swims_under_water` and passed on a rerun (97 required tests).
+- Release verification (`2026-11-23` to `2026-11-24`, Java 25, Windows 11, source `e56ff418`): `check --rerun-tasks` (539 s), `build-logic` `check` (57 s), the headless suite, `serverInstallTest`, and `compatibilityCorpus` on all 9 versions, and all 34 client window tasks passed. Corpus load / not-loaded counts match `2.4.0` for every task, and the new `forgeOnNeoForgeDungeonsAndTaverns` passed on every `26.x` version. `gameTests` on `26.1.1` timed out once on `native_showcase:swimming_mob_swims_under_water` and passed on a rerun (97 required tests).
 
 ## 2.4.0 — 2026-11-23
 
