@@ -16,7 +16,7 @@ Plexus Mod Loader는 Minecraft: Java Edition용 모드 로더입니다(버전 3.
 | :--- | :--- | :--- |
 | Plexus 모드 | 검증됨 | Native API로 작성된 모드입니다. |
 | Fabric 모드 | 검증됨 | 진입점, Fabric Loader API, 중첩 JAR, Mixin, MixinExtras, 클래스 트위커를 지원합니다. Fabric Loader 내부 클래스는 실제 모드가 사용하는 항목만 제공됩니다. |
-| Quilt 모드 | 검증됨 | `quilt.mod.json`, Quilt Loader API, Mixin, 액세스 와이드너를 지원하며 2.1.2부터 1.20.1~1.21.11 서버에서도 Quilt 모드가 실행됩니다. 2.1.3부터 1.20.1, 1.20.4, 1.21.1에서 QSL/Quilted Fabric API가 실행되며, 설치된 Quilt 모드에 QSL 모듈이 필요하면 첫 실행 시 Quilted Fabric API 고정 빌드를 자동으로 다운로드합니다(`PLEXUS-DISCOVERY-006`/`007`, `-Dplexus.qsl=off`로 끔). QSL 릴리스가 없는 버전에서는 QSL이 필요한 모드가 제외됩니다(`PLEXUS-COMPAT-303`/`308`/`311`). 2.1.6부터는 Quilt 모드가 1.20.1, 1.20.4, 1.21.1, 1.21.11의 클라이언트 게임 창에서도 월드에 도달합니다(로드 / 미로드: 1.20.1 QSL 제외 261 / 790, 1.20.4 QSL 포함 215 / 64, 1.21.1 QSL 포함 146 / 132, 1.21.11 143 / 124). |
+| Quilt 모드 | 검증됨 | `quilt.mod.json`, Quilt Loader API, Mixin, 액세스 와이드너를 지원하며 2.1.2부터 1.20.1~1.21.11 서버에서도 Quilt 모드가 실행됩니다. 2.1.3부터 1.20.1, 1.20.4, 1.21.1에서 QSL/Quilted Fabric API가 실행되며, 설치된 Quilt 모드에 QSL 모듈이 필요하면 첫 실행 시 Quilted Fabric API 고정 빌드를 자동으로 다운로드합니다(`PLEXUS-DISCOVERY-006`/`007`, `-Dplexus.qsl=off`로 끔). QSL 릴리스가 없는 버전에서는 QSL이 필요한 모드가 제외됩니다(`PLEXUS-COMPAT-114`). 2.1.6부터는 Quilt 모드가 1.20.1, 1.20.4, 1.21.1, 1.21.11의 클라이언트 게임 창에서도 월드에 도달합니다(로드 / 미로드: 1.20.1 QSL 제외 261 / 790, 1.20.4 QSL 포함 215 / 64, 1.21.1 QSL 포함 146 / 132, 1.21.11 143 / 124). |
 | NeoForge 모드 | 검증됨 | NeoForge 자체 FML을 실행합니다(26.3에서 `26.3.0.119`와 FML 12, 26.2에서 `26.2.0.95`와 FML 11). 1.20.4, 1.21.1, 1.21.11에서는 NeoForge `20.4.253`, `21.1.265`, `21.11.48`을 실행합니다(2.1.0부터 헤드리스 검증; 클라이언트 창은 2.1.3에서 모두 검증). 1.20.1용 NeoForge는 없습니다(`PLEXUS-COMPAT-216`). |
 | Forge 모드 | 검증됨 | Forge 자체를 실행합니다(26.3에서 `66.1.13`, 26.2에서 `65.1.10`). 1.20.1, 1.20.4, 1.21.1, 1.21.11에서는 Forge `47.4.28`, `49.2.13`, `52.1.21`, `61.2.5`를 실행합니다(2.1.0부터 헤드리스 검증; 클라이언트 창은 2.1.3에서 모두 검증). |
 | Forge 또는 NeoForge와 함께 사용하는 Fabric 또는 Quilt | 일부 지원 | Mixin이 패치된 게임과 맞지 않는 Fabric 또는 Quilt 모드는 제외되며(`PLEXUS-COMPAT-224`), 해당 모드를 필요로 하는 모드도 함께 제외됩니다. 2.1.2부터 1.20.1·1.20.4 Forge 옆에서도 Fabric API가 동작하며, 2.1.4부터 1.20.1 Forge 옆에서 Quilt 모드가 실행되고(`corpusQuiltForge`, 110개 모드 로드, 2.1.5), 2.1.3부터 NeoForge `21.1.265`(1.21.1) 및 `20.4.253`(1.20.4) 옆에서도 단일 공유 Mixin으로 Fabric·Quilt 모드가 헤드리스 실행됩니다(로드/미로드 — `corpusFabricNeoForge`: 1.21.1 15/40, 1.20.4 57/80; `corpusFabricOnNeoForge`: 69/88, 1.20.4 65/89; `corpusQuiltNeoForge`: 1.21.1 72/194, 1.20.4 77/179. 1.21.1에서 Forgified Fabric API가 있으면 Fabric API 자체 빌드는 제외되며, 2.1.4부터 NeoForge 21.1.265, 2.1.5부터 NeoForge 20.4.253 옆의 Fabric 모드는 클라이언트 창 검증(`corpusFabricNeoForgeClient`, 월드 진입 후 200틱 실행·종료)을 통과했습니다). |
@@ -69,7 +69,7 @@ cd Plexus-Mod-Loader
 | `.\gradlew.bat :plexus-bootstrap:runClient` | 개발용 클라이언트 실행 |
 | `.\gradlew.bat :plexus-bootstrap:serverBootSmokeTest` | 실제 서버를 헤드리스로 부팅 (네트워크 필요) |
 
-공개 저장소는 로더의 소스와 빌드를 담고 있습니다. 웹사이트, 설계 문서, 예제 모드, 테스트 모드, 실제 모드 코퍼스 목록은 저장소에서 제외되어 있으며, 이 항목들이 없어도 빌드는 작동합니다.
+이 저장소에는 로더의 소스와 빌드, 예제 모드, 테스트 모드, 개발자 문서가 있습니다. 폴더 설명은 [docs/README.md](docs/README.md)(영어)에 있습니다. 웹사이트는 다른 곳에서 관리하며, 없어도 빌드는 작동합니다.
 
 ## 저장소 구조
 
