@@ -164,6 +164,7 @@ class WorldBackupCheckTest {
                 assertTrue(message.startsWith("PLEXUS-BACKUP-002 The world world was not opened"), message);
                 assertTrue(message.contains("create Forge 1.0->not loaded"), message);
                 assertTrue(message.contains("disk full"), message);
+                assertTrue(message.contains("unfinished zip"), message);
             }
         }
         assertThrows(IllegalStateException.class, () -> failing(world, Map.of(), mod("create", "Forge", State.LOADED)));
@@ -322,6 +323,7 @@ class WorldBackupCheckTest {
                     throw new IllegalArgumentException("no such folder");
                 }));
         assertEquals("no such folder", thrown.getCause().getMessage());
+        assertTrue(thrown.getMessage().contains("unfinished zip"), thrown.getMessage());
     }
 
     /** Loads the world once with a backup that fails. */

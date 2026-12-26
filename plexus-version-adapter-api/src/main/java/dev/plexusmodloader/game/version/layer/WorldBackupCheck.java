@@ -48,6 +48,9 @@ import java.util.stream.Stream;
 public final class WorldBackupCheck {
 
     private static final String ON_MOD_CHANGE = "backup-on-mod-change";
+    /** The game writes the zip under its final name and does not delete it when that fails. */
+    private static final String UNFINISHED_ZIP = "The failed backup may have left an unfinished zip in the backups"
+            + " folder: do not rely on the newest one there, and delete it once you have a good backup.";
 
     /** The game's own backup of the world: a zip in the backup directory. */
     @FunctionalInterface
@@ -184,7 +187,8 @@ public final class WorldBackupCheck {
         } catch (IOException | RuntimeException e) {
             if (missing.isEmpty()) {
                 throw new IOException(
-                        "the world could not be backed up before loading it with changed mods " + changes, e);
+                        "the world could not be backed up before loading it with changed mods " + changes + ". " + UNFINISHED_ZIP,
+                        e);
             }
             throw new IllegalStateException(
                     "PLEXUS-BACKUP-002 The world " + world.getFileName()
@@ -193,7 +197,7 @@ public final class WorldBackupCheck {
                             + " would remove their blocks, items and entities. Put the mods back, or free disk space and"
                             + " check that the backups folder can be written, then open it again. To open it without a"
                             + " backup, copy the world folder yourself and set " + ON_MOD_CHANGE + "=false in "
-                            + policyFile + ".",
+                            + policyFile + ". " + UNFINISHED_ZIP,
                     e);
         }
         log.info("Backed up the world before loading it with changed mods " + changes + " (" + size
