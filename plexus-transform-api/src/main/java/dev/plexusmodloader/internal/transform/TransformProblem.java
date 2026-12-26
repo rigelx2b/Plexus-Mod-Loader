@@ -4,7 +4,7 @@ import dev.plexusmodloader.api.stability.ApiStability;
 import dev.plexusmodloader.api.stability.StabilityLevel;
 
 /**
- * Why a rule was rejected or failed, with everything needed to find the cause (design doc §17).
+ * Why a rule was rejected or failed, with everything needed to find the cause.
  *
  * @param code stable error code
  * @param rule the rule concerned

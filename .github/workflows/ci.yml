@@ -1,7 +1,6 @@
 # Runs the checks DEVELOPING.md asks for before a pull request: Spotless and every unit test, the build-logic
 # plugin's own tests, and the installer build.
-# The game tests (serverBootSmokeTest, worldCreateSaveTest, compatibilityMatrix, ...) need examples/ and
-# test-mods/, which the public repository leaves out (settings.gradle.kts), so they are not run here.
+# The game tests (serverBootSmokeTest, worldCreateSaveTest, compatibilityMatrix, ...) are not run here.
 # Windows, like the project's earlier CI: it is the platform the project is developed on.
 name: ci
 on:

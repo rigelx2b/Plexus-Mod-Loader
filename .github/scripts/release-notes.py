@@ -1,7 +1,9 @@
 """Prints the release notes of one version from its CHANGELOG.md section, from "## <version>" to the next "## <number>".
 
 The section must have "### Summary" (one sentence) and at least one of "### What's New" and "### Improvements & Fixes"
-(bullets). The notes hold only these, in English; the rest of the section stays in the changelog.
+(bullets). "### Before You Update" (what a player must do or know so that no world is lost) comes right after the
+summary, where Discord's shortened announcement still shows it, and "### Known Limitations" last. The notes hold only
+these, in English; the rest of the section stays in the changelog.
 
 Usage: python release-notes.py <version> <CHANGELOG.md>   (run from the repository root)
 Environment: PLEXUS_MINECRAFT_VERSIONS (comma-separated) adds a "Minecraft: ..." line first.
@@ -56,13 +58,20 @@ summary = part("Summary")
 if not summary or "\n" in summary or summary.startswith("- "):
     sys.exit(f"The '## {version}' section of {changelog} needs a '### Summary' of one sentence")
 parts = [summary]
-for heading, title in (("What's New", "### ✨ What's New"), ("Improvements & Fixes", "### 🔧 Improvements & Fixes")):
+changes = 0
+for heading, title in (
+    ("Before You Update", "### ⚠️ Before You Update"),
+    ("What's New", "### ✨ What's New"),
+    ("Improvements & Fixes", "### 🔧 Improvements & Fixes"),
+    ("Known Limitations", "### 📌 Known Limitations"),
+):
     text = part(heading)
     if text:
         if not all(line.startswith("- ") for line in text.splitlines()):
             sys.exit(f"The '### {heading}' part of '## {version}' must hold only one-line bullets")
         parts.append(f"{title}\n{text}")
-if len(parts) == 1:
+        changes += heading in ("What's New", "Improvements & Fixes")
+if not changes:
     sys.exit(f"The '## {version}' section of {changelog} needs '### What's New' or '### Improvements & Fixes' bullets")
 body = "\n\n".join(parts)
 if re.search("[가-힣]", body):
@@ -71,7 +80,7 @@ if re.search("[가-힣]", body):
 server, repository = os.environ.get("GITHUB_SERVER_URL"), os.environ.get("GITHUB_REPOSITORY")
 release_repository = os.environ.get("PLEXUS_RELEASE_REPO") or repository
 if release_repository != repository:
-    # Released from a private source repository: its files cannot be linked, so keep only the link text.
+    # Released from another repository: its files cannot be linked, so keep only the link text.
     body = re.sub(r"\[([^\]]+)\]\((?!https?:|#|mailto:)[^)]+\)", r"\1", body)
 elif server and repository:
     ref = os.environ.get("GITHUB_REF_NAME", "main")

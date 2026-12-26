@@ -28,16 +28,29 @@ class ForgeOnNeoForgeTest {
     }
 
     @Test
-    void offByDefaultSoForgeStillHostsBesideNeoForgeMods() {
+    void onByDefaultOnTheVersionsItIsCheckedOn() {
         List<DiscoveredModFile> files = List.of(FORGE, NEOFORGE);
-        assertFalse(PlexusRuntime.forgeOnNeoForge(files, PlexusRuntime.forgeJars(files)));
+        List<Path> forgeJars = PlexusRuntime.forgeJars(files);
+        for (String version : List.of("26.1", "26.1.1", "26.1.2", "26.2", "26.3")) {
+            assertTrue(PlexusRuntime.forgeOnNeoForge(files, forgeJars, version), version);
+        }
+        for (String version : List.of("1.20.1", "1.20.4", "1.21.1", "1.21.11")) {
+            assertFalse(PlexusRuntime.forgeOnNeoForge(files, forgeJars, version), version);
+        }
+    }
+
+    @Test
+    void offLetsForgeHostBesideNeoForgeMods() {
+        System.setProperty(PROPERTY, "off");
+        List<DiscoveredModFile> files = List.of(FORGE, NEOFORGE);
+        assertFalse(PlexusRuntime.forgeOnNeoForge(files, PlexusRuntime.forgeJars(files), "26.2"));
     }
 
     @Test
     void onWithForgeAndNeoForgeModsNeoForgeHosts() {
         System.setProperty(PROPERTY, "on");
         List<DiscoveredModFile> files = List.of(FORGE, NEOFORGE, FABRIC);
-        assertTrue(PlexusRuntime.forgeOnNeoForge(files, PlexusRuntime.forgeJars(files)));
+        assertTrue(PlexusRuntime.forgeOnNeoForge(files, PlexusRuntime.forgeJars(files), "26.2"));
     }
 
     /** Without NeoForge mods, or without Forge mods, the setting changes nothing. */
@@ -45,9 +58,9 @@ class ForgeOnNeoForgeTest {
     void onWithOnlyOneOfTheLoadersChangesNothing() {
         System.setProperty(PROPERTY, "on");
         List<DiscoveredModFile> onlyForge = List.of(FORGE, FABRIC);
-        assertFalse(PlexusRuntime.forgeOnNeoForge(onlyForge, PlexusRuntime.forgeJars(onlyForge)));
+        assertFalse(PlexusRuntime.forgeOnNeoForge(onlyForge, PlexusRuntime.forgeJars(onlyForge), "26.2"));
         List<DiscoveredModFile> onlyNeoForge = List.of(NEOFORGE, FABRIC);
-        assertFalse(PlexusRuntime.forgeOnNeoForge(onlyNeoForge, PlexusRuntime.forgeJars(onlyNeoForge)));
+        assertFalse(PlexusRuntime.forgeOnNeoForge(onlyNeoForge, PlexusRuntime.forgeJars(onlyNeoForge), "26.2"));
     }
 
     @Test

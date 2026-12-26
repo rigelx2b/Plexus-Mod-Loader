@@ -13,6 +13,7 @@ import dev.plexusmodloader.internal.transform.ReplaceReturnedStringConstant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -20,6 +21,7 @@ import org.objectweb.asm.tree.FrameNode;
 import org.objectweb.asm.tree.IincInsnNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LdcInsnNode;
@@ -228,7 +230,10 @@ final class MethodActionApplier {
         return Type.getMethodDescriptor(invoked.getReturnType(), parameters.toArray(Type[]::new));
     }
 
-    /** Replaces the chosen matching calls in place; the stack shape is unchanged, so no frame changes. */
+    /**
+     * Replaces the chosen matching calls in place, and with {@link RedirectCall#methodReferences()} the matching method
+     * handles of {@code invokedynamic} instructions; the stack shape is unchanged, so no frame changes.
+     */
     private static void applyRedirect(RedirectCall redirect, MethodNode method) {
         List<MethodInsnNode> calls = matchingCalls(redirect.invoked(), method);
         List<MethodInsnNode> chosen =
@@ -244,6 +249,45 @@ final class MethodActionApplier {
                             redirectHookDescriptor(redirect, staticCall),
                             false));
         }
+        if (!redirect.methodReferences()) {
+            return;
+        }
+        for (AbstractInsnNode instruction : method.instructions) {
+            if (instruction instanceof InvokeDynamicInsnNode dynamic) {
+                for (int i = 0; i < dynamic.bsmArgs.length; i++) {
+                    if (dynamic.bsmArgs[i] instanceof Handle handle && references(redirect.invoked(), handle)) {
+                        dynamic.bsmArgs[i] = new Handle(
+                                Opcodes.H_INVOKESTATIC,
+                                redirect.hookOwnerInternalName(),
+                                redirect.hookMethodName(),
+                                redirectHookDescriptor(redirect, handle.getTag() == Opcodes.H_INVOKESTATIC),
+                                false);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Whether {@code handle} names exactly {@code invoked}, of any kind. */
+    private static boolean references(MethodTarget invoked, Handle handle) {
+        return handle.getOwner().equals(invoked.ownerInternalName())
+                && handle.getName().equals(invoked.name())
+                && handle.getDesc().equals(invoked.descriptor());
+    }
+
+    /** The method handles among {@code method}'s {@code invokedynamic} bootstrap arguments that name {@code invoked}. */
+    private static List<Handle> matchingReferences(MethodTarget invoked, MethodNode method) {
+        List<Handle> handles = new ArrayList<>();
+        for (AbstractInsnNode instruction : method.instructions) {
+            if (instruction instanceof InvokeDynamicInsnNode dynamic) {
+                for (Object argument : dynamic.bsmArgs) {
+                    if (argument instanceof Handle handle && references(invoked, handle)) {
+                        handles.add(handle);
+                    }
+                }
+            }
+        }
+        return handles;
     }
 
     /** Calls in {@code method} whose instruction names exactly {@code invoked}, in order. */
@@ -266,8 +310,19 @@ final class MethodActionApplier {
             return body;
         }
         List<MethodInsnNode> calls = matchingCalls(redirect.invoked(), method);
-        if (calls.isEmpty()) {
-            return Optional.of("the method never calls " + redirect.invoked());
+        List<Handle> references =
+                redirect.methodReferences() ? matchingReferences(redirect.invoked(), method) : List.of();
+        if (calls.isEmpty() && references.isEmpty()) {
+            return Optional.of("the method never calls " + redirect.invoked()
+                    + (redirect.methodReferences() ? " and has no method reference to it" : ""));
+        }
+        for (Handle handle : references) {
+            if (handle.getTag() != Opcodes.H_INVOKEVIRTUAL
+                    && handle.getTag() != Opcodes.H_INVOKEINTERFACE
+                    && handle.getTag() != Opcodes.H_INVOKESTATIC) {
+                return Optional.of("a method reference to " + redirect.invoked() + " has handle kind " + handle.getTag()
+                        + " (a super, private or constructor reference), which cannot be redirected");
+            }
         }
         for (MethodInsnNode call : calls) {
             if (call.getOpcode() == Opcodes.INVOKESPECIAL) {

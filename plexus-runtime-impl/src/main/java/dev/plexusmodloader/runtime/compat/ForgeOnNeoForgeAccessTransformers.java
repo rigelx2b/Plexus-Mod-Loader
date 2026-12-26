@@ -37,7 +37,7 @@ import java.util.regex.Pattern;
  * Access transformers named in {@code mods.toml} ({@code [[accessTransformers]]}) are not read, so a mod with them is
  * left out too.
  *
- * <p>ADR-0051 51 (owner decision, 2026-11-27): a well-formed line whose class or member the game does not have is no
+ * <p>ADR-0051 51: a well-formed line whose class or member the game does not have is no
  * longer a reason to leave the mod out either. Both engines apply it to nothing, as they do the lines of decision 40;
  * every such line is skipped and reported ({@link #lines}), so that the log names the mod and the line. A mod that then
  * uses such a member directly is still left out by the link check; only a use by name through reflection is not caught.
@@ -88,7 +88,7 @@ public final class ForgeOnNeoForgeAccessTransformers {
 
     /**
      * {@code jar}'s access transformer lines that keep it from running ({@link #unfit}), and the lines that name a
-     * class or member the game does not have ({@code skipped}, ADR-0051 51, owner decision of 2026-11-27): MinecraftForge's
+     * class or member the game does not have ({@code skipped}, ADR-0051 51): MinecraftForge's
      * and NeoForge's engines apply such a line to nothing, so it is skipped here too, and the caller logs each one.
      * Each line is {@code accesstransformer.cfg line <n> '<entry>': <what>}.
      */
@@ -242,7 +242,7 @@ public final class ForgeOnNeoForgeAccessTransformers {
         }
         MethodTypeDesc type;
         try {
-            type = MethodTypeDesc.ofDescriptor(member.substring(open));
+            type = MethodTypeDesc.ofDescriptor(member.substring(open).replace('.', '/'));
         } catch (IllegalArgumentException e) {
             return false; // named as a line without a valid descriptor
         }
@@ -281,7 +281,9 @@ public final class ForgeOnNeoForgeAccessTransformers {
             return declared ? null : "field " + member + " is not in " + className;
         }
         String name = member.substring(0, open);
-        String descriptor = member.substring(open);
+        // ADR-0051 93: both engines' parsers (MinecraftForge's AccessTransformerList, NeoForge's AtParser) read a
+        // method descriptor with '.' as '/', so Physics Mod's 'getElements()Ljava.util.List;' applies on both.
+        String descriptor = member.substring(open).replace('.', '/');
         if (!name.equals("<init>") && !IDENTIFIER.matcher(name).matches()) {
             return "'" + member + "' is not a method";
         }

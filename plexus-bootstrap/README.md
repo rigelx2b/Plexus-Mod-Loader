@@ -59,7 +59,7 @@
 .\gradlew.bat :plexus-bootstrap:gameTests
 ```
 
-Tasks 3 through 5 use mods from `examples/` and `test-mods/`, but because neither folder exists in this public repository, they halt with a message.
+Tasks 3 through 5 use mods from `examples/` and `test-mods/`. Without these folders they stop with a message.
 
 ---
 

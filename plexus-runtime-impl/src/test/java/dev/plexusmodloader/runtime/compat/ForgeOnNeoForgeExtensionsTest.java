@@ -36,7 +36,6 @@ class ForgeOnNeoForgeExtensionsTest {
     private static final String ITEM_EXTENSION = "net/neoforged/neoforge/common/extensions/IItemExtension";
     private static final String BOTH = "getEntityLifespan(I)I";
     private static final String FORGE_ONLY = "getBurnTime(I)I";
-    private static final MethodTypeDesc INT_TO_INT = MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_int);
 
     @TempDir
     Path folder;
@@ -94,6 +93,33 @@ class ForgeOnNeoForgeExtensionsTest {
                 unfit.getFirst().toString());
     }
 
+    /** ADR-0051 158: 26.3 has no {@code FuelValues}, the only class that calls Forge's fuel method. */
+    @Test
+    void aFuelOverrideCountsOnlyWhereTheGameHasForgesCaller() throws IOException {
+        String fuel =
+                "getBurnTime(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/crafting/RecipeType;)I";
+        String caller = "net/minecraft/world/level/block/entity/FuelValues";
+        List<ForgeOnNeoForgeExtensions.Extension> extensions =
+                List.of(new ForgeOnNeoForgeExtensions.Extension(FORGE_ITEM, Optional.of(ITEM), java.util.Set.of(fuel)));
+        Map<String, byte[]> game = new LinkedHashMap<>();
+        game.put(ITEM, type(ITEM, ConstantDescs.CD_Object, List.of(), false));
+        Path mod = jar(
+                "fuel.jar",
+                Map.of(
+                        "example/FuelItem",
+                        type("example/FuelItem", ClassDesc.ofInternalName(ITEM), List.of(), false, fuel)));
+
+        assertEquals(
+                List.of(),
+                ForgeOnNeoForgeExtensions.unfit(mod, extensions, name -> Optional.ofNullable(game.get(name))));
+
+        game.put(caller, type(caller, ConstantDescs.CD_Object, List.of(), false));
+        assertEquals(
+                1,
+                ForgeOnNeoForgeExtensions.unfit(mod, extensions, name -> Optional.ofNullable(game.get(name)))
+                        .size());
+    }
+
     /** The game class itself declaring the method (vanilla or NeoForge's patch) makes the override one. */
     @Test
     void aMethodTheGameClassDeclaresIsAnOverride() throws IOException {
@@ -106,6 +132,56 @@ class ForgeOnNeoForgeExtensionsTest {
                         type("example/ProbeItem", ClassDesc.ofInternalName(ITEM), List.of(), false, FORGE_ONLY)));
         assertEquals(
                 List.of(),
+                ForgeOnNeoForgeExtensions.unfit(mod, extensions, name -> Optional.ofNullable(game.get(name))));
+    }
+
+    /**
+     * ADR-0051 112: a Forge block model method is called when the mod class, or its superclass in the same jar,
+     * implements {@code BlockStateModel} itself, since the host gives that class the adapter's model interface; not
+     * when the class has {@code BlockStateModel} only through a game class.
+     */
+    @Test
+    void aModelMethodOfAClassImplementingTheModelItselfIsCalled() throws IOException {
+        String extension = "net/minecraftforge/client/extensions/IForgeBlockStateModel";
+        String model = "net/minecraft/client/renderer/block/dispatch/BlockStateModel";
+        String gameModel = "net/minecraft/client/renderer/block/dispatch/SingleVariant";
+        ClassDesc modelDesc = ClassDesc.ofInternalName(model);
+        byte[] forgeModel = ClassFile.of().build(ClassDesc.ofInternalName(extension), type -> {
+            type.withFlags(AccessFlag.PUBLIC, AccessFlag.INTERFACE, AccessFlag.ABSTRACT);
+            type.withMethodBody("self", MethodTypeDesc.of(modelDesc), ClassFile.ACC_PRIVATE, code -> {
+                code.aload(0);
+                code.checkcast(modelDesc);
+                code.areturn();
+            });
+            defaults(type, FORGE_ONLY);
+        });
+        List<ForgeOnNeoForgeExtensions.Extension> extensions =
+                ForgeOnNeoForgeExtensions.extensions(jar("forge-universal.jar", Map.of(extension, forgeModel)));
+        Map<String, byte[]> game = Map.of(
+                model, type(model, null, List.of(), true),
+                gameModel, type(gameModel, ConstantDescs.CD_Object, List.of(model), false));
+        Path mod = jar(
+                "models.jar",
+                Map.of(
+                        "example/WrappedModel",
+                        type("example/WrappedModel", ConstantDescs.CD_Object, List.of(model), false, FORGE_ONLY),
+                        "example/SubModel",
+                        type(
+                                "example/SubModel",
+                                ClassDesc.ofInternalName("example/WrappedModel"),
+                                List.of(),
+                                false,
+                                FORGE_ONLY),
+                        "example/VariantModel",
+                        type(
+                                "example/VariantModel",
+                                ClassDesc.ofInternalName(gameModel),
+                                List.of(),
+                                false,
+                                FORGE_ONLY)));
+
+        assertEquals(
+                List.of(new ForgeOnNeoForgeExtensions.Unfit("example/VariantModel", FORGE_ONLY, extension, model)),
                 ForgeOnNeoForgeExtensions.unfit(mod, extensions, name -> Optional.ofNullable(game.get(name))));
     }
 
@@ -135,10 +211,15 @@ class ForgeOnNeoForgeExtensionsTest {
 
     private static void defaults(ClassBuilder type, String... methods) {
         for (String method : methods) {
-            type.withMethodBody(method.substring(0, method.indexOf('(')), INT_TO_INT, ClassFile.ACC_PUBLIC, code -> {
-                code.iload(1);
-                code.ireturn();
-            });
+            int descriptor = method.indexOf('(');
+            type.withMethodBody(
+                    method.substring(0, descriptor),
+                    MethodTypeDesc.ofDescriptor(method.substring(descriptor)),
+                    ClassFile.ACC_PUBLIC,
+                    code -> {
+                        code.iconst_0();
+                        code.ireturn();
+                    });
         }
     }
 

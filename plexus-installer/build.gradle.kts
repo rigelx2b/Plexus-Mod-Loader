@@ -213,7 +213,7 @@ val neoForgeFml4TestMod = configurations.create("serverInstallTestNeoForgeFml4Mo
         attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
     }
 }
-// The public source has no test-mods/ (settings.gradle.kts); serverInstallTest then has no mods to run.
+// A source tree may leave out test-mods/ (settings.gradle.kts); serverInstallTest then has no mods to run.
 val testModsPresent = findProject(":test-mods:forge-hello") != null
 if (testModsPresent) {
     dependencies {

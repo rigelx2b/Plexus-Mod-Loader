@@ -35,7 +35,7 @@ Verifies rule approval and application on actual 26.3. The client is verified wi
 
 ## Differences from 26.2
 
-Supported version starting from 1.2.0 (`supported` in `gradle/minecraft-versions.properties`). Current status is in `docs/plans/MINECRAFT_26_3.md` (`docs/` is not in this public repository). Copied from `plexus-version-adapter-v26_2` using `newMinecraftVersion -Pexperimental=true`. The single rule retargeted after locating it with `javap` in the 26.3 jar is:
+Supported version starting from 1.2.0 (`supported` in `gradle/minecraft-versions.properties`). Copied from `plexus-version-adapter-v26_2` using `newMinecraftVersion -Pexperimental=true`. The single rule retargeted after locating it with `javap` in the 26.3 jar is:
 
 - `plexus:client_shader_uniforms`: `com.mojang.renderpearl.frontend.FrontendRenderPass.setPipeline(CompiledRenderPipeline)` (`RenderPass` in 26.3 is an interface, and this class is its sole implementation)
 

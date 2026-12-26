@@ -59,7 +59,7 @@
 .\gradlew.bat :plexus-bootstrap:gameTests
 ```
 
-3~5번은 `examples/`와 `test-mods/`의 모드를 쓰는데, 이 공개 저장소에는 두 폴더가 없어서 메시지와 함께 멈춥니다.
+3~5번은 `examples/`와 `test-mods/`의 모드를 씁니다. 두 폴더가 없으면 메시지를 내고 멈춥니다.
 
 ---
 

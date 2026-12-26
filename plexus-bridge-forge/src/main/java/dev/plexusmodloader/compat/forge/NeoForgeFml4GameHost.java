@@ -670,6 +670,12 @@ final class NeoForgeFml4GameHost implements GameHost {
         otherMods = ForeignModIndex.of(mods, modIds());
     }
 
+    /** Plexus Mod Loader has no way yet to make NeoForge 21.1 and 20.4 know Plexus channels (ADR-0026 45). */
+    @Override
+    public boolean carriesPlexusPayloads() {
+        return false;
+    }
+
     @Override
     public Optional<BridgeClassTransformer> classTransformer() {
         return Optional.ofNullable(launch).map(ForgeLaunch::classTransformer);

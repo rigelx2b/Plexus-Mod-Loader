@@ -193,7 +193,7 @@ class NestedLibraryUseTest {
      * through a method that takes a client class (ShardTablet's {@code lambda$use$0(Minecraft, ...)}) or a private lambda
      * only such methods call ({@code registerClient}'s, which call the client_init class). LibGui is not loaded there
      * (it requires Fabric API's client rendering module), and the mod starts: it loaded with 124 before 146
-     * (corpusQuilt and corpusQuiltServer 1.20.1, 2026-12-10, baseline 99f6c65e).
+     * (corpusQuilt and corpusQuiltServer 1.20.1, 2026-12-10).
      */
     @Test
     void codeOnlyClientMethodsReachIsNotUsedOnAServer() throws IOException {

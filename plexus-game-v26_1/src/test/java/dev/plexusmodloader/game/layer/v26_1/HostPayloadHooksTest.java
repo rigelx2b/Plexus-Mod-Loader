@@ -1,6 +1,7 @@
 package dev.plexusmodloader.game.layer.v26_1;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import dev.plexusmodloader.compat.bridge.ForeignPayloads;
@@ -50,6 +51,13 @@ class HostPayloadHooksTest {
                 return payload instanceof HostPayload;
             }
         });
+    }
+
+    /** NeoForge's lookup goes on for ids no Plexus Mod declared, also for the empty path a client may send. */
+    @Test
+    void idsNoPlexusModDeclaredAreLeftToNeoForge() {
+        assertNull(HostPayloadHooks.plexusCodec(HostPayload.TYPE.id(), null, null));
+        assertNull(HostPayloadHooks.plexusCodec(Identifier.fromNamespaceAndPath("host_mod", ""), null, null));
     }
 
     @Test

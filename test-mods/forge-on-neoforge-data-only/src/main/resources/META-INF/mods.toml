@@ -1,0 +1,16 @@
+modLoader = "lowcodefml"
+loaderVersion = "[40,)"
+license = "MIT"
+
+[[mods]]
+modId = "forge_on_neoforge_data_only"
+version = "1.0.0"
+displayName = "Forge on NeoForge Data Only"
+description = "Plexus Mod Loader test mod: a data pack packed as a MinecraftForge mod."
+
+[[dependencies.forge_on_neoforge_data_only]]
+modId = "forge"
+mandatory = true
+versionRange = "[62,)"
+ordering = "NONE"
+side = "BOTH"

@@ -10,15 +10,20 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
  * Forge on NeoForge (ADR-0051 decision 50): the transform rules that rewrite, in the Forge mods' own classes, each call
  * of a member of {@link ForgePatchMembers#MEMBERS} to its hook in the game layer, which calls NeoForge's member of the
  * same effect. One rule per method that calls a member ({@link ForgePatchMembers#callSites}); it replaces every such
- * call in the method with a three-byte {@code invokestatic} of the same stack effect, so no stack map frame changes.
+ * call in the method with a three-byte {@code invokestatic} of the same stack effect, so no stack map frame changes,
+ * and every method reference to the member in a lambda with a handle of the hook (ADR-0051 141). Rules on one method
+ * come one after another, in the order of the table.
  *
  * <p>Thread: stateless.
  */
@@ -45,20 +50,30 @@ final class ForgePatchMemberRules {
     static List<TransformRuleDefinition> rules(
             String gameVersion, String gameLayerPackage, List<ForgePatchMembers.CallSite> sites) {
         List<TransformRuleDefinition> rules = new ArrayList<>();
+        // The planner combines rules on one method only in a declared order: each comes after the method's last one.
+        Map<MethodTarget, String> lastOnMethod = new HashMap<>();
         for (ForgePatchMembers.CallSite site : sites) {
             ForgePatchMembers.Member member = site.member();
+            MethodTarget target = new MethodTarget(site.className(), site.methodName(), site.methodDescriptor());
+            String id = "plexus:forge_patch_member/" + (rules.size() + 1) + "/" + idPart(member.name());
+            String earlier = lastOnMethod.put(target, id);
+            // Planning reads the jar. Late redirects see the descriptor FML gave the enclosing method (ADR-0051 141).
+            String renamed = ForgeFluidRenames.methodDescriptor(target.descriptor());
             rules.add(new TransformRuleDefinition(
-                    "plexus:forge_patch_member/" + (rules.size() + 1) + "/" + idPart(member.name()),
+                    id,
                     "plexus",
                     gameVersion,
                     BOTH,
-                    new MethodTarget(site.className(), site.methodName(), site.methodDescriptor()),
+                    target,
                     new RedirectCall(
                             new MethodTarget(member.owner(), member.name(), member.descriptor()),
                             RedirectCall.ALL,
                             gameLayerPackage + "/" + ForgePatchMembers.HOOKS,
-                            member.hook()),
-                    TransformFailurePolicy.DISABLE_RULE));
+                            member.hook(),
+                            true,
+                            renamed.equals(target.descriptor()) ? Optional.empty() : Optional.of(renamed)),
+                    TransformFailurePolicy.DISABLE_RULE,
+                    earlier == null ? List.of() : List.of(earlier)));
         }
         return List.copyOf(rules);
     }

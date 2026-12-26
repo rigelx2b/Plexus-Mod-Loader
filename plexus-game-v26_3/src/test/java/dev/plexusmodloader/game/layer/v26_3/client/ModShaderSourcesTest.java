@@ -34,8 +34,8 @@ import org.junit.jupiter.params.provider.CsvSource;
  * The example native-showcase-mod's shaders against the GLSL compiler of Minecraft 26.3 (shaderc to SPIR-V), with
  * the game's own include files from the client jar. 26.3 needs {@code #include} and a location on every input and
  * output, so the mod keeps a 26.3 form in the overlay {@code plexus_26_3_assets} that its {@code pack.mcmeta} picks
- * on 26.3; its 26.2 form in {@code assets/} does not compile here. The public source has no examples/, so the tests are
- * skipped there.
+ * on 26.3; its 26.2 form in {@code assets/} does not compile here. The tests are skipped in a source tree
+ * without examples/.
  */
 class ModShaderSourcesTest {
 

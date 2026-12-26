@@ -37,7 +37,7 @@ import org.gradle.work.DisableCachingByDefault;
  * {@code always_pass} test, for vanilla (game jar on the class path, no Plexus Mod Loader) and for Plexus Mod Loader with the
  * configured mods. Runs are interleaved (vanilla, Plexus Mod Loader, vanilla, …) after one discarded warm-up of
  * each, every run in a fresh directory, and the raw times are written next to the summary so the
- * numbers can be re-analysed (design doc §14.4). Each run also notes when the server is ready: the first output line
+ * numbers can be re-analysed. Each run also notes when the server is ready: the first output line
  * {@value #READY_MARKER} (Mojang's {@code GameTestRunner}, after the world is created and before the first test).
  *
  * <p>With {@link #getReferenceName()}, a third variant runs in the same rotation: a real NeoForge installation started

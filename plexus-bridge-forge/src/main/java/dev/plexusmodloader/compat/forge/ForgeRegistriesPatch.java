@@ -61,7 +61,9 @@ final class ForgeRegistriesPatch {
             "getEntries()Ljava/util/Set;",
             "getHolder(Lnet/minecraft/resources/ResourceKey;)Ljava/util/Optional;",
             "getHolder(Lnet/minecraft/resources/Identifier;)Ljava/util/Optional;",
-            "getHolder(Ljava/lang/Object;)Ljava/util/Optional;");
+            "getHolder(Ljava/lang/Object;)Ljava/util/Optional;",
+            "register(Ljava/lang/String;Ljava/lang/Object;)V",
+            "register(Lnet/minecraft/resources/Identifier;Ljava/lang/Object;)V");
 
     private ForgeRegistriesPatch() {}
 

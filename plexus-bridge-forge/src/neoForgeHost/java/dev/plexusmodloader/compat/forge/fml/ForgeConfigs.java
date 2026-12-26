@@ -61,6 +61,8 @@ final class ForgeConfigs {
             ConfigTracker.loadConfigs(ModConfig.Type.CLIENT, folder);
         }
         ConfigTracker.loadConfigs(ModConfig.Type.COMMON, folder);
+        // ADR-0051 M5: NeoForge loaded these before the game existed; the Forge mods hear of them now.
+        ForgePortedConfigs.startupLoaded();
         log.accept("Forge on NeoForge: Forge's config tracker loaded " + count(ModConfig.Type.COMMON) + " COMMON"
                 + (client ? " and " + count(ModConfig.Type.CLIENT) + " CLIENT" : "")
                 + " config(s) of Forge mods (experimental, F-N6)");

@@ -57,6 +57,10 @@ final class ForgeNetworkRules {
     static final String CLIENT_HOOKS = "client/ForgeNetworkClientHooks";
     private static final Set<GameSide> BOTH = Set.of(GameSide.CLIENT, GameSide.DEDICATED_SERVER);
     private static final String PACKET = "Lnet/minecraft/network/protocol/Packet;";
+    private static final String ENTITY = "Lnet/minecraft/world/entity/Entity;";
+    private static final String RESOURCE_KEY = "Lnet/minecraft/resources/ResourceKey;";
+    private static final String CHUNK_CACHE = "net/minecraft/server/level/ServerChunkCache";
+    private static final String PLAYER_LIST = "net/minecraft/server/players/PlayerList";
 
     /**
      * A rewritten call: in which method of Forge's, which call, to which hook (a class of the game layer's package and
@@ -141,6 +145,52 @@ final class ForgeNetworkRules {
                     CLIENT_HOOKS,
                     "sendIfChannel",
                     Set.of(GameSide.CLIENT)),
+            // ADR-0051 71: the other PacketDistributor targets also send only to peers that have the channel.
+            new Redirect(
+                    "plexus:forge_distributor_tracking_entity_channel",
+                    new MethodTarget(PACKET_DISTRIBUTOR, "lambda$trackingEntity$0", "(" + ENTITY + PACKET + ")V"),
+                    new MethodTarget(CHUNK_CACHE, "sendToTrackingPlayers", "(" + ENTITY + PACKET + ")V"),
+                    "sendToTrackingIfChannel"),
+            new Redirect(
+                    "plexus:forge_distributor_tracking_self_channel",
+                    new MethodTarget(
+                            PACKET_DISTRIBUTOR, "lambda$trackingEntityAndSelf$0", "(" + ENTITY + PACKET + ")V"),
+                    new MethodTarget(CHUNK_CACHE, "sendToTrackingPlayersAndSelf", "(" + ENTITY + PACKET + ")V"),
+                    "sendToTrackingAndSelfIfChannel"),
+            new Redirect(
+                    "plexus:forge_distributor_tracking_chunk_channel",
+                    new MethodTarget(
+                            PACKET_DISTRIBUTOR,
+                            "lambda$trackingChunk$1",
+                            "(" + PACKET + "Lnet/minecraft/server/level/ServerPlayer;)V"),
+                    new MethodTarget(
+                            "net/minecraft/server/network/ServerGamePacketListenerImpl", "send", "(" + PACKET + ")V"),
+                    "sendToPlayerIfChannel"),
+            new Redirect(
+                    "plexus:forge_distributor_dimension_channel",
+                    new MethodTarget(
+                            PACKET_DISTRIBUTOR, "lambda$playerListDimConsumer$0", "(" + RESOURCE_KEY + PACKET + ")V"),
+                    new MethodTarget(PLAYER_LIST, "broadcastAll", "(" + PACKET + RESOURCE_KEY + ")V"),
+                    "broadcastIfChannel"),
+            new Redirect(
+                    "plexus:forge_distributor_near_channel",
+                    new MethodTarget(
+                            PACKET_DISTRIBUTOR,
+                            "lambda$playerListPointConsumer$0",
+                            "(Lnet/minecraftforge/network/PacketDistributor$TargetPoint;" + PACKET + ")V"),
+                    new MethodTarget(
+                            PLAYER_LIST,
+                            "broadcast",
+                            "(Lnet/minecraft/world/entity/player/Player;DDDD" + RESOURCE_KEY + PACKET + ")V"),
+                    "broadcastNearIfChannel"),
+            new Redirect(
+                    "plexus:forge_distributor_connections_channel",
+                    new MethodTarget(
+                            PACKET_DISTRIBUTOR,
+                            "lambda$networkManagerList$1",
+                            "(" + PACKET + "Lnet/minecraft/network/Connection;)V"),
+                    new MethodTarget("net/minecraft/network/Connection", "send", "(" + PACKET + ")V"),
+                    "sendIfChannel"),
             // ADR-0051 32: isRemotePresent asks Forge's handshake, which does not run when NeoForge hosts the game. The
             // connection is kept before Forge looks its context up, and the check of the channel's names against the
             // remote's is answered from NeoForge's negotiation instead ({@link HostChannels}).

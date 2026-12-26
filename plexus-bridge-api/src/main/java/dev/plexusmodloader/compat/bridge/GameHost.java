@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /**
@@ -292,6 +293,15 @@ public interface GameHost {
     }
 
     /**
+     * The MinecraftForge mods this host runs besides its own ({@link Request#forgeModJars()} without those left out,
+     * nested ones included; Forge on NeoForge, ADR-0051), for the mod counts and the mod list the player sees. They are
+     * not among {@link #mods()} and {@link #modIds()}, which other loaders' mods are compared with. Empty by default.
+     */
+    default List<BridgeLaunchContext.LoadedMod> forgeMods() {
+        return List.of();
+    }
+
+    /**
      * The mods the host found in the mods folder and left out before it runs (for Forge and NeoForge, those failing
      * their {@code mods.toml} requirements, {@code PLEXUS-COMPAT-209} and {@code 217}), by mod ID, known before {@link
      * #prepare}. The host has logged why; the runtime tells the player that they are not loaded. Empty by default.
@@ -399,6 +409,25 @@ public interface GameHost {
     }
 
     /**
+     * Calls the host's patch moved that other loaders' mixins inject right after (see {@link ForeignMixinRetarget}),
+     * for a host whose own loader's Mixin applies those mixins (Forge on NeoForge, ADR-0051 67): the runtime's check of
+     * those mixins before launch and the host's reading of the mixin classes both pass them through {@link
+     * ForeignMixinRetargets#apply}. Known before {@link #prepare}. Empty by default.
+     */
+    default List<ForeignMixinRetarget> foreignMixinRetargets() {
+        return List.of();
+    }
+
+    /**
+     * Forge on NeoForge (ADR-0051 72): a Forge mod's class bytes as the host's loader defines them, given the bytes in
+     * the mod's jar. The runtime's link check before launch reads the Forge mods' classes through it, so that it checks
+     * what will run. Known before {@link #prepare}. The bytes unchanged by default.
+     */
+    default java.util.function.UnaryOperator<byte[]> forgeModClassBytes() {
+        return java.util.function.UnaryOperator.identity();
+    }
+
+    /**
      * Methods of the game that the host's patch made {@code final} while vanilla does not, each reviewed so that other
      * loaders' classes may override them as they do on vanilla. The runtime makes such a method overridable again (an
      * extendable access widening of exactly that method) only for a mod with a class that overrides it; a mod that
@@ -448,12 +477,23 @@ public interface GameHost {
     default void transformRulesAccepted(Set<String> ruleIds) {}
 
     /**
+     * Whether Plexus Mods' payload channels, synchronised data and configuration exchanges reach the other side when this
+     * host runs the game. Asked once, after {@link #transformRulesAccepted}. False stops the launch when a Plexus Mod
+     * declares any of them ({@code PLEXUS-COMPAT-234}), because no player could join a world.
+     */
+    default boolean carriesPlexusPayloads() {
+        return true;
+    }
+
+    /**
      * Hands the host the lines Plexus Mod Loader adds to the game's branding text at the bottom left of the title screen
      * (how many mods each loader loaded, in the game's language, top to bottom), for hooks of {@link
      * #transformRules()} that draw that text where the host draws its own. Called once, after {@link #prepare} and
      * before {@link #launch()}; {@code lines} is called on the render thread. The default ignores them.
+     * @param rows the same lines as the rows to draw, broken where a button is in the way; its argument is how many rows
+     *     of its own the host draws under them
      */
-    default void addBrandingLines(Supplier<List<String>> lines) {}
+    default void addBrandingLines(Supplier<List<String>> lines, IntFunction<List<String>> rows) {}
 
     /** The loader's transformation stage for game and mod classes, installed after {@link #prepare}. */
     Optional<BridgeClassTransformer> classTransformer();

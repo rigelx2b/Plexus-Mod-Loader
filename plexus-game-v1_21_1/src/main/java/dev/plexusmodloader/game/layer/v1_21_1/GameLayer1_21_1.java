@@ -28,6 +28,14 @@ public final class GameLayer1_21_1 implements GameLayer {
         return client ? TitleScreenModCounts.lines() : List.of();
     }
 
+    @Override
+    public List<String> brandingRows(int rowsBelow) {
+        boolean client = LayerState.context()
+                .map(context -> context.side() == GameSide.CLIENT)
+                .orElse(false);
+        return client ? TitleScreenModCounts.rows(rowsBelow) : List.of();
+    }
+
     /** On the client, without {@code Minecraft}'s game thread, as at its mod initialization point ({@link ModInitializationPoint}). */
     @Override
     public void runAsAtModInitializationPoint(Runnable modInitialization) {

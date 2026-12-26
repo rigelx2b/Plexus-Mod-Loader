@@ -12,7 +12,7 @@ import java.util.function.Function;
 
 /**
  * Plexus Mod Loader's definition of one system: its contract, default provider, whether mods may replace it, how an
- * implementation is validated before use (design doc §4.3, §5.6), its points and the systems it requires (ADR-0056).
+ * implementation is validated before use, its points and the systems it requires (ADR-0056).
  *
  * <p>The default provider and a replacement of the whole system return the system contract {@code T}, which must
  * extend every point contract. A replacement of one point returns that point's contract. A system with one point uses

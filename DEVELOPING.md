@@ -40,13 +40,13 @@ cd Plexus-Mod-Loader
 | `.\gradlew check` | Runs Spotless format checks and all unit test suites across all modules. | Mandatory before submitting any PR or commit. |
 | `.\gradlew spotlessApply` | Automatically formats all Java sources according to project style. | Uses palantir-java-format (4 spaces, 120 columns), removes unused imports. |
 | `.\gradlew :plexus-installer:installerDistributions` | Builds `PlexusModLoader-<version>.jar`, the only download for every platform. | Outputs to `plexus-installer/build/distributions/`. |
-| `.\gradlew :plexus-bootstrap:runClient` | Launches the Minecraft client in development mode with Plexus active. | Minecraft 26.2 client with debug hooks. |
+| `.\gradlew :plexus-bootstrap:runClient` | Launches the Minecraft client in development mode with Plexus active. | Client of the default Minecraft version, with debug hooks. |
 | `.\gradlew :plexus-bootstrap:runServer` | Launches the dedicated server in development mode. | Requires accepting `run/server/eula.txt`. |
 | `.\gradlew :plexus-bootstrap:serverBootSmokeTest` | Headless smoke test: boots server, verifies Plexus runtime initialization, stops. | Fast, CI-friendly check (no UI). |
 | `.\gradlew :plexus-bootstrap:worldCreateSaveTest` | Creates a world, executes tick lifecycle, saves to disk, and exits cleanly. | Verifies save and data compatibility. |
 | `.\gradlew publishSdk` | Builds and publishes the Plexus SDK to the local Maven cache (`.plexus/sdk-maven`). | Used by mod developers targeting Native API. |
 
-`serverBootSmokeTest`, `worldCreateSaveTest` and the other game tests load the mods in `examples/` and `test-mods/`, which this public repository leaves out (`settings.gradle.kts`); here they stop with a message. `check`, `spotlessApply`, `installerDistributions`, `runClient`, `runServer` and `publishSdk` work without them.
+`serverBootSmokeTest`, `worldCreateSaveTest` and the other game tests load the mods in `examples/` and `test-mods/`. Without these folders (`settings.gradle.kts`) they stop with a message. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) lists every task and what it needs.
 
 Every pull request and every push to `main` runs `.github/workflows/ci.yml` on GitHub Actions (Windows, JDK 25): `check`, `-p build-logic check` and `installerDistributions`.
 

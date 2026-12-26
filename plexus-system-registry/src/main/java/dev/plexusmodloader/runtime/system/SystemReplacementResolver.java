@@ -20,7 +20,7 @@ import java.util.TreeSet;
 
 /**
  * Decides, before any mod code runs, which provider is active at every system point and in which order the point's
- * extensions run (design doc §4.4, §11 steps 8–9, ADR-0006, ADR-0056).
+ * extensions run (ADR-0006, ADR-0056).
  *
  * <p>Replacements, per point:
  *

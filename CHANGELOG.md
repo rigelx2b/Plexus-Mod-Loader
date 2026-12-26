@@ -1,5 +1,74 @@
 # Changelog
 
+## 3.0.0 — 2026-12-26
+
+### Summary
+
+Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game on Minecraft 26.1 to 26.3 and moves to the MPL-2.0 license.
+
+### Before You Update
+
+- Back up your worlds before you update to 3.0.0: copy the whole world folder.
+- Plexus Mod Loader backs a world up before it opens it without a mod it had last time. If that backup fails, the world is not opened (`PLEXUS-BACKUP-002`): put the mod back or free disk space, then open it again. If you turned backups off, the world opens without one.
+- The first time you open a world with 3.0.0, keep every mod it uses in the `mods` folder, and put back any you already removed. Remove a mod only after that world has been opened once with 3.0.0. Versions 2.x recorded only Plexus Mods, so 3.0.0 cannot know about a Forge, NeoForge, Fabric or Quilt mod that was gone before that first start, and it makes no backup for it.
+- Back up a world before you move it from Minecraft 1.21.11 or older to 26.x. Plexus Mods' world storage is saved in another place on 26.x and is not moved, so a mod starts with empty storage there. The old files stay in the world folder. A move is planned for 3.0.1.
+- If the game stops with `PLEXUS-COMPAT-321`, copy the whole world folder before you start the game again. Plexus Mod Loader could not read or keep the world's list of Forge names, and another start can replace `level.dat_old`, which may hold the only copy.
+- On Minecraft 1.20.1 to 1.21.11, the game does not stop when MinecraftForge's installer tools cannot download Mojang's mappings, or when Fabric's intermediary mappings cannot be downloaded. It starts without the Forge or Fabric mods, and a world opened that way can lose their blocks and items. If mods are missing after a download error, close the game and start it again before you open a world. 3.0.1 will stop the game instead.
+
+### What's New
+
+- Forge mods now run beside NeoForge mods by default on Minecraft 26.1, 26.1.1, 26.1.2, 26.2 and 26.3: NeoForge hosts the game and Plexus Mod Loader runs the Forge mods in it (Forge on NeoForge, ADR-0051). Start the game with `-Dplexus.forgeOnNeoForge=off` to get the 2.x behaviour back.
+- A Forge mod that cannot run beside NeoForge is left out before launch with `PLEXUS-COMPAT-229`, and the rest of the pack starts. A pack of only Forge mods or only NeoForge mods starts on MinecraftForge or NeoForge as before.
+- Plexus Mod Loader is licensed under MPL-2.0 from 3.0.0 (ADR-0061). The 2.x releases from 2.1.0 keep the MIT License, and the templates and examples stay MIT-0.
+- The mod templates and examples require Plexus Mod Loader 3.x.
+- Plexus Mods built for 2.x do not load on 3.0.0: a mod whose `plexus` dependency range is `>=2.0.0 <3.0.0` is refused with `PLEXUS-DEPENDENCY-003`. Mod authors change the range to `>=3.0.0 <4.0.0` and rebuild.
+
+### Improvements & Fixes
+
+- Forge on NeoForge skips the Forge build of CrashAssistant (`PLEXUS-COMPAT-229`) because it hooks into MinecraftForge startup. Use the NeoForge build for your Minecraft version if available.
+- Forge on NeoForge also skips the Forge build of CustomSkinLoader (`PLEXUS-COMPAT-229`) because it relies on MinecraftForge launcher internals. Use the NeoForge build for your Minecraft version if available.
+- A world's saved Forge registry names are kept when their file cannot be read: the world does not load and the file stays as it was, so the names are not written away.
+- A Forge block model that calls `BlockStateModel.super` with Forge's model data runs the default method in the game too, instead of calling itself without end.
+- A Forge mod's method reference to a member only MinecraftForge's patch adds, such as `ChunkAccess::getWorldForge`, is rewritten like a call of it. A use that cannot be rewritten leaves the mod out before launch instead of failing in the game.
+- On Minecraft 26.1 to 26.3, a Plexus Mod that reads data files on reload now works beside NeoForge mods. Before, NeoForge stopped the world from loading with "A non-vanilla reload listener ... was added via mixin". Plexus Mod Loader now adds the mod's listener through NeoForge's own reload event. Asset files on the client take the same path; a review run in a 26.3 window loaded them. Minecraft 1.21.11 has the same change, which has not run yet.
+- On Minecraft 26.1 and 26.1.1, a Forge mod beside NeoForge can register a client reload listener after startup, as on MinecraftForge. NeoForge refused it there, and the client froze after joining a world with JourneyMap installed.
+- The backup before a world loads now also looks at Forge, NeoForge, Fabric and Quilt mods that are missing. A world last played on 2.x is backed up once when an installed mod is not loaded. When mods are missing and the backup fails, the world is not opened (`PLEXUS-BACKUP-002`); before, it opened without one. New worlds and worlds with backups turned off open as before. A record of the last mods that is damaged or cannot be read counts as missing mods. Plexus Mod Loader no longer deletes old backups, since it cannot tell its own from yours safely; the setting `max-backups-per-world` has no effect. Delete the zips you no longer need from the `backups` folder yourself.
+- In a small window, the mod counts on the title screen no longer run into the buttons.
+- Entity, block entity and world data of a Plexus Mod keep the version they were saved with while the mod is missing or older, so they are not migrated twice when it returns.
+- The game stops with `PLEXUS-COMPAT-233`, `PLEXUS-DISCOVERY-008` or `PLEXUS-DISCOVERY-009` when Forge, NeoForge, Fabric API or Quilted Fabric API cannot be downloaded or a download is damaged. Before, it started without those mods, and a world opened that way could lose their blocks and items. Files that were downloaded before are used offline.
+- Plexus Mods with network channels, synchronised data or a configuration exchange work beside NeoForge on Minecraft 26.1 to 26.3. Before, nobody could join a world. On 1.20.4, 1.21.1 and 1.21.11 this is not supported yet, so the game stops at startup and names the mods (`PLEXUS-COMPAT-234`).
+- On Minecraft 1.21.11 and 1.21.1, players can join when Fabric API runs beside Forge, and on 1.21.11 beside NeoForge.
+- Biome features that Plexus Mods add or remove now reach the world on MinecraftForge for Minecraft 1.21.1 to 26.3.
+- Beside NeoForge on 26.2 and 26.3, an item whose equipment slot a Fabric mod chooses no longer stops the game, and picture-in-picture renderer factories get the client in their first call. On 26.3, Fabric API warns again before it opens a world whose modded entries are gone, so you may see that warning for the first time.
+- Forge on NeoForge no longer crashes when an entity is saved after every Forge mod was left out, when a mod asks an entity or block entity for a capability before one was attached, or when a Fabric mod adds a fluid on 26.1.
+- Shoulder Surfing Reloaded now runs beside NeoForge. Forge mods there can listen to the movement input and camera angle events, put a condition on a vanilla HUD layer, and add loading warnings, which NeoForge lists. NeoForge posts the camera event at an earlier point than Forge, so its angles differ in the front view (ADR-0051 M1 to M4).
+- A Forge mod beside NeoForge that registers a config through Forge Config API Port gets Forge's config events for it. Without them Shoulder Surfing Reloaded stopped the game on its first client tick (ADR-0051 M5).
+- Fusion 1.3.18 for Forge runs beside NeoForge on Minecraft 26.3. It was left out with `PLEXUS-COMPAT-229`, because NeoForge creates a resource pack's metadata with one more argument than Forge (ADR-0051 171).
+- Items, fluids and energy are no longer lost or doubled when a NeoForge mod moves them in or out of a Forge block whose slots or sides share one store. A NeoForge mod now reaches one slot of a Forge block in each transaction, so filling several slots can take a few more moves (ADR-0051 172).
+- A Forge mod beside NeoForge whose block entity class is not public no longer stops the server when something asks it for a capability.
+- A Forge mod with a damaged list of nested jars is left out on its own instead of stopping the game.
+- `PLEXUS-DEPENDENCY` messages explain what to do when a Plexus Mod lists `minecraft` or `java` among its dependencies.
+
+### Known Limitations
+
+- Forge on NeoForge covers Minecraft 26.1 to 26.3 only. On 1.20.1 to 1.21.11 MinecraftForge still runs Forge mods, and NeoForge mods beside them are left out with `PLEXUS-COMPAT-221`.
+- Not every Forge mod runs beside NeoForge. The compatibility page lists what was measured. BHMenu 2.5.3 and ModernUI 3.13.0.5 are left out on 26.1, 26.1.1 and 26.1.2 with `PLEXUS-COMPAT-229`; both run on MinecraftForge, so they need a pack without NeoForge mods.
+- On Minecraft 26.1 to 26.3, a NeoForge mod can still lose or double items, fluids or energy in a Forge multiblock whose ports are separate blocks that share one store. If one transfer uses two such ports, Plexus Mod Loader cannot tell that they belong together and only logs a warning with `ADR-0051 170`. Connect NeoForge pipes and machines to one port of such a multiblock.
+- On Minecraft 26.1 to 26.3, items, fluids or energy can also be lost or doubled when other code changes a Forge block's store directly while a NeoForge transfer from or to it is still open, or when the block gives less than it promised. Plexus Mod Loader then puts as much less into the Forge blocks of that transfer, but it cannot take anything back from a NeoForge block. The log has a warning with `ADR-0051 170`.
+- Some Native API features do nothing beside Forge or NeoForge, without an error: `LootEvents.MODIFY` (it also misses mob loot without them), fuels on NeoForge 1.20.4 to 26.2, compost on NeoForge 1.21.1 to 26.2, changes to natural spawns on NeoForge 26.3, and HUD layers on Forge 1.20.1 and 1.20.4 and NeoForge 1.20.4.
+- Synchronised world storage is not declared before the game starts, so `PLEXUS-COMPAT-234` cannot name a mod that uses only that.
+- Puzzles Lib 26.3.16 stops the game on NeoForge `26.3.0.119`, with or without Plexus Mod Loader. Sound Physics Remastered 1.5.2 for NeoForge stops the client there; its author fixed a crash with newer NeoForge versions in 1.5.4. Use Puzzles Lib 26.3.19 and Sound Physics Remastered 1.5.5 (a beta) or later. With Plexus Mod Loader, both loaded on a test server; no client window has run them.
+
+### Verification
+
+- The code with the fixes of 2026-12-24 and 2026-12-26 was run on 2026-12-26 on Linux with Java 25: root `check`, `build-logic` `check`, `compatibilityMatrix` on all nine versions, `compatibilityCorpus` on 26.3 and 26.2, `installerDistributions`, and `serverInstallTest` on all nine versions. All passed except one scenario of 26.1.2, `forgeOnNeoForgePermissionHandler`, which failed once and then passed three times alone; the cause is not known. The fixes to world backups and to transfers between Forge and NeoForge blocks came after these runs. With them, root `check`, `compatibilityMatrix` on 26.1 to 26.3 and `compatibilityCorpus` on 26.3 ran again and passed. In a client and on a game test server on seven versions, a world with a missing mod stayed closed when its backup could not be written, because a file was in the place of the `backups` folder. A full disk was not tried. Not every fix has a test of its own, and the results below are older unless dated.
+- The last fixes, to what the notice, the mod list and the title screen show, came after those runs. With them, on Linux with Java 25, root `check` and `compatibilityMatrix` on 26.3 passed, and on a virtual display `corpusForgeOnNeoForgeClient` and `clientWorldReloadTest` on 26.3, `clientWorldReloadTest` on 1.21.1 and 1.20.1, and `forgeClient` on 26.2. The corpora and the other matrices were not repeated.
+- World backups with Forge mods beside NeoForge were checked by hand on 2026-12-26, with the last code change, in the game window on 26.3, 26.2 and 26.1.2 (Linux, Java 25, a virtual display). With Biomes O' Plenty or all Forge-only mods taken out, the world was backed up once before it loaded, and the backup, opened with the mod back, still had its block, items and boat. A world from an earlier 3.0.0 test build, which had no record of its Forge mods, opened with the same mods without a backup or a loss, and taking a mod out after that made a backup. When the mod was already gone at that first start, there was no backup and its content was lost, so follow "Before You Update". On 26.3 only, a world from 2.6.1 was backed up once at its first start, because two of its mods are installed but not loaded, and a world whose `backups` folder could not be written stayed closed. This was not run on 26.1 or 26.1.1, on a dedicated server or on Windows.
+- Windows 11 and Java 25: root `check`, `build-logic` `check`, `installerDistributions`, and `serverInstallTest` on all nine versions. `compatibilityMatrix` ran on all nine versions and `compatibilityCorpus` on 26.2. All passed; on 26.1 and 26.1.1 one scenario with an outdated expectation was corrected and rerun alone.
+- Forge mods beside NeoForge (2026-12-26), counting the mod files a player installs; nested jars are not counted, and CrashAssistant and CustomSkinLoader are out of scope. 37 of 37 run on 26.3, 35 of 35 on 26.2, 30 of 32 on 26.1.2, 19 of 30 on 26.1.1 and 18 of 30 on 26.1. The pre-launch check and a client window that joined a world gave the same result for every file. On a test server, which leaves out client-only mods, 29, 28, 25, 15 and 14 of them ran. The windows ran on Linux without a graphics card, so they say nothing about how a mod looks or plays.
+- MinecraftForge itself ran the corpus on all five versions before Balm, Fusion for 26.3 and SuperMartijn642's Core Lib for 26.3 joined it. On 26.1 and 26.1.1 it leaves out nine mod files that need a newer Forge, which are among those left out above.
+- Forge registry recovery and migration were checked on disposable 26.2 worlds. On Windows 11 with a graphics card, `corpusForgeOnNeoForgeClient`, `corpusNeoForgeClient` and `launcherProfileNeoForgeTest` ran once each on 26.3 on 2026-12-26 and passed; the display fixes above came later. The manual checks have not been done.
+
 ## 2.6.1 — 2026-12-12
 
 ### Summary
@@ -18,7 +87,7 @@ Plexus Mod Loader 2.6.1 lets Prism Launcher download Fabric and NeoForge mods in
 
 ### Verification
 
-- Windows 11 and Java 25: `:plexus-installer:test` and root `check`. An `install-prism` ZIP for Minecraft 26.3 was opened and its five files read. Details: `docs/verification/2.6.1/release.md`.
+- Windows 11 and Java 25: `:plexus-installer:test` and root `check`. An `install-prism` ZIP for Minecraft 26.3 was opened and its five files read.
 - The real-mod corpus, client windows and manual QA did not run (a patch release, decided 2026-12-05).
 
 ## 2.6.0 — 2026-12-11
@@ -42,7 +111,7 @@ Plexus Mod Loader 2.6.0 can be played from Prism Launcher: the installer writes 
 
 - Windows 11 and Java 25 on `f2ddad82`: root `check --rerun-tasks`, `build-logic` `check`, the installer build, the headless suite and `serverInstallTest` on all nine supported versions.
 - `install-prism` made a three-file ZIP with no game jar for each of 26.1 to 26.3 and refused 1.20.1, 1.20.4, 1.21.1 and 1.21.11. The release workflow checks every library's SHA-1 against the public Maven repositories before it publishes.
-- By the owner's decision, the real-mod corpus, real-jar tests, client windows and the rest of the manual QA did not run for this release. Details: `docs/verification/2.6.0/release.md`.
+- The real-mod corpus, real-jar tests, client windows and the rest of the manual QA did not run for this release.
 
 ## 2.5.0 — 2026-12-11
 
@@ -144,11 +213,11 @@ Plexus Mod Loader 2.4.3 lets Plexus mods extend a system instead of replacing it
 
 ### Release Workflow
 
-- Announce each new release in the project's Discord channel with a bot (`.github/scripts/announce-discord.py`, set up in `docs/RELEASE_AND_DEPLOY.md`).
+- Announce each new release in the project's Discord channel with a bot (`.github/scripts/announce-discord.py`).
 
 ### Verification
 
-- Release verification (`2026-12-05` to `2026-12-06`, Java 25, Windows 11, source `8abdb536`, record `docs/verification/2.4.3/release.md`): `check --rerun-tasks` (588 s), `build-logic` `check`, the headless suite and `serverInstallTest` on all 9 versions, `compatibilityCorpus` on all 9 versions, `neoForgeFabricGameTest` on 26.2 (highest block state ID 32365 of 32366 states), `corpusFabricNeoForge` on 1.21.1 and 1.20.4, and `realJarTests` passed. Corpus counts match 2.4.2 apart from the QSL change on 1.20.1 and tasks added since. A stalled download failed one 26.1 corpus task once and it passed on rerun; `ForgeInjectionPointsTest` was fixed to run against a real Forge client jar (`cf8514db`, `8ae56ba5`, test only). No client window task ran.
+- Release verification (`2026-12-05` to `2026-12-06`, Java 25, Windows 11, source `8abdb536`): `check --rerun-tasks` (588 s), `build-logic` `check`, the headless suite and `serverInstallTest` on all 9 versions, `compatibilityCorpus` on all 9 versions, `neoForgeFabricGameTest` on 26.2 (highest block state ID 32365 of 32366 states), `corpusFabricNeoForge` on 1.21.1 and 1.20.4, and `realJarTests` passed. Corpus counts match 2.4.2 apart from the QSL change on 1.20.1 and tasks added since. A stalled download failed one 26.1 corpus task once and it passed on rerun; `ForgeInjectionPointsTest` was fixed to run against a real Forge client jar (`cf8514db`, `8ae56ba5`, test only). No client window task ran.
 
 ## 2.4.2 — 2026-11-29
 
@@ -169,7 +238,7 @@ Plexus Mod Loader 2.4.2 adds one mod list for every loader's mods, opened from t
 
 ### Verification
 
-- Release verification (`2026-11-28` to `2026-11-29`, Java 25, Windows 11, source `fc048aac`, record `docs/verification/2.4.2/release.md`): `check --rerun-tasks` (333 s), `build-logic` `check` (34 s), the headless suite, `serverInstallTest`, and `compatibilityCorpus` on all 9 versions, and 36 client window tasks (the 34 of earlier releases plus `neoForgeModCountClient` on 26.2 and 26.3) passed on the first run. Corpus load / not-loaded counts match 2.3.2, 2.4.0 and 2.4.1 for every task. The notice, the mod list and both Plexus Mods buttons were checked in real 1.21.1 NeoForge windows with Fabric mods, at 1600x900, in 9:16 windows of 506x900 and 360x640, and in Korean.
+- Release verification (`2026-11-28` to `2026-11-29`, Java 25, Windows 11, source `fc048aac`): `check --rerun-tasks` (333 s), `build-logic` `check` (34 s), the headless suite, `serverInstallTest`, and `compatibilityCorpus` on all 9 versions, and 36 client window tasks (the 34 of earlier releases plus `neoForgeModCountClient` on 26.2 and 26.3) passed on the first run. Corpus load / not-loaded counts match 2.3.2, 2.4.0 and 2.4.1 for every task. The notice, the mod list and both Plexus Mods buttons were checked in real 1.21.1 NeoForge windows with Fabric mods, at 1600x900, in 9:16 windows of 506x900 and 360x640, and in Korean.
 
 ## 2.4.1 — 2026-11-24
 
@@ -196,7 +265,7 @@ Plexus Mod Loader 2.4.1 lets the experimental Forge on NeoForge opt-in (`-Dplexu
   - At `819310c8` (run `s5`): `corpusForgeOnNeoForge` passed on `26.1` (exit 0, 74 s), `26.1.1` (exit 0, 64 s), and `26.2` (exit 0, 75 s).
   - Final re-run at `819310c8`: on `26.1` and `26.1.1`, the 19 Forge on NeoForge scenarios of `compatibilityMatrix` plus `corpusForgeOnNeoForge`, `forgeOnNeoForgeDungeonsAndTaverns`, `forgeOnNeoForgeChunky`, and `forgeOnNeoForgeNoChatReports` passed (23 each, 882 s and 884 s), with 4 corpus Forge mods running on each; root `check` passed (33 s).
   - Server-side `corpusForgeOnNeoForge` Forge mods running (baseline `7a4f26f5` -> after): `26.1` `3/30` -> `4/30` (`+ dungeons-and-taverns 5.2.0`), `26.1.1` `3/30` -> `4/30` (`+ dungeons-and-taverns 5.2.0`), `26.1.2` `4/30` -> `5/30` (`+ dungeons-and-taverns 5.2.0`), `26.2` `5/33` -> `8/33` (`+ dungeons-and-taverns 5.3.2`, `UniLib 1.2.1`, `CraftPresence 2.7.1`), `26.3` `4/31` -> `7/31` (`+ dungeons-and-taverns 6.0.2`, `UniLib 1.2.1`, `CraftPresence 2.7.1`). `UniLib` and `CraftPresence` construct and disable themselves on the server (`"Disabling UniLib, as it is client side only."`, `"Disabling CraftPresence, as it is client side only."`), as under MinecraftForge; their client side was not run.
-- Release verification (`2026-11-23` to `2026-11-24`, Java 25, Windows 11, source `e56ff418`, record `docs/verification/2.4.1/release.md`): `check --rerun-tasks` (539 s), `build-logic` `check` (57 s), the headless suite, `serverInstallTest`, and `compatibilityCorpus` on all 9 versions, and all 34 client window tasks passed. Corpus load / not-loaded counts match `2.4.0` for every task, and the new `forgeOnNeoForgeDungeonsAndTaverns` passed on every `26.x` version. `gameTests` on `26.1.1` timed out once on `native_showcase:swimming_mob_swims_under_water` and passed on a rerun (97 required tests).
+- Release verification (`2026-11-23` to `2026-11-24`, Java 25, Windows 11, source `e56ff418`): `check --rerun-tasks` (539 s), `build-logic` `check` (57 s), the headless suite, `serverInstallTest`, and `compatibilityCorpus` on all 9 versions, and all 34 client window tasks passed. Corpus load / not-loaded counts match `2.4.0` for every task, and the new `forgeOnNeoForgeDungeonsAndTaverns` passed on every `26.x` version. `gameTests` on `26.1.1` timed out once on `native_showcase:swimming_mob_swims_under_water` and passed on a rerun (97 required tests).
 
 ## 2.4.0 — 2026-11-23
 
@@ -2044,7 +2113,7 @@ Promotes Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 to supported versions wit
 - `poly.gameJar`가 없으면 클래스 경로에서 게임 jar를 찾습니다(런처 프로필 실행). 찾지 못하면 `PLEXUS-BOOTSTRAP-006`
 - `:poly-bootstrap:launcherProfileTest`: 설치 jar로 새 런처 폴더에 설치하고, 런처와 같은 방식으로 프로필을 실행해 월드 접속까지 확인
 - "Poly 모드": Poly 모드 로더의 Native API로 만든 모드를 부르는 이름(Fabric 모드·Forge 모드처럼). 문서와 메시지를 이 이름으로 통일
-- 튜토리얼 "첫 Poly 모드 만들기"를 새 예제 Crystal Garden으로 다시 씀: 자라는 블록(블록 상태·블록 엔티티), 엔티티 데이터·월드 저장소, 명령어·권한, 접속 확인, 블록 엔티티 그리기·HUD·키, 게임 테스트 4개
+- 튜토리얼 "첫 Poly 모드 만들기"를 새 예제 [Crystal Garden](examples/crystal-garden)으로 다시 씀: 자라는 블록(블록 상태·블록 엔티티), 엔티티 데이터·월드 저장소, 명령어·권한, 접속 확인, 블록 엔티티 그리기·HUD·키, 게임 테스트 4개
 - 라이선스: PolyLoader Non-Commercial License 1.0(비상업적 사용·수정·배포 허용, 상업적 이용 제한, 자동 분석·AI 재구현을 파생물로 정의). 제3자 고지 `THIRD_PARTY_NOTICES.md`. 모든 jar의 `META-INF`에 둘 다 들어갑니다
 - 쓰지 않던 빈 `vml-*` 폴더와 `templates/vml-mod-template` 삭제
 
@@ -2069,7 +2138,7 @@ Promotes Minecraft 1.20.1, 1.20.4, 1.21.1, and 1.21.11 to supported versions wit
 - 시작 전 링크 검사(`ModLinkVerifier`): 로드하려는 외부 모드가 이 게임 버전에 없는 Minecraft 멤버(`112`), 제공하지 않는 Fabric Loader 런타임(`111`), 없는 JDK 클래스·읽을 수 없는 클래스 파일(`118`), 없는 엔트리포인트(`119`)를 쓰면 게임 도중이 아니라 시작 전에 제외합니다
 - 크래시 대신 진단: 깨진 jar(`PLEXUS-DISCOVERY-003`), NeoForge 라이브러리 jar(`PLEXUS-COMPAT-205`), 형식이 틀린 `fabric.mod.json`·`mods.toml` 값, 예외를 던지는 브리지(`PLEXUS-COMPAT-002`)를 그 파일만 제외하고 계속 판정합니다
 - 실제 모드 호환성 테스트 `compatibilityCorpus`: Modrinth에서 26.2용 인기 모드 124개(Fabric·NeoForge·Forge 각 상위 40개와 필수 의존 모드)를 SHA-512로 고정한 목록(`poly-bootstrap/compat/mod-corpus-26.2.json`)으로 받습니다. 클라이언트·서버에서 모드 하나씩과 전부 함께 판정하고, 게임 테스트 서버에서도 실행합니다. 결과: 판정 예외·크래시 0건, 로드 가능 0개(Mixin·FML 필요). COMPATIBILITY.md
-- 새 시나리오 `dependencyCrossLoader`, `dependencyBlockedChains`와 테스트 모드 10개(test-mods/README.md)
+- 새 시나리오 `dependencyCrossLoader`, `dependencyBlockedChains`와 테스트 모드 10개([test-mods/README.md](test-mods/README.md))
 - 고친 문제: `placeholder-api`처럼 Fabric Loader 런타임을 쓰는 라이브러리가 로드되어 게임 도중에 실패할 수 있던 문제. NeoForge 라이브러리가 "모드 아님"으로 보고되던 문제. 문서의 `PLEXUS-COMPAT-110` 설명 오류(엔트리포인트 예외가 맞음)
 - `build-logic`: Java가 OS 인증서 저장소의 루트만 신뢰하는 PC(HTTPS 검사 소프트웨어 등)에서도 `modCorpus`가 받도록, Windows에서는 Windows 신뢰 저장소도 함께 신뢰(`SystemTrustedTls`)
 

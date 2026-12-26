@@ -34,6 +34,11 @@ final class EntityData {
     private static final Map<Entity, Map<ResourceId, DataTree>> DATA =
             new MapMaker().weakKeys().makeMap();
 
+    // The versions of data that a newer version of its mod saved. That version is saved again, or the newer mod would
+    // migrate the data once more when it returns.
+    private static final Map<Entity, Map<ResourceId, Integer>> NEWER_VERSIONS =
+            new MapMaker().weakKeys().makeMap();
+
     private EntityData() {}
 
     private static List<EntityDataKey> keys() {
@@ -101,12 +106,14 @@ final class EntityData {
         if (data.isEmpty()) {
             return;
         }
+        Map<ResourceId, Integer> newer = NEWER_VERSIONS.getOrDefault(entity, Map.of());
         CompoundTag tag = new CompoundTag();
         data.forEach((id, tree) -> {
             CompoundTag saved = Nbt.toTag(tree);
             EntityDataKey key = declared(id);
-            if (key != null && key.options().version() > 0) {
-                saved.putInt(VERSION_KEY, key.options().version());
+            int version = key == null ? 0 : Math.max(key.options().version(), newer.getOrDefault(id, 0));
+            if (version > 0) {
+                saved.putInt(VERSION_KEY, version);
             }
             tag.put(id.toString(), saved);
         });
@@ -117,16 +124,23 @@ final class EntityData {
     static void load(Entity entity, ValueInput input) {
         input.read(KEY, CompoundTag.CODEC).ifPresent(tag -> {
             Map<ResourceId, DataTree> data = new LinkedHashMap<>();
+            Map<ResourceId, Integer> newer = new HashMap<>();
             for (String id : tag.keySet()) {
                 Tag value = tag.get(id);
                 int colon = id.indexOf(':');
                 if (value instanceof CompoundTag compound && colon > 0) {
                     ResourceId keyId = ResourceId.of(id.substring(0, colon), id.substring(colon + 1));
                     CompoundTag copy = compound.copy();
-                    int version = copy.getIntOr(VERSION_KEY, 0);
-                    copy.remove(VERSION_KEY);
-                    DataTree tree = Nbt.fromTag(copy);
                     EntityDataKey key = declared(keyId);
+                    int version = copy.getIntOr(VERSION_KEY, 0);
+                    if (key != null) {
+                        // Without its mod the data keeps its version in the tree and is saved back as it was.
+                        copy.remove(VERSION_KEY);
+                        if (version > key.options().version()) {
+                            newer.put(keyId, version);
+                        }
+                    }
+                    DataTree tree = Nbt.fromTag(copy);
                     if (key != null && version < key.options().version()) {
                         key.options().migration().ifPresent(migration -> migration.migrate(tree, version));
                     }
@@ -134,6 +148,7 @@ final class EntityData {
                 }
             }
             DATA.put(entity, data);
+            rememberNewer(entity, newer);
         });
     }
 
@@ -145,7 +160,16 @@ final class EntityData {
                 Map<ResourceId, DataTree> copied = new LinkedHashMap<>();
                 stored.forEach((id, tree) -> copied.put(id, tree.copy()));
                 DATA.put(to, copied);
+                rememberNewer(to, NEWER_VERSIONS.getOrDefault(from, Map.of()));
             }
+        }
+    }
+
+    private static void rememberNewer(Entity entity, Map<ResourceId, Integer> versions) {
+        if (versions.isEmpty()) {
+            NEWER_VERSIONS.remove(entity);
+        } else {
+            NEWER_VERSIONS.put(entity, Map.copyOf(versions));
         }
     }
 

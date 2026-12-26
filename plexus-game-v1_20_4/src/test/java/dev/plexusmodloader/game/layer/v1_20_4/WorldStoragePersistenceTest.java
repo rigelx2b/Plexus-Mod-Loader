@@ -33,8 +33,9 @@ class WorldStoragePersistenceTest {
 
     private static SavedData.Factory<WorldServices.ModSavedData> factory(StorageOptions options) {
         return new SavedData.Factory<>(
-                () -> new WorldServices.ModSavedData(DataTree.create(), ID),
-                tag -> new WorldServices.ModSavedData(WorldServices.load(tag, ID, options), ID),
+                () -> new WorldServices.ModSavedData(DataTree.create(), ID, 0),
+                tag -> new WorldServices.ModSavedData(
+                        WorldServices.load(tag, ID, options), ID, WorldServices.savedVersion(tag)),
                 DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
     }
 
@@ -78,7 +79,7 @@ class WorldStoragePersistenceTest {
         StorageOptions options = StorageOptions.DEFAULT.withVersion(3, (data, from) -> {});
         DataTree tree = DataTree.create();
         tree.putString("a", "b");
-        CompoundTag tag = WorldServices.save(tree, options);
+        CompoundTag tag = WorldServices.save(tree, options, 0);
         assertEquals(3, tag.getInt(WorldServices.VERSION_KEY));
         assertEquals("b", tag.getString("a"));
     }

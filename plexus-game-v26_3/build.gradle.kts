@@ -43,14 +43,14 @@ tasks.test {
 // cannot compile shows here instead of only in a game window.
 tasks.test {
     val exampleResources = rootProject.layout.projectDirectory.dir("examples/native-showcase-mod/src/main/resources")
-    // The public source has no examples/; the test is skipped there.
+    // Without examples/ in the source tree the test is skipped.
     if (exampleResources.asFile.isDirectory) {
         inputs.dir(exampleResources).withPropertyName("exampleResources").withPathSensitivity(PathSensitivity.RELATIVE)
     }
     systemProperty("plexus.exampleResources", exampleResources.asFile.absolutePath)
 }
 
-// Release verification (docs/RELEASE_AND_DEPLOY.md): realJarTests runs `test` only with both patched jars, so the
+// Release verification (docs/DEVELOPMENT.md): realJarTests runs `test` only with both patched jars, so the
 // NeoForge part of BuiltInRulesTest is not skipped.
 val realJarTests = tasks.register("realJarTests") {
     group = "verification"
@@ -61,7 +61,7 @@ gradle.taskGraph.whenReady {
     if (hasTask(realJarTests.get())) {
         val missing = listOf("neoForgePatchedClient", "neoForgePatchedServer").filter { !providers.gradleProperty(it).isPresent }
         if (missing.isNotEmpty()) {
-            throw GradleException("realJarTests needs ${missing.joinToString { "-P$it" }} (docs/RELEASE_AND_DEPLOY.md)")
+            throw GradleException("realJarTests needs ${missing.joinToString { "-P$it" }} (docs/DEVELOPMENT.md)")
         }
     }
 }

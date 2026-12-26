@@ -7,12 +7,14 @@ import dev.plexusmodloader.compat.bridge.BridgeAssessment;
 import dev.plexusmodloader.compat.bridge.BridgeLaunchContext;
 import dev.plexusmodloader.compat.bridge.CompatibilityFinding;
 import dev.plexusmodloader.compat.bridge.CompatibilityStatus;
+import dev.plexusmodloader.compat.bridge.GameHost;
 import dev.plexusmodloader.game.version.layer.ModListEntry;
 import dev.plexusmodloader.game.version.layer.ModListEntry.State;
 import dev.plexusmodloader.runtime.diagnostics.StartupReport;
 import dev.plexusmodloader.runtime.discovery.DiscoveredModFile;
 import dev.plexusmodloader.runtime.discovery.ForeignModResolver;
 import dev.plexusmodloader.runtime.discovery.ModFileKind;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -166,6 +168,78 @@ class LaunchedModListTest {
 
         assertEquals("sodium", entries.get(1).container());
         assertEquals("sodium_lib", entries.get(1).name());
+    }
+
+    /** Forge on NeoForge: NeoForge's own list has no Forge mods, but they run and the player counts them. */
+    @Test
+    void theForgeModsNeoForgeRunsAreAmongTheHostsMods() {
+        BridgeLaunchContext.LoadedMod jade = hosted("NeoForge", "jade");
+        BridgeLaunchContext.LoadedMod fusion = hosted("MinecraftForge", "fusion");
+        GameHost host = (GameHost) Proxy.newProxyInstance(
+                GameHost.class.getClassLoader(),
+                new Class<?>[] {GameHost.class},
+                (proxy, method, arguments) -> switch (method.getName()) {
+                    case "mods" -> List.of(jade);
+                    case "forgeMods" -> List.of(fusion, hosted("MinecraftForge", "jade"));
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+
+        List<BridgeLaunchContext.LoadedMod> mods = PlexusRuntime.hostMods(Optional.of(host));
+
+        assertEquals(List.of(jade, fusion), mods);
+        assertEquals(
+                List.of("NeoForge", "Forge"),
+                new LaunchedModList(
+                                List.of(),
+                                mods,
+                                Set.of("jade"),
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                Set.of(),
+                                List.of(),
+                                List.of(),
+                                "NeoForge",
+                                Set.of())
+                        .entries().stream().map(ModListEntry::loader).toList());
+    }
+
+    /**
+     * Forge on NeoForge: a Forge mod left out has the Forge bridge's codes for a game without Forge first ({@code 201});
+     * the reason to show is why it does not run beside NeoForge, also for a jar the Fabric bridge read.
+     */
+    @Test
+    void aForgeModLeftOutBesideNeoForgeShowsThatReason() {
+        ForeignModResolver.ForeignMod crashAssistant = mod(
+                "crash_assistant",
+                "Crash Assistant",
+                MODS.resolve("CrashAssistant.jar"),
+                null,
+                "PLEXUS-COMPAT-201",
+                "PLEXUS-COMPAT-229");
+
+        ModListEntry entry = new LaunchedModList(
+                        List.of(),
+                        List.of(),
+                        Set.of(),
+                        List.of(crashAssistant),
+                        List.of(),
+                        List.of(),
+                        Set.of(crashAssistant.jar()),
+                        List.of(),
+                        List.of(),
+                        "NeoForge",
+                        Set.of("crash_assistant"))
+                .entries()
+                .getFirst();
+
+        assertEquals("PLEXUS-COMPAT-229", entry.code());
+        assertEquals("Forge", entry.loader());
+    }
+
+    private static BridgeLaunchContext.LoadedMod hosted(String loader, String id) {
+        return new BridgeLaunchContext.LoadedMod(
+                loader, id, "1.0", id, List.of(), MODS.resolve(loader + id + ".jar"), null, null, true);
     }
 
     private static ForeignModResolver.ForeignMod mod(

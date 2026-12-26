@@ -1,6 +1,7 @@
 package dev.plexusmodloader.runtime.compat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -91,6 +92,27 @@ class ForgeOnNeoForgeJarInJarTest {
                 expansion.coupled(List.of(copy)));
     }
 
+    /**
+     * ADR-0051 77: a nested Forge mod with Mixin configurations (xaerolib) is handed over too; a nested library with them
+     * is not a plain library.
+     */
+    @Test
+    void aNestedForgeModWithMixinConfigurationsIsHandedOver() throws IOException {
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().putValue("MixinConfigs", "child.mixins.json");
+        Path mod = outer("mod.jar", library(Map.of("META-INF/mods.toml", MODS_TOML), manifest, null));
+        assertEquals(List.of(), ForgeOnNeoForgeScope.unsupported(mod));
+        assertEquals(
+                2,
+                ForgeOnNeoForgeNestedMods.expand(List.of(mod), List.of(), directory.resolve("nested"))
+                        .jars()
+                        .size());
+        assertEquals(
+                List.of("META-INF/jarjar/metadata.json (" + NESTED + " has Mixin configurations)"),
+                ForgeOnNeoForgeScope.unsupported(outer("library.jar", library(Map.of(), manifest, null))));
+    }
+
     /** ADR-0051 60: two mod files of one mod ID would stop FML, so the jar whose nested mod repeats one is left out. */
     @Test
     void aNestedForgeModWhoseIdIsTakenLeavesItsJarOut() throws IOException {
@@ -141,12 +163,46 @@ class ForgeOnNeoForgeJarInJarTest {
                                 null))));
     }
 
+    /** ADR-0051 85: the host's MixinExtras serves a mod that needs the same or an older one. */
+    @Test
+    void mixinExtrasVersionsCompareByNumber() {
+        assertTrue(ForgeOnNeoForgeJarInJar.older("0.5.5", "0.5.10"));
+        assertFalse(ForgeOnNeoForgeJarInJar.older("0.5.5", "0.5.4"));
+        assertFalse(ForgeOnNeoForgeJarInJar.older("0.5.0-beta.1", "0.5"));
+        assertFalse(ForgeOnNeoForgeJarInJar.older("0.5.0+build.7", "0.5"));
+        assertTrue(ForgeOnNeoForgeJarInJar.older("0.5.0", "0.99999999999999999999"));
+    }
+
+    /** Metadata with a JSON null for a text leaves only its own jar out; it used to stop the game. */
+    @Test
+    void metadataWithANullIsNamed() throws IOException {
+        Path jar = directory.resolve("null.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            entry(
+                    out,
+                    ForgeOnNeoForgeJarInJar.METADATA,
+                    metadata("1.0", "[1.0,)")
+                            .replace("\"" + NESTED + "\"", "null")
+                            .getBytes(StandardCharsets.UTF_8));
+        }
+        List<String> unsupported = ForgeOnNeoForgeScope.unsupported(jar);
+        assertEquals(1, unsupported.size());
+        assertTrue(unsupported.getFirst().contains("is not the format Forge writes"), unsupported.getFirst());
+        assertEquals(
+                java.util.Set.of(jar),
+                ForgeOnNeoForgeNestedMods.expand(List.of(jar), List.of(), directory.resolve("nested"))
+                        .leftOut()
+                        .keySet());
+    }
+
     /** The nested library's classes are checked against the Forge API scope like the mod's own. */
     @Test
     void aNestedLibrarysForgeUseIsNamed() throws IOException {
-        Path jar = outer("forge-use.jar", library(Map.of(), null, "net/minecraftforge/common/capabilities/Capability"));
+        Path jar = outer(
+                "forge-use.jar", library(Map.of(), null, "net/minecraftforge/common/capabilities/CapabilityProvider"));
         assertEquals(
-                List.of("net/minecraftforge/common/capabilities/Capability"), ForgeOnNeoForgeScope.unsupported(jar));
+                List.of("net/minecraftforge/common/capabilities/CapabilityProvider"),
+                ForgeOnNeoForgeScope.unsupported(jar));
     }
 
     /** Metadata that names a jar the mod does not have is named. */

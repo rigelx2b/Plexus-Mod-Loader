@@ -17,18 +17,15 @@
 // fabric-item-api-v1/src/main/java/net/fabricmc/fabric/mixin/item/IItemExtensionMixin.java (written in Forgified Fabric
 // API).
 // Plexus Mod Loader (ADR-0031): reformatted; isPrimaryItemFor honours an explicit ALLOW_ENCHANTING answer (see there).
+// The equipment slot injection cast the item to LivingEntity; Fabric API's own LivingEntityMixin does it instead.
 package net.fabricmc.fabric.mixin.item;
 
 import net.fabricmc.fabric.api.item.v1.EnchantingContext;
 import net.fabricmc.fabric.api.item.v1.EnchantmentEvents;
-import net.fabricmc.fabric.api.item.v1.EquipmentSlotProvider;
 import net.fabricmc.fabric.api.item.v1.FabricItem;
 import net.fabricmc.fabric.api.util.TriState;
-import net.fabricmc.fabric.impl.item.ItemExtensions;
 import net.fabricmc.fabric.impl.item.RecursivityHelper;
 import net.minecraft.core.Holder;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
@@ -49,15 +46,6 @@ public interface IItemExtensionMixin extends FabricItem {
                 RecursivityHelper.nonRecursiveApiCall(() -> this.getCraftingRemainder(stack));
         if (fabricRemainder != null) {
             cir.setReturnValue(fabricRemainder);
-        }
-    }
-
-    @Inject(method = "getEquipmentSlot", at = @At("HEAD"), cancellable = true)
-    default void getEquipmentSlot(ItemStack stack, CallbackInfoReturnable<EquipmentSlot> cir) {
-        EquipmentSlotProvider equipmentSlotProvider = ((ItemExtensions) this).fabric_getEquipmentSlotProvider();
-
-        if (equipmentSlotProvider != null) {
-            cir.setReturnValue(equipmentSlotProvider.getEquipmentSlotForItem((LivingEntity) this, stack));
         }
     }
 

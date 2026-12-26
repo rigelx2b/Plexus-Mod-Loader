@@ -5,21 +5,25 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import dev.plexusmodloader.compat.bridge.ForgeNestedMixinExtras;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarInputStream;
 import java.util.jar.Manifest;
+import java.util.regex.Pattern;
 
 /**
  * Forge on NeoForge (ADR-0051 30): the jars a Forge mod nests with Forge's jar-in-jar ({@code
@@ -40,6 +44,9 @@ public final class ForgeOnNeoForgeJarInJar {
 
     /** The jar-in-jar file, as Forge and NeoForge name it. */
     public static final String METADATA = "META-INF/jarjar/metadata.json";
+
+    /** A version {@link #older} can compare. */
+    private static final Pattern VERSION = Pattern.compile("\\d+(\\.\\d+)*([-+].*)?");
 
     private static final List<String> LOADER_SERVICES =
             List.of("net.minecraftforge.", "net.neoforged.", "cpw.mods.", "org.spongepowered.");
@@ -92,7 +99,12 @@ public final class ForgeOnNeoForgeJarInJar {
                         version.get("artifactVersion").getAsString(),
                         object.get("path").getAsString()));
             }
-        } catch (JsonParseException | IllegalStateException | ClassCastException | NullPointerException e) {
+        } catch (JsonParseException
+                | IllegalStateException
+                | ClassCastException
+                | NullPointerException
+                | UnsupportedOperationException e) {
+            // UnsupportedOperationException: a JSON null where Forge writes text.
             throw new IOException(METADATA + " is not the format Forge writes: " + e, e);
         }
         return List.copyOf(nested);
@@ -111,6 +123,10 @@ public final class ForgeOnNeoForgeJarInJar {
             nested = nested(jar);
         } catch (IOException e) {
             found.add(METADATA + " (" + e.getMessage() + ")");
+            return;
+        }
+        if (ForgeNestedMixinExtras.onlyNested(jar)) {
+            // ADR-0051 85: NeoForge's MixinExtras serves the mod; clashes() checks that it is not older.
             return;
         }
         for (Nested library : nested) {
@@ -148,16 +164,14 @@ public final class ForgeOnNeoForgeJarInJar {
 
     /**
      * Whether the nested jar {@code bytes} is a Forge mod the host can take as one of its own (ADR-0051 60): a {@code
-     * META-INF/mods.toml}, and no {@code neoforge.mods.toml}, {@code FMLModType}, {@code MixinConfigs}, jar-in-jar file
-     * or loader service.
+     * META-INF/mods.toml}, and no {@code neoforge.mods.toml}, {@code FMLModType}, jar-in-jar file or loader service. Its
+     * Mixin configurations are checked and applied as any handed-over mod's (ADR-0051 77).
      */
     static boolean isForgeMod(byte[] bytes) throws IOException {
         boolean forgeMetadata = false;
         try (JarInputStream input = new JarInputStream(new ByteArrayInputStream(bytes))) {
             Manifest manifest = input.getManifest();
-            if (manifest != null
-                    && (manifest.getMainAttributes().getValue("FMLModType") != null
-                            || manifest.getMainAttributes().getValue("MixinConfigs") != null)) {
+            if (manifest != null && manifest.getMainAttributes().getValue("FMLModType") != null) {
                 return false;
             }
             for (JarEntry entry = input.getNextJarEntry(); entry != null; entry = input.getNextJarEntry()) {
@@ -210,6 +224,49 @@ public final class ForgeOnNeoForgeJarInJar {
     }
 
     /**
+     * ADR-0051 85: why the host's MixinExtras, nested in one of {@code hostJars}, cannot serve {@code jar}, which nests
+     * Forge's build of it: the host has none or an older one. Empty when it can, or the jar nests something else.
+     *
+     * @throws IOException when a jar cannot be read
+     */
+    static Optional<String> mixinExtras(JarFile jar, List<Path> hostJars) throws IOException {
+        if (!ForgeNestedMixinExtras.onlyNested(jar)) {
+            return Optional.empty();
+        }
+        String needed = nested(jar).getFirst().version();
+        if (!VERSION.matcher(needed).matches()) {
+            return Optional.of("MixinExtras " + needed + " (not a version number)");
+        }
+        for (Path hostJar : hostJars) {
+            try (JarFile file = new JarFile(hostJar.toFile())) {
+                for (Nested library : nested(file)) {
+                    if (library.id().equals(ForgeNestedMixinExtras.NEOFORGE_ARTIFACT)) {
+                        return older(library.version(), needed)
+                                ? Optional.of("MixinExtras " + needed + " (the host has " + library.version() + ")")
+                                : Optional.empty();
+                    }
+                }
+            }
+        }
+        return Optional.of("MixinExtras " + needed + " (the host has none)");
+    }
+
+    /** Whether the version {@code version} ({@code a.b.c}) is lower than {@code other}; text after a {@code -} or {@code +} is not read. */
+    static boolean older(String version, String other) {
+        String[] left = version.split("[-+]", 2)[0].split("\\.");
+        String[] right = other.split("[-+]", 2)[0].split("\\.");
+        for (int i = 0; i < Math.max(left.length, right.length); i++) {
+            // BigInteger: a jar may write a number of any length.
+            BigInteger a = i < left.length ? new BigInteger(left[i]) : BigInteger.ZERO;
+            BigInteger b = i < right.length ? new BigInteger(right[i]) : BigInteger.ZERO;
+            if (!a.equals(b)) {
+                return a.compareTo(b) < 0;
+            }
+        }
+        return false;
+    }
+
+    /**
      * What keeps the plain libraries {@code jar} nests from joining the game next to the host's: a class the host
      * already has ({@code hostHas}, by class file name; two modules cannot hold one package), or the same library
      * nested by another jar of the launch with another range or version, where NeoForge's jar-in-jar selection may find
@@ -221,6 +278,9 @@ public final class ForgeOnNeoForgeJarInJar {
     static List<String> clashes(JarFile jar, Map<Path, List<Nested>> others, Predicate<String> hostHas)
             throws IOException {
         List<String> reasons = new ArrayList<>();
+        if (ForgeNestedMixinExtras.onlyNested(jar)) {
+            return reasons;
+        }
         for (Nested library : nested(jar)) {
             JarEntry entry = jar.getJarEntry(library.path());
             if (entry == null) {

@@ -34,6 +34,16 @@ public interface GameLayer {
     }
 
     /**
+     * {@link #brandingLines()} as the rows to draw: a line that would run into the title screen's buttons is broken
+     * ({@link TitleLineLayout}). Called as that is.
+     *
+     * @param rowsBelow how many rows of its own the loader draws under them
+     */
+    default List<String> brandingRows(int rowsBelow) {
+        return brandingLines();
+    }
+
+    /**
      * Runs {@code modInitialization} with the game in the state it has at Minecraft's mod initialization point, for a
      * host that runs the initialization later (NeoForge 21.1's client, after its own mod loading in {@code Minecraft}'s
      * constructor). Called on the game's main thread, after {@link #start}, at most once.

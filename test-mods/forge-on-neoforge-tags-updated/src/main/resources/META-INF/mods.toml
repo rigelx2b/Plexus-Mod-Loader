@@ -1,0 +1,22 @@
+modLoader = "javafml"
+loaderVersion = "[62,)"
+license = "MIT"
+
+[[mods]]
+modId = "forge_on_neoforge_tags_updated"
+version = "1.0.0"
+displayName = "Forge on NeoForge Tags Updated"
+
+[[dependencies.forge_on_neoforge_tags_updated]]
+modId = "forge"
+mandatory = true
+versionRange = "[62,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.forge_on_neoforge_tags_updated]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[26.1,27)"
+ordering = "NONE"
+side = "BOTH"

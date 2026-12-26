@@ -31,7 +31,7 @@ tasks.test {
 }
 
 // Like every other published jar (plexus.java-conventions), the plugin jar carries the license and the third-party
-// notices (the MIT License asks every copy to carry its notice); verifySdkRepository checks it.
+// notices; verifySdkRepository checks that both are present.
 tasks.jar {
     from(files("../LICENSE", "../THIRD_PARTY_NOTICES.md")) {
         into("META-INF")
@@ -90,6 +90,16 @@ gradlePlugin {
 }
 
 publishing {
+    publications.withType<MavenPublication>().configureEach {
+        pom {
+            licenses {
+                license {
+                    name.set("MPL-2.0")
+                    url.set("https://www.mozilla.org/MPL/2.0/")
+                }
+            }
+        }
+    }
     publications.withType<MavenPublication>().matching { it.name == "pluginMaven" }.configureEach {
         artifactId = "plexus-gradle-plugin"
     }

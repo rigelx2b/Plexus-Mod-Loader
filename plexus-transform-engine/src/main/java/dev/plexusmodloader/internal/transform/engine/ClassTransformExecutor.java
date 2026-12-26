@@ -4,8 +4,10 @@ import dev.plexusmodloader.internal.transform.AccessWidening;
 import dev.plexusmodloader.internal.transform.HeadHookResult;
 import dev.plexusmodloader.internal.transform.InvokeHookAtHead;
 import dev.plexusmodloader.internal.transform.InvokeHookBeforeReturn;
+import dev.plexusmodloader.internal.transform.MethodTarget;
 import dev.plexusmodloader.internal.transform.MethodTransformAction;
 import dev.plexusmodloader.internal.transform.RedirectCall;
+import dev.plexusmodloader.internal.transform.TransformFailurePolicy;
 import dev.plexusmodloader.internal.transform.TransformProblem;
 import dev.plexusmodloader.internal.transform.TransformProblemCode;
 import dev.plexusmodloader.internal.transform.TransformRuleDefinition;
@@ -38,7 +40,7 @@ import org.objectweb.asm.util.CheckClassAdapter;
  *
  * <p>The writer copies the original constant pool and does not recompute frames or max stack.
  * Recomputing frames would require loading other classes from inside class loading, which is a
- * recursion risk (design doc §12.4); the current actions never change stack shape, so it is not
+ * recursion risk; the current actions never change stack shape, so it is not
  * needed. Every transformed class is checked structurally with ASM's {@link CheckClassAdapter}
  * before it is handed back.
  */
@@ -158,7 +160,8 @@ public final class ClassTransformExecutor {
      * {@code Ingredient.toNetwork}, ADR-0047); applying them twice changes nothing else.
      *
      * @param skipped receives one message per rule left out
-     * @throws dev.plexusmodloader.internal.transform.TransformException when the result fails verification
+     * @throws dev.plexusmodloader.internal.transform.TransformException when a host rename brings a required rule
+     *     into conflict or the result fails verification
      */
     public byte[] transformLate(String internalName, byte[] bytes, Consumer<String> skipped) {
         List<TransformRuleDefinition> rules = lateRules(internalName);
@@ -168,9 +171,9 @@ public final class ClassTransformExecutor {
         }
         ClassNode classNode = new ClassNode();
         new ClassReader(bytes).accept(classNode, 0);
-        List<TransformRuleDefinition> applicable = new ArrayList<>();
+        Map<MethodNode, List<TransformRuleDefinition>> byMethod = new LinkedHashMap<>();
         for (TransformRuleDefinition rule : rules) {
-            Optional<MethodNode> method = ClassTransformPlanner.findMethod(classNode, rule.target());
+            Optional<MethodNode> method = ClassTransformPlanner.findMethod(classNode, rule);
             Optional<String> problem = method.isEmpty()
                     ? Optional.of("the method is gone")
                     : MethodActionApplier.checkPrecondition(rule.action(), method.get());
@@ -180,9 +183,22 @@ public final class ClassTransformExecutor {
                         + " to " + internalName + " after another loader's transformer changed it: "
                         + problem.get());
             } else {
-                applicable.add(rule);
+                byMethod.computeIfAbsent(method.orElseThrow(), ignored -> new ArrayList<>())
+                        .add(rule);
             }
         }
+        // An early observer may already be on the method a redirect now matches. Check it too,
+        // but never apply or report an early rule a second time.
+        for (TransformRuleDefinition early : earlyRules(internalName)) {
+            ClassTransformPlanner.findMethod(classNode, early)
+                    .map(byMethod::get)
+                    .ifPresent(group -> group.add(early));
+        }
+        List<TransformRuleDefinition> applicable = new ArrayList<>();
+        byMethod.forEach((method, group) -> {
+            List<TransformRuleDefinition> ordered = orderLateRules(internalName, method, group, skipped);
+            ordered.stream().filter(ClassTransformExecutor::late).forEach(applicable::add);
+        });
         if (applicable.isEmpty() && reopened.isEmpty()) {
             return bytes;
         }
@@ -190,6 +206,46 @@ public final class ClassTransformExecutor {
         byte[] transformed = transformUncached(internalName, bytes, applicable, reopened);
         record(internalName, applicable, reopened, bytes, transformed, false);
         return transformed;
+    }
+
+    private List<TransformRuleDefinition> orderLateRules(
+            String owner, MethodNode method, List<TransformRuleDefinition> group, Consumer<String> skipped) {
+        // Filtering the plan preserves its order even when the host took a call in the middle
+        // of an "after" chain. Only a merge of previously distinct methods needs a new check.
+        if (group.stream().map(plan::plannedTarget).distinct().limit(2).count() == 1) {
+            return group;
+        }
+        // Early rules were appended after late ones. Walk the original plan to link surviving
+        // neighbours within each method, leaving the order across methods to explicit "after" edges.
+        Set<String> surviving = new LinkedHashSet<>();
+        group.forEach(rule -> surviving.add(rule.ruleId()));
+        Map<MethodTarget, String> last = new LinkedHashMap<>();
+        Map<String, String> predecessors = new LinkedHashMap<>();
+        for (TransformRuleDefinition rule : plan.rulesByClass().get(owner)) {
+            if (surviving.contains(rule.ruleId())) {
+                String previous = last.put(plan.plannedTarget(rule), rule.ruleId());
+                if (previous != null) {
+                    predecessors.put(rule.ruleId(), previous);
+                }
+            }
+        }
+        Optional<List<TransformRuleDefinition>> order = ClassTransformPlanner.declaredOrder(group, predecessors);
+        Optional<String> conflict = ClassTransformPlanner.combinationProblem(group, order.isPresent());
+        if (conflict.isEmpty()) {
+            return order.orElseThrow();
+        }
+        String reason =
+                "after host transformation of " + owner + "." + method.name + method.desc + ": " + conflict.get();
+        for (TransformRuleDefinition rule : group) {
+            if (!late(rule)) {
+                continue;
+            }
+            if (rule.failurePolicy() == TransformFailurePolicy.ABORT_STARTUP) {
+                throw failure(TransformProblemCode.CONFLICTING_RULES, rule, reason);
+            }
+            skipped.accept(new TransformProblem(TransformProblemCode.CONFLICTING_RULES, rule, reason).toString());
+        }
+        return List.of();
     }
 
     /**
@@ -287,7 +343,7 @@ public final class ClassTransformExecutor {
         // precondition was checked on the untouched method.
         Map<MethodNode, List<MethodTransformAction>> byMethod = new LinkedHashMap<>();
         for (TransformRuleDefinition rule : rules) {
-            MethodNode method = ClassTransformPlanner.findMethod(classNode, rule.target())
+            MethodNode method = ClassTransformPlanner.findMethod(classNode, rule)
                     .orElseThrow(() -> failure(
                             TransformProblemCode.TARGET_METHOD_NOT_FOUND,
                             rule,

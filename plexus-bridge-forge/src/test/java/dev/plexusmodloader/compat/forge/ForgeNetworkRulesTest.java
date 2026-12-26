@@ -65,7 +65,7 @@ class ForgeNetworkRulesTest {
         try (JarFile jar = new JarFile(universal.toFile())) {
             TransformPlan plan =
                     new ClassTransformPlanner().plan(rules, "26.2", GameSide.CLIENT, name -> read(jar, name));
-            assertEquals(9, plan.acceptedRuleCount(), plan.rejected().toString());
+            assertEquals(15, plan.acceptedRuleCount(), plan.rejected().toString());
 
             ClassTransformExecutor executor = new ClassTransformExecutor(plan, Optional.empty(), entry -> {});
             for (ForgeNetworkRules.Redirect redirect : ForgeNetworkRules.REDIRECTS) {
@@ -116,7 +116,7 @@ class ForgeNetworkRulesTest {
                 .findFirst()
                 .orElseThrow();
         List<String> missing = ForgeNetworkRules.missing(neoForge);
-        assertEquals(9, missing.size(), missing::toString);
+        assertEquals(15, missing.size(), missing::toString);
         missing.forEach(line -> assertTrue(line.contains("has no method"), line));
     }
 

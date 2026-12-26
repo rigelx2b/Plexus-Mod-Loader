@@ -26,4 +26,12 @@ public final class GameLayer1_20_4 implements GameLayer {
                 .orElse(false);
         return client ? TitleScreenModCounts.lines() : List.of();
     }
+
+    @Override
+    public List<String> brandingRows(int rowsBelow) {
+        boolean client = LayerState.context()
+                .map(context -> context.side() == GameSide.CLIENT)
+                .orElse(false);
+        return client ? TitleScreenModCounts.rows(rowsBelow) : List.of();
+    }
 }

@@ -26,4 +26,4 @@ Mods: Implement `SystemProvider<T>` and declare it in `replacesSystems` in `plex
 Mod declaration → Conflict resolution → Provider creation and validation → Version adapter hook uses the active implementation via `SystemLookup`.
 
 ## Known limitations
-There is currently only one system, `plexus:game_brand`, with one point (`brand`). Points, dependencies between systems and lifecycle callbacks are exercised by unit tests with test systems until the systems of ADR-0057 to ADR-0059 arrive. There is no safe-mode start with the default yet (ADR-0056 open question).
+There is currently only one system, `plexus:game_brand`, with one point (`brand`). Points, dependencies between systems and lifecycle callbacks are exercised by unit tests with test systems until the systems of ADR-0057 and ADR-0059 arrive. There is no safe-mode start with the default yet (ADR-0056 open question).

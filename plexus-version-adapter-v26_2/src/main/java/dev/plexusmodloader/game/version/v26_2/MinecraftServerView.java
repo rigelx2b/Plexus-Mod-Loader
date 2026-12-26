@@ -7,7 +7,7 @@ import java.lang.invoke.MethodType;
 
 /**
  * {@link ServerView} over a Minecraft 26.2 {@code net.minecraft.server.MinecraftServer}. Members are
- * resolved once with exact names and descriptors (design doc §5.5); if any signature differs the
+ * resolved once with exact names and descriptors; if any signature differs the
  * resolution fails with a clear error instead of picking a similar method.
  */
 final class MinecraftServerView implements ServerView {

@@ -43,7 +43,7 @@ import net.neoforged.fml.ModList;
  *
  * <p>A failure stops the game: the hook throws FML's {@code ModLoadingException} for the mod, after the registries are
  * closed. Rolling back and constructing the other held mods a second time is not done: their classes would already be
- * initialised and their listeners on Forge's static buses added (the owner's fallback, ADR-0051 54).
+ * initialised and their listeners on Forge's static buses added (ADR-0051 54).
  *
  * <p>Minecraft's and NeoForge's members are reached by reflection from the game class loader, as checked with {@code
  * javap} on NeoForge 26.1.0.19-beta, 26.1.1.15-beta, 26.1.2.122, 26.2.0.93 and 26.3.0.98.
@@ -191,8 +191,11 @@ final class ForgeLateMods {
                 Object registryKey = key.invoke(null, id);
                 for (ForgeModContainer mod : mods) {
                     current[0] = mod;
-                    registration.postLate(registryKey, target, mod.forgeModBus());
+                    registration.postLate(registryKey, target, mod.forge());
                 }
+                current[0] = null;
+                // ADR-0051 106: Forge applies its object holders after the registry's event.
+                registration.standInLate(registryKey, target, classes);
             }
         } catch (java.lang.reflect.InvocationTargetException e) {
             throw e.getCause() instanceof RuntimeException runtime ? runtime : new IllegalStateException(e.getCause());

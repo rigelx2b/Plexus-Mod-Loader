@@ -142,6 +142,10 @@ final class WorldgenModifier {
      * Rebuilds every dimension's per-step feature index from the changed biomes. A chunk generator
      * builds that index once, and the client's world creation and loading screens already did so
      * before the server starts; a feature missing from it crashes feature placement.
+     *
+     * <p>The field is the game's own {@code Supplier} beside MinecraftForge and NeoForge too: Forge 49.2.13 and NeoForge
+     * 20.4.253 do not patch this class. Forge does from 1.21.1 on, and those game layers call its {@code
+     * refreshFeaturesPerStep()} instead.
      */
     @SuppressWarnings("unchecked")
     private static void refreshFeatureIndexes(RegistryAccess registries) {

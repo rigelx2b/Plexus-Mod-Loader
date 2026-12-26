@@ -36,6 +36,21 @@ class ModDependencyResolverTest {
                 result.loadOrder().stream().map(mod -> mod.id().value()).toList());
     }
 
+    /** Fabric mods list the game and Java among their dependencies; a Plexus Mod's author gets told where they go. */
+    @Test
+    void minecraftAndJavaAmongTheDependenciesAreExplained() {
+        List<ModMetadata> mods = List.of(
+                mod("addon", "1.0.0", ModEnvironment.BOTH, ordered("minecraft", ">=26.2.0", "java", ">=25.0.0")));
+
+        ModDependencyResolver.Result result = resolver.resolve(mods, "26.2", GameSide.CLIENT, PLEXUS_MOD_LOADER);
+
+        assertEquals(
+                List.of(DependencyProblemCode.MISSING_DEPENDENCY, DependencyProblemCode.MISSING_DEPENDENCY),
+                codes(result));
+        assertTrue(result.problems().get(0).message().contains("\"minecraft\" field of plexus.mod.json"));
+        assertTrue(result.problems().get(1).message().contains("always runs on Java 25"));
+    }
+
     @Test
     void reportsMissingDependencyAndVersionMismatchTogether() {
         List<ModMetadata> mods =
@@ -61,6 +76,31 @@ class ModDependencyResolverTest {
         String message = result.problems().getFirst().message();
         assertTrue(message.contains("requires 'plexus' >=1.0.0 <2.0.0 but version 2.0.0 is installed"), message);
         assertTrue(message.contains("built for another Plexus Mod Loader version"), message);
+    }
+
+    @Test
+    void aModBuiltForThe2xRangeIsRejectedBy3() {
+        List<ModMetadata> mods =
+                List.of(mod("two_x_mod", "1.0.0", ModEnvironment.BOTH, Map.of("plexus", ">=2.0.0 <3.0.0")));
+        SemanticVersion runtime = SemanticVersion.parse("3.0.0").orElseThrow();
+
+        ModDependencyResolver.Result result = resolver.resolve(mods, "26.2", GameSide.CLIENT, runtime);
+
+        assertEquals(List.of(DependencyProblemCode.DEPENDENCY_VERSION_MISMATCH), codes(result));
+        String message = result.problems().getFirst().message();
+        assertTrue(message.contains("requires 'plexus' >=2.0.0 <3.0.0 but version 3.0.0 is installed"), message);
+    }
+
+    @Test
+    void aModBuiltForThe3xRangeLoadsOn3() {
+        List<ModMetadata> mods =
+                List.of(mod("three_x_mod", "1.0.0", ModEnvironment.BOTH, Map.of("plexus", ">=3.0.0 <4.0.0")));
+        SemanticVersion runtime = SemanticVersion.parse("3.0.0").orElseThrow();
+
+        ModDependencyResolver.Result result = resolver.resolve(mods, "26.2", GameSide.CLIENT, runtime);
+
+        assertTrue(result.problems().isEmpty(), () -> result.problems().toString());
+        assertEquals(1, result.loadOrder().size());
     }
 
     @Test

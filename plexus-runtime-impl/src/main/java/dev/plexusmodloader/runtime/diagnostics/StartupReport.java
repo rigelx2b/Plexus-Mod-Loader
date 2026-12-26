@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * Machine-readable summary of one launch: which mods loaded, which files were blocked, which
  * provider is active for every system, and which transformations were planned or rejected. It is
- * the first version of the System Explorer and Transformation Report from design doc §5.10.
+ * the first version of the System Explorer and Transformation Report.
  *
  * @param plexusVersion Plexus Mod Loader runtime version
  * @param gameVersion Minecraft version

@@ -70,32 +70,13 @@ When Forge or NeoForge patches a vanilla Minecraft class, traditional Fabric Mix
 | **Supported Minecraft** | `26.1`, `26.1.1`, `26.1.2`, `26.2`, `26.3` | **Stable** | Java 25 required across all platforms. |
 | **Fabric Mod Support** | Fabric Loader 0.19.5 API / Mixin 0.8.7 | **Full** | 138+ popular Fabric mods verified concurrently on 26.2. |
 | **Quilt Mod Support** | Quilt Loader 0.31.x / `quilt.mod.json` | **Full** | 114+ Quilt-only Modrinth mods verified. |
-| **Forge Mod Support** | MinecraftForge 62.0.9 ~ 66.1.0 | **Full** | Verified on client, dedicated server, and GameTest servers. |
+| **Forge Mod Support** | MinecraftForge 62.0.9 ~ 66.1.13 | **Full** | Verified on client, dedicated server, and GameTest servers. |
 | **NeoForge Mod Support** | NeoForge 26.1.0 ~ 26.3.0 | **Full** | Runs via unified FML layer; runs alongside Fabric/Quilt. |
 | **Fabric API on Forge** | Every Fabric API module of the 26.2 corpus | **Partial** | `corpusFabricForge` on 26.2 (2026-10-27): no Fabric API module is left out next to Forge; Architectury, Balm and Lithium still are (`PLEXUS-COMPAT-224`): Forge replaced the spawn checks, the crop moisture read and parts of `Level.setBlock` they hook. |
 | **Fabric API on NeoForge** | 10 modules left out on 26.2 | **Partial** | `corpusFabricNeoForge` on 26.2 (2026-10-27): block, content-registries, crash-report-info, data-generation, entity-events, events-interaction, item, registry-sync, resource-conditions and transfer are left out (`PLEXUS-COMPAT-224`). |
 | **NeoForge Injection Points** | Every `NeoForgeInjectionPoints` entry | **Checked** | `NeoForgeInjectionPointsTest` against NeoForge 26.2.0.93's patched client and vanilla 26.2 (2026-10-27). The four 1.2.3 client entries named calls vanilla does not make; `openMenu` was corrected, the other three removed. |
 | **Custom Loading UI** | `PlexusLoadingOverlay` | **Done** | Font corruption fix merged in 1.2.3; loader mod count overlay. |
 | **Bug Reporting Flow** | GitHub Issues Direct Route | **Done** | Exceptions & crash UI direct users to official issue tracker. |
-
----
-
-## 4. Immediate Roadmap & Future Milestones
-
-### Milestone A: Client-Side & NeoForge Fabric API Adaptation (In Progress)
-- **Done (2026-10-27):** the NeoForge injection points are checked against NeoForge's patched client (`NeoForgeInjectionPointsTest`), and the Fabric API modules left out next to Forge (none) and NeoForge (10) were measured on 26.2.
-- **`fabric-registry-sync-v0` next to NeoForge:** now the module that keeps the most others out; `fabric-menu-api-v1` no longer meets NeoForge's patch, but needs its `RegistryEntryAddedCallback` (`PLEXUS-COMPAT-111`).
-- **`fabric-screen-api-v1`:** Retarget `GuiMixin:onExtractGui` for NeoForge client UI mods (`ModMenu`, etc.). NeoForge's `Gui.extractRenderState` no longer calls `Screen.extractRenderStateWithTooltipAndSubtitles`; find where it moved before adding a point.
-- **`fabric-data-attachment-api-v1`:** Integrate NeoForge's `AttachmentType` extensions.
-- **Rendering & Model Modules:** Adapt `fabric-renderer-api-v1`, `fabric-rendering-v1`, and `fabric-model-loading-api-v1` for client-side shaders and resource packs.
-
-### Milestone B: Minecraft 26.3 Real-World Corpus Verification
-- **Done headless (2026-10-27):** the 26.3 corpus list (`mod-corpus-26.3.json`: 43 Fabric, 42 Forge, 44 NeoForge) passes `corpusFabric` (98 loaded, 73 not), `corpusFabricServer` (100 / 74), `corpusForge` (30 of 38), `corpusForgeServer` (33 of 41), `corpusNeoForge` (FML loads 50) and `corpusNeoForgeServer` (49).
-- Still open: the Quilt list for 26.3 (`mod-corpus-quilt-26.3.json`), the mixed-loader tasks (`corpusFabricForge`, `corpusFabricNeoForge`, ...) and the window runs on 26.3.
-- Hardening against 26.3-specific game changes (SDL keyboard handling, shader `#include`, data pack overlay formats).
-
-### Milestone C: Technical Benchmarking
-- Publish detailed memory, tick-rate, and startup benchmarks comparing Plexus against standalone loaders.
 
 ---
 
@@ -122,9 +103,9 @@ When Forge or NeoForge patches a vanilla Minecraft class, traditional Fabric Mix
 
 ---
 
-## 5. Development & Contributions
+## 4. Development & Contributions
 
-Plexus Mod Loader is open source under the **MIT License** starting with version 2.1.0.
+Plexus Mod Loader is open source under **MPL-2.0** starting with version 3.0.0. MIT-licensed 2.x releases retain their existing terms.
 - Developer instructions, building from source, and module navigation: **[DEVELOPING.md](DEVELOPING.md)**
 - Deep dive into internal transform systems and classloader topology: **[ARCHITECTURE.md](ARCHITECTURE.md)**
 - Issue tracking & feature requests: **[GitHub Issues](https://github.com/rigelx2b/Plexus-Mod-Loader/issues)**

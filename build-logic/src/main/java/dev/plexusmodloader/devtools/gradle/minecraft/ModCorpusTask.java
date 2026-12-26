@@ -38,8 +38,8 @@ import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
 /**
- * {@code modCorpus}: downloads a fixed set of real mods from Modrinth for compatibility tests (design doc
- * §15.4). The set is the lock file in the repository (mod, version, file, SHA-512); every download is checked
+ * {@code modCorpus}: downloads a fixed set of real mods from Modrinth for compatibility tests. The set is the lock file
+ * in the repository (mod, version, file, SHA-512); every download is checked
  * against its hash, and the jars stay in the build directory, never in the repository. With {@link
  * #getRefresh()} the lock is rebuilt first from Modrinth's most downloaded mods for the game version and
  * loader, plus the dependencies those versions require.

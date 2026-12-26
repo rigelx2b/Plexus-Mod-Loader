@@ -3,7 +3,10 @@ package dev.plexusmodloader.compat.forge.fml;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -33,7 +36,13 @@ import net.neoforged.bus.api.IEventBus;
  * <p>Classes are found by name in the game class loader and used through {@link MethodHandles#publicLookup()}, as in
  * {@link ForgeGameEvents}.
  *
- * <p>Thread: {@link #listen} on FML's construct stage; the listener runs on the client thread making the game.
+ * <p>A Forge mod may also register on the game's manager itself after that, as JourneyMap does in load complete. Forge's
+ * list takes it. NeoForge's sorted list is unmodifiable on 26.1 and 26.1.1 ({@code ReloadListenerSort.sortListeners}
+ * returns {@code Collections.unmodifiableList}; from 26.1.2 on it can be added to), so {@link #openListeners} puts a copy
+ * in its place that can be added to (ADR-0051 165).
+ *
+ * <p>Thread: {@link #listen} on FML's construct stage; the listener runs on the client thread making the game; {@link
+ * #openListeners} on NeoForge's loading threads.
  */
 final class ForgeClientReloadListeners {
 
@@ -46,6 +55,7 @@ final class ForgeClientReloadListeners {
     private static boolean looked;
     private static ForgeClientReloadListeners forwarding;
     private static Object lastPosted;
+    private static boolean opened;
 
     private final Class<? extends Event> neoForge;
     private final MethodHandle newManager;
@@ -125,6 +135,37 @@ final class ForgeClientReloadListeners {
         if (forwarding != null) {
             forwarding.listenOn(modBus);
         }
+    }
+
+    /**
+     * Lets Forge mods register reload listeners on the game's resource manager from their lifecycle events on (ADR-0051
+     * 165): once per game, before the first Forge mod gets the event of a stage that runs with {@code minecraft} there.
+     * NeoForge has sorted the listeners by then, in {@code Minecraft}'s constructor. When the list cannot be replaced,
+     * that is logged and the game's list stays.
+     *
+     * @param minecraft the game's {@code Minecraft}
+     */
+    static synchronized void openListeners(Object minecraft, Consumer<String> log) {
+        if (opened) {
+            return;
+        }
+        opened = true;
+        try {
+            replaceListeners(
+                    minecraft.getClass().getMethod("getResourceManager").invoke(minecraft));
+        } catch (InvocationTargetException e) {
+            throw new IllegalStateException("Minecraft.getResourceManager() failed (ADR-0051 165)", e.getCause());
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            log.accept("Forge on NeoForge: the game's list of client reload listeners stays as NeoForge made it (" + e
+                    + "); a Forge mod that registers one after startup may fail (ADR-0051 165)");
+        }
+    }
+
+    /** Puts a copy that can be added to in place of the {@code listeners} of {@code manager}. */
+    static void replaceListeners(Object manager) throws ReflectiveOperationException {
+        Field listeners = manager.getClass().getDeclaredField("listeners");
+        listeners.setAccessible(true);
+        listeners.set(manager, new ArrayList<>((List<?>) listeners.get(manager)));
     }
 
     @SuppressWarnings("unchecked")

@@ -5,6 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.plexusmodloader.compat.bridge.IdleTimeoutDownload;
+import dev.plexusmodloader.runtime.diagnostics.PlexusLaunchException;
+import dev.plexusmodloader.runtime.lifecycle.RuntimePhase;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -39,8 +41,8 @@ import org.slf4j.LoggerFactory;
  * the player had put it in the mods folder. The jar is downloaded from Modrinth once, checked against the SHA-512 Plexus
  * Mod Loader pins ({@code fabric-api-releases.properties}), and kept in {@code .plexus/fabric-api/} of the game
  * directory; later launches only check the hash. The player sees the download on the early loading window and in the
- * log ({@code PLEXUS-DISCOVERY-004}); a failed download leaves the mods as they are and says so ({@code 005}). Plexus
- * Mod Loader ships none of Fabric API's files.
+ * log ({@code PLEXUS-DISCOVERY-004}); a failed download stops the launch ({@code 008}, ADR-0066). Plexus Mod Loader ships
+ * none of Fabric API's files.
  *
  * <p>Not added: with {@code -Dplexus.fabricApi=off}, in a development launch (mods from {@code -Dplexus.devModJars},
  * such as the Gradle runs, unless {@code -Dplexus.fabricApi=on}), without a pinned release for the version, and where
@@ -59,7 +61,9 @@ public final class FabricApiProvision {
     public enum Host {
         NONE,
         FORGE,
-        NEOFORGE
+        NEOFORGE,
+        /** NeoForge, which also runs the Forge mods (Forge on NeoForge, ADR-0051). */
+        NEOFORGE_WITH_FORGE
     }
 
     /** A pinned Fabric API build: its version, its Modrinth file and that file's SHA-512. */
@@ -105,7 +109,9 @@ public final class FabricApiProvision {
 
     /**
      * {@code files} with the pinned Fabric API added when the mods need it and none of them is Fabric API; {@code files}
-     * itself otherwise, and when the jar cannot be had (reported, not thrown).
+     * itself otherwise.
+     *
+     * @throws PlexusLaunchException ({@code PLEXUS-DISCOVERY-008}) when the jar cannot be downloaded
      */
     public List<DiscoveredModFile> provide(
             List<DiscoveredModFile> files, String gameVersion, Host host, boolean developmentLaunch) {
@@ -114,13 +120,14 @@ public final class FabricApiProvision {
         }
         // A jar for several loaders that the host loader runs (CustomSkinLoader's, with a ModLauncher service) needs no
         // Fabric API.
-        Optional<ModFileKind> hostKind = switch (host) {
-            case FORGE -> Optional.of(ModFileKind.FORGE);
-            case NEOFORGE -> Optional.of(ModFileKind.NEOFORGE);
-            case NONE -> Optional.empty();
+        Set<ModFileKind> hostKinds = switch (host) {
+            case FORGE -> Set.of(ModFileKind.FORGE);
+            case NEOFORGE -> Set.of(ModFileKind.NEOFORGE);
+            case NEOFORGE_WITH_FORGE -> Set.of(ModFileKind.NEOFORGE, ModFileKind.FORGE);
+            case NONE -> Set.of();
         };
         boolean fabricMods = files.stream()
-                .filter(file -> hostKind.map(kind -> !file.isFor(kind)).orElse(true))
+                .filter(file -> hostKinds.stream().noneMatch(file::isFor))
                 .anyMatch(file -> file.isFor(ModFileKind.FABRIC) || file.isFor(ModFileKind.QUILT));
         if (!fabricMods || files.stream().anyMatch(FabricApiProvision::isFabricApi)) {
             return files;
@@ -136,16 +143,13 @@ public final class FabricApiProvision {
         if (release.isEmpty()) {
             return files;
         }
-        Optional<Path> jar = ensure(release.get());
-        if (jar.isEmpty()) {
-            return files;
-        }
+        Path jar = ensure(release.get());
         LOGGER.info(
                 "[Plexus Mod Loader] PLEXUS-DISCOVERY-004 Fabric API {} is added automatically from {}. Putting your own Fabric API in the mods folder makes Plexus use that one instead, and -Dplexus.fabricApi=off turns this off.",
                 release.get().version(),
-                jar.get());
+                jar);
         List<DiscoveredModFile> withFabricApi = new ArrayList<>(files);
-        withFabricApi.add(new DiscoveredModFile(jar.get(), ModFileKind.FABRIC, Optional.empty()));
+        withFabricApi.add(new DiscoveredModFile(jar, ModFileKind.FABRIC, Optional.empty()));
         return List.copyOf(withFabricApi);
     }
 
@@ -163,16 +167,16 @@ public final class FabricApiProvision {
         return switch (host) {
             case NONE -> true;
             case FORGE -> true;
-            case NEOFORGE -> !gameVersion.equals("1.20.4") && !gameVersion.equals("1.21.1");
+            case NEOFORGE, NEOFORGE_WITH_FORGE -> !gameVersion.equals("1.20.4") && !gameVersion.equals("1.21.1");
         };
     }
 
-    /** The jar in the cache, downloaded first when it is missing or damaged; empty when it cannot be had. */
-    Optional<Path> ensure(Release release) {
+    /** The jar in the cache, downloaded first when it is missing or damaged; stops the launch when it cannot be had. */
+    Path ensure(Release release) {
         Path target = cacheDirectory.resolve(release.version()).resolve(release.fileName());
         try {
             if (Files.isRegularFile(target) && sha512(target).equalsIgnoreCase(release.sha512())) {
-                return Optional.of(target);
+                return target;
             }
             status.accept(String.format(java.util.Locale.ROOT, "Downloading Fabric API %s", release.version()));
             LOGGER.info(
@@ -189,13 +193,17 @@ public final class FabricApiProvision {
                 throw new IOException("SHA-512 " + actual + " of " + release.uri() + ", expected " + release.sha512());
             }
             Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            return Optional.of(target);
+            return target;
         } catch (IOException e) {
-            LOGGER.warn(
-                    "[Plexus Mod Loader] PLEXUS-DISCOVERY-005 Failed to download Fabric API {} ({}), so Fabric mods that need Fabric API are not loaded. Connect to the internet and start again, or download Fabric API for this Minecraft version from Modrinth and put it in the mods folder.",
-                    release.version(),
-                    e.getMessage());
-            return Optional.empty();
+            throw new PlexusLaunchException(
+                    RuntimePhase.DISCOVERY.name(),
+                    "PLEXUS-DISCOVERY-008 Fabric API " + release.version() + " could not be downloaded from "
+                            + release.uri() + " (" + e.getMessage()
+                            + "). The game was stopped because Fabric mods that need"
+                            + " it would be missing from your worlds. Connect to the internet and start the game again, or"
+                            + " download Fabric API for this Minecraft version from Modrinth and put it in the mods"
+                            + " folder. If none of your mods needs it, -Dplexus.fabricApi=off starts the game without it.",
+                    e);
         }
     }
 

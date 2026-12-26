@@ -77,14 +77,16 @@ Forge and NeoForge were designed assuming their own classloader structures (ModL
 .\gradlew.bat :plexus-bootstrap:corpusFabricForge
 ```
 
-The tasks in `plexus-bootstrap` require `test-mods/` (and the mod corpus list `plexus-bootstrap/compat/`), so they do not run in this public repository.
+The tasks in `plexus-bootstrap` require `test-mods/` and the mod corpus lists in `plexus-bootstrap/compat/`.
 
 ---
 
 ## 4. Constraints and Caveats
 
-- **Cannot Run Forge and NeoForge Simultaneously (`PLEXUS-COMPAT-221`):**
-  Because MinecraftForge and NeoForge have conflicting vanilla bytecode patches and core class inheritance structures, when mods from both loaders are provided simultaneously, Forge is launched first and NeoForge mods are safely excluded with an explicit reason.
+- **Forge and NeoForge Mods in One Game (`PLEXUS-COMPAT-229`, `PLEXUS-COMPAT-221`):**
+  MinecraftForge and NeoForge patch the same vanilla classes in different ways, so only one of them can host a game. When mods of both loaders are installed, the host decides which mods are left out:
+  - **NeoForge hosts (Forge on NeoForge, experimental).** This is the default on Minecraft 26.1, 26.1.1, 26.1.2, 26.2 and 26.3 since 3.0.0. NeoForge's FML runs the Forge mods that pass the checks before launch. The Forge mods that do not pass are left out with `PLEXUS-COMPAT-229`, each with its reason.
+  - **MinecraftForge hosts.** This is the default before 26.1. On 26.1 to 26.3 it happens with `-Dplexus.forgeOnNeoForge=off` or `-Dplexus.forge=always`, or when NeoForge cannot start. The NeoForge-only mods are left out with `PLEXUS-COMPAT-221`.
 - **Fabric and Quilt Mods with NeoForge 20.4 and 21.1:**
   Fabric and Quilt mods do not run alongside NeoForge 20.4 (1.20.4) and 21.1 (1.21.1); NeoForge's own Mixin in FML's boot layer and its ModList require additional adaptation first.
 - **Unverified Game Windows on 1.20.1, 1.20.4, and 1.21.1:**

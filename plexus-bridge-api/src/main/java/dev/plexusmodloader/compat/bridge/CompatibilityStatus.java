@@ -3,7 +3,7 @@ package dev.plexusmodloader.compat.bridge;
 import dev.plexusmodloader.api.stability.ApiStability;
 import dev.plexusmodloader.api.stability.StabilityLevel;
 
-/** Compatibility status of a mod built for another loader (design doc §13.3). */
+/** Compatibility status of a mod built for another loader. */
 @ApiStability(StabilityLevel.INTERNAL)
 public enum CompatibilityStatus {
     /** Passed the defined test plan. */

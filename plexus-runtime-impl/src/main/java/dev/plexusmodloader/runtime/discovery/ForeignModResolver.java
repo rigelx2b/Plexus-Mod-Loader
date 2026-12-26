@@ -21,7 +21,7 @@ import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
 /**
- * Hands jars built for other loaders to the matching {@link ModLoaderBridge} (design doc §11 step 5).
+ * Hands jars built for other loaders to the matching {@link ModLoaderBridge}.
  * Bridges are optional: without one, the jar is reported as blocked by the caller.
  */
 public final class ForeignModResolver {

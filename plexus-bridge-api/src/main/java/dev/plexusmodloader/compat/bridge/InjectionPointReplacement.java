@@ -94,7 +94,16 @@ public record InjectionPointReplacement(
          * unless the patched method has that call once and its locals at the call, and only there, are the captured
          * ones. Each rule is written after reading the handler: it must not need the call to have run.
          */
-        BEFORE_CALL
+        BEFORE_CALL,
+        /**
+         * {@code method} is a synthetic lambda of vanilla's {@code targetClass} ({@code lambda$static$4}) whose
+         * descriptor is {@code replaced}; the host's patch removed a lambda before it, so javac numbered the same lambda
+         * {@code replacement} (NeoForge 26.3.0.119's {@code Ingredient}, whose {@code CODEC} turns an ingredient back
+         * into its items through {@code lambda$static$3}). An injection into {@code method} moves to {@code replacement}
+         * when the patched class has no {@code method} with that descriptor, and has {@code replacement} with it and with
+         * the instructions of vanilla's {@code method}.
+         */
+        RENUMBERED_LAMBDA
     }
 
     /** A replacement at the same place ({@link Placement#SAME_PLACE}). */

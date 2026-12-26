@@ -149,7 +149,7 @@ public final class ForgeOnNeoForgeLinks {
     /**
      * As {@link #check(GameHost, HostedLaunch, Path, GameSide, List, List, ModLoaderBridge, ClassLoader)}, with what is
      * skipped but not a reason to leave a mod out (an access transformer line naming something the game does not have,
-     * ADR-0051 51) passed to {@code warnings}, one line each.
+     * ADR-0051 51; a Mixin configuration with a plugin, ADR-0051 68) passed to {@code warnings}, one line each.
      *
      * @throws java.io.UncheckedIOException when a jar cannot be read
      */
@@ -179,6 +179,18 @@ public final class ForgeOnNeoForgeLinks {
                     "added by MinecraftForge patches absent from NeoForge, or the mod was built for another Minecraft version");
             // ADR-0051 50: calls the host rewrites to NeoForge's member of the same effect.
             verifier.answeredByHost(dev.plexusmodloader.compat.bridge.ForgePatchMembers.MEMBERS);
+            // ADR-0051 72: the Forge mods' classes as the host defines them (Forge's fluid classes renamed).
+            verifier.classBytesAsLoaded(host.forgeModClassBytes());
+            // ADR-0051 91: the interfaces the Forge mods' mixins add to game classes.
+            List<dev.plexusmodloader.compat.bridge.BridgedInterfaceInjection> supertypes = new ArrayList<>();
+            for (Path jar : forgeMods) {
+                try {
+                    supertypes.addAll(ForgeOnNeoForgeMixins.supertypes(jar, side));
+                } catch (IOException e) {
+                    throw new UncheckedIOException("Failed to read " + jar, e);
+                }
+            }
+            verifier.injectInterfaces(supertypes);
             for (Path jar : forgeMods) {
                 List<Path> others =
                         installed.stream().filter(other -> !other.equals(jar)).toList();
@@ -242,6 +254,11 @@ public final class ForgeOnNeoForgeLinks {
                                 || game.read(internal).isPresent()
                                 || platform.getResource(name) != null;
                     });
+                    Optional<String> mixinExtras = ForgeOnNeoForgeJarInJar.mixinExtras(file, patched);
+                    if (mixinExtras.isPresent()) {
+                        clashes = new ArrayList<>(clashes);
+                        clashes.add(mixinExtras.get());
+                    }
                 }
                 if (!clashes.isEmpty()) {
                     reasons.computeIfAbsent(jar, key -> new ArrayList<>())
@@ -264,7 +281,10 @@ public final class ForgeOnNeoForgeLinks {
                         jar,
                         side,
                         name -> classes.read(name).or(() -> gameLibraryClass(platform, name, libraries)),
-                        libraries::read);
+                        libraries::read,
+                        host.foreignMixinRetargets(),
+                        // ADR-0051 68: a configuration with a plugin is skipped, not a reason.
+                        skipped -> warnings.accept(jar.getFileName() + ": " + skipped + " (ADR-0051 68)"));
                 if (!unfit.isEmpty()) {
                     reasons.computeIfAbsent(jar, key -> new ArrayList<>())
                             .add(unfit.size() + " mixin part(s) that do not fit " + hosted.hostName()
@@ -299,6 +319,17 @@ public final class ForgeOnNeoForgeLinks {
                                             overrides.stream()
                                                     .map(ForgeOnNeoForgeExtensions.Unfit::toString)
                                                     .toList()));
+                }
+                // ADR-0051 72: a fluid type overriding what only Forge's FluidType has is never called once renamed.
+                List<String> fluidOverrides = ForgeOnNeoForgeFluids.unfitOverrides(
+                        jar,
+                        host.forgeModClassBytes(),
+                        name -> libraries.read(name).or(() -> game.read(name)));
+                if (!fluidOverrides.isEmpty()) {
+                    reasons.computeIfAbsent(jar, key -> new ArrayList<>())
+                            .add(fluidOverrides.size() + " override(s) of Forge FluidType methods that "
+                                    + hosted.hostName() + "'s FluidType does not have, so its game never calls them: "
+                                    + String.join("; ", fluidOverrides));
                 }
                 // ADR-0051 53: a client whose host cannot construct Forge mods where MinecraftForge does leaves out the
                 // mods whose construction reads the Minecraft that NeoForge has not made yet; a host that can

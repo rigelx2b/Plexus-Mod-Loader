@@ -1,0 +1,22 @@
+modLoader = "javafml"
+loaderVersion = "[62,)"
+license = "MIT"
+
+[[mods]]
+modId = "forge_permission_reference"
+version = "1.0.0"
+displayName = "Forge Permission Reference"
+
+[[dependencies.forge_permission_reference]]
+modId = "forge"
+mandatory = true
+versionRange = "[62,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.forge_permission_reference]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[26.1,27)"
+ordering = "NONE"
+side = "BOTH"

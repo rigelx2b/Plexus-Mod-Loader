@@ -21,7 +21,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * Decides which mods of other loaders load, given every installed mod of every loader (design doc §13).
+ * Decides which mods of other loaders load, given every installed mod of every loader.
  * A foreign mod loads only when each of its required dependencies is a loadable mod (of any loader) or part
  * of the environment ({@code minecraft}, {@code java}, the bridge's built-in IDs) in an accepted version,
  * nothing it {@code breaks} is present, no other loadable mod uses its ID, and its classes link against this

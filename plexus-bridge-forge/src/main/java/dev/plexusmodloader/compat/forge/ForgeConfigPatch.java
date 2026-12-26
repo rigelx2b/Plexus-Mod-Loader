@@ -95,7 +95,17 @@ final class ForgeConfigPatch {
                     "getConfigValue",
                     "(Lnet/minecraftforge/fml/loading/FMLConfig$ConfigValue;)Ljava/lang/String;",
                     "defaultConfigPath",
-                    "(Ljava/lang/Object;)Ljava/lang/String;"));
+                    "(Ljava/lang/Object;)Ljava/lang/String;"),
+            // ADR-0051 78: the reflection helper's name lookup, which asks the ModLauncher only Forge's launch starts.
+            new Redirect(
+                    "fmlcore-",
+                    "net/minecraftforge/fml/util/ObfuscationReflectionHelper.class",
+                    "remapName",
+                    "net/minecraftforge/fml/loading/FMLLoader",
+                    "getNameFunction",
+                    "(Ljava/lang/String;)Ljava/util/Optional;",
+                    "nameFunction",
+                    "(Ljava/lang/String;)Ljava/util/Optional;"));
 
     private ForgeConfigPatch() {}
 

@@ -66,9 +66,9 @@ for (version in experimentalVersions) {
     }
 }
 
-// The public source repository leaves out examples/, test-mods/ and tools/ (.github/scripts/export-public-repo.py).
-// Without a folder its projects are not included: the loader, the installer and the unit tests still build, and the
-// game test and benchmark tasks that need them do not run.
+// A source tree may leave out examples/, test-mods/ and tools/. Without a folder its projects are not included: the
+// loader, the installer and the unit tests still build, and the game test and benchmark tasks that need them do not
+// run.
 fun includeIfPresent(vararg paths: String) {
     include(*paths.filter { file(it.substringBefore(':')).isDirectory }.toTypedArray())
 }
@@ -92,6 +92,10 @@ includeIfPresent(
     // Fabric API modules implemented on NeoForge and on MinecraftForge (ADR-0031).
     "plexus-fabric-api-neoforge-v26_2",
     "plexus-fabric-api-neoforge-v26_3",
+    // Forge API adapters for Forge on NeoForge, packed into plexus-bridge-forge (ADR-0051 81).
+    "plexus-forge-on-neoforge-v26_1",
+    "plexus-forge-on-neoforge-v26_2",
+    "plexus-forge-on-neoforge-v26_3",
     "plexus-fabric-api-forge-v26_2",
     "plexus-fabric-api-forge-v26_3",
     "plexus-bootstrap",
@@ -105,6 +109,7 @@ includeIfPresent(
     "test-mods:transform-conflict",
     // Cross-loader dependency and robustness scenarios (compatibilityMatrix).
     "test-mods:native-library",
+    "test-mods:native-reload-listener",
     "test-mods:native-attribution-probe",
     "test-mods:plexus-client-session",
     "test-mods:native-addon",
@@ -119,6 +124,7 @@ includeIfPresent(
     "test-mods:forge-hello",
     "test-mods:forge-on-neoforge-hello",
     "test-mods:forge-on-neoforge-content",
+    "test-mods:forge-on-neoforge-missing-mappings",
     "test-mods:forge-on-neoforge-registries",
     "test-mods:forge-on-neoforge-new-registries",
     "test-mods:forge-on-neoforge-extension-override",
@@ -131,6 +137,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-late-construction",
     "test-mods:forge-on-neoforge-late-sync",
     "test-mods:forge-on-neoforge-input",
+    "test-mods:forge-on-neoforge-screens",
     "test-mods:forge-on-neoforge-jarjar",
     "test-mods:forge-on-neoforge-nested-mod",
     "test-mods:forge-on-neoforge-patch-member",
@@ -148,6 +155,7 @@ includeIfPresent(
     "test-mods:forge-on-neoforge-constant-unfit",
     "test-mods:forge-on-neoforge-item-extensions",
     "test-mods:forge-on-neoforge-versions",
+    "test-mods:forge-on-neoforge-capabilities",
     "test-mods:forge-on-neoforge-client-classes",
     "test-mods:forge-on-neoforge-permission",
     "test-mods:forge-on-neoforge-only-in",
@@ -159,6 +167,7 @@ includeIfPresent(
     "test-mods:neoforge-fml4-hello",
     "test-mods:neoforge-chunky-driver",
     "test-mods:neoforge-input-driver",
+    "test-mods:neoforge-window-driver",
     "test-mods:neoforge-mixin",
     "test-mods:fabric-registry",
     "test-mods:multi-loader-fallback",
@@ -215,6 +224,8 @@ includeIfPresent(
     "test-mods:fabric-content-registries",
     "test-mods:fabric-biome-modification",
     "test-mods:fabric-custom-fluid",
+    "test-mods:fabric-fluid-only",
+    "test-mods:fabric-api-host-check",
     "test-mods:fabric-data-generation",
     "test-mods:fabric-datagen-run",
     "test-mods:fabric-client-probe",

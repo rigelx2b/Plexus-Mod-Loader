@@ -264,15 +264,24 @@ class ForgeEventPairCheckTest {
     void theTooltipEventHasAShapeOnEveryRelease(String neoForge, String forge) throws IOException {
         List<ForgeEventPairs.Shaped> everyRelease = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> !shaped.forge().equals(TAGS_UPDATED))
+                // ADR-0051 80: Forge 26.3 has no such event, so no mod built for it names one.
+                .filter(shaped ->
+                        !(forge.startsWith("forge-26.3-") && shaped.forge().equals(ENDER_ENTITY)))
+                // ADR-0051 169: NeoForge 26.3 has no furnace fuel event; a mod that names Forge's is left out there.
+                .filter(shaped -> !(forge.startsWith("forge-26.3-")
+                        && shaped.forge().equals("net.minecraftforge.event.furnace.FurnaceFuelBurnTimeEvent")))
                 .toList();
         assertEquals(java.util.Map.of(), ForgeEventPairCheck.unshaped(everyRelease, jar(neoForge), jar(forge)));
     }
+
+    private static final String ENDER_ENTITY = "net.minecraftforge.event.entity.EntityTeleportEvent$EnderEntity";
 
     private static final String TAGS_UPDATED = "net.minecraftforge.event.TagsUpdatedEvent";
 
     /**
      * ADR-0051 62: Forge's tag update event is built from NeoForge's {@code ClientPacketReceived}, which NeoForge has
-     * from {@code 26.1.2.122} on; on {@code 26.1} and {@code 26.1.1} no shape holds, and why is named.
+     * from {@code 26.1.2.122} on; on {@code 26.1} and {@code 26.1.1} that shape does not hold, and why is named
+     * (ADR-0051 163 adds the shape those two have).
      */
     @ParameterizedTest
     @CsvSource({
@@ -286,6 +295,8 @@ class ForgeEventPairCheckTest {
             throws IOException {
         List<ForgeEventPairs.Shaped> tags = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().equals(TAGS_UPDATED))
+                .map(shaped -> new ForgeEventPairs.Shaped(
+                        shaped.forge(), List.of(shaped.shapes().getFirst())))
                 .toList();
         assertEquals(1, tags.size());
         java.util.Map<String, String> unshaped = ForgeEventPairCheck.unshaped(tags, jar(neoForge), jar(forge));
@@ -313,6 +324,43 @@ class ForgeEventPairCheckTest {
         List<String> missing = ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.3."), jar("forge-26.3-"));
         assertEquals(1, missing.size(), missing::toString);
         assertTrue(missing.getFirst().contains("no isIntegratedServer()Z"), missing::toString);
+    }
+
+    /**
+     * ADR-0051 163: the tags event has its own class for the client's packet from 26.1.2 on, and one class with a cause
+     * on 26.1 and 26.1.1. A cause NeoForge does not have is named.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-, 1",
+        "neoforge-26.1.1., forge-26.1.1-, 1",
+        "neoforge-26.1.2., forge-26.1.2-, 0",
+        "neoforge-26.2., forge-26.2-, 0",
+        "neoforge-26.3., forge-26.3-, 0"
+    })
+    void theTagsEventHasAShapeOnEveryRelease(String neoForge, String forge, int first) throws IOException {
+        List<ForgeEventPairs.Pair> shapes = ForgeEventPairs.RELEASE_EVENTS.stream()
+                .filter(shaped -> shaped.forge().equals(TAGS_UPDATED))
+                .findFirst()
+                .orElseThrow()
+                .shapes();
+        int holding = 0;
+        while (!ForgeEventPairCheck.missing(List.of(shapes.get(holding)), jar(neoForge), jar(forge))
+                .isEmpty()) {
+            holding++;
+        }
+        assertEquals(first, holding);
+        ForgeEventPairs.Pair caused = shapes.get(1);
+        ForgeEventPairs.Pair wrong = new ForgeEventPairs.Pair(
+                caused.neoForge(),
+                caused.forge(),
+                caused.arguments(),
+                caused.where(),
+                List.of(),
+                java.util.Optional.of(new ForgeEventPairs.OnlyWhen("getUpdateCause", "NO_SUCH_CAUSE")));
+        assertTrue(ForgeEventPairCheck.missing(List.of(wrong), jar(neoForge), jar(forge))
+                .toString()
+                .contains("no getUpdateCause() that can be NO_SUCH_CAUSE"));
     }
 
     /**
@@ -367,7 +415,8 @@ class ForgeEventPairCheckTest {
     }
 
     /**
-     * ADR-0051 29: each screen and input event, and the client command registration (ADR-0051 49), has one shape,
+     * ADR-0051 29: each screen and input event, the client command registration (ADR-0051 49) and the screen drawing
+     * and chat events (ADR-0051 74) has one shape,
      * passed on in a client game only, and it holds on every 26.x release, so no Forge mod is left out for naming one.
      */
     @ParameterizedTest
@@ -382,16 +431,129 @@ class ForgeEventPairCheckTest {
         List<ForgeEventPairs.Shaped> input = ForgeEventPairs.RELEASE_EVENTS.stream()
                 .filter(shaped -> shaped.forge().startsWith("net.minecraftforge.client.event."))
                 .toList();
-        assertEquals(17, input.size());
+        // ADR-0051 M3 added the movement input and the camera angles.
+        assertEquals(36, input.size());
         for (ForgeEventPairs.Shaped shaped : input) {
             assertEquals(1, shaped.shapes().size(), shaped.forge());
-            assertEquals(
-                    ForgeEventPairs.Where.CLIENT, shaped.shapes().getFirst().where(), shaped.forge());
+            assertTrue(shaped.shapes().getFirst().where().clientOnly(), shaped.forge());
         }
+        // ADR-0051 77: the ones NeoForge posts to the mod buses.
+        assertEquals(
+                List.of(
+                        "net.minecraftforge.client.event.TextureStitchEvent$Post",
+                        "net.minecraftforge.client.event.ModelEvent$BakingCompleted"),
+                input.stream()
+                        .filter(shaped -> shaped.shapes().getFirst().where() == ForgeEventPairs.Where.CLIENT_MOD_BUS)
+                        .map(ForgeEventPairs.Shaped::forge)
+                        .toList());
         assertEquals(
                 List.of(),
                 ForgeEventPairCheck.missing(
                         input.stream().map(shaped -> shaped.shapes().getFirst()).toList(), jar(neoForge), jar(forge)));
+    }
+
+    /**
+     * ADR-0051 65: Forge's {@code ScreenEvent$Opening} is built from NeoForge's current and new screen, writes the new
+     * screen back and cancels NeoForge's event when Forge's listeners leave no screen; {@code Init$Pre} and {@code
+     * Init$Post} get consumers that call NeoForge's {@code addListener} and {@code removeListener}.
+     */
+    @Test
+    void theScreenOpeningAndInitShapes() {
+        ForgeEventPairs.Pair opening = shape("ScreenEvent$Opening");
+        assertEquals(
+                List.of(new ForgeEventPairs.Getter("getCurrentScreen"), new ForgeEventPairs.Getter("getNewScreen")),
+                opening.arguments());
+        assertEquals(
+                List.of(new ForgeEventPairs.ValueWrittenBack("getNewScreen", "setNewScreen", true)),
+                opening.writeBacks());
+        for (String init : List.of("ScreenEvent$Init$Pre", "ScreenEvent$Init$Post")) {
+            assertEquals(
+                    List.of(
+                            new ForgeEventPairs.Getter("getScreen"),
+                            new ForgeEventPairs.Getter("getListenersList"),
+                            new ForgeEventPairs.ListenerConsumer("addListener"),
+                            new ForgeEventPairs.ListenerConsumer("removeListener")),
+                    shape(init).arguments(),
+                    init);
+        }
+        // Their abstract superclass, which a listener for both names, is in the scope too.
+        assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/client/event/ScreenEvent$Init"));
+    }
+
+    /** A consumer over a NeoForge method that does not exist, or takes no single object, is named. */
+    @Test
+    void aListenerConsumerNeoForgeLacksIsNamed() throws IOException {
+        ForgeEventPairs.Pair pre = shape("ScreenEvent$Init$Pre");
+        List<ForgeEventPairs.Argument> arguments = new java.util.ArrayList<>(pre.arguments());
+        arguments.set(3, new ForgeEventPairs.ListenerConsumer("dropListener"));
+        ForgeEventPairs.Pair wrong = new ForgeEventPairs.Pair(pre.neoForge(), pre.forge(), arguments, pre.where());
+        List<String> missing = ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.2."), jar("forge-26.2-"));
+        assertEquals(1, missing.size(), missing::toString);
+        assertTrue(missing.getFirst().contains("no dropListener(object)V"), missing::toString);
+    }
+
+    /**
+     * ADR-0051 66: NeoForge's and Forge's tooltip component factory events have what the host passes on, and Forge's
+     * client item extensions have the one call the rule redirects and NeoForge's the members the host calls, on every
+     * 26.x release.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "neoforge-26.1.0., forge-26.1-",
+        "neoforge-26.1.1., forge-26.1.1-",
+        "neoforge-26.1.2., forge-26.1.2-",
+        "neoforge-26.2., forge-26.2-",
+        "neoforge-26.3., forge-26.3-"
+    })
+    void tooltipFactoriesAndItemExtensionsHold(String neoForge, String forge) throws IOException {
+        assertEquals(List.of(), ForgeEventPairCheck.missingTooltipComponentFactories(jar(neoForge), jar(forge)));
+        assertEquals(List.of(), ForgeItemExtensionRules.missing(jar(neoForge), jar(forge)));
+    }
+
+    /** ADR-0051 66: jars swapped have neither event nor the members, and each is named. */
+    @Test
+    void tooltipFactoriesAndItemExtensionsThatDoNotHoldAreNamed() throws IOException {
+        assertEquals(
+                List.of(
+                        "no net/neoforged/neoforge/client/event/RegisterClientTooltipComponentFactoriesEvent",
+                        "no net/minecraftforge/client/event/RegisterClientTooltipComponentFactoriesEvent"),
+                ForgeEventPairCheck.missingTooltipComponentFactories(jar("forge-26.2-"), jar("neoforge-26.2.")));
+        List<String> missing = ForgeItemExtensionRules.missing(jar("forge-26.2-"), jar("neoforge-26.2."));
+        assertEquals(3, missing.size(), missing::toString);
+        assertTrue(missing.getFirst().contains("has no method"), missing::toString);
+    }
+
+    /**
+     * ADR-0051 66: Forge's {@code GatherComponents} is built from NeoForge's stack, screen size, element list and width,
+     * and writes the {@code int} width back; a primitive write-back that would cancel on {@code null}, or whose setter
+     * NeoForge lacks, is named.
+     */
+    @Test
+    void theTooltipGatherEventWritesItsWidthBack() throws IOException {
+        ForgeEventPairs.Pair gather = shape("RenderTooltipEvent$GatherComponents");
+        assertEquals(List.of(new ForgeEventPairs.ValueWrittenBack("getMaxWidth", "setMaxWidth")), gather.writeBacks());
+        ForgeEventPairs.Pair wrong = new ForgeEventPairs.Pair(
+                gather.neoForge(),
+                gather.forge(),
+                gather.arguments(),
+                gather.where(),
+                List.of(
+                        new ForgeEventPairs.ValueWrittenBack("getMaxWidth", "setMaxWidth", true),
+                        new ForgeEventPairs.ValueWrittenBack("getScreenWidth", "setScreenWidth")));
+        List<String> missing = ForgeEventPairCheck.missing(List.of(wrong), jar("neoforge-26.2."), jar("forge-26.2-"));
+        assertEquals(1, missing.size(), missing::toString);
+        assertTrue(missing.getFirst().contains("getMaxWidth() returns I, which is never null"), missing::toString);
+        assertTrue(missing.getFirst().contains("no setScreenWidth(I)V"), missing::toString);
+        assertTrue(ForgeOnNeoForgeScope.allowed("net/minecraftforge/client/event/RenderTooltipEvent$GatherComponents"));
+    }
+
+    private static ForgeEventPairs.Pair shape(String name) {
+        return ForgeEventPairs.RELEASE_EVENTS.stream()
+                .filter(shaped -> shaped.forge().endsWith("." + name))
+                .findFirst()
+                .orElseThrow()
+                .shapes()
+                .getFirst();
     }
 
     /**

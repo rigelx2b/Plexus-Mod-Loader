@@ -24,6 +24,7 @@ import dev.plexusmodloader.compat.fabric.loader.FabricLoaderRuntime;
 import dev.plexusmodloader.compat.fabric.loader.PlexusFabricLauncher;
 import dev.plexusmodloader.compat.fabric.mixin.FabricMixinBootstrap;
 import dev.plexusmodloader.compat.fabric.mixin.HostInterfaceDefaults;
+import dev.plexusmodloader.compat.fabric.mixin.HostMethodReferenceLambdas;
 import dev.plexusmodloader.compat.fabric.mixin.MixinConfigEntry;
 import dev.plexusmodloader.compat.quilt.QuiltLoaderRuntime;
 import java.util.ArrayList;
@@ -161,7 +162,8 @@ public final class FabricBridge implements ModLoaderBridge {
     @Override
     public Map<java.nio.file.Path, List<String>> hostIncompatibilities(
             GameSide side, HostedLaunch host, List<BridgeLaunchContext.LoadedMod> mods, GameClassBytes patched) {
-        return FabricMixinBootstrap.incompatibleOnHost(host, side, mods, patched);
+        // Checked on the classes as the class stage hands them to Mixin (HostMethodReferenceLambdas).
+        return FabricMixinBootstrap.incompatibleOnHost(host, side, mods, HostMethodReferenceLambdas.view(patched));
     }
 
     /**

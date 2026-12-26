@@ -1,0 +1,22 @@
+modLoader = "javafml"
+loaderVersion = "[62,)"
+license = "MIT"
+
+[[mods]]
+modId = "forge_on_neoforge_event_subscriber"
+version = "1.0.0"
+displayName = "Forge on NeoForge Event Subscriber"
+
+[[dependencies.forge_on_neoforge_event_subscriber]]
+modId = "forge"
+mandatory = true
+versionRange = "[62,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.forge_on_neoforge_event_subscriber]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[26.1,27)"
+ordering = "NONE"
+side = "BOTH"

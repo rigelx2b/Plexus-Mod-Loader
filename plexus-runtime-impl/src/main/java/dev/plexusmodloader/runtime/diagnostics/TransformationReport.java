@@ -12,8 +12,7 @@ import java.util.List;
 
 /**
  * Every class that was actually transformed during a run, in load order, with the applied rules,
- * the SHA-256 before and after, and whether the result came from the cache (design doc §5.10
- * "Transformation Report", §12.3). Written when the game exits.
+ * the SHA-256 before and after, and whether the result came from the cache. Written when the game exits.
  *
  * @param gameVersion Minecraft version
  * @param transformedClasses one entry per class Plexus Mod Loader's rules or access wideners changed

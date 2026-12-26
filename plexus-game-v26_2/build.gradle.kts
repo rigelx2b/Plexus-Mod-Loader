@@ -39,7 +39,7 @@ tasks.test {
     }
 }
 
-// Release verification (docs/RELEASE_AND_DEPLOY.md): realJarTests runs `test` only with both patched jars, so the
+// Release verification (docs/DEVELOPMENT.md): realJarTests runs `test` only with both patched jars, so the
 // NeoForge part of BuiltInRulesTest is not skipped.
 val realJarTests = tasks.register("realJarTests") {
     group = "verification"
@@ -50,7 +50,7 @@ gradle.taskGraph.whenReady {
     if (hasTask(realJarTests.get())) {
         val missing = listOf("neoForgePatchedClient", "neoForgePatchedServer").filter { !providers.gradleProperty(it).isPresent }
         if (missing.isNotEmpty()) {
-            throw GradleException("realJarTests needs ${missing.joinToString { "-P$it" }} (docs/RELEASE_AND_DEPLOY.md)")
+            throw GradleException("realJarTests needs ${missing.joinToString { "-P$it" }} (docs/DEVELOPMENT.md)")
         }
     }
 }

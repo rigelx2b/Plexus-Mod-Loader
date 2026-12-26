@@ -2,7 +2,7 @@
 
 # plexus-fabric-api-forge-v26_2 — MinecraftForge 26.2용 Fabric API 호스트 모듈
 
-Plexus Mod Loader의 Mixin 브리지로도 MinecraftForge 옆에서 원래대로 실행할 수 없는 Fabric API 모듈을 위해, `MinecraftForge 26.2-65.1.5`의 훅 위에서 동작하는 자체 Fabric API 구현체("호스트 모듈", `ADR-0031`)를 빌드합니다. NeoForge용은 [`plexus-fabric-api-neoforge-v26_2`](../plexus-fabric-api-neoforge-v26_2/README.md), 26.3용은 [`plexus-fabric-api-forge-v26_3`](../plexus-fabric-api-forge-v26_3/README.md)입니다.
+Plexus Mod Loader의 Mixin 브리지로도 MinecraftForge 옆에서 원래대로 실행할 수 없는 Fabric API 모듈을 위해, `MinecraftForge 26.2-65.1.10`의 훅 위에서 동작하는 자체 Fabric API 구현체("호스트 모듈", `ADR-0031`)를 빌드합니다. NeoForge용은 [`plexus-fabric-api-neoforge-v26_2`](../plexus-fabric-api-neoforge-v26_2/README.md), 26.3용은 [`plexus-fabric-api-forge-v26_3`](../plexus-fabric-api-forge-v26_3/README.md)입니다.
 
 ## 이 모듈이 하는 일
 - Fabric API `0.161.0+26.2`의 같은 모듈과 공개 API가 같은 세 모듈을 빌드합니다: `fabric-biome-api-v1`(`18.0.6+plexus.forge.26.2`, 원본이 로드돼도 대체하는 `always`), `fabric-content-registries-v0`(`11.3.2+plexus.forge.26.2`), `fabric-rendering-fluids-v1`(`6.0.4+plexus.forge.26.2`, `always`).
@@ -21,11 +21,11 @@ Plexus Mod Loader의 Mixin 브리지로도 MinecraftForge 옆에서 원래대로
 ## 무엇을 소유하는가
 - 소스 세트 `src/fabricBiomeApiV1`, `src/fabricContentRegistriesV0`, `src/fabricRenderingFluidsV1`과 각 모듈의 `fabric.mod.json`, Mixin 설정, class tweaker.
 - `fabric.mod.json`의 `custom` 필드 `plexusmodloader:host-module` (`host` `minecraftforge`, `minecraft` `26.2`, `replaces` 각 모듈 버전).
-- 빌드 산출물 jar(`META-INF/plexusmodloader/host-modules/minecraftforge-26.2-65.1.5/`)와 이 모듈의 색인(`always` 표시 포함). `plexus-bridge-fabric`이 다른 호스트 모듈의 색인과 합쳐 jar에 하나로 둡니다(`hostModuleIndex` 작업).
+- 빌드 산출물 jar(`META-INF/plexusmodloader/host-modules/minecraftforge-26.2-65.1.10/`)와 이 모듈의 색인(`always` 표시 포함). `plexus-bridge-fabric`이 다른 호스트 모듈의 색인과 합쳐 jar에 하나로 둡니다(`hostModuleIndex` 작업).
 - `plexus-bridge-fabric`에 산출물을 전달하는 소모성 구성 `hostModuleElements`.
 
 ## 무엇을 하지 않는가
-- MinecraftForge가 없거나 `26.2-65.1.5`가 아닌 릴리스에서는 아무것도 하지 않습니다.
+- MinecraftForge가 없거나 `26.2-65.1.10`가 아닌 릴리스에서는 아무것도 하지 않습니다.
 - NeoForge를 위한 것이 아닙니다.
 - Forgified Fabric API를 다운로드하거나 요구하지 않습니다.
 - 브리지로 이미 실행되는 Fabric API 모듈은 다시 구현하지 않습니다.
@@ -33,7 +33,7 @@ Plexus Mod Loader의 Mixin 브리지로도 MinecraftForge 옆에서 원래대로
 
 ## 의존성
 - Minecraft `26.2` (`plexus.minecraft-compile`, 모듈의 `gradle.properties`에서 `plexusCompileMinecraft=26.2`로 고정).
-- Forge의 패치된 클라이언트 jar: `installForgeClient` 작업(`ForgeClientInstallTask`)이 `MinecraftForge 26.2-65.1.5` 자체 설치 프로그램(SHA-1 `0746b1dc6d93abb4b84f3f924009591b6c85eb80` 검사)을 `--installClient`로 `~/.gradle/caches/plexus-forge/26.2-65.1.5/client`에 실행(첫 사용 시 네트워크 필요)하여 생성되는 `libraries/net/minecraftforge/forge/26.2-65.1.5/forge-26.2-65.1.5-client.jar`를 기반으로 합니다. 이 jar는 공통 클래스도 담고 있어 바닐라 jar보다 앞에 둡니다.
+- Forge의 패치된 클라이언트 jar: `installForgeClient` 작업(`ForgeClientInstallTask`)이 `MinecraftForge 26.2-65.1.10` 자체 설치 프로그램(SHA-1 `c2cc966ee031a135d66815a6dbcd57ac1620fcdf` 검사)을 `--installClient`로 `~/.gradle/caches/plexus-forge/26.2-65.1.10/client`에 실행(첫 사용 시 네트워크 필요)하여 생성되는 `libraries/net/minecraftforge/forge/26.2-65.1.10/forge-26.2-65.1.10-client.jar`를 기반으로 합니다. 이 jar는 공통 클래스도 담고 있어 바닐라 jar보다 앞에 둡니다.
 - `ClassTweakedJarTask`(`<sourceSet>CompileGame`) 작업이 컴파일 시점에만 모듈의 클래스 트위커를 이 jar에 적용합니다.
 - `compileOnly`: Forge universal jar, Forge의 이벤트 버스(`LivingBreatheEvent` 리스너용), Forge mergetool API(`Dist`, `OnlyIn`), Fabric Loader, Mixin, MixinExtras, ASM, `fabric-api-base`, `fabric-resource-loader-v1`, `fabric-lifecycle-events-v1`, jspecify, JetBrains annotations.
 
@@ -57,10 +57,10 @@ Plexus Mod Loader의 Mixin 브리지로도 MinecraftForge 옆에서 원래대로
 - `plexus-runtime-impl`의 단위 테스트 `HostModulesTest`로 대체 로직을 검증합니다.
 
 ## 대표 흐름
-`plexus-fabric-api-neoforge-v26_2`와 같습니다. 호스트 키가 `minecraftforge-26.2-65.1.5`이고, `fabric-biome-api-v1`과 `fabric-rendering-fluids-v1`은 `always` 표시라 원본이 로드돼도 호스트 모듈이 자리를 대신합니다. `fabric-content-registries-v0`은 `224`로 빠졌을 때 대체됩니다.
+`plexus-fabric-api-neoforge-v26_2`와 같습니다. 호스트 키가 `minecraftforge-26.2-65.1.10`이고, `fabric-biome-api-v1`과 `fabric-rendering-fluids-v1`은 `always` 표시라 원본이 로드돼도 호스트 모듈이 자리를 대신합니다. `fabric-content-registries-v0`은 `224`로 빠졌을 때 대체됩니다.
 
 ## 알려진 제한
-- `MinecraftForge 26.2-65.1.5` 전용입니다. 새 Forge 릴리스가 나오면 다시 빌드하고 검증해야 합니다.
+- `MinecraftForge 26.2-65.1.10` 전용입니다. 새 Forge 릴리스가 나오면 다시 빌드하고 검증해야 합니다.
 - 게임 테스트는 바이옴 수정과 Fabric 유체의 익사·수영·보트·유체 안 이동을 확인합니다(`forgeFabricApiGameTest`).
 - content-registries의 클라이언트 mixin(`HudMixin`, `LocalPlayerMixin`)과 Forge 클라이언트 창은 `forgeFluidClient`로 실행했고, Fabric API 전체를 넣은 클라이언트가 월드에 들어갑니다(2026-11-01, 26.2, 26.3). `LocalPlayerMixin`은 Forge가 `LocalPlayer.shouldStopSwimSprinting`에서 `isInWater()` 대신 `isInWaterOrSwimmable()`을 부르는 탓에 `224`였으며 `ForgeInjectionPoints` 규칙으로 옮겼습니다.
 - Fabric API 전체를 넣은 Forge 클라이언트에서 `fabric-data-generation-api-v1`, `fabric-object-builder-api-v1`, `fabric-renderer-api-v1`, `fabric-screen-api-v1`은 아직 `224`로 빠집니다(이번 호스트 모듈 이전부터). 그 때문에 `fabric-renderer-api-v1`을 중첩한 Sodium도 Forge 옆 클라이언트에서 빠집니다(`PLEXUS-COMPAT-111`; `forgeSodiumClient` 실패).

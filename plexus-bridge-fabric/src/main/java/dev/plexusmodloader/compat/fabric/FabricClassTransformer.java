@@ -4,6 +4,7 @@ import dev.plexusmodloader.compat.bridge.BridgeClassTransformer;
 import dev.plexusmodloader.compat.bridge.GameClassBytes;
 import dev.plexusmodloader.compat.fabric.mixin.AttributeBuilderBridge;
 import dev.plexusmodloader.compat.fabric.mixin.HostInterfaceDefaults;
+import dev.plexusmodloader.compat.fabric.mixin.HostMethodReferenceLambdas;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.ClassTransform;
@@ -101,7 +102,9 @@ final class FabricClassTransformer implements BridgeClassTransformer {
             byte[] bytes) {
         byte[] opened = hostEnums == null ? bytes : hostEnums.apply(className, bytes);
         byte[] prepared = extender.apply(className, injector.apply(className, stripper.apply(className, opened)));
-        return adaptHostTargetClass(classes, className, prepared);
+        byte[] adapted = adaptHostTargetClass(classes, className, prepared);
+        // A host's bound method reference where its earlier release had a lambda that mods' mixins wrap (ADR-0051 73).
+        return classes == null ? adapted : HostMethodReferenceLambdas.apply(classes, className, adapted);
     }
 
     private static byte[] adaptHostTargetClass(GameClassBytes classes, String className, byte[] bytes) {

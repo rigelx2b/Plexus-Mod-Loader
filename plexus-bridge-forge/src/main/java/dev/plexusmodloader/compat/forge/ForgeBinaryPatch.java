@@ -19,7 +19,7 @@ import java.util.Arrays;
  * </ol>
  *
  * <p>Applying every patch of Forge 26.2-65.1.5's {@code server.lzma} this way to the vanilla server classes gives
- * byte-identical classes to Forge's installer output (1394 of 1394; {@code docs/plans/FORGE_SUPPORT.md}).
+ * byte-identical classes to Forge's installer output (1394 of 1394).
  *
  * @param originalName the class before patching, as a binary name
  * @param patchedName the class after patching, as a binary name

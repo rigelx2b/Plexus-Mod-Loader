@@ -1,0 +1,19 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "neoforge_chunky_driver"
+version = "1.0.0"
+displayName = "NeoForge Chunky Driver"
+description = "Plexus Mod Loader test mod: runs Chunky's commands on the game test server."
+
+[[mixins]]
+config = "neoforge_chunky_driver.mixins.json"
+
+[[dependencies.neoforge_chunky_driver]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.1,)"
+ordering = "NONE"
+side = "BOTH"

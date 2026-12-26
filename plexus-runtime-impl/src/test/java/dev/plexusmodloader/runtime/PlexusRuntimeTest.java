@@ -49,7 +49,7 @@ class PlexusRuntimeTest {
     @Test
     void launchesTheGameThroughTheTransformingClassLoaderAfterRunningModEntrypoints() throws Throwable {
         Path gameJar = gameJar();
-        Path modJar = modJar(">=2.0.0 <3.0.0", "test-1");
+        Path modJar = modJar(">=3.0.0 <4.0.0", "test-1");
 
         try (LaunchedGame game = new PlexusRuntime().launch(configuration(gameJar, modJar), new String[0])) {
             assertEquals("test-1", game.gameVersion());

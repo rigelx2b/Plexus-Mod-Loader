@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,5 +42,29 @@ class ClientJoinServerTaskTest {
                 "40ec6f88a72a3662a53c2be3615b74e4",
                 entry.get("uuid").getAsString().replace("-", ""),
                 "the client's --uuid in its launch arguments");
+    }
+
+    /** Two clients of one LAN world: the second must not have the host's name, which the server would turn away. */
+    @Test
+    void theJoiningClientPlaysAsAnotherPlayer() {
+        List<String> command = List.of(
+                "-Dpath=C:/PlexusDev/run",
+                "--username",
+                "PlexusDev",
+                "--uuid",
+                "40ec6f88a72a3662a53c2be3615b74e4",
+                "--version",
+                "26.2");
+
+        List<String> joining = ClientJoinServerTask.asPlayer(command, "PlexusJoiner");
+
+        assertEquals("PlexusJoiner", joining.get(2));
+        assertEquals(
+                UUID.nameUUIDFromBytes("OfflinePlayer:PlexusJoiner".getBytes(StandardCharsets.UTF_8))
+                        .toString()
+                        .replace("-", ""),
+                joining.get(4));
+        assertEquals("-Dpath=C:/PlexusDev/run", joining.get(0));
+        assertEquals("26.2", joining.get(6));
     }
 }

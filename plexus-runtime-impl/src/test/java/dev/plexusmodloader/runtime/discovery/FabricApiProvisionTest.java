@@ -3,8 +3,10 @@ package dev.plexusmodloader.runtime.discovery;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.plexusmodloader.runtime.diagnostics.PlexusLaunchException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URI;
@@ -16,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -144,6 +147,43 @@ class FabricApiProvisionTest {
     }
 
     @Test
+    void jarsEitherHostOfForgeOnNeoForgeRunsNeedNoFabricApi() {
+        FabricApiProvision provision = new FabricApiProvision(
+                folder.resolve("game"),
+                (uri, target) -> {
+                    throw new IOException("nothing may be downloaded");
+                },
+                line -> {});
+        for (ModFileKind kind : List.of(ModFileKind.NEOFORGE, ModFileKind.FORGE)) {
+            List<DiscoveredModFile> files = List.of(new DiscoveredModFile(
+                    folder.resolve("both.jar"),
+                    kind,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Set.of(kind, ModFileKind.FABRIC)));
+            assertSame(files, provision.provide(files, "26.3", FabricApiProvision.Host.NEOFORGE_WITH_FORGE, false));
+        }
+    }
+
+    @Test
+    void aFailedDownloadStopsTheLaunchAndNamesTheWayOut() throws Exception {
+        FabricApiProvision provision = new FabricApiProvision(
+                folder.resolve("game"),
+                (uri, target) -> {
+                    throw new java.net.ConnectException("offline");
+                },
+                line -> {},
+                version -> Optional.of(new FabricApiProvision.Release(
+                        "26.3", "0.165.0", URI.create("https://example.invalid/fabric-api-0.165.0%2B26.3.jar"), "00")));
+        List<DiscoveredModFile> files = List.of(fabricMod("sodium"));
+        PlexusLaunchException stopped = assertThrows(
+                PlexusLaunchException.class,
+                () -> provision.provide(files, "26.3", FabricApiProvision.Host.NONE, false));
+        assertTrue(stopped.getMessage().contains("offline"), stopped.getMessage());
+        assertTrue(stopped.getMessage().contains("-Dplexus.fabricApi=off"), stopped.getMessage());
+    }
+
+    @Test
     void aDamagedDownloadIsNotUsed() throws Exception {
         AtomicInteger downloads = new AtomicInteger();
         FabricApiProvision.Release release = new FabricApiProvision.Release(
@@ -158,7 +198,10 @@ class FabricApiProvisionTest {
                 version -> Optional.of(release));
         List<DiscoveredModFile> files = List.of(fabricMod("sodium"));
 
-        assertSame(files, provision.provide(files, "26.3", FabricApiProvision.Host.NONE, false));
+        PlexusLaunchException stopped = assertThrows(
+                PlexusLaunchException.class,
+                () -> provision.provide(files, "26.3", FabricApiProvision.Host.NONE, false));
+        assertTrue(stopped.getMessage().contains("PLEXUS-DISCOVERY-008"), stopped.getMessage());
         assertFalse(Files.exists(folder.resolve("game/.plexus/fabric-api/0.165.0/fabric-api-0.165.0+26.3.jar")));
         assertEquals(1, downloads.get());
     }

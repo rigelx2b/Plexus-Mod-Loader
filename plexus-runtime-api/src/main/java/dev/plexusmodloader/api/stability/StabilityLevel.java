@@ -1,7 +1,7 @@
 package dev.plexusmodloader.api.stability;
 
 /**
- * Compatibility promise of a Plexus Mod Loader API element (design doc §5.4). Every public type declares one
+ * Compatibility promise of a Plexus Mod Loader API element. Every public type declares one
  * through {@link ApiStability}.
  */
 @ApiStability(StabilityLevel.PREVIEW)

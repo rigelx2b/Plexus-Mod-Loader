@@ -90,7 +90,7 @@ Fabric mods write their mixins in the names they were developed with (`method = 
 .\gradlew.bat :plexus-bootstrap:corpusFabric
 ```
 
-The tasks in `plexus-bootstrap` require `test-mods/` (and the mod corpus list `plexus-bootstrap/compat/`), so they cannot be run in this public repository.
+The tasks in `plexus-bootstrap` require `test-mods/` and the mod corpus lists in `plexus-bootstrap/compat/`.
 
 ---
 

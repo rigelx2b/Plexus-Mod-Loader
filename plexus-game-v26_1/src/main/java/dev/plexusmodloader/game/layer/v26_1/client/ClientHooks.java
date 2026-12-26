@@ -14,6 +14,7 @@ import dev.plexusmodloader.api.entity.PlayerView;
 import dev.plexusmodloader.api.event.EventKey;
 import dev.plexusmodloader.api.resource.ResourceId;
 import dev.plexusmodloader.api.world.WorldView;
+import dev.plexusmodloader.compat.bridge.HostReloadListeners;
 import dev.plexusmodloader.game.layer.v26_1.LayerState;
 import dev.plexusmodloader.game.layer.v26_1.ModReloadListener;
 import dev.plexusmodloader.game.layer.v26_1.Networking.PlexusPayload;
@@ -397,7 +398,8 @@ public final class ClientHooks {
 
     /**
      * Before the return of {@code ReloadableResourceManager(PackType)}: the client's resource manager
-     * gets the mod asset listener.
+     * gets the mod asset listener, or a host that sorts the client's listeners itself adds it through its own event
+     * ({@link HostReloadListeners}, NeoForge).
      */
     public static void onResourceManagerCreated(ReloadableResourceManager manager, PackType type) {
         if (type != PackType.CLIENT_RESOURCES) {
@@ -408,8 +410,12 @@ public final class ClientHooks {
                         .filter(NativeDeclarations.ReloadListenerDeclaration::assets)
                         .toList())
                 .orElse(List.of());
-        if (!assets.isEmpty()) {
-            manager.registerReloadListener(new ModReloadListener(assets));
+        if (assets.isEmpty()) {
+            return;
+        }
+        ModReloadListener listener = new ModReloadListener(assets);
+        if (!HostReloadListeners.handOver(HostReloadListeners.Kind.CLIENT_ASSETS, listener)) {
+            manager.registerReloadListener(listener);
         }
     }
 

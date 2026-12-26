@@ -37,7 +37,7 @@ val installNeoForgeClient =
         description = "Installs NeoForge $neoForgeRelease's client with its own installer, for the patched game classes."
         neoForgeVersion = neoForgeRelease
         // The installer Plexus Mod Loader itself checks for 26.2 (plexus-bridge-forge, neoforge-releases.properties).
-        installerSha1 = "97205829a020fc9389f504a77f590b54157c8dde"
+        installerSha1 = "70f09ae3a331bea6f247a20f08219eda00c15e4b"
         javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
         clientDirectory.set(
             layout.dir(provider { gradle.gradleUserHomeDir.resolve("caches/plexus-neoforge/$neoForgeRelease/client") }),
@@ -80,7 +80,7 @@ val transitiveAccessWidenerTweaker = tasks.register<Sync>("transitiveAccessWiden
 }
 
 // What Plexus Mod Loader's Fabric bridge carries (HostModules in plexus-runtime-impl): each jar under the host's key, and an
-// index entry <host key>.<mod id> for it. The host key is HostModules.hostKey of the host's name ("NeoForge 26.2.0.93").
+// index entry <host key>.<mod id> for it. The host key is HostModules.hostKey of the host's name ("NeoForge 26.2.0.95").
 val hostKey = "neoforge-$neoForgeRelease"
 
 /**

@@ -189,7 +189,8 @@ final class ForgeEventPairCheck {
      * key, Forge's registry ({@code null} here) and the registry, the static {@code getBus(BusGroup)}, and {@code
      * register(ResourceKey, Identifier, Supplier)}, which adds to the registry it was given when it has no Forge registry;
      * Forge's {@code RegistryObject} has the one {@code MappedRegistry.isIntrusive()} call the host redirects ({@link
-     * ForgeRegistryObjectPatch}); Forge's {@code ForgeRegistries} has the calls of its registry set-up the host redirects
+     * ForgeRegistryObjectPatch}) and its {@code RegisterEvent.getForgeRegistry()} the one read ({@link
+     * ForgeRegisterEventPatch}); Forge's {@code ForgeRegistries} has the calls of its registry set-up the host redirects
      * ({@link ForgeRegistriesPatch}); and Forge's {@code IForgeRegistry} declares the members the host's view of a game
      * registry answers ({@link ForgeRegistriesPatch#VIEW_METHODS}).
      *
@@ -228,6 +229,16 @@ final class ForgeEventPairCheck {
                 }
                 if (!has(model, "register", FORGE_REGISTER, false)) {
                     missing.add(FORGE_REGISTER_EVENT + ": no register" + FORGE_REGISTER);
+                }
+            }
+            JarEntry registerEvent = forgeJar.getJarEntry(ForgeRegisterEventPatch.CLASS_FILE);
+            if (registerEvent != null) {
+                try (InputStream input = forgeJar.getInputStream(registerEvent)) {
+                    int reads = ForgeRegisterEventPatch.reads(input.readAllBytes());
+                    if (reads != 1) {
+                        missing.add(
+                                FORGE_REGISTER_EVENT + ": getForgeRegistry() reads its registry " + reads + " time(s)");
+                    }
                 }
             }
             JarEntry registryObject = forgeJar.getJarEntry(ForgeRegistryObjectPatch.CLASS_FILE);
@@ -377,6 +388,64 @@ final class ForgeEventPairCheck {
                                 && field.flags().has(AccessFlag.PUBLIC)
                                 && field.flags().has(AccessFlag.STATIC))) {
                     missing.add(FORGE_KEY_MAPPINGS + ": no public static BUS");
+                }
+            }
+            return List.copyOf(missing);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
+    }
+
+    /** Forge's tooltip component factory event (ADR-0051 66), left out when {@link #missingTooltipComponentFactories} names a problem. */
+    static final String FORGE_TOOLTIP_FACTORIES =
+            "net/minecraftforge/client/event/RegisterClientTooltipComponentFactoriesEvent";
+
+    private static final String NEOFORGE_TOOLTIP_FACTORIES =
+            "net/neoforged/neoforge/client/event/RegisterClientTooltipComponentFactoriesEvent";
+
+    /**
+     * What passing NeoForge's tooltip component factory registration on as Forge's ({@code
+     * ForgeTooltipComponentFactories} in the host, ADR-0051 66) needs of NeoForge's {@code neoForgeUniversal} and Forge's
+     * {@code forgeUniversal} jars and they lack; empty when it holds. NeoForge's event is a mod bus event with public
+     * {@code register(Class, Function)}; Forge's has the public constructor taking a map and a public static {@code BUS}.
+     *
+     * @throws IOException when a jar or one of the classes cannot be read
+     */
+    static List<String> missingTooltipComponentFactories(Path neoForgeUniversal, Path forgeUniversal)
+            throws IOException {
+        String register = "(Ljava/lang/Class;Ljava/util/function/Function;)V";
+        try (JarFile neoForgeJar = new JarFile(neoForgeUniversal.toFile());
+                JarFile forgeJar = new JarFile(forgeUniversal.toFile())) {
+            Classes neoForge = new Classes(neoForgeJar);
+            Classes forge = new Classes(forgeJar);
+            List<String> missing = new ArrayList<>();
+            if (neoForge.get(NEOFORGE_TOOLTIP_FACTORIES).isEmpty()) {
+                missing.add("no " + NEOFORGE_TOOLTIP_FACTORIES);
+            } else {
+                if (!inherits(neoForge, NEOFORGE_TOOLTIP_FACTORIES, "register", register)) {
+                    missing.add(NEOFORGE_TOOLTIP_FACTORIES + ": no register" + register);
+                }
+                if (!implementsInterface(neoForge, NEOFORGE_TOOLTIP_FACTORIES, NEOFORGE_MOD_BUS_EVENT)) {
+                    missing.add(NEOFORGE_TOOLTIP_FACTORIES + ": not " + NEOFORGE_MOD_BUS_EVENT);
+                }
+            }
+            Optional<ClassModel> forgeEvent = forge.get(FORGE_TOOLTIP_FACTORIES);
+            if (forgeEvent.isEmpty()) {
+                missing.add("no " + FORGE_TOOLTIP_FACTORIES);
+            } else {
+                ClassModel model = forgeEvent.get();
+                if (model.methods().stream()
+                        .noneMatch(method -> method.methodName().equalsString("<init>")
+                                && method.methodType().equalsString("(Ljava/util/Map;)V")
+                                && method.flags().has(AccessFlag.PUBLIC))) {
+                    missing.add(FORGE_TOOLTIP_FACTORIES + ": no public <init>(Ljava/util/Map;)V");
+                }
+                if (model.fields().stream()
+                        .noneMatch(field -> field.fieldName().equalsString("BUS")
+                                && field.fieldType().equalsString(EVENT_BUS)
+                                && field.flags().has(AccessFlag.PUBLIC)
+                                && field.flags().has(AccessFlag.STATIC))) {
+                    missing.add(FORGE_TOOLTIP_FACTORIES + ": no public static BUS");
                 }
             }
             return List.copyOf(missing);
@@ -575,8 +644,15 @@ final class ForgeEventPairCheck {
         return false;
     }
 
+    /** Whether {@code descriptor} is a field descriptor of a primitive type ({@code V} is not a value). */
+    private static boolean isPrimitive(String descriptor) {
+        return descriptor.length() == 1 && !descriptor.equals("V");
+    }
+
     private static final String RESULT_HOLDER = "Lnet/minecraftforge/common/util/Result$Holder;";
+    private static final String CONSUMER = "Ljava/util/function/Consumer;";
     private static final String ITEM_STACK = "Lnet/minecraft/world/item/ItemStack;";
+    private static final String DELTA_TRACKER = "Lnet/minecraft/client/DeltaTracker;";
     private static final String TOOLTIP_DISPLAY = "Lnet/minecraft/world/item/component/TooltipDisplay;";
 
     /**
@@ -623,6 +699,28 @@ final class ForgeEventPairCheck {
             throws IOException {
         List<String> reasons = new ArrayList<>();
         Optional<String> value = getter(forge, forgeName, writeBack.forgeGetter());
+        if (writeBack instanceof ForgeEventPairs.OppositeWrittenBack opposite) {
+            if (!value.equals(Optional.of("F"))) {
+                reasons.add("no " + opposite.forgeGetter() + "()F on " + forgeName);
+            }
+            if (!inherits(neoForge, neoForgeName, opposite.neoForgeSetter(), "(F)V")) {
+                reasons.add("no " + opposite.neoForgeSetter() + "(F)V");
+            }
+            return reasons;
+        }
+        if (value.isPresent()
+                && isPrimitive(value.get())
+                && writeBack instanceof ForgeEventPairs.ValueWrittenBack written) {
+            // ADR-0051 66: a primitive value goes to NeoForge's setter of that same primitive type.
+            String setter = "(" + value.get() + ")V";
+            if (!inherits(neoForge, neoForgeName, written.neoForgeSetter(), setter)) {
+                reasons.add("no " + written.neoForgeSetter() + setter);
+            }
+            if (written.nullCancels()) {
+                reasons.add(written.forgeGetter() + "() returns " + value.get() + ", which is never null");
+            }
+            return reasons;
+        }
         Optional<String> taken = setterType(neoForge, neoForgeName, writeBack.neoForgeSetter());
         if (value.isEmpty()) {
             reasons.add("no " + writeBack.forgeGetter() + "() on " + forgeName);
@@ -640,6 +738,8 @@ final class ForgeEventPairCheck {
                             + written.neoForgeSetter() + " takes L" + taken.get() + ";");
                 }
             }
+            case ForgeEventPairs.OppositeWrittenBack written ->
+                throw new IllegalStateException(written + " is checked above");
             case ForgeEventPairs.ResultWrittenBack written -> {
                 if (!value.get().equals(RESULT)) {
                     reasons.add(written.forgeGetter() + "() does not return " + RESULT);
@@ -720,6 +820,20 @@ final class ForgeEventPairCheck {
                     }
                     descriptor.append("Z");
                 }
+                case ForgeEventPairs.AsFloat asFloat -> {
+                    String type =
+                            getter(neoForge, neoForgeName, asFloat.method()).orElse("");
+                    if (!type.equals("F") && !type.equals("D")) {
+                        reasons.add("no " + asFloat.method() + "() of a float or double");
+                    }
+                    descriptor.append("F");
+                }
+                case ForgeEventPairs.Opposite opposite -> {
+                    if (!getter(neoForge, neoForgeName, opposite.method()).equals(Optional.of("F"))) {
+                        reasons.add("no " + opposite.method() + "()F");
+                    }
+                    descriptor.append("F");
+                }
                 case ForgeEventPairs.HeldResult held -> {
                     descriptor.append(RESULT_HOLDER);
                     reasons.addAll(heldResult(held, neoForge, neoForgeName, forge, forgeName));
@@ -733,10 +847,46 @@ final class ForgeEventPairCheck {
                     }
                     descriptor.append(TOOLTIP_DISPLAY);
                 }
+                case ForgeEventPairs.ListenerConsumer consumer -> {
+                    if (setterType(neoForge, neoForgeName, consumer.method()).isEmpty()) {
+                        reasons.add("no " + consumer.method() + "(object)V");
+                    }
+                    descriptor.append(CONSUMER);
+                }
+                case ForgeEventPairs.PartialTick partialTick -> {
+                    if (!getter(neoForge, neoForgeName, partialTick.trackerGetter())
+                            .equals(Optional.of(DELTA_TRACKER))) {
+                        reasons.add("no " + partialTick.trackerGetter() + "()" + DELTA_TRACKER);
+                    }
+                    descriptor.append("F");
+                }
+                case ForgeEventPairs.Narrowed narrowed -> {
+                    if (getter(neoForge, neoForgeName, narrowed.method()).isEmpty()) {
+                        reasons.add("no " + narrowed.method() + "()");
+                    }
+                    descriptor.append('L').append(internal(narrowed.type())).append(';');
+                }
             }
+        }
+        if (pair.where() == ForgeEventPairs.Where.CLIENT_MOD_BUS
+                && !implementsInterface(neoForge, neoForgeName, NEOFORGE_MOD_BUS_EVENT)) {
+            reasons.add(neoForgeName + " is not " + NEOFORGE_MOD_BUS_EVENT);
         }
         for (ForgeEventPairs.WriteBack writeBack : pair.writeBacks()) {
             reasons.addAll(writeBack(writeBack, neoForge, neoForgeName, forge, forgeName));
+        }
+        if (pair.onlyWhen().isPresent()) {
+            ForgeEventPairs.OnlyWhen when = pair.onlyWhen().get();
+            String type = getter(neoForge, neoForgeName, when.method()).orElse("");
+            boolean held = type.startsWith("L")
+                    && neoForge.get(type.substring(1, type.length() - 1)).stream()
+                            .flatMap(model -> model.fields().stream())
+                            .anyMatch(field -> field.fieldName().equalsString(when.constant())
+                                    && field.fieldType().equalsString(type)
+                                    && field.flags().has(AccessFlag.ENUM));
+            if (!held) {
+                reasons.add("no " + when.method() + "() that can be " + when.constant());
+            }
         }
         String constructor = descriptor.append(")V").toString();
         ClassModel forgeModel = forgeEvent.get();

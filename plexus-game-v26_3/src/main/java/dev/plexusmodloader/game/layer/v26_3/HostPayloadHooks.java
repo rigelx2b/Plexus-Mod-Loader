@@ -8,10 +8,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientCommonPacketListener;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ServerCommonPacketListener;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +47,15 @@ public final class HostPayloadHooks {
     @SuppressWarnings("unchecked")
     public static void encode(StreamCodec<Object, Object> codec, Object buffer, Object payload) {
         ((StreamCodec<Object, Object>) ForeignPayloads.encoderFor(payload, codec)).encode(buffer, payload);
+    }
+
+    /**
+     * Head of NeoForge's codec lookup ({@code NetworkRegistry.getCodec}): the codec of a Plexus Mod's channel or
+     * configuration exchange, null for every other id (ADR-0026 45).
+     */
+    public static StreamCodec<?, ?> plexusCodec(Identifier id, ConnectionProtocol protocol, PacketFlow flow) {
+        // The game allows an empty path, which no Plexus Mod can declare.
+        return id.getPath().isEmpty() ? null : Networking.codecFor(Views.id(id));
     }
 
     /** Head of the server's send check: true leaves the check out for another loader's payload. */
