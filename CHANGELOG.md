@@ -10,6 +10,7 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 
 - Back up your worlds before you update to 3.0.0: copy the whole world folder.
 - Plexus Mod Loader backs a world up before it opens it without a mod it had last time. If that backup fails, the world is not opened (`PLEXUS-BACKUP-002`): put the mod back or free disk space, then open it again. If you turned backups off, the world opens without one.
+- Put back every mod a world needs before you open it for the first time with 3.0.0. Versions 2.x recorded only Plexus Mods, so 3.0.0 cannot know about a Forge, NeoForge, Fabric or Quilt mod that you already removed from the `mods` folder, and it makes no backup for it.
 - Back up a world before you move it from Minecraft 1.21.11 or older to 26.x. Plexus Mods' world storage is saved in another place on 26.x and is not moved, so a mod starts with empty storage there. The old files stay in the world folder. A move is planned for 3.0.1.
 - If the game stops with `PLEXUS-COMPAT-321`, copy the whole world folder before you start the game again. Plexus Mod Loader could not read or keep the world's list of Forge names, and another start can replace `level.dat_old`, which may hold the only copy.
 
