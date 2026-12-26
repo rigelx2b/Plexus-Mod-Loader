@@ -65,7 +65,10 @@ public final class BlockEntityCapabilitiesAdapter implements ForgeAdapter {
 
         private static Method method(Class<?> type, String name, Class<?>... parameters) {
             try {
-                return type.getMethod(name, parameters);
+                Method method = type.getMethod(name, parameters);
+                // Many mods' block entity classes are not public. FML opens every package of a mod.
+                method.setAccessible(true);
+                return method;
             } catch (NoSuchMethodException e) {
                 return null;
             }

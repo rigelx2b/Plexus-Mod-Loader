@@ -42,6 +42,7 @@ Plexus Mod Loader 3.0.0 runs Forge mods and NeoForge mods together in one game o
 - A Forge mod beside NeoForge that registers a config through Forge Config API Port gets Forge's config events for it. Without them Shoulder Surfing Reloaded stopped the game on its first client tick (ADR-0051 M5).
 - Fusion 1.3.18 for Forge runs beside NeoForge on Minecraft 26.3. It was left out with `PLEXUS-COMPAT-229`, because NeoForge creates a resource pack's metadata with one more argument than Forge (ADR-0051 171).
 - Items, fluids and energy are no longer lost or doubled when a NeoForge mod moves them in or out of a Forge block whose slots or sides share one store. A NeoForge mod now reaches one slot of a Forge block in each transaction, so filling several slots can take a few more moves (ADR-0051 172).
+- A Forge mod beside NeoForge whose block entity class is not public no longer stops the server when something asks it for a capability.
 - A Forge mod with a damaged list of nested jars is left out on its own instead of stopping the game.
 - `PLEXUS-DEPENDENCY` messages explain what to do when a Plexus Mod lists `minecraft` or `java` among its dependencies.
 
