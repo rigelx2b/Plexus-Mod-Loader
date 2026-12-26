@@ -90,7 +90,7 @@ Fabric 모드는 믹스인을 개발할 때 쓴 이름(`method = "tryBreakBlock"
 .\gradlew.bat :plexus-bootstrap:corpusFabric
 ```
 
-`plexus-bootstrap`의 작업들은 `test-mods/`(와 모드 묶음 목록 `plexus-bootstrap/compat/`)가 필요해서, 이 공개 저장소에서는 실행되지 않습니다.
+`plexus-bootstrap`의 작업들은 `test-mods/`와 모드 묶음 목록 `plexus-bootstrap/compat/`가 필요합니다.
 
 ---
 

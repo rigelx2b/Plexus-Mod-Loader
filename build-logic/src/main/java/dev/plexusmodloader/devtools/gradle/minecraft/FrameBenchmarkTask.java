@@ -42,8 +42,8 @@ import org.gradle.jvm.toolchain.JavaLauncher;
 import org.gradle.work.DisableCachingByDefault;
 
 /**
- * Compares client frame times of vanilla and Plexus Mod Loader in the same saved world (design doc §14.1,
- * §14.4). Each run copies the world, opens it in the client with Quick Play, waits {@link
+ * Compares client frame times of vanilla and Plexus Mod Loader in the same saved world. Each run copies the world,
+ * opens it in the client with Quick Play, waits {@link
  * #getSettleSeconds()} after the player joins, and then times every {@code Minecraft.runTick} call for
  * {@link #getMeasureSeconds()}. The client's main loop calls {@code runTick} once per frame, and it
  * runs the game ticks and renders the frame, so its duration is the frame time.

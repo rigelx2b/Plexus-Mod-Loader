@@ -7,8 +7,7 @@
 //
 // --pull-metadata downloads every maven-metadata.xml in the bucket into <folder> and uploads nothing. The public
 // repository's release workflow runs it on an empty folder before publishSdk. Gradle adds the new version to the
-// metadata it finds there, so the metadata it uploads still lists every earlier version. The public repository
-// gets a copy of this file (.github/scripts/export-public-repo.py, PUBLIC_COPIES).
+// metadata it finds there, so the metadata it uploads still lists every earlier version.
 // Keep secrets (tokens, account IDs, personal paths) out of this file: it is published in the public repository.
 //
 // Auth: CLOUDFLARE_API_TOKEN (+ CLOUDFLARE_ACCOUNT_ID), or else the OAuth login of `wrangler login`.

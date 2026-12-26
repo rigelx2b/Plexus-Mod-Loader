@@ -34,10 +34,10 @@ Thumbs.db
 /MinecraftFiles/*
 !/MinecraftFiles/README.md
 
-# Claude Code agent worktrees
+# Local worktrees
 .claude/worktrees/
 
-# Claude Code session logs (local only, may hold personal paths); only the README is tracked
+# Local logs
 /.claude/session-logs/*
 !/.claude/session-logs/README.md
 
@@ -57,7 +57,7 @@ __pycache__/
 /release-kit-*
 /.claude/*
 !/.claude/skills/
-# Only the exported workflows and release scripts are tracked; the rest of .github/ stays private.
+# Only the workflows and release scripts are tracked.
 /.github/*
 !/.github/scripts/
 /.github/scripts/*

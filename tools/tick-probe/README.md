@@ -3,7 +3,7 @@
 # tools/tick-probe
 
 ## What this module does
-A Java agent that measures the execution time of a single method on each invocation. The `tickBenchmark` (server tick) and `frameBenchmark` (client frame) tasks attach it identically to both vanilla and Plexus Mod Loader runs (design document §14.4).
+A Java agent that measures the execution time of a single method on each invocation. The `tickBenchmark` (server tick) and `frameBenchmark` (client frame) tasks attach it identically to both vanilla and Plexus Mod Loader runs.
 
 ```
 java -javaagent:tick-probe.jar=out=ticks.txt,target=net/minecraft/gametest/framework/GameTestServer.tickServer(Ljava/util/function/BooleanSupplier;)V ...

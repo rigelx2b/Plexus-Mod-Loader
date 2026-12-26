@@ -52,7 +52,7 @@ dependencies {
     runtimeOnly(project(":plexus-bridge-forge"))
     implementation(libs.slf4j.api)
 
-    // runClient's mods; the public source has no examples/ or test-mods/ (settings.gradle.kts).
+    // runClient's mods; a source tree may leave out examples/ and test-mods/ (settings.gradle.kts).
     for (path in listOf(
         ":examples:minimal-native-mod",
         ":examples:custom-system-mod",
@@ -79,7 +79,7 @@ val tickProbe = configurations.create("tickProbe") {
     isCanBeConsumed = false
     isTransitive = false
 }
-// The public source has no tools/ (settings.gradle.kts); the benchmarks then have no probe agent to attach.
+// A source tree may leave out tools/ (settings.gradle.kts); the benchmarks then have no probe agent to attach.
 if (findProject(":tools:tick-probe") != null) {
     dependencies {
         tickProbe(project(":tools:tick-probe"))
@@ -123,7 +123,7 @@ val gameTestMain =
 // login phase.
 val transformationPlanLines =
     when (minecraftModules) {
-        // 2026-11-07: counted again after the 2.1.0 Native API hooks (all accepted, none rejected).
+        // Counted with the 2.1.0 Native API hooks (all accepted, none rejected).
         "1.20.1" -> listOf("[Plexus Mod Loader] Transformation plan: 68 rule(s) accepted, 0 rejected (2 from mods)")
         "1.20.4" -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
         // 1.21.1: plexus:custom_payload_encoding (ADR-0026 40) since 2.1.10.
@@ -359,15 +359,15 @@ launcherProfile("launcherProfileTest", "plexus/launcher-profile-$minecraft/minec
     absentPaths.add(".plexus/forge")
 }
 
-// Mixed-loader matrix (design doc §15.4) and regression scenarios, each on a fresh game test server.
+// Mixed-loader matrix and regression scenarios, each on a fresh game test server.
 fun modJars(vararg projects: String): FileCollection {
-    // The public source has no examples/ or test-mods/ (settings.gradle.kts): a task that needs them fails when it runs,
-    // not while the build is configured.
+    // A source tree may leave out examples/ and test-mods/ (settings.gradle.kts): a task that needs them fails when
+    // it runs, not while the build is configured.
     val missing = projects.filter { findProject(it) == null }
     if (missing.isNotEmpty()) {
         return files(provider<List<File>> {
             throw GradleException("This task needs the test mods ${missing.joinToString()}, which are not in this source" +
-                " (examples/ and test-mods/ are left out of the public repository)")
+                " tree (they are in examples/ and test-mods/)")
         })
     }
     return configurations.detachedConfiguration(*projects.map { dependencies.project(mapOf("path" to it)) }.toTypedArray())
@@ -573,7 +573,7 @@ if (minecraft == "26.2") {
     // NeoForge, a NeoForge mod and Plexus Mods on Mojang's game test server (ADR-0026, N3/N6): FML constructs the mod and
     // registers its item, a world is created, Mojang's always_pass test runs and the world is saved. In production
     // NeoForge ticks game tests only in development (GameTestHooks.isGametestEnabled), under NeoForge's own launcher
-    // too; the test harness mod ticks them (NEOFORGE_FULL_SUPPORT.md "N6").
+    // too; the test harness mod ticks them.
     scenarios.gameTest(
         "neoForgeGameTest",
         modJars(":test-mods:neoforge-hello", ":test-mods:neoforge-gametest-harness", ":test-mods:neoforge-unmet", native, nativeLib, attributionProbe),
@@ -611,7 +611,7 @@ if (minecraft == "26.2") {
         )
         expectedFiles.add("universe/gametestworld/level.dat")
     }
-    // Forge on NeoForge, F-N1 (docs/plans/FORGE_ON_NEOFORGE.md, experimental, off by default): with
+    // Forge on NeoForge, F-N1 (ADR-0051, experimental, off by default): with
     // -Dplexus.forgeOnNeoForge=on and Forge and NeoForge mods together, NeoForge hosts the game, its mod runs, and the
     // Forge mod is left out with PLEXUS-COMPAT-229 instead of Forge hosting it. Since ADR-0051 38 forge-hello runs on
     // NeoForge, so the mod left out is one whose mixin does not fit NeoForge's game.
@@ -2493,7 +2493,7 @@ fun fabricCorpusBesideNeoForgeServer(): FileCollection =
     })
 // The counts below are those of the committed 26.2 corpus (nested mods included), reviewed mod by mod in
 // docs/COMPATIBILITY.md; with -PmodCorpusRefresh they change. The 26.1 corpus's counts (on26_1) are reviewed the same
-// way ("26.1 묶음 모드 수 검토"); 26.1.1 and 26.1.2 have their own corpora. Other versions' corpora are checked for a
+// way; 26.1.1 and 26.1.2 have their own corpora. Other versions' corpora are checked for a
 // clean start, world save and server start, without fixed counts, until their counts are reviewed the same way.
 val reviewedCorpus = minecraft == "26.2"
 fun corpusCounts(reviewed: String, otherwise: String = "[Plexus Mod Loader] Foreign mods: ", on26_1: String? = null): String =
@@ -2601,7 +2601,7 @@ val corpusScenarios = listOf(
         gameArgumentOverrides.set(listOf<String>())
         expectedOutput.set(
             listOf(
-                // 2026-11-07: 37 -> 36 since this run leaves out neoForgeClientClassesOnServer too (Zoomify, ADR-0043 merge).
+                // This run leaves out neoForgeClientClassesOnServer too (Zoomify).
                 corpusCounts(
                     "[Plexus Mod Loader] NeoForge 26.2.0.95 loads 36 NeoForge mod file(s) itself on Plexus Mod Loader's game class loader",
                     "[Plexus Mod Loader] NeoForge ",
@@ -2662,20 +2662,12 @@ val corpusScenarios = listOf(
         expectedOutput.addAll(
             // The corpus mods, the harness and the probe below. Fabric mods whose mixins do not fit Forge's patch are
             // not loaded (ADR-0030), and with them the Fabric mods that need them.
-            // 2026-10-27: no Fabric API module is left out next to Forge any more; Architectury, Balm and Lithium are.
-            // Puzzles Lib runs since its item toss event follows Forge's ForgeHooks.onPlayerTossEvent (87 -> 88 loaded).
-            // 2026-10-29: fabric-content-registries-v0 is left out (Forge moved drowning and fluid jumping into
-            // FluidType hooks), and Puzzles Lib, which uses its classes, with it (88 -> 86 loaded).
-            // 2026-10-29: the link check reads Forge's patched game first (ADR-0031), and fabric-biome-api-v1 writes
-            // ChunkGenerator.featuresPerStep as a Supplier, which Forge made a ClearableLazy (86 -> 85 loaded).
-            // 2026-11-01: Lithium runs: its CompoundTag$1 mixin applies to CompoundTag$2 (Forge adds an anonymous class
-            // before vanilla's) and its Level.setBlock injection runs in Forge's markAndNotifyBlock (85 -> 86 loaded).
-            // Balm's crop moisture wrap runs on Forge's isFertile, but Balm still needs fabric-biome-api-v1 (111).
-            // 2026-11-01: fabric-biome-api-v1 and fabric-content-registries-v0 run as Plexus Mod Loader's builds on
-            // Forge's hooks (ADR-0031), and Balm and Puzzles Lib, which need them, run too (86 -> 91 loaded; the copies
-            // the host modules stand for count once).
-            // 2026-11-01: fabric-rendering-fluids-v1 runs as Plexus Mod Loader's build too (Forge's fluid overlay check);
-            // its two copies in the corpus count once (75 -> 74 not loaded).
+            // Puzzles Lib's item toss event follows Forge's ForgeHooks.onPlayerTossEvent. Lithium's CompoundTag$1 mixin
+            // applies to CompoundTag$2 (Forge adds an anonymous class before vanilla's), and its Level.setBlock
+            // injection runs in Forge's markAndNotifyBlock. Balm's crop moisture wrap runs on Forge's isFertile.
+            // fabric-biome-api-v1, fabric-content-registries-v0 and fabric-rendering-fluids-v1 run as Plexus Mod
+            // Loader's builds on Forge's hooks (ADR-0031), and with them Balm and Puzzles Lib, which need them; the
+            // copies the host modules stand for count once.
             corpusCounts("[Plexus Mod Loader] Foreign mods: 91 loaded, 74 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 75 loaded, 81 not loaded"),
             // Without a pinned Forge release for this version (forge-releases.properties) Forge does not start; only Fabric runs.
             *(if (hasForgeRelease) arrayOf("share Fabric's Mixin", "Forge mod loading, version ") else arrayOf<String>()),
@@ -2829,7 +2821,7 @@ val corpusScenarios = listOf(
     },
     // Sinytra Connector's own case: the corpus's Fabric mods on NeoForge, with no NeoForge build of any of them, so the
     // Fabric builds of Architectury, Balm, Lithium, Puzzles Lib and Forge Config API Port run against NeoForge's patch
-    // (docs/PERFORMANCE.md measurement 9 found them failing under Connector). Only the harnesses are NeoForge mods.
+    // (they failed under Sinytra Connector). Only the harnesses are NeoForge mods.
     // NeoForge 21.1 and 20.4 (ADR-0043 point 10): the 1.21.1 NeoForge corpus has Forgified Fabric API, under whose ID
     // the Fabric corpus's Fabric API is left out (139) in corpusFabricNeoForge; here the Fabric builds run against
     // NeoForge's patch with the hello mod as the only NeoForge mod.
@@ -3276,7 +3268,7 @@ val quiltCorpusScenarios = listOf(
         if (quiltFabricApiFromFabricCorpus) dependsOn(modCorpus)
         description = "The Quilt mod corpus on the game test server: world creation, GameTest, saving."
         // 26.2: 114 Quilt-only builds and 3 required mods, nested mods included; every mod left out is compared with
-        // real Quilt Loader in docs/COMPATIBILITY.md ("Quilt 완전 지원 점검").
+        // real Quilt Loader (docs/COMPATIBILITY.md).
         expectedOutput.addAll(
             corpusCounts("[Plexus Mod Loader] Foreign mods: 135 loaded, 125 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 118 loaded, 115 not loaded"),
             corpusCounts("[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 55 Fabric, 80 Quilt, 0 Forge", "[Plexus Mod Loader] Loaded mods per loader: ", "[Plexus Mod Loader] Loaded mods per loader: 0 Plexus, 49 Fabric, 69 Quilt, 0 Forge"),
@@ -3360,8 +3352,7 @@ val quiltCorpusScenarios = listOf(
         unexpectedOutput.addAll(quiltCorpusUnexpected + "PLEXUS-COMPAT-216")
         expectedFiles.add("universe/gametestworld/level.dat")
         // Fabric API's resource loader, which turns the Quilt mods into data packs (corpusQuilt), runs next to NeoForge
-        // 26.x (2026-11-13: fabric-resource-loader-v0 loaded on 26.1, 26.2 and 26.3; on 2026-10-25 it was left out with
-        // PLEXUS-COMPAT-224 and only mr_magic_items' pack was enabled on 26.2). The saved world enables NeoForge's mod
+        // 26.x (fabric-resource-loader-v0 loads on 26.1, 26.2 and 26.3). The saved world enables NeoForge's mod
         // data and the data pack of every Quilt mod of quiltDataPacks that loads; the ones not enabled next to NeoForge
         // belong to mods that do not load there: Dwarfs and Giants 2.0.0 (its mixins meet NeoForge's patch, 224) and,
         // on 26.1 and 26.1.x, Gateway of Doom 2.1.0 (Fabric API's entity events are left out next to NeoForge 26.1, 111).
@@ -3396,21 +3387,11 @@ val quiltCorpusScenarios = listOf(
         expectedOutput.addAll(
             // Fabric API modules whose mixins do not fit Forge's patch are not loaded, nor the mods that need them
             // (ADR-0030).
-            // 2026-10-27: no Fabric API module is left out next to Forge any more; All Stacks Infinite (a redirect of a
-            // call Forge makes an instance call) and Dwarfs and Giants (a shadow field whose type Forge changed) are (224).
-            // 2026-11-01: as with corpusFabricForge, fabric-content-registries-v0 (224, Forge's fluid hooks) and
-            // fabric-biome-api-v1 (112, Forge's ChunkGenerator.featuresPerStep, link check against the patched game
-            // since 2026-10-29) are left out; the expected counts had not followed.
-            // 2026-11-01: both run as Plexus Mod Loader's builds on Forge's hooks (ADR-0031), with the mods that need
-            // them (120 -> 122 loaded; the copies the host modules stand for count once).
-            // 2026-11-07: 4a97f8f6 gave fabric-rendering-fluids-v1 a build for Forge's hooks too (as corpusFabricForge,
-            // 75 -> 74); the two copies nested in the corpus's two Fabric API jars count once now (123 -> 121 not loaded;
-            // the same 122 mods load). Bisected 2026-11-07 (3ba1687d: 122 loaded, 123 not loaded; 4a97f8f6: 122, 121; the
-            // commit between them, f47530b8, only releases 1.9.0): the two entries that went are the copy nested in
-            // fabric-api-0.154.2+26.2.jar (PLEXUS-COMPAT-120/121, "inside ... which is not loaded") and its
-            // "another copy of 'fabric-rendering-fluids-v1' is used" (PLEXUS-COMPAT-122); the host build stands for the
-            // module now, so no nested copy is counted and the module's class tweaker and Mixin lines (129, 131) are
-            // gone with it. Nothing else of the PLEXUS-COMPAT lines differs.
+            // All Stacks Infinite (a redirect of a call Forge makes an instance call) and Dwarfs and Giants (a shadow
+            // field whose type Forge changed) are left out (224). fabric-content-registries-v0, fabric-biome-api-v1 and
+            // fabric-rendering-fluids-v1 run as Plexus Mod Loader's builds on Forge's hooks (ADR-0031), with the mods
+            // that need them; the copies the host modules stand for count once, also those nested in the corpus's two
+            // Fabric API jars.
             corpusCounts("[Plexus Mod Loader] Foreign mods: 122 loaded, 121 not loaded", on26_1 = "[Plexus Mod Loader] Foreign mods: 103 loaded, 125 not loaded"),
             // FusionFix (Quilt) needs Fusion; Forge's build of Fusion, mostly the same classes, stands in for the Fabric
             // build it leaves out (ADR-0026 37).
@@ -3689,7 +3670,7 @@ val fabricApiEvents = if (minecraft == "26.2") {
             )
             unexpectedOutput.addAll("PLEXUS-COMPAT-225", "Critical injection failure")
         },
-        // Path A of docs/plans/FABRIC_API_ON_HOST.md: the player put Forgified Fabric API (the build pinned in
+        // ADR-0031: the player put Forgified Fabric API (the build pinned in
         // compat/connector-reference-26.2.json) next to NeoForge instead of Fabric API. Its 47 nested modules are NeoForge
         // mods FML runs, and they meet the test mod's Fabric API dependencies (fabric:provides, 122).
         // - Its resource loader makes no packs for mods FML does not load (ModResourcePackCreator.loadPacks registers only
@@ -4111,11 +4092,11 @@ clientWorldReload("corpusForgeClient") {
 }
 
 // NeoForge on the client (ADR-0026, N7; opens a window, run it alone after the headless checks): FML's client startup with
-// The website's pictures (site/static/img/screens) and the home page's pre-launch example (LaunchCheck.js): one mods
-// folder with mods of all four loaders on a MinecraftForge 26.3 client. Sodium, Fabric API and Architectury (Fabric),
-// Freecam (Quilt), Forgeshot (Forge; no Fabric build, from compat/site-screenshots-26.3.json, so the corpus's counts stay
-// as they are) and Jade (NeoForge): Architectury does not fit Forge's patch (224) and NeoForge does not run next to
-// Forge (221). Saves the early window (.plexus/) and title.png with the mod counts and the notice of mods not loaded.
+// The website's pictures and the home page's pre-launch example: one mods folder with mods of all four loaders on a
+// MinecraftForge 26.3 client. Sodium, Fabric API and Architectury (Fabric), Freecam (Quilt), Forgeshot (Forge; no
+// Fabric build, from compat/site-screenshots-26.3.json, so the corpus's counts stay as they are) and Jade (NeoForge):
+// Architectury does not fit Forge's patch (224) and NeoForge does not run next to Forge (221). Saves the early window
+// (.plexus/) and title.png with the mod counts and the notice of mods not loaded.
 // Opens a 1600x900 window; run it alone after the headless checks.
 if (minecraft == "26.3") {
     val siteScreenshotMods = layout.buildDirectory.dir("plexus/site-screenshot-mods")
@@ -4603,7 +4584,7 @@ if (minecraft.startsWith("26.")) {
         gameArgumentOverrides.set(listOf<String>())
         forgeModsThatRun.from(corpusForgeModsForClientCheck)
         forgeModsLeftOut.set(forgeModsLeftOutBesideNeoForge)
-        // Decision 53's reason would mean the host found no place for the late path and left the mods out instead.
+        // ADR-0051 53: that reason would mean the host found no place for the late path and left the mods out instead.
         unexpectedOutput.addAll(
             "ADR-0051 53",
             "rule=plexus:forge_on_neoforge_late_construction",
@@ -5538,7 +5519,7 @@ tickBenchmark("Quilt", quiltBenchmarkMods) {
     dependsOn(modCorpusQuilt)
 }
 
-// Plexus Mod Loader against Sinytra Connector on real NeoForge (docs/PERFORMANCE.md, measurement 9): the same startup and
+// Plexus Mod Loader against Sinytra Connector on real NeoForge: the same startup and
 // tick benchmarks with a third variant, a NeoForge 26.2.0.93 dedicated server installed by NeoForge's own installer
 // (installNeoForgeReferenceServer; Plexus Mod Loader is not involved there) with Sinytra Connector, Forgified Fabric API
 // and Launchpad, the mods Connector's README lists as required (compat/connector-reference-26.2.json, pinned by SHA-512
@@ -5634,7 +5615,7 @@ if (minecraft == "26.2") {
     }
 }
 
-// Milestone C: one-to-one comparisons with a loader's own launch, the same mods on both sides.
+// One-to-one comparisons with a loader's own launch, the same mods on both sides.
 //
 // Client frame times (mean FPS, 1% low FPS, p50/p95/p99), a third variant next to vanilla and Plexus Mod Loader: Fabric
 // Loader's own Knot launcher (KnotClient with Fabric Loader and its libraries on the class path, as the launcher profile
@@ -5724,7 +5705,7 @@ if (minecraft.startsWith("26.")) {
     }
 }
 
-// The windows of the 3.0.0 review (2026-12-24). Each opens a window: run them one at a time after the headless checks.
+// Client checks for 3.0.0. Each opens a window: run them one at a time after the headless checks.
 fun joinWindow(
     name: String,
     vararg mods: String,

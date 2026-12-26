@@ -55,7 +55,7 @@ public final class EntityEvents {
     /**
      * A living entity died and is about to drop its loot and equipment; a decision event: {@code DENY} drops
      * nothing. Fabric API has no event for this (mods use loot table modification); NeoForge: cancelling {@code
-     * LivingDropsEvent}. Items cannot be added or changed here; see the roadmap for loot table modification.
+     * LivingDropsEvent}. Items cannot be added or changed here.
      */
     public static final EventKey<EntityDropsListener> DROPS =
             EventKey.of("plexus:entity/drops", EntityDropsListener.class);

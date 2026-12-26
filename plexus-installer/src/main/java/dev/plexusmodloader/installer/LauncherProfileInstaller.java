@@ -316,7 +316,7 @@ final class LauncherProfileInstaller {
             libraries.add(entry);
             // Plexus Mod Loader needs Java 25 whatever Java the vanilla version asks for (ADR-0019 point 5), so the
             // version asks the launcher for the same Java runtime component as 26.1 and later. Not verified against
-            // the official launcher (see docs/verification/2.0.0/installer.md); if it kept the inherited entry, the
+            // the official launcher; if it kept the inherited entry, the
             // JVM would stop with an UnsupportedClassVersionError naming Java 25.
             JsonObject java = new JsonObject();
             java.addProperty("component", "java-runtime-epsilon");

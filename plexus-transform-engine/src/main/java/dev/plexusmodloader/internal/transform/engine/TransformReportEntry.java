@@ -3,7 +3,7 @@ package dev.plexusmodloader.internal.transform.engine;
 import java.util.List;
 
 /**
- * One transformed class in the transformation report (design doc §5.10, §12.3).
+ * One transformed class in the transformation report.
  *
  * @param className JVM internal name of the class
  * @param appliedRuleIds rules applied, in application order

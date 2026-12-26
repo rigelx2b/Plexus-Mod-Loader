@@ -21,8 +21,8 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
 /**
- * Turns declared rules into a {@link TransformPlan} before any game class is loaded (design doc
- * §11 step 6, §12.4). For each rule it checks, in order: unique rule ID, matching game version,
+ * Turns declared rules into a {@link TransformPlan} before any game class is loaded. For each rule it checks, in order:
+ * unique rule ID, matching game version,
  * conflicts on the same method (resolving declared host renames first), target class presence, exact method
  * name + descriptor, and the action's bytecode precondition. A rule that fails any check is
  * rejected with a {@link TransformProblem}; it is never partially applied.
@@ -137,7 +137,7 @@ public final class ClassTransformPlanner {
             List<TransformRuleDefinition> sameMethod = entry.getValue();
             if (sameMethod.size() > 1) {
                 // Rules on one method are combined only with a declared order and actions that can
-                // be combined; otherwise all are rejected instead of picking a winner (§4.4, §5.7).
+                // be combined; otherwise all are rejected instead of picking a winner.
                 Optional<List<TransformRuleDefinition>> order = declaredOrder(sameMethod, Map.of());
                 Optional<String> conflict = combinationProblem(sameMethod, order.isPresent());
                 if (conflict.isEmpty()) {

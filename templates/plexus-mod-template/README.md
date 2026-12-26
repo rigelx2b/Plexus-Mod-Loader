@@ -62,4 +62,4 @@ Blocks and items specified in `plexusResources` in `build.gradle.kts` have their
 
 `"minecraft"` in `plexus.mod.json` is the version the mod runs on. If you only use the Native API, list the versions you support, as the template does (`1.20.1`, `1.20.4`, `1.21.1`, `1.21.11` and `26.*`), or write a range such as `>=26.2 <27` to allow newer versions without rebuilding. Mods that rely on game code of a specific version should specify it exactly, such as `26.2`.
 
-Available APIs can be found in the API Reference on the website (`https://www.plexusmc.net/docs/api-reference/`) (`docs/API_CATALOG.md` is not present in the public repository). IDEs also download the JavaDoc jar for public API modules from the Maven repository. All APIs are currently `PREVIEW`.
+Available APIs can be found in the API Reference on the website (`https://www.plexusmc.net/docs/api-reference/`). IDEs also download the JavaDoc jar for public API modules from the Maven repository. All APIs are currently `PREVIEW`.

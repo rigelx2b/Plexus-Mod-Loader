@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * A declarative class transformation rule (design doc §5.7, §12.3). Rules are data: they are
+ * A declarative class transformation rule. Rules are data: they are
  * collected and validated into a plan before the target class is loaded, never executed ad hoc.
  *
  * <p>Rules that change the same method are rejected together ({@code PLEXUS-TRANSFORM-004}) unless

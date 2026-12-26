@@ -66,9 +66,9 @@ for (version in experimentalVersions) {
     }
 }
 
-// The public source repository leaves out examples/, test-mods/ and tools/ (.github/scripts/export-public-repo.py).
-// Without a folder its projects are not included: the loader, the installer and the unit tests still build, and the
-// game test and benchmark tasks that need them do not run.
+// A source tree may leave out examples/, test-mods/ and tools/. Without a folder its projects are not included: the
+// loader, the installer and the unit tests still build, and the game test and benchmark tasks that need them do not
+// run.
 fun includeIfPresent(vararg paths: String) {
     include(*paths.filter { file(it.substringBefore(':')).isDirectory }.toTypedArray())
 }

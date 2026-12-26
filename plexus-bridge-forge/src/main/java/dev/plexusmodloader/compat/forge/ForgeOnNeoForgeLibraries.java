@@ -20,7 +20,7 @@ import java.util.function.Predicate;
  * FML constructs a Forge mod with Forge's {@code FMLModContainer} and the mod's Forge classes are Forge's. They come from
  * the Forge release Plexus Mod Loader pins for the game version, downloaded and checked as for a Forge launch ({@link
  * ForgeInstallation#runtimeLibraries}); no Forge code is copied or rewritten. Their packages do not overlap NeoForge's
- * (checked against NeoForge 26.2.0.93's libraries, {@code docs/plans/FORGE_ON_NEOFORGE.md}).
+ * (checked against NeoForge 26.2.0.93's libraries).
  *
  * <p>Thread: one launch prepares at a time, as {@link ForgeInstallation}.
  */

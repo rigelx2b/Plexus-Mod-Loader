@@ -110,8 +110,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Runs Plexus Mod Loader's launch pipeline (design doc §11) and then hands control to Minecraft's {@code main}.
- * Every phase is logged with the mod IDs and versions involved (§21 item 7). Problems found in a
+ * Runs Plexus Mod Loader's launch pipeline and then hands control to Minecraft's {@code main}.
+ * Every phase is logged with the mod IDs and versions involved. Problems found in a
  * phase are all reported together, and the game never starts after an error-level problem.
  */
 public final class PlexusRuntime {

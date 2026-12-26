@@ -51,7 +51,7 @@ public final class ApiSinceMain {
                 Path root = work.resolve(tag);
                 List<Path> sources = extract(repository, tag, modules, root);
                 if (sources.isEmpty()) {
-                    // A tag without the API modules, such as one fetched from the public repository (README only).
+                    // A tag without the API modules, such as one that holds only the README.
                     System.out.println(tag + ": no API sources, skipped");
                     continue;
                 }

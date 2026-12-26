@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory;
  * Mojang's {@code GameTestTicker} only when {@code GameTestHooks.isGametestEnabled()}, which is false whenever FML runs
  * in production (an installed NeoForge, under NeoForge's own launcher too). Mojang's game test server then never starts
  * a test. On the game test server, and only while NeoForge does not tick the tests itself, this mod ticks them at the
- * end of each server tick, so that a world can be created, tested and saved (NEOFORGE_FULL_SUPPORT.md, N6).
+ * end of each server tick, so that a world can be created, tested and saved.
  */
 @Mod(NeoForgeGameTestHarness.MOD_ID)
 public final class NeoForgeGameTestHarness {

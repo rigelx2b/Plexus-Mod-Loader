@@ -3,7 +3,7 @@
 # tools/tick-probe
 
 ## 이 모듈이 하는 일
-메서드 하나의 실행 시간을 호출마다 재는 Java 에이전트입니다. `tickBenchmark`(서버 틱)와 `frameBenchmark`(클라이언트 프레임) 작업이 바닐라와 Plexus 모드 로더 실행 양쪽에 똑같이 붙입니다(설계서 §14.4).
+메서드 하나의 실행 시간을 호출마다 재는 Java 에이전트입니다. `tickBenchmark`(서버 틱)와 `frameBenchmark`(클라이언트 프레임) 작업이 바닐라와 Plexus 모드 로더 실행 양쪽에 똑같이 붙입니다.
 
 ```
 java -javaagent:tick-probe.jar=out=ticks.txt,target=net/minecraft/gametest/framework/GameTestServer.tickServer(Ljava/util/function/BooleanSupplier;)V ...

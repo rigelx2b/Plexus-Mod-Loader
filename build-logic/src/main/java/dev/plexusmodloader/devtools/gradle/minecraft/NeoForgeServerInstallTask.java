@@ -20,8 +20,8 @@ import org.gradle.work.DisableCachingByDefault;
 
 /**
  * Installs a real NeoForge dedicated server with NeoForge's own installer ({@code --installServer}), as a server owner
- * does, for comparisons with NeoForge itself, not with Plexus Mod Loader (the Sinytra Connector benchmark,
- * docs/PERFORMANCE.md). The installer comes from NeoForge's Maven and is checked against {@link #getInstallerSha1()};
+ * does, for comparisons with NeoForge itself, not with Plexus Mod Loader (the Sinytra Connector
+ * benchmark). The installer comes from NeoForge's Maven and is checked against {@link #getInstallerSha1()};
  * it downloads Minecraft's server and NeoForge's libraries and applies NeoForge's patches itself. A finished
  * installation is reused while the installer is the same. Nothing is started, so no EULA is accepted: the installer
  * writes no {@code eula.txt}, and the benchmarks start Mojang's game test server, which does not ask for one.

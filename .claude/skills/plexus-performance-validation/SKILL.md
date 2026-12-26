@@ -1,6 +1,6 @@
 ---
 name: plexus-performance-validation
-description: Plexus 모드 로더에서 FPS·프레임 시간·서버 틱(TPS/MSPT)·시작 시간·힙·GC·할당률을 측정하거나, tickBenchmark·startupBenchmark·frameBenchmark(및 Fabric 변형) 실행·결과 해석, JMH/JFR 계획, 최적화 전후 비교, docs/PERFORMANCE.md 갱신을 할 때, 또는 "더 빠르다/가볍다/렉이 줄었다" 같은 성능 주장을 하거나 검토할 때 사용한다. 캐시·병렬화·객체 풀 같은 최적화를 넣으려 할 때와 PlexusBoost 계획(docs/PLEXUS_BOOST_PLAN.md)을 다룰 때도 쓴다.
+description: Plexus 모드 로더에서 FPS·프레임 시간·서버 틱(TPS/MSPT)·시작 시간·힙·GC·할당률을 측정하거나, tickBenchmark·startupBenchmark·frameBenchmark(및 Fabric 변형) 실행·결과 해석, JMH/JFR 계획, 최적화 전후 비교를 할 때, 또는 "더 빠르다/가볍다/렉이 줄었다" 같은 성능 주장을 하거나 검토할 때 사용한다. 캐시·병렬화·객체 풀 같은 최적화를 넣으려 할 때도 쓴다.
 ---
 
 # Plexus 모드 로더 성능 검증
@@ -9,11 +9,11 @@ description: Plexus 모드 로더에서 FPS·프레임 시간·서버 틱(TPS/MS
 
 ## 개요
 
-측정하지 않은 성능 우위는 주장하지 않는다. 차이가 측정 잡음 안이면 "개선"이나 "저하"라고 쓰지 않는다. 설계서 §14.3의 수치(프레임 p95 5%, 틱 p95 10%, 피크 힙 10%)는 **목표이지 결과가 아니다.** 성능 주장은 벤치마크 결과와 `docs/PERFORMANCE.md`로만 한다(AGENTS.md).
+측정하지 않은 성능 우위는 주장하지 않는다. 차이가 측정 잡음 안이면 "개선"이나 "저하"라고 쓰지 않는다. 성능 주장은 벤치마크 결과로만 한다(AGENTS.md).
 
 ## 기존 측정 — 먼저 읽기
 
-`docs/PERFORMANCE.md`에 측정 1–5(시작~종료, 틱·힙·GC, 힙 고정 틱, 클라이언트 프레임, Fabric 모드 묶음)와 "측정하지 않은 것" 목록이 있다. 원시 결과는 `docs/benchmarks/<날짜>-<종류>.json`. 새 측정은 같은 형식으로 다음 번호를 붙인다.
+벤치마크 작업과 실행 방법은 `docs/DEVELOPMENT.md`에 있다. 새 측정은 환경, 명령, 반복 수, 원시 결과를 함께 남긴다.
 
 ## 도구
 
@@ -28,7 +28,7 @@ description: Plexus 모드 로더에서 FPS·프레임 시간·서버 틱(TPS/MS
 
 ### frameBenchmark 주의
 
-이 개발 PC에서 `frameBenchmark`가 창을 연달아 다시 열 때 GPU 드라이버 오류(0xD1)로 Windows가 재부팅된 적이 있다(CHANGELOG 2026-10-21). 헤드리스 검증과 다른 벤치마크를 모두 마친 뒤 **마지막에 단독으로** 실행하고, 창 사이 대기(기본 20초)를 줄이지 않는다. 실행 전 사용자에게 창이 열린다고 알린다.
+`frameBenchmark`가 창을 연달아 다시 열 때 GPU 드라이버 오류(0xD1)로 Windows가 재부팅된 적이 있다. 헤드리스 검증과 다른 벤치마크를 모두 마친 뒤 **마지막에 단독으로** 실행하고, 창 사이 대기(기본 20초)를 줄이지 않는다. 실행 전 사용자에게 창이 열린다고 알린다.
 
 ## 측정 항목 — 평균만 보고하지 않는다
 
@@ -61,4 +61,4 @@ CPU / GPU / RAM / OS / JDK와 JVM 인수 / Minecraft 버전 / 그래픽 설정 /
 
 ## 보고 형식
 
-환경 표 → 시나리오별 지표 표(p50/p95/p99, 반복 수, 분산) → 결론(유의/비유의) → 제한 사항 → 원시 데이터 위치. 실제로 실행하지 않았으면 "계획"이라고 쓴다. `docs/PERFORMANCE.md`의 "측정하지 않은 것" 목록도 갱신한다.
+환경 표 → 시나리오별 지표 표(p50/p95/p99, 반복 수, 분산) → 결론(유의/비유의) → 제한 사항 → 원시 데이터 위치. 실제로 실행하지 않았으면 "계획"이라고 쓴다. 측정하지 않은 것도 적는다.

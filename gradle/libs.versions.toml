@@ -1,4 +1,4 @@
-# Single source of truth for dependency versions (design doc §6.4). Supported Minecraft versions
+# Single source of truth for dependency versions. Supported Minecraft versions
 # live in minecraft-versions.properties (ADR-0011).
 # Libraries that Minecraft also ships (gson, slf4j) are pinned to the exact versions in the
 # Minecraft version manifests so Plexus Mod Loader and the game share one copy on the classpath (ADR-0005); with

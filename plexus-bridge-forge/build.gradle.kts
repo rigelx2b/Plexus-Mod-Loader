@@ -330,7 +330,7 @@ tasks.test {
     }
 }
 
-// Release verification (docs/RELEASE_AND_DEPLOY.md): the tests above skip themselves without their jars, so a plain
+// Release verification (docs/DEVELOPMENT.md): the tests above skip themselves without their jars, so a plain
 // `test` passes without them. realJarTests runs `test` only when every jar is given, so none of them is skipped.
 val realJarProperties = listOf(
     "forgeInstaller", "forgeVanillaServer", "forgePatchedServer", "forgePatchedClient", "forgeUniversal",
@@ -347,7 +347,7 @@ gradle.taskGraph.whenReady {
     if (hasTask(realJarTests.get())) {
         val missing = realJarProperties.filter { !providers.gradleProperty(it).isPresent }
         if (missing.isNotEmpty()) {
-            throw GradleException("realJarTests needs ${missing.joinToString { "-P$it" }} (docs/RELEASE_AND_DEPLOY.md)")
+            throw GradleException("realJarTests needs ${missing.joinToString { "-P$it" }} (docs/DEVELOPMENT.md)")
         }
     }
 }

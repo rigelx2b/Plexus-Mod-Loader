@@ -124,7 +124,7 @@ final class MinecraftRunTasks {
         });
         project.getTasks().register("startupBenchmark", StartupBenchmarkTask.class, task -> {
             task.setGroup("verification");
-            task.setDescription("Measures game test server startup-to-exit time, vanilla versus Plexus Mod Loader (design doc §14.4).");
+            task.setDescription("Measures game test server startup-to-exit time, vanilla versus Plexus Mod Loader (docs/DEVELOPMENT.md).");
             task.getLaunchSpecFile().set(prepareServer.flatMap(PrepareMinecraftTask::getLaunchSpecFile));
             task.getPlexusRuntime().from(plexusRuntime);
             task.getDevModJars().from(devMods);
@@ -137,7 +137,7 @@ final class MinecraftRunTasks {
         project.getTasks().register("tickBenchmark", TickBenchmarkTask.class, task -> {
             task.setGroup("verification");
             task.setDescription(
-                    "Compares server tick times, heap and GC of vanilla and Plexus Mod Loader under the same load (design doc §14.4).");
+                    "Compares server tick times, heap and GC of vanilla and Plexus Mod Loader under the same load (docs/DEVELOPMENT.md).");
             task.getLaunchSpecFile().set(prepareServer.flatMap(PrepareMinecraftTask::getLaunchSpecFile));
             task.getPlexusRuntime().from(plexusRuntime);
             task.getDevModJars().from(devMods);
@@ -168,7 +168,7 @@ final class MinecraftRunTasks {
         project.getTasks().register("frameBenchmark", FrameBenchmarkTask.class, task -> {
             task.setGroup("verification");
             task.setDescription(
-                    "Compares client frame times of vanilla and Plexus Mod Loader in the same world (design doc §14.4; opens windows).");
+                    "Compares client frame times of vanilla and Plexus Mod Loader in the same world (docs/DEVELOPMENT.md).");
             task.dependsOn(worldCreateSave);
             task.getLaunchSpecFile().set(prepareClient.flatMap(PrepareMinecraftTask::getLaunchSpecFile));
             task.getPlexusRuntime().from(plexusRuntime);
@@ -187,7 +187,7 @@ final class MinecraftRunTasks {
 
     /**
      * Registers a headless scenario on Mojang's game test server with its own mod set. Used for the
-     * mixed-loader matrix (design doc §15.4): every scenario gets a fresh directory and verifies its
+     * mixed-loader matrix: every scenario gets a fresh directory and verifies its
      * own expected log lines.
      */
     static org.gradle.api.tasks.TaskProvider<VerifiedGameRunTask> registerGameTestScenario(

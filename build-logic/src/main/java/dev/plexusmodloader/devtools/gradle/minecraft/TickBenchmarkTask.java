@@ -40,8 +40,8 @@ import org.gradle.jvm.toolchain.JavaLauncher;
 import org.gradle.work.DisableCachingByDefault;
 
 /**
- * Compares server tick times, heap and garbage collection of vanilla and Plexus Mod Loader under the same load
- * (design doc §14.1, §14.4). Each run starts Mojang's game test server with a data pack that defines
+ * Compares server tick times, heap and garbage collection of vanilla and Plexus Mod Loader under the same load. Each
+ * run starts Mojang's game test server with a data pack that defines
  * the test {@code plexus_tick_benchmark:hold}, which waits {@link #getHoldTicks()} ticks and passes, and
  * a tick function that keeps 40 pigs alive and fills and clears a 16×16×16 cube of glass every tick. The
  * pack works without Plexus Mod Loader, so both variants do the same work.

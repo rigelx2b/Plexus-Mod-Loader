@@ -11,18 +11,18 @@ description: Plexus 모드 로더 저장소에서 Gradle 빌드 스크립트·bu
 
 - Gradle Wrapper 9.8.1, Kotlin DSL. 의존성 버전은 `gradle/libs.versions.toml`, 지원 Minecraft 버전과 버전별 Java는 `gradle/minecraft-versions.properties` 한 곳에서만 관리한다(ADR-0002, ADR-0011).
 - 공통 설정은 `build-logic/`의 convention plugin: `plexus.java-conventions`(toolchain 25, `-Xlint:all -Werror`, JUnit 6, Spotless + palantir-java-format), `plexus.minecraft-dev`·`plexus.minecraft-compile`·`plexus.minecraft-versions`(게임 jar 준비·실행·게임 테스트), `plexus.sdk-repository`, `plexus.mod-template`, 모드 개발자용 `dev.plexusmodloader.mod`.
-- 개발 환경 설명: `docs/contributing/dev-environment.md`, `docs/contributing/build-and-test.md`, `docs/DEVELOPMENT_IN_INTELLIJ.md`.
+- 개발 환경 설명: `DEVELOPING.md`, `docs/DEVELOPMENT.md`.
 
 ## 실행 전 함정 (이 개발 PC)
 
-- **`JAVA_HOME is not set`**: 에이전트 셸에는 `JAVA_HOME`도 PATH의 `java`도 없다. 명령마다 JDK 25를 지정한다: `$env:JAVA_HOME="C:\Program Files\Java\jdk-25.0.3"; .\gradlew.bat check`. `javap`·`jfr`·`jcmd`도 그 JDK의 `bin`에 있다.
+- **`JAVA_HOME is not set`**: 셸에 `JAVA_HOME`이 없으면 JDK 25를 지정한다: `$env:JAVA_HOME="<JDK 25 폴더>"; .\gradlew.bat check`. `javap`·`jfr`·`jcmd`도 그 JDK의 `bin`에 있다.
 - **`PKIX path building failed`**: 이 PC의 HTTPS는 Windows 인증서 저장소에만 있는 루트로 재서명된다. 네트워크를 쓰는 build-logic 작업은 `SystemTrustedTls`(JDK + `Windows-ROOT`)를 쓴다. 새 다운로드 코드도 같은 방식을 따른다.
 - 시스템 `gradle` 대신 `.\gradlew.bat`을 쓴다. 오래 걸리는 작업(벤치마크, 호환성 묶음)은 백그라운드로 돌리고 끝날 때 결과를 읽는다.
 - 창이 열리는 작업(`runClient`, `clientWorldReloadTest`, `frameBenchmark`, `launcherProfileTest`)은 헤드리스 검증을 마친 뒤 하나씩만 실행한다(GPU 드라이버 오류로 재부팅된 적 있음).
 
 ## 규칙
 
-- **버전을 임의로 올리지 않는다.** JDK, Gradle, 플러그인, 라이브러리 버전 변경은 이유와 호환성 근거를 남긴다(필요하면 ADR). Minecraft 버전 추가는 `.\gradlew.bat newMinecraftVersion -Pfrom=26.2 -Pto=<버전>`으로 모듈을 복사한 뒤 컴파일·테스트가 실패하는 곳을 고친다(`docs/contributing/new-minecraft-version.md`). 핫픽스는 모듈 없이 `hotfixes.<버전>`에 적는다.
+- **버전을 임의로 올리지 않는다.** JDK, Gradle, 플러그인, 라이브러리 버전 변경은 이유와 호환성 근거를 남긴다(필요하면 ADR). Minecraft 버전 추가는 `.\gradlew.bat newMinecraftVersion -Pfrom=26.2 -Pto=<버전>`으로 모듈을 복사한 뒤 컴파일·테스트가 실패하는 곳을 고친다(`docs/DEVELOPMENT.md`). 핫픽스는 모듈 없이 `hotfixes.<버전>`에 적는다.
 - 공통 설정은 각 `build.gradle.kts`에 반복하지 말고 `build-logic`에 둔다. Gradle 작업 로직은 build-logic의 Java 클래스로 쓰고 단위 테스트를 붙인다.
 - `-Werror`이므로 경고를 억누르지 말고 원인을 고친다. `@SuppressWarnings`는 범위를 좁히고 이유를 적는다.
 - 포맷 오류는 `.\gradlew.bat spotlessApply`로 고친다. 포매터 변경과 기능 변경은 커밋을 나눈다.
@@ -43,7 +43,7 @@ description: Plexus 모드 로더 저장소에서 Gradle 빌드 스크립트·bu
 
 프로젝트가 정한 검증을 줄이지 않는다. 결과 보고에는 실행한 명령, 성공/실패, 테스트 수(성공/실패/스킵)를 적는다. Gradle 작업 이름이 확실하지 않으면 `.\gradlew.bat :plexus-bootstrap:tasks --all`로 확인한다.
 
-## IntelliJ (설계서 §6.3)
+## IntelliJ
 
 - [ ] 루트를 열면 Gradle 프로젝트로 인식되고 모든 모듈·의존성이 보인다
 - [ ] 테스트가 IntelliJ와 CLI에서 같은 결과

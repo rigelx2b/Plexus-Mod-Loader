@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * Parses and validates {@code plexus.mod.json} schema version 1. Every problem is collected instead of
  * stopping at the first one, so a mod author sees all mistakes at once. Fields that a later Plexus Mod Loader
  * version will support ({@code replacesSystems}, {@code transforms}, {@code provides}) are rejected
- * when non-empty rather than silently ignored (design doc §5.4.1).
+ * when non-empty rather than silently ignored.
  */
 public final class ModMetadataReader {
 
@@ -60,7 +60,7 @@ public final class ModMetadataReader {
     /** Capability that must be requested before declaring {@code extendsSystems} (ADR-0056). */
     public static final String EXTEND_SYSTEMS_CAPABILITY = "system.provider.extend";
 
-    /** Capability IDs defined by design doc §5.4.1. Others are reported as warnings. */
+    /** Capability IDs a mod can request. Others are reported as warnings. */
     public static final Set<String> KNOWN_CAPABILITIES = Set.of(
             "content.registry.register",
             "gameplay.rules.extend",

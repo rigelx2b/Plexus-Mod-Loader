@@ -4,8 +4,7 @@
 //   node scripts/sdk-repo.js <sdk repository> <site output folder>   copy without a site build (testing)
 //
 // build-site.js calls copySdkRepository after the Docusaurus build.
-// Keep secrets (tokens, account IDs, personal paths) out of this file: the public repository gets a copy of it
-// (.github/scripts/export-public-repo.py, PUBLIC_COPIES).
+// Keep secrets (tokens, account IDs, personal paths) out of this file: it is published in the public repository.
 'use strict';
 
 const fs = require('fs');

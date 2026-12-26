@@ -10,7 +10,7 @@ import java.util.Optional;
 /**
  * Lets Plexus Mod Loader recognise and, where possible, run mods built for another loader. Bridges are found
  * with {@link java.util.ServiceLoader}. A bridge must never pretend support: every feature it cannot
- * provide is reported as a {@link CompatibilityFinding} (design doc §13).
+ * provide is reported as a {@link CompatibilityFinding}.
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public interface ModLoaderBridge {

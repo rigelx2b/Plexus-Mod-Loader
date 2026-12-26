@@ -1,8 +1,7 @@
 package dev.plexusmodloader.runtime.discovery;
 
 /**
- * Which loader a jar was built for, decided by the metadata file it contains (design doc §11 step
- * 5, "Compatibility Classification").
+ * Which loader a jar was built for, decided by the metadata file it contains.
  */
 public enum ModFileKind {
     /** Contains {@code plexus.mod.json}. */

@@ -36,7 +36,7 @@ The game layer for Minecraft 26.3 (ADR-0010). It instantiates Native API declara
 
 ## Differences from 26.2
 
-A supported version since 1.2.0 (`supported` in `gradle/minecraft-versions.properties`). Copied from `plexus-game-v26_2` and adapted for 26.3. The modified locations and reasons are documented in "Progress" in `docs/plans/MINECRAFT_26_3.md` (`docs/` is not in this public repository). In summary:
+A supported version since 1.2.0 (`supported` in `gradle/minecraft-versions.properties`). Copied from `plexus-game-v26_2` and adapted for 26.3. The changes in summary:
 
 - Key bindings: `client.GameKeyCodes` converts Plexus Mod Loader key codes (GLFW values) to 26.3 SDL scancodes (ADR-0029).
 - Mob spawns: Biome environmental attribute `NATURAL_MOB_SPAWNS` (`WorldgenModifier.applySpawns`, `Views`, `GeneratedDataPack`).

@@ -69,8 +69,7 @@ jobs:
         if: env.PLEXUS_RELEASE_EXISTS != 'true'
         shell: bash
         run: python -I .github/scripts/release-notes.py "$PLEXUS_VERSION" CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
-      # The game tests need examples/ and test-mods/, which stay in the private repository; they ran there before
-      # the tag was pushed (CHANGELOG.md, the release's verification checklist).
+      # The game tests are not run here; they are run before the tag is pushed.
       - name: Spotless and unit tests
         if: env.PLEXUS_RELEASE_EXISTS != 'true'
         run: ./gradlew.bat check --stacktrace

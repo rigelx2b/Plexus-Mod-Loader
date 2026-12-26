@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * Everything Plexus Mod Loader needs to know about one exact Minecraft version. All knowledge of Minecraft class,
  * method, and descriptor names stays inside adapter implementations so it cannot leak into the
- * general API (design doc §5.5, §7.7 {@code game.version}). Implementations are found with
+ * general API. Implementations are found with
  * {@link java.util.ServiceLoader}.
  */
 @ApiStability(StabilityLevel.INTERNAL)

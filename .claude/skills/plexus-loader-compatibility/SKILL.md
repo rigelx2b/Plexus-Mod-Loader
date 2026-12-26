@@ -9,7 +9,7 @@ description: Plexus 모드 로더에서 Fabric 모드·Forge/NeoForge 모드·Qu
 
 ## 현재 상태 — 먼저 읽기
 
-지원 상태의 기준은 `docs/COMPATIBILITY.md`의 "현재 지원 상태" 표다. 작업 전에 그 표와 관련 ADR을 읽는다. 아래는 대략이며 표와 다르면 표가 맞다(2026-10-23 기준):
+지원 상태의 기준은 `docs/COMPATIBILITY.md`다. 작업 전에 그 문서와 관련 ADR을 읽는다. 아래는 대략이며 문서와 다르면 문서가 맞다:
 
 - Plexus(Native) 모드: `Verified`
 - Fabric: 진입점·Fabric Loader API·언어 어댑터·중첩 jar·Mixin/MixinExtras·class tweaker·`@Environment`는 `Verified`, Fabric Loader 내부 클래스는 실제 모드가 쓰는 것만 `Partial`
@@ -33,7 +33,7 @@ jar가 로드됐다는 사실만으로 호환된다고 쓰지 않는다. 호환�
 
 ## 핵심 원칙 — 크래시 대신 판정
 
-모든 모드는 게임 코드가 돌기 전에 **로드하거나, 이유(오류 코드)와 함께 제외**한다. 판정 흐름은 `docs/ARCHITECTURE.md`의 시작 단계 설명에 있다.
+모든 모드는 게임 코드가 돌기 전에 **로드하거나, 이유(오류 코드)와 함께 제외**한다. 판정 흐름은 `ARCHITECTURE.md`에 있다.
 
 - 브리지(`ModLoaderBridge`, `plexus-bridge-api`)가 메타데이터와 기능을 보고 판정한다. 브리지는 판정만 한다.
 - `CrossLoaderModResolver`가 로더를 넘는 필수 의존·버전·`breaks`·ID 중복을 정하고, `ModLinkVerifier`가 이 게임 버전에 없는 클래스·멤버 참조를 막는다(`PLEXUS-COMPAT-111..119` 등). 막힌 모드에 의존하는 모드는 연쇄로 막히고 모든 이유를 받는다(`114`).
@@ -45,7 +45,7 @@ jar가 로드됐다는 사실만으로 호환된다고 쓰지 않는다. 호환�
 1. **메타데이터:** 로더 종류(`fabric.mod.json` / `META-INF/mods.toml`·`neoforge.mods.toml` / `quilt.mod.json` / `plexus.mod.json`), ID·버전, 대상 Minecraft·Java, 의존성(중첩 jar 포함), 진입점.
 2. **판정 결과 확인:** 실행 로그나 corpus 결과의 오류 코드를 읽고 막힌 이유를 찾는다. 실제 모드 묶음에 있는 모드면 `plexus-bootstrap/compat/mod-corpus-<버전>.json`과 마지막 결과를 본다.
 3. **기능 축별로 평가** — 한 줄 판정 금지: 메타데이터 · 초기화/생명주기 · API 호출 · 이벤트 · 레지스트리 · 리소스 · 클래스 변환(Mixin, access widener/class tweaker, coremod/AT) · 네트워크 · 저장/월드 · 클라이언트 전용 코드.
-4. **알려진 위험**(설계서 §13.3)을 확인한다: 같은 클래스를 다른 단계에서 변환, 매핑 체계 차이, 이벤트 순서·등록 수명 차이, 로더 내부 구현 가정, 클라이언트 전용 클래스의 서버 로딩.
+4. **알려진 위험**을 확인한다: 같은 클래스를 다른 단계에서 변환, 매핑 체계 차이, 이벤트 순서·등록 수명 차이, 로더 내부 구현 가정, 클라이언트 전용 클래스의 서버 로딩.
 5. **출처:** 로더 동작은 해당 버전의 공식 문서·소스(Fabric Loader 0.19.x, Forge/FML 소스 jar)로 확인한다. 기억으로 단정하지 않는다.
 
 ## 실패 기록
@@ -56,7 +56,7 @@ jar가 로드됐다는 사실만으로 호환된다고 쓰지 않는다. 호환�
 
 서로 다른 모드가 같은 클래스/메서드를 변환하거나 같은 ID·같은 시스템 교체를 요구하면 하나를 자동으로 고르지 말고 **명시적 충돌 리포트**(두 모드 ID, 대상, 해결 방법)를 낸다.
 
-## 실행 경로 분리 (설계서 §13.4)
+## 실행 경로 분리
 
 - 기존 Fabric/Forge 모드는 원래 API 의미와 생명주기를 보존하는 경로로 돈다(Fabric 진입점은 Fabric Loader와 같은 게임 내 지점, ADR-0020). Plexus 모드는 그보다 먼저 초기화되므로, Plexus 모드가 Fabric 모드에 의존해도 그 초기화가 먼저 끝난다고 보장하지 않는다.
 - 브리지 타입이 Native 공개 API에 새어 들지 않게 한다. 기존 모드를 Native로 "자동 변환"했다고 주장하지 않는다.

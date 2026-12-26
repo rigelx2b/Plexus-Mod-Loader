@@ -122,8 +122,8 @@ class ModResourceCheckerTest {
     }
 
     /**
-     * The showcase mod's resources load in the game (its game tests pass), so none may be reported. The public source
-     * has no examples/, so the test is skipped there.
+     * The showcase mod's resources load in the game (its game tests pass), so none may be reported. The test is
+     * skipped in a source tree without examples/.
      */
     @Test
     void showcaseModResourcesHaveNoProblems() {

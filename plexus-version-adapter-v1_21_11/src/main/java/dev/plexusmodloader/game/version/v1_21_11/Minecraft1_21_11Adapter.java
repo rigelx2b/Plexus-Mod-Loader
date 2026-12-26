@@ -59,7 +59,7 @@ public final class Minecraft1_21_11Adapter implements GameVersionAdapter {
         return GAME_VERSION;
     }
 
-    /** 1.21.11 only; 1.21.10 is compared separately before it is added (docs/plans/MINECRAFT_1_21.md). */
+    /** 1.21.11 only; 1.21.10 is not supported. */
     @Override
     public Set<String> gameVersions() {
         return Set.of(GAME_VERSION);

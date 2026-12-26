@@ -20,8 +20,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every public top-level type of the public API modules declares its stability with {@link ApiStability}
- * (design doc section 5.4, docs/API_CATALOG.md). The modules are found through one anchor type each, so a new
+ * Every public top-level type of the public API modules declares its stability with {@link ApiStability}. The modules
+ * are found through one anchor type each, so a new
  * package in an existing module is covered without changing this test.
  */
 class PublicApiStabilityTest {

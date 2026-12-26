@@ -9,7 +9,7 @@ description: Plexus 모드 로더에서 Minecraft 내부 클래스·필드·메�
 
 ## 개요
 
-바이트코드 변환은 최후의 수단이다(설계서 §12.1, §5.1 Level 4). 변환은 결정론적이고, 추적 가능하고, 실패가 드러나야 한다. "조용히 원본으로 계속 실행"은 금지다.
+바이트코드 변환은 최후의 수단이다. 변환은 결정론적이고, 추적 가능하고, 실패가 드러나야 한다. "조용히 원본으로 계속 실행"은 금지다.
 
 관련 결정: 게임 클래스로더 ADR-0003, 변환 엔진 ADR-0004, 캐시와 모드 변환 ADR-0007, 순서·call-site·접근 ADR-0013, Fabric class tweaker ADR-0018, 난독화 버전 ADR-0019, Mixin ADR-0020, Forge 바이너리 패치 ADR-0021.
 
@@ -32,16 +32,16 @@ description: Plexus 모드 로더에서 Minecraft 내부 클래스·필드·메�
 
 ## 대상 확인 — 추측 금지
 
-대상 owner·이름·descriptor·접근 제어자는 **실제 jar에서** 확인한다(AGENTS.md 원칙 6).
+대상 owner·이름·descriptor·접근 제어자는 **실제 jar에서** 확인한다(AGENTS.md).
 
 ```powershell
-$env:JAVA_HOME="C:\Program Files\Java\jdk-25.0.3"
+$env:JAVA_HOME="<JDK 25 폴더>"
 & "$env:JAVA_HOME\bin\javap.exe" -p -c -classpath <게임 jar> net.minecraft.server.MinecraftServer
 ```
 
 게임 jar는 `prepareMinecraftServer`/`prepareMinecraftClient`가 Gradle 캐시(`~/.gradle/caches/plexus-minecraft`)에 준비한다. 26.1과 26.2는 서로 다를 수 있으니 버전마다 확인한다. Minecraft jar나 그 일부를 저장소에 커밋하지 않는다.
 
-## 변환 규칙이 선언할 것 (설계서 §5.7, §12.3)
+## 변환 규칙이 선언할 것
 
 - 변환 ID, 제공 모드 ID, 대상 Minecraft 버전 범위
 - 대상 클래스(owner), 멤버 이름, **descriptor**, 기대 접근 제어자
@@ -49,7 +49,7 @@ $env:JAVA_HOME="C:\Program Files\Java\jdk-25.0.3"
 - 우선순위, 선행 의존, 충돌 정책, 중복 적용 방지
 - 실패 정책과 오류 코드
 
-descriptor가 다르거나 오버로드가 추가돼 정확히 해석되지 않으면 **비슷한 대상을 고르지 말고 실패**한다(설계서 §5.5).
+descriptor가 다르거나 오버로드가 추가돼 정확히 해석되지 않으면 **비슷한 대상을 고르지 말고 실패**한다.
 
 ## 실행 규칙
 
@@ -77,6 +77,6 @@ descriptor가 다르거나 오버로드가 추가돼 정확히 해석되지 않�
 
 ## 완료 조건
 
-- [ ] 단위 테스트: 정상 변환, 대상 누락, descriptor 변경, 사전조건 불일치, 순서 충돌(설계서 §15.2)
+- [ ] 단위 테스트: 정상 변환, 대상 누락, descriptor 변경, 사전조건 불일치, 순서 충돌
 - [ ] 결과 검증: 바이트코드 verifier 통과, 전후 diff 확인
 - [ ] 지원 버전마다 통합 테스트(`worldCreateSaveTest`, `serverBootSmokeTest`, 필요하면 클라이언트) — 실행 못 했으면 미실행으로 보고

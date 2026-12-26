@@ -40,7 +40,7 @@ import org.objectweb.asm.util.CheckClassAdapter;
  *
  * <p>The writer copies the original constant pool and does not recompute frames or max stack.
  * Recomputing frames would require loading other classes from inside class loading, which is a
- * recursion risk (design doc §12.4); the current actions never change stack shape, so it is not
+ * recursion risk; the current actions never change stack shape, so it is not
  * needed. Every transformed class is checked structurally with ASM's {@link CheckClassAdapter}
  * before it is handed back.
  */

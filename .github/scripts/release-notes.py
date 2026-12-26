@@ -80,7 +80,7 @@ if re.search("[가-힣]", body):
 server, repository = os.environ.get("GITHUB_SERVER_URL"), os.environ.get("GITHUB_REPOSITORY")
 release_repository = os.environ.get("PLEXUS_RELEASE_REPO") or repository
 if release_repository != repository:
-    # Released from a private source repository: its files cannot be linked, so keep only the link text.
+    # Released from another repository: its files cannot be linked, so keep only the link text.
     body = re.sub(r"\[([^\]]+)\]\((?!https?:|#|mailto:)[^)]+\)", r"\1", body)
 elif server and repository:
     ref = os.environ.get("GITHUB_REF_NAME", "main")

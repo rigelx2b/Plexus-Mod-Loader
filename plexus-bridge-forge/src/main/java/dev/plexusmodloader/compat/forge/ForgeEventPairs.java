@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Forge on NeoForge, F-N3 ({@code docs/plans/FORGE_ON_NEOFORGE.md}, ADR-0051): the game events NeoForge posts that Forge
+ * Forge on NeoForge, F-N3 (ADR-0051): the game events NeoForge posts that Forge
  * mods get as Forge's own event, as data. NeoForge's patches fire their event where Forge's patches fire Forge's; for
  * every pair the two patched games of Minecraft 26.2 were compared with {@code javap} (Forge 26.2-65.1.5 client jar and
  * universal jar, NeoForge 26.2.0.93 patched client jar and universal jar): both events are constructed in, or by a hook

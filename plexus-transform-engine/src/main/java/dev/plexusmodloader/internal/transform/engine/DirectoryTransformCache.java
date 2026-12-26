@@ -22,7 +22,7 @@ import java.util.function.Consumer;
  * File-system {@link TransformCache}. Each entry is {@code <digest>.polyclass}: a 32-byte SHA-256 of
  * the payload followed by the transformed class file. An entry whose checksum does not match (a
  * damaged or partially written file) is deleted and reported as a miss, so corruption can never feed
- * wrong bytes into the JVM (design doc §15.2). Writes go through a temporary file and an atomic move.
+ * wrong bytes into the JVM. Writes go through a temporary file and an atomic move.
  *
  * <p>The cache keeps to a size limit. A hit marks its entry as used (its modification time). When a
  * write takes the cache over the limit, the least recently used entries are deleted until it is at 90%

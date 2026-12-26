@@ -34,9 +34,9 @@ import java.util.jar.JarFile;
  * Forge on NeoForge, ADR-0051 decision 53: Forge mods whose construction reads the client's {@code Minecraft}. A
  * MinecraftForge client constructs its mods inside {@code Minecraft.<init>}, after {@code Minecraft.instance} is set;
  * NeoForge constructs them in {@code Main.main}, before the {@code Minecraft} exists, so such a mod stops the client at
- * startup ({@code NullPointerException}, as Simple Voice Chat and Mouse Tweaks do). Until the owner settles when the host
- * constructs Forge mods (an open design question in {@code docs/plans/FORGE_ON_NEOFORGE.md}), the pre-launch check
- * leaves them out on a client.
+ * startup ({@code NullPointerException}, as Simple Voice Chat and Mouse Tweaks do). The pre-launch check finds these
+ * mods: a client constructs them late (ADR-0051 54), or leaves them out when the host has no place for that (ADR-0051
+ * 53).
  *
  * <p>The check follows the code a construction runs, within the mod's own jar: from each {@code @Mod} class's static
  * initializer and constructors, every method a call names (with, for a call whose named method has no body, the bodies
@@ -127,7 +127,7 @@ public final class ForgeOnNeoForgeConstruction {
      * that does, in {@code jars} order; none on a server. A host that constructs Forge mods where MinecraftForge does
      * holds these back to construct them there (ADR-0051 54, {@code GameHost.constructForgeModsLate}), instead of the
      * runtime leaving them out (decision 53, {@link #reason}). The same walk names both, so its false positives (a call
-     * behind a branch that is false at construction) take the late path too, as the owner approved.
+     * behind a branch that is false at construction) take the late path too.
      *
      * @throws UncheckedIOException when a jar cannot be read
      */

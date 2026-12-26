@@ -21,7 +21,7 @@ import java.util.Map;
  * @param entrypoints entrypoint classes per side
  * @param depends required mod IDs (including {@code plexus}) and their version ranges
  * @param conflicts mod IDs that must not be loaded together with this mod
- * @param capabilities capability IDs the mod requests, e.g. {@code system.provider.replace} (design doc §5.4.1)
+ * @param capabilities capability IDs the mod requests, e.g. {@code system.provider.replace}
  * @param replacesSystems systems this mod replaces
  * @param transforms class transformation rules this mod declares
  * @param accessWidenings game classes and members this mod needs wider access to

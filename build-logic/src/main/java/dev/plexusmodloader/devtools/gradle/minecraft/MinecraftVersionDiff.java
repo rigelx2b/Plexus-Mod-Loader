@@ -497,8 +497,8 @@ final class MinecraftVersionDiff {
                 .append(") use, checked against the client jar of ")
                 .append(to)
                 .append(". Constants inlined by javac and the member targets of transformation rules are not"
-                        + " checked here; compile and test on the new version (docs/contributing/"
-                        + "new-minecraft-version.md).\n\n");
+                        + " checked here; compile and test on the new version (docs/"
+                        + "DEVELOPMENT.md).\n\n");
         if (report.toObfuscated()) {
             out.append(to)
                     .append(" is obfuscated: its jar was read through Mojang's official mappings, so every name here"

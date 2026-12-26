@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 /**
  * Exactly one method in one class. Matching always uses the full JVM descriptor, never the name
  * alone, so overloads and signature changes between Minecraft versions cannot silently select a
- * different method (design doc §5.5).
+ * different method.
  *
  * @param ownerInternalName JVM internal name of the declaring class, e.g. {@code net/minecraft/client/ClientBrandRetriever}
  * @param name method name

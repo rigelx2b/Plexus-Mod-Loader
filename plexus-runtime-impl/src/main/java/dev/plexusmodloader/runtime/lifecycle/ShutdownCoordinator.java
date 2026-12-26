@@ -9,7 +9,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Runs mod shutdown tasks once, in reverse registration order, so a mod that initialised after its
- * dependencies is cleaned up before them (design doc §11 step 13). A failing task is reported with
+ * dependencies is cleaned up before them. A failing task is reported with
  * its mod ID and does not prevent the remaining tasks from running.
  */
 public final class ShutdownCoordinator {

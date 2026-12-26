@@ -36,7 +36,7 @@ import java.util.function.Function;
 public final class SystemRegistry implements SystemLookup {
 
     /**
-     * One active system point, for diagnostics (System Explorer, design doc §5.10).
+     * One active system point, for diagnostics (System Explorer).
      *
      * @param systemId the system
      * @param displayName human-readable name

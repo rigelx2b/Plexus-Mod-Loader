@@ -9,8 +9,8 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * Cache key for one transformed class. It hashes every input that can change the output (design doc
- * §12.4): the original class bytes (which also pin the Minecraft version and mappings), each
+ * Cache key for one transformed class. It hashes every input that can change the output: the original class bytes
+ * (which also pin the Minecraft version and mappings), each
  * applied rule's full definition (ID, owner mod, game version, target, action, policy, order), the
  * access widenings of the class, and the
  * engine fingerprint (Plexus Mod Loader and ASM versions). Changing any of them yields a different key, so

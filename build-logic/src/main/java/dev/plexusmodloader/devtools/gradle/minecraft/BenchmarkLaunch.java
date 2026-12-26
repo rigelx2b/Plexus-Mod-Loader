@@ -13,7 +13,7 @@ import org.gradle.api.GradleException;
 
 /**
  * Builds and runs the two variants every benchmark compares: vanilla (game jar on the class path, no
- * Plexus Mod Loader) and Plexus Mod Loader with the development mods (design doc §14.4). Both get the same extra JVM
+ * Plexus Mod Loader) and Plexus Mod Loader with the development mods. Both get the same extra JVM
  * and program arguments.
  */
 final class BenchmarkLaunch {

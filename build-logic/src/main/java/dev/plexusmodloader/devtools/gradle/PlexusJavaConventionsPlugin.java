@@ -32,7 +32,7 @@ import org.gradle.jvm.toolchain.JavaLanguageVersion;
 
 /**
  * Shared Java build rules for every Plexus Mod Loader module: Java toolchain, compiler strictness, JUnit, and
- * formatting checks wired into {@code check} (design doc §6.1, §7.4).
+ * formatting checks wired into {@code check}.
  *
  * <p>Every module has two publications with the same coordinates {@code dev.plexusmodloader:<module name>}:
  *
@@ -114,7 +114,7 @@ public abstract class PlexusJavaConventionsPlugin implements Plugin<Project> {
                 .add("testImplementation", project.getDependencies().platform(library(libs, "junit-bom")));
         project.getDependencies().add("testImplementation", library(libs, "junit-jupiter"));
         project.getDependencies().add("testRuntimeOnly", library(libs, "junit-platform-launcher"));
-        // JavaDoc errors fail the build: public API documentation is part of the API (design doc §5.9).
+        // JavaDoc errors fail the build: public API documentation is part of the API.
         project.getTasks().named("check").configure(check -> check.dependsOn(project.getTasks().named("javadoc")));
         project.getTasks().withType(Test.class).configureEach(test -> {
             test.useJUnitPlatform();
