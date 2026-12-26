@@ -1002,6 +1002,11 @@ final class NeoForgeGameHost implements GameHost {
         return sodiumFrapiOn ? NeoForgeSodiumFrapi.withRendererValue(hostMods) : hostMods;
     }
 
+    @Override
+    public List<BridgeLaunchContext.LoadedMod> forgeMods() {
+        return ForgeGameHost.hostMods(forgeModJars);
+    }
+
     /**
      * The title screen's mod counts above NeoForge's branding ({@link NeoForgeTitleBranding}), where NeoForge's patch
      * replaced the vanilla version text.

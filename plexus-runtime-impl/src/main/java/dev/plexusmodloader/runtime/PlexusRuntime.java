@@ -687,11 +687,12 @@ public final class PlexusRuntime {
         }
         List<String> plexusModIds =
                 resolution.loadOrder().stream().map(mod -> mod.id().value()).toList();
-        List<BridgeLaunchContext.LoadedMod> hostMods = host.map(GameHost::mods).orElse(List.of());
+        List<BridgeLaunchContext.LoadedMod> hostMods = hostMods(host);
         LoadedModCounts modCounts = LoadedModCounter.count(
                         plexusModIds,
                         modIdsByLoader(bridgedMods),
-                        host.map(GameHost::modIds).orElse(Set.of()).stream()
+                        hostMods.stream()
+                                .map(BridgeLaunchContext.LoadedMod::modId)
                                 .filter(id -> !hostNeoForgeModIds.contains(id))
                                 .toList(),
                         hostNeoForgeModIds)
@@ -712,7 +713,7 @@ public final class PlexusRuntime {
                         .toList());
         Set<String> loadedModIds = new HashSet<>(plexusModIds);
         bridgedMods.forEach(mod -> loadedModIds.add(mod.assessment().modId()));
-        host.ifPresent(found -> loadedModIds.addAll(found.modIds()));
+        hostMods.forEach(mod -> loadedModIds.add(mod.modId()));
         List<String> leftOutMods = leftOutMods(
                 blockedFiles,
                 foreignResolution.mods(),
@@ -1492,6 +1493,18 @@ public final class PlexusRuntime {
             }
         }
         return Optional.empty();
+    }
+
+    /** The mods the host runs, its own and with Forge on NeoForge the Forge mods, for the counts and the mod list. */
+    static List<BridgeLaunchContext.LoadedMod> hostMods(Optional<GameHost> host) {
+        if (host.isEmpty()) {
+            return List.of();
+        }
+        List<BridgeLaunchContext.LoadedMod> mods = new ArrayList<>(host.get().mods());
+        Set<String> ids = new HashSet<>();
+        mods.forEach(mod -> ids.add(mod.modId()));
+        host.get().forgeMods().stream().filter(mod -> ids.add(mod.modId())).forEach(mods::add);
+        return List.copyOf(mods);
     }
 
     /** The IDs of {@code mods} by the loader name of the bridge that loads them. */

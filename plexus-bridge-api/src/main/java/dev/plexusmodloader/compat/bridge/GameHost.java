@@ -292,6 +292,15 @@ public interface GameHost {
     }
 
     /**
+     * The MinecraftForge mods this host runs besides its own ({@link Request#forgeModJars()} without those left out,
+     * nested ones included; Forge on NeoForge, ADR-0051), for the mod counts and the mod list the player sees. They are
+     * not among {@link #mods()} and {@link #modIds()}, which other loaders' mods are compared with. Empty by default.
+     */
+    default List<BridgeLaunchContext.LoadedMod> forgeMods() {
+        return List.of();
+    }
+
+    /**
      * The mods the host found in the mods folder and left out before it runs (for Forge and NeoForge, those failing
      * their {@code mods.toml} requirements, {@code PLEXUS-COMPAT-209} and {@code 217}), by mod ID, known before {@link
      * #prepare}. The host has logged why; the runtime tells the player that they are not loaded. Empty by default.
