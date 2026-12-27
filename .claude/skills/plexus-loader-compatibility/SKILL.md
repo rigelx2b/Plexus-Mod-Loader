@@ -1,75 +1,94 @@
 ---
 name: plexus-loader-compatibility
-description: Plexus 모드 로더에서 Fabric 모드·Forge/NeoForge 모드·Quilt 모드·Plexus(Native) 모드의 로딩과 혼합 실행, 로더를 넘는 의존·차단 연쇄, 로더 브리지(plexus-bridge-fabric/forge, ModLoaderBridge) 설계, Fabric Loader API·Mixin·중첩 jar·class tweaker 지원, Forge를 Plexus 모드 로더로 실행(ADR-0021), 특정 모드가 왜 로드되지 않는지(PLEXUS-COMPAT-* 코드) 조사, 실제 모드 묶음(compatibilityCorpus)·호환성 행렬(compatibilityMatrix) 실행과 결과 해석, test-mods 추가, docs/COMPATIBILITY.md 갱신을 다룰 때 사용한다. "이 모드 돌아가?", "Sodium/Lithium/JEI 같은 모드 지원해 줘", "모드끼리 크래시 안 나게 해 줘" 같은 요청이면 쓴다.
+description: Use in Plexus Mod Loader for loading Fabric, Quilt, Forge, NeoForge and Plexus (Native) mods and running them together. Covers dependencies and blocking chains across loaders, the loader bridges (plexus-bridge-fabric, plexus-bridge-forge, ModLoaderBridge, GameHost), the Fabric Loader API, Mixin, nested jars and class tweakers, Forge and NeoForge as hosts, Forge mods on NeoForge, finding out why a mod does not load (PLEXUS-COMPAT-* codes), running and reading compatibilityCorpus and compatibilityMatrix, adding test-mods, and updating docs/COMPATIBILITY.md. Use it for requests such as "does this mod work?", "support mods like Sodium, Lithium or JEI" or "stop these mods from crashing together".
 ---
 
-# Plexus 모드 로더 로더 호환성
+# Plexus Mod Loader compatibility with other loaders
 
-**공통 기준:** `plexus-architecture-and-code-style`.
+**Shared rules:** `plexus-architecture-and-code-style`.
 
-## 현재 상태 — 먼저 읽기
+## Current state: read this first
 
-지원 상태의 기준은 `docs/COMPATIBILITY.md`다. 작업 전에 그 문서와 관련 ADR을 읽는다. 아래는 대략이며 문서와 다르면 문서가 맞다:
+`docs/COMPATIBILITY.md` says what is supported on each Minecraft version, with the loader versions, the known limits and the most common codes. Read it and the matching decision records before you start. This guide does not repeat them, because they change with each release.
 
-- Plexus(Native) 모드: `Verified`
-- Fabric: 진입점·Fabric Loader API·언어 어댑터·중첩 jar·Mixin/MixinExtras·class tweaker·`@Environment`는 `Verified`, Fabric Loader 내부 클래스는 실제 모드가 쓰는 것만 `Partial`
-- Quilt: `Untested`(읽지 않음)
-- NeoForge 모드: `Blocked`(진단 전용 `PLEXUS-COMPAT-200..205`)
-- MinecraftForge 모드: `Experimental` — Plexus 모드 로더가 Forge와 FML을 실행하고 Forge 모드를 FML에 넘긴다(ADR-0021, ADR-0024, ADR-0025). Fabric 모드와 함께 실행하는 경로도 있고, 맞지 않는 mixin은 `138`·`139`, Forge가 바꾼 멤버는 `212..214`
+Decision records, in `docs/adr/`:
 
-관련 ADR: 브리지 0009, 로더를 넘는 의존과 링크 검사 0014, 중첩 jar 0015, Fabric Loader API 0016, class tweaker 0018, Mixin과 런타임 충실도 0020, Forge 0021·0024, 다른 로더의 모드 목록 0025.
-
-## 상태 표기
-
-| 상태 | 의미 |
+| Topic | Records |
 |---|---|
-| `Verified` | 정해진 테스트 계획 통과 |
-| `Partial` | 동작하지만 알려진 기능 제한 |
-| `Experimental` | 일부 실험만 통과 |
-| `Blocked` | 알려진 이유로 실행하지 않음 |
-| `Untested` | 검증 안 됨 (기본값) |
+| Dependencies across loaders, link check | ADR-0014 |
+| Nested jars, Fabric Loader API, class tweakers | ADR-0015, ADR-0016, ADR-0018 |
+| Mixin and running Fabric mods as Fabric Loader does | ADR-0020 |
+| Forge as host | ADR-0021, ADR-0024 |
+| NeoForge as host | ADR-0026, ADR-0043 |
+| Quilt, QSL | ADR-0027, ADR-0048 |
+| Other loaders' mods in the host's mod list | ADR-0025 |
+| Fabric or Quilt mixins on a game that a host patched | ADR-0030, ADR-0031, ADR-0032 |
+| Fabric mods, Forge and NeoForge before 26.1 | ADR-0037, ADR-0038 |
+| Forge mods on NeoForge | ADR-0051 |
 
-jar가 로드됐다는 사실만으로 호환된다고 쓰지 않는다. 호환성 주장은 `compatibilityMatrix`·`compatibilityCorpus` 결과와 `docs/COMPATIBILITY.md`로만 한다(AGENTS.md).
+The versions of Fabric Loader, Mixin and Quilt Loader that the bridges follow are in `gradle/libs.versions.toml`.
 
-## 핵심 원칙 — 크래시 대신 판정
+## Claims about compatibility
 
-모든 모드는 게임 코드가 돌기 전에 **로드하거나, 이유(오류 코드)와 함께 제외**한다. 판정 흐름은 `ARCHITECTURE.md`에 있다.
+A jar that loads is not proof that the mod works. Base every claim on results of `compatibilityMatrix` and `compatibilityCorpus`, and say which features were not tried.
 
-- 브리지(`ModLoaderBridge`, `plexus-bridge-api`)가 메타데이터와 기능을 보고 판정한다. 브리지는 판정만 한다.
-- `CrossLoaderModResolver`가 로더를 넘는 필수 의존·버전·`breaks`·ID 중복을 정하고, `ModLinkVerifier`가 이 게임 버전에 없는 클래스·멤버 참조를 막는다(`PLEXUS-COMPAT-111..119` 등). 막힌 모드에 의존하는 모드는 연쇄로 막히고 모든 이유를 받는다(`114`).
-- Plexus 모드가 막힌 외부 모드에 의존하면 시작을 멈추고 알린다(`PLEXUS-DEPENDENCY-009`).
-- 새 판정에는 새 오류 코드를 쓴다. 기존 코드의 의미를 바꾸지 않고, 폐기 번호는 다시 쓰지 않는다(예: `104`).
+In code, a bridge gives each mod a `CompatibilityStatus`:
 
-## 모드 하나를 조사할 때
+| Status | Meaning | Loaded |
+|---|---|---|
+| `VERIFIED` | Passed the defined test plan | Yes |
+| `PARTIAL` | Works with known feature limits | Yes |
+| `EXPERIMENTAL` | Only some experiments cover this path | Yes |
+| `BLOCKED` | Cannot run, for a known reason | No |
+| `UNTESTED` | Not assessed | No |
 
-1. **메타데이터:** 로더 종류(`fabric.mod.json` / `META-INF/mods.toml`·`neoforge.mods.toml` / `quilt.mod.json` / `plexus.mod.json`), ID·버전, 대상 Minecraft·Java, 의존성(중첩 jar 포함), 진입점.
-2. **판정 결과 확인:** 실행 로그나 corpus 결과의 오류 코드를 읽고 막힌 이유를 찾는다. 실제 모드 묶음에 있는 모드면 `plexus-bootstrap/compat/mod-corpus-<버전>.json`과 마지막 결과를 본다.
-3. **기능 축별로 평가** — 한 줄 판정 금지: 메타데이터 · 초기화/생명주기 · API 호출 · 이벤트 · 레지스트리 · 리소스 · 클래스 변환(Mixin, access widener/class tweaker, coremod/AT) · 네트워크 · 저장/월드 · 클라이언트 전용 코드.
-4. **알려진 위험**을 확인한다: 같은 클래스를 다른 단계에서 변환, 매핑 체계 차이, 이벤트 순서·등록 수명 차이, 로더 내부 구현 가정, 클라이언트 전용 클래스의 서버 로딩.
-5. **출처:** 로더 동작은 해당 버전의 공식 문서·소스(Fabric Loader 0.19.x, Forge/FML 소스 jar)로 확인한다. 기억으로 단정하지 않는다.
+## Main principle: a decision instead of a crash
 
-## 실패 기록
+Before game code runs, every mod is either **loaded, or left out with a reason** (an error code). `ARCHITECTURE.md` describes the steps.
 
-모드 ID · 모드 버전 · Minecraft 버전 · 로더/브리지 · 대상 클래스/시스템 · 실패 단계 · 오류 코드 · 원인 · 현재 상태를 함께 남긴다.
+- A bridge (`ModLoaderBridge` in `plexus-bridge-api`) reads the metadata and reports what a mod needs and what is not supported. It must never pretend support. Forge and NeoForge run their own code through a `GameHost`, which loads their mods itself.
+- `CrossLoaderModResolver` settles required dependencies, versions, `breaks` and duplicate IDs across loaders. A mod that needs a blocked mod is blocked too and gets every reason (`PLEXUS-COMPAT-114`).
+- `ModLinkVerifier` finds references to classes and members that do not exist in this run, for example `PLEXUS-COMPAT-111` and `PLEXUS-COMPAT-112`. Some findings, such as `PLEXUS-COMPAT-113`, are information and do not block.
+- `HostPatchCheck` compares Fabric and Quilt mixins with the game that Forge or NeoForge patched. If one mixin cannot work as written, the whole mod is left out with `PLEXUS-COMPAT-224`. Do not skip single injections to make a mod load.
+- If a Plexus mod depends on a blocked mod of another loader, the start stops with `PLEXUS-DEPENDENCY-009`.
+- A new kind of decision gets a new error code. Do not change what an existing code means, and never reuse a retired number. `PLEXUS-COMPAT-104`, `138`, `213` and `214` are retired.
 
-## 충돌
+## Looking into one mod
 
-서로 다른 모드가 같은 클래스/메서드를 변환하거나 같은 ID·같은 시스템 교체를 요구하면 하나를 자동으로 고르지 말고 **명시적 충돌 리포트**(두 모드 ID, 대상, 해결 방법)를 낸다.
+1. **Metadata:** the loader (`fabric.mod.json`, `quilt.mod.json`, `META-INF/mods.toml`, `META-INF/neoforge.mods.toml` or `plexus.mod.json`), ID and version, target Minecraft and Java, dependencies including nested jars, entrypoints. One jar can hold metadata for several loaders.
+2. **Decision:** read the error code and reason in `logs/latest.log` or in the corpus output. If the mod is in a real mod set, look at `plexus-bootstrap/compat/mod-corpus-*.json` and the last results.
+3. **Judge each area on its own**, not with one verdict: metadata, initialization and lifecycle, API calls, events, registries, resources, class changes (Mixin, access wideners and class tweakers, coremods, access transformers), networking, saving and worlds, client-only code.
+4. **Known risks:** the same class changed at different stages, different mapping names, different event order or registration times, assumptions about a loader's internals, client-only classes loaded on a server.
+5. **Sources:** check a loader's behaviour in the documentation or source of the exact version used here, not from memory.
 
-## 실행 경로 분리
+## Recording a failure
 
-- 기존 Fabric/Forge 모드는 원래 API 의미와 생명주기를 보존하는 경로로 돈다(Fabric 진입점은 Fabric Loader와 같은 게임 내 지점, ADR-0020). Plexus 모드는 그보다 먼저 초기화되므로, Plexus 모드가 Fabric 모드에 의존해도 그 초기화가 먼저 끝난다고 보장하지 않는다.
-- 브리지 타입이 Native 공개 API에 새어 들지 않게 한다. 기존 모드를 Native로 "자동 변환"했다고 주장하지 않는다.
-- 호환 경로의 비용은 따로 측정한다 → `plexus-performance-validation`.
+Write down the mod ID and version, the Minecraft version, the loader or bridge, the target class or system, the stage that failed, the error code, the cause and the current state.
 
-## 검증
+## Conflicts
 
-| 목적 | 방법 |
+When two mods change the same method in ways that cannot be combined, use the same ID, or replace the same system, do not pick one by guessing. Report the conflict with both mod IDs, the target and what the player can do.
+
+One case is settled by rule. If the same mod is installed for several loaders, one build runs and the others are left out (`PLEXUS-COMPAT-139`).
+
+## Keep the paths apart
+
+- Mods of other loaders keep the API behaviour and lifecycle of their own loader. Fabric entrypoints run at the same point in the game as under Fabric Loader (ADR-0020).
+- Plexus mods initialize earlier, before Minecraft starts. A Plexus mod that depends on a Fabric mod can see its classes in the entrypoint, but the Fabric mod is not initialized yet. `LifecycleEvents.MODS_INITIALIZED` is the place to use it (ADR-0022).
+- Bridge types must not leak into the public Native API. Do not claim that an existing mod was "converted" to a Plexus mod.
+- Measure the cost of a compatibility path on its own, as in `plexus-performance-validation`.
+
+## Checking
+
+`docs/DEVELOPMENT.md` lists the tasks, the versions they run on and what they need.
+
+| Purpose | How |
 |---|---|
-| 한 가지 경우 재현 | `test-mods/<이름>` 작은 모드 + `settings.gradle.kts` include + `test-mods/README.md` 표 + `compatibilityMatrix` 시나리오 |
-| 혼합 행렬·의존 연쇄·회귀 | `:plexus-bootstrap:compatibilityMatrix` (헤드리스) |
-| 실제 모드 | `:plexus-bootstrap:compatibilityCorpus` (Modrinth, 네트워크), 클라이언트까지는 `corpusFabricClient`(창) |
-| Forge 실행 | `forgeGameTest`, `forgeServerBoot` (26.2, 첫 실행 네트워크), 실제 Forge 모드 묶음 `corpusForge`·`corpusForgeServer`·`corpusForgeClient`(창) |
-| Fabric + Forge 함께 | `corpusFabricForge`, `forgeFabricGameTest` |
+| Reproduce one case | A small mod in `test-mods/<name>`, added to `settings.gradle.kts`, to the table in `test-mods/README.md` and to a `compatibilityMatrix` scenario |
+| Mixed sets, dependency chains, regressions | `:plexus-bootstrap:compatibilityMatrix` (headless), or one scenario by its own task name |
+| Real mods | `:plexus-bootstrap:compatibilityCorpus` (headless, network) |
+| Real mods of one loader in the client | `corpusFabricClient`, `corpusQuiltClient`, `corpusForgeClient`, `corpusNeoForgeClient`, `corpusForgeOnNeoForgeClient` (window) |
+| Forge or NeoForge alone | `forgeWorldTest`, `neoForgeWorldTest`, and on 26.2 `forgeGameTest`, `neoForgeGameTest` |
+| Fabric beside a host | `corpusFabricForge`, `corpusFabricNeoForge`, and on 26.2 `forgeFabricGameTest`, `neoForgeFabricGameTest` |
 
-지원 버전마다 결과가 다를 수 있으니 26.1과 26.2를 따로 적는다. 결과가 바뀌면 `docs/COMPATIBILITY.md`(날짜, 숫자, 근거 작업)와 CHANGELOG를 갱신한다. 테스트하지 않은 조합은 `Untested`.
+Results differ between Minecraft versions, so report each version on its own. A skipped scenario has not passed. When a result changes, update `docs/COMPATIBILITY.md` with the numbers and the task they come from, and add a changelog entry. Say plainly which combinations were not tested.
