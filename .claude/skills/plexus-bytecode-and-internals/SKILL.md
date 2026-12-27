@@ -1,82 +1,95 @@
 ---
 name: plexus-bytecode-and-internals
-description: Plexus 모드 로더에서 Minecraft 내부 클래스·필드·메서드에 접근하거나(이름·descriptor를 javap로 확인하는 일 포함), 클래스/메서드 바이트코드 변환(TransformRuleDefinition, ASM, 내장 변환 규칙, call-site 변경, 접근 확대, final 해제, Mixin·access widener·class tweaker·access transformer 적용)을 설계·구현·리뷰하거나, 변환 충돌·VerifyError·NoSuchMethodError·IllegalAccessError·재귀 클래스 로딩·descriptor 불일치·변환 캐시 문제를 다룰 때 사용한다. 게임 클래스로더나 새 Minecraft 버전에서 깨진 변환을 고칠 때도 쓴다.
+description: Use in Plexus Mod Loader when reaching into Minecraft's internal classes, fields or methods (including checking names and descriptors with javap), or when designing, writing or reviewing bytecode changes (TransformRuleDefinition, ASM, built-in transform rules, call-site changes, access widening, removing final, applying Mixin, access wideners, class tweakers or access transformers). Also for transform conflicts, VerifyError, NoSuchMethodError, IllegalAccessError, recursive class loading, descriptor mismatches and transform cache problems, and for work on the game class loader or on transforms that broke in a new Minecraft version.
 ---
 
-# Plexus 모드 로더 바이트코드 변환과 내부 접근
+# Plexus Mod Loader bytecode transforms and internal access
 
-**공통 기준:** `plexus-architecture-and-code-style`.
+**Shared rules:** `plexus-architecture-and-code-style`.
 
-## 개요
+## Overview
 
-바이트코드 변환은 최후의 수단이다. 변환은 결정론적이고, 추적 가능하고, 실패가 드러나야 한다. "조용히 원본으로 계속 실행"은 금지다.
+A bytecode transform is the last resort. It must give the same result every time, be traceable, and fail visibly. Never continue silently with the original class.
 
-관련 결정: 게임 클래스로더 ADR-0003, 변환 엔진 ADR-0004, 캐시와 모드 변환 ADR-0007, 순서·call-site·접근 ADR-0013, Fabric class tweaker ADR-0018, 난독화 버전 ADR-0019, Mixin ADR-0020, Forge 바이너리 패치 ADR-0021.
+Decision records, in `docs/adr/`: game class loader ADR-0003, transformation engine ADR-0004, cache and transforms declared by mods ADR-0007, order, call redirects and access widening ADR-0013, Fabric class tweakers ADR-0018, obfuscated versions ADR-0019, Mixin and the bridge stage ADR-0020, Forge's binary patches ADR-0021, Fabric mixins on a patched game ADR-0030.
 
-## 코드 위치
+## Where the code is
 
-- 규칙 선언: `plexus-transform-api`의 `TransformRuleDefinition`, 오류 코드 `TransformProblemCode`(`PLEXUS-TRANSFORM-*`), 패키지 `dev.plexusmodloader.internal.transform`
-- 실행: `plexus-transform-engine`(ASM). 모드는 ASM에 직접 의존하지 않는다
-- 버전별 내장 규칙: `plexus-version-adapter-v<id>`의 어댑터(예: `Minecraft26_2Adapter`)가 제공하고, 실제 게임 jar에 적용되는지는 `plexus-game-v<id>`의 `BuiltInRulesTest`가 검사한다. 규칙을 고치면 지원 버전 모두에 반영한다
-- 다른 로더 변환: Fabric Mixin·class tweaker는 `plexus-bridge-fabric`, Forge 쪽은 `plexus-bridge-forge`의 `ModLoaderBridge.classTransformer` 단계
-- 예제와 픽스처: `examples/transform-demo-mod`, `test-mods/transform-conflict`(충돌 시 양쪽 거부, `PLEXUS-TRANSFORM-004`)
+- Rule declarations: `TransformRuleDefinition` in `plexus-transform-api`, with the error codes in `TransformProblemCode` (`PLEXUS-TRANSFORM-*`). Package `dev.plexusmodloader.internal.transform`.
+- Execution: `plexus-transform-engine` (ASM). Mods do not depend on ASM directly.
+- Built-in rules per version: the adapter in each `plexus-version-adapter-v<id>` (for example `Minecraft26_3Adapter`). `BuiltInRulesTest` in the matching `plexus-game-v<id>` checks that they apply to the real game jar. When you change a rule, change it for every supported version.
+- Transforms of other loaders run as a stage after Plexus Mod Loader's own early transforms:
+  - Fabric and Quilt (Mixin, class tweakers): `plexus-bridge-fabric`, through `ModLoaderBridge.classTransformer`.
+  - Forge and NeoForge (access transformers, coremods): `plexus-bridge-forge`, through `GameHost.classTransformer`. Rules written for the host's patched code come from `GameHost.transformRules`.
+- Example and fixture: `examples/transform-demo-mod`, and `test-mods/transform-conflict` (both sides are rejected with `PLEXUS-TRANSFORM-004`).
 
-## 먼저 덜 취약한 수단을 검토
+## Try less fragile means first
 
-1. 공식 Plexus 모드 로더 API / 이벤트 / 시스템 교체 계약(`SystemProvider`)
-2. 게임 계층(`plexus-game-v<id>`)의 facade, 인터페이스 위임
-3. `MethodHandle`/`VarHandle`/명시적 accessor (직접 reflection은 `INTERNAL`/`UNSAFE`)
-4. 바이트코드 변환 — 필요한 영역에만
+1. A public Plexus Mod Loader API, an event, or a system replacement contract (`SystemProvider`)
+2. A facade in the game layer (`plexus-game-v<id>`), or delegation through an interface
+3. A `MethodHandle`, a `VarHandle` or an explicit accessor (direct reflection is `INTERNAL` or `UNSAFE`)
+4. A bytecode transform, only for the part that needs it
 
-선택 이유를 변경 설명에 적는다.
+Say in the description of the change why you chose the one you did.
 
-## 대상 확인 — 추측 금지
+## Check the target, do not guess
 
-대상 owner·이름·descriptor·접근 제어자는 **실제 jar에서** 확인한다(AGENTS.md).
+Check the owner, name, descriptor and access flags of the target **in the real jar**.
 
 ```powershell
-$env:JAVA_HOME="<JDK 25 폴더>"
-& "$env:JAVA_HOME\bin\javap.exe" -p -c -classpath <게임 jar> net.minecraft.server.MinecraftServer
+$env:JAVA_HOME = "<JDK 25 folder>"
+& "$env:JAVA_HOME\bin\javap.exe" -p -c -classpath <game jar> net.minecraft.server.MinecraftServer
 ```
 
-게임 jar는 `prepareMinecraftServer`/`prepareMinecraftClient`가 Gradle 캐시(`~/.gradle/caches/plexus-minecraft`)에 준비한다. 26.1과 26.2는 서로 다를 수 있으니 버전마다 확인한다. Minecraft jar나 그 일부를 저장소에 커밋하지 않는다.
+`prepareMinecraftServer` and `prepareMinecraftClient` put the game jars into the Gradle cache (`~/.gradle/caches/plexus-minecraft`). For versions before 26.1, read the jar remapped to Mojang's names; `remapMinecraft` makes one (`docs/DEVELOPMENT.md`). Versions differ from each other, so check every version listed in `gradle/minecraft-versions.properties`. Never commit a Minecraft jar, a remapped jar or any part of one.
 
-## 변환 규칙이 선언할 것
+## What a rule declares
 
-- 변환 ID, 제공 모드 ID, 대상 Minecraft 버전 범위
-- 대상 클래스(owner), 멤버 이름, **descriptor**, 기대 접근 제어자
-- 적용 위치, 변환 종류, 바이트코드 사전조건·사후조건
-- 우선순위, 선행 의존, 충돌 정책, 중복 적용 방지
-- 실패 정책과 오류 코드
+The fields of `TransformRuleDefinition`:
 
-descriptor가 다르거나 오버로드가 추가돼 정확히 해석되지 않으면 **비슷한 대상을 고르지 말고 실패**한다.
-
-## 실행 규칙
-
-- 게임 클래스가 로드되기 **전에** 모든 변환을 모아 계획을 확정한다(`ClassTransformPlanner` → 실행). 이미 정의된 클래스의 구조를 바꿀 수 있다고 가정하지 않는다.
-- 변환 중 대상 클래스나 변환 대상 계열을 재귀적으로 로드하지 않는다. `COMPUTE_FRAMES`가 공통 상위 타입을 찾느라 클래스를 로드하는 것도 포함한다.
-- 입력 바이트 배열을 바꾸지 않고 새 결과를 반환한다.
-- 진단: 변환 전/후 해시, 적용 규칙과 순서, 적용 모드, 실패 원인. 개발 모드 클래스 덤프는 별도 디렉터리.
-- 변환 캐시 키에 Minecraft·Java·Plexus 모드 로더·모드·규칙 버전을 모두 넣는다(ADR-0007).
-
-## 실패 정책
-
-| 상황 | 동작 |
+| Field | Meaning |
 |---|---|
-| 핵심 게임 시스템 변환 실패, 월드 손상 가능 | 시작 중단 + 진단 |
-| 특정 모드 기능에 필요한 변환 실패 | 그 모드/기능 비활성화 + 이유 출력 |
-| 사전조건 불일치 | 변환하지 않음 + 구체 오류 |
+| `ruleId` | Unique ID in the form `namespace:path` |
+| `ownerModId` | The mod that provides the rule, or `plexus` |
+| `gameVersion` | The one exact Minecraft version the target was checked against, not a range |
+| `sides` | Client, dedicated server or both |
+| `target` | `MethodTarget`: owner, method name and full **descriptor** |
+| `action` | A `MethodTransformAction`. The set is closed, and each action brings its own bytecode precondition |
+| `failurePolicy` | `ABORT_STARTUP` or `DISABLE_RULE` |
+| `after` | IDs of rules on the same method that must come first |
 
-어느 경우든 실패를 성공처럼 기록하지 않는다.
+- There are no numeric priorities. Rules on one method are accepted together only if `after` gives exactly one order and their actions can be combined. Otherwise all of them are rejected (`PLEXUS-TRANSFORM-004`).
+- A new kind of change needs a new action in the engine, with its precondition and tests.
+- Access changes are declared as `AccessWidening`, not as method rules.
+- If the descriptor differs or a new overload makes the target unclear, **fail; do not pick a similar target**.
 
-## 경계
+## Rules for execution
 
-- 버전별 내부 코드는 `dev.plexusmodloader.game.version.*`/`game.layer.*` 밖으로 누출하지 않는다.
-- Minecraft 업데이트는 자동 호환이 아니다. 새 버전에서는 내장 규칙과 게임 계층이 쓰는 멤버를 다시 검증한다(핫픽스 허용 조건: ADR-0011 4항).
-- Minecraft나 다른 로더의 코드를 복사하지 않는다(예: ModLauncher는 LGPL — 공개 API 계약만 따라 새로 쓴다, ADR-0021).
+- Collect all rules and fix the plan **before** game classes load (`ClassTransformPlanner`, then `ClassTransformExecutor`). Do not assume that the structure of a class can change after it is defined.
+- Do not load the target class, or other classes that are being transformed, while a transform runs. This includes `COMPUTE_FRAMES`, which loads classes to find common supertypes. The engine never recomputes frames.
+- Leave the input byte array unchanged and return a new result.
+- Diagnostics: `.plexus/transformation-report.json` lists the transformed classes with their rules and their hashes before and after. `-Dplexus.transformDumpDir=<folder>` writes the class files before and after.
+- The cache key covers everything the engine's result depends on: the engine fingerprint (loader version, engine revision, ASM), the class name and original bytes, and the full rules and access widenings of that class (`TransformCacheKey`, ADR-0007). If you add another input that can change the result, add it to the key, and sort sets before hashing.
 
-## 완료 조건
+## When something fails
 
-- [ ] 단위 테스트: 정상 변환, 대상 누락, descriptor 변경, 사전조건 불일치, 순서 충돌
-- [ ] 결과 검증: 바이트코드 verifier 통과, 전후 diff 확인
-- [ ] 지원 버전마다 통합 테스트(`worldCreateSaveTest`, `serverBootSmokeTest`, 필요하면 클라이언트) — 실행 못 했으면 미실행으로 보고
+| Situation | What happens |
+|---|---|
+| A transform of a core game system fails, or a world could be damaged | Stop the start with a diagnostic (`ABORT_STARTUP`) |
+| A transform for an optional feature fails | Leave out that rule and log the reason (`DISABLE_RULE`) |
+| A precondition does not hold | Do not transform, and report a specific error |
+| A Fabric or Quilt mixin does not fit the game that Forge or NeoForge patched | Leave out the whole mod with `PLEXUS-COMPAT-224` (ADR-0030) |
+
+Never record a failure as a success.
+
+## Boundaries
+
+- Code that depends on a Minecraft version stays in `dev.plexusmodloader.game.version.*` and `dev.plexusmodloader.game.layer.*`.
+- A Minecraft update is not compatible by itself. For a new version, check the built-in rules and every member the game layer uses again. ADR-0011 point 4 says when a hotfix can share the modules of another version.
+- Do not copy Minecraft's code. Before you use code from another loader, check that its license allows it and add its notice to `THIRD_PARTY_NOTICES.md`. ModLauncher is LGPL, so Plexus Mod Loader implements its service contracts from the public API without copying its code (ADR-0021).
+
+## Done when
+
+- [ ] Unit tests cover a normal transform, a missing target, a changed descriptor, a failed precondition and an order conflict
+- [ ] The result passes the bytecode verifier, and you have looked at the difference before and after
+- [ ] Integration tests ran for each supported version (`worldCreateSaveTest`, `serverBootSmokeTest`, and the client if needed). Report the ones you could not run as not run

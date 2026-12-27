@@ -1,64 +1,82 @@
 ---
 name: plexus-performance-validation
-description: Plexus 모드 로더에서 FPS·프레임 시간·서버 틱(TPS/MSPT)·시작 시간·힙·GC·할당률을 측정하거나, tickBenchmark·startupBenchmark·frameBenchmark(및 Fabric 변형) 실행·결과 해석, JMH/JFR 계획, 최적화 전후 비교를 할 때, 또는 "더 빠르다/가볍다/렉이 줄었다" 같은 성능 주장을 하거나 검토할 때 사용한다. 캐시·병렬화·객체 풀 같은 최적화를 넣으려 할 때도 쓴다.
+description: Use in Plexus Mod Loader when measuring FPS, frame time, server ticks (TPS, MSPT), start time, heap, garbage collection or allocation, when running or reading startupBenchmark, tickBenchmark, frameBenchmark and their variants for each loader, when planning JMH or JFR work, and when comparing before and after an optimization. Also when making or reviewing a claim such as "faster", "lighter" or "less lag", and before adding a cache, parallel work or an object pool.
 ---
 
-# Plexus 모드 로더 성능 검증
+# Plexus Mod Loader performance validation
 
-**공통 기준:** `plexus-architecture-and-code-style`.
+**Shared rules:** `plexus-architecture-and-code-style`.
 
-## 개요
+## Overview
 
-측정하지 않은 성능 우위는 주장하지 않는다. 차이가 측정 잡음 안이면 "개선"이나 "저하"라고 쓰지 않는다. 성능 주장은 벤치마크 결과로만 한다(AGENTS.md).
+Do not claim a gain that was not measured. If a difference is within the noise of the measurement, call it neither better nor worse. Claims come only from the benchmark tasks, with the numbers before and after (`AGENTS.md`).
 
-## 기존 측정 — 먼저 읽기
+`docs/DEVELOPMENT.md` describes the benchmark tasks. Keep the environment, the command, the number of runs and the raw results with every new measurement.
 
-벤치마크 작업과 실행 방법은 `docs/DEVELOPMENT.md`에 있다. 새 측정은 환경, 명령, 반복 수, 원시 결과를 함께 남긴다.
+## Tools
 
-## 도구
+All tasks belong to `:plexus-bootstrap`.
 
-| 대상 | 작업 / 도구 |
+| What to measure | Task or tool |
 |---|---|
-| 바닐라 대 Plexus 모드 로더 시작 시간 | `:plexus-bootstrap:startupBenchmark` |
-| 서버 틱 시간·힙·GC | `:plexus-bootstrap:tickBenchmark` (헤드리스, 약 7분). 메모리 비교는 `-PtickBenchmarkHeap=2g`로 힙 고정. 반복·길이 `-PtickBenchmarkRuns`, `-PtickBenchmarkTicks` |
-| 실제 Fabric 모드를 넣은 Plexus 모드 로더 | `startupBenchmarkFabric`, `tickBenchmarkFabric` — **Fabric Loader와의 비교가 아님** |
-| 클라이언트 프레임 시간 | `:plexus-bootstrap:frameBenchmark` (창 12번, `-PframeBenchmarkRuns`·`Seconds`·`Cooldown`) |
-| 분리된 로직(이벤트 디스패치, 변환 계획) | JMH — 아직 없음. 추가하면 게임 전체 성능을 대신하지 않는다 |
-| 실제 JVM의 CPU·할당·GC | JFR(`jfr`, `jcmd`는 JDK 25 `bin`) |
+| Start time, vanilla and Plexus Mod Loader | `startupBenchmark` |
+| Server tick time, heap and garbage collection | `tickBenchmark` (headless). `-PtickBenchmarkHeap=2g` fixes the heap for memory comparisons; `-PtickBenchmarkRuns` and `-PtickBenchmarkTicks` set the length |
+| Client frame time | `frameBenchmark` (windows). `-PframeBenchmarkRuns`, `-PframeBenchmarkSeconds`, `-PframeBenchmarkCooldown` |
+| The cost of real mods on Plexus Mod Loader | `startupBenchmarkFabric`, `startupBenchmarkForge`, `startupBenchmarkNeoForge`, `startupBenchmarkQuilt` and the matching `tickBenchmark*` tasks. Vanilla runs without mods here, so this is **not a comparison with those loaders** |
+| Against Fabric Loader, same mods, client frame time | `frameBenchmarkPureFabric` (windows) |
+| Against NeoForge's own server, same mods | `startupBenchmarkPureNeoForge`, `tickBenchmarkPureNeoForge` (Minecraft 26.2 only) |
+| Against Sinytra Connector on NeoForge, same Fabric mods | `startupBenchmarkConnector`, `tickBenchmarkConnector` (Minecraft 26.2 only) |
+| A piece of logic alone (event dispatch, transform planning) | JMH, which this build does not have yet. Such a result would not stand for the performance of the whole game |
+| CPU, allocation and garbage collection in a running JVM | JFR (`jfr` and `jcmd` are in the `bin` folder of JDK 25). `tickBenchmark` keeps a `run.jfr` for each run; `-PtickBenchmarkJfrSettings=profile` records more |
 
-### frameBenchmark 주의
+There is no task that compares with Forge's own launch or with Quilt Loader, and none that compares start or tick time with Fabric Loader. Compare with a loader only through a task that runs that loader itself.
 
-`frameBenchmark`가 창을 연달아 다시 열 때 GPU 드라이버 오류(0xD1)로 Windows가 재부팅된 적이 있다. 헤드리스 검증과 다른 벤치마크를 모두 마친 뒤 **마지막에 단독으로** 실행하고, 창 사이 대기(기본 20초)를 줄이지 않는다. 실행 전 사용자에게 창이 열린다고 알린다.
+### Care with frame benchmarks
 
-## 측정 항목 — 평균만 보고하지 않는다
+The frame benchmarks open many game windows in a row, and that has crashed a graphics driver before. Run them **last and alone**, after the headless checks and the other benchmarks. Do not shorten the pause between windows (20 seconds by default). Tell the user before windows open.
 
-- 프레임 시간 p50/p95/p99 (FPS 평균은 보조)
-- 서버 틱 시간 p50/p95/p99, 50ms 초과 빈도, 20 TPS 유지율
-- 시작 시간(모드 검색·판정·변환 포함), 피크 힙, GC 횟수·정지 시간, 할당률
+## What to report: more than the average
 
-## 환경 기록
+| Measurement | In the task's JSON file |
+|---|---|
+| Frame time | p50, p95, p99 and maximum, mean FPS, 1% low FPS, share of frames over 33 ms |
+| Server tick time | p50, p95, p99 and maximum, share of ticks over 50 ms |
+| Memory | Peak heap, peak heap after a collection, number of collections, pause times |
+| Start | Time until the server is ready and time until it exits |
 
-CPU / GPU / RAM / OS / JDK와 JVM 인수 / Minecraft 버전 / 그래픽 설정 / 월드·시드 / 모드 목록과 버전 / Plexus 모드 로더 커밋. 벤치마크 작업이 남기는 JSON에 빠진 항목은 보고서에 적는다.
+Each file has the single runs, the median and the standard deviation. It has no allocation rate and no confidence interval. Read allocation from the JFR recording, and calculate an interval yourself if you need one.
 
-## 시나리오 — 각각 따로 보고
+## Environment to record
 
-바닐라 · Plexus 모드 로더 빈 환경 · Plexus 모드 · Fabric 모드 묶음 · 혼합. 로더 비용과 모드 비용을 섞어 결론 내지 않는다.
+CPU, GPU, RAM, OS, JDK and JVM arguments, Minecraft version, graphics settings, world and seed, mods with versions, and the Plexus Mod Loader commit. The JSON files hold only part of this, so add the rest to the report.
 
-## 반복과 잡음
+## Scenarios: report each one on its own
 
-- 워밍업과 측정 구간을 나눈다. 반복 수(최소 5회 권장)를 명시하고, 못 채우면 제한 사항으로 적는다.
-- 분산/신뢰구간을 함께 낸다. 구간이 겹치면 "유의한 차이 없음".
-- 바닐라와 Plexus 모드 로더는 같은 세션에서 번갈아 실행해 열·백그라운드 부하 차이를 줄인다(기존 작업이 이렇게 한다).
-- 실행 명령, 인수, 원시 데이터를 저장해 재현 가능하게 한다.
+Vanilla, Plexus Mod Loader without mods, with Plexus mods, with a set of another loader's mods, and mixed. Do not draw a conclusion that mixes the cost of the loader with the cost of the mods. The base tasks load the project's example and test mods, so check the mod list before you call a run "without mods".
 
-## 최적화 원칙
+## Runs and noise
 
-- 객체 풀, 전역 캐시, 비동기화, 병렬화는 **측정 데이터 + 스레드 안전성 근거**가 있을 때만 넣는다.
-- 캐시에는 키, 무효화 조건, 크기 상한이 있어야 한다.
-- 월드 변경은 올바른 스레드에서만. 비동기 결과의 적용 시점과 동기화를 명시한다.
-- 최적화 전후 기능 테스트와 월드 저장·불러오기 무결성(`worldCreateSaveTest`, `clientWorldReloadTest`)을 확인한다 → `plexus-testing-and-diagnostics`.
-- 호환 모드(Fabric 등)의 의미를 바꾸는 최적화는 넣지 않는다 → `plexus-loader-compatibility`.
+- Keep warm-up apart from measurement. The tasks discard one warm-up run of each variant.
+- State the number of runs. Five or more per variant is recommended, and the tasks use five by default. If you ran fewer, list that as a limitation.
+- Report the spread with every median. If the ranges overlap, write "no significant difference".
+- Compare variants in one session, taking turns, so that heat and background load affect them alike. The tasks do this. Two separate sessions are weaker evidence.
+- Compare two versions of the code from the same drive and with the same transform cache state (cold or warm).
+- Keep the command, the arguments and the raw data, so that others can repeat the measurement.
 
-## 보고 형식
+## Optimization rules
 
-환경 표 → 시나리오별 지표 표(p50/p95/p99, 반복 수, 분산) → 결론(유의/비유의) → 제한 사항 → 원시 데이터 위치. 실제로 실행하지 않았으면 "계획"이라고 쓴다. 측정하지 않은 것도 적는다.
+- Add an object pool, a global cache, asynchronous work or parallel work only with **measurements and a reason why it is thread-safe**.
+- A cache needs a key, a rule for invalidation and a size limit.
+- Change the world only on the right thread. State when an asynchronous result is applied and how it is synchronized.
+- Run the functional tests and check saving and loading a world before and after (`worldCreateSaveTest`, `clientWorldReloadTest`), as in `plexus-testing-and-diagnostics`.
+- Do not add an optimization that changes how mods of another loader behave, as in `plexus-loader-compatibility`.
+
+## Report format
+
+1. Environment table
+2. A table of figures per scenario, with percentiles, number of runs and spread
+3. Conclusion, significant or not
+4. Limitations, including what was not measured
+5. Where the raw data is
+
+If nothing was run yet, call it a plan.
