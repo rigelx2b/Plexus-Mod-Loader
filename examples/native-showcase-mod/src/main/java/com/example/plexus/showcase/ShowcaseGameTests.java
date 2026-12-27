@@ -74,6 +74,14 @@ final class ShowcaseGameTests {
             PlayerView player = test.createMockPlayer();
             player.give(NativeShowcaseMod.STAR_FRUIT, 3);
             test.assertTrue(player.countItem(NativeShowcaseMod.STAR_FRUIT) == 3, "player has 3 star fruit");
+
+            boolean refused = false;
+            try {
+                player.give(ResourceId.minecraft("air"), 1);
+            } catch (IllegalArgumentException expected) {
+                refused = true;
+            }
+            test.assertTrue(refused, "air cannot be given");
             test.succeed();
         });
         tests.register("world_view_reads_and_writes", test -> {

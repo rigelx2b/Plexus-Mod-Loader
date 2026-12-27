@@ -794,6 +794,10 @@ public final class Views {
             if (count < 1) {
                 throw new IllegalArgumentException("count must be >= 1: " + count);
             }
+            if (new ItemStack(gameItem).isEmpty()) {
+                // Air: each stack of it would count as 0 given.
+                throw new IllegalArgumentException(item + " cannot be given");
+            }
             if (player.level().isClientSide()) {
                 throw new IllegalStateException("Items can only be given on the server");
             }

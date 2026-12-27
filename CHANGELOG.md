@@ -7,6 +7,7 @@
 - The backup of a world whose mods changed is now made before anything is written to the world. Until now the game saved `level.dat`, and other loaders could save files of their own, before the backup, so the backup held those files without the missing mods. This applies to every supported version, in single-player and on dedicated servers.
   - A world from before 26.1 is now backed up before the game moves its files to the new folders, and with `--forceUpgrade` before the upgrade starts.
   - On 1.20.1, Fabric API still updates `data/fabricRegistry.dat` when it reads the world, which is before the backup. It keeps the IDs of missing mods and the earlier copies of the file.
+- Native API: `PlayerView.give` refuses air with an `IllegalArgumentException`. It never returned before.
 
 ## 3.0.0 — 2026-12-26
 
