@@ -8,6 +8,7 @@
   - A world from before 26.1 is now backed up before the game moves its files to the new folders, and with `--forceUpgrade` before the upgrade starts.
   - On 1.20.1, Fabric API still updates `data/fabricRegistry.dat` when it reads the world, which is before the backup. It keeps the IDs of missing mods and the earlier copies of the file.
 - Native API: `PlayerView.give` refuses air with an `IllegalArgumentException`. It never returned before.
+- Native API: `InventoryView.add` no longer adds plain items to a stack that has a name or other data of its own, which gave the added items that data too.
 
 ## 3.0.0 — 2026-12-26
 

@@ -60,9 +60,10 @@ public final class Inventories {
             }
             int left = count;
             int max = gameItem.getDefaultMaxStackSize();
+            ItemStack plain = new ItemStack(gameItem);
             for (int slot = 0; slot < size() && left > 0; slot++) {
                 ItemStack stack = container.getItem(slot);
-                if (!stack.isEmpty() && stack.getItem() == gameItem && stack.getCount() < max) {
+                if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, plain) && stack.getCount() < max) {
                     int moved = Math.min(left, max - stack.getCount());
                     stack.grow(moved);
                     left -= moved;
