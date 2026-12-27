@@ -2742,7 +2742,7 @@ val corpusScenarios = listOf(
                 "[plexus_host_patch_probe] fabric-resource-loader-v0: the probe's own data file is in the server's resources: true",
             )
             if (minecraft == "1.21.1") {
-                expectedOutput.add("Fabric and Quilt mods not made by NeoForge 21.1.265's fabric-resource-loader-v0 (ADR-0043)")
+                expectedOutput.add("Fabric and Quilt mods not made by NeoForge 21.1.268's fabric-resource-loader-v0 (ADR-0043)")
             } else {
                 unexpectedOutput.add(foreignModPacksLine)
             }
@@ -4797,7 +4797,7 @@ clientWorldReload("corpusFabricNeoForgeClient") {
 }
 
 // The same client on 1.21.1 without the NeoForge corpus's Forgified Fabric API, so the Fabric corpus's Fabric API (its own
-// build) runs next to NeoForge 21.1.265, as when a player adds Fabric mods and Fabric API to NeoForge. Its networking
+// build) runs next to NeoForge 21.1, as when a player adds Fabric mods and Fabric API to NeoForge. Its networking
 // registers minecraft:register and minecraft:unregister with its codec; NeoForge's MinecraftUnregisterPayload met it
 // (ClassCastException to Fabric API's RegistrationPayload) and the integrated server dropped the connection (2026-11-12,
 // 2026-11-14) until the NeoForge 21.1 host wrote NeoForge's own payloads with NeoForge's codec and left Fabric API's to

@@ -23,7 +23,7 @@ All versions run on Java 25. Plexus Mods run on all of them.
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1.20.1 | Yes | Yes, with QSL | `47.4.28` | No (`PLEXUS-COMPAT-216`) | No |
 | 1.20.4 | Yes | Yes, with QSL | `49.2.13` | `20.4.253` | No (`PLEXUS-COMPAT-221`) |
-| 1.21.1 | Yes | Yes, with QSL | `52.1.21` | `21.1.265` | No (`PLEXUS-COMPAT-221`) |
+| 1.21.1 | Yes | Yes, with QSL | `52.1.21` | `21.1.268` | No (`PLEXUS-COMPAT-221`) |
 | 1.21.11 | Yes | Yes, without QSL | `61.2.5` | `21.11.48` | No (`PLEXUS-COMPAT-221`) |
 | 26.1 | Yes | Yes, without QSL | `62.0.9` | `26.1.0.19-beta` | Experimental |
 | 26.1.1 | Yes | Yes, without QSL | `63.0.2` | `26.1.1.15-beta` | Experimental |
