@@ -691,6 +691,23 @@ public final class Minecraft26_2Adapter implements GameVersionAdapter {
                         "canPlayerLogin",
                         "(Ljava/net/SocketAddress;Lnet/minecraft/server/players/NameAndId;)Lnet/minecraft/network/chat/Component;",
                         new InvokeHookAtHead(GAME_HOOKS, "onCanPlayerLogin", HeadHookResult.RETURN_IF_NON_NULL)),
+                // saveDataTag is the first write to a world both sides open, before the server is made (javap:
+                // Main.main,
+                // Minecraft.doWorldLoad); the file fixer for worlds from before 26.1 writes before it.
+                rule(
+                        "plexus:world_backup_file_fix",
+                        ALL_SIDES,
+                        "net/minecraft/util/filefix/FileFixerUpper",
+                        "fix",
+                        "(Lnet/minecraft/world/level/storage/LevelStorageSource$LevelStorageAccess;Lcom/mojang/serialization/Dynamic;Lnet/minecraft/util/worldupdate/UpgradeProgress;I)Lcom/mojang/serialization/Dynamic;",
+                        new InvokeHookAtHead(GAME_HOOKS, "onFixWorldFiles", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:world_backup",
+                        ALL_SIDES,
+                        "net/minecraft/world/level/storage/LevelStorageSource$LevelStorageAccess",
+                        "saveDataTag",
+                        "(Lnet/minecraft/world/level/storage/WorldData;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onSaveLevelData", HeadHookResult.CONTINUE)),
                 rule(
                         "plexus:worldgen_features",
                         ALL_SIDES,

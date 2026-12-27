@@ -42,7 +42,7 @@ import java.util.stream.Stream;
  * <p>A record that is damaged or cannot be read does not say that there were no mods: the world counts as one that mods
  * are missing from.
  *
- * <p>Thread: the server thread, before the world's levels are created.
+ * <p>Thread: the one that opens the world, before the game first writes to it.
  */
 @ApiStability(StabilityLevel.INTERNAL)
 public final class WorldBackupCheck {

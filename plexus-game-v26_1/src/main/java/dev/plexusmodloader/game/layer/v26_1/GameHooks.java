@@ -1,6 +1,7 @@
 package dev.plexusmodloader.game.layer.v26_1;
 
 import com.google.common.collect.MapMaker;
+import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.Lifecycle;
 import dev.plexusmodloader.api.entity.DamageInfo;
 import dev.plexusmodloader.api.entity.LivingEntityView;
@@ -58,6 +59,8 @@ import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.util.filefix.FileFixerUpper;
+import net.minecraft.util.worldupdate.UpgradeProgress;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -70,8 +73,10 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.storage.LevelStorageSource.LevelStorageAccess;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.WorldData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -553,6 +558,21 @@ public final class GameHooks {
     public static void onPlayerRestored(ServerPlayer player, ServerPlayer oldPlayer, boolean restoreAll) {
         EntityData.copy(oldPlayer, player);
         LifecycleHooks.onPlayerCopied(player, oldPlayer, restoreAll);
+    }
+
+    /** Head of {@code FileFixerUpper.fix}, which moves the files of a world from before 26.1: the world's backup comes first. */
+    public static void onFixWorldFiles(
+            FileFixerUpper fixer,
+            LevelStorageAccess world,
+            Dynamic<?> levelData,
+            UpgradeProgress progress,
+            int version) {
+        WorldBackups.beforeFirstWrite(world);
+    }
+
+    /** Head of {@code LevelStorageAccess.saveDataTag} as both sides call it before they start the server. */
+    public static void onSaveLevelData(LevelStorageAccess world, WorldData data) {
+        WorldBackups.beforeFirstWrite(world);
     }
 
     /**

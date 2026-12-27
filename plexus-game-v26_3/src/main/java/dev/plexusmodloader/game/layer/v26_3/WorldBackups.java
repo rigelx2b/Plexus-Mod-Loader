@@ -3,13 +3,14 @@ package dev.plexusmodloader.game.layer.v26_3;
 import dev.plexusmodloader.game.version.layer.ModResourcePack;
 import dev.plexusmodloader.game.version.layer.WorldBackupCheck;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
-import net.minecraft.world.level.storage.LevelStorageSource;
+import net.minecraft.world.level.storage.LevelStorageSource.LevelStorageAccess;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,31 +36,46 @@ final class WorldBackups {
         }
     };
 
+    /** The opened world that was checked last: each time a world is opened, it is checked once. */
+    private static WeakReference<LevelStorageAccess> checked = new WeakReference<>(null);
+
     private WorldBackups() {}
 
-    /** Stops the server with {@code PLEXUS-BACKUP-002} when the world must not be opened ({@link WorldBackupCheck}). */
-    static void beforeLoading(MinecraftServer server) {
+    /**
+     * Before the game's first write to a world it opens: a later backup would hold what the game and other loaders wrote
+     * without the missing mods. Later calls for the same opened world do nothing.
+     *
+     * @throws IllegalStateException {@code PLEXUS-BACKUP-002} when the world must not be opened ({@link WorldBackupCheck})
+     */
+    static synchronized void beforeFirstWrite(LevelStorageAccess world) {
+        if (checked.get() == world) {
+            return;
+        }
+        checked = new WeakReference<>(world);
         LayerState.context().ifPresent(context -> {
             Map<String, String> plexusMods = new TreeMap<>();
             for (ModResourcePack pack : context.resourcePacks()) {
                 plexusMods.put(pack.modId(), pack.version());
             }
             try {
-                new WorldBackupCheck(server.getWorldPath(LevelResource.ROOT), POLICY, LOG)
-                        .beforeLoading(plexusMods, context.modCounts().mods(), () -> backUp(server));
+                new WorldBackupCheck(world.getLevelPath(LevelResource.ROOT), POLICY, LOG)
+                        .beforeLoading(plexusMods, context.modCounts().mods(), world::makeWorldBackup);
             } catch (IOException e) {
                 LOGGER.error("[Plexus Mod Loader] PLEXUS-BACKUP-001 world backup check failed; loading continues", e);
             }
         });
     }
 
-    private static long backUp(MinecraftServer server) throws IOException {
+    /** Before the levels are created: checks a world that was opened without the writes above (the game test server's). */
+    static void beforeLoading(MinecraftServer server) {
+        LevelStorageAccess world;
         try {
             Field field = MinecraftServer.class.getDeclaredField("storageSource");
             field.setAccessible(true);
-            return ((LevelStorageSource.LevelStorageAccess) field.get(server)).makeWorldBackup();
+            world = (LevelStorageAccess) field.get(server);
         } catch (ReflectiveOperationException e) {
-            throw new IOException("the game's world backup cannot be reached", e);
+            throw new IllegalStateException("MinecraftServer.storageSource cannot be read", e);
         }
+        beforeFirstWrite(world);
     }
 }

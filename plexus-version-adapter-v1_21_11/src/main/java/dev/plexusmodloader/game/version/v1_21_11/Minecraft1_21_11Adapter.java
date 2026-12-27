@@ -628,6 +628,23 @@ public final class Minecraft1_21_11Adapter implements GameVersionAdapter {
                         "canPlayerLogin",
                         "(Ljava/net/SocketAddress;Lnet/minecraft/server/players/NameAndId;)Lnet/minecraft/network/chat/Component;",
                         new InvokeHookAtHead(GAME_HOOKS, "onCanPlayerLogin", HeadHookResult.RETURN_IF_NON_NULL)),
+                // saveDataTag is the first write to a world both sides open, before the server is made (javap:
+                // Main.main,
+                // Minecraft.doWorldLoad); --forceUpgrade writes before it.
+                rule(
+                        "plexus:world_backup_force_upgrade",
+                        ALL_SIDES,
+                        "net/minecraft/server/Main",
+                        "forceUpgrade",
+                        "(Lnet/minecraft/world/level/storage/LevelStorageSource$LevelStorageAccess;Lnet/minecraft/world/level/storage/WorldData;Lcom/mojang/datafixers/DataFixer;ZLjava/util/function/BooleanSupplier;Lnet/minecraft/core/RegistryAccess;Z)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onForceUpgrade", HeadHookResult.CONTINUE)),
+                rule(
+                        "plexus:world_backup",
+                        ALL_SIDES,
+                        "net/minecraft/world/level/storage/LevelStorageSource$LevelStorageAccess",
+                        "saveDataTag",
+                        "(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/world/level/storage/WorldData;)V",
+                        new InvokeHookAtHead(GAME_HOOKS, "onSaveLevelData", HeadHookResult.CONTINUE)),
                 rule(
                         "plexus:worldgen_features",
                         ALL_SIDES,

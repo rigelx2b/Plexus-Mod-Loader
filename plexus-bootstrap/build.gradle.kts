@@ -124,13 +124,13 @@ val gameTestMain =
 val transformationPlanLines =
     when (minecraftModules) {
         // Counted with the 2.1.0 Native API hooks (all accepted, none rejected).
-        "1.20.1" -> listOf("[Plexus Mod Loader] Transformation plan: 68 rule(s) accepted, 0 rejected (2 from mods)")
-        "1.20.4" -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
+        "1.20.1" -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
+        "1.20.4" -> listOf("[Plexus Mod Loader] Transformation plan: 72 rule(s) accepted, 0 rejected (2 from mods)")
         // 1.21.1: plexus:custom_payload_encoding (ADR-0026 40) since 2.1.10.
-        "1.21.1" -> listOf("[Plexus Mod Loader] Transformation plan: 71 rule(s) accepted, 0 rejected (2 from mods)")
-        "26.3" -> listOf("[Plexus Mod Loader] Transformation plan: 69 rule(s) accepted, 0 rejected (2 from mods)")
+        "1.21.1" -> listOf("[Plexus Mod Loader] Transformation plan: 73 rule(s) accepted, 0 rejected (2 from mods)")
+        "26.3" -> listOf("[Plexus Mod Loader] Transformation plan: 71 rule(s) accepted, 0 rejected (2 from mods)")
         // 1.21.11: plexus:custom_payload_encoding since 3.0.0.
-        else -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
+        else -> listOf("[Plexus Mod Loader] Transformation plan: 72 rule(s) accepted, 0 rejected (2 from mods)")
     }
 
 tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serverBootSmokeTest") {
