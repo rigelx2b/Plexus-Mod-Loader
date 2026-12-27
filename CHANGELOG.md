@@ -4,13 +4,13 @@
 
 ### Summary
 
-Plexus Mod Loader 3.0.1 makes the automatic world backup before anything in the world changes, and moves NeoForge for Minecraft 1.21.1 to 21.1.268.
+Plexus Mod Loader 3.0.1 makes the automatic world backup before the game writes to the world, and moves NeoForge for Minecraft 1.21.1 to 21.1.268.
 
 ### Before You Update
 
 - Keep the backups that 3.0.0 and earlier versions made. They are ZIP files in the `backups` folder. They were made just after the game had started to open the world, so a few files in them can already be changed. We compared such a backup with the untouched world on a dedicated server with Minecraft 26.3 and Fabric API. Three files differed: `level.dat`, `level.dat_old` and `data/fabric/registry_entries.dat`. All other files were the same, including those that hold blocks, chests and entities. On other versions, `level.dat` changes too, and other mod loaders may have changed files of their own.
 - In that backup, `level.dat` no longer listed the data packs of the missing mods, and Fabric API's file no longer listed the names those mods had registered. Because of the second change, Fabric API may not warn you when you open the restored world without the mods.
-- To use such a backup, unpack it as a separate world and put the missing mods back before you open it. If data packs or world settings are missing, close the game, keep a copy of `level.dat`, and rename `level.dat_old` to `level.dat` in the unpacked world. In the backup we compared, `level.dat_old` was the untouched original.
+- To use such a backup, unpack it as a separate world and put the missing mods back before you open it. In the backup we compared, `level.dat_old` was the untouched original of `level.dat`. To get the original list of data packs back, rename `level.dat` to another name and `level.dat_old` to `level.dat` before you open the unpacked world for the first time. The game replaces `level.dat_old` when it opens a world. Keep the ZIP itself.
 - A backup that an earlier version made while Minecraft 26.x opened a world from 1.21.11 or older holds the world after its files were moved to the new folders. Do not count on it to go back to the older Minecraft version; use your own copy of the world for that.
 - If you play Minecraft 1.21.1 with NeoForge mods, be online the first time you start 3.0.1. It downloads NeoForge 21.1.268 once.
 - If you update from 2.x, read "Before You Update" of 3.0.0 first. The most important point: open each world once with every mod it uses still installed, and only then remove a mod.
@@ -21,7 +21,7 @@ Plexus Mod Loader 3.0.1 makes the automatic world backup before anything in the 
 
 ### Improvements & Fixes
 
-- When a world opens without a mod it had last time, the backup is now made before the game or another mod loader writes anything to the world. This applies to every supported Minecraft version, in single-player and on dedicated servers. If the backup fails, the world is not opened and its files stay as they were.
+- When a world opens without a mod it had last time, the backup is now made before the game or another mod loader writes anything to the world. This applies to every supported Minecraft version, in single-player and on dedicated servers, with one exception on 1.20.1 (see Known Limitations). If the backup fails, the world is not opened and its files stay as they were.
 - A world from Minecraft 1.21.11 or older that is opened on 26.x without one of its mods is now backed up before the game moves its files to the new folders. On 1.20.1 to 1.21.11, a server started with `--forceUpgrade` makes the backup before the upgrade.
 - Native API: `PlayerView.give` refuses air with an `IllegalArgumentException`. Before, the call never returned.
 - Native API: `InventoryView.add` no longer adds plain items to a stack that has a name or other data of its own. Before, the added items took over that data.
