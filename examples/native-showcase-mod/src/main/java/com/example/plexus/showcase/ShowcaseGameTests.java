@@ -80,7 +80,8 @@ final class ShowcaseGameTests {
             test.assertTrue(player.inventory().add(NativeShowcaseMod.STAR_FRUIT, 2) == 0, "2 more star fruit fit");
             test.assertTrue(
                     player.inventory().stackAt(0).count() == 3,
-                    "the stack with lore stays at 3: " + player.inventory().stackAt(0).count());
+                    "the stack with lore stays at 3: "
+                            + player.inventory().stackAt(0).count());
             test.assertTrue(player.countItem(NativeShowcaseMod.STAR_FRUIT) == 5, "player has 5 star fruit");
 
             boolean refused = false;
