@@ -1,14 +1,36 @@
 # Changelog
 
-## Unreleased
+## 3.0.1 — 2026-12-28
 
-### Fixed
+### Summary
 
-- The backup of a world whose mods changed is now made before anything is written to the world. Until now the game saved `level.dat`, and other loaders could save files of their own, before the backup, so the backup held those files without the missing mods. This applies to every supported version, in single-player and on dedicated servers.
-  - A world from before 26.1 is now backed up before the game moves its files to the new folders, and with `--forceUpgrade` before the upgrade starts.
-  - On 1.20.1, Fabric API still updates `data/fabricRegistry.dat` when it reads the world, which is before the backup. It keeps the IDs of missing mods and the earlier copies of the file.
-- Native API: `PlayerView.give` refuses air with an `IllegalArgumentException`. It never returned before.
-- Native API: `InventoryView.add` no longer adds plain items to a stack that has a name or other data of its own, which gave the added items that data too.
+Plexus Mod Loader 3.0.1 makes the automatic world backup before anything in the world changes, and moves NeoForge for Minecraft 1.21.1 to 21.1.268.
+
+### Before You Update
+
+- Keep the backups that 3.0.0 and earlier versions made. They are ZIP files in the `backups` folder. They were made just after the game had started to open the world, so a few files in them can already be changed. We compared such a backup with the untouched world on a dedicated server with Minecraft 26.3 and Fabric API. Three files differed: `level.dat`, `level.dat_old` and `data/fabric/registry_entries.dat`. All other files were the same, including those that hold blocks, chests and entities. On other versions, `level.dat` changes too, and other mod loaders may have changed files of their own.
+- In that backup, `level.dat` no longer listed the data packs of the missing mods, and Fabric API's file no longer listed the names those mods had registered. Because of the second change, Fabric API may not warn you when you open the restored world without the mods.
+- To use such a backup, unpack it as a separate world and put the missing mods back before you open it. If data packs or world settings are missing, close the game, keep a copy of `level.dat`, and rename `level.dat_old` to `level.dat` in the unpacked world. In the backup we compared, `level.dat_old` was the untouched original.
+- A backup that an earlier version made while Minecraft 26.x opened a world from 1.21.11 or older holds the world after its files were moved to the new folders. Do not count on it to go back to the older Minecraft version; use your own copy of the world for that.
+- If you play Minecraft 1.21.1 with NeoForge mods, be online the first time you start 3.0.1. It downloads NeoForge 21.1.268 once.
+- If you update from 2.x, read "Before You Update" of 3.0.0 first. The most important point: open each world once with every mod it uses still installed, and only then remove a mod.
+
+### What's New
+
+- NeoForge mods on Minecraft 1.21.1 now run on NeoForge 21.1.268 instead of 21.1.265. NeoForge fixed its mod list, which could be empty when you searched after scrolling, and the versions it shows when a client and a server do not match.
+
+### Improvements & Fixes
+
+- When a world opens without a mod it had last time, the backup is now made before the game or another mod loader writes anything to the world. This applies to every supported Minecraft version, in single-player and on dedicated servers. If the backup fails, the world is not opened and its files stay as they were.
+- A world from Minecraft 1.21.11 or older that is opened on 26.x without one of its mods is now backed up before the game moves its files to the new folders. On 1.20.1 to 1.21.11, a server started with `--forceUpgrade` makes the backup before the upgrade.
+- Native API: `PlayerView.give` refuses air with an `IllegalArgumentException`. Before, the call never returned.
+- Native API: `InventoryView.add` no longer adds plain items to a stack that has a name or other data of its own. Before, the added items took over that data.
+
+### Known Limitations
+
+- On Minecraft 1.20.1, Fabric API updates `data/fabricRegistry.dat` when it reads the world, which is still before the backup. Fabric API keeps the IDs of missing mods in that file and keeps earlier copies of it.
+- Two changes that the 3.0.0 notes announced for 3.0.1 are not in this release. Plexus Mods' world storage is not moved when a world goes from Minecraft 1.21.11 or older to 26.x. On 1.20.1 to 1.21.11, the game still starts without the Forge or Fabric mods when Mojang's or Fabric's mappings cannot be downloaded. Back up your world before you move it, and do not open a world when mods are missing after a download error.
+- The other known limitations of 3.0.0 still apply.
 
 ## 3.0.0 — 2026-12-26
 

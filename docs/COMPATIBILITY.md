@@ -1,6 +1,6 @@
 # Compatibility
 
-What runs on Plexus Mod Loader 3.0.0, how it was checked, and the known limits. The [changelog](../CHANGELOG.md) has the results of each release.
+What runs on Plexus Mod Loader 3.0.1, how it was checked, and the known limits. The [changelog](../CHANGELOG.md) has the results of each release.
 
 ## How a mod is judged
 
