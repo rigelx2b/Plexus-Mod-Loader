@@ -11,7 +11,7 @@ description: Use in Plexus Mod Loader when measuring FPS, frame time, server tic
 
 Do not claim a gain that was not measured. If a difference is within the noise of the measurement, call it neither better nor worse. Claims come only from the benchmark tasks, with the numbers before and after (`AGENTS.md`).
 
-`docs/DEVELOPMENT.md` describes the benchmark tasks. Keep the environment, the command, the number of runs and the raw results with every new measurement.
+`docs/DEVELOPMENT.md` describes the main benchmark tasks. The ones that compare with another loader are defined, with comments, at the end of `plexus-bootstrap/build.gradle.kts`. Keep the environment, the command, the number of runs and the raw results with every new measurement.
 
 ## Tools
 
@@ -60,7 +60,7 @@ Vanilla, Plexus Mod Loader without mods, with Plexus mods, with a set of another
 - State the number of runs. Five or more per variant is recommended, and the tasks use five by default. If you ran fewer, list that as a limitation.
 - Report the spread with every median. If the ranges overlap, write "no significant difference".
 - Compare variants in one session, taking turns, so that heat and background load affect them alike. The tasks do this. Two separate sessions are weaker evidence.
-- Compare two versions of the code from the same drive and with the same transform cache state (cold or warm).
+- Compare two versions of the code with the transform cache in the same state (cold or warm).
 - Keep the command, the arguments and the raw data, so that others can repeat the measurement.
 
 ## Optimization rules

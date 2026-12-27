@@ -41,6 +41,8 @@ $env:JAVA_HOME = "<JDK 25 folder>"
 & "$env:JAVA_HOME\bin\javap.exe" -p -c -classpath <game jar> net.minecraft.server.MinecraftServer
 ```
 
+On Linux and macOS, run `"$JAVA_HOME/bin/javap"` with the same arguments.
+
 `prepareMinecraftServer` and `prepareMinecraftClient` put the game jars into the Gradle cache (`~/.gradle/caches/plexus-minecraft`). For versions before 26.1, read the jar remapped to Mojang's names; `remapMinecraft` makes one (`docs/DEVELOPMENT.md`). Versions differ from each other, so check every version listed in `gradle/minecraft-versions.properties`. Never commit a Minecraft jar, a remapped jar or any part of one.
 
 ## What a rule declares

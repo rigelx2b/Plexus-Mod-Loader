@@ -22,7 +22,7 @@ Think of the API in four levels: Level 1 (declare content), Level 2 (extend a sy
 | Item | What to settle |
 |---|---|
 | Purpose and level | Which of the levels 1 to 4 it is. If a lower level is enough, use that |
-| Kind of operation | Read, write, register, extend, replace, intercept, transform, migrate or inspect |
+| Kind of operation | `READ`, `WRITE`, `REGISTER`, `EXTEND`, `REPLACE`, `INTERCEPT`, `TRANSFORM`, `MIGRATE` or `INSPECT` |
 | Stability | `@ApiStability(StabilityLevel.X)` with `STABLE`, `PREVIEW`, `VERSION_BOUND`, `INTERNAL` or `UNSAFE` (`dev.plexusmodloader.api.stability`). A new API usually starts as `PREVIEW` |
 | Side | Common, client or server. Keep client-only types apart so that a server never loads them |
 | Thread | Main game thread only, safe in parallel, or asynchronous. State it |
@@ -49,4 +49,4 @@ See the principles in `AGENTS.md`.
 - [ ] Unit and contract tests cover normal use and errors. Behaviour inside the game has game tests, on every supported version: add them to `examples/native-showcase-mod` and run `:plexus-bootstrap:nativeApiGameTests`
 - [ ] A short example compiles (`examples/`), or the text says that the example only shows the idea
 - [ ] The module's `README.md` and the changelog are up to date
-- [ ] If the SDK is affected, `publishSdk` passes, and so does the build of `examples/crystal-garden`, a separate project (`docs/DEVELOPMENT.md`)
+- [ ] If the SDK is affected, `publishSdk` passes. `examples/crystal-garden` is a separate project that builds against Maven Local; `docs/DEVELOPMENT.md` says how to test it with your changes

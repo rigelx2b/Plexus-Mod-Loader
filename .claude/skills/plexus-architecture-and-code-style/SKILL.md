@@ -14,10 +14,10 @@ A name in this code should tell what the class does, which system owns it and wh
 1. **Read the reference documents first.** Find the parts you need, and refer only to what exists.
    - How the loader works now: `ARCHITECTURE.md`. Folders and documents: `docs/README.md`. The module: its `README.md`
    - Decisions: `docs/adr/`, listed in `docs/adr/README.md`
-2. **If documents and code disagree**, do not overwrite one with the other on your own. Report the difference.
+2. **If documents and code disagree**, do not overwrite one with the other on your own. Report the difference. `ARCHITECTURE.md`, the ADRs and the code describe the current state.
 3. **Keep what is settled apart from what must be checked.** Supported Minecraft versions, Java versions and task names are settled in `gradle/minecraft-versions.properties`, `AGENTS.md` and `docs/DEVELOPMENT.md`. Check Minecraft's internal members and the behaviour of other loaders (Fabric Loader, Quilt Loader, Forge, NeoForge, FML) in the real jar with `javap` or in the source of that version, not from memory. Write `TBD` only for what is not decided yet.
 4. **Call something done only on the evidence of a run.** If you could not run a check, say so and say what it leaves open.
-5. If you bring in a way of working that differs from the existing code, explain why it is better and change only what needs it. Record decisions about class loading, version mapping, the transformation engine and the loader bridges as an ADR. Give it the number after the highest one in `docs/adr/README.md`. Gaps in the numbers are records that are not in this repository, so do not fill them.
+5. If you bring in a way of working that differs from the existing code, explain why it is better and change only what needs it. Record decisions about class loading, version mapping, the transformation engine and the loader bridges as an ADR. Give it the number after the highest one in `docs/adr/README.md`. Its status starts as proposed and becomes accepted. Gaps in the numbers are records that are not in this repository, so do not fill them.
 
 ## Where code goes
 
