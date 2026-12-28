@@ -74,6 +74,23 @@ final class ShowcaseGameTests {
             PlayerView player = test.createMockPlayer();
             player.give(NativeShowcaseMod.STAR_FRUIT, 3);
             test.assertTrue(player.countItem(NativeShowcaseMod.STAR_FRUIT) == 3, "player has 3 star fruit");
+
+            // A stack with data of its own (lore here) is another kind of item: plain ones do not join it.
+            player.inventory().stackAt(0).setLore(List.of("the first harvest"));
+            test.assertTrue(player.inventory().add(NativeShowcaseMod.STAR_FRUIT, 2) == 0, "2 more star fruit fit");
+            test.assertTrue(
+                    player.inventory().stackAt(0).count() == 3,
+                    "the stack with lore stays at 3: "
+                            + player.inventory().stackAt(0).count());
+            test.assertTrue(player.countItem(NativeShowcaseMod.STAR_FRUIT) == 5, "player has 5 star fruit");
+
+            boolean refused = false;
+            try {
+                player.give(ResourceId.minecraft("air"), 1);
+            } catch (IllegalArgumentException expected) {
+                refused = true;
+            }
+            test.assertTrue(refused, "air cannot be given");
             test.succeed();
         });
         tests.register("world_view_reads_and_writes", test -> {

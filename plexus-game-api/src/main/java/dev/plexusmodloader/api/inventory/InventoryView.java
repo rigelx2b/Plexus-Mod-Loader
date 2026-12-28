@@ -25,7 +25,8 @@ public interface InventoryView {
     void set(int slot, ResourceId item, int count);
 
     /**
-     * Adds items to existing stacks first, then to empty slots.
+     * Adds items to existing stacks first, then to empty slots. A stack with a name or other data of its own is not
+     * added to.
      *
      * @return how many did not fit
      */

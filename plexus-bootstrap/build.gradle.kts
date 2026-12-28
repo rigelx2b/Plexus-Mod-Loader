@@ -124,13 +124,13 @@ val gameTestMain =
 val transformationPlanLines =
     when (minecraftModules) {
         // Counted with the 2.1.0 Native API hooks (all accepted, none rejected).
-        "1.20.1" -> listOf("[Plexus Mod Loader] Transformation plan: 68 rule(s) accepted, 0 rejected (2 from mods)")
-        "1.20.4" -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
+        "1.20.1" -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
+        "1.20.4" -> listOf("[Plexus Mod Loader] Transformation plan: 72 rule(s) accepted, 0 rejected (2 from mods)")
         // 1.21.1: plexus:custom_payload_encoding (ADR-0026 40) since 2.1.10.
-        "1.21.1" -> listOf("[Plexus Mod Loader] Transformation plan: 71 rule(s) accepted, 0 rejected (2 from mods)")
-        "26.3" -> listOf("[Plexus Mod Loader] Transformation plan: 69 rule(s) accepted, 0 rejected (2 from mods)")
+        "1.21.1" -> listOf("[Plexus Mod Loader] Transformation plan: 73 rule(s) accepted, 0 rejected (2 from mods)")
+        "26.3" -> listOf("[Plexus Mod Loader] Transformation plan: 71 rule(s) accepted, 0 rejected (2 from mods)")
         // 1.21.11: plexus:custom_payload_encoding since 3.0.0.
-        else -> listOf("[Plexus Mod Loader] Transformation plan: 70 rule(s) accepted, 0 rejected (2 from mods)")
+        else -> listOf("[Plexus Mod Loader] Transformation plan: 72 rule(s) accepted, 0 rejected (2 from mods)")
     }
 
 tasks.named<dev.plexusmodloader.devtools.gradle.minecraft.VerifiedGameRunTask>("serverBootSmokeTest") {
@@ -2742,7 +2742,7 @@ val corpusScenarios = listOf(
                 "[plexus_host_patch_probe] fabric-resource-loader-v0: the probe's own data file is in the server's resources: true",
             )
             if (minecraft == "1.21.1") {
-                expectedOutput.add("Fabric and Quilt mods not made by NeoForge 21.1.265's fabric-resource-loader-v0 (ADR-0043)")
+                expectedOutput.add("Fabric and Quilt mods not made by NeoForge 21.1.268's fabric-resource-loader-v0 (ADR-0043)")
             } else {
                 unexpectedOutput.add(foreignModPacksLine)
             }
@@ -4797,7 +4797,7 @@ clientWorldReload("corpusFabricNeoForgeClient") {
 }
 
 // The same client on 1.21.1 without the NeoForge corpus's Forgified Fabric API, so the Fabric corpus's Fabric API (its own
-// build) runs next to NeoForge 21.1.265, as when a player adds Fabric mods and Fabric API to NeoForge. Its networking
+// build) runs next to NeoForge 21.1, as when a player adds Fabric mods and Fabric API to NeoForge. Its networking
 // registers minecraft:register and minecraft:unregister with its codec; NeoForge's MinecraftUnregisterPayload met it
 // (ClassCastException to Fabric API's RegistrationPayload) and the integrated server dropped the connection (2026-11-12,
 // 2026-11-14) until the NeoForge 21.1 host wrote NeoForge's own payloads with NeoForge's codec and left Fabric API's to

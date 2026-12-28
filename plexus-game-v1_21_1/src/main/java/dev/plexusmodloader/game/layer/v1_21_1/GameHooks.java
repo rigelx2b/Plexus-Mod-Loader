@@ -2,6 +2,7 @@ package dev.plexusmodloader.game.layer.v1_21_1;
 
 import com.google.common.collect.MapMaker;
 import com.mojang.authlib.GameProfile;
+import com.mojang.datafixers.DataFixer;
 import com.mojang.serialization.Lifecycle;
 import dev.plexusmodloader.api.entity.DamageInfo;
 import dev.plexusmodloader.api.entity.LivingEntityView;
@@ -38,6 +39,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
@@ -72,6 +74,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.storage.LevelStorageSource.LevelStorageAccess;
+import net.minecraft.world.level.storage.WorldData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -579,6 +583,23 @@ public final class GameHooks {
     public static void onPlayerRestored(ServerPlayer player, ServerPlayer oldPlayer, boolean restoreAll) {
         EntityData.copy(oldPlayer, player);
         LifecycleHooks.onPlayerCopied(player, oldPlayer, restoreAll);
+    }
+
+    /** Head of {@code Main.forceUpgrade}, which a dedicated server runs before anything else it writes to the world with
+     * {@code --forceUpgrade}: the world's backup comes first. */
+    public static void onForceUpgrade(
+            LevelStorageAccess world,
+            DataFixer fixer,
+            boolean eraseCache,
+            BooleanSupplier isRunning,
+            RegistryAccess registries,
+            boolean recreateRegionFiles) {
+        WorldBackups.beforeFirstWrite(world);
+    }
+
+    /** Head of {@code LevelStorageAccess.saveDataTag} as both sides call it before they start the server. */
+    public static void onSaveLevelData(LevelStorageAccess world, RegistryAccess registries, WorldData data) {
+        WorldBackups.beforeFirstWrite(world);
     }
 
     /**

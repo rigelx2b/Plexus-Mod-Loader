@@ -17,7 +17,7 @@ public interface PlayerView extends LivingEntityView {
     /**
      * Gives the player {@code count} of {@code item}; what does not fit is dropped at their feet.
      *
-     * @throws IllegalArgumentException when {@code item} is not a registered item or {@code count < 1}
+     * @throws IllegalArgumentException when {@code item} is not a registered item or is air, or {@code count < 1}
      * @throws IllegalStateException on the client side
      */
     void give(ResourceId item, int count);

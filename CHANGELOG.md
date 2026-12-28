@@ -1,5 +1,46 @@
 # Changelog
 
+## 3.0.1 — 2026-12-28
+
+### Summary
+
+Plexus Mod Loader 3.0.1 makes the automatic world backup before the game writes to the world, and moves NeoForge for Minecraft 1.21.1 to 21.1.268.
+
+### Before You Update
+
+- Keep the backups that 3.0.0 and earlier versions made. They are ZIP files in the `backups` folder. They were made just after the game had started to open the world, so a few files in them can already be changed. We compared such a backup with the untouched world on a dedicated server with Minecraft 26.3 and Fabric API. Three files differed: `level.dat`, `level.dat_old` and `data/fabric/registry_entries.dat`. All other files were the same, including those that hold blocks, chests and entities. On other versions, `level.dat` changes too, and other mod loaders may have changed files of their own.
+- In that backup, `level.dat` no longer listed the data packs of the missing mods, and Fabric API's file no longer listed the names those mods had registered. Because of the second change, Fabric API may not warn you when you open the restored world without the mods.
+- To use such a backup, unpack it as a separate world and put the missing mods back before you open it. In the backup we compared, `level.dat_old` was the untouched original of `level.dat`. To get the original list of data packs back, rename `level.dat` to another name and `level.dat_old` to `level.dat` before you open the unpacked world for the first time. The game replaces `level.dat_old` when it opens a world. Keep the ZIP itself.
+- A backup that an earlier version made while Minecraft 26.x opened a world from 1.21.11 or older holds the world after its files were moved to the new folders. Do not count on it to go back to the older Minecraft version; use your own copy of the world for that.
+- If you play Minecraft 1.21.1 with NeoForge mods, be online the first time you start 3.0.1. It downloads NeoForge 21.1.268 once.
+- If you update from 2.x, read "Before You Update" of 3.0.0 first. The most important point: open each world once with every mod it uses still installed, and only then remove a mod.
+
+### What's New
+
+- NeoForge mods on Minecraft 1.21.1 now run on NeoForge 21.1.268 instead of 21.1.265. NeoForge fixed its mod list, which could be empty when you searched after scrolling, and the versions it shows when a client and a server do not match.
+
+### Improvements & Fixes
+
+- When a world opens without a mod it had last time, the backup is now made before the game or another mod loader writes anything to the world. This applies to every supported Minecraft version, in single-player and on dedicated servers, with one exception on 1.20.1 (see Known Limitations). If the backup fails, the world is not opened and its files stay as they were.
+- A world from Minecraft 1.21.11 or older that is opened on 26.x without one of its mods is now backed up before the game moves its files to the new folders. On 1.20.1 to 1.21.11, a server started with `--forceUpgrade` makes the backup before the upgrade.
+- Native API: `PlayerView.give` refuses air with an `IllegalArgumentException`. Before, the call never returned.
+- Native API: `InventoryView.add` no longer adds plain items to a stack that has a name or other data of its own. Before, the added items took over that data.
+
+### Known Limitations
+
+- On Minecraft 1.20.1, Fabric API updates `data/fabricRegistry.dat` when it reads the world, which is still before the backup. Fabric API keeps the IDs of missing mods in that file and keeps earlier copies of it.
+- Two changes that the 3.0.0 notes announced for 3.0.1 are not in this release. Plexus Mods' world storage is not moved when a world goes from Minecraft 1.21.11 or older to 26.x. On 1.20.1 to 1.21.11, the game still starts without the Forge or Fabric mods when Mojang's or Fabric's mappings cannot be downloaded. Back up your world before you move it, and do not open a world when mods are missing after a download error.
+- The other known limitations of 3.0.0 still apply.
+
+### Verification
+
+- Windows 11 and Java 25, 2026-12-27 and 2026-12-28: root `check`, the installer build, and the 97 game tests of `examples/native-showcase-mod` on 1.20.1, 1.20.4, 1.21.1, 1.21.11, 26.1.2, 26.2 and 26.3.
+- World backups on a real dedicated server with Fabric API, on the same seven versions: a world was made with a mod, and a copy of it was opened without the mod. Every file in the backup was the same as in the untouched world. With a file in the place of the `backups` folder, the server stopped with `PLEXUS-BACKUP-002` and no file of the world changed. Before the fix, the same comparison on 26.3 found the three changed files named above.
+- A 1.21.11 world opened on 26.3, and a 1.21.1 world started with `--forceUpgrade`, gave an unchanged backup too. These two ran before the version number and the NeoForge update went in.
+- NeoForge 21.1.268 on 1.21.1: `neoForgeWorldTest`, `neoForgeFml4ServerBoot`, and the real mods in `corpusNeoForge`, `corpusNeoForgeServer`, `corpusFabricNeoForge` and `corpusFabricOnNeoForge`.
+- `forgeWorldTest` and `neoForgeWorldTest` on the same seven versions (1.20.1 has no NeoForge), because the backup now hooks into game code that both loaders patch.
+- Not run: client windows, so the backup of a single-player world was not tried in the game; `compatibilityMatrix`; and the real mod sets of the other versions. The changes do not touch how mods are chosen or loaded.
+
 ## 3.0.0 — 2026-12-26
 
 ### Summary

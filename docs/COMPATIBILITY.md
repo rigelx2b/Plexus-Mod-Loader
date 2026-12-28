@@ -1,6 +1,6 @@
 # Compatibility
 
-What runs on Plexus Mod Loader 3.0.0, how it was checked, and the known limits. The [changelog](../CHANGELOG.md) has the results of each release.
+What runs on Plexus Mod Loader 3.0.1, how it was checked, and the known limits. The [changelog](../CHANGELOG.md) has the results of each release.
 
 ## How a mod is judged
 
@@ -23,7 +23,7 @@ All versions run on Java 25. Plexus Mods run on all of them.
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1.20.1 | Yes | Yes, with QSL | `47.4.28` | No (`PLEXUS-COMPAT-216`) | No |
 | 1.20.4 | Yes | Yes, with QSL | `49.2.13` | `20.4.253` | No (`PLEXUS-COMPAT-221`) |
-| 1.21.1 | Yes | Yes, with QSL | `52.1.21` | `21.1.265` | No (`PLEXUS-COMPAT-221`) |
+| 1.21.1 | Yes | Yes, with QSL | `52.1.21` | `21.1.268` | No (`PLEXUS-COMPAT-221`) |
 | 1.21.11 | Yes | Yes, without QSL | `61.2.5` | `21.11.48` | No (`PLEXUS-COMPAT-221`) |
 | 26.1 | Yes | Yes, without QSL | `62.0.9` | `26.1.0.19-beta` | Experimental |
 | 26.1.1 | Yes | Yes, without QSL | `63.0.2` | `26.1.1.15-beta` | Experimental |
@@ -39,6 +39,17 @@ Two limits can cost blocks, items or data in a world:
 
 - On 1.20.1 to 1.21.11 the game does not stop when Mojang's mappings for Forge, or Fabric's intermediary mappings, cannot be downloaded. It starts without the Forge or Fabric mods, and a world opened that way can lose their blocks and items. If mods are missing after a download error, close the game and start it again before you open a world.
 - Plexus Mods' world storage is kept in another place on 26.x and is not moved when a world comes from 1.21.11 or older. Back up such a world first.
+
+### What was run for 3.0.1
+
+3.0.1 changes when a world is backed up, two calls of the Native API and the NeoForge version for 1.21.1. Only what those changes touch was run again, on Windows 11 with Java 25:
+
+- `check`, and the 97 game tests of `examples/native-showcase-mod` on 1.20.1, 1.20.4, 1.21.1, 1.21.11, 26.1.2, 26.2 and 26.3.
+- Backups on real dedicated servers on the same seven versions, compared file by file with the untouched world.
+- `forgeWorldTest` and `neoForgeWorldTest` on the same seven versions (1.20.1 has no NeoForge).
+- NeoForge 21.1.268 on 1.21.1: `neoForgeWorldTest`, `neoForgeFml4ServerBoot`, `corpusNeoForge`, `corpusNeoForgeServer`, `corpusFabricNeoForge` and `corpusFabricOnNeoForge`.
+
+No client window was opened. `compatibilityMatrix` and the other real mod sets were not repeated.
 
 ### What was run for 3.0.0
 
